@@ -17,7 +17,7 @@ import {
 import { twMerge as mergeButtonClass } from "tailwind-merge";
 import { Component as Identity } from "../../../../../../identity";
 import { useStudioAccount } from "../../../account/Account";
-import { aiChatAccount } from "../../../account/fixture";
+import { studioAccount } from "../../../account/fixture";
 import {
   defaultSettingsIdentities,
   type RbacIdentity,
@@ -48,7 +48,7 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
     ...props,
   };
   const session = useStudioAccount();
-  const email = session.account.email ?? aiChatAccount.email;
+  const email = session.account.email ?? studioAccount.email;
   const subjectId = session.account.subject?.id;
   const [identities, setIdentities] = useState(
     () =>

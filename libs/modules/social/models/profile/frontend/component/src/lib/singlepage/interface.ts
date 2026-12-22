@@ -3,8 +3,7 @@ import type { IComponentProps as IAuthorOverviewDefault } from "./author-overvie
 import type { IComponentProps as IAuthorBylineDefault } from "./author-byline-default/interface";
 import type { IComponentProps as IAuthorCardDefault } from "./author-card-default/interface";
 import type { IComponentProps as IByline } from "./byline/interface";
-import type { IComponentProps as IAgentIdAiChat } from "./agent-id-ai-chat/interface";
-import type { IComponentProps as IIdSettingsAiChat } from "./id-settings-ai-chat/interface";
+import type { IComponentProps as IIdSettings } from "./id-settings/interface";
 import { IComponentProps as IArticlesDefaultComponentProps } from "./articles-default/interface";
 import { IComponentProps as IAdminV2SidebarItemComponentProps } from "./admin-v2/sidebar-item/interface";
 import { IComponentProps as IAdminV2CardComponentProps } from "./admin-v2/card/interface";
@@ -29,9 +28,7 @@ export type IComponentProps =
   | IAuthorBylineDefault
   | IAuthorCardDefault
   | IByline
-  | IAgentIdAiChat
-  | IIdSettingsAiChat
-  | IThreadListSidebarAiChat
+  | IIdSettings
   | IArticlesDefaultComponentProps
   | IOverviewDefaultComponentProps
   | IButtonDefaultComponentProps
@@ -51,4 +48,3 @@ export type IComponentProps =
   | IAdminV2TableComponentProps
   | IAdminV2TableRowComponentProps
   | never;
-import type { IComponentProps as IThreadListSidebarAiChat } from "./thread-list-sidebar-ai-chat/interface";

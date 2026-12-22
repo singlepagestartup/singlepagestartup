@@ -2,44 +2,44 @@
   "metadata": {
     "seo": {
       "title": {
-        "en": "Sign in to AI Chat — SinglePageStartup",
-        "ru": "Вход в AI Chat — SinglePageStartup"
+        "en": "Sign in — SinglePageStartup",
+        "ru": "Вход — SinglePageStartup"
       },
       "description": {
-        "en": "Sign in to work with AI Chat projects and documents.",
-        "ru": "Вход в аккаунт для работы с проектами и документами AI Chat."
+        "en": "Sign in to your SinglePageStartup account.",
+        "ru": "Войдите в аккаунт SinglePageStartup."
       }
     },
     "seoDisplay": {
       "twitterTitle": {
-        "en": "Sign in to AI Chat — SinglePageStartup",
-        "ru": "Вход в AI Chat — SinglePageStartup"
+        "en": "Sign in — SinglePageStartup",
+        "ru": "Вход — SinglePageStartup"
       },
       "opengraphTitle": {
-        "en": "Sign in to AI Chat — SinglePageStartup",
-        "ru": "Вход в AI Chat — SinglePageStartup"
+        "en": "Sign in — SinglePageStartup",
+        "ru": "Вход — SinglePageStartup"
       },
       "opengraphLocale": {
         "en": "en_US",
         "ru": "ru_RU"
       },
       "twitterDescription": {
-        "en": "Sign in to work with AI Chat projects and documents.",
-        "ru": "Вход в аккаунт для работы с проектами и документами AI Chat."
+        "en": "Sign in to your SinglePageStartup account.",
+        "ru": "Войдите в аккаунт SinglePageStartup."
       },
       "opengraphDescription": {
-        "en": "Sign in to work with AI Chat projects and documents.",
-        "ru": "Вход в аккаунт для работы с проектами и документами AI Chat."
+        "en": "Sign in to your SinglePageStartup account.",
+        "ru": "Войдите в аккаунт SinglePageStartup."
       }
     }
   },
   "id": "7068a7fc-c85c-49f9-9f4d-37ece256a38c",
-  "title": "AI Chat — sign-in",
+  "title": "Sign in",
   "url": "/rbac/subject/authentication/email-and-password",
   "slug": "page-eaa32d5dbfa39b3aceb23aa40d1627577e40cb3f5ef12298a29b2fcc1a6ab3ad",
   "description": "Description",
   "createdAt": "2026-10-11T02:04:07.725Z",
-  "updatedAt": "2026-11-10T23:43:33.937Z",
+  "updatedAt": "2026-12-22T20:04:21.669Z",
   "variant": "noindex",
   "className": "",
   "language": "en",

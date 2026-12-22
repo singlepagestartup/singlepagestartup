@@ -1,0 +1,27 @@
+{
+  "componentName": "rbac.subject",
+  "pageName": "rbac",
+  "nodeId": "859:27",
+  "variantNodeId": "981:123",
+  "variantName": "me-social-module-profile-id-settings",
+  "metadata": {
+    "singlepagestartup.studio.blockId": "rbac.subject.me-social-module-profile-id-settings",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "rbac/subject/singlepage/me/social-module/profile/id/settings/default",
+    "sps.figma.component": "rbac.subject",
+    "sps.figma.variant": "me-social-module-profile-id-settings",
+    "sps.source.module": "rbac",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "subject",
+    "sps.source.variant": "me-social-module-profile-id-settings",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/settings/default/Component.tsx",
+    "sps.code.story": "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/settings/default/Component.stories.tsx",
+    "sps.figma.nodeId": "859:27",
+    "sps.figma.variantNodeId": "981:123",
+    "sps.figma.storybookReferenceNodeId": "981:298",
+    "sps.storybook.imageCount": "1"
+  },
+  "storybookReferenceNodeId": "981:298",
+  "storybookImageCount": 1
+}

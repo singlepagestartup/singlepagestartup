@@ -22,7 +22,7 @@ const storyLink = (label: string, story: string): IFooterLink => ({
 export const defaultFooterDefaultProps: FooterDefaultProps = {
   brand: "SinglePageStartup",
   description:
-    "Prepare your business materials in AI Chat. Build your product with the free Code Framework.",
+    "Build your product with SinglePageStartup and the free Code Framework.",
   copyright: "© 2026 SinglePageStartup",
   columns: [
     {
@@ -38,7 +38,6 @@ export const defaultFooterDefaultProps: FooterDefaultProps = {
       links: [
         storyLink("AI agent services", "framework-service-list"),
         storyLink("Plans and tokens", "ecommerce-module-token-find"),
-        storyLink("Help", "ai-chat-help"),
       ],
     },
     {

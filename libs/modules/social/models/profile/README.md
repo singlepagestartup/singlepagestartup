@@ -31,7 +31,7 @@ The admin form marks unknown identifiers as unavailable.
 
 ## Variants
 
-- `id-settings-ai-chat`: personal Profile editor receiving an avatar slot and save callback from RBAC Subject.
+- `id-settings`: personal Profile editor receiving an avatar slot and save callback from RBAC Subject.
 
 - `byline`: Studio avatar/name presentation using the stored localized title and current avatar. The larger size includes the stored subtitle. Missing media shows initials derived from the stored title or slug.
 
@@ -55,10 +55,6 @@ the corresponding RBAC Action expires.
 - `overview-default`: profile hero section with description and widgets.
 - `articles-default`: responsive grid of linked Blog article cards, ordered by the relation's `orderIndex` ascending.
 - `button-default`: compact button for profile.
-- `thread-list-sidebar-ai-chat`: collapsible Documents navigation with Thread links, a document count and the selected item. It starts expanded and supports pointer and keyboard toggling.
-
-Documents and topic rows use Social Thread `list-item-sidebar-ai-chat`.
-
 - `find`: data-fetch wrapper for querying profiles.
 - `admin-form`: admin create/edit form for localized fields and metadata.
 - `admin-select-input`: admin select input for choosing a profile.

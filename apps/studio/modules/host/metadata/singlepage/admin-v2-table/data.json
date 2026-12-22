@@ -211,33 +211,6 @@
       "twitterUrl": "https://singlepagestartup.com/ru/blog/articles/nextjs-server-client-components",
       "twitterDomain": "singlepagestartup.com",
       "twitterAppCountry": null
-    },
-    {
-      "id": "5bc6af0b-2227-4850-a378-ce5226bb92f1",
-      "createdAt": "2026-01-01T00:00:00.000Z",
-      "updatedAt": "2026-01-01T00:00:00.000Z",
-      "variant": "default",
-      "title": "ИИ-помощник и база знаний проекта — SinglePageStartup",
-      "description": "Как использовать материалы проекта в диалоге с ИИ и при разработке веб-приложения.",
-      "keywords": "ИИ-помощник, база знаний, AI Chat, разработка с ИИ",
-      "author": "SinglePageStartup",
-      "viewport": null,
-      "opengraphImage": null,
-      "twitterImage": null,
-      "opengraphTitle": "ИИ-помощник и база знаний проекта — SinglePageStartup",
-      "opengraphDescription": "Как использовать материалы проекта в диалоге с ИИ и при разработке веб-приложения.",
-      "opengraphUrl": "https://singlepagestartup.com/ru/ai-chat",
-      "opengraphType": "website",
-      "opengraphSiteName": "SinglePageStartup",
-      "opengraphLocale": "ru_RU",
-      "twitterCard": "summary_large_image",
-      "twitterSite": null,
-      "twitterCreator": null,
-      "twitterTitle": "ИИ-помощник и база знаний проекта — SinglePageStartup",
-      "twitterDescription": "Как использовать материалы проекта в диалоге с ИИ и при разработке веб-приложения.",
-      "twitterUrl": "https://singlepagestartup.com/ru/ai-chat",
-      "twitterDomain": "singlepagestartup.com",
-      "twitterAppCountry": null
     }
   ]
 }

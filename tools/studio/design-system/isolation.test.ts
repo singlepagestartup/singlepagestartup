@@ -543,16 +543,6 @@ test("Studio code, styles and Storybook configuration do not import production",
   expect(violations).toEqual([]);
 });
 
-test("content generation writes only local Studio derivatives", () => {
-  const generator = readFileSync(
-    path.join(root, "tools/studio/products/publish-ai-chat.ts"),
-    "utf8",
-  );
-  expect(generator).not.toContain("libs/");
-  expect(generator).not.toContain("apps/host/");
-  expect(generator).toContain("apps/studio/modules/");
-});
-
 test("Modules and Workspace own independent presentation code and fixtures, including tests", () => {
   for (const owner of ["workspace", "modules"] as const) {
     const entries = files(path.join(studio, owner)).filter((file) =>
@@ -577,7 +567,7 @@ test("Module decorators and fonts do not inherit Workspace styling", () => {
 test("the editable website prototype uses Workspace visual tokens", () => {
   const prototype = path.join(
     studio,
-    "workspace/products/singlepage/ai-chat/website/Preview",
+    "workspace/products/singlepage/singlepagestartup/website",
   );
   const violations = files(prototype).filter((file) => {
     if (!/\.tsx?$/.test(file)) return false;

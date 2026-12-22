@@ -14,5 +14,3 @@ export interface ISkeletonProps {
   className?: string;
   rows?: number;
 }
-
-export type { ISourceCardProps } from "./singlepage/id/ai-chat/interface";

@@ -38,7 +38,7 @@ function AttachmentList({ items, language }: IAttachmentListProps) {
         const attachment = (
           <FileStorageModuleFile
             isServer={false}
-            variant="attachment-ai-chat"
+            variant="chat-attachment"
             layout="message"
             dataSource="props"
             data={file}

@@ -20,9 +20,7 @@ Threads group messages within chats.
 
 ## Variants
 
-- `id-ai-chat`: Thread header, message and composer slots. A supplied context slot adds a sidebar at `xl` and a Chat/Context switch on smaller screens.
-- `download-ai-chat`: presentation for a supplied document export action and pending state.
-- `list-item-sidebar-ai-chat`: memoized document or topic link with a selected state, Studio glyphs and a localized destination.
+- `chat-sidebar-item`: memoized document or topic link with a selected state, Studio glyphs and a localized destination.
 - `default`: placeholder thread view.
 - `find`: data-fetch wrapper for querying threads.
 - `admin-form`: admin create/edit form for thread fields.

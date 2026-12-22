@@ -195,11 +195,11 @@ it("keeps two same-variant authentication instances bound to their own saved con
   ]);
 });
 
-it("leaves a Widget with the retired registration variant empty", () => {
+it("leaves a Widget with an unregistered variant empty", () => {
   const { container } = render(
     <Widget
       isServer={false}
-      variant={"subject-me-authentication-registration-ai-chat" as any}
+      variant={"unregistered-widget-variant" as any}
       data={{ id: "rbac-registration" } as any}
       language="en"
     />,

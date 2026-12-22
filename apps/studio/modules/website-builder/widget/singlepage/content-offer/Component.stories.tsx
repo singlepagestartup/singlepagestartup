@@ -27,6 +27,6 @@ export const Light: Story = {
     eyebrow: "Framework price",
     title: "Free",
     description: "Source code and documentation under MIT.",
-    note: "Coding tools, infrastructure and hosted AI Chat are separate.",
+    note: "Coding tools and infrastructure have separate costs.",
   },
 };

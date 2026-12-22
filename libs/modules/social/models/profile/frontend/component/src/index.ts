@@ -5,4 +5,4 @@ export type { IBylineSkeletonProps } from "./lib/singlepage/byline/interface";
 
 export { getLocalizedPlainText } from "./lib/singlepage/plain-text";
 
-export { ProfileSettingsPanel } from "./lib/singlepage/id-settings-ai-chat/ProfileSettingsPanel";
+export { ProfileSettingsPanel } from "./lib/singlepage/id-settings/ProfileSettingsPanel";

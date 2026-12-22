@@ -1,2 +1,5 @@
+import type { IContentModelVariant } from "@sps/shared-frontend-api";
+
 export { render } from "./Markdown";
-export { policy } from "../footer-ai-chat";
+
+export const policy = {} satisfies IContentModelVariant;

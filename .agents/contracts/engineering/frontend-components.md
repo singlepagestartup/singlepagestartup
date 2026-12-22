@@ -166,6 +166,14 @@ For ordinary saved-record variants, bind the model SDKs and renderer to
 Implement the view in `Component.tsx` and its interactive controls in an
 optional `ClientComponent.tsx`.
 
+An Admin V2 entrypoint that configures the shared `SchemaForm` or
+`editableRelationTable` can be a client `index.tsx`. Keep the Provider,
+SDK bindings, endpoint pickers and section callbacks together there when
+the shared component owns the form or table. Check the owning relation's
+[form](../../../libs/modules/billing/relations/invoices-to-transactions/frontend/component/src/lib/singlepage/admin-v2/form/index.tsx)
+and [table](../../../libs/modules/billing/relations/invoices-to-transactions/frontend/component/src/lib/singlepage/admin-v2/table/index.tsx)
+for examples. A custom view still follows the variant file roles below.
+
 For a custom operation without a record input, such as `authenticationMe`, use
 `@sps/shared-frontend-components/singlepage/reader` as the Provider, Suspense and
 error boundary. The variant's `index.tsx` selects its local `client.tsx` or
@@ -480,7 +488,8 @@ same landmark ownership as their production composition.
 
 Local `client.tsx` and `server.tsx` are allowed when the variant needs data
 interactions that the shared reader cannot express, such as additional SDK
-requests, dependent reads or a custom SDK operation. Keep the same variant
+requests, dependent reads, a custom SDK operation or mapping its result
+to the typed view inputs declared in `interface.ts`. Keep the same variant
 folder and file roles; this does not require a different component layout.
 A visual or interaction change alone continues to use the shared reader.
 

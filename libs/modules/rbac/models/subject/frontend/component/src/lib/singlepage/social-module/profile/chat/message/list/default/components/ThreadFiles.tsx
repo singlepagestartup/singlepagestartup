@@ -170,7 +170,7 @@ const FileList = memo(function FileList(props: IFileListProps) {
         ) : (
           <li key={`public:${item.file.id}`} className="min-w-0">
             <FileStorageModuleFile
-              variant="attachment-ai-chat"
+              variant="chat-attachment"
               isServer={false}
               data={item.file}
               dataSource="props"

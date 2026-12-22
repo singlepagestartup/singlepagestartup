@@ -2,7 +2,7 @@
   "title": "Войти",
   "description": [],
   "successDescription": [
-    "Откройте рабочее пространство, чтобы вернуться к документам и перепискам."
+    "Откройте свой аккаунт, чтобы вернуться к перепискам и заказам."
   ],
   "labels": {
     "email-label": "Электронная почта",
@@ -10,12 +10,12 @@
     "password-label": "Пароль",
     "submit": "Войти",
     "forgot-label": "Забыли пароль?",
-    "forgot-href": "/ai-chat/help",
+    "forgot-href": "/reset-password",
     "register-label": "Создать аккаунт",
     "register-href": "/rbac/subject/authentication/email-and-password/registration",
     "no-account": "Ещё нет аккаунта?",
-    "continue-label": "Открыть рабочее пространство",
-    "continue-href": "/ai-chat/social/profiles/example",
+    "continue-label": "Открыть аккаунт",
+    "continue-href": "/rbac/subject/settings",
     "email-error": "Введите корректный адрес электронной почты.",
     "password-error": "Введите пароль.",
     "success-message": "Вы снова с нами."

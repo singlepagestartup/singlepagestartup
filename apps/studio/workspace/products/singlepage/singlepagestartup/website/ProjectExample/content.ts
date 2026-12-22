@@ -12,7 +12,7 @@ export const webinarArtwork = Object.fromEntries(
   ]),
 );
 
-/** Illustrative course records, not the runtime catalogue or AI Chat tariffs. */
+/** Illustrative course records for the fictional webinar example. */
 export function exampleCourses(
   labels: Record<string, string>,
 ): IExampleCourse[] {
@@ -26,7 +26,7 @@ export function exampleCourses(
       usd: 59,
     },
     {
-      id: "ai-chat",
+      id: "assistant-course",
       title: labels["demo-course-two"],
       description: labels["demo-course-two-description"],
       lessons: labels["demo-course-two-lessons"],

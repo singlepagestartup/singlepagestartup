@@ -14,7 +14,7 @@ jest.mock(
 );
 jest.mock("@sps/shared-ui-shadcn", () => ({ TipTap: () => null }));
 import { renderToStaticMarkup } from "react-dom/server";
-const widgets = [{ id: "website-widget", variant: "landing-ai-chat" }];
+const widgets = [{ id: "website-widget", variant: "content-default" }];
 const widgetReads = jest.fn();
 const widgetRenders = jest.fn();
 const subjectCalls = jest.fn();
@@ -34,7 +34,7 @@ jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
       );
       return <Help {...props} />;
     }
-    return <main data-variant={props.variant}>{props.children}</main>;
+    return <section data-variant={props.variant}>{props.children}</section>;
   },
 }));
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
@@ -47,7 +47,7 @@ jest.mock("@sps/rbac/models/widget/frontend/component", () => ({
   Component: (props: any) => {
     if (props.variant === "find")
       return props.children({ data: [{ id: "project-widget" }] });
-    if (props.variant === "subject-me-social-module-profile-create-ai-chat") {
+    if (props.variant === "subject-me-profile-settings") {
       projectWidgetCalls(props);
       return <section aria-label="Project chooser" />;
     }
@@ -104,7 +104,7 @@ beforeEach(() => {
   subjectCalls.mockClear();
   projectWidgetCalls.mockClear();
 });
-it.each(["content-help-default", "content-hero"])(
+it.each(["content-help-default", "content-hero", "content-default"])(
   "renders its exact persisted %s without cross-module record discovery",
   (variant) => {
     widgets[0].variant = variant;
@@ -132,8 +132,8 @@ it("mounts the standard cart and account controls in the saved navbar", () => {
 });
 
 it("leaves the Host slot empty for the retired navbar variant", () => {
-  widgets[0].variant = "navbar-ai-chat";
+  widgets[0].variant = "navbar-retired";
   const html = renderToStaticMarkup(<Component {...props} />);
-  expect(html).toBe('<main data-variant="navbar-ai-chat"></main>');
+  expect(html).toBe('<section data-variant="navbar-retired"></section>');
   expect(subjectCalls).not.toHaveBeenCalled();
 });

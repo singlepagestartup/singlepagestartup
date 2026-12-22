@@ -16,7 +16,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { aiChatAccount } from "../../../account/fixture";
+import { studioAccount } from "../../../account/fixture";
 import { useStudioAccount } from "../../../account/Account";
 import { Component as EmailAndPasswordAuthenticationForm } from "../../email-and-password/authentication-form/default/index";
 import { Component as EthereumVirtualMachine } from "../../ethereum-virtual-machine/default/index";
@@ -34,7 +34,7 @@ export function Component({
   const [recovered, setRecovered] = useState(false);
   const id = useId();
   const { account, signIn } = useStudioAccount();
-  const previewEmail = recovery?.email ?? account.email ?? aiChatAccount.email!;
+  const previewEmail = recovery?.email ?? account.email ?? studioAccount.email!;
   const complete = useCallback(
     (email: string) => {
       signIn(email);

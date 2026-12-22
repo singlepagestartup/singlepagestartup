@@ -8,7 +8,7 @@ import {
   isReleasedOrderFile,
   orderStatusLabel,
 } from "@sps/ecommerce/models/order/sdk/model";
-import { isSupportedAiChatAttachment } from "@sps/shared-utils";
+import { isSupportedChatAttachment } from "@sps/shared-utils";
 import type {
   IModel as Order,
   IOrderWork,
@@ -732,7 +732,7 @@ export class Service {
     const result = await this.knowledgeArtifact(customerId, work);
     if (
       !result ||
-      !isSupportedAiChatAttachment({
+      !isSupportedChatAttachment({
         name: result.name,
         type: result.mimeType,
       })
@@ -794,7 +794,7 @@ export class Service {
           "GET",
         );
         if (
-          !isSupportedAiChatAttachment({ name: file.name, type: file.mimeType })
+          !isSupportedChatAttachment({ name: file.name, type: file.mimeType })
         ) {
           throw new Error(
             "Validation error. This result format cannot be indexed",

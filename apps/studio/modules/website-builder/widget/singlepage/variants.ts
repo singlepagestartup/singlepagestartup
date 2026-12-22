@@ -32,17 +32,13 @@ import { Component as ContentRich } from "./content-rich/index";
 import { Component as ContentTestimonials } from "./content-testimonials/index";
 import { Component as ContentAuthenticationSplit } from "./content/authentication/split/index";
 import { Component as ContentForgotPasswordSplit } from "./content/forgot-password/split/index";
-import { Component as ContentAiChatHelp } from "./content/ai-chat/help/index";
-import { Component as ContentAiChatMaterialsProcessing } from "./content/ai-chat/materials-processing/index";
 import { Component as ContentRegistrationSplit } from "./content/registration/split/index";
 import { Component as ContentResetPasswordSplit } from "./content/reset-password/split/index";
 import { Component as ContentSocialChatDefault } from "./content/social/chat-default/index";
 import { Component as FooterCompact } from "./footer-compact/index";
 import { Component as FooterDefault } from "./footer-default/index";
-import { Component as FooterAiChat } from "./footer/ai-chat/index";
 import { Component as List } from "./list/index";
 import { Component as NavbarDefault } from "./navbar-default/index";
-import { Component as NavbarAiChat } from "./navbar/ai-chat/index";
 
 export const variants = {
   "content-wallet-accounts": ContentWalletAccounts,
@@ -79,15 +75,11 @@ export const variants = {
   "content-testimonials": ContentTestimonials,
   "content-authentication-split": ContentAuthenticationSplit,
   "content-forgot-password-split": ContentForgotPasswordSplit,
-  "content-ai-chat-help": ContentAiChatHelp,
-  "content-ai-chat-materials-processing": ContentAiChatMaterialsProcessing,
   "content-registration-split": ContentRegistrationSplit,
   "content-reset-password-split": ContentResetPasswordSplit,
   "content-social-chat-default": ContentSocialChatDefault,
   "footer-compact": FooterCompact,
   "footer-default": FooterDefault,
-  "footer-ai-chat": FooterAiChat,
   list: List,
   "navbar-default": NavbarDefault,
-  "navbar-ai-chat": NavbarAiChat,
 };

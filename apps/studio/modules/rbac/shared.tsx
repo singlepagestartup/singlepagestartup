@@ -3,7 +3,7 @@ import { Component as SharedIcon } from "../shared/icon";
 import { forwardRef, type SVGProps } from "react";
 import { twMerge as twMerge } from "tailwind-merge";
 import type IconGlyphs from "../shared/icon/singlepage/phosphor/icons.json";
-import { aiChatAccount } from "./subject/singlepage/me/account/fixture";
+import { studioAccount } from "./subject/singlepage/me/account/fixture";
 type ModuleIcon = ReturnType<typeof createIcon>;
 interface IModuleIconProps extends SVGProps<SVGSVGElement> {
   size?: number;
@@ -165,15 +165,15 @@ export const defaultRbacUser: RbacAccountUser = {
   name: "Sarah Kim",
   email: "sarah@sps.dev",
   role: "Head of Product",
-  avatar: aiChatAccount.profile.avatar!,
+  avatar: studioAccount.profile.avatar!,
 };
 export const defaultRbacStudioAuthUsers: RbacStudioAuthUser[] = [
   {
     name: "Alex",
-    email: aiChatAccount.email,
+    email: studioAccount.email,
     role: "",
     slug: "alex",
-    avatar: aiChatAccount.profile.avatar!,
+    avatar: studioAccount.profile.avatar!,
   },
   {
     ...defaultRbacUser,
@@ -184,14 +184,14 @@ export const defaultRbacStudioAuthUsers: RbacStudioAuthUser[] = [
     email: "james@sps.dev",
     role: "CTO",
     slug: "james-carter",
-    avatar: aiChatAccount.profile.avatar!,
+    avatar: studioAccount.profile.avatar!,
   },
   {
     name: "Marcus Webb",
     email: "marcus@sps.dev",
     role: "Lead Engineer",
     slug: "marcus-webb",
-    avatar: aiChatAccount.profile.avatar!,
+    avatar: studioAccount.profile.avatar!,
   },
 ];
 export const defaultRbacIdentities: RbacIdentity[] = [

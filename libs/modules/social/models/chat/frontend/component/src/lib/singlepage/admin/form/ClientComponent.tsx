@@ -120,7 +120,12 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Type title"
-          options={variants.map((variant) => [variant, variant])}
+          options={[
+            ...variants,
+            ...(props.data?.variant && !variants.includes(props.data.variant)
+              ? [props.data.variant]
+              : []),
+          ].map((variant) => [variant, variant])}
         />
 
         {props.profilesToChats

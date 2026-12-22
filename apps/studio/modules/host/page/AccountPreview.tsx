@@ -3,16 +3,15 @@
 import type { MouseEvent } from "react";
 import {
   AccountProvider,
-  type IAIChatAccount,
+  type IStudioAccount,
 } from "../../rbac/subject/singlepage/me/account/Account";
-import { aiChatAccount } from "../../rbac/subject/singlepage/me/account/fixture";
-import { NavigationProvider } from "../layout/singlepage/ai-chat-landing/Navigation";
+import { studioAccount } from "../../rbac/subject/singlepage/me/account/fixture";
 import { Component as Page, type ILoginPageProps } from "./index";
 
 export interface IAccountPreviewProps {
   loginCopy?: ILoginPageProps["copy"];
   initialHref: string;
-  account?: IAIChatAccount;
+  account?: IStudioAccount;
   signedIn?: boolean;
   onNavigate?: (href: string) => void;
 }
@@ -22,18 +21,19 @@ const routes = {
     "rbac-module-subject-me-authentication-select-method-split",
   "/rbac/subject/authentication/email-and-password/registration":
     "rbac-module-subject-me-authentication-registration-split",
-  "/rbac/subjects/settings": "rbac-module-subject-me-settings-ai-chat",
-  "/framework/help": "ai-chat-help",
-  "/ecommerce":
-    "rbac-module-subject-me-ecommerce-module-order-checkout-tokens-ai-chat",
+  "/rbac/subject/settings": "rbac-module-subject-me-settings",
+  "/reset-password": "rbac-module-subject-me-authentication-reset-password",
+  "/framework": "framework",
+  "/privacy": "privacy",
+  "/terms": "terms",
 } as const;
 
 export function AccountPreview({
   loginCopy,
   initialHref,
-  account = aiChatAccount,
+  account = studioAccount,
   signedIn,
-  onNavigate = () => {},
+  onNavigate,
 }: IAccountPreviewProps) {
   const variant = routes[initialHref as keyof typeof routes];
   if (!variant) {
@@ -60,7 +60,10 @@ export function AccountPreview({
     const href = anchor.getAttribute("href");
     if (!href || !(href in routes)) return;
     event.preventDefault();
-    onNavigate(href);
+    if (onNavigate) onNavigate(href);
+    else
+      (window.top ?? window).location.href =
+        `/?path=/story/modules-host-models-page-singlepage-${routes[href as keyof typeof routes]}--default`;
   }
 
   return (
@@ -68,16 +71,14 @@ export function AccountPreview({
       account={account}
       signedIn={signedIn ?? !initialHref.includes("/authentication/")}
     >
-      <NavigationProvider navigate={onNavigate}>
-        <div onClick={followLink} data-preview-href={initialHref}>
-          {variant ===
-          "rbac-module-subject-me-authentication-select-method-split" ? (
-            <Page variant={variant} copy={loginCopy} />
-          ) : (
-            <Page variant={variant} />
-          )}
-        </div>
-      </NavigationProvider>
+      <div onClick={followLink} data-preview-href={initialHref}>
+        {variant ===
+        "rbac-module-subject-me-authentication-select-method-split" ? (
+          <Page variant={variant} copy={loginCopy} />
+        ) : (
+          <Page variant={variant} />
+        )}
+      </div>
     </AccountProvider>
   );
 }

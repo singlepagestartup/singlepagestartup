@@ -148,7 +148,7 @@ describe("current product catalog", () => {
     ).toThrow("unknown page field");
     expect(() =>
       parseProductCatalog(
-        source([page({ source: "ai-chat/website/Landing.tsx" })]),
+        source([page({ source: "another-product/website/Landing.tsx" })]),
         "startup",
       ),
     ).toThrow("inside its product");

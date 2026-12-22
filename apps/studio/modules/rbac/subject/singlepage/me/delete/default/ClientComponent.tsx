@@ -121,9 +121,10 @@ export function SubjectMeDelete(props?: IComponentProps) {
     ...defaultSubjectMeDeleteProps,
     ...props,
   };
-  const [pendingSubject, setPendingSubject] = useState<RbacSubject | null>(
-    null,
-  );
+  const [pendingSubject, setPendingSubject] = useState<Pick<
+    RbacSubject,
+    "id" | "slug"
+  > | null>(null);
   const [result, setResult] = useState("");
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
     null,

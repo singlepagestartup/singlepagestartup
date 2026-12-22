@@ -4,7 +4,7 @@ issue_title: "Согласовать основную область стран�
 start_date: 2026-12-20T19:18:44Z
 plan_file: thoughts/shared/plans/singlepage/ISSUE-481.md
 status: complete
-completed_date: 2026-12-20
+completed_date: 2026-12-22
 ---
 
 # Implementation Progress: ISSUE-481
@@ -13,6 +13,14 @@ completed_date: 2026-12-20
 **Plan**: `thoughts/shared/plans/singlepage/ISSUE-481.md`
 
 ## Phase Progress
+
+### Доработки по рецензии 22 декабря
+
+- [x] Сверены актуальные правила SDK и клиентских входов Admin V2 с main.
+- [x] Удалён интерфейс снятого продукта. Общие формы и чаты проверены отдельно.
+- [x] В `content-default` перенесены четыре сохранённых блока. После повторного импорта их ID и содержимое совпадают. Восемь устаревших страниц сняты, девятая сохраняет текст об обработке материалов по адресу `/materials-processing`.
+- [x] В правилах разработки и Code Review закреплены обязательная проверка `main` в Layout, назначение секций и слотов и структура вариантов.
+- [x] Повторная проверка и обновление [PR #555](https://github.com/singlepagestartup/singlepagestartup/pull/555). На базе `008af45438` все три аудита frontend и SDK прошли, Host и Storybook собрались, пройдены 153 проверки в Chromium и 14 историй Storybook. [Свежие результаты и ограничения](../../processes/singlepage/ISSUE-481.md#итог-рецензии-от-22-декабря-2026-года) приведены отдельно от прежних прогонов.
 
 ### Phase 1: Контракт архитектуры, baseline и критерии приёмки
 
@@ -223,17 +231,17 @@ completed_date: 2026-12-20
 
 - [x] PR created: [#555](https://github.com/singlepagestartup/singlepagestartup/pull/555)
 - [x] PR number: 555
-- Implementation commit: `fd077e42f316092e8a06a47c6ab6067b3497835d`
-- Base: `7948db7c97c01f6ec48398fe39a2fd0e7ec93ebe`
+- Initial implementation commit: `fd077e42f316092e8a06a47c6ab6067b3497835d`
+- Base: `008af4543839f60b6a88bd47a04a79ba478b2082`
 - [x] PR marked ready for review, mergeable.
 - [x] Project status `Code Review` verified by the standard submission helper.
 
 ### Final Status
 
 - [x] All phases completed
-- [ ] All automated verification passed — inherited failures in three combined commands and the additional DB-scenario rerun blocked by the shared development schema, detailed above.
+- [ ] All automated verification passed. The repository-wide module and Studio checks still report inherited failures. The full integration suite was not repeated for this revision.
 - [x] Issue submitted for Code Review: [comment](https://github.com/singlepagestartup/singlepagestartup/issues/481#issuecomment-7896255301)
 
 ---
 
-**Last updated**: 2026-12-22T19:22:49Z
+**Last updated**: 2026-12-22T20:17:33Z

@@ -12,7 +12,6 @@ import { Component as AdminV2Form } from "./admin-v2-form/index";
 import { Component as AdminV2List } from "./admin-v2-list/index";
 import { Component as AdminV2SelectInput } from "./admin-v2-select-input/index";
 import { Component as AdminV2Table } from "./admin-v2-table/index";
-import { Component as AiChatHelp } from "./ai-chat-help/index";
 import { Component as BlogModuleArticleFind } from "./blog-module-article-find/index";
 import { Component as BlogModuleArticlePrivateSlug } from "./blog-module-article-private-slug/index";
 import { Component as BlogModuleArticleSlug } from "./blog-module-article-slug/index";
@@ -34,9 +33,7 @@ import { Component as RbacModuleSubjectMeAuthenticationSelectMethodSplit } from 
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckout } from "./rbac-module-subject-me-ecommerce-module-order-checkout/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutConfirmation } from "./rbac-module-subject-me-ecommerce-module-order-checkout-confirmation/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutPayment } from "./rbac-module-subject-me-ecommerce-module-order-checkout-payment/index";
-import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutTokensAiChat } from "./rbac-module-subject-me-ecommerce-module-order-checkout-tokens-ai-chat/index";
 import { Component as RbacModuleSubjectMeSettings } from "./rbac-module-subject-me-settings/index";
-import { Component as RbacModuleSubjectMeSettingsAiChat } from "./rbac-module-subject-me-settings-ai-chat/index";
 import { Component as Root } from "./root/index";
 import { Component as SocialModuleChatIdThreadId } from "./social-module-chat-id-thread-id/index";
 import { Component as SocialModuleProfileSlugAuthor } from "./social-module-profile-slug-author/index";
@@ -60,7 +57,6 @@ export const variants = {
   "admin-v2-list": AdminV2List,
   "admin-v2-select-input": AdminV2SelectInput,
   "admin-v2-table": AdminV2Table,
-  "ai-chat-help": AiChatHelp,
   "blog-module-article-find": BlogModuleArticleFind,
   "blog-module-article-private-slug": BlogModuleArticlePrivateSlug,
   "blog-module-article-slug": BlogModuleArticleSlug,
@@ -89,10 +85,7 @@ export const variants = {
     RbacModuleSubjectMeEcommerceModuleOrderCheckoutConfirmation,
   "rbac-module-subject-me-ecommerce-module-order-checkout-payment":
     RbacModuleSubjectMeEcommerceModuleOrderCheckoutPayment,
-  "rbac-module-subject-me-ecommerce-module-order-checkout-tokens-ai-chat":
-    RbacModuleSubjectMeEcommerceModuleOrderCheckoutTokensAiChat,
   "rbac-module-subject-me-settings": RbacModuleSubjectMeSettings,
-  "rbac-module-subject-me-settings-ai-chat": RbacModuleSubjectMeSettingsAiChat,
   root: Root,
   "social-module-chat-id-thread-id": SocialModuleChatIdThreadId,
   "social-module-profile-slug-author": SocialModuleProfileSlugAuthor,

@@ -6,8 +6,8 @@
   "className": null,
   "id": "9766a057-17ad-4d54-8ad5-4c98c7954e61",
   "createdAt": "2026-10-11T21:17:36.047Z",
-  "updatedAt": "2026-10-11T21:17:36.047Z",
-  "variant": "footer-ai-chat",
-  "adminTitle": "AI Chat · footer-ai-chat",
+  "updatedAt": "2026-12-22T20:04:19.792Z",
+  "variant": "footer-default",
+  "adminTitle": "Account footer",
   "slug": "ai-chat-footer"
 }

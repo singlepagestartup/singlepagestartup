@@ -10,7 +10,7 @@ const repository = segment.acquisition.find(
   (entry) => entry.id === "repository",
 )!;
 
-/** Materials and the reviewed landing page share the same registration destination. */
+/** Materials and the landing page use the acquisition links from the sales process. */
 export const frameworkActions = {
   primary: {
     label: website.cta,

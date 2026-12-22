@@ -95,11 +95,8 @@ For usage pricing, Billing places one hold per request on the buyer's USD wallet
 
 For a fixed-price service, the buyer's execution transactions are zero. The agent sends a protected draft and one invoice at the current offer price. Confirmed payment opens access to the original and the revisions stage. The store funds revisions until the customer approves the work. [Billing transactions](../billing/models/transaction/README.md)
 
-AI Chat composers accumulate file selections in one horizontally scrolling row
-above the text field. Cards have previews, removal, drag reordering and arrow
-controls. Enter submits the message. Shift+Enter inserts a line.
-AI Chat messages and Knowledge uploads accept PNG, JPG, WebP, GIF, PDF, TXT,
-MD, CSV and JSON. Messages also accept AVIF, HTML, audio and video. The AI Chat
+Chat messages and Knowledge uploads accept PNG, JPG, WebP, GIF, PDF, TXT,
+MD, CSV and JSON. Messages also accept AVIF, HTML, audio and video. The chat
 message endpoint rejects new standalone SVG uploads. Private customer work and
 employee chats accept SVG and scripts as downloadable files. Previously stored
 SVG images remain readable and are rendered as PNG for model input without

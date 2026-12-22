@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "AI Chat",
-    "ru": "AI-чат"
+    "en": "Services",
+    "ru": "Услуги"
   },
   "subtitle": {},
-  "url": "/",
+  "url": "/framework/services",
   "className": "w-fit",
   "id": "7c8e9baf-6817-43a8-8a9d-ab9cb67ebe94",
   "createdAt": "2026-10-23T20:18:03.750Z",
-  "updatedAt": "2026-10-23T20:18:03.750Z",
+  "updatedAt": "2026-12-22T20:04:20.700Z",
   "variant": "ghost",
-  "adminTitle": "AI Chat",
+  "adminTitle": "Services",
   "slug": "framework-footer-products-chat"
 }

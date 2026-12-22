@@ -85,38 +85,13 @@ describe("Studio presentation structure", () => {
   });
 
   /**
-   * BDD Scenario: Keep AI Chat's first-stage text review loop visible
-   * Given Project model guides separate product drafts through correction
-   * When its text source and React layout are reviewed
-   * Then both lead to reviewed texts, export and a project topic
-   */
-  test("keeps the first-stage text review loop aligned across text and layout", () => {
-    const document = source(
-      "apps/studio/workspace/products/singlepage/ai-chat/content/workspace-map.md",
-    );
-    const layout = source(
-      "apps/studio/workspace/products/singlepage/ai-chat/content/WorkspaceMap.tsx",
-    );
-
-    expect(document).toContain("```mermaid\nflowchart LR");
-    expect(document).toContain("D --> E[Недочёты и критические предположения]");
-    expect(document).toContain(
-      "G --> H[Принятие, выгрузка и прикрепление к теме]",
-    );
-    expect(document).toContain("G --> E");
-    expect(layout).toContain('title: "Недочёты, найденные AI"');
-    expect(layout).toContain('title: "Проверьте, выгрузите и откройте тему"');
-    expect(layout).toContain("Неизвестный факт или предположение");
-  });
-
-  /**
    * BDD Scenario: Keep every product definition decision-ready
    * Given Studio owns separate passport and economics documents
-   * When the template and both current framework products are validated
+   * When the template and current framework product are validated
    * Then each decision has one owning document and the combined web form remains compatible
    */
   test("keeps a product description and economics as separate documents", () => {
-    for (const id of ["singlepagestartup", "ai-chat"]) {
+    for (const id of ["singlepagestartup"]) {
       const product = source(
         `apps/studio/workspace/products/singlepage/${id}/product.md`,
       );
@@ -137,13 +112,13 @@ describe("Studio presentation structure", () => {
   });
 
   /**
-   * BDD Scenario: Review AI Chat presentation slides as Text and Layout
-   * Given AI Chat has a product-owned React presentation
+   * BDD Scenario: Review product presentation slides as Text and Layout
+   * Given the framework has a product-owned React presentation
    * When Studio loads its slide data and renderer
    * Then each slide supplies reviewable Markdown text and the shared PDF-ready layout
    */
   test("keeps each presentation's content in its owning React source", () => {
-    for (const id of ["singlepagestartup", "ai-chat"]) {
+    for (const id of ["singlepagestartup"]) {
       const root = `apps/studio/workspace/products/singlepage/${id}/presentation`;
       const renderer = source(`${root}/ProjectPresentation.tsx`);
       expect(renderer).toContain("export const presentationContent");

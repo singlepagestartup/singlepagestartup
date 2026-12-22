@@ -20,7 +20,9 @@ const mockSubscriptions = new Set<symbol>();
 function mockSubscription() {
   const token = Symbol();
   mockSubscriptions.add(token);
-  return () => { mockSubscriptions.delete(token); };
+  return () => {
+    mockSubscriptions.delete(token);
+  };
 }
 jest.mock("@sps/file-storage/models/file/sdk/client", () => ({
   api: {
@@ -76,7 +78,7 @@ jest.mock("../admin/form", () => ({ Component: () => null }));
 jest.mock("../admin/select-input", () => ({ Component: () => null }));
 jest.mock("../admin/table", () => ({ Component: () => null }));
 jest.mock("../admin/table-row", () => ({ Component: () => null }));
-jest.mock("../attachment-ai-chat", () => ({ Component: () => null }));
+jest.mock("../chat-attachment", () => ({ Component: () => null }));
 
 import { queryClient } from "@sps/shared-frontend-client-api";
 import { Component as File, ProtectedMediaProvider } from "../../../index";
@@ -158,9 +160,9 @@ it("retains public SSR output and the ordinary metadata reader without a binary 
   expect(mockFindById).toHaveBeenCalledWith({
     id: file.id,
   });
-  expect(screen.getByRole("img", { name: file.alt.en }).getAttribute("src")).toBe(
-    "https://api.example.com/public/protected-original.png",
-  );
+  expect(
+    screen.getByRole("img", { name: file.alt.en }).getAttribute("src"),
+  ).toBe("https://api.example.com/public/protected-original.png");
   unmount();
   mockServerFindById.mockResolvedValue(file);
   const result = await ServerReader({
@@ -189,14 +191,18 @@ it("loads and refreshes protected image bytes through the credentialed SDK endpo
     "@sps/file-storage/models/file/sdk/server",
   );
   const clientUtils = jest.requireMock("@sps/shared-frontend-client-utils");
-  const originalFetch = Object.getOwnPropertyDescriptor(globalThis,"fetch");
+  const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
   const original = new Blob(["PRIVATE-BYTES"], { type: file.mimeType });
   const updated = new Blob(["UPDATED-PRIVATE-BYTES"], { type: file.mimeType });
   const fetchContent = jest
     .fn()
     .mockResolvedValueOnce({ ok: true, blob: async () => original })
     .mockResolvedValue({ ok: true, blob: async () => updated });
-  Object.defineProperty(globalThis, "fetch", { configurable:true, writable:true, value:fetchContent });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    writable: true,
+    value: fetchContent,
+  });
   serverApi.content = serverContent;
   clientUtils.saturateHeaders = () => ({});
   mockContent.mockImplementation(clientContent);
@@ -205,7 +211,9 @@ it("loads and refreshes protected image bytes through the credentialed SDK endpo
     const scopedMedia = () => media({ scope: "subject-a/article/slot" });
     const { container, unmount } = render(scopedMedia());
     expect(
-      (await screen.findByRole("img", { name: file.alt.en })).getAttribute("src"),
+      (await screen.findByRole("img", { name: file.alt.en })).getAttribute(
+        "src",
+      ),
     ).toBe("blob:protected-1");
     expect(fetchContent).toHaveBeenCalledTimes(1);
     expect(fetchContent).toHaveBeenCalledWith(
@@ -224,7 +232,9 @@ it("loads and refreshes protected image bytes through the credentialed SDK endpo
     expect(container.innerHTML).not.toContain("/public/");
     expect(mockProvider).not.toHaveBeenCalled();
     expect(container.querySelector("img")?.title).toBe(file.title.en);
-    expect(queryClient.getQueryCache().getAll()[0].meta?.topics).toContain("file-storage.files");
+    expect(queryClient.getQueryCache().getAll()[0].meta?.topics).toContain(
+      "file-storage.files",
+    );
 
     await act(async () => {
       await queryClient.invalidateQueries({
@@ -249,12 +259,15 @@ it("loads and refreshes protected image bytes through the credentialed SDK endpo
     const remounted = render(scopedMedia());
     expect(screen.queryByRole("img")).toBeNull();
     expect(
-      (await screen.findByRole("img", { name: file.alt.en })).getAttribute("src"),
+      (await screen.findByRole("img", { name: file.alt.en })).getAttribute(
+        "src",
+      ),
     ).toBe("blob:protected-3");
     expect(fetchContent).toHaveBeenCalledTimes(1);
     remounted.unmount();
   } finally {
-    if (originalFetch) Object.defineProperty(globalThis, "fetch",originalFetch);
+    if (originalFetch)
+      Object.defineProperty(globalThis, "fetch", originalFetch);
     else Reflect.deleteProperty(globalThis, "fetch");
     delete serverApi.content;
     delete clientUtils.saturateHeaders;

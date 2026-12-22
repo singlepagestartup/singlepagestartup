@@ -11,7 +11,7 @@ import { IComponentProps as IAdminTableComponentProps } from "./admin/table/inte
 import { IComponentProps as IAdminSelectInputComponentProps } from "./admin/select-input/interface";
 import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
-import { IComponentProps as IAttachmentAiChatComponentProps } from "./attachment-ai-chat/interface";
+import { IComponentProps as IChatAttachmentComponentProps } from "./chat-attachment/interface";
 
 import type { IComponentProps as IAuthenticatedContentComponentProps } from "./authenticated-content/interface";
 
@@ -29,5 +29,5 @@ export type IComponentProps =
   | IAdminV2TableComponentProps
   | IAdminV2TableRowComponentProps
   | IDefaultComponentProps
-  | IAttachmentAiChatComponentProps
+  | IChatAttachmentComponentProps
   | IAuthenticatedContentComponentProps;

@@ -8,3 +8,6 @@ const meta = {
 } satisfies Meta<typeof Component>;
 export default meta;
 export const Loading: StoryObj<typeof meta> = {};
+export const ConversationLoading: StoryObj<typeof meta> = {
+  args: { variant: "chat-overview-default" },
+};

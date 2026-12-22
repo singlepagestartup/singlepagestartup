@@ -1115,7 +1115,7 @@ function ChatOverview(props: IComponentPropsExtended) {
             <li key={data.id} className="min-w-0">
               <SocialModuleThread
                 isServer={false}
-                variant="list-item-sidebar-ai-chat"
+                variant="chat-sidebar-item"
                 language={props.language}
                 data={data}
                 dataSource="props"

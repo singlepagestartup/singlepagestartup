@@ -10,8 +10,8 @@ import type {
   Table,
 } from "@sps/knowledge/models/source/backend/repository/database";
 import {
-  AI_CHAT_ATTACHMENT_FORMATS,
-  assertSupportedAiChatAttachments,
+  CHAT_ATTACHMENT_FORMATS,
+  assertSupportedChatAttachments,
 } from "@sps/shared-utils";
 import type { Repository } from "../../repository";
 import type { Service as ChunkService } from "@sps/knowledge/models/chunk/backend/app/api/src/lib/service";
@@ -1055,15 +1055,15 @@ export class Service extends CRUDService<Source> {
         await this.deleteOwnedMaterial(link);
       }
     }
-    assertSupportedAiChatAttachments(uploads);
+    assertSupportedChatAttachments(uploads);
     let orderIndex =
       Math.max(-1, ...current.map((link) => link.orderIndex)) + 1;
     for (const upload of uploads) {
       const extension = upload.name
         .split(".")
         .pop()!
-        .toLowerCase() as keyof typeof AI_CHAT_ATTACHMENT_FORMATS;
-      const mimeType = AI_CHAT_ATTACHMENT_FORMATS[extension][0];
+        .toLowerCase() as keyof typeof CHAT_ATTACHMENT_FORMATS;
+      const mimeType = CHAT_ATTACHMENT_FORMATS[extension][0];
       const bytes = new Uint8Array(await upload.arrayBuffer());
       assertKnowledgeAttachmentBytes({ bytes, name: upload.name, mimeType });
       const file =

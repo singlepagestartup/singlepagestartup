@@ -4,12 +4,12 @@
     "ru": "Настройки"
   },
   "subtitle": {},
-  "url": "/ai-chat/settings",
+  "url": "/rbac/subjects/settings",
   "className": "",
   "id": "26e85a32-0173-46af-9e3a-a8a78055cdbe",
   "createdAt": "2026-10-27T08:40:56.222Z",
-  "updatedAt": "2026-10-27T15:00:07.541Z",
+  "updatedAt": "2026-12-22T20:04:20.683Z",
   "variant": "navigation-inverse",
-  "adminTitle": "Настройки",
+  "adminTitle": "Settings",
   "slug": "ai-chat-editable-demo-settings-button-0"
 }

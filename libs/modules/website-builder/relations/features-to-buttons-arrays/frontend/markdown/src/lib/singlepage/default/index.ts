@@ -10,8 +10,6 @@ export const policy = {
     "definition-card",
     "definition-checklist",
     "definition-item",
-    "demo-handoff",
-    "demo-project",
     "landing-disclosure",
     "landing-followup",
     "landing-introduction",

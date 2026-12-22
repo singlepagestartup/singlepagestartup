@@ -34,18 +34,6 @@ import {
   policy as policyDefinitionItem,
   render as renderDefinitionItem,
 } from "./definition-item";
-import {
-  policy as policyDemoDocument,
-  render as renderDemoDocument,
-} from "./demo-document";
-import {
-  policy as policyDemoHandoff,
-  render as renderDemoHandoff,
-} from "./demo-handoff";
-import {
-  policy as policyDemoProject,
-  render as renderDemoProject,
-} from "./demo-project";
 import { policy as policyDocument, render as renderDocument } from "./document";
 import { policy as policyDropdown, render as renderDropdown } from "./dropdown";
 import {
@@ -88,9 +76,6 @@ export const content = {
     "definition-card": policyDefinitionCard,
     "definition-checklist": policyDefinitionChecklist,
     "definition-item": policyDefinitionItem,
-    "demo-document": policyDemoDocument,
-    "demo-handoff": policyDemoHandoff,
-    "demo-project": policyDemoProject,
     document: policyDocument,
     dropdown: policyDropdown,
     "landing-disclosure": policyLandingDisclosure,
@@ -112,9 +97,6 @@ export const content = {
     "definition-card": renderDefinitionCard,
     "definition-checklist": renderDefinitionChecklist,
     "definition-item": renderDefinitionItem,
-    "demo-document": renderDemoDocument,
-    "demo-handoff": renderDemoHandoff,
-    "demo-project": renderDemoProject,
     document: renderDocument,
     dropdown: renderDropdown,
     "landing-disclosure": renderLandingDisclosure,

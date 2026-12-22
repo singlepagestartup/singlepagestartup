@@ -1,10 +1,6 @@
 import type { IContentModel } from "@sps/shared-frontend-api";
 import { api } from "@sps/website-builder/models/widget/sdk/server";
 import {
-  policy as policyContentAiChatMaterialsProcessing,
-  render as renderContentAiChatMaterialsProcessing,
-} from "./content-ai-chat-materials-processing";
-import {
   policy as policyContentAuthenticationDefault,
   render as renderContentAuthenticationDefault,
 } from "./content-authentication-default";
@@ -102,10 +98,6 @@ import {
 } from "./content-steps";
 import { policy as policyDefault, render as renderDefault } from "./default";
 import {
-  policy as policyFooterAiChat,
-  render as renderFooterAiChat,
-} from "./footer-ai-chat";
-import {
   policy as policyFooterDefault,
   render as renderFooterDefault,
 } from "./footer-default";
@@ -118,16 +110,10 @@ import { render as renderContentWalletAccounts } from "./content-wallet-accounts
 import { render as renderContentSocialChatDefault } from "./content-social-chat-default";
 
 import { render as renderContentProtectedRich } from "./content-protected-rich";
-import { render as renderContentAiChatHelp } from "./content-ai-chat-help";
-import { render as renderContentAiChatProfileCreate } from "./content-ai-chat-profile-create";
-import { render as renderLandingAiChat } from "./landing-ai-chat";
-import { render as renderNavbarAiChat } from "./navbar-ai-chat";
 
 export const content = {
   api,
   variants: {
-    "content-ai-chat-materials-processing":
-      policyContentAiChatMaterialsProcessing,
     "content-authentication-default": policyContentAuthenticationDefault,
     "content-collection": policyContentCollection,
     "content-consultant": policyContentConsultant,
@@ -153,14 +139,11 @@ export const content = {
     "content-showcase": policyContentShowcase,
     "content-steps": policyContentSteps,
     default: policyDefault,
-    "footer-ai-chat": policyFooterAiChat,
     "footer-default": policyFooterDefault,
     "navbar-default": policyNavbarDefault,
   },
   renderers: {
     "content-protected-rich": renderContentProtectedRich,
-    "content-ai-chat-materials-processing":
-      renderContentAiChatMaterialsProcessing,
     "content-authentication-default": renderContentAuthenticationDefault,
     "content-collection": renderContentCollection,
     "content-consultant": renderContentConsultant,
@@ -186,15 +169,10 @@ export const content = {
     "content-showcase": renderContentShowcase,
     "content-steps": renderContentSteps,
     default: renderDefault,
-    "footer-ai-chat": renderFooterAiChat,
     "footer-default": renderFooterDefault,
     "navbar-default": renderNavbarDefault,
     hidden: renderHidden,
     "content-wallet-accounts": renderContentWalletAccounts,
     "content-social-chat-default": renderContentSocialChatDefault,
-    "content-ai-chat-help": renderContentAiChatHelp,
-    "content-ai-chat-profile-create": renderContentAiChatProfileCreate,
-    "landing-ai-chat": renderLandingAiChat,
-    "navbar-ai-chat": renderNavbarAiChat,
   },
 } satisfies IContentModel;

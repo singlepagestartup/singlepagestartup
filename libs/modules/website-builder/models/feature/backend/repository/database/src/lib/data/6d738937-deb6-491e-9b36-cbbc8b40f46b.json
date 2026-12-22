@@ -2,8 +2,8 @@
   "className": "",
   "id": "6d738937-deb6-491e-9b36-cbbc8b40f46b",
   "createdAt": "2026-10-27T08:40:57.576Z",
-  "updatedAt": "2026-10-27T14:59:39.869Z",
-  "variant": "demo-document",
+  "updatedAt": "2026-12-22T20:04:20.324Z",
+  "variant": "card",
   "title": {
     "en": "Design.md",
     "ru": "Дизайн.md"
@@ -16,6 +16,6 @@
     "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Pages\\nHome page, workshop schedule and class booking.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Home page blocks\\nStudio photos, the first class programme, participants' work and upcoming dates.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Booking form\\nName, contact details and selected date. Visitors see the number of places in the group before submitting an enquiry.\"}]}]}",
     "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Страницы\\nГлавная, расписание мастер-классов и запись на занятие.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Блоки главной страницы\\nФотографии мастерской, программа первого занятия, работы участников и ближайшие даты.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Форма записи\\nИмя, контакт для связи и выбранная дата. До отправки заявки посетитель видит, сколько мест в группе.\"}]}]}"
   },
-  "adminTitle": "AI Chat: demo-design",
+  "adminTitle": "Design.md",
   "slug": "ai-chat-editable-demo-design"
 }

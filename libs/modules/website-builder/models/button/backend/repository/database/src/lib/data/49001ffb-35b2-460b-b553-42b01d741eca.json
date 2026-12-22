@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "Open AI Chat",
-    "ru": "Открыть AI-чат"
+    "en": "Services",
+    "ru": "Услуги"
   },
   "subtitle": {},
-  "url": "/",
+  "url": "/framework/services",
   "className": "w-fit",
   "id": "49001ffb-35b2-460b-b553-42b01d741eca",
   "createdAt": "2026-10-24T01:06:17.607Z",
-  "updatedAt": "2026-10-24T01:06:17.607Z",
+  "updatedAt": "2026-12-22T20:04:20.666Z",
   "variant": "primary",
-  "adminTitle": "Open AI Chat",
+  "adminTitle": "Services",
   "slug": "framework-journey-tokens-introduction-actions-0"
 }

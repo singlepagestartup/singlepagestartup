@@ -10,7 +10,7 @@ import {
   PRIVATE_RESPONSE_CONTEXT_KEY,
   RBAC_JWT_SECRET,
   RBAC_SECRET_KEY,
-  assertSupportedAiChatAttachments,
+  assertSupportedChatAttachments,
 } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -463,7 +463,7 @@ export class Handler {
       if (files.length) {
         if (chat?.variant === "ai-chat") {
           try {
-            assertSupportedAiChatAttachments(files, "message");
+            assertSupportedChatAttachments(files, "message");
             for (const file of files) {
               assertKnowledgeAttachmentBytes({
                 bytes: new Uint8Array(await file.arrayBuffer()),

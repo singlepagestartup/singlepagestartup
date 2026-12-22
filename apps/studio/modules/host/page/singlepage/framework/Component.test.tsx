@@ -237,6 +237,7 @@ describe("Module-owned Framework pages", () => {
         target: "_top",
       });
       const html = render({ variant });
+      expect(html.match(/<main\b/g)).toHaveLength(1);
       const form = html.match(/<form\b[\s\S]*?<\/form>/)?.[0];
       expect(form).toContain('type="email"');
       expect(form).toContain(action);

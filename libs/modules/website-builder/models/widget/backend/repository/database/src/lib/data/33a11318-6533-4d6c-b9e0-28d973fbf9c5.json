@@ -8,15 +8,15 @@
     "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Введите новый пароль для своего аккаунта.\"}]}]}"
   },
   "description": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Return to your projects\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Sign in after changing your password to continue working.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Вернитесь к своим проектам\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"После смены пароля войдите в аккаунт и продолжите работу.\"}]}]}"
+    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Return to sign in once you have reset your password.\"}]}]}",
+    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"После смены пароля вернитесь на страницу входа.\"}]}]}"
   },
   "anchor": null,
   "className": null,
   "id": "33a11318-6533-4d6c-b9e0-28d973fbf9c5",
   "createdAt": "2026-10-17T21:43:19.446Z",
-  "updatedAt": "2026-12-16T18:35:40.596Z",
+  "updatedAt": "2026-12-22T20:04:20.109Z",
   "variant": "content-authentication-default",
-  "adminTitle": "AI Chat authentication content",
+  "adminTitle": "Choose a new password",
   "slug": "ai-chat-3d36832c-cec5-4e31-bc36-778cb5dd37af-content"
 }

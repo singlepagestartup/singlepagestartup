@@ -20,14 +20,14 @@ import type { IComponentProps as IMeEcommerceModuleCartDefaultInterface } from "
 import type { IComponentProps as IMeEcommerceModuleProductCheckoutDefaultInterface } from "./me/ecommerce-module/product/checkout-default/interface";
 import type { IComponentProps as IMeEcommerceModuleProductCartDefaultInterface } from "./me/ecommerce-module/product/cart-default/interface";
 import type { IComponentProps as IMeEcommerceModuleOrderListCheckoutDefaultInterface } from "./me/ecommerce-module/order/list/checkout-default/interface";
-import type { IComponentProps as IMeIdentityListSettingsAiChat } from "./me/identity/list/settings-ai-chat/interface";
-import type { IComponentProps as IMeSocialModuleProfileListSettingsAiChat } from "./me/social-module/profile/list/settings-ai-chat/interface";
-import type { IComponentProps as IMeIdentityIdSettingsAiChat } from "./me/identity/id/settings-ai-chat/interface";
+import type { IComponentProps as IMeIdentityListSettings } from "./me/identity/list/settings/interface";
+import type { IComponentProps as IMeSocialModuleProfileListSettings } from "./me/social-module/profile/list/settings/interface";
+import type { IComponentProps as IMeIdentityIdSettings } from "./me/identity/id/settings/interface";
 import type { IComponentProps as IMeIdentityChangePassword } from "./me/identity/change-password/interface";
 import type { IComponentProps as IMeIdentityChangeEmail } from "./me/identity/change-email/interface";
-import type { IComponentProps as IMeSocialModuleProfileIdAvatarUpdateAiChat } from "./me/social-module/profile/id/avatar-update-ai-chat/interface";
-import type { IComponentProps as IMeSocialModuleProfileIdUpdateAiChat } from "./me/social-module/profile/id/update-ai-chat/interface";
-import type { IComponentProps as IMeEcommerceModuleOrderListAiChat } from "./me/ecommerce-module/order/list/ai-chat/interface";
+import type { IComponentProps as IMeSocialModuleProfileIdAvatarUpdate } from "./me/social-module/profile/id/avatar-update/interface";
+import type { IComponentProps as IMeSocialModuleProfileIdUpdate } from "./me/social-module/profile/id/update/interface";
+import type { IComponentProps as IMeEcommerceModuleOrderList } from "./me/ecommerce-module/order/list/default/interface";
 import type { IComponentProps as IMeAccountMenuDefault } from "./me/account-menu-default/interface";
 import { IComponentProps as IEcommerceModuleOrderCheckoutDefaultComponentProps } from "./ecommerce-module/order/checkout-default/interface";
 import { IComponentProps as IEcommerceModuleOrderListCheckoutDefaultComponentProps } from "./ecommerce-module/order/list/checkout-default/interface";
@@ -98,14 +98,14 @@ export type IComponentProps =
   | IMeEcommerceModuleProductCartDefaultInterface
   | IMeEcommerceModuleOrderListCheckoutDefaultInterface
   | IEmailPasswordForm
-  | IMeIdentityListSettingsAiChat
-  | IMeSocialModuleProfileListSettingsAiChat
-  | IMeIdentityIdSettingsAiChat
+  | IMeIdentityListSettings
+  | IMeSocialModuleProfileListSettings
+  | IMeIdentityIdSettings
   | IMeIdentityChangePassword
   | IMeIdentityChangeEmail
-  | IMeSocialModuleProfileIdAvatarUpdateAiChat
-  | IMeSocialModuleProfileIdUpdateAiChat
-  | IMeEcommerceModuleOrderListAiChat
+  | IMeSocialModuleProfileIdAvatarUpdate
+  | IMeSocialModuleProfileIdUpdate
+  | IMeEcommerceModuleOrderList
   | IMeAccountMenuDefault
   | IEcommerceModuleOrderCheckoutDefaultComponentProps
   | IEcommerceModuleOrderListCheckoutDefaultComponentProps

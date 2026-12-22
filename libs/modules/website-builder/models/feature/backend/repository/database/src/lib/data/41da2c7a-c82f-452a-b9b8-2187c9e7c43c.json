@@ -2,8 +2,8 @@
   "className": "",
   "id": "41da2c7a-c82f-452a-b9b8-2187c9e7c43c",
   "createdAt": "2026-10-27T08:40:56.484Z",
-  "updatedAt": "2026-10-27T14:59:33.363Z",
-  "variant": "demo-document",
+  "updatedAt": "2026-12-22T20:04:20.343Z",
+  "variant": "card",
   "title": {
     "en": "Brief.md",
     "ru": "Бриф.md"
@@ -16,6 +16,6 @@
     "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Pottery studio\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"We run weekend workshops for adults trying pottery for the first time. Each class has six places.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Visitors learn about the studio, choose a class and submit an enquiry on the website.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Competitors\\nNot known yet. Add studios we consider competitors, links and reasons for comparison. Include examples of their advertising or publications if available.\"}]}]}",
     "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Мастерская керамики\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Проводим мастер-классы по выходным для взрослых, которые впервые пробуют керамику. На каждом занятии — шесть мест.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"На сайте посетитель знакомится с мастерской, выбирает занятие и оставляет заявку.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Конкуренты\\nПока не знаю. Нужно указать мастерские, которые считаем конкурентами, ссылки на них и причины сравнения. Если есть примеры их рекламы или публикаций, добавим их сюда.\"}]}]}"
   },
-  "adminTitle": "AI Chat: demo-brief",
+  "adminTitle": "Brief.md",
   "slug": "ai-chat-editable-demo-brief"
 }

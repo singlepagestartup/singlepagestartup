@@ -29,10 +29,6 @@ export const defaultFooterCompactProps = {
       href: "/?path=/story/modules-host-models-page-singlepage-framework--default",
     },
     {
-      label: "AI Chat",
-      href: "/?path=/story/modules-host-models-page-singlepage-ai-chat--default",
-    },
-    {
       label: "Blog",
       href: "/?path=/story/modules-host-models-page-singlepage-blog-module-article-find--default",
     },

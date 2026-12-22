@@ -271,9 +271,12 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
   and SDK for existing business data and operations. Check dispatch against
   own effective registry keys and preserve valid data-only entrypoints.
 - Check the [Page landmarks](../../contracts/engineering/frontend-components.md#page-landmarks)
-  in Studio and the completed Host DOM. A standard Layout owns the primary
-  main, Widgets supply their own content semantics, and supplementary Layouts
-  follow administrator configuration. Check independent error and admin pages.
+  in Studio and the hydrated Host DOM. With several Page Widgets, verify
+  that the standard Layout supplies one visible `main`, with global navigation
+  and footer outside it. Check thematic Widgets for a `section` or another
+  element appropriate to their content. Trace nested `main` and `role="main"`
+  through the active Startup overrides. Preserve administrator-configured
+  supplementary Layouts. Check independent error and admin pages.
 - Run `npm run check:frontend-components` for the structural audit. Review
   dynamic findings against the actual variant registration and runtime call path.
   Check mapped row keys against persisted record IDs and keep pending state and

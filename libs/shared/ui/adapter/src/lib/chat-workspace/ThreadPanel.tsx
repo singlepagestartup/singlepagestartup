@@ -88,7 +88,7 @@ export function ChatThreadPanel(props: IChatThreadPanelProps) {
           className={`${hideMobileChat ? "hidden" : "flex"} min-h-0 min-w-0 flex-col xl:flex`}
         >
           <div
-            data-ai-chat-messages={props.messagesOwnScroll ? undefined : true}
+            data-chat-messages={props.messagesOwnScroll ? undefined : true}
             className={
               props.messagesOwnScroll
                 ? "flex min-h-0 flex-1 flex-col overflow-hidden"

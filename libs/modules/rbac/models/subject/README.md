@@ -564,7 +564,7 @@ The flag is read directly from the request because the common query parser
 retains only its standard parameters.
 
 The account purchases reader owns this scoped SDK query. It passes each Order
-and its details to `purchase-ai-chat` with `dataSource="props"`; that child
+and its details to `purchase-default` with `dataSource="props"`; that child
 renders the supplied totals and receipt without querying generic Ecommerce
 endpoints. Zero is a valid total, including a free subscription. Standalone
 Ecommerce readers retain their own authorization requirements.
@@ -1080,11 +1080,8 @@ Public author URLs use `/authors/<Social Profile UUID>`. Social's `authors`, `au
 
 ## Variants
 
-- `me-social-module-profile-id-chat-id-thread-id-message-list-ai-chat` and `me-social-module-profile-id-chat-id-thread-id-message-create-ai-chat`: scoped messages and submission with AI reaction and selected Source metadata.
-- `me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-list-document-ai-chat` and `me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-id-update-ai-chat`: document Source creation/attachment and individual Source editing. Creation retries retain the saved Source ID.
-- `me-social-module-profile-id-chat-id-thread-id-download-ai-chat`: scoped Source reader and Thread Markdown export.
-- `me-social-module-profile-list-settings-ai-chat`, `me-social-module-profile-id-update-ai-chat` and `me-social-module-profile-id-avatar-update-ai-chat`: personal Profile reader, text mutation and avatar actions composed in Social Profile settings.
-- `me-identity-list-settings-ai-chat` and `me-identity-id-settings-ai-chat`: connected identity reader and per-identity settings actions.
+- `me-social-module-profile-list-settings`, `me-social-module-profile-id-update` and `me-social-module-profile-id-avatar-update`: personal Profile reader, text mutation and avatar actions composed in Social Profile settings.
+- `me-identity-list-settings` and `me-identity-id-settings`: connected identity reader and per-identity settings actions.
 - `authentication-email-and-password-form-default` handles sign-in, registration and password recovery through its mode. Project redirect settings live in `user-stories/subject-authentication/startup.ts`.
 - `me-crm-module-form-request-create` submits a request for the CRM form linked to the Widget.
 
@@ -1113,7 +1110,7 @@ Public author URLs use `/authors/<Social Profile UUID>`. Social's `authors`, `au
 - `ecommerce-module-order-delete-default`: delete order action.
 - `ecommerce-module-order-checkout-default`: order checkout flow.
 - `ecommerce-module-order-list-default`: list orders for subject.
-- `me-ecommerce-module-order-list-ai-chat`: the current Subject’s purchase history, receipt links and payment retry for eligible orders. The order collection accepts query filters. Without filters it returns the active cart (`type=cart`, `status=new`).
+- `me-ecommerce-module-order-list`: the current Subject’s purchase history, receipt links and payment retry for eligible orders. The order collection accepts query filters. Without filters it returns the active cart (`type=cart`, `status=new`).
 - `ecommerce-module-order-list-orders-to-products-default`: list the lines of the subject's orders with their totals.
 - `ecommerce-module-order-list-checkout-default`: list orders in checkout context.
 - `ecommerce-module-order-list-quantity-default`: list order quantities.

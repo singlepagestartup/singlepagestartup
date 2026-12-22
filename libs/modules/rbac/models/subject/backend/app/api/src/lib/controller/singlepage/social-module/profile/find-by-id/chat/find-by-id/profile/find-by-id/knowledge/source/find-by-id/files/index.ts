@@ -10,7 +10,7 @@ import { Service as ProfileSources } from "../../../../../../../../../../../../.
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import {
   RBAC_SECRET_KEY,
-  assertSupportedAiChatAttachments,
+  assertSupportedChatAttachments,
 } from "@sps/shared-utils";
 import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 
@@ -71,7 +71,7 @@ export class Handler {
         .getAll("files")
         .filter((value) => typeof value !== "string");
       try {
-        assertSupportedAiChatAttachments(uploads);
+        assertSupportedChatAttachments(uploads);
         for (const file of uploads)
           assertKnowledgeAttachmentBytes({
             bytes: new Uint8Array(await file.arrayBuffer()),

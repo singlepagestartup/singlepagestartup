@@ -16,7 +16,7 @@ File format is detected from stored bytes. The common material service processes
 
 The service combines these descriptions with user context into Source content. Files retain their original bytes and are linked through `sources-to-file-storage-module-files`. `/learn` reuses the Message's existing Files and creates one Source for the whole message. Repeating that operation uses the same Source and relations.
 
-Content contains `Контекст пользователя`, `Сведения из материалов`, and `Общее описание` sections. The `knowledge:user` Markdown markers separate confirmed notes from generated file descriptions so reconstruction preserves the notes. AI Chat hides these internal delimiters and the enclosing header in its editor, Preview, and Markdown downloads. The editor changes the notes; Preview includes notes and analyzed materials. Generated descriptions are also available under Analyzed materials. Saving notes preserves the generated sections. A Source without Files can use ordinary text content.
+Content contains `Контекст пользователя`, `Сведения из материалов`, and `Общее описание` sections. The `knowledge:user` Markdown markers separate confirmed notes from generated file descriptions so reconstruction preserves the notes. Saving notes preserves the generated sections. A Source without Files can use ordinary text content.
 
 Direct file-relation CRUD invalidates generated content and chunks for every affected Source. When the Knowledge Source update changes text or adds Files, the service prepares the analysis and vectors against the proposed revision before the write transaction. It then locks and rechecks the affected File and Source rows and publishes the text, links and chunks together. Analysis or embedding failures leave the previous text, links and searchable chunks available. Source deletion and public File detachment preserve the stored originals.
 
@@ -87,7 +87,7 @@ Origin and citation links use `messages-to-knowledge-module-sources` with `kind=
 - `DELETE /api/knowledge/files/:id`: delete a stored File and rebuild its Sources.
 - Generated CRUD for Source, Chunk, `sources-to-chunks`, and `sources-to-file-storage-module-files`.
 
-New AI Chat message and sidebar uploads allow PNG, JPG, WebP, GIF, PDF, TXT,
+New Knowledge uploads allow PNG, JPG, WebP, GIF, PDF, TXT,
 MD, CSV and JSON. Frontend pickers and scoped RBAC endpoints reject SVG and
 other unsupported uploads. Backend byte, MIME and extension checks reject SVG before upload or association.
 Legacy SVG stays stored but cannot enter material analysis, model context or inline

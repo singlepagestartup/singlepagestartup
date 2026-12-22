@@ -116,7 +116,7 @@ jest.mock("@sps/social/models/profile/frontend/component", () => ({
 
 jest.mock("@sps/social/models/thread/frontend/component", () => ({
   Component: jest.requireActual(
-    "@sps/social/models/thread/frontend/component/src/lib/singlepage/list-item-sidebar-ai-chat/ClientComponent",
+    "@sps/social/models/thread/frontend/component/src/lib/singlepage/chat-sidebar-item/ClientComponent",
   ).Component,
 }));
 
@@ -356,7 +356,7 @@ it("revisits staff conversations from the Social thread sidebar and resets the d
   expect(current.getAttribute("aria-current")).toBe("page");
   expect(current.textContent).toContain("Alice: The cover is ready");
   expect(current.textContent).toMatch(/Unread:\s*2/);
-  expect(previous.dataset.variant).toBe("list-item-sidebar-ai-chat");
+  expect(previous.dataset.variant).toBe("chat-sidebar-item");
   const nextUrl = new URL(previous.href);
   expect(nextUrl.pathname).toBe(employeePath);
   expect(nextUrl.searchParams.get("thread")).toBe(documentThread.id);

@@ -138,7 +138,9 @@ describe("Product attached to a question", () => {
     act(() => callbacks.onSuccess(acceptedMessage));
     expect(screen.queryByRole("button", { name: "Remove product" })).toBeNull();
     expect(
-      within(screen.getByRole("textbox", { name: "Message" }).closest("form")!).queryByText("Coffee · 500 g"),
+      within(
+        screen.getByRole("textbox", { name: "Message" }).closest("form")!,
+      ).queryByText("Coffee · 500 g"),
     ).toBeNull();
     expect(screen.getByText("Original coffee · 500 g")).toBeTruthy();
     expect(sessionStorage.getItem(key)).toBeNull();
@@ -153,7 +155,9 @@ describe("Product attached to a question", () => {
     const earlierRow = within(
       screen.getByText("Earlier question").closest("article")!,
     );
-    expect(earlierRow.getByRole("button", { name: "other-buyer" })).toBeTruthy();
+    expect(
+      earlierRow.getByRole("button", { name: "other-buyer" }),
+    ).toBeTruthy();
     expect(earlierRow.getByText("Original coffee · 500 g")).toBeTruthy();
     expect(earlierRow.queryByText("Accepted coffee · 500 g")).toBeNull();
     const acceptedRow = within(
@@ -166,11 +170,15 @@ describe("Product attached to a question", () => {
   });
   it("scopes the draft to this thread and entry and lets the buyer remove it", async () => {
     const view = renderComponent("customer-work");
-    expect(await screen.findByRole("button", { name: "Remove product" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Remove product" }),
+    ).toBeTruthy();
     view.rerenderThread({ id: "another-thread", metadata: {} });
     expect(screen.queryByRole("button", { name: "Remove product" })).toBeNull();
     view.rerenderThread({ id: "thread-1", metadata: {} });
-    expect(await screen.findByRole("button", { name: "Remove product" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Remove product" }),
+    ).toBeTruthy();
     window.history.replaceState(null, "", "/?question=another-entry");
     view.rerenderThread({ id: "thread-1", metadata: {} });
     expect(screen.queryByRole("button", { name: "Remove product" })).toBeNull();
@@ -303,10 +311,14 @@ describe("Service recommendations in Social chat", () => {
       fireEvent.click(button);
     });
     expect(
-      screen.getByRole("button", { name: "Opening order…" }).getAttribute("aria-busy"),
+      screen
+        .getByRole("button", { name: "Opening order…" })
+        .getAttribute("aria-busy"),
     ).toBe("true");
     expect(
-      screen.getByRole("button", { name: "Order an audit" }).getAttribute("aria-busy"),
+      screen
+        .getByRole("button", { name: "Order an audit" })
+        .getAttribute("aria-busy"),
     ).toBeNull();
     expect(mockChangeAgentServices).toHaveBeenCalledTimes(1);
     expect(mockChangeAgentServices).toHaveBeenCalledWith({
@@ -392,7 +404,9 @@ describe("Service recommendations in Social chat", () => {
     fireEvent.keyDown(message, { key: "Tab" });
     expect((message as HTMLTextAreaElement).value).toBe("/exit ");
     fireEvent.keyDown(message, { key: "Enter" });
-    await waitFor(() => expect((message as HTMLTextAreaElement).value).toBe(""));
+    await waitFor(() =>
+      expect((message as HTMLTextAreaElement).value).toBe(""),
+    );
     expect(open).toHaveBeenCalledWith(conversation);
     expect(mockChangeAgentServices).toHaveBeenCalledWith({
       id: "subject-1",
@@ -439,7 +453,9 @@ describe("Service recommendations in Social chat", () => {
     fireEvent.keyDown(message, { key: "Enter" });
     expect((message as HTMLTextAreaElement).value).toBe("@strategy ");
     fireEvent.keyDown(message, { key: "Enter" });
-    await waitFor(() => expect((message as HTMLTextAreaElement).value).toBe(""));
+    await waitFor(() =>
+      expect((message as HTMLTextAreaElement).value).toBe(""),
+    );
     expect(onSendMessage).toHaveBeenCalledWith("@strategy ", []);
   });
 
@@ -447,9 +463,10 @@ describe("Service recommendations in Social chat", () => {
     const onSendMessage = jest.fn().mockResolvedValue(true);
     let acceptSelection!: (accepted: boolean) => void;
     const onButtonSelect = jest.fn(
-      () => new Promise<boolean>((resolve) => {
-        acceptSelection = resolve;
-      }),
+      () =>
+        new Promise<boolean>((resolve) => {
+          acceptSelection = resolve;
+        }),
     );
     const prompt = {
       type: "message",
@@ -474,10 +491,16 @@ describe("Service recommendations in Social chat", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByRole("button", { name: "Attach files" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Services" }));
-    expect((screen.getByRole("button", { name: "Opening…" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Opening…" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     expect(onButtonSelect).toHaveBeenCalledWith(messageId, "sf:catalog");
     await act(async () => acceptSelection(true));
-    expect((screen.getByRole("button", { name: "Services" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (screen.getByRole("button", { name: "Services" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
 
     const attachment = new File(["details"], "brief.txt", {
       type: "text/plain",
@@ -485,17 +508,25 @@ describe("Service recommendations in Social chat", () => {
     fireEvent.change(container.querySelector('input[type="file"]')!, {
       target: { files: [attachment] },
     });
-    expect(screen.getByRole("button", { name: "Remove attached file brief.txt" })).toBeTruthy();
-    const message = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+    expect(
+      screen.getByRole("button", { name: "Remove attached file brief.txt" }),
+    ).toBeTruthy();
+    const message = screen.getByRole("textbox", {
+      name: "Message",
+    }) as HTMLTextAreaElement;
     fireEvent.change(message, {
       target: { value: "First line\nSecond line" },
     });
-    const send = screen.getByRole("button", { name: "Send message" }) as HTMLButtonElement;
+    const send = screen.getByRole("button", {
+      name: "Send message",
+    }) as HTMLButtonElement;
     fireEvent.click(send);
     await waitFor(() => expect(message.value).toBe(""));
     expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
     expect(send.disabled).toBe(true);
-    expect(onSendMessage).toHaveBeenCalledWith("First line\nSecond line", [attachment]);
+    expect(onSendMessage).toHaveBeenCalledWith("First line\nSecond line", [
+      attachment,
+    ]);
     expect(mockMessageCreateMutate).not.toHaveBeenCalled();
   });
 
@@ -510,8 +541,12 @@ describe("Service recommendations in Social chat", () => {
       },
     });
     expect(screen.queryByRole("button", { name: "Attach files" })).toBeNull();
-    const message = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-    const send = screen.getByRole("button", { name: "Send message" }) as HTMLButtonElement;
+    const message = screen.getByRole("textbox", {
+      name: "Message",
+    }) as HTMLTextAreaElement;
+    const send = screen.getByRole("button", {
+      name: "Send message",
+    }) as HTMLButtonElement;
     fireEvent.change(message, {
       target: { value: "exit" },
     });
@@ -554,7 +589,9 @@ describe("Service recommendations in Social chat", () => {
     fireEvent.change(container.querySelector('input[type="file"]')!, {
       target: { files: [attachment] },
     });
-    expect(screen.getByRole("button", { name: "Remove attached file brief.txt" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Remove attached file brief.txt" }),
+    ).toBeTruthy();
     expect(message.value).toBe("");
     expect(send.disabled).toBe(false);
     fireEvent.click(send);
@@ -1101,14 +1138,12 @@ describe("Social thread context", () => {
         ],
       },
     });
-    mockOrderWorkContent.mockImplementation(
-      async ({ orderId, artifactId }) => {
-        if (orderId !== scope.orderId || artifactId !== fileId) {
-          throw new Error("Draft not found");
-        }
-        return new Blob([content], { type: "text/plain" });
-      },
-    );
+    mockOrderWorkContent.mockImplementation(async ({ orderId, artifactId }) => {
+      if (orderId !== scope.orderId || artifactId !== fileId) {
+        throw new Error("Draft not found");
+      }
+      return new Blob([content], { type: "text/plain" });
+    });
     renderComponent("customer-work", {
       socialModuleMessagesAndActionsQuery: [
         {
@@ -1402,7 +1437,7 @@ describe("Given: OpenRouter chat profile sidebar", () => {
    * BDD Scenario
    * Given: the active chat has variant default and an AI opponent.
    * When: the user types a slash prefix in the composer.
-   * Then: Knowledge commands are available because OpenRouter handles all AI chats.
+   * Then: Knowledge commands are available because the chat has an AI opponent.
    */
   it("When: typing slash in an AI default chat Then: Knowledge commands are visible", () => {
     renderComponent("default", {
@@ -1524,8 +1559,11 @@ describe("Given: OpenRouter chat profile sidebar", () => {
         container.querySelector<HTMLInputElement>("input[type=file]")!;
       const font = new File(["sample"], "brand.ttf", { type: "font/ttf" });
       expect(
-        (screen.getByRole("button", { name: "Attach files" }) as HTMLButtonElement)
-          .disabled,
+        (
+          screen.getByRole("button", {
+            name: "Attach files",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false);
       await user.upload(input, font);
       expect(screen.getByText(font.name)).toBeTruthy();
@@ -2493,7 +2531,9 @@ describe("Given: OpenRouter chat profile sidebar", () => {
     });
     fireEvent.click(screen.getByLabelText("Send message"));
 
-    await waitFor(() => expect(mockMessageCreateMutate).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(mockMessageCreateMutate).toHaveBeenCalledTimes(1),
+    );
     const [request] = mockMessageCreateMutate.mock.calls[0];
     expect(request.data.description).toBe("/learn Stored context");
     expect(request.data).not.toHaveProperty("metadata");
@@ -3571,10 +3611,9 @@ describe("Given: OpenRouter chat profile sidebar", () => {
       screen.getByRole("button", { name: "Edit MCP servers for alice" }),
     );
     expect(
-      within(screen.getByRole("dialog", { name: "Edit MCP Servers" })).getByRole(
-        "checkbox",
-        { name: "SinglePageStartup MCP", checked: true },
-      ),
+      within(
+        screen.getByRole("dialog", { name: "Edit MCP Servers" }),
+      ).getByRole("checkbox", { name: "SinglePageStartup MCP", checked: true }),
     ).toBeTruthy();
   });
 
@@ -3629,8 +3668,9 @@ describe("Given: OpenRouter chat profile sidebar", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Edit profile alice" }));
     const reopened = screen.getByRole("dialog", { name: "Edit Profile" });
-    expect((within(reopened).getByLabelText("Name") as HTMLInputElement).value)
-      .toBe("Alice Green");
+    expect(
+      (within(reopened).getByLabelText("Name") as HTMLInputElement).value,
+    ).toBe("Alice Green");
   });
   it("immediately uploads or resets the employee avatar without submitting the profile draft", async () => {
     const employee = {
@@ -3678,14 +3718,18 @@ describe("Given: OpenRouter chat profile sidebar", () => {
       socialModuleChatId: "chat-1",
       targetSocialModuleProfileId: employee.id,
     };
-    expect((await dialog.findByRole("status")).textContent).toBe("Аватар сохранён");
+    expect((await dialog.findByRole("status")).textContent).toBe(
+      "Аватар сохранён",
+    );
     expect(mockProfileAvatarUpdateMutateAsync).toHaveBeenCalledWith({
       ...scope,
       data: { file: avatar },
     });
     expect(dialog.getByLabelText("Имя")).toHaveProperty("value", "Draft");
     fireEvent.click(dialog.getByRole("button", { name: "Удалить" }));
-    expect((await dialog.findByRole("status")).textContent).toBe("Аватар сохранён");
+    expect((await dialog.findByRole("status")).textContent).toBe(
+      "Аватар сохранён",
+    );
     expect(mockProfileAvatarUpdateMutateAsync).toHaveBeenCalledWith({
       ...scope,
       data: { reset: true },

@@ -15,6 +15,4 @@ export interface ISkeletonProps {
   rows?: number;
 }
 
-export type { IMessageListProps } from "./singlepage/list-ai-chat/index";
-
 export type { SocialMessageBubbleDefaultProps } from "./singlepage/bubble-default/interface";

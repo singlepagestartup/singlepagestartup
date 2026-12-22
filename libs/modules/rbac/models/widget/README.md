@@ -50,13 +50,9 @@ scenario registry.
 ## Variants
 
 - `subject-me-profile-settings`: account sections composed from separate Subject Profile, avatar, Identity and purchase components.
-- `subject-me-social-module-profile-create-ai-chat`: authenticated project chooser and creation flow. Its own `widgets-to-website-builder-module-widgets` link selects the persisted Website Builder creation card. The chooser renders project links; Create project opens the original `content-ai-chat-profile-create` card with its photograph, copy and Subject form. Back to projects returns to the chooser.
-- `subject-me-social-module-profile-id-settings-ai-chat`: project settings for the explicitly selected Profile/Chat.
-- `subject-me-social-module-profile-id-chat-id-thread-create-ai-chat`: Thread creation within a selected, connected project.
-- `subject-me-social-module-profile-id-chat-id-thread-id-ai-chat`: checks access to the project and opens the corresponding Social thread. New projects and existing bookmarks use the same chat navigation and thread context.
 - `subject-me-authentication-*-default`: the sign-in, registration, recovery and reset Widgets each select their Website Builder frame and pass the matching mode to the Subject authentication form.
 
-The authentication, project creation and Help Widgets read content links by their own Widget ID. The default relation resolves the linked Website Builder record and forwards the form slot. Subject handles authenticated SDK calls. Host supplies route IDs and locale.
+The authentication and Help Widgets read content links by their own Widget ID. The default relation resolves the linked Website Builder record and forwards the form slot. Subject handles authenticated SDK calls. Host supplies route IDs and locale.
 
 - `subject-me-crm-module-form-request-create`: Help owns an explicit Website
   Builder content link and an explicit CRM Widget link. The latter's
@@ -64,11 +60,7 @@ The authentication, project creation and Help Widgets read content links by thei
   Form → Step → Input owns the fields; RBAC owns authenticated submission.
 
 The admin-v2 Widget form exposes Website Builder and CRM relation tabs. A Widget that expects one content link displays an error when it finds zero or multiple links.
-The project chooser keeps the original creation photograph, copy and form.
-
-Landing's interactive walkthrough belongs to Website Builder and needs no
-Social Chat record. Host forwards Navbar presentation flags; RBAC Subject owns
-the session, project selector and account controls.
+Host passes account controls to the Navbar as JSX slots.
 
 - `default`: placeholder widget view.
 - `find`: data-fetch wrapper for querying widgets.
@@ -97,7 +89,7 @@ its own renderer registered under the saved name in Startup can keep that name.
 
 ## Functional and presentation composition
 
-Authentication, registration, recovery, project creation and support use their
+Authentication, registration, recovery and support use their
 own RBAC Widget variants. Each reads its saved Widget links by widgetId and
 renders the standard default relation. The linked Website Builder variant owns
 its layout and content; the RBAC variant supplies its Subject form as children.
@@ -109,8 +101,7 @@ so changing registration does not alter sign-in.
 
 ### Page context and migrated compositions
 
-AI Chat workspace/settings Widgets accept `socialModuleProfileId`,
-`socialModuleChatId` and `socialModuleThreadId`. Subject overview and product
+Subject overview and product
 views accept `subjectSlug`; Ecommerce views accept module-qualified slugs.
 Host selects these values inside Page's render callback. No Widget, relation,
 Content or client view accepts the complete routing map. A missing required

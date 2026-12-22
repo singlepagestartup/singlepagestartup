@@ -1,6 +1,1 @@
-export const variants = [
-  "hidden",
-  "brand-ai-chat",
-  "default",
-  "wordmark",
-] as const;
+export const variants = ["hidden", "default", "wordmark"] as const;

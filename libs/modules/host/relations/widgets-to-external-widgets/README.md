@@ -4,19 +4,11 @@
 
 Links host widgets to external module widgets.
 
-AI Chat composition starts from the target Widget's persisted module and ID.
-Projects, authentication and Help target RBAC Widgets. RBAC resolves their own
-Website Builder content and CRM links; Host does not search a content variant or
-global authentication slug. The original project creation card and photograph
-remain attached to the selected RBAC Widget. A separate runtime manifest command
-performs and can roll back the data cutover without changing Host Page, Layout
-or Widget IDs.
-
-Website Builder targets render their stored variant directly. Landing owns its
-local interactive demonstration and imports no Social Chat reader. The Navbar
-adapter supplies account/project controls and route presentation flags through
-children; public Widget record reads do not consume session cookies. Subject
-controls own their authenticated client SDK reads.
+Host resolves each target by its stored module and Widget ID. Authentication
+and support Widgets in RBAC select their own Website Builder content and
+CRM links. Website Builder targets render their saved variant. Host supplies
+account and cart controls to the Navbar through JSX slots. Subject controls
+own their authenticated client SDK reads.
 
 Route-dependent module adapters and the Navbar leaf use Page
 variant=url-segment-values. The complete map stays inside its render callback;

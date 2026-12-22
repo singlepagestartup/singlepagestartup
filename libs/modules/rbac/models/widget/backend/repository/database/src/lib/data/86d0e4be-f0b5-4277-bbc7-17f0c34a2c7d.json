@@ -5,8 +5,8 @@
   "description": {},
   "id": "86d0e4be-f0b5-4277-bbc7-17f0c34a2c7d",
   "createdAt": "2026-10-11T01:54:13.178Z",
-  "updatedAt": "2026-10-11T01:54:13.178Z",
-  "variant": "subject-me-social-module-profile-id-chat-id-thread-id-ai-chat",
-  "adminTitle": "AI Chat — workspace",
+  "updatedAt": "2026-12-22T20:04:21.364Z",
+  "variant": "hidden",
+  "adminTitle": "Retired workspace",
   "slug": "ai-chat-workspace"
 }

@@ -2,27 +2,20 @@ import { Component as Subject } from "../../../..";
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, within, userEvent } from "storybook/test";
 import { AccountProvider } from "../../account/Account";
-import { aiChatAccount } from "../../account/fixture";
-import { ProfilesProvider } from "../../../../../../social/profile/singlepage/scope/ai-chat/project/Profiles";
-import { aiChatWorkspaceFixture } from "../../../../../../social/profile/singlepage/scope/ai-chat/project/fixtures";
-import { ProjectProvider } from "../../../../../../social/profile/singlepage/scope/ai-chat/project/Profile";
+import { studioAccount } from "../../account/fixture";
 import { defaultSettingsIdentities } from "../../../../../shared";
 import { useState } from "react";
 import type { IIdentityChangeProps } from "./interface";
 function Component({ mode }: Pick<IIdentityChangeProps, "mode">) {
   const [identity, setIdentity] = useState(defaultSettingsIdentities[0]);
   return (
-    <AccountProvider account={aiChatAccount}>
-      <ProfilesProvider {...aiChatWorkspaceFixture()}>
-        <ProjectProvider profileId="pottery">
-          <Subject
-            variant="me-identity-change-email"
-            identity={identity}
-            mode={mode}
-            onUpdate={setIdentity}
-          />
-        </ProjectProvider>
-      </ProfilesProvider>
+    <AccountProvider account={studioAccount}>
+      <Subject
+        variant="me-identity-change-email"
+        identity={identity}
+        mode={mode}
+        onUpdate={setIdentity}
+      />
     </AccountProvider>
   );
 }

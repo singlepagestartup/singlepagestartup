@@ -15,8 +15,8 @@
   "className": null,
   "id": "cfff32c1-462c-432c-8bd2-c747ecf62430",
   "createdAt": "2026-10-11T21:17:54.865Z",
-  "updatedAt": "2026-10-27T14:59:16.803Z",
-  "variant": "content-ai-chat-profile-create",
-  "adminTitle": "AI Chat · projects content",
+  "updatedAt": "2026-12-22T20:04:19.836Z",
+  "variant": "content-default",
+  "adminTitle": "Start with a name",
   "slug": "ai-chat-projects-content"
 }

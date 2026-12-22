@@ -7,8 +7,7 @@ import { Component as SharedIcon } from "../../../../shared/icon";
 import type IconGlyphs from "../../../../shared/icon/singlepage/phosphor/icons.json";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useEffect, useState } from "react";
-import type { IAIChatUserProfile } from "../scope/ai-chat/project/models";
-import { aiChatAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
+import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 function Icon(props: {
   name: keyof typeof IconGlyphs;
   size?: 20 | 24;
@@ -20,12 +19,9 @@ function Icon(props: {
 
 export function Component({
   variant = "account-menu",
-  data = aiChatAccount.profile,
-  email = aiChatAccount.email,
-  balance = aiChatAccount.balance,
-  showTokens = false,
-  page,
-  settingsHref = "/ai-chat/rbac/subjects/settings",
+  data = studioAccount.profile,
+  email = studioAccount.email,
+  settingsHref = "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-settings--default",
   settingsTarget,
   createArticleHref,
   authorHref,
@@ -36,23 +32,16 @@ export function Component({
 }: IComponentProps = {}) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   useEffect(() => setAvatarFailed(false), [data.avatar]);
-  const balanceLabel = balance
-    ? `${(balance.free + balance.purchased).toLocaleString("ru-RU", { maximumFractionDigits: 6 })} токенов`
-    : "— токенов";
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          aria-label={
-            showTokens
-              ? `${data.title}, ${balanceLabel}`
-              : `${data.title}, меню аккаунта`
-          }
+          aria-label={`${data.title}, меню аккаунта`}
           data-ds-block="social.profile.account-menu"
           data-profile-id={data.id}
           onClick={onNavigate}
-          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-muted data-[state=open]:bg-muted ${kit.focus} ${page === "settings" || page === "tokens" ? "bg-muted" : ""}`}
+          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-muted data-[state=open]:bg-muted ${kit.focus}`}
           data-module="social"
           data-model="profile"
           data-id={data.id}
@@ -74,11 +63,6 @@ export function Component({
             <span className="block max-w-32 truncate text-sm font-semibold">
               {data.title}
             </span>
-            {showTokens && (
-              <span className="block text-xs text-muted-foreground">
-                {balanceLabel}
-              </span>
-            )}
           </span>
           <Icon
             name="caret-down"
@@ -100,11 +84,6 @@ export function Component({
             <span className="block truncate text-sm font-semibold">
               {data.title}
             </span>
-            {showTokens && (
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {balanceLabel}
-              </span>
-            )}
             {email && (
               <span className="mt-1 block break-all text-xs text-muted-foreground">
                 {email}
@@ -160,23 +139,10 @@ export function Component({
               </a>
             </DropdownMenu.Item>
           ) : null}
-          {showTokens && (
-            <DropdownMenu.Item asChild>
-              <a
-                href="/ai-chat/rbac/subjects/tokens"
-                aria-current={page === "tokens" ? "page" : undefined}
-                className={menuItemClassName}
-              >
-                <Icon name="wallet" />
-                Купить токены
-              </a>
-            </DropdownMenu.Item>
-          )}
           <DropdownMenu.Item asChild>
             <a
               href={settingsHref}
               target={settingsTarget}
-              aria-current={page === "settings" ? "page" : undefined}
               className={menuItemClassName}
             >
               <Icon name="gear-six" />

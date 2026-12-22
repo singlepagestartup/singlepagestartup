@@ -14,7 +14,6 @@ import { Component as AdminV2Table } from "./admin-v2-table/index";
 import { Component as List } from "./list/index";
 import { Component as SubjectMeAuthenticationRegistrationSplit } from "./subject-me-authentication-registration-split/index";
 import { Component as SubjectMeAuthenticationSelectMethodSplit } from "./subject-me-authentication-select-method-split/index";
-import { Component as SubjectMeCrmModuleFormSupportAiChat } from "./subject-me-crm-module-form-support-ai-chat/index";
 import { Component as SubjectMeProfileSettings } from "./subject-me-profile-settings/index";
 import { Component as SubjectMeSocialModuleProfileChatListDefault } from "./subject/me/social-module/profile/chat/list-default/index";
 import { Component as SubjectMeSocialModuleProfileChatOverviewDefault } from "./subject/me/social-module/profile/chat/overview-default/index";
@@ -46,8 +45,6 @@ export const variants = {
     SubjectMeAuthenticationRegistrationSplit,
   "subject-me-authentication-select-method-split":
     SubjectMeAuthenticationSelectMethodSplit,
-  "subject-me-crm-module-form-support-ai-chat":
-    SubjectMeCrmModuleFormSupportAiChat,
   "subject-me-profile-settings": SubjectMeProfileSettings,
   "subject-me-social-module-profile-chat-list-default":
     SubjectMeSocialModuleProfileChatListDefault,

@@ -1,6 +1,6 @@
 import { Component as StoreListRow } from "./store-list-row";
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
-import { Component as PurchaseAiChat } from "./purchase-ai-chat";
+import { Component as PurchaseDefault } from "./purchase-default";
 import { Component as OrdersToProductsQuantityDefault } from "./orders-to-products/quantity/default";
 import { Component as Find } from "./find";
 import { Component as AdminTableRow } from "./admin/table-row";
@@ -23,7 +23,7 @@ import { Component as FormFieldDefault } from "./form-field-default";
 export const variants = {
   "store-list-row": StoreListRow,
   hidden: Hidden,
-  "purchase-ai-chat": PurchaseAiChat,
+  "purchase-default": PurchaseDefault,
   "orders-to-products-quantity-default": OrdersToProductsQuantityDefault,
   find: Find,
   "admin-table-row": AdminTableRow,

@@ -8,6 +8,6 @@ const meta = {
 } satisfies Meta<typeof Component>;
 export default meta;
 export const Loading: StoryObj<typeof meta> = {};
-export const PreviewLoading: StoryObj<typeof meta> = {
-  args: { variant: "id-ai-chat" },
+export const AttachmentLoading: StoryObj<typeof meta> = {
+  args: { variant: "chat-attachment" },
 };

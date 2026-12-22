@@ -5,7 +5,7 @@ export type { ISelectMethodCardProps } from "./interface";
 import { Component as EmailAndPasswordAuthenticationForm } from "../../email-and-password/authentication-form/card";
 import { Component as OAuthAuthorization } from "../../oauth/authorization/default";
 import { useState } from "react";
-import { aiChatAccount } from "../../../account/fixture";
+import { studioAccount } from "../../../account/fixture";
 import { RecoveryNotice } from "../default/Component";
 
 export function Component({
@@ -15,7 +15,7 @@ export function Component({
   ...props
 }: IComponentProps = {}) {
   const [recovered, setRecovered] = useState(false);
-  const email = recovery?.email ?? aiChatAccount.email;
+  const email = recovery?.email ?? studioAccount.email;
   function complete(verifiedEmail: string) {
     setRecovered(true);
     onSuccess?.(verifiedEmail);

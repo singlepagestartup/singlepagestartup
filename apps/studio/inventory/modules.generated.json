@@ -4,8 +4,8 @@
   "totals": {
     "modules": 15,
     "entities": 67,
-    "variants": 1127,
-    "coveredVariants": 251,
+    "variants": 1113,
+    "coveredVariants": 241,
     "representedEntities": 67
   },
   "modules": [
@@ -1666,8 +1666,7 @@
             "apps/studio/modules/crm/form/Skeleton.stories.tsx",
             "apps/studio/modules/crm/form/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/crm/form/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/crm/form/singlepage/default/Component.stories.tsx",
-            "apps/studio/modules/crm/form/singlepage/support/ai-chat/Component.stories.tsx"
+            "apps/studio/modules/crm/form/singlepage/default/Component.stories.tsx"
           ]
         },
         {
@@ -1841,7 +1840,6 @@
             "apps/studio/modules/crm/input/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/crm/input/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/crm/input/singlepage/select-option-default/Component.stories.tsx",
-            "apps/studio/modules/crm/input/singlepage/support/ai-chat/Component.stories.tsx",
             "apps/studio/modules/crm/input/singlepage/text-default/Component.stories.tsx",
             "apps/studio/modules/crm/input/singlepage/textarea-default/Component.stories.tsx"
           ]
@@ -2190,8 +2188,7 @@
             "apps/studio/modules/crm/step/Skeleton.stories.tsx",
             "apps/studio/modules/crm/step/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/crm/step/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/crm/step/singlepage/default/Component.stories.tsx",
-            "apps/studio/modules/crm/step/singlepage/support/ai-chat/Component.stories.tsx"
+            "apps/studio/modules/crm/step/singlepage/default/Component.stories.tsx"
           ]
         },
         {
@@ -2800,7 +2797,7 @@
               "coveredBy": []
             },
             {
-              "variant": "purchase-ai-chat",
+              "variant": "purchase-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -2821,7 +2818,6 @@
             "apps/studio/modules/ecommerce/order/singlepage/checkout-payment-default/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/checkout-payment-default/WalletSettlement.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/checkout-stepper-default/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/order/singlepage/checkout/tokens/ai-chat/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/history-default/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/summary-default/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/work-checkout/Component.stories.tsx"
@@ -3351,18 +3347,18 @@
               "coveredBy": []
             },
             {
-              "variant": "attachment-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "file-storage.file.attachment-ai-chat"
-              ]
-            },
-            {
               "variant": "authenticated-content",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
+            },
+            {
+              "variant": "chat-attachment",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": [
+                "file-storage.file.chat-attachment"
+              ]
             },
             {
               "variant": "default",
@@ -3387,11 +3383,7 @@
             "apps/studio/modules/file-storage/file/Skeleton.stories.tsx",
             "apps/studio/modules/file-storage/file/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/file-storage/file/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/file-storage/file/singlepage/attachment-ai-chat/Component.stories.tsx",
-            "apps/studio/modules/file-storage/file/singlepage/id/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/file-storage/file/singlepage/list-attachments-ai-chat/Component.stories.tsx",
-            "apps/studio/modules/file-storage/file/singlepage/list-item-asset-ai-chat/Component.stories.tsx",
-            "apps/studio/modules/file-storage/file/singlepage/list-item-pending-ai-chat/Component.stories.tsx",
+            "apps/studio/modules/file-storage/file/singlepage/chat-attachment/Component.stories.tsx",
             "apps/studio/modules/file-storage/file/singlepage/order-delivery/Component.stories.tsx"
           ]
         },
@@ -3598,7 +3590,6 @@
             "apps/studio/modules/host/layout/singlepage/admin-v2-list/Component.stories.tsx",
             "apps/studio/modules/host/layout/singlepage/admin-v2-select-input/Component.stories.tsx",
             "apps/studio/modules/host/layout/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/host/layout/singlepage/ai-chat-dashboard/Component.stories.tsx",
             "apps/studio/modules/host/layout/singlepage/default/Component.stories.tsx",
             "apps/studio/modules/host/layout/singlepage/website/Component.stories.tsx"
           ]
@@ -3855,7 +3846,6 @@
             "apps/studio/modules/host/page/singlepage/admin-v2-list/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/admin-v2-select-input/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/ai-chat-help/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/blog-module-article-find/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/blog-module-article-private-slug/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/blog-module-article-slug/Component.stories.tsx",
@@ -3878,9 +3868,7 @@
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-select-method/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-confirmation/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-payment/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-tokens-ai-chat/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-settings-ai-chat/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-settings/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/root/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/seo-preview/Component.stories.tsx",
@@ -4190,27 +4178,7 @@
               "coveredBy": []
             },
             {
-              "variant": "form-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
-            },
-            {
               "variant": "hidden",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
-            },
-            {
-              "variant": "id-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "knowledge.source.id-ai-chat"
-              ]
-            },
-            {
-              "variant": "id-sidebar-ai-chat",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4219,10 +4187,7 @@
           "storyFiles": [
             "apps/studio/modules/knowledge/source/Skeleton.stories.tsx",
             "apps/studio/modules/knowledge/source/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/knowledge/source/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/knowledge/source/singlepage/download/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/knowledge/source/singlepage/id/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/knowledge/source/singlepage/list-item-document-ai-chat/Component.stories.tsx"
+            "apps/studio/modules/knowledge/source/singlepage/admin-v2-table/Component.stories.tsx"
           ]
         }
       ]
@@ -5366,11 +5331,11 @@
               ]
             },
             {
-              "variant": "me-ecommerce-module-order-list-ai-chat",
+              "variant": "me-ecommerce-module-order-list",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": [
-                "rbac.subject.me-ecommerce-module-order-list-ai-chat"
+                "rbac.subject.me-ecommerce-module-order-list"
               ]
             },
             {
@@ -5434,13 +5399,13 @@
               ]
             },
             {
-              "variant": "me-identity-id-settings-ai-chat",
+              "variant": "me-identity-id-settings",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
             },
             {
-              "variant": "me-identity-list-settings-ai-chat",
+              "variant": "me-identity-list-settings",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -5458,19 +5423,19 @@
               "coveredBy": []
             },
             {
-              "variant": "me-social-module-profile-id-avatar-update-ai-chat",
+              "variant": "me-social-module-profile-id-avatar-update",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
             },
             {
-              "variant": "me-social-module-profile-id-update-ai-chat",
+              "variant": "me-social-module-profile-id-update",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
             },
             {
-              "variant": "me-social-module-profile-list-settings-ai-chat",
+              "variant": "me-social-module-profile-list-settings",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -5552,13 +5517,10 @@
             "apps/studio/modules/rbac/subject/singlepage/me/authentication/provider-connect/default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/authentication/select-method/card/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/authentication/select-method/default/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/crm-module/form/support/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/delete/ai-chat/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/delete/default/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/checkout/tokens/ai-chat/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/detail/customer-default/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/list/ai-chat/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/list/customer-default/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/list/default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/change-email/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/change-password/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/create/email-and-password/Component.stories.tsx",
@@ -5567,13 +5529,7 @@
             "apps/studio/modules/rbac/subject/singlepage/me/identity/create/telegram/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/delete/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/find/information/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/chat/id/thread/create/form/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/chat/id/thread/id/knowledge-module/source/list/document/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/chat/id/thread/id/knowledge-module/source/update/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/chat/id/thread/id/message/create/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/settings/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/update-name/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/select/ai-chat/Component.stories.tsx"
+            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/settings/default/Component.stories.tsx"
           ]
         },
         {
@@ -6056,7 +6012,6 @@
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-editor/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-products/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-workspace/Component.stories.tsx",
-            "apps/studio/modules/rbac/widget/singlepage/subject-me-crm-module-form-support-ai-chat/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-customer-order/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-customer-orders/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-ecommerce-module-product-list-default/Component.stories.tsx",
@@ -6453,22 +6408,12 @@
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
-            },
-            {
-              "variant": "id-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.chat.id-ai-chat"
-              ]
             }
           ],
           "storyFiles": [
             "apps/studio/modules/social/chat/Skeleton.stories.tsx",
             "apps/studio/modules/social/chat/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/social/chat/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/social/chat/singlepage/id/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/chat/singlepage/list-item-ai-chat/Component.stories.tsx"
+            "apps/studio/modules/social/chat/singlepage/admin-v2-table/Component.stories.tsx"
           ]
         },
         {
@@ -6558,23 +6503,13 @@
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
-            },
-            {
-              "variant": "list-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.message.list-ai-chat"
-              ]
             }
           ],
           "storyFiles": [
             "apps/studio/modules/social/message/Skeleton.stories.tsx",
             "apps/studio/modules/social/message/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/social/message/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/social/message/singlepage/bubble-default/Component.stories.tsx",
-            "apps/studio/modules/social/message/singlepage/id/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/message/singlepage/list-ai-chat/Component.stories.tsx"
+            "apps/studio/modules/social/message/singlepage/bubble-default/Component.stories.tsx"
           ]
         },
         {
@@ -6646,14 +6581,6 @@
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
-            },
-            {
-              "variant": "agent-id-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.agent-id-ai-chat"
-              ]
             },
             {
               "variant": "articles-default",
@@ -6736,7 +6663,7 @@
               "coveredBy": []
             },
             {
-              "variant": "id-settings-ai-chat",
+              "variant": "id-settings",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -6748,12 +6675,6 @@
               "coveredBy": [
                 "social.profile.overview-default"
               ]
-            },
-            {
-              "variant": "thread-list-sidebar-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
             }
           ],
           "storyFiles": [
@@ -6761,9 +6682,6 @@
             "apps/studio/modules/social/profile/singlepage/account-menu/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/agent/avatar/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/agent/id/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/agent/select/ai-chat/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/article-find-by-id-comment-form-default/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/author-byline-default/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/author-card-default/Component.stories.tsx",
@@ -6774,15 +6692,7 @@
             "apps/studio/modules/social/profile/singlepage/card/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/compact/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/find-row/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/id/ai-chat/project/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/knowledge-module/source/list/document/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/knowledge-module/source/list/sidebar/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/overview/default/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/scope/ai-chat/project/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/select/ai-chat/project/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/select/item/ai-chat/project/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/settings/ai-chat/project/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/sidebar/ai-chat/project/Component.stories.tsx"
+            "apps/studio/modules/social/profile/singlepage/overview/default/Component.stories.tsx"
           ]
         },
         {
@@ -6896,21 +6806,12 @@
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
-            },
-            {
-              "variant": "id-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.skill.id-ai-chat"
-              ]
             }
           ],
           "storyFiles": [
             "apps/studio/modules/social/skill/Skeleton.stories.tsx",
             "apps/studio/modules/social/skill/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/social/skill/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/social/skill/singlepage/id/ai-chat/Component.stories.tsx"
+            "apps/studio/modules/social/skill/singlepage/admin-v2-table/Component.stories.tsx"
           ]
         },
         {
@@ -6984,18 +6885,18 @@
               "coveredBy": []
             },
             {
+              "variant": "chat-sidebar-item",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": [
+                "social.thread.chat-sidebar-item"
+              ]
+            },
+            {
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
-            },
-            {
-              "variant": "download-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.thread.download-ai-chat"
-              ]
             },
             {
               "variant": "find",
@@ -7008,22 +6909,6 @@
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
-            },
-            {
-              "variant": "id-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.thread.id-ai-chat"
-              ]
-            },
-            {
-              "variant": "list-item-sidebar-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.thread.list-item-sidebar-ai-chat"
-              ]
             }
           ],
           "storyFiles": [
@@ -7031,14 +6916,9 @@
             "apps/studio/modules/social/thread/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/social/thread/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/social/thread/singlepage/chat-settings/Component.stories.tsx",
-            "apps/studio/modules/social/thread/singlepage/create/ai-chat/Component.stories.tsx",
+            "apps/studio/modules/social/thread/singlepage/chat-sidebar-item/Component.stories.tsx",
             "apps/studio/modules/social/thread/singlepage/customer-work/Component.stories.tsx",
-            "apps/studio/modules/social/thread/singlepage/download/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/thread/singlepage/id/ai-chat-settings/Component.stories.tsx",
-            "apps/studio/modules/social/thread/singlepage/id/ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/thread/singlepage/list-default/Component.stories.tsx",
-            "apps/studio/modules/social/thread/singlepage/list-item-sidebar-ai-chat/Component.stories.tsx",
-            "apps/studio/modules/social/thread/singlepage/message/list/ai-chat/Component.stories.tsx"
+            "apps/studio/modules/social/thread/singlepage/list-default/Component.stories.tsx"
           ]
         },
         {
@@ -7488,7 +7368,6 @@
             "apps/studio/modules/website-builder/button/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/website-builder/button/singlepage/control/Component.stories.tsx",
             "apps/studio/modules/website-builder/button/singlepage/link/Component.stories.tsx",
-            "apps/studio/modules/website-builder/button/singlepage/navbar/ai-chat/Component.stories.tsx",
             "apps/studio/modules/website-builder/button/singlepage/navigation/Component.stories.tsx",
             "apps/studio/modules/website-builder/button/singlepage/primary/Component.stories.tsx",
             "apps/studio/modules/website-builder/button/singlepage/secondary/Component.stories.tsx"
@@ -7626,8 +7505,7 @@
             "apps/studio/modules/website-builder/buttons-array/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/website-builder/buttons-array/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/website-builder/buttons-array/singlepage/default/Component.stories.tsx",
-            "apps/studio/modules/website-builder/buttons-array/singlepage/navbar-default/Component.stories.tsx",
-            "apps/studio/modules/website-builder/buttons-array/singlepage/navbar/ai-chat/Component.stories.tsx"
+            "apps/studio/modules/website-builder/buttons-array/singlepage/navbar-default/Component.stories.tsx"
           ]
         },
         {
@@ -7769,12 +7647,6 @@
               "coveredBy": [
                 "website-builder.feature.definition-item"
               ]
-            },
-            {
-              "variant": "demo-handoff",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
             },
             {
               "variant": "document",
@@ -7941,14 +7813,6 @@
               "coveredBy": []
             },
             {
-              "variant": "brand-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.logotype.brand-ai-chat"
-              ]
-            },
-            {
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
@@ -7979,7 +7843,6 @@
             "apps/studio/modules/website-builder/logotype/Skeleton.stories.tsx",
             "apps/studio/modules/website-builder/logotype/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/website-builder/logotype/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/website-builder/logotype/singlepage/brand/ai-chat/Component.stories.tsx",
             "apps/studio/modules/website-builder/logotype/singlepage/default/Component.stories.tsx"
           ]
         },
@@ -8250,14 +8113,6 @@
               "coveredBy": []
             },
             {
-              "variant": "content-ai-chat-materials-processing",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-ai-chat-materials-processing"
-              ]
-            },
-            {
               "variant": "content-authentication-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -8478,14 +8333,6 @@
               "coveredBy": []
             },
             {
-              "variant": "footer-ai-chat",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.footer-ai-chat"
-              ]
-            },
-            {
               "variant": "footer-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -8543,8 +8390,6 @@
             "apps/studio/modules/website-builder/widget/singlepage/content-steps/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content-testimonials/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content-wallet-accounts/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/content/ai-chat/help/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/content/ai-chat/materials-processing/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content/authentication/split/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content/forgot-password/split/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content/registration/split/Component.stories.tsx",
@@ -8552,10 +8397,8 @@
             "apps/studio/modules/website-builder/widget/singlepage/content/social/chat-default/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/footer-compact/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/footer-default/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/footer/ai-chat/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/list/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/navbar-default/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/navbar/ai-chat/Component.stories.tsx"
+            "apps/studio/modules/website-builder/widget/singlepage/navbar-default/Component.stories.tsx"
           ]
         }
       ]

@@ -9,8 +9,8 @@
   "className": null,
   "id": "631ec56d-556c-46c1-b6a4-f8d3f49560fd",
   "createdAt": "2026-10-11T21:17:36.094Z",
-  "updatedAt": "2026-10-27T14:59:02.445Z",
-  "variant": "landing-ai-chat",
-  "adminTitle": "AI Chat · landing content",
+  "updatedAt": "2026-12-22T20:04:19.900Z",
+  "variant": "content-default",
+  "adminTitle": "Your notes, photos and plans in one project chat",
   "slug": "ai-chat-landing-content"
 }

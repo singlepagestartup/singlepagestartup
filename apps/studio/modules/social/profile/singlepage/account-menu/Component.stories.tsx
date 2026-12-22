@@ -1,5 +1,5 @@
 import { Component as Profile } from "../../index";
-import { aiChatAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
+import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import type { IAccountMenuProps } from "./interface";
 import type { Meta, StoryObj } from "@storybook/react";
 function Component(props: IAccountMenuProps) {
@@ -10,9 +10,7 @@ const meta = {
   title: "Modules/Social/Profile/Singlepage/account-menu",
   component: Component,
   parameters: { layout: "centered" },
-  args: { showTokens: false, data: aiChatAccount.profile },
-  argTypes: { showTokens: { control: "boolean" } },
+  args: { data: studioAccount.profile },
 } satisfies Meta<typeof Component>;
 export default meta;
 export const Default: StoryObj<typeof meta> = {};
-export const AIChat: StoryObj<typeof meta> = { args: { showTokens: true } };

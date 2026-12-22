@@ -6,7 +6,7 @@ import type {
   IModel as ISocialModuleProfile,
   IProfileAvatar,
 } from "@sps/social/models/profile/sdk/model";
-import { AvatarField } from "../../../../../../../me/social-module/profile/id/avatar-update-ai-chat/AvatarField";
+import { AvatarField } from "../../../../../../../me/social-module/profile/id/avatar-update/AvatarField";
 import { Dialog, SettingsDialogContent } from "@sps/shared-ui-shadcn";
 
 interface ProfileEditDialogProps {
@@ -32,7 +32,7 @@ export function ProfileEditDialog(props: ProfileEditDialogProps) {
           <SocialModuleProfile
             key={`${profile.id}:${props.language}`}
             isServer={false}
-            variant="id-settings-ai-chat"
+            variant="id-settings"
             dataSource="props"
             data={profile}
             mode="agent"

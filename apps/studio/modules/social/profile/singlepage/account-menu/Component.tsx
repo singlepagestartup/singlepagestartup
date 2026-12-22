@@ -7,9 +7,6 @@ export function Component(props: IComponentProps = {}) {
   return (
     <ClientComponent
       variant={props.variant}
-      showTokens={props.showTokens}
-      page={props.page}
-      balance={props.balance}
       onNavigate={props.onNavigate}
       email={props.email}
       data={props.data}

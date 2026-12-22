@@ -13,7 +13,6 @@ const meta = {
     variant: "subject-me-profile-settings",
   },
   argTypes: {
-    showTokens: { control: "boolean" },
     initialSection: {
       control: "select",
       options: ["profile", "sign-in", "purchases", "data"],
@@ -34,5 +33,4 @@ export const Default: Story = {
   name: "default",
 };
 
-export const AIChat: Story = { args: { showTokens: true } };
 export const SignIn: Story = { args: { initialSection: "sign-in" } };

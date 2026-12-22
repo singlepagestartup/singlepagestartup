@@ -169,7 +169,7 @@ function Settings(props: ISettingsProps) {
               <Subject
                 language={props.language}
                 isServer={false}
-                variant="me-social-module-profile-list-settings-ai-chat"
+                variant="me-social-module-profile-list-settings"
                 dataSource="props"
                 data={props.data}
               />
@@ -179,7 +179,7 @@ function Settings(props: ISettingsProps) {
             <Subject
               language={props.language}
               isServer={false}
-              variant="me-identity-list-settings-ai-chat"
+              variant="me-identity-list-settings"
               data={props.data}
             />
           )}
@@ -187,7 +187,7 @@ function Settings(props: ISettingsProps) {
             <Orders
               language={props.language}
               isServer={false}
-              variant="me-ecommerce-module-order-list-ai-chat"
+              variant="me-ecommerce-module-order-list"
               dataSource="props"
               data={props.data}
             />

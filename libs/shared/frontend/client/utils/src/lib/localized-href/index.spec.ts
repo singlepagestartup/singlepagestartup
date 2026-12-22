@@ -20,21 +20,19 @@ describe("switching the current page language", () => {
 
 describe("localized navigation", () => {
   it("keeps the current language when opening Help or a project action", () => {
-    expect(getLocalizedHref("/en/ai-chat/settings", "/ai-chat/help")).toBe(
-      "/en/ai-chat/help",
+    expect(getLocalizedHref("/en/chat/settings", "/chat/help")).toBe(
+      "/en/chat/help",
     );
     expect(
       getLocalizedHref(
-        "/ru/ai-chat",
-        "/ai-chat/social/profiles/p/chats/c/threads/create",
+        "/ru/chat",
+        "/chat/social/profiles/p/chats/c/threads/create",
       ),
-    ).toBe("/ru/ai-chat/social/profiles/p/chats/c/threads/create");
+    ).toBe("/ru/chat/social/profiles/p/chats/c/threads/create");
   });
 
   it("preserves a destination that already specifies its language", () => {
-    expect(getLocalizedHref("/en/ai-chat", "/ru/ai-chat/help")).toBe(
-      "/ru/ai-chat/help",
-    );
+    expect(getLocalizedHref("/en/chat", "/ru/chat/help")).toBe("/ru/chat/help");
   });
 
   it("preserves external links, fragments and paths without a current locale", () => {
@@ -43,7 +41,7 @@ describe("localized navigation", () => {
       "//example.com",
       "#workflow",
     ])
-      expect(getLocalizedHref("/en/ai-chat", href)).toBe(href);
-    expect(getLocalizedHref("/ai-chat", "/ai-chat/help")).toBe("/ai-chat/help");
+      expect(getLocalizedHref("/en/chat", href)).toBe(href);
+    expect(getLocalizedHref("/chat", "/chat/help")).toBe("/chat/help");
   });
 });

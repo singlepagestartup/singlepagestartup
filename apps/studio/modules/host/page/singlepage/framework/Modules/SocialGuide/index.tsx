@@ -362,8 +362,8 @@ export default function SocialGuide({ copy, resolveLink }: ISocialGuideProps) {
                   {[
                     { model: "profile", variant: "author-card-default" },
                     { model: "profile", variant: "author-overview-default" },
-                    { model: "thread", variant: "list-item-sidebar-ai-chat" },
-                    { model: "thread", variant: "id-ai-chat" },
+                    { model: "thread", variant: "chat-sidebar-item" },
+                    { model: "thread", variant: "default" },
                   ].map(({ model, variant }) => (
                     <li key={variant}>
                       <a

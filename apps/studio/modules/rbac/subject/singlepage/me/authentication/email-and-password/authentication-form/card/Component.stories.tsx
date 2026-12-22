@@ -2,7 +2,7 @@ import { Component as Subject } from "../../../../../../index";
 
 import type { Meta, StoryObj } from "@storybook/react";
 import { AccountProvider } from "../../../../account/Account";
-import { aiChatAccount } from "../../../../account/fixture";
+import { studioAccount } from "../../../../account/fixture";
 
 function Component() {
   return (
@@ -18,7 +18,7 @@ const meta = {
   parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (
-      <AccountProvider account={aiChatAccount}>
+      <AccountProvider account={studioAccount}>
         <Story />
       </AccountProvider>
     ),

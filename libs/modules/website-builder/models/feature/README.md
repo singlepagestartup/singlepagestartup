@@ -60,10 +60,6 @@ The shared Phosphor adapter supplies `file-text` ▤, `check` ✓,
 `check-circle` ✓ and `plus` +. Disclosure and copy controls retain keyboard
 focus styles and visible pending or result feedback.
 
-AI Chat landing layouts use `landing-introduction`, `landing-workflow`,
-`landing-followup` and `landing-disclosure`. The local workflow demo reads saved
-`demo-project` and `demo-document` records. The `demo-handoff` variant remains
-available for existing saved records.
-Description and subtitle fields retain the admin editor's TipTap JSON format;
-the demo converts rich document content to Markdown while preserving headings
-and lists. The records carry no real customer account or live chat.
+Landing layouts use `landing-introduction`, `landing-workflow`,
+`landing-followup` and `landing-disclosure`. Use `card` for saved examples.
+Keep rich descriptions in the admin editor's TipTap JSON format.

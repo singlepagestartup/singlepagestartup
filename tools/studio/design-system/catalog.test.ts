@@ -238,9 +238,9 @@ test("reassembling nested variants preserves custom keys and startup rendering",
   const projectComponent =
     'import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return "startup"; }';
   const projectRegistry =
-    'import { Component as Selector } from "./agent/select/ai-chat/Component.tsx"; export const variants = { "choose-agent": Selector };';
+    'import { Component as Selector } from "./agent/select/default/Component.tsx"; export const variants = { "choose-agent": Selector };';
   for (const layer of ["singlepage", "startup"]) {
-    const selector = path.join(directory, layer, "agent/select/ai-chat");
+    const selector = path.join(directory, layer, "agent/select/default");
     mkdirSync(selector, { recursive: true });
     writeFileSync(
       path.join(selector, "Component.tsx"),
@@ -254,7 +254,7 @@ test("reassembling nested variants preserves custom keys and startup rendering",
     );
     writeFileSync(path.join(directory, layer, "variants.ts"), projectRegistry);
   }
-  const sidebar = path.join(directory, "singlepage/sidebar/ai-chat/project");
+  const sidebar = path.join(directory, "singlepage/sidebar/default/project");
   mkdirSync(sidebar, { recursive: true });
   writeFileSync(
     path.join(sidebar, "Component.tsx"),
@@ -262,7 +262,7 @@ test("reassembling nested variants preserves custom keys and startup rendering",
   );
   writeFileSync(
     path.join(sidebar, "interface.ts"),
-    'export const variant = "sidebar-ai-chat-project"; export interface IComponentProps { variant?: typeof variant }',
+    'export const variant = "sidebar-default-project"; export interface IComponentProps { variant?: typeof variant }',
   );
   for (let iteration = 0; iteration < 2; iteration++) {
     await assembleEntity(directory);
@@ -271,14 +271,14 @@ test("reassembling nested variants preserves custom keys and startup rendering",
     );
     expect(Object.keys(variants).sort()).toEqual([
       "choose-agent",
-      "sidebar-ai-chat-project",
+      "sidebar-default-project",
     ]);
     expect(renderToStaticMarkup(createElement(variants["choose-agent"]))).toBe(
       "startup",
     );
     expect(
       readFileSync(
-        path.join(directory, "startup/agent/select/ai-chat/Component.tsx"),
+        path.join(directory, "startup/agent/select/default/Component.tsx"),
         "utf8",
       ),
     ).toBe(projectComponent);
@@ -286,7 +286,7 @@ test("reassembling nested variants preserves custom keys and startup rendering",
       readFileSync(path.join(directory, "startup/variants.ts"), "utf8"),
     ).toBe(projectRegistry);
     expect(
-      renderToStaticMarkup(createElement(variants["sidebar-ai-chat-project"])),
+      renderToStaticMarkup(createElement(variants["sidebar-default-project"])),
     ).toBe("project sidebar");
   }
 });

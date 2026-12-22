@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "AI Chat",
-    "ru": "AI-чат"
+    "en": "Services",
+    "ru": "Услуги"
   },
   "subtitle": {},
-  "url": "/",
+  "url": "/framework/services",
   "className": "w-fit",
   "id": "045875d7-2409-4e23-9242-2ff599629c4f",
   "createdAt": "2026-10-24T01:06:20.112Z",
-  "updatedAt": "2026-10-24T01:06:20.112Z",
+  "updatedAt": "2026-12-22T20:04:20.862Z",
   "variant": "primary",
-  "adminTitle": "AI Chat",
+  "adminTitle": "Services",
   "slug": "framework-journey-navbar-4-0"
 }

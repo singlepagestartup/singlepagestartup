@@ -1,7 +1,7 @@
 ---
 audience: Владелец действующего магазина, которому нужно ограничение размера заказа
 semantic_cluster: CF-G02
-goal: Посмотреть Code Framework и сформулировать в AI Chat правило минимального заказа
+goal: Посмотреть Code Framework и сформулировать правило минимального заказа
 journey:
   segment: makers
   stage: reached-explanation
@@ -21,7 +21,7 @@ journey:
 
 Статья показывает доработку действующего магазина: минимальный заказ по общему количеству изделий. После чтения владелец может описать своё ограничение и условия, по которым будет проверять работу агента. Этап пути клиента: `makers / reached-explanation`. [Продажи и путь клиента](/?path=/story/workspace-10-products-singlepage-singlepagestartup--sales).
 
-На странице [Code Framework](/?path=/story/workspace-50-materials-singlepage-singlepagestartup-website--website#website-landing) можно посмотреть готовые функции магазина. Затем в AI Chat можно сформулировать правило минимального заказа: какие товары учитывать, когда разрешать оформление и что показывать покупателю.
+На странице [Code Framework](/?path=/story/workspace-50-materials-singlepage-singlepagestartup-website--website#website-landing) можно посмотреть готовые функции магазина. Опишите, какие товары учитывать при проверке минимального заказа, когда разрешать оформление и что показывать покупателю.
 
 ## Основание темы
 
