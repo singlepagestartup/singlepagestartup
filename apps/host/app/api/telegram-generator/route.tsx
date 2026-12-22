@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rbacSecretMatches } from "@sps/backend-utils";
-import { renderRequestSchema } from "@sps/notification/models/template/sdk/model";
+import { renderRequestSchema as notificationModuleTemplateRenderRequestSchema } from "@sps/notification/models/template/sdk/model";
 import { response } from "./response";
 import { variants } from "./response/variants";
 
@@ -14,7 +14,7 @@ export const POST = async (request: NextRequest) => {
 
   try {
     const body = await request.json();
-    const props = renderRequestSchema.parse(body);
+    const props = notificationModuleTemplateRenderRequestSchema.parse(body);
     if (!Object.hasOwn(variants, props.variant)) {
       throw new Error("Not Found error. Template variant not found");
     }

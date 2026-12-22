@@ -11,6 +11,7 @@ A successful test command could skip a project, miss the selected file or leave 
 - Validate Nx targets, filters, file paths and Jest reports. Support individual files from the shell and VS Code. Check credentials before starting a private API, limit shutdown time and keep API addresses out of diagnostics.
 - Cover guest registration with a cart, account switching, logout, password and profile changes, purchase history, subscriptions, chat, private downloads and administration. Check both sides of a relation and verify access after a store administrator changes it.
 - Require fresh wallet consent when an unpaid result changes at the same price. Keep the paid original available if receipt generation fails. Fix local reads, exact Blob selection and repeated module generation with Startup overrides.
+- Name SDK imports by module and entity in the Host routes for private media, images, email and Telegram. Apply the same convention to imported schemas in Code Review.
 - Update the tester and Code Review rules in `.agents`. The [browser catalog](https://github.com/singlepagestartup/singlepagestartup/blob/db1ddb4e5d26a7d9e26db3fe6c9e781d10c83515/tools/testing/authentication/README.md) and [original audit](https://github.com/singlepagestartup/singlepagestartup/blob/db1ddb4e5d26a7d9e26db3fe6c9e781d10c83515/thoughts/shared/research/singlepagestartup/ISSUE-240-test-audit.md) record the outcomes these tests protect.
 
 ## Verification
@@ -21,9 +22,15 @@ A successful test command could skip a project, miss the selected file or leave 
 - [x] `npm run test:unit:scoped -- --output-style=static --skip-nx-cache` exposed three stale fixture imports. After fixing them, reran both affected projects with `node tools/testing/test-scoped.mjs unit --projects=api,host --output-style=static --skip-nx-cache`. The latest results for all 42 targets total 7,167 passing cases.
 - [x] `npm run test:integration:scoped -- --output-style=static --skip-nx-cache` passed 578 cases across 21 targets. `npm run test:tools:testing` passed 32 checks. `npm run test:file` ran the moved RBAC MCP unit file.
 - [x] Ran `npm run test:scenario:issue -- singlepagestartup 304` and repeated it for #160. All eight checks passed across a module scenario and an issue-local scenario.
-- [x] Built API and MCP with Bun using Next’s bundled tracing dependency via `NODE_PATH`. Opened `/ru` in Chromium on port 3000 and verified the API on port 4000. Host ran in development mode.
+- [x] Built API and MCP with Bun using Next’s bundled tracing dependency via `NODE_PATH`. Opened `/ru` in Chromium on port 3000 and verified the API on port 4000.
 - [x] Checked file placement, record attributes, backend inheritance and framework rules. ESLint and SDK import checks passed on the affected source files.
-- [ ] Repository-wide SDK and dependency checks still report 224 naming violations, four module violations and four Nx cycles. The focused TypeScript comparison found the same 29 diagnostics before and after the moves.
+- [ ] Repository-wide SDK and dependency checks still report 222 naming violations, four module violations and four Nx cycles. The focused TypeScript comparison found the same 29 diagnostics before and after the moves.
+
+### Final Host verification
+
+- [x] Ran `npm run host:build -- --skip-nx-cache --output-style=static` in an isolated output directory. Next.js compiled, checked types and generated pages. Rebuilt API and MCP with Bun.
+- [x] Started the production build locally. The Russian homepage returned 200. Unauthenticated GET and HEAD requests for private media returned 401 with private, no-store caching. An invalid media target and a missing image template returned 404. Both notification generators returned 403 without operator credentials.
+- [x] Reran the Host unit and integration targets with `node tools/testing/test-scoped.mjs` and `--projects=host --skip-nx-cache`. All 313 unit and eight integration tests passed. The SDK naming check passed on all 797 source files in the PR. The four edited routes have three pre-existing ESLint warnings about `any` and no lint errors.
 
 ### Earlier runs on this branch
 

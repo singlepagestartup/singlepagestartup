@@ -1,4 +1,7 @@
-import { api, privateMediaTarget } from "@sps/rbac/models/subject/sdk/server";
+import {
+  api as rbacModuleSubjectApi,
+  privateMediaTarget as rbacModuleSubjectPrivateMediaTarget,
+} from "@sps/rbac/models/subject/sdk/server";
 import type { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -35,14 +38,16 @@ async function relay(
   method: "GET" | "HEAD",
 ) {
   const headers = responseHeaders();
-  const target = privateMediaTarget.safeParse((await context.params).media);
+  const target = rbacModuleSubjectPrivateMediaTarget.safeParse(
+    (await context.params).media,
+  );
   if (!target.success) return new Response(null, { status: 404, headers });
 
   const jwt = request.cookies.get("rbac.subject.jwt")?.value;
   if (!jwt) return new Response(null, { status: 401, headers });
 
   try {
-    const upstream = await api.privateMediaResponse({
+    const upstream = await rbacModuleSubjectApi.privateMediaResponse({
       target: target.data,
       accessToken: jwt,
       method,

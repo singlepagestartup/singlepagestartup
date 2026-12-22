@@ -265,6 +265,10 @@ import path, including when a relation points to a different module.
 - From another module or an application, prefix the name with the owning
   module and `Module`, as in `billingModuleCurrencyApi`,
   `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
+  Use the same module and entity prefix for other named SDK exports.
+  For example, Host imports `api as rbacModuleSubjectApi` and
+  `privateMediaTarget as rbacModuleSubjectPrivateMediaTarget` from
+  `@sps/rbac/models/subject/sdk/server`.
 - When both client and server SDKs for another entity are imported in one file,
   insert `Client` or `Server` before `Api` on both names.
 
