@@ -258,16 +258,26 @@ describe("Given: rbac social message create author relation", () => {
     service.socialModuleChatLifecycleIsSubjectAdmin = jest
       .fn()
       .mockResolvedValue(false);
-    const context = createContext([]);
+    const events: string[] = [];
+    const context = createContext(events);
+    const form = await context.req.formData();
+    form.append("files", new File(["# Private notes"], "private.md", { type: "text/markdown" }));
+    const request = new Request("http://localhost", {
+      method: "POST",
+      body: form,
+    });
+    context.req.formData = () => request.formData();
 
     await expect(
       new Handler(service).execute(context, jest.fn()),
     ).rejects.toThrow(
       "Requested social-module chat does not belong to profile",
     );
-    expect(context.req.formData).not.toHaveBeenCalled();
+    expect(request.bodyUsed).toBe(false);
     expect(mockFileStorageFileCreate).not.toHaveBeenCalled();
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+    expect(service.wakeMessage).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
   });
 
   it("uses human support without starting a workflow or dispatching an AI reaction", async () => {
@@ -306,22 +316,24 @@ describe("Given: rbac social message create author relation", () => {
       id: "chat-1",
       variant: "default",
     });
-    service.repository = {
-      chatHistory: async () => ({ after: new Date(1000) }),
-      readableChatMessageIds: async () => new Set(),
-    };
+    service.repository.chatHistory = async () => ({ after: new Date(1000) });
+    service.modules.social.message.find.mockResolvedValue([
+      { id: "previous", sourceSystemId: "previous-key", description: "private" },
+    ]);
+    service.repository.readableChatMessageIds = async () => new Set();
     service.modules.social.chatsToMessages.find.mockResolvedValue([
       { variant: "default", messageId: "previous", createdAt: new Date(100) },
     ]);
-    const handler = new Handler(service);
-    jest
-      .spyOn(handler, "findExistingBySourceSystemId")
-      .mockResolvedValue({ id: "previous", description: "private" } as any);
-    const context = createContext([], { sourceSystemId: "previous-key" });
-    await expect(handler.execute(context, jest.fn())).rejects.toThrow(
-      "unavailable",
+    service.modules.social.threadsToMessages.find.mockResolvedValue([
+      { threadId: "thread-1", messageId: "previous" },
+    ]);
+    const events: string[] = [];
+    const context = createContext(events, { sourceSystemId: "previous-key" });
+    await expect(new Handler(service).execute(context, jest.fn())).rejects.toThrow(
+      "The message is unavailable in this chat",
     );
-    expect(context.json).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+    expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
     expect(service.wakeMessage).not.toHaveBeenCalled();
   });
 
@@ -577,25 +589,70 @@ describe("Given: rbac social message create author relation", () => {
   ])(
     "accepts a %s attachment in ordinary AI chat and links the uploaded file to its message",
     async (name, type, hex) => {
+      const service = createService();
       const context = createContext([], { description: "" });
       const form = await context.req.formData();
       const file = new File([Buffer.from(hex, "hex")], name, { type });
       form.append("files", file);
-      mockFileStorageFileCreate.mockResolvedValueOnce({ id: "media-file" });
-      const handler = new Handler(createService());
-
-      await handler.execute(context, jest.fn());
-
-      expect(mockFileStorageFileCreate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { adminTitle: name, file },
-        }),
+      const storedFile = {
+        id: "media-file",
+        file: `/uploads/${name}`,
+        mimeType: type,
+      };
+      const message = { id: "message-1", description: "" };
+      // Another worker has already claimed audio transcription.
+      const savedMessage =
+        type === "audio/wav"
+          ? {
+              ...message,
+              metadata: { audioTranscription: { status: "processing" } },
+            }
+          : message;
+      mockSocialModuleMessageCreate.mockResolvedValueOnce(message);
+      service.modules.social.message.updateMetadataIfCurrent = jest
+        .fn()
+        .mockResolvedValue(null);
+      service.modules.social.message.findById = jest
+        .fn()
+        .mockResolvedValue(savedMessage);
+      mockFileStorageFileCreate.mockResolvedValueOnce({ id: storedFile.id });
+      service.modules.fileStorage = {
+        file: { find: jest.fn().mockResolvedValue([storedFile]) },
+      };
+      const savedLinks: unknown[] = [];
+      mockSocialModuleMessagesToFilesCreate.mockImplementation(
+        async ({ data }) => {
+          const link = { id: "media-link", ...data };
+          savedLinks.push(link);
+          return link;
+        },
       );
-      expect(mockSocialModuleMessagesToFilesCreate).toHaveBeenCalledWith({
-        data: {
-          messageId: "message-1",
-          fileStorageModuleFileId: "media-file",
+      service.modules.social.messagesToFileStorageModuleFiles.find.mockResolvedValue(
+        savedLinks,
+      );
+      const handler = new Handler(service);
+
+      const response = await handler.execute(context, jest.fn());
+
+      expect(mockFileStorageFileCreate.mock.calls).toHaveLength(1);
+      const [{ data: upload }] = mockFileStorageFileCreate.mock.calls[0];
+      expect(upload).toMatchObject({ adminTitle: name, file: { name, type } });
+      expect(Buffer.from(await upload.file.arrayBuffer()).toString("hex")).toBe(
+        hex,
+      );
+      expect(savedLinks).toEqual([
+        {
+          id: "media-link",
+          messageId: message.id,
+          fileStorageModuleFileId: storedFile.id,
           orderIndex: 0,
+        },
+      ]);
+      expect(response).toEqual({
+        data: {
+          ...savedMessage,
+          authorProfileIds: ["profile-1"],
+          attachments: [storedFile],
         },
       });
     },
@@ -603,20 +660,27 @@ describe("Given: rbac social message create author relation", () => {
 
   it("passes the selected text model and reasoning effort to the linked workflow", async () => {
     const service = createService();
-    service.customerWork.messageFromThread.mockResolvedValue({
-      id: "workflow-message",
-    });
+    service.customerWork.messageFromThread.mockImplementationOnce(
+      async (input: { metadata?: Record<string, unknown> }) => ({
+        id: "workflow-message",
+        variant: "customer-work",
+        metadata: input.metadata,
+      }),
+    );
     const context = createContext([], {
       description: "Hello",
       metadata: { provider: { modelId: " gpt-5.2 ", reasoning: "high" } },
     });
-    await new Handler(service).execute(context, jest.fn());
+    const response = await new Handler(service).execute(context, jest.fn());
 
-    expect(service.customerWork.messageFromThread).toHaveBeenCalledWith(
-      expect.objectContaining({
+    expect(response).toMatchObject({
+      data: {
+        id: "workflow-message",
         metadata: { provider: { modelId: "gpt-5.2", reasoning: "high" } },
-      }),
-    );
+        authorProfileIds: ["profile-1"],
+        attachments: [],
+      },
+    });
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
   });
 
@@ -640,12 +704,19 @@ describe("Given: rbac social message create author relation", () => {
     });
     const context = createContext([], { description: "", sourceSystemId: "1" });
     const form = await context.req.formData();
-    const file = new File(["notes"], attachment.name, { type: "text/plain" });
-    form.append("files", file);
+    form.append("files", new File(["notes"], attachment.name, { type: "text/plain" }));
+    const request = new Request("http://localhost", {
+      method: "POST",
+      body: form,
+    });
+    context.req.formData = () => request.formData();
+    context.json.mockImplementationOnce((payload: unknown) => Response.json(payload));
 
     const result = await new Handler(service).execute(context, jest.fn());
 
-    expect(service.customerWork.sendEmployeeTraining).toHaveBeenCalledWith({
+    expect(service.customerWork.sendEmployeeTraining.mock.calls).toHaveLength(1);
+    const [[submission]] = service.customerWork.sendEmployeeTraining.mock.calls;
+    expect(submission).toEqual({
       actorId: "subject-1",
       actorProfileId: "profile-1",
       chat,
@@ -653,9 +724,12 @@ describe("Given: rbac social message create author relation", () => {
       text: "",
       sourceSystemId: "1",
       selection: undefined,
-      attachments: [file],
+      attachments: [
+        expect.objectContaining({ name: attachment.name, type: "text/plain" }),
+      ],
     });
-    expect(result).toEqual({
+    expect(await submission.attachments[0].text()).toBe("notes");
+    expect(await result.json()).toEqual({
       data: {
         id: "training-message",
         variant: "customer-work",
@@ -671,7 +745,8 @@ describe("Given: rbac social message create author relation", () => {
 
   it("reserves CRM staff message authorship for the scoped workspace route", async () => {
     const service = createService();
-    const context = createContext([], {
+    const events: string[] = [];
+    const context = createContext(events, {
       description: "Fake staff reply",
       sourceSystemId: "workspace-staff:task:staff:operation",
     });
@@ -680,6 +755,9 @@ describe("Given: rbac social message create author relation", () => {
     ).rejects.toThrow("This message key is reserved");
     expect(service.customerWork.messageFromThread).not.toHaveBeenCalled();
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+    expect(service.wakeMessage).not.toHaveBeenCalled();
+    expect(service.messageDelivery.handleTelegramRequest).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
   });
 
   it.each([
@@ -726,7 +804,8 @@ describe("Given: rbac social message create author relation", () => {
         ) => operation(),
       };
       service.module.subjectsToSocialModuleProfiles = { find: async () => [] };
-      const context = createContext([]);
+      const events: string[] = [];
+      const context = createContext(events);
       const form = await context.req.formData();
       form.append("files", new File(["private"], "private.txt"));
       await expect(
@@ -734,44 +813,71 @@ describe("Given: rbac social message create author relation", () => {
       ).rejects.toThrow("chat is unavailable");
       expect(mockFileStorageFileCreate).not.toHaveBeenCalled();
       expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+      expect(service.wakeMessage).not.toHaveBeenCalled();
+      expect(service.messageDelivery.handleTelegramRequest).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
     },
   );
 
   it("stores each attachment separately and links all of them in message order", async () => {
+    const service = createService();
     const context = createContext([]);
     const form = await context.req.formData();
     const files = [
       new File(["<p>Example</p>"], "demo.html", { type: "text/html" }),
       new File(["# Notes"], "notes.md", { type: "text/markdown" }),
     ];
+    const storedFiles = files.map((file) => ({
+      id: `stored-${file.name}`,
+      file: `/uploads/${file.name}`,
+      mimeType: file.type,
+    }));
     for (const file of files) {
       form.append("files", file);
-      mockFileStorageFileCreate.mockResolvedValueOnce({ id: file.name });
     }
-    const handler = new Handler(createService());
-
-    await handler.execute(context, jest.fn());
-
-    expect(mockFileStorageFileCreate).toHaveBeenCalledTimes(files.length);
-    expect(mockSocialModuleMessagesToFilesCreate).toHaveBeenCalledTimes(
-      files.length,
+    mockFileStorageFileCreate.mockImplementation(async ({ data }) =>
+      storedFiles.find((file) => file.id === `stored-${data.file.name}`),
     );
+    service.modules.fileStorage = {
+      file: { find: jest.fn().mockResolvedValue([...storedFiles].reverse()) },
+    };
+    const savedLinks: unknown[] = [];
+    mockSocialModuleMessagesToFilesCreate.mockImplementation(async ({ data }) => {
+      const link = { id: `link-${data.fileStorageModuleFileId}`, ...data };
+      savedLinks.unshift(link);
+      return link;
+    });
+    service.modules.social.messagesToFileStorageModuleFiles.find.mockResolvedValue(
+      savedLinks,
+    );
+    const handler = new Handler(service);
+
+    const response = await handler.execute(context, jest.fn());
+
+    const uploads = mockFileStorageFileCreate.mock.calls.map(([{ data }]) => data);
+    expect(uploads).toHaveLength(files.length);
+    expect(savedLinks).toHaveLength(files.length);
     for (const [index, file] of files.entries()) {
-      expect(mockFileStorageFileCreate).toHaveBeenNthCalledWith(
-        index + 1,
-        expect.objectContaining({ data: { adminTitle: file.name, file } }),
+      const upload = uploads.find((data) => data.adminTitle === file.name);
+      expect(upload).toMatchObject({ file: { name: file.name, type: file.type } });
+      expect(Buffer.from(await upload.file.arrayBuffer())).toEqual(
+        Buffer.from(await file.arrayBuffer()),
       );
-      expect(mockSocialModuleMessagesToFilesCreate).toHaveBeenNthCalledWith(
-        index + 1,
-        {
-          data: {
-            messageId: "message-1",
-            fileStorageModuleFileId: file.name,
-            orderIndex: index,
-          },
-        },
-      );
+      expect(savedLinks).toContainEqual({
+        id: `link-${storedFiles[index].id}`,
+        messageId: "message-1",
+        fileStorageModuleFileId: storedFiles[index].id,
+        orderIndex: index,
+      });
     }
+    expect(response).toEqual({
+      data: {
+        id: "message-1",
+        description: "Hello",
+        authorProfileIds: ["profile-1"],
+        attachments: storedFiles,
+      },
+    });
   });
 
   /**
@@ -781,36 +887,36 @@ describe("Given: rbac social message create author relation", () => {
    * Then: the author relation is persisted before the HTTP response is returned.
    */
   it("When: message is created Then: profiles-to-messages is created before response", async () => {
-    const events: string[] = [];
+    const savedAuthors: { messageId: string; profileId: string }[] = [];
+    let authorsAtResponse: typeof savedAuthors = [];
 
     mockSocialModuleProfilesToMessagesCreate.mockImplementationOnce(
-      async () => {
-        events.push("profiles-to-messages");
-
+      async ({ data }) => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        savedAuthors.push(data);
         return {};
       },
     );
 
     const handler = new Handler(createService());
-    const context = createContext(events);
-
-    await handler.execute(context, jest.fn());
-
-    expect(mockSocialModuleProfilesToMessagesCreate).toHaveBeenCalledWith({
-      data: {
-        messageId: "message-1",
-        profileId: "profile-1",
-      },
+    const context = createContext([]);
+    context.json.mockImplementationOnce((payload: unknown) => {
+      authorsAtResponse = [...savedAuthors];
+      return Response.json(payload);
     });
-    expect(events.indexOf("profiles-to-messages")).toBeGreaterThanOrEqual(0);
-    expect(events.indexOf("response")).toBeGreaterThan(
-      events.indexOf("profiles-to-messages"),
-    );
-    expect(context.json).toHaveBeenCalledWith({
-      data: expect.objectContaining({
+
+    const response = await handler.execute(context, jest.fn());
+
+    expect(authorsAtResponse).toEqual([
+      { messageId: "message-1", profileId: "profile-1" },
+    ]);
+    expect(await response.json()).toEqual({
+      data: {
+        id: "message-1",
+        description: "Hello",
         authorProfileIds: ["profile-1"],
         attachments: [],
-      }),
+      },
     });
   });
 

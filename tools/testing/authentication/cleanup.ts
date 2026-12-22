@@ -1,5 +1,18 @@
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as Article } from "@sps/blog/models/article/backend/repository/database";
+import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
+import {
+  type IModel as IFile,
+  privatePublicationFileVariant,
+  route as fileStorageModuleFileRoute,
+} from "@sps/file-storage/models/file/sdk/model";
+import { factory } from "@sps/shared-frontend-server-api";
+import { Table as SubjectFile } from "@sps/rbac/relations/subjects-to-file-storage-module-files/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
+import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
+import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
+import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
@@ -11,18 +24,26 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { cleanAccount, cleanPurchase, cleanWallet } from "../browser-cleanup";
 
+import { cleanConsultations } from "./consultation-cleanup";
+
 interface IRun {
+  consultations?: boolean;
   started: Date;
   guests: Set<string>;
   emails: Set<string>;
 }
 
-// Only visitors observed as guests in brand-new browser contexts are eligible.
+// Only new guests observed in the test contexts are eligible, including after logout.
 // An unexpected existing account must never be treated as a test fixture.
-export async function cleanVisitors({ started, guests, emails }: IRun) {
+export async function cleanVisitors({
+  started,
+  guests,
+  emails,
+  consultations,
+}: IRun) {
   const database = getDrizzle({});
   const subjects = configureSubjectRecordAccess(createAppAssembly());
   const orders: string[] = [];
@@ -49,6 +70,7 @@ export async function cleanVisitors({ started, guests, emails }: IRun) {
           "Refusing to remove a visitor outside this browser run",
         );
       }
+      if (consultations) await cleanConsultations(id, started);
       const wallets = await db
         .select({ id: SubjectWallet.billingModuleWalletId })
         .from(SubjectWallet)
@@ -68,6 +90,113 @@ export async function cleanVisitors({ started, guests, emails }: IRun) {
   if (leftovers.some((count) => count > 0)) {
     throw new Error(
       "Browser run left visitors, identities, orders or wallets in the database",
+    );
+  }
+}
+
+// The avatar is public. Remove only this run's upload, never a shared default image.
+export async function cleanAvatar(
+  subjectId: string,
+  name: string,
+  api: string,
+) {
+  const database = getDrizzle({});
+  if (
+    !/^http:\/\/127\.0\.0\.1:\d+$/.test(api) ||
+    !process.env.RBAC_SECRET_KEY
+  ) {
+    throw new Error("Avatar cleanup requires the local browser API");
+  }
+  // The local storage provider resolves public/ from the API server's directory.
+  const fileStorageModuleFileApi = factory<IFile>({
+    host: api,
+    route: fileStorageModuleFileRoute,
+    options: {
+      headers: { "X-RBAC-SECRET-KEY": process.env.RBAC_SECRET_KEY },
+      redirect: "error",
+    },
+  });
+  const uploaded = eq(
+    sql<string>`${FileRecord.alt}->>${undeterminedLanguageCode}`,
+    name,
+  );
+  const profiles = await database
+    .select({ id: Profile.id })
+    .from(SubjectProfile)
+    .innerJoin(Profile, eq(Profile.id, SubjectProfile.socialModuleProfileId))
+    .where(
+      and(
+        eq(SubjectProfile.subjectId, subjectId),
+        eq(Profile.slug, `subject-${subjectId}`),
+      ),
+    );
+  for (const { id } of profiles) {
+    const files = await database
+      .select({ id: FileRecord.id })
+      .from(FileRecord)
+      .where(
+        and(
+          eq(FileRecord.adminTitle, `Social Module Profile Avatar: ${id}`),
+          uploaded,
+        ),
+      );
+    for (const file of files) await fileStorageModuleFileApi.delete(file);
+    await database
+      .delete(Action)
+      .where(
+        and(
+          eq(Action.variant, "profile-avatar-update"),
+          eq(sql<string>`${Action.payload}->>'profileId'`, id),
+        ),
+      );
+  }
+  if (await database.$count(FileRecord, uploaded)) {
+    throw new Error("The browser run left an avatar upload behind");
+  }
+}
+
+// A failed upload can leave the introduction published. Deleting a publication
+// revokes access but deliberately retains the original attachment.
+export async function cleanPublication(
+  subjectId: string,
+  title: string,
+  name: string,
+) {
+  const database = getDrizzle({});
+  const subjects = configureSubjectRecordAccess(createAppAssembly());
+  const publications = subjects.authorPublications;
+  const { profiles } = await publications.workspace({ subjectId });
+  for (const { id: profileId } of profiles) {
+    const scope = { subjectId, profileId };
+    const { articles } = await publications.workspace(scope);
+    for (const article of articles) {
+      if (article.title.ru === title) {
+        await publications.delete({ ...scope, articleId: article.id });
+      }
+    }
+  }
+  const files = await database
+    .select({ id: FileRecord.id, variant: FileRecord.variant })
+    .from(SubjectFile)
+    .innerJoin(
+      FileRecord,
+      eq(SubjectFile.fileStorageModuleFileId, FileRecord.id),
+    )
+    .where(
+      and(
+        eq(SubjectFile.subjectId, subjectId),
+        eq(FileRecord.adminTitle, name),
+        eq(FileRecord.variant, privatePublicationFileVariant),
+      ),
+    );
+  for (const file of files)
+    await subjects.modules.fileStorage.file.privateContent.delete(file);
+  if (
+    (await database.$count(Article, eq(Article.adminTitle, title))) ||
+    (await database.$count(FileRecord, eq(FileRecord.adminTitle, name)))
+  ) {
+    throw new Error(
+      "The browser run left a publication or its attachment behind",
     );
   }
 }

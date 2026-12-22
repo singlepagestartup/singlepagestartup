@@ -51,13 +51,21 @@ export class Provider implements IProvider {
   }
 
   async getFile(props: { name: string }): Promise<Buffer | Blob | null> {
-    const filePath = path.join(this.filesPath, this.folder + props.name);
-
-    if (fs.existsSync(filePath)) {
+    try {
+      const directory = await fs.promises.realpath(this.filesPath);
+      const filePath = await fs.promises.realpath(
+        path.join(directory, props.name),
+      );
+      if (!filePath.startsWith(directory + path.sep)) {
+        return null;
+      }
       return await fs.promises.readFile(filePath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return null;
+      }
+      throw error;
     }
-
-    return null;
   }
 
   async deleteFile(props: { name: string }): Promise<void> {

@@ -1,0 +1,333 @@
+/**
+ * BDD Suite: file visibility and access changes
+ * Given stored metadata and a public asset
+ * When a member or guest reads a file before and after a grant changes
+ * Then only the current grant authorizes the requested metadata and bytes.
+ */
+import { randomUUID } from "node:crypto";
+import { openAsBlob } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { eq, inArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import {
+  configureRecordAccess,
+  withConsistencyDatabase,
+} from "@sps/shared-backend-api";
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Table } from "@sps/file-storage/models/file/backend/repository/database";
+import sharp from "sharp";
+import {
+  publicPublicationImagePath,
+  publicPublicationImageVariant,
+  route,
+} from "@sps/file-storage/models/file/sdk/model";
+import { Configuration } from "../../configuration";
+import { Repository } from "../../repository";
+import { Service } from "../../service";
+import { Handler as PublicAsset } from "./public-asset";
+import { App } from "../../app";
+import { Controller } from ".";
+
+const svg =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>';
+const originalBun = Object.getOwnPropertyDescriptor(globalThis, "Bun");
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  if (originalBun) Object.defineProperty(globalThis, "Bun", originalBun);
+  else Reflect.deleteProperty(globalThis, "Bun");
+});
+
+afterAll(async () => {
+  await getPostgresClient().end();
+  resetPostgresClient();
+});
+
+function fileRecord() {
+  const id = randomUUID();
+  return {
+    id,
+    file: "/file-storage/static/" + id + ".svg",
+    slug: "logo-" + id,
+    adminTitle: "Logo",
+    mimeType: "image/svg+xml",
+    variant: "default",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    size: svg.length,
+    width: 8,
+    height: 8,
+    containerClassName: null,
+    className: null,
+    extension: "svg",
+    alt: null,
+  };
+}
+
+async function fixture() {
+  const repository = new Repository(new Configuration());
+  const service = new Service(repository);
+  const member = new Set<string>();
+  const guest = new Set<string>();
+  configureRecordAccess({
+    create: async (resource, record) => {
+      if (resource !== route) return;
+      member.add(String(record.id));
+      if (record.variant === publicPublicationImageVariant)
+        guest.add(String(record.id));
+    },
+    remove: async () => {},
+    visibility: async (c) => (resource, column) => {
+      const granted =
+        c?.req.header("Authorization") === "Bearer member" ? member : guest;
+      return resource === route && granted.size
+        ? inArray(column, [...granted])
+        : sql`false`;
+    },
+  });
+  const app = new App(
+    {
+      catch: async (error, c) => {
+        if (!(error instanceof HTTPException)) throw error;
+        return c.json({ error: error.message }, error.status);
+      },
+    },
+    new Controller(service),
+    {} as never,
+  );
+  await app.init();
+  const assetApp = new Hono();
+  const asset = new PublicAsset(service);
+  assetApp.on(["GET", "HEAD"], "/public/:name{.+}", (c) => asset.execute(c));
+  const read = (url: string, method = "GET", signedIn = true) =>
+    (url.startsWith("/public/") ? assetApp : app.hono).request(url, {
+      method,
+      headers: signedIn ? { Authorization: "Bearer member" } : {},
+    });
+  return { member, guest, read, repository };
+}
+
+async function withFiles(
+  run: (f: Awaited<ReturnType<typeof fixture>>) => Promise<void>,
+) {
+  const f = await fixture();
+  const rollback = new Error("Rollback file fixtures");
+  try {
+    await f.repository.db.transaction(async (tx) =>
+      withConsistencyDatabase(tx, async () => {
+        await run(f);
+        throw rollback;
+      }),
+    );
+  } catch (error) {
+    if (error !== rollback) throw error;
+  }
+}
+
+async function withSvg(
+  run: (file: ReturnType<typeof fileRecord>, location: string) => Promise<void>,
+) {
+  const dir = await fs.mkdtemp(
+    path.join(process.cwd(), "apps/api/public/exact-read-"),
+  );
+  try {
+    const location = path.join(dir, "logo.svg");
+    await fs.writeFile(location, svg);
+    await run(
+      { ...fileRecord(), file: `/${path.basename(dir)}/logo.svg` },
+      await fs.realpath(location),
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+it.each(["protected", "publication-protected", "default"])(
+  "returns presentation metadata only for a granted %s upload",
+  async (variant) => {
+    await withFiles(async ({ member, repository, read }) => {
+      const file = fileRecord();
+      const other = fileRecord();
+      await repository.db.insert(Table).values(
+        [file, other].map((row) => ({
+          ...row,
+          privateDigest: "checksum",
+          file: `private:${row.id}`,
+          legacyOriginId: randomUUID(),
+          variant,
+        })),
+      );
+      member.add(file.id);
+
+      const response = await read("/" + file.id);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        data: {
+          id: file.id,
+          variant,
+          adminTitle: file.adminTitle,
+          mimeType: file.mimeType,
+          createdAt: file.createdAt.toISOString(),
+          updatedAt: file.updatedAt.toISOString(),
+        },
+      });
+      expect((await read("/" + other.id)).status).toBe(404);
+      expect((await read("/" + file.id, "GET", false)).status).toBe(404);
+      expect((await read("/" + file.id + "/content")).status).toBe(404);
+      expect((await read("/" + randomUUID())).status).toBe(404);
+      member.clear();
+      expect((await read("/" + file.id)).status).toBe(404);
+    });
+  },
+);
+
+it("limits listing to technical metadata and honors GET and HEAD revocation on the next request", async () => {
+  await withSvg(async (file, location) =>
+    withFiles(async ({ member, repository, read }) => {
+      const other = fileRecord();
+      const { id } = file;
+      await repository.db.insert(Table).values([
+        file,
+        {
+          ...other,
+          privateDigest: "checksum",
+          variant: "protected",
+          file: `private:${other.id}`,
+        },
+      ]);
+      const filters = encodeURIComponent(
+        JSON.stringify([
+          { column: "id", method: "inArray", value: [id, other.id] },
+        ]),
+      );
+      const listed = await read(`/?filters[and]=${filters}`, "GET", false);
+      expect(listed.status).toBe(200);
+      expect(listed.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await listed.json()).toEqual({
+        metadataOnly: true,
+        data: [
+          {
+            id,
+            slug: file.slug,
+            createdAt: file.createdAt.toISOString(),
+            updatedAt: file.updatedAt.toISOString(),
+          },
+        ],
+      });
+      // A denied request must not open the file, even if the HTTP response hides the bytes.
+      const storage = jest.spyOn(fs, "readFile");
+      async function denied(signedIn: boolean) {
+        for (const [url, method] of [
+          [`/${id}`, "GET"],
+          [`/${id}/content`, "GET"],
+          [`/${id}/content`, "HEAD"],
+        ]) {
+          const response = await read(url, method, signedIn);
+          expect(response.status).toBe(404);
+          expect(response.headers.get("Cache-Control")).toBe(
+            "private, no-store",
+          );
+          const text = await response.text();
+          expect(text).not.toContain(file.file);
+          expect(text).not.toContain(svg);
+        }
+        expect(storage.mock.calls.some(([name]) => name === location)).toBe(
+          false,
+        );
+      }
+      member.add(id);
+      await denied(false);
+      const metadata = await read("/" + id);
+      expect(metadata.status).toBe(200);
+      expect(metadata.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await metadata.json()).toMatchObject({
+        data: { id, file: file.file },
+      });
+      const allowed = await read(`/${id}/content`);
+      expect(allowed.status).toBe(200);
+      expect(allowed.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await allowed.text()).toBe(svg);
+      const head = await read(`/${id}/content`, "HEAD");
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+      member.clear();
+      storage.mockClear();
+      await denied(true);
+    }),
+  );
+});
+
+it("requires a guest grant for the stored path and rejects revoked or orphaned assets", async () => {
+  await withSvg(async (file, location) =>
+    withFiles(async ({ member, guest, read, repository }) => {
+      const other = fileRecord();
+      await repository.db.insert(Table).values([file, other]);
+      guest.add(other.id);
+      member.add(file.id);
+      const blob = await openAsBlob(location, { type: file.mimeType });
+      Object.defineProperty(globalThis, "Bun", {
+        value: {
+          file: (name: string) =>
+            Object.assign(blob, { exists: async () => name === location }),
+        },
+        configurable: true,
+      });
+      const url = "/public" + file.file;
+      expect((await read(url)).status).toBe(404);
+      guest.add(file.id);
+      const visible = await read(url);
+      expect(visible.status).toBe(200);
+      expect(visible.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await visible.text()).toBe(svg);
+      guest.clear();
+      expect((await read(url, "HEAD")).status).toBe(404);
+      guest.add(file.id);
+      await repository.db.delete(Table).where(eq(Table.id, file.id));
+      expect((await read(url)).status).toBe(404);
+    }),
+  );
+});
+
+it("serves an inline publication image at its preallocated URL until its grant is revoked", async () => {
+  const file = fileRecord();
+  const url = publicPublicationImagePath(file.id);
+  const location = path.join(process.cwd(), "apps/api", url);
+  const image = await sharp(Buffer.from(svg)).webp().toBuffer();
+  await fs.mkdir(path.dirname(location), { recursive: true });
+  await fs.writeFile(location, image, { flag: "wx" });
+  try {
+    const actual = await fs.realpath(location);
+    const blob = await openAsBlob(location, { type: "image/webp" });
+    Object.defineProperty(globalThis, "Bun", {
+      value: {
+        file: (name: string) =>
+          Object.assign(blob, { exists: async () => name === actual }),
+      },
+      configurable: true,
+    });
+    await withFiles(async ({ repository, read, guest }) => {
+      expect((await read(url)).status).toBe(404);
+      const inserted = await repository.insertPublicationImage({
+        ...file,
+        file: url.slice("/public".length),
+        variant: publicPublicationImageVariant,
+        mimeType: "image/webp",
+        extension: "webp",
+        size: image.length,
+      });
+      expect(inserted.id).toBe(file.id);
+      const visible = await read(url, "GET", false);
+      expect(visible.status).toBe(200);
+      expect(Buffer.from(await visible.arrayBuffer())).toEqual(image);
+      guest.clear();
+      expect((await read(url)).status).toBe(404);
+    });
+  } finally {
+    await fs.rm(location, { force: true });
+  }
+});

@@ -1,30 +1,32 @@
-import { choose } from "../browser-chromium.mjs";
 import { expect } from "bun:test";
-import { randomInt, randomUUID } from "node:crypto";
-import { button, link, visit } from "./session.mjs";
+import { randomUUID } from "node:crypto";
+import { steps } from "./steps.mjs";
+import { checkOwnedOrder } from "./checkout.mjs";
 
-const product = "Пополнение счёта в рублях";
-const bank = "Демо-банк обложек";
-
-export async function addItem(page) {
-  const card = page.getByRole("article").filter({ has: link(page, product) });
-  const rub = randomInt(110, 340) + ".27";
-  const price = new RegExp(rub.replace(".", "[.,]") + "\\s*₽");
-  const amount = card.getByRole("textbox", { name: "Сумма, ₽" });
-  await amount.fill(rub);
-  await amount.blur();
-  await card.getByLabel("Расчёт").getByText(price).first().waitFor();
-  await button(card, "Добавить в корзину").click();
-  await openCart(page, price);
-  await button(page, "Закрыть корзину").click();
-  return price;
+export async function addItem(page, rub = "178.27") {
+  const offer = steps.offer();
+  const href = await steps.addDeposit(page, offer, rub);
+  expect(href).toBeTruthy();
+  const selected = { ...offer, href, rub };
+  const cart = await checkCart(page, selected);
+  await steps.closeCart(cart);
+  return selected;
 }
 
-export async function openCart(page, price) {
-  const cart = page.getByRole("dialog", { name: "Корзина" });
-  if (!(await cart.isVisible())) await button(page, "Открыть корзину").click();
-  await cart.getByText(product, { exact: true }).first().waitFor();
-  await cart.getByText(price).first().waitFor();
+function money(rub) {
+  return new RegExp("^" + rub.replace(".", "[.,]") + "\\s*₽$");
+}
+
+export async function checkCart(page, selected) {
+  const cart = await steps.openCart(page);
+  const observed = await steps.readCart(cart);
+  expect(observed.href).toBe(selected.href);
+  expect(observed.product).toBe(selected.product);
+  expect(observed.bank).toBe(selected.bank);
+  expect(observed.currency).toBe("RUB");
+  expect(observed.amount.replace(",", ".")).toBe(selected.rub);
+  expect(observed.lineTotal).toMatch(money(selected.rub));
+  expect(observed.total).toMatch(money(selected.rub));
   return cart;
 }
 
@@ -40,74 +42,102 @@ function details(page, subject, order) {
   });
 }
 
-export async function pay(page, id, email, price) {
-  await visit(page, "/ru/rbac/subjects/wallets");
-  const title = "Счёт покупателя";
-  await page.getByLabel("Название счёта").fill(title);
-  await page.getByRole("checkbox", { name: "RUB", exact: true }).check();
-  await button(page, "Открыть счёт").click();
-  await page.getByRole("region", { name: "Остаток счёта" }).waitFor();
-  await page.getByText("Настройки счёта", { exact: true }).click();
-  await choose(page, page, "Обслуживающий банк", bank);
-  await button(page, "Подключить банк").click();
-  await button(page, "Отключить обслуживание").waitFor();
-  const cart = await openCart(page, price);
-  const comment = "Личный заказ " + randomUUID();
-  await choose(page, cart, "Способ оплаты", "dummy");
-  await choose(page, cart, "Кошелёк для зачисления RUB", title);
-  await cart.getByLabel("Email для чека").fill(email);
-  await cart.getByLabel("Комментарий к заказу").fill(comment);
-  await button(cart, "Перейти к оплате").click();
-  await cart
-    .getByText("Тестовый платёж подтверждён.")
-    .waitFor({ timeout: 90000 });
-  await link(cart, "Проверить заказ").click();
-  await page.getByRole("heading", { name: "Заказы", exact: true }).waitFor();
-  const article = page.getByRole("article").filter({ hasText: product });
-  await article.getByText(price).first().waitFor();
-  const entry = article.getByRole("link", { name: /Заказ №/ });
-  const path = await entry.getAttribute("href");
-  const order = path.split("/").at(-1);
-  const [response] = await Promise.all([
-    details(page, id, order),
-    entry.click(),
+async function receipt(page, id, order) {
+  const [response, download] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        new URL(response.url()).pathname.startsWith(
+          "/api/rbac/subjects/" +
+            id +
+            "/ecommerce-module/orders/" +
+            order +
+            "/work/artifacts/",
+        ),
+    ),
+    page.waitForEvent("download"),
+    steps.downloadReceipt(page),
   ]);
   expect(response.status()).toBe(200);
-  expect((await response.json()).data.map((row) => row.id)).toEqual([order]);
-  await page.getByText(comment, { exact: true }).waitFor();
-  return { order, path, comment, ownerUrl: response.url() };
+  expect(response.headers()["content-type"]).toMatch(/^image\/png\b/);
+  expect(download.suggestedFilename()).toBe(`receipt-${order}.png`);
+  const file = new Uint8Array(
+    await Bun.file(await download.path()).arrayBuffer(),
+  );
+  expect(file.byteLength).toBeGreaterThan(0);
+  const readable = await page.evaluate(async (file) => {
+    const image = await createImageBitmap(
+      new Blob([file], { type: "image/png" }),
+    );
+    const valid = image.width > 0 && image.height > 0;
+    image.close();
+    return valid;
+  }, file);
+  expect(readable).toBe(true);
+  return response.url();
 }
 
-export async function denied({ page, id }, { path, order, comment, ownerUrl }) {
+export async function pay(page, id, email, selected) {
+  const title = "Счёт покупателя";
+  await steps.openWallet(page, title, selected.bank);
+  const cart = await checkCart(page, selected);
+  const comment = "Личный заказ " + randomUUID();
+  const article = await steps.checkout(page, cart, { title, email, comment });
+  const entry = await steps.orderLink(article);
+  const selection = await steps.readOrderSelection(article, entry);
+  const { id: order, path } = selection;
+  expect(order).toBeTruthy();
+  expect(path).toBeTruthy();
+  const matchingLines = selection.lines.filter(
+    ({ product }) => product === selected.product,
+  );
+  expect(matchingLines).toHaveLength(1);
+  expect(matchingLines[0].amount).toMatch(money(selected.rub));
   const [response] = await Promise.all([
     details(page, id, order),
-    visit(page, path),
+    steps.openOrderDetail(entry),
   ]);
   expect(response.status()).toBe(200);
-  expect((await response.json()).data).toEqual([]);
-  await page
-    .getByRole("status")
-    .filter({ hasText: "Заказ недоступен." })
-    .waitFor();
-  expect(await page.getByText(comment).count()).toBe(0);
-  expect(await page.getByRole("heading", { name: /Заказ №/ }).count()).toBe(0);
+  checkOwnedOrder((await response.json()).data, order);
+  const detail = await steps.readOrderDetail(page);
+  expect(detail.id).toBe(order);
+  expect(detail.comment).toBe(comment);
+  const receiptUrl = await receipt(page, id, order);
+  return { order, path, comment, ownerUrl: response.url(), receiptUrl };
+}
 
-  // The direct owner URL must also be protected. Only the current visitor's
-  // request supplies credentials, never the owner's browser context.
+export async function denied(
+  { page, id },
+  { path, order, comment, ownerUrl, receiptUrl },
+) {
+  const [response, navigation] = await Promise.all([
+    details(page, id, order),
+    steps.openOrderPath(page, path),
+  ]);
+  expect(navigation.ok()).toBe(true);
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body.data).toEqual([]);
+  expect(JSON.stringify(body).includes(comment)).toBe(false);
+  const denied = await steps.readDeniedOrder(page);
+  expect(denied.notice.trim()).not.toBe("");
+  expect(typeof denied.text).toBe("string");
+  expect(denied.text).not.toContain(comment);
+  expect(denied.orderHeadings).toBe(0);
+
+  // Replay the owner's links with the current visitor's credentials.
   const authorization = response.request().headers().authorization;
   expect(Boolean(authorization)).toBe(true);
-  const result = await page.evaluate(
-    async ({ url, authorization, comment }) => {
-      const result = await fetch(url, { headers: { authorization } });
-      const payload = await result.json();
-      return {
-        status: result.status,
-        disclosed:
-          Boolean(payload.data) || JSON.stringify(payload).includes(comment),
-      };
-    },
-    { url: ownerUrl, authorization, comment },
-  );
-  expect([401, 403]).toContain(result.status);
-  expect(result.disclosed).toBe(false);
+  for (const url of [ownerUrl, receiptUrl]) {
+    const result = await page.evaluate(
+      async ({ url, authorization }) => {
+        const result = await fetch(url, { headers: { authorization } });
+        return { status: result.status, payload: await result.json() };
+      },
+      { url, authorization },
+    );
+    expect([401, 403]).toContain(result.status);
+    expect(Boolean(result.payload.data)).toBe(false);
+    expect(JSON.stringify(result.payload)).not.toContain(comment);
+  }
 }

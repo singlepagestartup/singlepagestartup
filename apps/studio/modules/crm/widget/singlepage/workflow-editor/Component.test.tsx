@@ -1,4 +1,5 @@
 import { expect, mock, test } from "bun:test";
+import { getByRole, getByText, queryAllByRole } from "@testing-library/dom";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -57,35 +58,21 @@ test("keeps the selected material operations when a saved draft is reopened", as
       ),
     );
   }
-  function label(text: string) {
-    const label = [...host.querySelectorAll("label")].find(
-      (node) => node.textContent === text,
-    );
-    if (!label) throw new Error(`No label for ${text}`);
-    return label;
-  }
-  const checkbox = (name: string) => label(name).control as HTMLInputElement;
+  const checkbox = (name: string) =>
+    getByRole(host, "checkbox", { name }) as HTMLInputElement;
+  const label = (name: string) => getByText(host, name);
   async function submit() {
-    const button = [...host.querySelectorAll("button")].find(
-      (node) => node.textContent === "Сохранить воронку",
-    );
-    if (!button) throw new Error("No save action");
+    const button = getByRole(host, "button", { name: "Сохранить воронку" });
     await act(async () => button.click());
     return save.mock.calls.at(-1)![0];
   }
   try {
     await open(workflow);
-    const image = checkbox("Проанализировать изображение");
+    const image = getByRole(host, "checkbox", {
+      name: "Проанализировать изображение",
+      description: /JPEG, PNG или WebP/,
+    }) as HTMLInputElement;
     expect(image.checked).toBe(true);
-    expect(image.nextElementSibling?.className).toContain(
-      "peer-checked:bg-primary",
-    );
-    expect(image.labels?.length).toBe(1);
-    expect(
-      dom.window.document.getElementById(
-        image.getAttribute("aria-describedby")!,
-      )?.textContent,
-    ).toContain("JPEG, PNG или WebP");
     expect(checkbox("Расшифровать аудио").checked).toBe(false);
     await act(async () => label("Проанализировать изображение").click());
     await act(async () => label("Расшифровать аудио").click());
@@ -102,9 +89,7 @@ test("keeps the selected material operations when a saved draft is reopened", as
     const cleared = await submit();
     expect(cleared.stages[0].materials).toEqual([]);
     await open(cleared, "en", "after-clear");
-    expect([
-      ...host.querySelectorAll('input[type="checkbox"]:checked'),
-    ]).toHaveLength(0);
+    expect(queryAllByRole(host, "checkbox", { checked: true })).toHaveLength(0);
     await open(
       {
         ...workflow,
@@ -113,9 +98,7 @@ test("keeps the selected material operations when a saved draft is reopened", as
       "en",
       "without-options",
     );
-    expect([
-      ...host.querySelectorAll('input[type="checkbox"]:checked'),
-    ]).toHaveLength(0);
+    expect(queryAllByRole(host, "checkbox", { checked: true })).toHaveLength(0);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

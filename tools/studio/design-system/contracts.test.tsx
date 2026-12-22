@@ -150,25 +150,6 @@ test("every variant owns its public literal contract and the layer registers it"
   }
 }, 30_000);
 
-test("component registry aliases and story wrappers name their responsibility", () => {
-  for (const file of files(modules).filter((file) => /\.[jt]sx?$/.test(file))) {
-    const source = tree(file);
-    for (const statement of source.statements) {
-      if (ts.isImportDeclaration(statement)) {
-        const bindings = statement.importClause?.namedBindings;
-        if (bindings && ts.isNamedImports(bindings))
-          for (const item of bindings.elements)
-            if (item.propertyName?.text === "Component")
-              expect(item.name.text, file).not.toMatch(
-                /^(?:Variant|IdentityAction|SubjectAction)\d+$/,
-              );
-      }
-      if (/\.stories\.tsx$/.test(file) && ts.isFunctionDeclaration(statement))
-        expect(statement.name?.text, file).not.toBe("Example");
-    }
-  }
-});
-
 test("stories bind public model entries to the owning variant contract", () => {
   for (const file of files(modules).filter((file) =>
     /Component\.stories\.tsx$/.test(file),

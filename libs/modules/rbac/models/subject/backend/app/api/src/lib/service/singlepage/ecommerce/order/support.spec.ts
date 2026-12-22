@@ -160,9 +160,11 @@ function fixture() {
         storesToOrders: collection([
           { orderId: order.id, storeId: "store", variant: "default" },
         ]),
-        ordersToProducts: collection([
-          { orderId: order.id, productId: "product", parentLineId: null },
-        ]),
+        ordersToProducts: {
+          findSelection: collection([
+            { orderId: order.id, productId: "product", parentLineId: null },
+          ]).find,
+        },
         product: collection([
           { id: "product", kind: "digital", type: "subscription" },
         ]),

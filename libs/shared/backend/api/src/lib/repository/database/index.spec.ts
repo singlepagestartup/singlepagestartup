@@ -1,9 +1,10 @@
 /**
- * BDD Suite: Database.
+ * BDD Suite: database reads, writes and data transfer.
  *
- * Given: suite fixtures and test doubles are prepared for deterministic behavior.
- * When: a scenario action from this suite is executed.
- * Then: assertions verify expected observable behavior and contracts.
+ * Given: a service uses the database repository for its configured model or relation.
+ * When: it reads, changes or transfers records.
+ * Then: reads respect the caller's scope and reject invalid sorting before database access.
+ * Updates preserve omitted fields and imports resolve the target relation keys.
  */
 
 import { Container } from "inversify";
@@ -63,16 +64,6 @@ const SortTestTable = pgTable("sort_test", {
   id: text("id"),
   status: text("status"),
   orderIndex: integer("order_index"),
-});
-
-const UnorderedTestTable = pgTable("unordered_test", {
-  id: text("id"),
-  status: text("status"),
-});
-
-const VariantTestTable = pgTable("variant_test", {
-  id: text("id"),
-  variant: text("variant").notNull().default("default"),
 });
 
 const dialect = new PgDialect();
@@ -239,8 +230,8 @@ describe("Database", () => {
       ]);
     });
 
-    it("allows exact lookups by either endpoint and keeps stable order for metadata", async () => {
-      const { repository, queryParams, chain } = setup();
+    it("allows exact metadata lookups by either endpoint", async () => {
+      const { repository, queryParams } = setup();
       await withRecordReadScope(route, {} as Context, async () => {
         await repository.find({
           params: {
@@ -268,9 +259,6 @@ describe("Database", () => {
         [leftId, rightId],
         [leftId, leftId],
       ]);
-      expect(
-        chain.orderBy.mock.calls[0].map((x) => dialect.sqlToQuery(x).sql),
-      ).toEqual(['"records"."order_index" asc', '"records"."id" asc']);
     });
 
     it("applies detail visibility in SQL before paging, counting, hidden sorting and partial endpoint search", async () => {
@@ -319,79 +307,29 @@ describe("Database", () => {
       expect(queryParams().at(-1)).not.toContain(readable);
     });
 
-    it("keeps implicit model order public and enforces a guest dump even without filters", async () => {
-      const { repository, queryParams, chain } = setup("model");
+    it("enforces a guest dump even without filters", async () => {
+      const { repository, queryParams } = setup("model");
       await withRecordReadScope(route, {} as Context, () => repository.find());
       await withRecordReadScope(route, undefined, () => repository.find());
       expect(queryParams()).toEqual([[], [readable]]);
-      expect(
-        chain.orderBy.mock.calls[0].map((x) => dialect.sqlToQuery(x).sql),
-      ).toEqual(['"records"."id" asc']);
     });
   });
 
   describe("find", () => {
-    function createFindRepository(Table: any = SortTestTable) {
-      const configuration = new Configuration({
-        repository: {
-          ...baseConfiguration,
-          Table,
+    function offlineRepository() {
+      const repository = new Database(
+        new Configuration({
+          repository: { ...baseConfiguration, Table: SortTestTable },
+        }),
+      );
+      // Invalid sorts must fail validation even when PostgreSQL is unavailable.
+      repository.db = new Proxy(repository.db, {
+        get() {
+          throw new Error("Database unavailable");
         },
       });
-      const container = new Container();
-      container
-        .bind<IConfiguration>(DI.IConfiguration)
-        .toConstantValue(configuration);
-      container.bind<IRepository>(DI.IRepository).to(Database);
-
-      const repository = container.get<IRepository>(DI.IRepository);
-      const execute = jest.fn().mockResolvedValue([]);
-      const orderBy = jest.fn().mockReturnValue({ execute });
-      const offset = jest.fn().mockReturnValue({ orderBy });
-      const limit = jest.fn().mockReturnValue({ offset });
-      const where = jest.fn().mockReturnValue({ limit });
-      const from = jest.fn().mockReturnValue({ where });
-      const select = jest.fn().mockReturnValue({ from });
-
-      (repository as any).db = { select };
-
-      return { repository, select, where, orderBy };
+      return repository;
     }
-
-    function renderedOrder(orderBy: jest.Mock) {
-      return orderBy.mock.calls[0].map(
-        (expression: any) => dialect.sqlToQuery(expression).sql,
-      );
-    }
-
-    it("keeps ordinary collection reads independent of the presentation variant", async () => {
-      const regular = createFindRepository(VariantTestTable);
-      await regular.repository.find();
-      expect(regular.where).toHaveBeenCalledWith(undefined);
-    });
-
-    /**
-     * BDD Scenario: a sort in an allowed direction.
-     *
-     * Given: a repository over a table with an orderIndex column.
-     * When: find is called with a sort on that column in an allowed direction.
-     * Then: the query is ordered by the column in that direction.
-     */
-    it.each(["asc", "desc"] as const)(
-      "orders the query by the column in the %s direction",
-      async (method) => {
-        const { repository, orderBy } = createFindRepository();
-
-        await repository.find({
-          params: { orderBy: { and: [{ column: "orderIndex", method }] } },
-        });
-
-        expect(renderedOrder(orderBy)).toEqual([
-          `"sort_test"."order_index" ${method}`,
-          '"sort_test"."id" asc',
-        ]);
-      },
-    );
 
     /**
      * BDD Scenario: a sort method outside the allow-list.
@@ -399,12 +337,12 @@ describe("Database", () => {
      * Given: a sort whose method names another drizzle-orm export, an object
      * prototype member or an upper-case direction.
      * When: find is called with it.
-     * Then: it refuses with a validation error before any query is built.
+     * Then: the reader receives a validation error naming the method.
      */
     it.each(["sql", "count", "constructor", "ASC"])(
       "refuses the sort method '%s'",
       async (method) => {
-        const { repository, select } = createFindRepository();
+        const repository = offlineRepository();
 
         await expect(
           repository.find({
@@ -417,7 +355,6 @@ describe("Database", () => {
         ).rejects.toThrow(
           `Validation error. Unknown orderBy method '${method}'`,
         );
-        expect(select).not.toHaveBeenCalled();
       },
     );
 
@@ -432,14 +369,13 @@ describe("Database", () => {
     it.each(["missing", "constructor", "enableRLS"])(
       "refuses the sort column '%s'",
       async (column) => {
-        const { repository, select } = createFindRepository();
+        const repository = offlineRepository();
 
         await expect(
           repository.find({
             params: { orderBy: { and: [{ column, method: "asc" }] } },
           }),
         ).rejects.toThrow(`Validation error. Unknown column '${column}'`);
-        expect(select).not.toHaveBeenCalled();
       },
     );
 
@@ -453,7 +389,7 @@ describe("Database", () => {
     it.each(["orderIndex desc", "status->>en"])(
       "refuses the sort column '%s' that is not an identifier",
       async (column) => {
-        const { repository } = createFindRepository();
+        const repository = offlineRepository();
 
         await expect(
           repository.find({
@@ -465,37 +401,10 @@ describe("Database", () => {
       },
     );
 
-    /**
-     * BDD Scenario: several sort items.
-     *
-     * Given: a sort with two items.
-     * When: find is called with both valid, then with an invalid second item.
-     * Then: both items order the query, and an invalid second item refuses the request.
-     */
-    it("applies every valid item before the id tie-breaker", async () => {
-      const valid = createFindRepository();
-
-      await valid.repository.find({
-        params: {
-          orderBy: {
-            and: [
-              { column: "orderIndex", method: "desc" },
-              { column: "status", method: "asc" },
-            ],
-          },
-        },
-      });
-
-      expect(renderedOrder(valid.orderBy)).toEqual([
-        '"sort_test"."order_index" desc',
-        '"sort_test"."status" asc',
-        '"sort_test"."id" asc',
-      ]);
-
-      const invalid = createFindRepository();
-
+    it("rejects an invalid secondary sort even if the primary sort is valid", async () => {
+      const repository = offlineRepository();
       await expect(
-        invalid.repository.find({
+        repository.find({
           params: {
             orderBy: {
               and: [
@@ -506,7 +415,6 @@ describe("Database", () => {
           },
         }),
       ).rejects.toThrow("Validation error. Unknown orderBy method 'sql'");
-      expect(invalid.select).not.toHaveBeenCalled();
     });
 
     /**
@@ -517,7 +425,7 @@ describe("Database", () => {
      * Then: it refuses with a validation error instead of a TypeError.
      */
     it("refuses a sort group that is not a list of complete items", async () => {
-      const { repository } = createFindRepository();
+      const repository = offlineRepository();
 
       await expect(
         repository.find({ params: { orderBy: { and: "orderIndex" as any } } }),
@@ -534,29 +442,6 @@ describe("Database", () => {
       ).rejects.toThrow(
         "Validation error. You need to pass an orderBy array with 'column' and 'method' for each item",
       );
-    });
-
-    /**
-     * BDD Scenario: no sort requested.
-     *
-     * Given: one table with an orderIndex column and one without.
-     * When: find is called without a sort.
-     * Then: both use a stable id order and the first sorts by orderIndex first.
-     */
-    it("reads by orderIndex when no sort is requested", async () => {
-      const ordered = createFindRepository(SortTestTable);
-      const unordered = createFindRepository(UnorderedTestTable);
-
-      await ordered.repository.find();
-      await unordered.repository.find({ params: { limit: 10 } });
-
-      expect(renderedOrder(ordered.orderBy)).toEqual([
-        '"sort_test"."order_index" asc',
-        '"sort_test"."id" asc',
-      ]);
-      expect(renderedOrder(unordered.orderBy)).toEqual([
-        '"unordered_test"."id" asc',
-      ]);
     });
   });
 

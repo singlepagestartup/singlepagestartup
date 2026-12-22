@@ -33,6 +33,7 @@ jest.mock("hono/jwt", () => ({
   verify: (...args: unknown[]) => verifyMock(...args),
 }));
 
+import { Service as OrderCustomerDetails } from "../../../../service/startup/ecommerce/order/customer-details";
 import { Service as OrderPurchaseDetails } from "../../../../service/startup/ecommerce/order/purchase-details";
 import type { IExecuteProps as IPurchaseDetailsProps } from "../../../../service/singlepage/ecommerce/order/purchase-details";
 import { Handler as ListHandler } from "./list";
@@ -180,8 +181,16 @@ describe("Subject order history", () => {
 
   it("returns paid history through the collection endpoint while preserving ownership", async () => {
     const { service, orderFind } = createService();
+    const paid = { id: "order-1", type: "history", status: "paid" };
+    const completed = { id: "order-2", type: "history", status: "completed" };
+    service.module.subjectsToEcommerceModuleOrders.find.mockResolvedValue([
+      { subjectId, ecommerceModuleOrderId: paid.id },
+      { subjectId, ecommerceModuleOrderId: completed.id },
+    ]);
     orderFind.mockResolvedValue([
-      { id: "order-1", type: "history", status: "paid" },
+      paid,
+      { id: "foreign-order", type: "history", status: "paid" },
+      completed,
     ]);
     const filters = [
       { column: "type", method: "eq", value: "history" },
@@ -191,19 +200,7 @@ describe("Subject order history", () => {
       createContext({ filters: { and: filters } }),
       jest.fn(),
     );
-    expect(orderFind).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [
-            { column: "id", method: "inArray", value: ["order-1"] },
-            ...filters,
-          ],
-        },
-      },
-    });
-    expect(result).toEqual({
-      data: [{ id: "order-1", type: "history", status: "paid" }],
-    });
+    expect(result).toEqual({ data: [paid, completed] });
   });
 
   it("does not return another subject's order if an OR query widens the repository result", async () => {
@@ -298,7 +295,7 @@ describe("Subject order history", () => {
     });
   });
 
-  it("passes the exact owned ID even when the subject has other history orders", async () => {
+  it("returns only the requested owned history order with its customer details", async () => {
     const { service, orderFind } = createService();
     const order = {
       id: "a293d33c-bc0f-4f61-bef7-fb997c49c5dc",
@@ -314,9 +311,28 @@ describe("Subject order history", () => {
       lines: [],
       discussion: { chatId: "chat-1", threadId: "thread-1" },
     };
-    service.ecommerceModuleOrderCustomerDetails = jest
+    service.modules.ecommerce.ordersToProducts = {
+      findSelection: jest.fn().mockResolvedValue([]),
+    };
+    service.modules.ecommerce.order.work = {
+      statesForCustomer: jest.fn().mockResolvedValue([]),
+    };
+    service.modules.ecommerce.order.walletSettlement = {
+      paidCheckouts: jest.fn().mockResolvedValue([]),
+    };
+    service.orderWork = {
+      publishedReceipts: jest.fn().mockResolvedValue([]),
+    };
+    service.customerWork = {
+      discussionForOrder: jest.fn().mockResolvedValue(details.discussion),
+      assertChatAccess: jest.fn().mockResolvedValue(undefined),
+    };
+    service.socialModuleChatLifecycleAssertSubjectOwnsChat = jest
       .fn()
-      .mockResolvedValue(new Map([[order.id, details]]));
+      .mockResolvedValue(undefined);
+    const customerDetails = new OrderCustomerDetails({ service });
+    service.ecommerceModuleOrderCustomerDetails =
+      customerDetails.execute.bind(customerDetails);
     const params = {
       includeCustomerDetails: "true",
       filters: { and: [{ column: "id", method: "eq", value: order.id }] },
@@ -325,19 +341,27 @@ describe("Subject order history", () => {
       createContext(params),
       jest.fn(),
     );
-    expect(service.ecommerceModuleOrderCustomerDetails).toHaveBeenCalledWith({
-      subjectId,
-      ownedHistoryOrderIds: [order.id],
-      requestedOrderId: order.id,
-    });
     expect(result).toEqual({ data: [{ ...order, customerDetails: details }] });
   });
 
-  it("checks membership for the exact order before reading discussion details", async () => {
+  it("returns no customer details for a foreign order when the buyer has other history", async () => {
     const { service, orderFind } = createService();
+    const ownedId = "a293d33c-bc0f-4f61-bef7-fb997c49c5dc";
     const foreignId = "26a73c74-d5fe-4f47-b506-5511533a20c8";
-    service.module.subjectsToEcommerceModuleOrders.find.mockResolvedValue([]);
-    service.ecommerceModuleOrderCustomerDetails = jest.fn();
+    service.module.subjectsToEcommerceModuleOrders.find.mockResolvedValue([
+      { subjectId, ecommerceModuleOrderId: ownedId },
+      { subjectId: "other", ecommerceModuleOrderId: foreignId },
+    ]);
+    orderFind.mockResolvedValue([
+      { id: ownedId, type: "history", status: "paid" },
+      { id: foreignId, type: "history", status: "paid" },
+    ]);
+    service.ecommerceModuleOrderCustomerDetails = jest.fn().mockResolvedValue(
+      new Map([
+        [ownedId, { lines: [], discussion: { chatId: "owned-chat" } }],
+        [foreignId, { lines: [], discussion: { chatId: "foreign-chat" } }],
+      ]),
+    );
     const params = {
       includeCustomerDetails: "true",
       filters: { and: [{ column: "id", method: "eq", value: foreignId }] },
@@ -346,35 +370,17 @@ describe("Subject order history", () => {
       createContext(params),
       jest.fn(),
     );
-    expect(
-      service.module.subjectsToEcommerceModuleOrders.find,
-    ).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: "019414a0-811e-7234-a789-12e456789abc",
-            },
-            {
-              column: "ecommerceModuleOrderId",
-              method: "eq",
-              value: foreignId,
-            },
-          ],
-        },
-      },
-    });
     expect(result).toEqual({ data: [] });
-    expect(orderFind).not.toHaveBeenCalled();
-    expect(service.ecommerceModuleOrderCustomerDetails).not.toHaveBeenCalled();
   });
 
   it.each(["bad-id", ""])(
-    "returns an unavailable order for malformed route ID %j before querying UUID columns",
+    "returns an empty customer history response for malformed route ID %j",
     async (id) => {
       const { service, orderFind } = createService();
+      service.module.subjectsToEcommerceModuleOrders.find.mockResolvedValue([
+        { subjectId, ecommerceModuleOrderId: "a293d33c-bc0f-4f61-bef7-fb997c49c5dc" },
+      ]);
+      orderFind.mockRejectedValue(new Error("invalid input syntax for type uuid"));
       const result = await new ListHandler(service).execute(
         createContext({
           includeCustomerDetails: "true",
@@ -383,14 +389,10 @@ describe("Subject order history", () => {
         jest.fn(),
       );
       expect(result).toEqual({ data: [] });
-      expect(
-        service.module.subjectsToEcommerceModuleOrders.find,
-      ).not.toHaveBeenCalled();
-      expect(orderFind).not.toHaveBeenCalled();
     },
   );
 
-  it("exposes the existing invoice to the paying order owner without looking up receipt files", async () => {
+  it("exposes the existing invoice to the paying order owner when receipt storage is unavailable", async () => {
     const { service, orderFind } = createService();
     const order = { id: "order-1", type: "history", status: "paying" };
     orderFind.mockResolvedValue([order, { id: "foreign" }]);
@@ -402,12 +404,21 @@ describe("Subject order history", () => {
     service.modules.ecommerce.storesToProducts = {
       find: jest.fn().mockResolvedValue([{ id: "offer", settings: {} }]),
     };
-    service.orderWork = { publishedReceipts: jest.fn() };
+    service.orderWork = {
+      publishedReceipts: jest
+        .fn()
+        .mockRejectedValue(new Error("Receipt storage unavailable")),
+    };
     const paymentUrl = "https://checkout.example/invoice-1";
-    service.ecommerceModuleOrderPurchasePayments.mockResolvedValue({
-      retryableIds: new Set([order.id]),
-      paymentUrls: new Map([[order.id, paymentUrl]]),
-    });
+    service.ecommerceModuleOrderPurchasePayments.mockImplementation(
+      async ({ subjectId: ownerId, orders }: IPurchaseDetailsProps) =>
+        ownerId === subjectId && orders.some(({ id }) => id === order.id)
+          ? {
+              retryableIds: new Set([order.id]),
+              paymentUrls: new Map([[order.id, paymentUrl]]),
+            }
+          : { retryableIds: new Set(), paymentUrls: new Map() },
+    );
     service.modules.ecommerce.order.findByIdTotal.mockResolvedValue({
       totals: [],
       unpriced: [],
@@ -419,11 +430,6 @@ describe("Subject order history", () => {
       }),
       jest.fn(),
     );
-    expect(service.ecommerceModuleOrderPurchasePayments).toHaveBeenCalledWith({
-      subjectId,
-      orders: [order],
-    });
-    expect(service.orderWork.publishedReceipts).not.toHaveBeenCalled();
     expect(result).toEqual({
       data: [
         {
@@ -442,7 +448,7 @@ describe("Subject order history", () => {
     const { service, orderFind } = createService();
     orderFind.mockResolvedValue([
       { id: "order-1", type: "history", status: "paid" },
-      { id: "foreign-order" },
+      { id: "foreign-order", type: "history", status: "paid" },
     ]);
     const totals = [
       {
@@ -450,15 +456,22 @@ describe("Subject order history", () => {
         billingModuleCurrency: { id: "usd", slug: "usd", symbol: "$" },
       },
     ];
-    service.modules.ecommerce.order.findByIdTotal.mockResolvedValue({
-      totals,
-      unpriced: [],
-    });
+    service.modules.ecommerce.order.findByIdTotal.mockImplementation(
+      async ({ id }: { id: string }) => ({
+        totals: id === "order-1" ? totals : [],
+        unpriced: [],
+      }),
+    );
     const protectedReceipts = [
-      { id: "private-receipt", path: "/private-artifact" },
+      {
+        id: "private-receipt",
+        path: `/api/rbac/subjects/${subjectId}/ecommerce-module/orders/order-1/work/artifacts/private-receipt`,
+      },
     ];
     service.orderWork = {
-      publishedReceipts: jest.fn().mockResolvedValue(protectedReceipts),
+      publishedReceipts: jest.fn(async (ownerId: string, orderId: string) =>
+        ownerId === subjectId && orderId === "order-1" ? protectedReceipts : [],
+      ),
     };
     const result = await new ListHandler(service).execute(
       createContext({
@@ -466,17 +479,6 @@ describe("Subject order history", () => {
         filters: { and: [{ column: "type", method: "eq", value: "history" }] },
       }),
       jest.fn(),
-    );
-    expect(service.modules.ecommerce.order.findByIdTotal).toHaveBeenCalledTimes(
-      1,
-    );
-    expect(service.modules.ecommerce.order.findByIdTotal).toHaveBeenCalledWith({
-      id: "order-1",
-    });
-    expect(service.orderWork.publishedReceipts).toHaveBeenCalledTimes(1);
-    expect(service.orderWork.publishedReceipts).toHaveBeenCalledWith(
-      "019414a0-811e-7234-a789-12e456789abc",
-      "order-1",
     );
     expect(result).toEqual({
       data: [
@@ -529,10 +531,16 @@ describe("Subject order history", () => {
         },
       })),
     );
+    const products = [
+      { id: "delivery-product", slug: "delivery" },
+      { id: "table-product", slug: "oak-table" },
+      { id: "chair-product", slug: "birch-chair" },
+    ];
     service.modules.ecommerce.product = {
-      find: jest
-        .fn()
-        .mockResolvedValue([{ id: "chair-product", slug: "birch-chair" }]),
+      find: jest.fn(async ({ params }) => {
+        const ids: string[] = params.filters.and[0].value;
+        return products.filter(({ id }) => ids.includes(id));
+      }),
     };
     service.modules.ecommerce.ordersToFileStorageModuleFiles = {
       find: jest.fn().mockResolvedValue([]),
@@ -571,16 +579,12 @@ describe("Subject order history", () => {
       jest.fn(),
     );
 
-    expect(service.modules.ecommerce.product.find).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [{ column: "id", method: "inArray", value: ["chair-product"] }],
-        },
-      },
-    });
     expect(result).toMatchObject({
       data: [
-        { purchaseDetails: { primaryProductSlug: "birch-chair", charges } },
+        {
+          id: "order-1",
+          purchaseDetails: { primaryProductSlug: "birch-chair", charges },
+        },
       ],
     });
   });

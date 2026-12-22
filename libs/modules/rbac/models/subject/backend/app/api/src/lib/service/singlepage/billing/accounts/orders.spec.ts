@@ -1,19 +1,23 @@
 import { AccountOrders } from "./orders";
+import { WalletSettlement } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/wallet-settlement";
+import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import type { AccountServices, WalletAccess } from "./access";
 
 it("dispatches paid work after wallet settlement commits, including a payment retry", async () => {
   const pay = jest.fn(async () => ({ id: "receipt" }));
-  const deliverConfirmedWork = jest.fn();
-  let locked = false;
+  let committedReceipt: unknown;
+  let rejectCommit = true;
+  const deliveryRequests: { orderId: string; receipt: unknown }[] = [];
+  const deliverConfirmedWork = async (orderId: string) => {
+    deliveryRequests.push({ orderId, receipt: committedReceipt });
+  };
   const service = {
     repository: {
       withWalletLocks: async (_: string[], run: () => Promise<unknown>) => {
-        locked = true;
-        try {
-          return await run();
-        } finally {
-          locked = false;
-        }
+        const receipt = await run();
+        if (rejectCommit) throw new Error("Commit failed");
+        committedReceipt = receipt;
+        return receipt;
       },
       withSubjectLock: async (
         _scope: { subjectId: string },
@@ -24,7 +28,6 @@ it("dispatches paid work after wallet settlement commits, including a payment re
       ecommerce: { order: { walletSettlement: { pay }, deliverConfirmedWork } },
     },
   };
-  deliverConfirmedWork.mockImplementation(() => expect(locked).toBe(false));
   const orders = new AccountOrders(
     service as unknown as AccountServices,
     { buyer: jest.fn(), wallet: jest.fn() } as unknown as WalletAccess,
@@ -41,33 +44,133 @@ it("dispatches paid work after wallet settlement commits, including a payment re
     operationKey: "confirm",
     paymentIntentId: "intent",
   } as const;
-  pay.mockRejectedValueOnce(new Error("Insufficient funds"));
+  pay
+    .mockRejectedValueOnce(new Error("Insufficient funds"))
+    .mockResolvedValueOnce({ id: "rolled-back-receipt" });
   await expect(orders.execute("buyer", command)).rejects.toThrow(
     "Insufficient funds",
   );
-  expect(deliverConfirmedWork).not.toHaveBeenCalled();
-  const first = await orders.execute("buyer", command);
-  expect(await orders.execute("buyer", command)).toEqual(first);
-  expect(deliverConfirmedWork.mock.calls).toEqual([["order"], ["order"]]);
+  expect(deliveryRequests).toEqual([]);
+  await expect(orders.execute("buyer", command)).rejects.toThrow("Commit failed");
+  expect(committedReceipt).toBeUndefined();
+  expect(deliveryRequests).toEqual([]);
+
+  rejectCommit = false;
+  const expected = {
+    receiptId: "receipt",
+    orderId: "order",
+    paymentIntentId: "intent",
+  };
+  await expect(orders.execute("buyer", command)).resolves.toEqual(expected);
+  expect(deliveryRequests).toEqual([
+    { orderId: "order", receipt: { id: "receipt" } },
+  ]);
+  await expect(orders.execute("buyer", command)).resolves.toEqual(expected);
+  expect(deliveryRequests).toEqual([
+    { orderId: "order", receipt: { id: "receipt" } },
+    { orderId: "order", receipt: { id: "receipt" } },
+  ]);
 });
 
 it("recomputes checkout options without saving quotes and prepares only the selected account", async () => {
   const currencyId = "usd";
   const wallets = ["first", "second", "another-bank"];
-  const reads: string[] = [],
-    writes: string[] = [];
-  const quote = (walletId: string) => ({
-    id: "saved-" + walletId,
-    payerWalletId: walletId,
-    orderId: "order",
-    currencyId,
-    amount: "10",
-    debit: "10",
-    credit: "10",
-    charges: [],
-    storeTitle: "Shop",
-    expiresAt: "2030-01-01T00:00:00Z",
-  });
+  const paymentIntents: { id: string; amount: string; currencyId: string }[] = [];
+  const checkouts: IWalletPurchaseQuote[] = [];
+  const expiresAt = new Date(Date.now() + 60000).toISOString();
+  const billing = {
+    wallet: {
+      find: async () =>
+        wallets.map((id) => ({ id, allowedCurrencyIds: [currencyId] })),
+      findById: async () => ({ allowedCurrencyIds: [currencyId] }),
+    },
+    currency: { findById: async () => ({ id: currencyId, minorUnitDigits: 2 }) },
+  };
+  const storesToBillingModuleWallets = {
+    settlement: async () => ({ id: "revenue", walletId: "shop" }),
+    current: async () => [
+      { id: "merchant-account", walletId: "shop", ownerId: "merchant", storeId: "bank" },
+      {
+        id: "foreign-account",
+        walletId: "another-bank",
+        ownerId: "buyer",
+        storeId: "foreign-bank",
+      },
+      ...["first", "second"].map((walletId) => ({
+        id: walletId + "-account",
+        walletId,
+        storeId: "bank",
+        ownerId: "buyer",
+      })),
+    ],
+  };
+  const storesToProducts = {
+    findById: async () => ({ storeId: "store" }),
+    quote: async () => ({
+      amount: "10",
+      version: "goods-version",
+      storeId: "store",
+      expiresAt,
+      charges: [],
+      issues: [],
+    }),
+    bank: {
+      forStore: async () => [
+        {
+          offerId: "instrument",
+          sku: "transfer",
+          quoteCurrencyId: currencyId,
+          baseCurrencyId: currencyId,
+        },
+      ],
+      quote: async () => ({
+        offerId: "instrument",
+        versionId: "bank-version",
+        expiresAt,
+        debit: "11",
+        credit: "10",
+        charges: [{ amount: "1", currencyId, payer: "sender" }],
+      }),
+    },
+  };
+  const order = {
+    findById: async () => ({ type: "cart", status: "new" }),
+    fulfillmentQuoteOptions: async () => ({}),
+    work: {
+      invoiceCheckout: async () => null,
+      walletCheckout: async () => null,
+    },
+    repository: {
+      fulfillmentForOrder: async () => undefined,
+      withLifecycleLock: async (_: string, run: () => Promise<unknown>) => run(),
+    },
+    ordersToBillingModulePaymentIntents: {
+      findSelection: async () => [],
+      walletCheckouts: async () => [],
+      bindWalletCheckout: async (quote: IWalletPurchaseQuote) => {
+        checkouts.push(quote);
+      },
+    },
+    paymentIntent: {
+      prepareWalletPayment: async (input: { amount: string; currencyId: string }) => {
+        const intent = { ...input, id: "intent-" + (paymentIntents.length + 1) };
+        paymentIntents.push(intent);
+        return intent;
+      },
+    },
+    module: {
+      product: { findById: async () => ({ type: "one_off" }) },
+      ordersToProducts: {
+        findSelection: async () => [{ id: "line", productId: "goods", offerId: "goods-offer" }],
+        offerSelection: () => ({ lineId: "line", offerId: "goods-offer" }),
+      },
+      ordersToBillingModuleTransactions: { findAllocations: async () => [] },
+      storeService: async () => ({ findById: async () => ({ adminTitle: "Shop" }) }),
+      storesToBillingModuleWallets,
+      storesToProducts,
+    },
+    modules: { billing },
+  };
   const service = {
     module: {
       subjectsToBillingModuleWallets: {
@@ -79,59 +182,14 @@ it("recomputes checkout options without saving quotes and prepares only the sele
       },
     },
     modules: {
-      billing: {
-        wallet: {
-          find: async () =>
-            wallets.map((id) => ({ id, allowedCurrencyIds: [currencyId] })),
-        },
-      },
+      billing,
       ecommerce: {
-        storesToBillingModuleWallets: {
-          current: async () => [
-            { walletId: "shop", ownerId: "merchant", storeId: "bank" },
-            {
-              walletId: "another-bank",
-              ownerId: "buyer",
-              storeId: "foreign-bank",
-            },
-            ...["first", "second"].map((walletId) => ({
-              walletId,
-              storeId: "bank",
-              ownerId: "buyer",
-            })),
-          ],
-        },
-        storesToProducts: {
-          bank: {
-            forStore: async () => [
-              {
-                offerId: "instrument",
-                sku: "transfer",
-                quoteCurrencyId: currencyId,
-                baseCurrencyId: currencyId,
-              },
-            ],
-          },
-        },
+        storesToBillingModuleWallets,
+        storesToProducts,
         order: {
-          walletSettlement: {
-            options: async () => ({
-              settlementWalletId: "shop",
-              settlementOwnerId: "merchant",
-              storeId: "store",
-              currencyId,
-              amount: "10",
-              storeTitle: "Shop",
-            }),
-            preview: async ({ payerWalletId }: { payerWalletId: string }) => {
-              reads.push(payerWalletId);
-              return quote(payerWalletId);
-            },
-            prepare: async ({ payerWalletId }: { payerWalletId: string }) => {
-              writes.push(payerWalletId);
-              return quote(payerWalletId);
-            },
-          },
+          walletSettlement: new WalletSettlement(
+            order as unknown as ConstructorParameters<typeof WalletSettlement>[0],
+          ),
         },
       },
     },
@@ -155,7 +213,6 @@ it("recomputes checkout options without saving quotes and prepares only the sele
   } as const;
   const first = await orders.execute("buyer", read);
   expect(await orders.execute("buyer", read)).toEqual(first);
-  expect(reads).toEqual([]);
   expect(first).toMatchObject({
     wallets: [
       {
@@ -167,23 +224,47 @@ it("recomputes checkout options without saving quotes and prepares only the sele
       { walletId: "second", netCredit: "10", fees: [] },
     ],
   });
-  await orders.execute("buyer", { ...read, offerId: "instrument" });
-  expect(reads).toEqual(["first", "second"]);
-  expect(writes).toEqual([]);
+  expect(await orders.execute("buyer", { ...read, offerId: "instrument" })).toMatchObject({
+    wallets: ["first", "second"].map((walletId) => ({
+      walletId,
+      totalDebit: "11",
+      netCredit: "10",
+      fees: [{ amount: "1", currencyId }],
+    })),
+  });
+  expect(paymentIntents).toEqual([]);
+  expect(checkouts).toEqual([]);
+  await expect(orders.execute("buyer", {
+    ...read,
+    operation: "preparePayment",
+    walletId: "another-bank",
+  })).rejects.toThrow("Both selected wallets must have active service at the same bank");
+  expect(paymentIntents).toEqual([]);
+  expect(checkouts).toEqual([]);
   const prepared = await orders.execute("buyer", {
     ...read,
     operation: "preparePayment",
     walletId: "second",
   });
   expect(prepared).toMatchObject({
-    paymentIntentId: "saved-second",
+    paymentIntentId: "intent-1",
     walletId: "second",
   });
-  expect(writes).toEqual(["second"]);
+  expect(paymentIntents).toEqual([{ id: "intent-1", amount: "10", currencyId }]);
+  expect(checkouts).toMatchObject([
+    { id: "intent-1", orderId: "order", payerWalletId: "second" },
+  ]);
 });
 
 it("allocates a payout only for its recorded issuer and the holder's order", async () => {
-  const sources: string[] = [];
+  const allocations: {
+    id: string;
+    purpose: string;
+    orderId: string;
+    transactionId: string;
+    amount: string;
+    currencyId: string;
+  }[] = [];
   const subject = {
     modules: {
       ecommerce: {
@@ -203,7 +284,11 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
           },
         },
         ordersToBillingModuleTransactions: {
-          allocate: async () => ({ id: "allocation" }),
+          allocate: async (entry: Omit<(typeof allocations)[number], "id">) => {
+            const row = { ...entry, id: "allocation" };
+            allocations.push(row);
+            return row;
+          },
         },
       },
       billing: {
@@ -244,8 +329,9 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
         if (id !== "holder" || order !== "holder-order")
           throw Error("Purchase is unavailable to the subject");
       },
-      wallet: async (_actor: string, id: string) => {
-        sources.push(id);
+      wallet: async (actor: string, id: string) => {
+        if (actor !== "operator" || id !== "issuer-wallet")
+          throw Error("Wallet unavailable");
       },
     } as unknown as WalletAccess,
     {
@@ -263,11 +349,27 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
     currencyId: "rub",
   } as const;
   expect(await orders.execute("operator", input)).toEqual({ id: "allocation" });
-  expect(sources).toEqual(["issuer-wallet"]);
+  const expected = [
+    {
+      id: "allocation",
+      purpose: "payout",
+      orderId: "holder-order",
+      transactionId: "paid",
+      amount: "6",
+      currencyId: "rub",
+    },
+  ];
+  expect(allocations).toEqual(expected);
   await expect(
     orders.execute("operator", { ...input, storeId: "broker" }),
   ).rejects.toThrow("funded by another Store");
+  expect(allocations).toEqual(expected);
   await expect(
     orders.execute("operator", { ...input, orderId: "foreign" }),
   ).rejects.toThrow("unavailable to the subject");
+  expect(allocations).toEqual(expected);
+  await expect(orders.execute("foreign-operator", input)).rejects.toThrow(
+    "Wallet unavailable",
+  );
+  expect(allocations).toEqual(expected);
 });

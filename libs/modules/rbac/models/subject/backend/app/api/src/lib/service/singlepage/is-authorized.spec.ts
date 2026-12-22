@@ -32,6 +32,8 @@ import { dataDirectory as roleDataDirectory } from "@sps/rbac/models/role/backen
 import { dataDirectory as permissionDataDirectory } from "@sps/rbac/models/permission/backend/repository/database";
 import { dataDirectory as rolesToPermissionsDataDirectory } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Service } from "./is-authorized";
+import { Service as Logout } from "./logout";
+import { Service as Me } from "./me";
 import { Controller as SubjectTransactionsController } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as TransactionCurrenciesController } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/controller";
 import { Controller as TransactionWalletsController } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/controller";
@@ -441,7 +443,87 @@ describe("Given: a request that carries a subject token", () => {
     await expect(authorize(service, "jwt-logout")).rejects.toThrow(
       "Authentication error. Token revoked",
     );
-    expect(subjectRepository.findFirstByField).toHaveBeenCalledTimes(2);
+  });
+
+  /**
+   * BDD Scenario (#240)
+   * Given: a subject can read a private resource with an access token.
+   * When: a new authorization reads the subject before logout but the
+   * repository returns that snapshot after logout has finished.
+   * Then: the next access attempt with the same token is refused as revoked.
+   */
+  it("refuses the next request when a pre-logout subject read finishes after logout", async () => {
+    const token = "jwt-logout-delayed-read";
+    const subject = {
+      id: "subject-logout-delayed-read",
+      tokensValidAfter: null as Date | null,
+    };
+    (verify as jest.Mock).mockResolvedValue({
+      typ: "access",
+      iat: Math.floor(Date.now() / 1000) - 60,
+      subject: { id: subject.id },
+    });
+
+    const findSubject = (field: string, value: string) =>
+      field === "id" && value === subject.id ? { ...subject } : undefined;
+    const subjectRepository = createSubjectRepository();
+    subjectRepository.findFirstByField.mockImplementation(
+      async (field, value) => findSubject(field, value),
+    );
+    const service = createService({ subjectId: subject.id, subjectRepository });
+    const me = new Me({
+      findById: async ({ id }) =>
+        (await subjectRepository.findFirstByField("id", id)) ?? null,
+    });
+    const logout = new Logout({
+      me: (props) => me.execute(props),
+      update: async ({ id, data }) => {
+        if (id !== subject.id) {
+          throw new Error("Unexpected subject update");
+        }
+        Object.assign(subject, data);
+        return { ...subject };
+      },
+    });
+
+    let notifyReadStarted!: () => void;
+    const readStarted = new Promise<void>((resolve) => {
+      notifyReadStarted = resolve;
+    });
+    let releaseRead!: () => void;
+    const delayedRead = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+
+    await expect(authorize(service, token)).resolves.toEqual({
+      ok: true,
+      public: false,
+    });
+    subjectRepository.findFirstByField.mockImplementationOnce(
+      async (field, value) => {
+        const snapshot = findSubject(field, value);
+        notifyReadStarted();
+        await delayedRead;
+        return snapshot;
+      },
+    );
+    const pendingAccess = Promise.allSettled([authorize(service, token)]);
+    try {
+      await Promise.race([
+        readStarted,
+        pendingAccess.then(() => {
+          throw new Error("Access finished before starting the delayed read");
+        }),
+      ]);
+      await logout.execute({ token });
+    } finally {
+      releaseRead();
+      await pendingAccess;
+    }
+
+    await expect(authorize(service, token)).rejects.toThrow(
+      "Authentication error. Token revoked",
+    );
   });
 });
 

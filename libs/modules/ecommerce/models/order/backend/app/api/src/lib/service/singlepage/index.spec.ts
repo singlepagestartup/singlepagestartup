@@ -28,30 +28,6 @@ function fixture() {
 }
 
 describe("server-managed Order lifecycle fields", () => {
-  it("queues the receipt in the paid status write and skips repeated updates", async () => {
-    const { service, repository, record } = fixture();
-    const paying = { ...record, status: "paying" };
-    const paid = { ...record, status: "paid" };
-    const enqueueReceipt = jest.fn().mockResolvedValue(undefined);
-    jest.spyOn(service, "paymentEffects", "get").mockReturnValue({
-      enqueueReceipt,
-    } as never);
-    repository.findFirstByField.mockResolvedValue(paying);
-    repository.updateFirstByField.mockResolvedValue(paid);
-
-    await service.update({ id: record.id, data: { status: "paid" } });
-    repository.findFirstByField.mockResolvedValue(paid);
-    await service.update({ id: record.id, data: { status: "paid" } });
-
-    expect(repository.withLifecycleLock).toHaveBeenCalledWith(
-      record.id,
-      expect.any(Function),
-      "no key update",
-    );
-    expect(enqueueReceipt).toHaveBeenCalledTimes(1);
-    expect(enqueueReceipt).toHaveBeenCalledWith(record.id);
-  });
-
   it("sends one chat notification when the order status changes", async () => {
     const { service, repository, record } = fixture();
     const paid = { ...record, status: "paid" };

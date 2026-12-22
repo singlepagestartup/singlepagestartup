@@ -10,18 +10,12 @@ import { api as hostModulePagesToMetadataApi } from "@sps/host/relations/pages-t
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { api as socialModuleSkillApi } from "@sps/social/models/skill/sdk/server";
 import { api as socialModuleProfilesToSkillsApi } from "@sps/social/relations/profiles-to-skills/sdk/server";
-import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import {
-  createAppAssembly,
-  withConsistencyTransaction,
-} from "@sps/shared-backend-api";
-import { getDrizzle } from "@sps/shared-backend-database-config";
 import {
   API_SERVICE_URL,
   RBAC_JWT_SECRET,
   RBAC_SECRET_KEY,
 } from "@sps/shared-utils";
-import { cleanAccount } from "./browser-cleanup";
+import { createAdministrator } from "./administrator-fixture";
 
 function by(column: string, value: string) {
   return { filters: { and: [{ column, method: "eq" as const, value }] } };
@@ -89,31 +83,7 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
     [hostModulePageApi, "slug", `${slug}-page`],
     [hostModulePageApi, "slug", `${slug}-dynamic`],
   ] as const;
-  const database = getDrizzle({});
-  const subjects = configureSubjectRecordAccess(createAppAssembly());
-  const { identity, role, subjectsToIdentities, subjectsToRoles } =
-    subjects.module;
-  const account = await withConsistencyTransaction(database, async () => {
-    const [adminRole] = await role.find({ params: by("slug", "admin") });
-    if (!adminRole) throw new Error("The demo administrator role is required");
-    const subject = await subjects.create({
-      data: { name: `${slug}@example.test` },
-    });
-    const credentials = await identity.preparePasswordRegistration({
-      password: randomUUID() + "Aa3!",
-    });
-    const signIn = await identity.createVerifiedPasswordIdentity({
-      email: `${slug}@example.test`,
-      ...credentials,
-    });
-    await subjectsToIdentities.create({
-      data: { subjectId: subject.id, identityId: signIn.id },
-    });
-    await subjectsToRoles.create({
-      data: { subjectId: subject.id, roleId: adminRole.id },
-    });
-    return { id: subject.id, identityId: signIn.id };
-  });
+  const account = await createAdministrator();
   async function cleanup() {
     const failures: unknown[] = [];
     async function remove(action: () => Promise<unknown>) {
@@ -179,13 +149,7 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
         }
       });
     }
-    await remove(async () => {
-      await withConsistencyTransaction(database, () =>
-        cleanAccount(subjects, account),
-      );
-      if (await subjects.findById({ id: account.id }))
-        throw new Error("Test administrator remains");
-    });
+    await remove(account.cleanup);
     if (failures.length)
       throw new AggregateError(
         failures,

@@ -1,9 +1,9 @@
 import { count, eq } from "drizzle-orm";
-import { db } from "@sps/providers-db";
+import { getDrizzle } from "@sps/shared-backend-database-config";
 import { Table as EcommerceProductTable } from "@sps/ecommerce/models/product/backend/repository/database";
 
 export async function getProductCountFromDb() {
-  const [result] = await db
+  const [result] = await getDrizzle({})
     .select({
       count: count(),
     })
@@ -13,7 +13,7 @@ export async function getProductCountFromDb() {
 }
 
 export async function getProductCountByVariantFromDb(variant: string) {
-  const [result] = await db
+  const [result] = await getDrizzle({})
     .select({
       count: count(),
     })

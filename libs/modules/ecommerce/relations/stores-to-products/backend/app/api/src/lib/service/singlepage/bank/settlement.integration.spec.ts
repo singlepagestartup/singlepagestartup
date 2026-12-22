@@ -497,7 +497,13 @@ it("retains a published FX price, atomically links the exchange order, and honor
       f.service.sku,
     ]);
   }));
-async function sale(interval?: string) {
+
+interface ISaleOptions {
+  interval?: string;
+  fixedResultPrice?: string;
+}
+
+async function sale({ interval, fixedResultPrice }: ISaleOptions = {}) {
   const f = await fixture();
   const merchant = await commerce.store.create({
     data: { slug: randomUUID() },
@@ -507,16 +513,26 @@ async function sale(interval?: string) {
   });
   const product = await commerce.product.create({
     data: {
-      kind: "physical",
+      kind: fixedResultPrice ? "service" : "physical",
       type: interval ? "subscription" : "one_off",
       slug: randomUUID(),
     },
   });
   const offer = await commerce.storesToProducts.create({
-    data: { storeId: merchant.id, productId: product.id, sku: randomUUID() },
+    data: {
+      storeId: merchant.id,
+      productId: product.id,
+      sku: randomUUID(),
+      ...(fixedResultPrice && {
+        settings: {
+          standalone: true,
+          workPaymentMode: "fixed-result" as const,
+        },
+      }),
+    },
   });
   const attr = await commerce.attribute.create({
-    data: { number: "100", slug: randomUUID() },
+    data: { number: fixedResultPrice ?? "100", slug: randomUUID() },
   });
   const key = await commerce.attributeKey.create({
     data: { slug: randomUUID(), type: "price", field: "number" },
@@ -566,6 +582,7 @@ async function sale(interval?: string) {
   return {
     ...f,
     order,
+    offer,
     attr,
     intervalAttributeId,
     merchant,
@@ -597,6 +614,97 @@ it("releases the selected cart line when a wallet payment is canceled", () =>
         orderIds: [f.order.id],
       }),
     ).toEqual([]);
+  }));
+
+it("charges once for a revised file and preserves consent when its publication is retried", () =>
+  isolated(async () => {
+    const price = "5";
+    const f = await sale({ fixedResultPrice: price });
+    const employeeId = randomUUID();
+    const { work, walletSettlement } = commerce.order;
+    const scope = {
+      orderId: f.order.id,
+      customerId: f.customerId,
+      storeId: f.merchant.id,
+      taskId: randomUUID(),
+    };
+    await work.register({
+      ...scope,
+      offerId: f.offer.id,
+      kind: "individual-service",
+    });
+    await work.startServiceDiscussion(scope);
+    const input = {
+      orderId: f.order.id,
+      customerId: f.customerId,
+      payerWalletId: f.client.id,
+      currencyId: f.base.id,
+    };
+    const files = new Set<string>();
+    const publish = async (version: string) => {
+      const attachment = (name: string) => ({
+        name,
+        mimeType: "text/plain",
+        bytes: Buffer.from(version + " " + name),
+      });
+      const result = await work.publishResult({
+        ...scope,
+        actorId: employeeId,
+        operationKey: version,
+        currencyId: f.base.id,
+        price,
+        original: attachment("original.txt"),
+        preview: attachment("preview.txt"),
+      });
+      files.add(result.previewFileId);
+      files.add(result.originalFileId);
+      return result.id;
+    };
+    try {
+      const invoiceId = await work.requestFixedResultPayment({
+        ...scope,
+        fileId: await publish("first"),
+      });
+      const first = await walletSettlement.prepare(input);
+      expect(first.amount).toBe(price);
+      const fileId = await publish("replacement");
+      const revised = await walletSettlement.prepare(input);
+      expect(revised.id).not.toBe(first.id);
+      expect(revised.amount).toBe(price);
+      expect(revised.work?.fileId).toBe(fileId);
+      await expect(
+        walletSettlement.pay({
+          ...input,
+          paymentIntentId: first.id,
+          operationKey: randomUUID(),
+        }),
+      ).rejects.toThrow(/Conflict/);
+      const balance = async () =>
+        (await billing.transaction.availableBalance(f.client.id, f.base.id))
+          .available;
+      expect(await balance()).toBe("150");
+      expect(await publish("replacement")).toBe(fileId);
+      const confirmation = {
+        ...input,
+        paymentIntentId: revised.id,
+        operationKey: randomUUID(),
+      };
+      const receipt = await walletSettlement.pay(confirmation);
+      expect((await walletSettlement.pay(confirmation)).id).toBe(receipt.id);
+      expect(await balance()).toBe("145");
+      expect(
+        await walletSettlement.paidPurchase(f.order.id, invoiceId),
+      ).toMatchObject({
+        receiptId: receipt.id,
+        terms: { amount: price, work: { fileId } },
+      });
+    } finally {
+      for (const id of files) {
+        await commerce.order.modules.fileStorage.file.privateContent.delete({
+          id,
+        });
+      }
+    }
   }));
 
 it("settles a merchandise sale once and preserves the accepted line price after a catalog change", () =>
@@ -733,7 +841,7 @@ it("stores the exact wallet amount in the Payment Intent, Invoice and ledger", (
 
 it("requires a new cart confirmation before preparing a wallet payment for an equal-priced weekly offer", () =>
   isolated(async () => {
-    const f = await sale("month");
+    const f = await sale({ interval: "month" });
     const input = {
       customerId: f.customerId,
       payerWalletId: f.client.id,
@@ -788,7 +896,7 @@ it("requires a new cart confirmation before preparing a wallet payment for an eq
 
 it("settles a subscription from its selected wallet and retains its paid interval", () =>
   isolated(async () => {
-    const f = await sale("four_weeks");
+    const f = await sale({ interval: "four_weeks" });
     const input = {
       customerId: f.customerId,
       payerWalletId: f.client.id,

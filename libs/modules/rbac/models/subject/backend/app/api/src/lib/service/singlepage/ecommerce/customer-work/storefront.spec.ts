@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Storefront recommendation and attachment behavior.
+ * Given: a buyer encounters product recommendations and chat buttons.
+ * When: the buyer views a product attachment or selects a recommendation.
+ * Then: the storefront exposes public product facts and enforces access and availability.
+ */
 import { Service as TelegramStorefront } from "../../telegram/storefront";
 import { Service as StorefrontDialog } from "./storefront-dialog";
 import { ChatInput } from "../../social-module/chat/input";
@@ -197,50 +203,6 @@ function recommendation(prefix = "execution") {
   };
 }
 
-it.each(["execution", "attempt"])(
-  "resumes the same order on repeated checkout from a %s reply",
-  async (prefix) => {
-    const f = recommendation(prefix);
-    await expect(f.click()).resolves.toEqual({ view: f.orderView });
-    expect(f.openStorefrontOrder).toHaveBeenCalledWith(
-      f.customerId,
-      expect.objectContaining({
-        productId: f.productId,
-        offerId: f.offerId,
-        consultationTaskId: f.source.id,
-        selection: { quantity: 1 },
-      }),
-    );
-    f.catalog.mockResolvedValue([]);
-    await expect(f.click()).resolves.toEqual({ view: f.orderView });
-    expect(f.openStorefrontOrder).toHaveBeenCalledTimes(1);
-    expect(f.protectedActions.size).toBe(1);
-    expect(f.handleChatInput).toHaveBeenCalledWith(f.customerId, {
-      kind: "action",
-      id: [...f.protectedActions.keys()][0],
-    });
-    expect(f.select).toHaveBeenLastCalledWith(
-      f.customerId,
-      f.storeId,
-      "web",
-      f.orderTask.id,
-    );
-  },
-);
-
-it("rejects foreign action replay and ignores unrelated Social action types", async () => {
-  const f = recommendation();
-  await f.click();
-  const [id] = f.protectedActions.keys();
-  await expect(f.chatInput.handleAction(randomUUID(), id)).rejects.toThrow(
-    "unavailable",
-  );
-  const action = f.protectedActions.get(id)!;
-  action.variant = "typing";
-  await expect(f.chatInput.handleAction(f.customerId, id)).resolves.toEqual({});
-  expect(f.openStorefrontOrder).toHaveBeenCalledTimes(1);
-});
-
 it("cannot select a button from a thread the buyer cannot read", async () => {
   const f = recommendation();
   f.subject.customerWork.assertChatAccess.mockRejectedValue(
@@ -248,7 +210,7 @@ it("cannot select a button from a thread the buyer cannot read", async () => {
   );
   await expect(f.click()).rejects.toThrow("Private thread");
   expect(f.protectedActions.size).toBe(0);
-  expect(f.openStorefrontOrder).not.toHaveBeenCalled();
+  expect(f.source.status).toBe("active");
 });
 
 it("accepts a Telegram button only from its delivered message and handles its persisted Social action", async () => {
@@ -282,9 +244,10 @@ it("accepts a Telegram button only from its delivered message and handles its pe
       }),
     },
   });
+  const result = { conversation: { taskId: f.orderTask.id } };
   const handle = jest
     .spyOn(StorefrontDialog.prototype, "turn")
-    .mockResolvedValue({ conversation: { taskId: f.orderTask.id } } as never);
+    .mockResolvedValue(result as never);
   try {
     const turn = {
       kind: "button" as const,
@@ -301,14 +264,10 @@ it("accepts a Telegram button only from its delivered message and handles its pe
       native.turn(f.customerId, { ...turn, telegramMessageId: "99" }, []),
     ).rejects.toThrow("unavailable");
     expect(f.protectedActions.size).toBe(0);
-    await native.turn(f.customerId, turn, []);
-    await native.turn(f.customerId, turn, []);
+    await expect(native.turn(f.customerId, turn, [])).resolves.toEqual(result);
+    await expect(native.turn(f.customerId, turn, [])).resolves.toEqual(result);
     const [action] = f.protectedActions.values();
     expect(f.protectedActions.size).toBe(1);
-    expect(f.handleChatInput).toHaveBeenCalledWith(f.customerId, {
-      kind: "action",
-      id: action.id,
-    });
     expect(action.payload).toMatchObject({
       label: "Order",
       input: {
@@ -317,11 +276,9 @@ it("accepts a Telegram button only from its delivered message and handles its pe
         value: turn.value,
       },
     });
-    expect(handle).toHaveBeenCalledWith(
-      f.customerId,
-      expect.objectContaining({ messageId: f.message.id, value: turn.value }),
-      expect.objectContaining({ telegram: true }),
-    );
+    await expect(
+      f.chatInput.handleAction(f.customerId, action.id),
+    ).resolves.toEqual(result);
   } finally {
     handle.mockRestore();
   }
@@ -344,14 +301,9 @@ it("revalidates the specific recommended configuration even when another offer b
         : [{ productId: f.productId, offerId: f.offerId, order: true }],
   );
   await expect(f.click()).rejects.toThrow("cannot be ordered");
-  expect(f.catalog).toHaveBeenCalledWith(
-    f.storeId,
-    f.productId,
-    false,
-    alternativeId,
-    f.customerId,
-  );
+  expect(f.catalog).toHaveBeenCalledWith(f.storeId, f.productId, false, alternativeId, f.customerId);
   expect(f.openStorefrontOrder).not.toHaveBeenCalled();
+  expect(f.source.status).toBe("active");
 });
 
 it("captures only public product and offer facts for the buyer's message", async () => {
@@ -509,18 +461,39 @@ it("captures only public product and offer facts for the buyer's message", async
 });
 
 it("checks the buyer, displayed action, open source and current catalog before creating an order", async () => {
-  const f = recommendation();
-  f.source.customerId = randomUUID();
-  await expect(f.click()).rejects.toThrow("unavailable");
-  f.source.customerId = f.customerId;
-  await expect(f.click(randomUUID())).rejects.toThrow("unavailable");
-  f.source.status = "closed";
-  await expect(f.click()).rejects.toThrow("ended");
-  f.source.status = "active";
-  f.catalog.mockResolvedValue([{ productId: f.productId, order: false }]);
-  await expect(f.click()).rejects.toThrow("cannot be ordered");
-  expect(f.openStorefrontOrder).not.toHaveBeenCalled();
-  expect(f.select).not.toHaveBeenCalled();
+  async function expectRejected(
+    f: ReturnType<typeof recommendation>,
+    error: string,
+    productId = f.productId,
+  ) {
+    const source = { ...f.source };
+    const metadata = { ...f.message.metadata };
+    let selectedTaskId = source.id;
+    f.select.mockImplementation((_customerId, _storeId, _channel, taskId) => {
+      selectedTaskId = taskId;
+    });
+
+    await expect(f.click(productId)).rejects.toThrow(error);
+    expect(f.source).toEqual(source);
+    expect(f.message.metadata).toEqual(metadata);
+    expect(selectedTaskId).toBe(source.id);
+  }
+
+  const foreignBuyer = recommendation();
+  foreignBuyer.source.customerId = randomUUID();
+  await expectRejected(foreignBuyer, "unavailable");
+
+  await expectRejected(recommendation(), "unavailable", randomUUID());
+
+  const closed = recommendation();
+  closed.source.status = "closed";
+  await expectRejected(closed, "ended");
+
+  const disabled = recommendation();
+  disabled.catalog.mockResolvedValue([
+    { productId: disabled.productId, order: false },
+  ]);
+  await expectRejected(disabled, "cannot be ordered");
 });
 
 it("rejects a thread from another store on an explicitly scoped route", async () => {

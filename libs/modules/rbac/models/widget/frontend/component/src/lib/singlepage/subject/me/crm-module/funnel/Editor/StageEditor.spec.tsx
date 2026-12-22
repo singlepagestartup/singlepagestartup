@@ -57,27 +57,29 @@ it("offers approval-based invoicing on a chat stage following an unpaid preview"
   ).toBeVisible();
 });
 
-it("shows the stage name once and places delete before save", () => {
+it("shows the stage name and permits only enabled save and delete actions", () => {
   const props = editorProps();
   const { rerender } = render(<StageEditor {...props} />);
-  expect(screen.queryByRole("heading", { name: props.stage.name })).toBeNull();
   expect(screen.getByRole("textbox", { name: "Название этапа" })).toHaveValue(
     props.stage.name,
   );
   const actions = screen.getByRole("group", { name: "Действия с этапом" });
-  const [remove, save] = within(actions).getAllByRole("button");
-  expect(remove).toHaveAccessibleName("Удалить этап");
-  expect(save).toHaveAccessibleName("Сохранить этап");
+  const remove = within(actions).getByRole("button", { name: "Удалить этап" });
+  const save = within(actions).getByRole("button", { name: "Сохранить этап" });
   fireEvent.click(save);
   fireEvent.click(remove);
   expect(props.onSave).toHaveBeenCalledTimes(1);
   expect(props.onRemove).toHaveBeenCalledTimes(1);
   rerender(<StageEditor {...props} canSave={false} />);
   expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(props.onSave).toHaveBeenCalledTimes(1);
   expect(remove).toBeEnabled();
   rerender(<StageEditor {...props} onSave={undefined} canRemove={false} />);
   expect(screen.queryByRole("button", { name: "Сохранить этап" })).toBeNull();
   expect(remove).toBeDisabled();
+  fireEvent.click(remove);
+  expect(props.onRemove).toHaveBeenCalledTimes(1);
 });
 
 it("offers no stage skill controls in new or historical stages", () => {
@@ -101,11 +103,11 @@ it("offers no stage skill controls in new or historical stages", () => {
   expect(props.onSave).toHaveBeenCalledTimes(1);
 });
 
-it("keeps an outlined model control for automatic and fixed model selections", () => {
+it("displays automatic and fixed model selections and the reasoning control", () => {
   const props = editorProps();
   const { rerender } = render(<StageEditor {...props} />);
   const model = screen.getByRole("button", { name: "Используемая модель" });
-  expect(model).toHaveClass("border", "border-border");
+  expect(model).toBeVisible();
   expect(model).toHaveTextContent("Авто");
   rerender(
     <StageEditor
@@ -113,12 +115,10 @@ it("keeps an outlined model control for automatic and fixed model selections", (
       stage={{ ...props.stage, provider: OPEN_AI_STAGE_TEXT_DEFAULT }}
     />,
   );
-  expect(model).toHaveClass("border", "border-border");
-  expect(model).toHaveTextContent("GPT-6.2 Astra");
-  expect(screen.getByRole("button", { name: "Режим рассуждения" })).toHaveClass(
-    "border",
-    "border-border",
-  );
+  const fixedModel = screen.getByRole("button", { name: "Используемая модель" });
+  expect(fixedModel).toBeVisible();
+  expect(fixedModel).toHaveTextContent("GPT-6.2 Astra");
+  expect(screen.getByRole("button", { name: "Режим рассуждения" })).toBeVisible();
 });
 
 it("keeps provider-qualified model IDs and shows an unavailable saved model", () => {
@@ -160,7 +160,7 @@ it("keeps provider-qualified model IDs and shows an unavailable saved model", ()
   });
 });
 
-it("keeps keyboard reordering on each stage handle and highlights the entire row", () => {
+it("announces the destination when reordering stages by keyboard and allows stage selection", () => {
   const props = editorProps();
   const onMove = jest.fn();
   const onSelect = jest.fn();
@@ -177,14 +177,19 @@ it("keeps keyboard reordering on each stage handle and highlights the entire row
       onAdd={jest.fn()}
     />,
   );
-  const row = screen.getByRole("button", { name: "Доставка" }).closest("li");
-  expect(row).toHaveClass("hover:bg-muted", "focus-within:bg-muted");
-  const handle = within(row!).getByRole("button", {
+  const firstHandle = screen.getByRole("button", {
+    name: `Изменить позицию этапа «${props.stage.name}»`,
+  });
+  const deliveryHandle = screen.getByRole("button", {
     name: "Изменить позицию этапа «Доставка»",
   });
-  fireEvent.keyDown(handle, { key: "ArrowUp" });
-  expect(onMove).toHaveBeenCalledWith("delivery", props.stage.id);
-  fireEvent.click(within(row!).getByRole("button", { name: "Доставка" }));
+  fireEvent.keyDown(firstHandle, { key: "ArrowDown" });
+  expect(onMove).toHaveBeenLastCalledWith(props.stage.id, "delivery");
+  expect(screen.getByText(`${props.stage.name}. Позиция 2 из 2.`)).toBeInTheDocument();
+  fireEvent.keyDown(deliveryHandle, { key: "ArrowUp" });
+  expect(onMove).toHaveBeenLastCalledWith("delivery", props.stage.id);
+  expect(screen.getByText("Доставка. Позиция 1 из 2.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Доставка" }));
   expect(onSelect).toHaveBeenCalledWith("delivery");
   expect(screen.queryByRole("group", { name: /Действия с этапом/ })).toBeNull();
 });
@@ -226,19 +231,30 @@ it("allows editing an unsaved stage but only moves persisted stages in an existi
   });
   fireEvent.keyDown(handle, { key: "ArrowDown" });
   expect(onMove).not.toHaveBeenCalled();
+  expect(screen.queryByText("Доставка. Позиция 3 из 3.")).toBeNull();
+  fireEvent.keyDown(
+    screen.getByRole("button", {
+      name: `Изменить позицию этапа «${props.stage.name}»`,
+    }),
+    { key: "ArrowDown" },
+  );
+  expect(onMove).toHaveBeenCalledWith(props.stage.id, delivery.id);
+  expect(screen.getByText(`${props.stage.name}. Позиция 2 из 3.`)).toBeVisible();
+  onMove.mockClear();
   const original = Object.getOwnPropertyDescriptor(
     document,
     "elementFromPoint",
   );
+  let pointerTarget = draftButton;
   Object.defineProperty(document, "elementFromPoint", {
     configurable: true,
-    value: () => draftButton,
+    value: () => pointerTarget,
   });
   Object.defineProperty(handle, "setPointerCapture", {
     configurable: true,
     value: jest.fn(),
   });
-  try {
+  const drag = () => {
     for (const type of ["pointerdown", "pointermove", "pointerup"]) {
       fireEvent(
         handle,
@@ -248,51 +264,57 @@ it("allows editing an unsaved stage but only moves persisted stages in an existi
         }),
       );
     }
+  };
+  try {
+    drag();
     expect(onMove).not.toHaveBeenCalled();
+    expect(screen.getByText(`${props.stage.name}. Позиция 2 из 3.`)).toBeVisible();
+    pointerTarget = screen.getByRole("button", { name: props.stage.name });
+    drag();
+    expect(onMove).toHaveBeenCalledWith(delivery.id, props.stage.id);
+    expect(screen.getByText("Доставка. Позиция 1 из 3.")).toBeVisible();
   } finally {
     if (original) Object.defineProperty(document, "elementFromPoint", original);
     else Reflect.deleteProperty(document, "elementFromPoint");
   }
-  fireEvent.keyDown(handle, { key: "ArrowUp" });
-  expect(onMove).toHaveBeenCalledWith(delivery.id, props.stage.id);
   rerender(<StageList {...common} />);
   expect(draftHandle).toBeEnabled();
   fireEvent.keyDown(draftHandle, { key: "ArrowUp" });
   expect(onMove).toHaveBeenLastCalledWith(draft.id, delivery.id);
+  expect(screen.getByText("Черновик. Позиция 2 из 3.")).toBeVisible();
 });
 
-it("shows reminder controls inline and uses the stage instructions for uploaded materials", () => {
+it("enables and clears reminder settings while keeping the expected event", () => {
   const props = editorProps();
   const stage = {
     ...props.stage,
     behavior: undefined,
     output: "image" as const,
   };
-  const { container, rerender } = render(
+  const { rerender } = render(
     <StageEditor {...props} stage={stage} />,
   );
-  expect(container.querySelector("details")).toBeNull();
   expect(
     screen.queryByText(/фотографии для обложки|обложка товара по брифу/i),
   ).toBeNull();
-  for (const name of ["Что делает исполнитель", "Напоминания клиенту"]) {
-    expect(screen.getByRole("heading", { name })).toBeVisible();
-  }
   const toggle = screen.getByRole("checkbox", {
     name: "Напоминать, если клиент не ответил",
   });
   const deadline = screen.getByRole("spinbutton", { name: "Срок ожидания, ч" });
   expect(deadline).toBeVisible();
   expect(deadline).toBeDisabled();
+  expect(
+    screen.getByRole("textbox", { name: "Напоминания через, ч" }),
+  ).toBeDisabled();
   fireEvent.click(toggle);
   const patch = (props.onChange as jest.Mock).mock.lastCall[0];
   expect(patch.waiting.expectedEvent).toBe("message");
   rerender(<StageEditor {...props} stage={{ ...stage, ...patch }} />);
   expect(deadline).toBeEnabled();
   expect(deadline).toHaveValue(48);
-  expect(
-    screen.getByRole("textbox", { name: "Напоминания через, ч" }),
-  ).toHaveValue("12, 24");
+  const schedule = screen.getByRole("textbox", { name: "Напоминания через, ч" });
+  expect(schedule).toBeEnabled();
+  expect(schedule).toHaveValue("12, 24");
   fireEvent.click(toggle);
   const withoutReminders = (props.onChange as jest.Mock).mock.lastCall[0];
   expect(withoutReminders).toStrictEqual({
@@ -308,5 +330,8 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
   );
   expect(toggle).not.toBeChecked();
   expect(deadline).toBeDisabled();
+  expect(
+    screen.getByRole("textbox", { name: "Напоминания через, ч" }),
+  ).toBeDisabled();
   expect(screen.getByText("Задача остаётся открытой")).toBeVisible();
 });

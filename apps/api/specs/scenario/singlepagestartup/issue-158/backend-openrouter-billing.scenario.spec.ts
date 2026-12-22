@@ -4,7 +4,6 @@ import { Table as Transaction } from "@sps/billing/models/transaction/backend/re
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import {
-  createAppAssembly,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
 import {
@@ -22,6 +21,11 @@ import {
   providerConnections,
   changeProviderConnection,
 } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/provider-connections";
+import {
+  changeCustomerWork,
+  customerWorkForThread,
+} from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/customer-work";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import { workAccounts } from "../../test-utils/work-accounts";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import {
@@ -87,7 +91,7 @@ it.each(["openrouter", "openai"] as const)(
     try {
       await getDrizzle({}).transaction(async (tx) =>
         withConsistencyDatabase(tx, async () => {
-          const assembly = createAppAssembly();
+          const assembly = createScenarioAssembly();
           const service = createService(assembly);
           // This fixture dispatches its events inside the transaction that owns them.
           jest.spyOn(service, "wakeCustomerWork").mockImplementation(() => {});
@@ -177,12 +181,27 @@ it.each(["openrouter", "openai"] as const)(
               ],
             },
           });
-          const initial = await rbac.subject.customerWork.execute(customer.id, {
-            operation: "ask",
-            storeId,
-            offerId: offer.id,
-            productId: product.id,
-            operationKey: randomUUID(),
+          const customerToken = await signJwt(
+            { subjectId: customer.id, type: "access", lifetimeInSeconds: 600 },
+            RBAC_JWT_SECRET!,
+          );
+          const customerOptions = {
+            headers: { Authorization: `Bearer ${customerToken}` },
+          };
+          const customerSdk = {
+            id: customer.id,
+            host: apiHost,
+            options: customerOptions,
+          };
+          const initial = await changeCustomerWork({
+            ...customerSdk,
+            data: {
+              operation: "ask",
+              storeId,
+              offerId: offer.id,
+              productId: product.id,
+              operationKey: randomUUID(),
+            },
           });
           const task = await crm.task.get({ storeId, taskId: initial.taskId });
           if (!task.assigneeId)
@@ -214,16 +233,16 @@ it.each(["openrouter", "openai"] as const)(
             };
           };
           const workRequest = async (text: string) => {
-            const posted = await rbac.subject.customerWork.execute(
-              customer.id,
-              {
+            const posted = await changeCustomerWork({
+              ...customerSdk,
+              data: {
                 operation: "message",
                 storeId,
                 taskId: initial.taskId,
                 operationKey: randomUUID(),
                 text,
               },
-            );
+            });
             const message = posted.messages.find((row) => row.body === text);
             if (!message) throw new Error("Missing customer message");
             const event = await rbac.subject.customerWork.pendingForMessage({
@@ -257,13 +276,6 @@ it.each(["openrouter", "openai"] as const)(
               models,
             },
           });
-          const customerToken = await signJwt(
-            { subjectId: customer.id, type: "access", lifetimeInSeconds: 600 },
-            RBAC_JWT_SECRET!,
-          );
-          const customerOptions = {
-            headers: { Authorization: `Bearer ${customerToken}` },
-          };
           expect((await app.request(url, customerOptions)).status).toBe(401);
           expect(
             (
@@ -286,12 +298,12 @@ it.each(["openrouter", "openai"] as const)(
           );
           expect(await finances()).toEqual(postedFinances);
           expect(external).toHaveBeenCalledTimes(1);
-          const view = await rbac.subject.customerWork.viewForThread(
-            customer.id,
-            initial.threadId,
-          );
+          const view = await customerWorkForThread({
+            ...customerSdk,
+            threadId: initial.threadId,
+          });
           expect(
-            view?.messages.filter((row) => row.body.includes("lithium-ion")),
+            view.messages.filter((row) => row.body.includes("lithium-ion")),
           ).toHaveLength(1);
           const report = await providerConnections(sdk);
           const personal = report.connections.find(
@@ -714,8 +726,16 @@ it.each(["openrouter", "openai"] as const)(
           );
           const beforeRevokedWork = await finances();
           const calls = external.mock.calls.length;
-          const notice = await service.dispatch(blocked);
-          expect(notice.id).toBe(blocked.eventId);
+          await service.dispatch(blocked);
+          const blockedView = await customerWorkForThread({
+            ...customerSdk,
+            threadId: initial.threadId,
+          });
+          expect(
+            blockedView.messages.filter((row) =>
+              row.body.includes("Для этого агента не настроен ключ провайдера"),
+            ),
+          ).toHaveLength(1);
           expect(await finances()).toEqual(beforeRevokedWork);
           expect(external).toHaveBeenCalledTimes(calls);
           throw rollback;

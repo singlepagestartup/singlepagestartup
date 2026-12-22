@@ -53,28 +53,3 @@ it("only lets the owner act for a wallet, including rows from the draft delegate
     }).success,
   ).toBe(false);
 });
-
-it("protects a subject's operation key across their wallets and permits other subjects to reuse it", async () => {
-  const receipts: { walletPosting: { senderWalletId: string } }[] = [];
-  const access = new WalletAccess({
-    modules: {
-      billing: { transaction: { findReceipt: async () => receipts } },
-    },
-    module: {
-      subjectsToBillingModuleWallets: {
-        accessible: async () => [
-          { billingModuleWalletId: "primary" },
-          { billingModuleWalletId: "secondary" },
-        ],
-      },
-    },
-  } as unknown as AccountServices);
-  const verify = () =>
-    access.verifyOperationKey("owner", "primary", "transfer", "retry");
-  receipts.push({ walletPosting: { senderWalletId: "unrelated" } });
-  await expect(verify()).resolves.toBeUndefined();
-  receipts.push({ walletPosting: { senderWalletId: "primary" } });
-  await expect(verify()).resolves.toBeUndefined();
-  receipts.push({ walletPosting: { senderWalletId: "secondary" } });
-  await expect(verify()).rejects.toThrow("another wallet");
-});

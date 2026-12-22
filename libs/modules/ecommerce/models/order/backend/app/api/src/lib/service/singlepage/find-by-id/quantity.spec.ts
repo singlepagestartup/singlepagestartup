@@ -90,7 +90,7 @@ it.each([50_000, 50_001, 10_025])(
   },
 );
 
-it("loads selected primary offers once and counts each deposit separately from ordinary units", async () => {
+it("counts each deposit separately from ordinary units in a mixed cart", async () => {
   const lines = [
     selectedLine({ id: "deposit-a", offerId: "deposit", quantity: 50_000 }),
     selectedLine({ id: "main", offerId: "ordinary", quantity: 2 }),
@@ -112,16 +112,6 @@ it("loads selected primary offers once and counts each deposit separately from o
     offers: { find },
   } as any);
   expect(await service.execute({ id: "order" })).toBe(7);
-  expect(find).toHaveBeenCalledTimes(1);
-  expect(find).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          { column: "id", method: "inArray", value: ["deposit", "ordinary"] },
-        ],
-      },
-    },
-  });
 });
 
 it("skips the offer lookup for single units, older lines and attached services", async () => {

@@ -6,7 +6,7 @@ import { Table as LineOffer } from "@sps/ecommerce/relations/orders-to-products-
  * only one can hold it. Payment, expiry and retries preserve stock and holds.
  */
 import { randomUUID } from "node:crypto";
-import { eq, getTableName, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@sps/providers-db";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
@@ -244,16 +244,15 @@ it("allows only one independent attempt to reserve the last unit and consumes it
 
 it("reads finite stock through the key junction and keeps unlimited attempts visible as outstanding holds", async () => {
   const f = await fixture();
-  const repository = new Repository(new Configuration());
-  const generated = repository
-    .stockQuery([f.offerId], "stock_quantity")
-    .toSQL();
-  expect(generated.sql).toContain(
-    `"${getTableName(KeyAttribute)}"."${KeyAttribute.attributeKeyId.name}" = "${getTableName(AttributeKey)}"."id"`,
-  );
   expect(
     (await f.relation.stockForOffers([f.offerId])).get(f.offerId)?.quantity,
   ).toBe(1);
+  await db
+    .delete(KeyAttribute)
+    .where(eq(KeyAttribute.attributeId, f.attributeId));
+  expect((await f.relation.stockForOffers([f.offerId])).has(f.offerId)).toBe(
+    false,
+  );
   await db
     .delete(OfferAttribute)
     .where(eq(OfferAttribute.attributeId, f.attributeId));

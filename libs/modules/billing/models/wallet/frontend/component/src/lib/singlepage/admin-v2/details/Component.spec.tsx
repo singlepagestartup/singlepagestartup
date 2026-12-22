@@ -1,7 +1,13 @@
 /** @jest-environment jsdom */
+import { api } from "@sps/billing/models/wallet/sdk/client";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Component } from "./Component";
+import { Component as ClientComponent } from "./client";
 import type { IComponentPropsExtended } from "./interface";
+
+jest.mock("@sps/billing/models/wallet/sdk/client", () => ({
+  api: { findByIdStatement: jest.fn() },
+}));
 
 const props: IComponentPropsExtended = {
   walletId: "own-wallet",
@@ -99,23 +105,42 @@ it("links to the transaction and its counterparty, and suppresses cached movemen
   expect(screen.queryByLabelText("Variant")).toBeNull();
 });
 
-it("uses the shared page controls for the current history cursor", () => {
-  const actions: string[] = [];
-  render(
-    <Component
-      {...props}
-      pagination={{
-        page: 2,
-        hasNext: true,
-        onPrevious: () => actions.push("previous"),
-        onNext: () => actions.push("next"),
-      }}
-    />,
-  );
-  expect(screen.getByText("Page 2")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+it("displays the wallet history for the selected page in both directions", () => {
+  const firstPage = { ...props.record!, nextCursor: "older-history" };
+  const secondPage = {
+    ...firstPage,
+    operations: firstPage.operations.map((operation) => ({
+      ...operation,
+      id: "older-transfer",
+    })),
+    nextCursor: null,
+  };
+  jest.mocked(api.findByIdStatement).mockImplementation(({ params }) => {
+    const data = params?.before === firstPage.nextCursor
+      ? secondPage
+      : params?.before === undefined
+        ? firstPage
+        : undefined;
+    return {
+      data,
+      isSuccess: Boolean(data),
+      isError: !data,
+      isFetching: false,
+    } as ReturnType<typeof api.findByIdStatement>;
+  });
+
+  render(<ClientComponent {...props} />);
+  expect(screen.getByText("Page 1")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "posted-transfer" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  expect(actions).toEqual(["previous", "next"]);
+  expect(screen.getByText("Page 2")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "older-transfer" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "posted-transfer" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+  expect(screen.getByText("Page 1")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "posted-transfer" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "older-transfer" })).toBeNull();
 });
 
 it("displays a fee movement when the operation principal is unavailable to the wallet", () => {

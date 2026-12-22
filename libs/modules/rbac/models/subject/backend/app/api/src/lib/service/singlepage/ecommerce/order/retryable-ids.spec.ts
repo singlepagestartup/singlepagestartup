@@ -1,3 +1,10 @@
+/**
+ * BDD Suite: continuing a purchase from order history.
+ * Given: unsettled and paid orders, plus invoices shared across orders.
+ * When: a buyer opens the history with a payment still in progress.
+ * Then: only unfinished purchases allow retries and only the sole owner
+ * of every linked order can resume an actionable hosted invoice.
+ */
 import { createModule } from "../../../module";
 import { createAppAssembly } from "@sps/shared-backend-api";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
@@ -14,10 +21,24 @@ function history(id: string, status: string): IExecuteProps["orders"][number] {
   };
 }
 
+// Resolve both directions from the same associations, independently of read order.
+function select(rows: Record<string, string>[]) {
+  return async ({
+    params,
+  }: {
+    params: { filters: { and: { column: string; value: string[] }[] } };
+  }) =>
+    rows.filter((row) =>
+      params.filters.and.every(({ column, value }) =>
+        value.includes(row[column]),
+      ),
+    );
+}
+
 function setup() {
   const finds = {
     owners: jest.fn().mockResolvedValue([]),
-    walletPayments:jest.fn().mockResolvedValue([]),
+    walletPayments: jest.fn().mockResolvedValue([]),
     reservations: jest.fn().mockResolvedValue([]),
     orderPayments: jest.fn().mockResolvedValue([]),
     paymentInvoices: jest.fn().mockResolvedValue([]),
@@ -27,12 +48,14 @@ function setup() {
   const module = assembly.getOrCreate(createModule);
   const modules = assembly.getOrCreate(createModules);
   const order = modules.ecommerce.order;
-  jest.spyOn(modules.ecommerce.ordersToBillingModuleTransactions,"find").mockImplementation(finds.walletPayments);
+  jest
+    .spyOn(modules.ecommerce.ordersToBillingModuleTransactions, "find")
+    .mockImplementation(finds.walletPayments);
   jest
     .spyOn(module.subjectsToEcommerceModuleOrders, "find")
     .mockImplementation(finds.owners);
   jest
-    .spyOn(order.ordersToBillingModulePaymentIntents, "find")
+    .spyOn(order.ordersToBillingModulePaymentIntents, "findSelection")
     .mockImplementation(finds.reservations);
   jest
     .spyOn(order.paymentIntent, "find")
@@ -50,8 +73,8 @@ function setup() {
 }
 
 describe("retrying payment from order history", () => {
-  it("excludes previously billed periods and fulfilled orders before reading Billing", async () => {
-    const { service, finds } = setup();
+  it("excludes carts, billed periods and fulfilled orders from retries", async () => {
+    const { service } = setup();
     const orders = [
       { ...history("cart", "new"), type: "cart" },
       history("fulfilled", "completed"),
@@ -63,10 +86,9 @@ describe("retrying payment from order history", () => {
       },
     ];
     expect(await service.execute({ orders })).toEqual(new Set());
-    expect(finds.reservations).not.toHaveBeenCalled();
   });
 
-  it("checks billing in batches and excludes either sign of settlement even while order status lags", async () => {
+  it("prevents another charge after wallet, invoice or payment settlement even while order status lags", async () => {
     const { service, finds } = setup();
     const orders = [
       history("no attempt", "canceling"),
@@ -74,9 +96,9 @@ describe("retrying payment from order history", () => {
       history("rejected", "failed"),
       history("settled", "paying"),
       history("paid invoice", "canceled"),
-      history("wallet purchase","paying"),
+      history("wallet purchase", "paying"),
     ];
-    finds.walletPayments.mockResolvedValue([{orderId:"wallet purchase"}]);
+    finds.walletPayments.mockResolvedValue([{ orderId: "wallet purchase" }]);
     finds.reservations.mockResolvedValue([
       { orderId: "pending", billingModulePaymentIntentId: "open" },
       { orderId: "rejected", billingModulePaymentIntentId: "declined" },
@@ -97,22 +119,6 @@ describe("retrying payment from order history", () => {
     expect(await service.execute({ orders })).toEqual(
       new Set(["no attempt", "pending", "rejected"]),
     );
-    for (const reader of [
-      finds.orderPayments,
-      finds.paymentInvoices,
-      finds.invoices,
-    ]) {
-      expect(reader).toHaveBeenCalledTimes(1);
-    }
-    expect(finds.invoices).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [
-            { column: "id", method: "inArray", value: ["unpaid", "confirmed"] },
-          ],
-        },
-      },
-    });
   });
 });
 
@@ -136,13 +142,13 @@ describe("continuing an existing hosted invoice", () => {
       billingModulePaymentIntentId: "intent",
     };
     const link = { paymentIntentId: "intent", invoiceId: "invoice" };
-    finds.reservations
-      .mockResolvedValueOnce([orderIntent])
-      .mockResolvedValueOnce(
+    finds.reservations.mockImplementation(
+      select(
         foreignOrder
           ? [orderIntent, { ...orderIntent, orderId: "outside" }]
           : [orderIntent],
-      );
+      ),
+    );
     finds.orderPayments.mockResolvedValue([
       { id: "intent", status: intentStatus },
     ]);
@@ -160,13 +166,13 @@ describe("continuing an existing hosted invoice", () => {
         ? [invoice, { ...invoice, id: "second", paymentUrl: url + "/2" }]
         : [invoice],
     );
-    finds.paymentInvoices
-      .mockResolvedValueOnce(invoiceLinks)
-      .mockResolvedValueOnce(
+    finds.paymentInvoices.mockImplementation(
+      select(
         orphanIntent
           ? [...invoiceLinks, { ...link, paymentIntentId: "orphan" }]
           : invoiceLinks,
-      );
+      ),
+    );
     const owner = { subjectId: "subject", ecommerceModuleOrderId: order.id };
     finds.owners.mockResolvedValue(
       otherOwner ? [owner, { ...owner, subjectId: "other" }] : [owner],

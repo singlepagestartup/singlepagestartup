@@ -3,11 +3,11 @@
  *
  * Given: the migrated RBAC repositories enforce their shared natural keys.
  * When: two repository-backed Knowledge grants are provisioned concurrently.
- * Then: both callers converge on one role, sixteen permissions, sixteen links, and one subject-role link.
+ * Then: the owner can read and add files, a second signed-in subject cannot, and retries do not duplicate the grant.
  */
 
 import { randomUUID } from "node:crypto";
-import { sign } from "hono/jwt";
+import { signJwt } from "@sps/backend-utils";
 import { RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { Service as Authorization } from "../../../../startup/is-authorized";
 import {
@@ -88,6 +88,7 @@ describe("Given: a clean subject and profile-specific Knowledge grant", () => {
     }
 
     const subjectId = subject.id;
+    const createdIds = [subjectId];
     const props = {
       ownerRbacSubjectId: subjectId,
       socialModuleProfileId,
@@ -163,20 +164,20 @@ describe("Given: a clean subject and profile-specific Knowledge grant", () => {
         rolesToPermissions: services.rolesToPermissions,
         subjectsToRoles: services.subjectsToRoles,
       });
-      const ownerToken = await sign(
-        {
-          subject: { id: subjectId },
-          exp: Math.floor(Date.now() / 1000) + 120,
-        },
-        RBAC_JWT_SECRET!,
-      );
-      const otherToken = await sign(
-        {
-          subject: { id: randomUUID() },
-          exp: Math.floor(Date.now() / 1000) + 120,
-        },
-        RBAC_JWT_SECRET!,
-      );
+      // A missing subject exercises authentication before the grant is checked.
+      const other = await services.subjectRepository.insert({
+        slug: `issue-211-reader-${suffix}`,
+        variant: "default",
+      });
+      if (!other.id) throw new Error("Missing reader ID");
+      createdIds.push(other.id);
+      const tokenFor = (id: string) =>
+        signJwt(
+          { subjectId: id, type: "access", lifetimeInSeconds: 120 },
+          RBAC_JWT_SECRET!,
+        );
+      const ownerToken = await tokenFor(subjectId);
+      const otherToken = await tokenFor(other.id);
       for (const method of ["GET", "POST"] as const) {
         const path = `/api/rbac/subjects/${subjectId}/social-module/profiles/${randomUUID()}/chats/${randomUUID()}/profiles/${socialModuleProfileId}/knowledge/sources/${randomUUID()}/files`;
         const permission = { type: "HTTP" as const, method, route: path };
@@ -220,9 +221,10 @@ describe("Given: a clean subject and profile-specific Knowledge grant", () => {
           "DELETE FROM sps_rc_permission WHERE path = ANY($1::text[])",
           [descriptors.map(({ path }) => path)],
         );
-        await transaction.unsafe("DELETE FROM sps_rc_subject WHERE id = $1", [
-          subjectId,
-        ]);
+        await transaction.unsafe(
+          "DELETE FROM sps_rc_subject WHERE id = ANY($1::uuid[])",
+          [createdIds],
+        );
       });
     }
   });

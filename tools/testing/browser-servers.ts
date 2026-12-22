@@ -59,20 +59,35 @@ async function freePort(port: number) {
   });
 }
 
-export async function startBrowserServers() {
+export async function startBrowserServers({
+  mcpUrl,
+}: { mcpUrl?: string } = {}) {
   if (
     !["localhost", "127.0.0.1"].includes(process.env.DATABASE_HOST ?? "") ||
     !process.env.RBAC_SECRET_KEY
   ) {
     throw new Error("Run with the local apps/api/.env development database");
   }
-  await Promise.all([freePort(3100), freePort(4100)]);
+  const hostPort = Number(process.env.SPS_BROWSER_HOST_PORT ?? 3100);
+  const apiPort = Number(process.env.SPS_BROWSER_API_PORT ?? 4100);
+  if (
+    hostPort === apiPort ||
+    [hostPort, apiPort].some(
+      (port) => !Number.isInteger(port) || port < 1 || port > 65535,
+    )
+  ) {
+    throw new Error(
+      "Choose two distinct browser test ports between 1 and 65535",
+    );
+  }
+  await Promise.all([freePort(hostPort), freePort(apiPort)]);
   const messages: ICapturedEmail[] = [];
   const ses = inbox(messages);
-  const host = "http://127.0.0.1:3100";
-  const api = "http://127.0.0.1:4100";
+  const host = `http://127.0.0.1:${hostPort}`;
+  const api = `http://127.0.0.1:${apiPort}`;
   const env = {
     ...process.env,
+    ...(mcpUrl ? { MCP_SERVICE_URL: mcpUrl } : {}),
     NODE_ENV: "development",
     NEXT_TELEMETRY_DISABLED: "1",
     SPS_HOST_DIST_DIR: ".next/browser-tests",
@@ -80,10 +95,11 @@ export async function startBrowserServers() {
     NEXT_PUBLIC_HOST_SERVICE_URL: host,
     HOST_SERVICE_URL: host,
     HOST_SERVICE_REVALIDATION_SECRET: randomUUID(),
-    API_SERVICE_PORT: "4100",
+    API_SERVICE_PORT: String(apiPort),
+    API_SERVICE_BIND_HOST: "127.0.0.1",
     API_SERVICE_URL: api,
     NEXT_PUBLIC_API_SERVICE_URL: api,
-    NEXT_PUBLIC_API_SERVICE_WS_URL: "ws://127.0.0.1:4100",
+    NEXT_PUBLIC_API_SERVICE_WS_URL: `ws://127.0.0.1:${apiPort}`,
     ALLOWED_BILLING_SERVICE_PROVIDERS: "dummy",
     AWS_ENDPOINT_URL_SES: ses.url.origin,
     AWS_REGION: "us-test-1",
@@ -120,7 +136,7 @@ export async function startBrowserServers() {
           "-H",
           "127.0.0.1",
           "-p",
-          "3100",
+          String(hostPort),
         ],
         {
           cwd: "apps/host",

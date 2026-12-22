@@ -120,18 +120,22 @@ it("saves allowed currencies on the selected wallet for its owner", async () => 
   render(<Wallets subjectId="owner" language="en" />);
   fireEvent.click(screen.getByRole("button", { name: "Wallet" }));
   fireEvent.click(screen.getByText("Account settings"));
+  expect(screen.getByRole("radio", { name: "USD", checked: true })).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "RUB" }));
   fireEvent.click(screen.getByRole("button", { name: "Save currencies" }));
 
-  await waitFor(() =>
-    expect(subjectApi.walletCommand).toHaveBeenCalledWith({
-      id: "owner",
-      data: {
-        operation: "policy",
-        walletId: "wallet",
-        mode: "single",
-        currencyIds: ["rub"],
-      },
-    }),
-  );
+  expect(await screen.findByText("Saved.")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "RUB", checked: true })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "USD", checked: false })).toBeTruthy();
+  expect(subjectApi.walletCommand).toHaveBeenCalledTimes(1);
+  expect(subjectApi.walletCommand).toHaveBeenCalledWith({
+    id: "owner",
+    data: {
+      operation: "policy",
+      walletId: "wallet",
+      mode: "single",
+      currencyIds: ["rub"],
+    },
+  });
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
 });

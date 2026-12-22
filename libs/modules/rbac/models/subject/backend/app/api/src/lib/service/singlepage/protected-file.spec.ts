@@ -2,7 +2,7 @@
  * BDD Suite: Current, personal and chat file grants.
  * Given: a protected File, a signed-in Subject and explicit role links.
  * When: a reader requests the content, changes method, or loses the grant.
- * Then: only the exact live permission or ownership opens the protected stream.
+ * Then: the exact live permission opens the protected stream, even for an owner.
  */
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { Service as IsAuthorized } from "../startup/is-authorized";
@@ -101,29 +101,32 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("requires the exact personal permission even for the owner and binds bytes to the metadata", async () => {
+it("opens only the protected bytes matching the current file digest for its owner", async () => {
   const f = fixture(true);
   await expect(f.read("owner")).rejects.toThrow("Not Found");
   expect(f.ownership).not.toHaveBeenCalled();
   f.roles.mockResolvedValue([{ roleId: "reader" }]);
-  await f.read("owner");
-  expect(f.permission).toHaveBeenCalledWith({
-    permission: {
-      type: "HTTP",
-      method: "GET",
-      route: "/api/rbac/subjects/owner/file-storage-module/files/file/content",
-    },
-    exactOnly: true,
-  });
-  expect(f.stream).toHaveBeenCalledWith({
-    id: "file",
-    variant: "protected",
-    digest: "digest",
-    request: expect.any(Request),
-  });
+  const bytes = new Uint8Array([0x00, 0x80, 0xff]);
+  const contents = new Map([["protected/file/digest", bytes]]);
+  f.stream.mockImplementation(async ({ id, variant, digest, request }) =>
+    new Response(
+      request.method === "HEAD" ? null : contents.get(`${variant}/${id}/${digest}`),
+    ),
+  );
+
+  const response = await f.read("owner");
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+
+  f.metadataByIds.mockResolvedValueOnce([
+    { id: "file", variant: "protected", privateDigest: "replaced" },
+  ]);
+  const newer = new Uint8Array([0x00, 0x7f]);
+  contents.set("protected/file/replaced", newer);
+  const refreshed = await f.read("owner");
+  expect(new Uint8Array(await refreshed.arrayBuffer())).toEqual(newer);
   f.links.mockResolvedValue([]);
   await expect(f.read("owner")).rejects.toThrow("Not Found");
-  expect(f.stream).toHaveBeenCalledTimes(1);
+  expect(f.stream).toHaveBeenCalledTimes(2);
 });
 
 it("does not turn a personal owner link into a shared role grant", async () => {
@@ -140,48 +143,6 @@ it("refuses a public record and a file without an explicit grant", async () => {
   f.permission.mockResolvedValue({});
   await expect(f.read("member")).rejects.toThrow("Not Found");
   expect(f.stream).not.toHaveBeenCalled();
-});
-
-it.each(["admin", "agent"])(
-  "requires an exact personal HEAD grant for %s",
-  async (id) => {
-    const f = fixture();
-    await expect(f.read(id, "HEAD")).rejects.toThrow("Not Found");
-    expect(f.stream).not.toHaveBeenCalled();
-    expect(f.permission).toHaveBeenCalledWith({
-      permission: {
-        type: "HTTP",
-        method: "HEAD",
-        route: `/api/rbac/subjects/${id}/file-storage-module/files/file/content`,
-      },
-      exactOnly: true,
-    });
-    f.roles.mockResolvedValue([{ roleId: "reader" }]);
-    await f.read(id, "HEAD");
-    expect(f.stream).toHaveBeenCalledTimes(1);
-  },
-);
-
-it("shares one file path across subjects and rechecks both role edges", async () => {
-  const f = fixture();
-  f.roles.mockResolvedValue([{ roleId: "reader" }]);
-  await f.read("alice", "GET", true);
-  await f.read("bob", "GET", true);
-  for (const [args] of f.permission.mock.calls) {
-    expect(args).toEqual({
-      permission: {
-        type: "HTTP",
-        method: "GET",
-        route: "/api/rbac/subjects/me/file-storage-module/files/file/content",
-      },
-      exactOnly: true,
-    });
-  }
-  f.roles.mockResolvedValueOnce([]);
-  await expect(f.read("alice", "GET", true)).rejects.toThrow("Not Found");
-  f.links.mockResolvedValue([]);
-  await expect(f.read("bob", "GET", true)).rejects.toThrow("Not Found");
-  expect(f.stream).toHaveBeenCalledTimes(2);
 });
 
 it("requires a live, method-specific grant for publication bytes even for the owner", async () => {

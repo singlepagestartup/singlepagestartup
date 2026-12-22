@@ -1,3 +1,6 @@
+/** @jest-environment jsdom */
+import { render, screen } from "@testing-library/react";
+
 jest.mock("server-only", () => ({}));
 const mockFind = jest.fn();
 const mockQuote = jest.fn();
@@ -15,7 +18,15 @@ jest.mock("@sps/billing/models/currency/sdk/server", () => ({
 jest.mock("@sps/ecommerce/models/store/sdk/server", () => ({
   api: { findById: (props: unknown) => mockStore(props) },
 }));
-jest.mock("./Component", () => ({ Component: () => null }));
+jest.mock("@sps/ecommerce/models/product/frontend/component", () =>
+  jest.requireActual(
+    "../../../../../../../product/frontend/component/src/lib/singlepage/price-default/Component",
+  ),
+);
+jest.mock(
+  "../../../../../../../product/frontend/component/src/lib/singlepage/price-default/Attributes",
+  () => ({ Component: () => null }),
+);
 import { Component } from "./server";
 
 const product = { id: "product", kind: "physical" } as any;
@@ -154,13 +165,50 @@ it("does not quote a service that is not standalone or a missing product", async
 });
 
 it("preserves the tariff and payment timing supplied by the service frame", async () => {
-  const result = await Component({
+  const meteredOffer = { ...offer, settings: { standalone: true } };
+  const fixedOffer = { ...meteredOffer, id: "fixed-offer" };
+  mockFind.mockResolvedValue([meteredOffer, fixedOffer]);
+  const meteredQuote = {
+    offerId: meteredOffer.id,
+    productId: product.id,
+    currencyId: "usd",
+    currencyIds: ["usd"],
+    quantity: 1,
+    workMetered: true,
+    charges: [],
+    issues: [],
+  };
+  const fixedQuote = {
+    ...meteredQuote,
+    offerId: fixedOffer.id,
+    workMetered: false,
+    charges: [{ role: "product", amount: "25.00" }],
+  };
+  mockQuote.mockImplementation(async ({ data }) =>
+    [meteredQuote, fixedQuote].find((quote) => quote.offerId === data.offerId),
+  );
+  const priceProps = {
     ...baseProps,
-    workPriceSlot: "Service tariff",
-    fixedPriceNoteSlot: "Payment timing",
-  });
-  expect(result.props).toMatchObject({
-    workPriceSlot: "Service tariff",
-    fixedPriceNoteSlot: "Payment timing",
-  });
+    product: { ...product, kind: "service" },
+    billingModuleCurrencyId: "usd",
+    workPriceSlot: (
+      <>
+        <p>Up to 1.50 USD per request</p>
+        <p>Charged for usage after work</p>
+      </>
+    ),
+    fixedPriceNoteSlot: "Payment after the result is ready",
+  };
+  const view = render(
+    await Component({ ...priceProps, offerId: meteredOffer.id }),
+  );
+  expect(screen.getByText("Up to 1.50 USD per request")).toBeTruthy();
+  expect(screen.getByText("Charged for usage after work")).toBeTruthy();
+  expect(screen.queryByText("Payment after the result is ready")).toBeNull();
+
+  view.rerender(await Component({ ...priceProps, offerId: fixedOffer.id }));
+  expect(screen.getByText("25 $")).toBeTruthy();
+  expect(screen.getByText("Payment after the result is ready")).toBeTruthy();
+  expect(screen.queryByText("Up to 1.50 USD per request")).toBeNull();
+  expect(screen.queryByText("Charged for usage after work")).toBeNull();
 });

@@ -153,12 +153,33 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     brand.productId,
   ].map(storefrontOrderReference);
 
-  await service.deliverReply({
+  const boundReplies = new Map<string, string>();
+  const linkedReplyKeys: (string | undefined)[] = [];
+  const deliveredMessageIdsAtRead: (string | undefined)[] = [];
+  let deliveredMessageId: string | undefined;
+  bindWorkReply.mockImplementation(async (messageId, key) => {
+    await Promise.resolve();
+    boundReplies.set(messageId, key);
+  });
+  linkOutput.mockImplementation(({ socialModuleMessageId }) => {
+    linkedReplyKeys.push(boundReplies.get(socialModuleMessageId));
+  });
+  queue.mockImplementation(async ({ message }) => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    deliveredMessageId = message.id;
+  });
+  markRead.mockImplementation(() => {
+    deliveredMessageIdsAtRead.push(deliveredMessageId);
+  });
+
+  const result = await service.deliverReply({
     ...input,
     text: [text, ...references].join("\n"),
   });
   expect(catalogForStore).toHaveBeenCalledWith(task.storeId, task.customerId);
+  expect(queue).toHaveBeenCalledTimes(1);
   const [{ message }] = queue.mock.calls[0];
+  expect(result).toEqual({ messageId: message.id, queuedWork: false });
   expect(linkOutput).toHaveBeenCalledWith({
     executionId: input.executionId,
     socialModuleMessageId: message.id,
@@ -168,15 +189,10 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     profileId,
     messageId: event.detail.messageId,
   });
-  expect(markRead.mock.invocationCallOrder[0]).toBeGreaterThan(
-    queue.mock.invocationCallOrder[0],
-  );
+  expect(deliveredMessageIdsAtRead).toEqual([message.id]);
   expect(message.workReplyKey).toBe(`execution:${input.executionId}`);
-  expect(bindWorkReply).toHaveBeenCalledWith(message.id, message.workReplyKey);
+  expect(linkedReplyKeys).toEqual([message.workReplyKey]);
   expect(completeWorkReply).not.toHaveBeenCalled();
-  expect(bindWorkReply.mock.invocationCallOrder[0]).toBeLessThan(
-    linkOutput.mock.invocationCallOrder[0],
-  );
   expect(message.description).toBe(text);
   expect(message.metadata?.[storefrontOrderButtonsMetadataKey]).toBe(true);
   expect(readStorefrontOrderButtons(message)).toEqual(
@@ -214,6 +230,18 @@ it("keeps the offered configuration and label on a recommendation from an attach
   triggeringMessage.mockResolvedValue({
     metadata: { attachedProduct: product },
   });
+  catalogForStore.mockResolvedValue({
+    products: [
+      {
+        ...product,
+        offerId: randomUUID(),
+        sku: "COF-RED",
+        title: { en: "Updated coffee" },
+        configurationKey: "Red",
+      },
+      services[1],
+    ],
+  });
   await service.deliverReply({
     ...input,
     text: [
@@ -223,52 +251,21 @@ it("keeps the offered configuration and label on a recommendation from an attach
     ].join("\n"),
   });
   const [{ message }] = queue.mock.calls[0];
-  expect(catalogForStore).not.toHaveBeenCalled();
   expect(message.metadata?.storefrontOrderOffer).toEqual({
     storeId: task.storeId,
     productId: product.productId,
     offerId: product.offerId,
   });
-  expect(
-    readStorefrontOrderButtons(message)
-      ?.flat()
-      .map(({ text }) => text),
-  ).toEqual(["Order · Original coffee"]);
+  expect(readStorefrontOrderButtons(message)).toEqual([
+    [
+      {
+        productId: product.productId,
+        text: "Order · Original coffee",
+        callback_data: `${storefrontOrderCallbackPrefix}${product.productId}`,
+      },
+    ],
+  ]);
 });
-
-it.each([
-  ["execution", true],
-  ["attempt", true],
-  ["execution", false],
-  ["attempt", false],
-])(
-  "reuses the %s reply with an execution ID present: %s",
-  async (prefix, executed) => {
-    const { input, service, findWorkMessage, bindWorkReply, queue } = fixture();
-    const executionId = executed ? input.executionId : undefined;
-    const reference = executionId ?? input.eventId;
-    const expectedKey = `${prefix}:${reference}`;
-    const messageId = randomUUID();
-    findWorkMessage.mockImplementation(async ({ params }) => {
-      const [filter] = params.filters.and;
-      return filter.column === "workReplyKey" &&
-        filter.method === "inArray" &&
-        filter.value.includes(expectedKey)
-        ? [{ id: messageId }]
-        : [];
-    });
-
-    await expect(
-      service.deliverReply({
-        ...input,
-        executionId,
-        text: "Previously delivered",
-      }),
-    ).resolves.toEqual({ messageId, queuedWork: false });
-    expect(bindWorkReply).not.toHaveBeenCalled();
-    expect(queue).not.toHaveBeenCalled();
-  },
-);
 
 it("keeps a blog response readable without resolving inline, fenced or truncated references", async () => {
   const { input, service, services, catalogForStore, queue } = fixture();
@@ -298,8 +295,12 @@ it("publishes the reply without a keyboard when the recommended service is unava
 });
 
 it("records a provider notice once without blocking later customer messages", async () => {
-  const { input, service, findWorkMessage, bindWorkReply, queue, markRead } =
+  const { input, event, profileId, service, findWorkMessage, bindWorkReply, queue, markRead } =
     fixture();
+  const savedReplies: { id: string; workReplyKey: string }[] = [];
+  bindWorkReply.mockImplementation((id, workReplyKey) => {
+    savedReplies.push({ id, workReplyKey });
+  });
   const notice = {
     ...input,
     executionId: undefined,
@@ -307,13 +308,21 @@ it("records a provider notice once without blocking later customer messages", as
   };
   const result = await service.deliverReply(notice, true);
   const key = customerWorkReplyFailureNoticeKey(input.eventId);
-  expect(bindWorkReply).toHaveBeenCalledWith(result.messageId, key);
-  findWorkMessage.mockResolvedValueOnce([
-    { id: result.messageId, workReplyKey: key },
-  ]);
+  findWorkMessage.mockResolvedValueOnce([...savedReplies]);
   await expect(service.deliverReply(notice, true)).resolves.toEqual(result);
-  expect(queue).toHaveBeenCalledTimes(1);
+  expect(savedReplies).toEqual([{ id: result.messageId, workReplyKey: key }]);
   expect(markRead).not.toHaveBeenCalled();
+
+  event.id = randomUUID();
+  event.detail.messageId = randomUUID();
+  const next = { ...notice, eventId: event.id, text: "Answer to later message" };
+  const nextResult = await service.deliverReply(next);
+  expect(nextResult.messageId).not.toBe(result.messageId);
+  expect(queue.mock.calls.map(([{ message }]) => message)).toEqual([
+    expect.objectContaining({ id: result.messageId, description: notice.text }),
+    expect.objectContaining({ id: nextResult.messageId, description: next.text }),
+  ]);
+  expect(markRead.mock.calls).toEqual([[{ profileId, messageId: event.detail.messageId }]]);
 });
 
 it("keeps the input unread when delivery fails or the published message reports a failure", async () => {

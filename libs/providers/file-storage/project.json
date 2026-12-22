@@ -4,6 +4,8 @@
   "sourceRoot": "libs/providers/file-storage/src",
   "projectType": "library",
   "targets": {
+    "jest:test": {},
+    "jest:integration": {},
     "tsc:build": {}
   },
   "tags": []

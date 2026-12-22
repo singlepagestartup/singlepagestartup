@@ -15,9 +15,7 @@ import {
   getDrizzle,
   getPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { Repository as IntentRepository } from "../../repository";
-import { Configuration as IntentConfiguration } from "../../configuration";
-import { Service as IntentService } from "./index";
+import type { Service as IntentService } from "./index";
 import { createService as createInvoiceLinks } from "@sps/billing/relations/payment-intents-to-invoices/backend/app/api/src/lib/bootstrap";
 import { createService } from "../../bootstrap";
 import {
@@ -126,69 +124,16 @@ async function fixture(provider = "paykeeper", amount = 100) {
     } as any,
   };
   const settlement = new Settlement(service);
-  const otherIntent = new IntentService(
-    new IntentRepository(new IntentConfiguration()),
-  ).withAppAssembly(assembly);
-  const second = new Settlement(otherIntent);
   return {
     service,
     currencyId: currency.id,
-    otherIntent,
     invoices,
     settlement,
-    second,
     props,
     intent,
     invoice,
   };
 }
-
-it("serializes independent instances and preserves timestamps when the same callback is retried", async () => {
-  const f = await fixture();
-  const invoiceWrite = jest.spyOn(f.invoices, "update");
-  const intentWrite = jest.spyOn(f.service, "update");
-  const otherWrite = jest.spyOn(f.otherIntent, "update");
-  await Promise.all([
-    f.settlement.execute(f.props),
-    f.second.execute(f.props),
-    f.settlement.execute(f.props),
-    f.second.execute(f.props),
-  ]);
-  expect(invoiceWrite).toHaveBeenCalledTimes(1);
-  expect(intentWrite.mock.calls.length + otherWrite.mock.calls.length).toBe(1);
-  const paid = await f.invoices.findById({ id: f.invoice.id });
-  const succeeded = await f.service.findById({ id: f.intent.id });
-  expect(paid?.status).toBe("paid");
-  expect(succeeded?.status).toBe("succeeded");
-  await f.second.execute(f.props);
-  expect((await f.invoices.findById({ id: f.invoice.id }))?.updatedAt).toEqual(
-    paid?.updatedAt,
-  );
-  expect((await f.service.findById({ id: f.intent.id }))?.updatedAt).toEqual(
-    succeeded?.updatedAt,
-  );
-});
-
-it("rolls back the Invoice when the Payment Intent update fails and then retries successfully", async () => {
-  const f = await fixture();
-  const fail = jest
-    .spyOn(f.service, "update")
-    .mockRejectedValueOnce(new Error("fixture payment write failure"));
-  await expect(f.settlement.execute(f.props)).rejects.toThrow(
-    "fixture payment write failure",
-  );
-  expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
-    "open",
-  );
-  expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
-    "requires_payment_method",
-  );
-  fail.mockRestore();
-  await f.settlement.execute(f.props);
-  expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
-    "succeeded",
-  );
-});
 
 it.each([
   { paymentid: "999" },
@@ -215,20 +160,6 @@ it.each([
     );
   },
 );
-
-it("does not revive a canceled Payment Intent", async () => {
-  const f = await fixture();
-  await f.service.update({
-    id: f.intent.id,
-    data: { ...f.intent, status: "canceled" },
-  });
-  await expect(f.settlement.execute(f.props)).rejects.toThrow(
-    "Conflict error. Payment was canceled",
-  );
-  expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
-    "open",
-  );
-});
 
 it("settles an exact three-place amount through dummy when PayKeeper cannot represent it", async () => {
   const currency = { slug: "bhd", minorUnitDigits: 3 };
@@ -267,98 +198,214 @@ const providers = [
   "dummy",
 ];
 
+async function paymentLinks(service: IntentService, invoiceId: string) {
+  return service.module.invoicesToTransactions.find({
+    params: {
+      filters: { and: [{ column: "invoiceId", method: "eq", value: invoiceId }] },
+    },
+  });
+}
+
+async function expectPostedPayment(
+  service: IntentService,
+  f: Awaited<ReturnType<typeof fixture>>,
+  provider: string,
+  confirmation?: string,
+) {
+  const links = await paymentLinks(service, f.invoice.id);
+  expect(links).toHaveLength(1);
+  expect(links[0].variant).toBe("payment");
+  const payment = await service.module.transaction.findByIdReceipt({
+    id: links[0].transactionId,
+  });
+  expect(payment).toMatchObject({
+    kind: "payment",
+    state: "posted",
+    provider,
+    currencyId: f.currencyId,
+    amount: "100.000000000000000000",
+  });
+  expect(payment?.providerConfirmation).toBe(confirmation);
+  return { links, payment };
+}
+
 describe.each(providers)("Atomic settlement for %s", (provider) => {
-  it("commits once across independent concurrent consumers and repeated delivery", async () => {
-    const f = await fixture(provider);
-    const other = createService(createAppAssembly());
-    const invoiceWrite = jest.spyOn(f.invoices, "update");
-    const otherInvoiceWrite = jest.spyOn(other.module.invoice, "update");
-    const intentWrite = jest.spyOn(f.service, "update");
-    const otherIntentWrite = jest.spyOn(other, "update");
-    const input = {
-      invoiceId: f.invoice.id,
-      provider,
-      providerId: "456",
-      amount: 100,
-    };
-    await Promise.all([
-      f.service.settlePayment(input),
-      other.settlePayment(input),
-      f.service.settlePayment(input),
-      other.settlePayment(input),
-    ]);
-    expect(
-      invoiceWrite.mock.calls.length + otherInvoiceWrite.mock.calls.length,
-    ).toBe(1);
-    expect(
-      intentWrite.mock.calls.length + otherIntentWrite.mock.calls.length,
-    ).toBe(1);
-    const paid = await f.invoices.findById({ id: f.invoice.id });
-    const succeeded = await f.service.findById({ id: f.intent.id });
-    expect(paid?.status).toBe("paid");
-    expect(succeeded?.status).toBe("succeeded");
-    await other.settlePayment(input);
-    expect(
-      (await f.invoices.findById({ id: f.invoice.id }))?.updatedAt,
-    ).toEqual(paid?.updatedAt);
-    expect((await f.service.findById({ id: f.intent.id }))?.updatedAt).toEqual(
-      succeeded?.updatedAt,
-    );
-  });
+  const entries =
+    provider === "paykeeper" ? ["settlePayment", "callback"] : ["settlePayment"];
+  it.each(entries)(
+    "commits once across independent concurrent consumers and repeated delivery (%s)",
+    async (entry) => {
+      const f = await fixture(provider);
+      const other = createService(createAppAssembly());
+      const input = {
+        invoiceId: f.invoice.id,
+        provider,
+        providerId: "456",
+        amount: 100,
+      };
+      const otherSettlement = new Settlement(other);
+      const first = () =>
+        entry === "callback"
+          ? f.settlement.execute(f.props)
+          : f.service.settlePayment(input);
+      const second = () =>
+        entry === "callback"
+          ? otherSettlement.execute(f.props)
+          : other.settlePayment(input);
 
-  it("rolls back both records on a write failure and allows retry", async () => {
-    const f = await fixture(provider);
-    const fail = jest
-      .spyOn(f.service, "update")
-      .mockRejectedValueOnce(new Error("fixture write failure"));
-    const input = { invoiceId: f.invoice.id, provider, amount: 100 };
-    await expect(f.service.settlePayment(input)).rejects.toThrow(
-      "fixture write failure",
-    );
-    expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
-      "open",
-    );
-    expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
-      "requires_payment_method",
-    );
-    fail.mockRestore();
-    await f.service.settlePayment(input);
-    expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
-      "succeeded",
-    );
-  });
+      expect(await f.invoices.findById({ id: f.invoice.id })).toMatchObject({
+        status: "open",
+      });
+      expect(await f.service.findById({ id: f.intent.id })).toMatchObject({
+        status: "requires_payment_method",
+      });
+      expect(await paymentLinks(other, f.invoice.id)).toEqual([]);
 
-  it("rejects a foreign provider, changed provider ID, changed amount and cancellation without writes", async () => {
-    const f = await fixture(provider);
-    const input = {
-      invoiceId: f.invoice.id,
-      provider,
-      providerId: "456",
-      amount: 100,
-    };
-    for (const change of [
-      { provider: "foreign" },
-      { providerId: "other" },
-      { amount: 101 },
-      { amount: 100.99 },
-    ])
+      const deliveries = await Promise.all([
+        first(),
+        second(),
+        first(),
+        second(),
+      ]);
+      const paid = await f.invoices.findById({ id: f.invoice.id });
+      const succeeded = await f.service.findById({ id: f.intent.id });
+      expect(paid?.status).toBe("paid");
+      expect(succeeded?.status).toBe("succeeded");
+      if (entry === "settlePayment") {
+        for (const delivery of deliveries) {
+          expect(delivery).toMatchObject({
+            id: f.invoice.id,
+            status: "paid",
+            updatedAt: paid?.updatedAt,
+          });
+        }
+      }
+      const { links, payment } = await expectPostedPayment(
+        other,
+        f,
+        provider,
+        entry === "callback" ? f.props.event.id : undefined,
+      );
+
+      await second();
+      expect(await f.invoices.findById({ id: f.invoice.id })).toMatchObject({
+        status: "paid",
+        updatedAt: paid?.updatedAt,
+      });
+      expect(await f.service.findById({ id: f.intent.id })).toMatchObject({
+        status: "succeeded",
+        updatedAt: succeeded?.updatedAt,
+      });
+      expect(await paymentLinks(other, f.invoice.id)).toEqual(links);
+      expect(
+        await other.module.transaction.findByIdReceipt({
+          id: links[0].transactionId,
+        }),
+      ).toEqual(payment);
+    },
+  );
+
+  it.each(entries)(
+    "rolls back both records on a write failure and allows retry (%s)",
+    async (entry) => {
+      const f = await fixture(provider);
+      const fail = jest
+        .spyOn(f.service, "update")
+        .mockRejectedValueOnce(new Error("fixture write failure"));
+      const input = { invoiceId: f.invoice.id, provider, amount: 100 };
+      const settle = () =>
+        entry === "callback"
+          ? f.settlement.execute(f.props)
+          : f.service.settlePayment(input);
+
+      await expect(settle()).rejects.toThrow("fixture write failure");
+      expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
+        "open",
+      );
+      expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
+        "requires_payment_method",
+      );
+      expect(await paymentLinks(f.service, f.invoice.id)).toEqual([]);
+
+      fail.mockRestore();
+      await settle();
+      expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
+        "paid",
+      );
+      expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
+        "succeeded",
+      );
+      await expectPostedPayment(
+        f.service,
+        f,
+        provider,
+        entry === "callback" ? f.props.event.id : undefined,
+      );
+    },
+  );
+
+  it.each(entries)(
+    "rejects invalid settlement or cancellation without writes (%s)",
+    async (entry) => {
+      const f = await fixture(provider);
+      const input = {
+        invoiceId: f.invoice.id,
+        provider,
+        providerId: "456",
+        amount: 100,
+      };
+      const expectUnchanged = async (status: string) => {
+        expect(await f.invoices.findById({ id: f.invoice.id })).toMatchObject({
+          status: "open",
+          provider,
+          providerId: "456",
+          amount: 100,
+        });
+        expect(await f.service.findById({ id: f.intent.id })).toMatchObject({
+          status,
+          amount: 100,
+        });
+        expect(await paymentLinks(f.service, f.invoice.id)).toEqual([]);
+      };
+
+      if (entry === "settlePayment") {
+        for (const { change, error } of [
+          {
+            change: { provider: "foreign" },
+            error: "Invoice belongs to another payment provider",
+          },
+          {
+            change: { providerId: "other" },
+            error: "Invoice provider ID changed",
+          },
+          {
+            change: { amount: 101 },
+            error: "Payment amount does not match the invoice",
+          },
+          {
+            change: { amount: 100.99 },
+            error: "Payment amount does not match the invoice",
+          },
+        ]) {
+          await expect(
+            f.service.settlePayment({ ...input, ...change }),
+          ).rejects.toThrow(error);
+          await expectUnchanged("requires_payment_method");
+        }
+      }
+
+      await f.service.update({
+        id: f.intent.id,
+        data: { ...f.intent, status: "canceled" },
+      });
       await expect(
-        f.service.settlePayment({ ...input, ...change }),
-      ).rejects.toThrow();
-    await f.service.update({
-      id: f.intent.id,
-      data: { ...f.intent, status: "canceled" },
-    });
-    await expect(f.service.settlePayment(input)).rejects.toThrow(
-      "Payment was canceled",
-    );
-    expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
-      "open",
-    );
-    expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
-      "canceled",
-    );
-  });
+        entry === "callback"
+          ? f.settlement.execute(f.props)
+          : f.service.settlePayment(input),
+      ).rejects.toThrow("Conflict error. Payment was canceled");
+      await expectUnchanged("canceled");
+    },
+  );
 
   it("does not allow expiry to overwrite payment, including concurrent expiry", async () => {
     const f = await fixture(provider);
@@ -486,7 +533,7 @@ it("creates one paid invoice when a free checkout is submitted twice", async () 
   }
 });
 
-it("handles overlapping invoices without deadlocks and updates a shared intent once", async () => {
+it("settles overlapping invoices sharing an intent without deadlocks or duplicate payments", async () => {
   const f = await fixture("dummy");
   const secondInvoice = await f.invoices.create({
     data: { amount: 100, provider: "dummy", status: "open" } as any,
@@ -497,13 +544,27 @@ it("handles overlapping invoices without deadlocks and updates a shared intent o
     data: { paymentIntentId: f.intent.id, invoiceId: secondInvoice.id } as any,
   });
   removals.push(() => relation.delete({ id: link.id }));
-  const write = jest.spyOn(f.service, "update");
   await Promise.all(
     [f.invoice.id, secondInvoice.id].map((invoiceId) =>
       f.service.settlePayment({ invoiceId, provider: "dummy", amount: 100 }),
     ),
   );
-  expect(write).toHaveBeenCalledTimes(1);
+  expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
+    "paid",
+  );
+  expect((await f.invoices.findById({ id: secondInvoice.id }))?.status).toBe(
+    "paid",
+  );
+  expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
+    "succeeded",
+  );
+  const first = await expectPostedPayment(f.service, f, "dummy");
+  const second = await expectPostedPayment(
+    f.service,
+    { ...f, invoice: secondInvoice },
+    "dummy",
+  );
+  expect(first.links[0].transactionId).not.toBe(second.links[0].transactionId);
 });
 
 it("does not reuse an already allocated invoice amount on a retry", async () => {
@@ -543,13 +604,30 @@ it("does not replace the Telegram charge on a concurrent different-charge delive
     provider: "telegram-star",
     amount: 100,
   };
+  const chargeIds = ["charge-a", "charge-b"];
   const results = await Promise.allSettled(
-    ["charge-a", "charge-b"].map((settledProviderId) =>
+    chargeIds.map((settledProviderId) =>
       f.service.settlePayment({ ...input, settledProviderId }),
     ),
   );
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+  const winningCharge = chargeIds[results.findIndex((r) => r.status === "fulfilled")];
+  const rejectedCharge = chargeIds[results.findIndex((r) => r.status === "rejected")];
+  expect(await f.invoices.findById({ id: f.invoice.id })).toMatchObject({
+    status: "paid",
+    providerId: winningCharge,
+  });
+  const { links } = await expectPostedPayment(f.service, f, input.provider);
+
+  await expect(
+    f.service.settlePayment({ ...input, settledProviderId: rejectedCharge }),
+  ).rejects.toThrow("already associated with another payment");
+  expect(await f.invoices.findById({ id: f.invoice.id })).toMatchObject({
+    status: "paid",
+    providerId: winningCharge,
+  });
+  expect(await paymentLinks(f.service, f.invoice.id)).toEqual(links);
 });
 
 it("settles one invoice covering multiple intents in a stable lock order", async () => {

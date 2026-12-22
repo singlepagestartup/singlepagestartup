@@ -7,6 +7,7 @@
   "targets": {
     "eslint:lint": {},
     "jest:test": {},
+    "jest:integration": {},
     "tsc:build": {}
   }
 }

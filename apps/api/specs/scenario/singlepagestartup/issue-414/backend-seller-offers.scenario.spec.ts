@@ -1,5 +1,21 @@
+/**
+ * BDD Suite: seller catalogues and buyer checkout across stores.
+ * Given sellers, a buyer, and distinct physical and digital offers with prices and inventory.
+ * When the buyer compares stores, checks out, or retries a partially settled payment,
+ * and sellers or administrators update offers and stock,
+ * Then quotes and saved amounts agree, existing invoices survive retries, and access and holds are enforced.
+ */
 import { randomUUID } from "node:crypto";
 import { sign } from "hono/jwt";
+import qs from "qs";
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
+import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { api as rbacModuleIdentityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api as rbacModuleSubjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
@@ -23,6 +39,7 @@ import { api as ecommerceModuleOrdersToBillingModulePaymentIntentsApi } from "@s
 import { api as ecommerceModuleOrdersToProductsToStoresToProductsApi } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/sdk/server";
 import { api as ecommerceModuleOrdersToProductsToOrdersToProductsApi } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/sdk/server";
 import { api as ecommerceModuleOrdersToBillingModulePaymentIntentsToStoresToProductsApi } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/sdk/server";
+import { api as ecommerceModuleOrdersToBillingModulePaymentIntentsToOrdersToProductsApi } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/sdk/server";
 import { api as billingModulePaymentIntentsToCurrenciesApi } from "@sps/billing/relations/payment-intents-to-currencies/sdk/server";
 import { api as billingModulePaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
 import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
@@ -32,6 +49,11 @@ import type {
   ICatalogCreateOfferResult,
 } from "@sps/rbac/models/subject/sdk/model";
 import { getApiUrl, getRequiredEnv } from "../issue-154/test-utils/env";
+import { createScenarioAssembly } from "../../test-utils/assembly";
+import { cleanScenarioRecords } from "../../test-utils/cleanup";
+import { cleanupBuyerOrders } from "../../test-utils/checkout";
+import { route as offerAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
+import { route as serviceOptionsRoute } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model";
 
 interface IActor {
   id: string;
@@ -94,7 +116,33 @@ async function create(
       }
     }
   });
+  if (api === ecommerceModuleStoresToProductsToStoresToProductsApi) {
+    await grantFixtureRead(`${serviceOptionsRoute}/${record.id}`);
+  }
   return record;
+}
+
+async function grantFixtureRead(path: string) {
+  const permissions = await rbacModulePermissionApi.find({
+    params: {
+      filters: {
+        and: [
+          { column: "path", method: "eq", value: path },
+          { column: "method", method: "eq", value: "GET" },
+          { column: "type", method: "eq", value: "HTTP" },
+        ],
+      },
+    },
+    options: operator(),
+  });
+  if (!permissions) throw new Error("Could not read the fixture permission");
+  if (!permissions.length) {
+    await create(rbacModulePermissionApi, {
+      path,
+      method: "GET",
+      type: "HTTP",
+    });
+  }
 }
 
 async function actor(name: string): Promise<IActor> {
@@ -143,6 +191,9 @@ async function captureAttributes(
   }
   for (const row of rows) {
     attributes.add(row.attributeId);
+    if (api === ecommerceModuleStoresToProductsToAttributesApi) {
+      await grantFixtureRead(`${offerAttributesRoute}/${row.id}`);
+    }
     const links = await ecommerceModuleAttributeKeysToAttributesApi.find({
       params: {
         filters: {
@@ -230,13 +281,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const remove of cleanup.splice(0)) {
-    await remove();
-  }
-  for (const id of attributes) {
-    await ecommerceModuleAttributeApi.delete({ id, options: operator() });
-  }
-  for (const id of newKeys) {
+  const attributeCleanup = [...attributes].map(
+    (id) => () =>
+      ecommerceModuleAttributeApi.delete({ id, options: operator() }),
+  );
+  const keyCleanup = [...newKeys].map((id) => async () => {
     const references = await ecommerceModuleAttributeKeysToAttributesApi.find({
       params: {
         filters: {
@@ -251,6 +300,18 @@ afterAll(async () => {
     if (!references.length) {
       await ecommerceModuleAttributeKeyApi.delete({ id, options: operator() });
     }
+  });
+  try {
+    await cleanScenarioRecords([
+      ...cleanup.splice(0),
+      ...attributeCleanup,
+      ...keyCleanup,
+    ]);
+  } finally {
+    await getPostgresClient().end();
+    resetPostgresClient();
+    const kv = new KvProvider({ type: KV_PROVIDER }).client;
+    if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
   }
 });
 
@@ -357,6 +418,11 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
       path: target,
     });
   }
+  cleanup.unshift(() =>
+    cleanupBuyerOrders(buyer.id, (id) =>
+      fileStorageModuleFileApi.delete({ id, options: operator() }),
+    ),
+  );
   const orderIds: string[] = [];
   for (const [product, currencyId, services] of [
     [
@@ -390,25 +456,12 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   expect(orders).toHaveLength(3);
   for (const order of orders) {
     orderIds.push(order.id);
-    cleanup.unshift(() =>
-      ecommerceModuleOrderApi.delete({ id: order.id, options: operator() }),
-    );
   }
   const checkoutInput = {
     email: buyer.email,
-    provider: "dummy",
+    provider: "dummy" as const,
     ecommerceModule: { orders: orderIds.map((id) => ({ id })) },
   };
-  const checkout = await rbacModuleSubjectApi.ecommerceModuleOrderCheckout({
-    id: buyer.id,
-    options: buyer.options,
-    data: checkoutInput,
-  });
-  const invoices = checkout.billingModule.invoices;
-  expect(
-    invoices.map((invoice) => Number(invoice.amount)).sort((a, b) => a - b),
-  ).toEqual([20, 11000]);
-  expect(invoices.every((invoice) => invoice.status === "open")).toBe(true);
   async function readAttempts() {
     const rows =
       await ecommerceModuleOrdersToBillingModulePaymentIntentsApi.find({
@@ -425,7 +478,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     if (!rows.length) {
       return [];
     }
-    const [offers, currencies] = await Promise.all([
+    const [offers, currencies, lines] = await Promise.all([
       ecommerceModuleOrdersToBillingModulePaymentIntentsToStoresToProductsApi.find(
         {
           params: {
@@ -460,17 +513,115 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
         },
         options: operator(),
       }),
+      ecommerceModuleOrdersToBillingModulePaymentIntentsToOrdersToProductsApi.find(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "orderPaymentAllocationId",
+                  method: "inArray",
+                  value: rows.map(({ id }) => id),
+                },
+                { column: "variant", method: "eq", value: "accepted" },
+              ],
+            },
+          },
+          options: operator(),
+        },
+      ),
     ]);
-    return rows.map((row) => ({
-      ...row,
-      offerId: offers?.find((link) => link.orderPaymentAllocationId === row.id)
-        ?.offerId,
-      currencyId: currencies?.find(
+    if (!offers || !currencies || !lines) {
+      throw new Error("Could not read the accepted payment associations");
+    }
+    return rows.map((row) => {
+      const acceptedOffers = offers.filter(
+        (link) => link.orderPaymentAllocationId === row.id,
+      );
+      const acceptedLines = lines.filter(
+        (link) => link.orderPaymentAllocationId === row.id,
+      );
+      const paymentCurrencies = currencies.filter(
         (link) => link.paymentIntentId === row.billingModulePaymentIntentId,
-      )?.currencyId,
-    }));
+      );
+      expect(acceptedOffers).toHaveLength(1);
+      expect(acceptedLines).toHaveLength(1);
+      expect(paymentCurrencies).toHaveLength(1);
+      return {
+        ...row,
+        offerId: acceptedOffers[0].offerId,
+        orderLineId: acceptedLines[0].orderLineId,
+        currencyId: paymentCurrencies[0].currencyId,
+      };
+    });
   }
+  // Dummy settles immediately when its real provider is invoked. Prepare the
+  // exact orders, holds and invoices through the checkout owner, then model a
+  // provider that has issued payment links but has not confirmed them yet.
+  const subject = createService(createScenarioAssembly());
+  await subject.ecommerceOrderCheckout(
+    { id: buyer.id, ...checkoutInput },
+    { deferProviderCheckout: true },
+  );
   const attempts = await readAttempts();
+  expect(attempts).toHaveLength(5);
+  const intentIds = [
+    ...new Set(attempts.map((attempt) => attempt.billingModulePaymentIntentId)),
+  ];
+  expect(intentIds).toHaveLength(2);
+  const preparedInvoices = await billingModulePaymentIntentsToInvoicesApi.find({
+    params: {
+      filters: {
+        and: [
+          { column: "paymentIntentId", method: "inArray", value: intentIds },
+        ],
+      },
+    },
+    options: operator(),
+  });
+  expect(preparedInvoices).toHaveLength(2);
+  const payments = subject.modules.billing.paymentIntent;
+  for (const { paymentIntentId, invoiceId } of preparedInvoices!) {
+    expect(
+      await billingModuleInvoiceApi.findById({
+        id: invoiceId,
+        options: operator(),
+      }),
+    ).toMatchObject({ status: "draft", provider: "dummy" });
+    if (
+      !(await payments.claimCheckoutDispatch({
+        id: paymentIntentId,
+        provider: "dummy",
+      }))
+    ) {
+      throw new Error("Could not prepare the fixture provider response");
+    }
+    await billingModuleInvoiceApi.update({
+      id: invoiceId,
+      data: {
+        status: "open",
+        providerId: randomUUID(),
+        paymentUrl: `https://fixture.test/pay/${invoiceId}`,
+      },
+      options: operator(),
+    });
+    if (!(await payments.markCheckoutExposed({ id: paymentIntentId }))) {
+      throw new Error("Could not expose the fixture payment link");
+    }
+  }
+  const checkout = await rbacModuleSubjectApi.ecommerceModuleOrderCheckout({
+    id: buyer.id,
+    options: buyer.options,
+    data: checkoutInput,
+  });
+  const invoices = checkout.billingModule.invoices;
+  expect(invoices.map(({ id }) => id).sort()).toEqual(
+    preparedInvoices!.map(({ invoiceId }) => invoiceId).sort(),
+  );
+  expect(
+    invoices.map((invoice) => Number(invoice.amount)).sort((a, b) => a - b),
+  ).toEqual([20, 11000]);
+  expect(invoices.every((invoice) => invoice.status === "open")).toBe(true);
   const reservationState = (rows: typeof attempts) =>
     rows
       .map((row) => ({
@@ -478,6 +629,8 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
         orderId: row.orderId,
         paymentIntentId: row.billingModulePaymentIntentId,
         offerId: row.offerId,
+        orderLineId: row.orderLineId,
+        currencyId: row.currencyId,
         quantity: row.reservationQuantity,
         status: row.reservationStatus,
         snapshot: row.purchaseSnapshot,
@@ -487,68 +640,108 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     rows
       .map((invoice) => ({ id: invoice.id, paymentUrl: invoice.paymentUrl }))
       .sort((left, right) => left.id.localeCompare(right.id));
-  cleanup.unshift(async () => {
-    const currentAttempts = await readAttempts();
-    const intentIds = [
-      ...new Set(
-        currentAttempts.map((attempt) => attempt.billingModulePaymentIntentId),
-      ),
-    ];
-    const linkedInvoices = intentIds.length
-      ? await billingModulePaymentIntentsToInvoicesApi.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "paymentIntentId",
-                  method: "inArray",
-                  value: intentIds,
-                },
-              ],
-            },
-          },
-          options: operator(),
-        })
-      : [];
-    for (const attempt of currentAttempts) {
-      await ecommerceModuleOrdersToBillingModulePaymentIntentsApi.delete({
-        id: attempt.id,
-        options: operator(),
-      });
-    }
-    for (const id of intentIds) {
-      await billingModulePaymentIntentApi.delete({ id, options: operator() });
-    }
-    for (const id of new Set([
-      ...invoices.map((invoice) => invoice.id),
-      ...(linkedInvoices ?? []).map((link) => link.invoiceId),
-    ])) {
-      await billingModuleInvoiceApi.delete({ id, options: operator() });
-    }
-  });
-  expect(attempts).toHaveLength(5);
-  const intentIds = [
-    ...new Set(attempts.map((attempt) => attempt.billingModulePaymentIntentId)),
+  // Collection grants can expose record IDs and counts. A search on a
+  // detail field must filter out records the caller cannot open.
+  const collectionChecks = [
+    { path: "/api/billing/payment-intents", ids: intentIds },
+    { path: "/api/billing/payment-intents/count", ids: intentIds, count: true },
+    {
+      path: "/api/billing/payment-intents-to-invoices",
+      ids: preparedInvoices!.map(({ id }) => id),
+    },
+    { path: "/api/ecommerce/orders", ids: orderIds },
+    {
+      path: "/api/ecommerce/orders-to-products",
+      ids: attempts.map(({ orderLineId }) => orderLineId),
+    },
+    {
+      path: "/api/ecommerce/orders-to-billing-module-payment-intents/count",
+      ids: attempts.map(({ id }) => id),
+      count: true,
+    },
   ];
-  // Buyers read invoice shares and status through their own Subject order history.
+  const detailPaths = [
+    `/api/billing/payment-intents/${intentIds[0]}`,
+    `/api/billing/invoices/${invoices[0].id}`,
+    `/api/billing/payment-intents-to-invoices/${preparedInvoices![0].id}`,
+    `/api/ecommerce/orders/${orderIds[0]}`,
+    `/api/ecommerce/orders-to-products/${attempts[0].orderLineId}`,
+    `/api/ecommerce/orders-to-billing-module-payment-intents/${attempts[0].id}`,
+    `/api/ecommerce/orders/${orderIds[0]}/extended`,
+  ];
   for (const headers of [
     undefined,
     buyer.options.headers,
     seller.options.headers,
   ]) {
-    for (const path of [
-      "/api/billing/payment-intents",
-      "/api/billing/payment-intents/count",
-      `/api/billing/payment-intents/${intentIds[0]}`,
-      `/api/billing/invoices/${invoices[0].id}`,
-      "/api/billing/payment-intents-to-invoices",
-      "/api/ecommerce/orders",
-      "/api/ecommerce/orders-to-products",
-      "/api/ecommerce/orders-to-billing-module-payment-intents/count",
-      `/api/ecommerce/orders/${orderIds[0]}/extended`,
-    ]) {
+    for (const { path, ids, count } of collectionChecks) {
+      const idFilter = { column: "id", method: "inArray", value: ids };
+      const metadataQuery = qs.stringify({ filters: { and: [idFilter] } });
+      const metadata = await fetch(`${getApiUrl()}${path}?${metadataQuery}`, {
+        headers,
+      });
+      if (metadata.status === 200) {
+        const body = await metadata.json();
+        if (count) {
+          expect({ path, data: body.data }).toEqual({
+            path,
+            data: new Set(ids).size,
+          });
+        } else {
+          expect({ path, metadataOnly: body.metadataOnly }).toEqual({
+            path,
+            metadataOnly: true,
+          });
+          expect(body.data.map((row: { id: string }) => row.id).sort()).toEqual(
+            [...new Set(ids)].sort(),
+          );
+          for (const row of body.data) {
+            expect(
+              Object.keys(row).filter(
+                (key) =>
+                  ![
+                    "id",
+                    "createdAt",
+                    "updatedAt",
+                    "slug",
+                    "orderIndex",
+                  ].includes(key),
+              ),
+            ).toEqual([]);
+          }
+        }
+      } else {
+        expect({ path, denied: [401, 403].includes(metadata.status) }).toEqual({
+          path,
+          denied: true,
+        });
+      }
+      const detailQuery = qs.stringify({
+        filters: {
+          and: [idFilter, { column: "variant", method: "ne", value: "hidden" }],
+        },
+      });
+      const filtered = await fetch(`${getApiUrl()}${path}?${detailQuery}`, {
+        headers,
+      });
+      if (filtered.status === 200) {
+        expect({ path, data: (await filtered.json()).data }).toEqual({
+          path,
+          data: count ? 0 : [],
+        });
+      } else {
+        expect({ path, denied: [401, 403].includes(filtered.status) }).toEqual({
+          path,
+          denied: true,
+        });
+      }
+    }
+    for (const path of detailPaths) {
       const response = await fetch(`${getApiUrl()}${path}`, { headers });
-      expect([401, 403]).toContain(response.status);
+      expect({ path, denied: [401, 403].includes(response.status) }).toEqual({
+        path,
+        denied: true,
+      });
     }
   }
   const otherSubject = await fetch(
@@ -575,6 +768,49 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   );
   const snapshots = attempts.map((attempt) => attempt.purchaseSnapshot!);
   expect(snapshots.every((snapshot) => snapshot?.version === 1)).toBe(true);
+  const acceptedCharges = attempts.map(
+    ({ offerId, currencyId, purchaseSnapshot }) => ({
+      offerId,
+      currencyId,
+      amount: purchaseSnapshot?.charge.amount,
+      role: purchaseSnapshot?.charge.role,
+    }),
+  );
+  expect(acceptedCharges).toHaveLength(5);
+  expect(acceptedCharges).toEqual(
+    expect.arrayContaining([
+      {
+        offerId: main.offer.id,
+        currencyId: rub.id,
+        amount: "5000.00",
+        role: "product",
+      },
+      {
+        offerId: delivery.offer.id,
+        currencyId: rub.id,
+        amount: "1000.00",
+        role: "delivery",
+      },
+      {
+        offerId: assembly.offer.id,
+        currencyId: rub.id,
+        amount: "2000.00",
+        role: "add-on",
+      },
+      {
+        offerId: chair.offer.id,
+        currencyId: rub.id,
+        amount: "3000.00",
+        role: "product",
+      },
+      {
+        offerId: digital.offer.id,
+        currencyId: usd.id,
+        amount: "20.00",
+        role: "product",
+      },
+    ]),
+  );
   const byOrder = new Map<string, typeof snapshots>();
   for (const [index, attempt] of attempts.entries()) {
     byOrder.set(attempt.orderId, [
@@ -803,18 +1039,21 @@ it("quotes the same contractor services for guests and buyers when the retail st
     storeId: storeB.id,
     productId: mainA.product.id,
     configurationKey: "oak-two-doors",
+    formula: "unit_price * quantity",
     prices: [{ currencyId: rub.id, amount: "5400" }],
     stockQuantity: 2,
   });
   const deliveryB = await offer(b, {
     storeId: storeB.id,
     productId: deliveryA.product.id,
+    formula: "unit_price",
     prices: [{ currencyId: rub.id, amount: "500" }],
     settings: { receiptMethod: "pickup" },
   });
   const assemblyB = await offer(b, {
     storeId: storeB.id,
     productId: assemblyA.product.id,
+    formula: "unit_price * serviced_qty",
     prices: [{ currencyId: rub.id, amount: "1500" }],
   });
   for (const [delivery, assembly] of [
@@ -873,6 +1112,9 @@ it("quotes the same contractor services for guests and buyers when the retail st
   );
   expect(publicResponse.status).toBe(200);
   expect(publicResponse.headers.get("Cache-Control")).toBe("private, no-store");
+  expect((await publicResponse.json()).data).toMatchObject({
+    amount: "8000.00",
+  });
   const guest = await ecommerceModuleStoresToProductsApi.quote({
     data: selectionA,
   });
@@ -891,9 +1133,30 @@ it("quotes the same contractor services for guests and buyers when the retail st
     data: selectionB,
   });
   expect(otherStore.amount).toBe("8400.00");
+  const contractorOffers = new Set([
+    deliveryA.offer.id,
+    deliveryB.offer.id,
+    assemblyA.offer.id,
+    assemblyB.offer.id,
+  ]);
+  expect(new Set(guest.serviceOptions.map((option) => option.offerId))).toEqual(
+    contractorOffers,
+  );
   expect(
     new Set(otherStore.serviceOptions.map((option) => option.offerId)),
-  ).toEqual(new Set(guest.serviceOptions.map((option) => option.offerId)));
+  ).toEqual(contractorOffers);
+  expect(guest.serviceOptions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        offerId: deliveryA.offer.id,
+        receiptMethod: "shipping",
+      }),
+      expect.objectContaining({
+        offerId: deliveryB.offer.id,
+        receiptMethod: "pickup",
+      }),
+    ]),
+  );
   const automatic = await ecommerceModuleStoresToProductsApi.quote({
     data: { ...selectionB, destination: {}, services: [] },
   });
@@ -903,6 +1166,10 @@ it("quotes the same contractor services for guests and buyers when the retail st
     expect.objectContaining({ offerId: deliveryB.offer.id, quantity: 1 }),
   ]);
   expect(automatic.amount).toBe("5900.00");
+  expect(automatic.charges[1]).toMatchObject({
+    offerId: deliveryB.offer.id,
+    amount: "500.00",
+  });
   const pickupAtA = await ecommerceModuleStoresToProductsApi.quote({
     data: {
       ...selectionA,
@@ -913,6 +1180,11 @@ it("quotes the same contractor services for guests and buyers when the retail st
   expect(pickupAtA.storeId).toBe(storeA.id);
   expect(pickupAtA.destination).toEqual({});
   expect(pickupAtA.amount).toBe("5500.00");
+  expect(pickupAtA.selectedServices).toEqual(automatic.selectedServices);
+  expect(pickupAtA.charges[1]).toMatchObject({
+    offerId: deliveryB.offer.id,
+    amount: "500.00",
+  });
   const dollars = await ecommerceModuleStoresToProductsApi.quote({
     data: { ...selectionA, currencyId: usd.id, services: [] },
   });
@@ -954,6 +1226,11 @@ it("quotes the same contractor services for guests and buyers when the retail st
       path: buyerOrderPath,
     });
   }
+  cleanup.unshift(() =>
+    cleanupBuyerOrders(buyer.id, (id) =>
+      fileStorageModuleFileApi.delete({ id, options: operator() }),
+    ),
+  );
   await rbacModuleSubjectApi.ecommerceModuleOrderCreate({
     id: buyer.id,
     options: buyer.options,
@@ -972,9 +1249,6 @@ it("quotes the same contractor services for guests and buyers when the retail st
   });
   expect(orders).toHaveLength(1);
   const order = orders[0];
-  cleanup.unshift(() =>
-    ecommerceModuleOrderApi.delete({ id: order.id, options: operator() }),
-  );
   const lines = await ecommerceModuleOrdersToProductsApi.find({
     params: {
       filters: { and: [{ column: "orderId", method: "eq", value: order.id }] },
@@ -1258,13 +1532,23 @@ it("retains held-stock checks on the scoped seller operation", async () => {
   expect(stock).toBeDefined();
   const order = await create(ecommerceModuleOrderApi, {});
   const intent = await create(billingModulePaymentIntentApi, { amount: 1 });
-  await create(ecommerceModuleOrdersToBillingModulePaymentIntentsApi, {
-    orderId: order.id,
-    billingModulePaymentIntentId: intent.id,
-    offerId: created.offer.id,
-    reservationQuantity: 2,
-    reservationStatus: "held",
-  });
+  const allocation = await create(
+    ecommerceModuleOrdersToBillingModulePaymentIntentsApi,
+    {
+      orderId: order.id,
+      billingModulePaymentIntentId: intent.id,
+      reservationQuantity: 2,
+      reservationStatus: "held",
+    },
+  );
+  await create(
+    ecommerceModuleOrdersToBillingModulePaymentIntentsToStoresToProductsApi,
+    {
+      orderPaymentAllocationId: allocation.id,
+      offerId: created.offer.id,
+      variant: "accepted",
+    },
+  );
   const mutate = (number: string) =>
     rbacModuleSubjectApi.ecommerceModuleCatalogMutation({
       id: admin.id,

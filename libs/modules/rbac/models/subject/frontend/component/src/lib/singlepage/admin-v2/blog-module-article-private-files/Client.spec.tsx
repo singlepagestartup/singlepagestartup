@@ -91,9 +91,6 @@ beforeEach(() => {
 it("uploads to the saved article with the selected role and without submitting the article form", async () => {
   const { submit } = openFiles("ru");
   expect(read).toHaveBeenCalledWith({ articleId });
-  expect(screen.getByLabelText("Role").getAttribute("data-render-field")).toBe(
-    "title",
-  );
   const upload = screen.getByRole<HTMLButtonElement>("button", {
     name: "Загрузить и выдать доступ",
   });
@@ -103,18 +100,24 @@ it("uploads to the saved article with the selected role and without submitting t
   fireEvent.change(screen.getByLabelText("Файл для приватной загрузки"), {
     target: { files: [file] },
   });
+  expect(upload.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Role"), {
-    target: { value: "learner" },
+    target: { value: "teacher" },
   });
+  expect(upload.disabled).toBe(false);
   fireEvent.click(upload);
 
   await waitFor(() =>
     expect(change).toHaveBeenCalledWith({
       articleId,
-      data: { action: "upload", file, roleId: "learner", orderIndex: 9 },
+      data: { action: "upload", file, roleId: "teacher", orderIndex: 9 },
     }),
   );
-  await waitFor(() => expect(upload.disabled).toBe(true));
+  expect(
+    (await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Загрузить и выдать доступ",
+    })).disabled,
+  ).toBe(true);
   expect(submit).not.toHaveBeenCalled();
 });
 

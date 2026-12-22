@@ -1,8 +1,50 @@
+/**
+ * BDD Suite: employee MCP discovery
+ * Given a profile and a request to read its configured tools
+ * When a caller authenticates and the server advertises its catalog
+ * Then the caller receives the available tools and no session or credentials escape.
+ */
+import { Hono } from "hono";
 import { Handler } from "./find";
+import { Service as Catalog } from "../../../../../../../service/startup/social-module/profile/mcp/catalog";
+import { Service as Client } from "../../../../../../../service/startup/social-module/profile/mcp/singlepagestartup-client";
 
 function fixture(token?: string, ownerId = "manager") {
-  const close = jest.fn();
-  const catalog = { supported: [], connected: [], stale: [] };
+  const sessions = new Set<string>();
+  const tokens: string[] = [];
+  const client = new Client({
+    mcpUrl: "https://mcp.example.test/mcp",
+    exchangeSecret: "test-secret",
+    fetch: jest.fn(async (_url: unknown, init?: RequestInit) => {
+      const { subject_token } = JSON.parse(String(init?.body));
+      tokens.push(subject_token);
+      if (subject_token !== "sender-token")
+        return new Response(null, { status: 403 });
+      return Response.json({
+        access_token: "catalog-token",
+        token_type: "Bearer",
+        expires_in: 300,
+        scope: "mcp:content",
+      });
+    }) as unknown as typeof fetch,
+    async createWireClient({ accessToken }) {
+      if (accessToken !== "catalog-token")
+        throw new Error("Unrecognized credential");
+      sessions.add(accessToken);
+      return {
+        listTools: async () => ({
+          tools: [{ name: "module-list", inputSchema: { type: "object" } }],
+        }),
+        callTool: async () => {
+          throw new Error("Discovery cannot run a tool");
+        },
+        close: async () => {
+          sessions.delete(accessToken);
+        },
+      };
+    },
+  });
+  const catalog = new Catalog(client);
   const service = {
     modules: {
       social: {
@@ -14,45 +56,50 @@ function fixture(token?: string, ownerId = "manager") {
         },
       },
     },
-    me: jest.fn().mockResolvedValue({ id: ownerId, variant: "default" }),
-    socialModuleProfileMcpCatalogOpen: jest
-      .fn()
-      .mockResolvedValue({ catalog, close }),
+    me: async ({ token: caller }: { token: string }) =>
+      caller === token ? { id: ownerId, variant: "default" } : undefined,
+    socialModuleProfileMcpCatalogOpen: catalog.open.bind(catalog),
   };
-  const context = {
-    req: {
-      param: (key: string) => (key === "id" ? "manager" : "employee-profile"),
-      header: () => (token ? "Bearer " + token : undefined),
-    },
-    json: jest.fn(),
-  };
-  return {
-    service,
-    close,
-    catalog,
-    context,
-    execute: () =>
-      new Handler(service as never).execute(context as never, undefined),
-  };
+  const handler = new Handler(service as never);
+  const app = new Hono().get("/:id/:socialModuleProfileId", (ctx) =>
+    handler.execute(ctx, undefined),
+  );
+  const execute = () =>
+    app.request("/manager/employee-profile", {
+      headers: token ? { authorization: "Bearer " + token } : {},
+    });
+  return { execute, tokens, sessions };
 }
 
-it("discovers the employee's configured tools under the caller's original access token", async () => {
-  const { service, execute, close, catalog, context } = fixture("sender-token");
-  await execute();
-  expect(service.socialModuleProfileMcpCatalogOpen).toHaveBeenCalledWith({
-    subjectId: "manager",
-    configuredServerIds: ["singlepagestartup"],
-    rbacSubjectAuthenticationJwt: "sender-token",
+it("discovers configured tools through the caller's own MCP session and closes it", async () => {
+  const { execute, tokens, sessions } = fixture("sender-token");
+  const response = await execute();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({
+    data: {
+      connected: [
+        { id: "singlepagestartup", tools: [{ name: "module-list" }] },
+      ],
+    },
   });
-  expect(context.json).toHaveBeenCalledWith({ data: catalog });
-  expect(close).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(body)).not.toMatch(
+    /sender-token|catalog-token|test-secret/,
+  );
+  expect(tokens).toEqual(["sender-token"]);
+  expect(sessions.size).toBe(0);
 });
 
 it.each([
-  [undefined, "manager"],
-  ["other-token", "other-user"],
-])("requires an authenticated matching caller", async (token, ownerId) => {
-  const { service, execute } = fixture(token, ownerId);
-  await expect(execute()).rejects.toThrow();
-  expect(service.socialModuleProfileMcpCatalogOpen).not.toHaveBeenCalled();
-});
+  [undefined, "manager", 401],
+  ["other-token", "other-user", 403],
+] as const)(
+  "refuses catalog discovery without the caller's identity (%s)",
+  async (token, ownerId, status) => {
+    const { execute, tokens, sessions } = fixture(token, ownerId);
+    const response = await execute();
+    expect(response.status).toBe(status);
+    expect(tokens).toEqual([]);
+    expect(sessions.size).toBe(0);
+  },
+);

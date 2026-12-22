@@ -1,7 +1,7 @@
-const nxPreset = require("@nx/jest/preset").default;
+const preset = require("./jest.preset.js");
 
 module.exports = {
-  ...nxPreset,
+  ...preset,
   testTimeout: 20000,
   testEnvironment: "node",
   transform: {

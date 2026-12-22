@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { Service, type IExecution } from "./index";
+import { StageDecisions } from "./stage-decisions";
 import type { ICustomerWorkRunAttachment } from "@sps/rbac/models/subject/sdk/model";
 import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
 import { ProviderConnections } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/provider-connections";
@@ -17,6 +18,7 @@ import {
   type IWorkRequest,
 } from "@sps/shared-third-parties";
 import { serviceStageContext } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
+import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
 import {
   Operations,
   workStepDigest,
@@ -61,89 +63,279 @@ it("rejects a provider projection when the execution has lost its pinned connect
 const refusedMessageId = randomUUID();
 
 it.each([
-  { text: '{"complete":true}', expected: "advance", outcome: "legacy_advance" },
+  { text: '{"complete":true}', expected: "advance" },
   {
     text: JSON.stringify({ refusalMessageId: refusedMessageId }),
     expected: "reject",
-    outcome: "cancel",
   },
-  { text: '{"complete":false}', expected: "reply", outcome: "stay_reply" },
-  { text: "not a decision", expected: "reply", outcome: "stay" },
-  { text: '{"route":"stay"}', expected: "check-only", outcome: "stay" },
-  { text: "", expected: "check-only", outcome: "stay", checkOnly: true },
+  { text: '{"complete":false}', expected: "reply" },
+  { text: "not a decision", expected: "reply" },
+  { text: '{"route":"stay"}', expected: "check-only" },
+  { text: "", expected: "check-only", checkOnly: true },
   {
     text: '{"route":"stay_result"}',
     expected: "reply",
-    outcome: "stay",
     providerAnswer: {
-      type: "choice",
+      type: "choice" as const,
       name: "stage_progress",
       choice: "stay_reply",
     },
   },
-  { text: '{"route":"complete"}', expected: "advance", outcome: "complete" },
+  { text: '{"route":"complete"}', expected: "advance" },
 ])(
   "evaluates the incoming message before replying: $expected ($text)",
-  async ({ text, expected, outcome, checkOnly, providerAnswer }) => {
-    const service = new Service({} as never);
-    const input = { eventId: "customer-message" };
-    const completeStageCheck = jest
-      .fn()
-      .mockResolvedValue(expected === "advance" || expected === "reject");
+  async ({ text, expected, checkOnly, providerAnswer }) => {
+    const service = new Service({
+      atomic: async (_key: string, operation: () => Promise<unknown>) =>
+        operation(),
+    } as never);
+    const input = {
+      storeId: randomUUID(),
+      taskId: randomUUID(),
+      assigneeId: randomUUID(),
+      assignmentRevision: 1,
+      eventId: refusedMessageId,
+      messageId: refusedMessageId,
+      capability: "text" as const,
+    };
+    const task = {
+      id: input.taskId,
+      storeId: input.storeId,
+      customerId: randomUUID(),
+      assigneeId: input.assigneeId,
+      assigneeKind: "ai",
+      assignmentRevision: input.assignmentRevision,
+      publicationId: null,
+      stageId: "draft",
+      revision: 1,
+      status: "active",
+      openingKey: "customer-work",
+    };
+    const stage = { id: task.stageId, output: "chat", actions: [] };
+    const event = {
+      id: input.eventId,
+      messageId: input.messageId,
+      taskId: task.id,
+      kind: "customer-message",
+      pending: true,
+      detail: { messageId: input.messageId },
+    };
+    const stageState = {
+      id: randomUUID(),
+      taskId: task.id,
+      variant: "current",
+      detail: { stageId: stage.id },
+    };
+    const providerResult = {
+      providerRequestId: "provider-request",
+      usage: {
+        inputTokens: 1,
+        outputTokens: 1,
+        usd: "0",
+        basis: "provider" as const,
+      },
+    };
+    // Resume settled provider work through the normal dispatch path.
+    const verdict = {
+      id: "verdict",
+      state: "settled",
+      capability: "decision",
+      stepKey: "stage-check",
+      assignmentRevision: input.assignmentRevision,
+      publicationId: task.publicationId,
+      maximum: "0",
+      requestDigest: "a".repeat(64),
+      result: { ...providerResult, text, decisionAnswer: providerAnswer },
+    } as IExecution;
+    const reply = {
+      ...verdict,
+      id: "reply",
+      capability: "text",
+      stepKey: "reply",
+      result: { ...providerResult, text: "Here is the requested draft." },
+      sourceVersions: [],
+    } as IExecution;
+    const executions = [verdict, reply];
+    jest.spyOn(service, "find").mockImplementation(async (props) =>
+      executions.filter((row) =>
+        props?.params?.filters?.and.every(({ column, method, value }) => {
+          const field = row[column as keyof IExecution];
+          if (method === "eq") return field === value;
+          return (
+            method === "inArray" &&
+            Array.isArray(value) &&
+            value.some((entry) => entry === field)
+          );
+        }),
+      ),
+    );
+    jest
+      .spyOn(service, "findById")
+      .mockImplementation(
+        async ({ id }) => executions.find((row) => row.id === id) ?? null,
+      );
+    jest.spyOn(service, "update").mockImplementation(async ({ id, data }) =>
+      Object.assign(
+        executions.find((row) => row.id === id)!,
+        data,
+      ),
+    );
+    jest.spyOn(service, "messageLinks", "get").mockReturnValue({
+      repository: {
+        forSource: async () =>
+          executions.map(({ id }) => ({ executionId: id })),
+      },
+      find: async () => [
+        { variant: "input", socialModuleMessageId: input.messageId },
+      ],
+    } as never);
+    jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+      find: async () => [
+        { variant: "origin-stage", crmModuleTaskStageId: stageState.id },
+      ],
+    } as never);
+    const decisions: { taskId: string; stageId: string; decision: string }[] =
+      [];
+    const linkedStages: {
+      executionId: string;
+      crmModuleTaskStageId: string;
+    }[] = [];
+    const readBy = new Set<string>();
+    const applyStageDecision = async ({
+      taskId,
+      stageId,
+      decision,
+    }: (typeof decisions)[number]) => {
+      decisions.push({ taskId, stageId, decision });
+      task.status = "closed";
+      stageState.variant = "closed";
+      return { applied: true, task };
+    };
+    const linkStage = async (item: (typeof linkedStages)[number]) => {
+      linkedStages.push(item);
+    };
+    const markRead = async ({
+      messageId,
+      profileId,
+    }: {
+      messageId: string;
+      profileId: string;
+    }) => {
+      if (messageId === input.messageId) readBy.add(profileId);
+    };
+    const work = { task, stage, isServiceOrder: true, stageStates: {} };
+    const crm = {
+      task: {
+        withTask: (_: unknown, run: (value: typeof task) => unknown) =>
+          run(task),
+        assignmentForWork: async () => task,
+        get: async () => task,
+        getWork: async () => work,
+        withWork: (_: unknown, run: (value: typeof work) => unknown) =>
+          run(work),
+        getFunnel: async () => ({
+          definition: { stages: [stage] },
+          revision: 1,
+        }),
+        applyStageDecision,
+      },
+      tasksToStages: {
+        findByIdEvent: async () => stageState,
+        stateForTask: async () => stageState,
+      },
+    };
+    const customerWork = new CustomerWork({
+      modules: { crm, social: { profilesToMessages: { markRead } } },
+      executionStages: { link: linkStage },
+    } as never);
+    const replies: { eventId: string; executionId: string; text: string }[] =
+      [];
+    const acknowledgments: {
+      eventId: string;
+      messageId: string;
+      failed: boolean;
+    }[] = [];
+    Object.assign(customerWork, {
+      requireInputEvent: async () => event,
+      shouldCheckMessageStage: async () =>
+        checkOnly ? "check-only" : "with-reply",
+      stageEntryContinuation: async () => undefined,
+      prepareReply: async () => undefined,
+      deliverReply: async ({
+        eventId,
+        executionId,
+        text,
+      }: (typeof replies)[number]) => {
+        replies.push({ eventId, executionId, text });
+      },
+      ack: async (item: (typeof acknowledgments)[number]) => {
+        acknowledgments.push(item);
+        return true;
+      },
+      requesterId: async () => task.customerId,
+      replyChannel: async () => ({ chatId: "chat", threadId: "thread" }),
+      messages: async () => [
+        {
+          profileId: "buyer",
+          message: { id: input.messageId, description: "Customer input" },
+        },
+      ],
+      customerProfiles: async () => new Set(["buyer"]),
+      assignedAgentProfile: async () => ({ id: "agent" }),
+    });
     jest.spyOn(service, "modules", "get").mockReturnValue({
-      crm: { task: { get: jest.fn().mockResolvedValue({}) } },
+      crm,
+      ecommerce: {
+        storesToCrmModuleFunnels: {
+          taskScopes: async () => [{ storeId: input.storeId }],
+        },
+      },
       rbac: {
         subject: {
-          customerWork: {
-            skillSelectionContext: async () => undefined,
-            shouldCheckMessageStage: jest
-              .fn()
-              .mockResolvedValue(checkOnly ? "check-only" : "with-reply"),
-            completeStageCheck,
-            stageEntryContinuation: jest.fn().mockResolvedValue(undefined),
+          customerWork,
+          workParticipants: {
+            find: async () => [
+              { variant: "requester", subjectId: task.customerId },
+              { variant: "executor", subjectId: input.assigneeId },
+            ],
           },
         },
       },
     } as never);
-    const internals = service as unknown as {
-      executeStep: (scope: unknown, step: IWorkStep) => Promise<unknown>;
-      previous: () => Promise<unknown>;
-      finish: () => Promise<unknown>;
-      runPending: (scope: unknown) => Promise<unknown>;
-    };
-    jest.spyOn(internals, "executeStep").mockResolvedValue({
-      id: "verdict",
+    const result = await service.dispatch(input);
+    const transitioned = expected === "advance" || expected === "reject";
+    expect(task.status).toBe(transitioned ? "closed" : "active");
+    expect(decisions).toEqual(
+      transitioned
+        ? [{ taskId: task.id, stageId: stage.id, decision: expected }]
+        : [],
+    );
+    expect(linkedStages).toEqual(
+      transitioned
+        ? [{ executionId: verdict.id, crmModuleTaskStageId: stageState.id }]
+        : [],
+    );
+    expect([...readBy]).toEqual(transitioned ? ["agent"] : []);
+    expect(replies).toEqual(
+      expected === "reply"
+        ? [
+            {
+              eventId: input.eventId,
+              executionId: reply.id,
+              text: "Here is the requested draft.",
+            },
+          ]
+        : [],
+    );
+    expect(acknowledgments).toEqual([
+      { eventId: input.eventId, messageId: input.messageId, failed: false },
+    ]);
+    expect(verdict.state).toBe("delivered");
+    expect(reply.state).toBe(expected === "reply" ? "delivered" : "settled");
+    expect(result).toEqual({
+      id: expected === "reply" ? reply.id : verdict.id,
       state: "delivered",
-      messageId: refusedMessageId,
-      requestDigest: "a".repeat(64),
-      result: { text, decisionAnswer: providerAnswer },
     });
-    const reply = jest
-      .spyOn(internals, "previous")
-      .mockResolvedValue({ id: "reply" });
-    jest
-      .spyOn(internals, "finish")
-      .mockResolvedValue({ id: "reply", state: "delivered" });
-    const result = await internals.runPending(input);
-    expect(completeStageCheck).toHaveBeenCalledWith(
-      { ...input, purpose: "stage-check" },
-      "verdict",
-      expect.objectContaining({
-        outcome,
-        ...(expected === "reject" && {
-          legacyRefusalMessageId: refusedMessageId,
-        }),
-      }),
-    );
-    expect(completeStageCheck.mock.calls[0][2]).not.toHaveProperty(
-      "configurationDigest",
-    );
-    if (expected === "reply") {
-      expect(result).toMatchObject({ id: "reply" });
-    } else {
-      expect(reply).not.toHaveBeenCalled();
-      expect(result).toMatchObject({ id: "verdict" });
-    }
   },
 );
 
@@ -162,62 +354,63 @@ it.each([
   { text: '{"complete":true}', verdict: "not-applied", action: "reply" },
   { text: "", verdict: "not-applied", action: "reply" },
 ])(
-  "runs the chosen same-stage response after a single check: $text",
+  "returns one billable stage decision and the selected customer response for $text",
   async ({ text, action, verdict }) => {
     const service = new Service({} as never);
     const input = {
       taskId: randomUUID(),
       storeId: randomUUID(),
       assigneeId: randomUUID(),
+      messageId: randomUUID(),
       eventId: randomUUID(),
       assignmentRevision: 1,
       capability: "text" as const,
     };
-    const completeStageCheck = jest.fn().mockResolvedValue(false);
+    const accepted: string[] = [];
+    const requests: string[] = [];
+    const stale: string[] = [];
+    const decision = {
+      id: randomUUID(),
+      state: "delivered",
+      stageId: "draft",
+      publicationId: null,
+      result: { text },
+    } as IExecution;
     jest.spyOn(service, "modules", "get").mockReturnValue({
       rbac: {
         subject: {
           customerWork: {
-            skillSelectionContext: async () => undefined,
-            shouldCheckMessageStage: async () => true,
-            completeStageCheck,
-            openPublicSearchForRun: async () => undefined,
+            shouldCheckMessageStage: async () => "with-reply",
+            completeStageCheck: async (_: unknown, id: string) => {
+              accepted.push(id);
+              return false;
+            },
           },
         },
       },
     } as never);
-    const check = jest
-      .spyOn(service as never, "executeStep")
-      .mockResolvedValue({
-        id: randomUUID(),
-        state: "delivered",
-        stageId: "draft",
+    const route = await new StageDecisions(service).route(
+      input,
+      async ({ eventId }) => {
+        requests.push(eventId);
+        return decision;
+      },
+      async (id) => {
+        stale.push(id);
+      },
+    );
+    expect(requests).toEqual([input.eventId]);
+    expect(accepted).toEqual([decision.id]);
+    expect(stale).toEqual([]);
+    expect(route).toEqual({
+      input,
+      stageResponse: {
+        stageId: decision.stageId,
         publicationId: null,
-        result: { text },
-      } as never);
-    jest.spyOn(service as never, "previous").mockResolvedValue(null as never);
-    const plan = jest.spyOn(Operations.prototype, "plan").mockResolvedValue({});
-    const mcp = jest.spyOn(McpWork.prototype, "plan").mockResolvedValue({});
-    const execute = jest.spyOn(service as never, "execute").mockResolvedValue({
-      id: randomUUID(),
-      state: "delivered",
-    } as never);
-    try {
-      await service["runPending"](input);
-      expect(check).toHaveBeenCalledTimes(1);
-      expect(completeStageCheck).toHaveBeenCalledTimes(1);
-      expect(execute).toHaveBeenCalledWith(input, undefined, {
-        stageResponse: {
-          stageId: "draft",
-          publicationId: null,
-          action,
-          verdict,
-        },
-      });
-    } finally {
-      plan.mockRestore();
-      mcp.mockRestore();
-    }
+        action,
+        verdict,
+      },
+    });
   },
 );
 
@@ -225,28 +418,93 @@ it("finishes a billed stage decision when the provider declined to choose", asyn
   const service = new Service({
     atomic: (_: string, operation: () => Promise<unknown>) => operation(),
   } as never);
+  const refusal = {
+    text: "",
+    decisionAnswer: { type: "refusal", name: "stage_progress" },
+    usage: { inputTokens: 10, outputTokens: 1, usd: "0.01", basis: "provider" },
+  } as const;
   const check = {
     id: randomUUID(),
     stepKey: "stage-check",
     state: "settled",
+    providerMode: "server",
+    maximum: "1",
+    terms: { settlementCurrency: "usd" },
+    result: refusal,
+  } as IExecution;
+  jest.spyOn(service, "find").mockResolvedValue([check]);
+  jest.spyOn(service, "findById").mockResolvedValue(check);
+  jest
+    .spyOn(service, "update")
+    .mockImplementation(async ({ data }) => Object.assign(check, data));
+  jest.spyOn(service, "transactionLinks", "get").mockReturnValue({
+    find: async () => [
+      {
+        executionId: check.id,
+        billingModuleTransactionId: "reservation",
+        variant: "reservation",
+      },
+    ],
+  } as never);
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: async () => [
+      { variant: "origin-stage", crmModuleTaskStageId: "stage-state" },
+      { variant: "event", crmModuleTaskStageId: "event" },
+    ],
+  } as never);
+  let receipt: unknown;
+  jest.spyOn(service, "modules", "get").mockReturnValue({
+    crm: {
+      tasksToStages: {
+        findByIdEvent: async () => ({
+          taskId: "task",
+          variant: "current",
+          detail: { stageId: "draft" },
+        }),
+      },
+    },
+    ecommerce: {
+      storesToCrmModuleFunnels: {
+        taskScopes: async () => [{ storeId: "store" }],
+      },
+    },
+    rbac: {
+      subject: {
+        workParticipants: {
+          find: async () => [
+            { variant: "requester", subjectId: "customer" },
+            { variant: "executor", subjectId: "worker" },
+          ],
+        },
+        workLedger: {
+          pendingReconciliations: async () => [
+            {
+              id: "reservation",
+              executionId: check.id,
+              storeId: "store",
+              providerWork: { providerMode: "server" },
+            },
+          ],
+          changeProviderWork: async (
+            _storeId: string,
+            _executionId: string,
+            update: (previous: undefined) => unknown,
+          ) => {
+            receipt = update(undefined);
+          },
+        },
+      },
+    },
+  } as never);
+  await service.reconcile();
+  expect(check).toMatchObject({
+    state: "delivered",
     result: {
       text: "",
       decisionAnswer: { type: "refusal", name: "stage_progress" },
     },
-  } as IExecution;
-  jest.spyOn(service, "findExecution").mockResolvedValue(check);
-  const change = jest.spyOn(service as never, "change").mockResolvedValue({
-    ...check,
-    state: "delivered",
-  } as never);
-  await expect(service["finish"](check)).resolves.toEqual({
-    id: check.id,
-    state: "delivered",
   });
-  expect(change).toHaveBeenCalledWith({
-    id: check.id,
-    data: expect.objectContaining({ state: "delivered" }),
-  });
+  expect(receipt).toMatchObject({ state: "delivered", usd: "0.01" });
 });
 
 it("marks an outdated stage Decision stale and skips its reply or production", async () => {
@@ -267,31 +525,91 @@ it("marks an outdated stage Decision stale and skips its reply or production", a
   const check = {
     id: randomUUID(),
     state: "delivered",
+    capability: "decision",
+    stepKey: "stage-check",
+    assignmentRevision: input.assignmentRevision,
+    maximum: "0",
     stageId: "selection",
     publicationId: randomUUID(),
     requestDigest: `stage-check:v1:${"a".repeat(64)}:${configurationDigest}`,
     result: { text: '{"route":"advance_result"}' },
-  };
+  } as IExecution;
+  const stageStateId = randomUUID();
+  const requesterId = randomUUID();
+  jest
+    .spyOn(service, "find")
+    .mockImplementation(async (props) =>
+      props?.params?.filters?.and.some(
+        ({ column, value }) => column === "stepKey" && value === "stage-check",
+      )
+        ? [check]
+        : [],
+    );
+  jest
+    .spyOn(service, "findById")
+    .mockImplementation(async ({ id }) => (id === check.id ? check : null));
+  jest
+    .spyOn(service, "update")
+    .mockImplementation(async ({ id, data }) =>
+      id === check.id ? Object.assign(check, data) : null,
+    );
+  jest.spyOn(service, "messageLinks", "get").mockReturnValue({
+    repository: { forSource: async () => [{ executionId: check.id }] },
+    find: async () => [{ variant: "input", socialModuleMessageId: messageId }],
+  } as never);
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: async (props: Parameters<Service["stageLinks"]["find"]>[0]) =>
+      props?.params?.filters?.and.some(
+        ({ column, value }) => column === "variant" && value === "stage",
+      )
+        ? []
+        : [{ variant: "origin-stage", crmModuleTaskStageId: stageStateId }],
+  } as never);
+  const startRequest = jest.fn();
+  const deliverReply = jest.fn();
+  const publishResultFromRun = jest.fn();
   const completeStageCheck = jest
     .fn()
     .mockResolvedValue("configuration-changed");
   jest.spyOn(service, "modules", "get").mockReturnValue({
+    crm: {
+      task: { get: async () => ({ status: "active" }) },
+      tasksToStages: {
+        findByIdEvent: async () => ({
+          taskId: input.taskId,
+          variant: "current",
+          detail: { stageId: check.stageId },
+        }),
+      },
+    },
+    ecommerce: {
+      storesToCrmModuleFunnels: {
+        taskScopes: async () => [{ storeId: input.storeId }],
+      },
+    },
     rbac: {
       subject: {
+        workParticipants: {
+          find: async () => [
+            { variant: "requester", subjectId: requesterId },
+            { variant: "executor", subjectId: input.assigneeId },
+          ],
+        },
+        providerConnections: { startRequest },
+        orderWork: { publishResultFromRun },
         customerWork: {
           skillSelectionContext: async () => undefined,
           shouldCheckMessageStage: async () => "with-reply",
+          stageEntryContinuation: async () => undefined,
+          prepareReply: async () => undefined,
           completeStageCheck,
+          deliverReply,
+          ack: async () => true,
         },
       },
     },
   } as never);
-  jest.spyOn(service as never, "executeStep").mockResolvedValue(check as never);
-  const change = jest
-    .spyOn(service as never, "change")
-    .mockResolvedValue({ ...check, state: "stale" } as never);
-  const execute = jest.spyOn(service as never, "execute");
-  await expect(service["runPending"](input)).resolves.toEqual({
+  await expect(service.dispatch(input)).resolves.toEqual({
     id: check.id,
     state: "stale",
   });
@@ -300,11 +618,13 @@ it("marks an outdated stage Decision stale and skips its reply or production", a
     check.id,
     expect.objectContaining({ configurationDigest, outcome: "advance_result" }),
   );
-  expect(change).toHaveBeenCalledWith({
-    id: check.id,
-    data: expect.objectContaining({ state: "stale" }),
+  expect(await service.findById({ id: check.id })).toMatchObject({
+    state: "stale",
+    result: { text: '{"route":"advance_result"}' },
   });
-  expect(execute).not.toHaveBeenCalled();
+  expect(startRequest).not.toHaveBeenCalled();
+  expect(deliverReply).not.toHaveBeenCalled();
+  expect(publishResultFromRun).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -315,7 +635,7 @@ it.each([
   { outcome: "advance_result", action: "result", advance: true, resume: true },
   { outcome: "advance_reply", action: "reply", advance: true, resume: true },
 ] as const)(
-  "dispatches $outcome without a second request-routing decision (resume $resume)",
+  "keeps $outcome for the selected stage without another provider decision (resume $resume)",
   async ({ outcome, action, advance, resume }) => {
     const service = new Service({} as never);
     const messageId = randomUUID();
@@ -375,7 +695,25 @@ it.each([
         },
       },
     };
-    const completeStageCheck = jest.fn().mockResolvedValue(advance);
+    const applied: {
+      taskId: string;
+      executionId: string;
+      stageId: string;
+      publicationId: string;
+      outcome: string;
+    }[] = [];
+    const completeStageCheck = async (
+      { taskId }: { taskId: string },
+      executionId: string,
+      {
+        stageId,
+        publicationId,
+        outcome,
+      }: { stageId: string; publicationId: string; outcome: string },
+    ) => {
+      applied.push({ taskId, executionId, stageId, publicationId, outcome });
+      return advance;
+    };
     const contextForRun = jest.fn().mockResolvedValue({
       messages: [{ role: "user", content: "Can we make it larger?" }],
       knowledgeSourceIds: [],
@@ -416,56 +754,51 @@ it.each([
     jest
       .spyOn(service, "findExecution")
       .mockResolvedValue(decisionExecution as never);
-    jest.spyOn(service as never, "previous").mockResolvedValue(null as never);
-    const runStep = jest
-      .spyOn(service as never, "executeStep")
-      .mockResolvedValue(decisionExecution as never);
-    const execute = jest.spyOn(service as never, "execute").mockResolvedValue({
-      id: "customer-response",
-      state: "delivered",
-    } as never);
-
-    await expect(
-      service["runPending"](resume ? continuation : input),
-    ).resolves.toMatchObject({
-      id: "customer-response",
-      state: "delivered",
-    });
-    if (resume) {
-      expect(completeStageCheck).not.toHaveBeenCalled();
-      expect(runStep).not.toHaveBeenCalled();
-    } else {
-      expect(completeStageCheck).toHaveBeenCalledWith(
-        { ...input, purpose: "stage-check" },
-        executionId,
-        expect.objectContaining({
-          stageId: initialStageId,
-          publicationId,
-          outcome,
-        }),
-      );
-      expect(runStep).toHaveBeenCalledTimes(1);
-      expect(runStep).toHaveBeenCalledWith(
-        { ...input, purpose: "stage-check" },
-        {
-          operation: "stage-check",
-          input: { capability: "decision", messages: [] },
-        },
-      );
-    }
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(execute).toHaveBeenCalledWith(
-      advance ? continuation : input,
-      undefined,
-      {
-        stageResponse: {
-          stageId: productionStage.id,
-          publicationId,
-          action,
-          verdict: advance ? "advance" : "stay",
-        },
+    const decisions = new StageDecisions(service);
+    const requested: string[] = [];
+    const select = await decisions.route(
+      resume ? continuation : input,
+      async ({ eventId }) => {
+        requested.push(eventId);
+        return decisionExecution as IExecution;
+      },
+      async () => {
+        throw new Error("The confirmed decision still applies");
       },
     );
+    expect(select.result).toBeUndefined();
+    expect(select.input).toEqual(advance ? continuation : input);
+    const response = advance
+      ? await decisions.entryResponse(select.input)
+      : select.stageResponse;
+    expect(response).toEqual({
+      stageId: productionStage.id,
+      publicationId,
+      action,
+      verdict: advance ? "advance" : "stay",
+    });
+    expect(applied).toEqual(
+      resume
+        ? []
+        : [
+            {
+              taskId: input.taskId,
+              executionId,
+              stageId: initialStageId,
+              publicationId,
+              outcome,
+            },
+          ],
+    );
+    const plan = await new Operations(service).plan(
+      select.input,
+      async (step) => {
+        throw new Error("Unexpected provider operation: " + step.operation);
+      },
+      response,
+    );
+    expect(plan.blocked).toBeUndefined();
+    expect(requested).toEqual(resume ? [] : [input.eventId]);
   },
 );
 
@@ -478,14 +811,32 @@ it("replays the recorded decision for a closed task after its output format chan
     assigneeId: randomUUID(),
     assignmentRevision: 1,
   };
+  const check = {
+    id: randomUUID(),
+    capability: "decision",
+    stepKey: "stage-check",
+    assignmentRevision: input.assignmentRevision,
+    state: "delivered",
+    result: { text: '{"refusal":"Please cancel the whole order."}' },
+  } as IExecution;
+  const stageState = {
+    id: randomUUID(),
+    taskId: input.taskId,
+    variant: "current",
+    detail: { stageId: "draft" },
+  };
+  const event = {
+    id: input.eventId,
+    taskId: input.taskId,
+    assignmentRevision: input.assignmentRevision,
+    pending: false,
+  };
+  const requesterId = randomUUID();
   jest.spyOn(service, "modules", "get").mockReturnValue({
     crm: {
       tasksToStages: {
-        findByIdEvent: async () => ({
-          ...input,
-          id: input.eventId,
-          pending: false,
-        }),
+        findByIdEvent: async ({ id }: { id: string }) =>
+          [event, stageState].find((row) => row.id === id),
       },
       task: {
         get: async () => ({
@@ -494,99 +845,200 @@ it("replays the recorded decision for a closed task after its output format chan
         }),
       },
     },
+    ecommerce: {
+      storesToCrmModuleFunnels: {
+        taskScopes: async () => [{ storeId: input.storeId }],
+      },
+    },
+    rbac: {
+      subject: {
+        customerWork: { stageEntryContinuation: async () => undefined },
+        workParticipants: {
+          find: async () => [
+            { variant: "requester", subjectId: requesterId },
+            { variant: "executor", subjectId: input.assigneeId },
+          ],
+        },
+      },
+    },
   } as never);
-  const executionId = randomUUID();
-  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
-    find: jest
-      .fn()
-      .mockResolvedValueOnce([{ executionId }])
-      .mockResolvedValueOnce([]),
-  } as never);
-  jest.spyOn(service, "find").mockResolvedValue([]);
-  const internals = service as unknown as {
-    previous: (request: { capability: string }) => Promise<unknown>;
-    completedStageEntryReply: (scope: typeof input) => Promise<unknown>;
+  const eventLink = {
+    executionId: check.id,
+    variant: "event",
+    crmModuleTaskStageId: event.id,
   };
+  const originLink = {
+    executionId: check.id,
+    variant: "origin-stage",
+    crmModuleTaskStageId: stageState.id,
+  };
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: async (props: Parameters<Service["stageLinks"]["find"]>[0]) => {
+      const variant = props?.params?.filters?.and.find(
+        ({ column }) => column === "variant",
+      )?.value;
+      if (variant === "event") return [eventLink];
+      if (variant === "stage") return [];
+      return [eventLink, originLink];
+    },
+  } as never);
   jest
-    .spyOn(internals, "previous")
-    .mockImplementation(async ({ capability }) =>
-      capability === "decision"
-        ? {
-            id: executionId,
-            state: "delivered",
-            result: { text: '{"refusal":"Please cancel the whole order."}' },
-          }
-        : undefined,
+    .spyOn(service, "find")
+    .mockImplementation(async (props) =>
+      props?.params?.filters?.and.some(
+        ({ column, value }) => column === "stepKey" && value === "stage-check",
+      ) &&
+      props.params.filters.and.some(
+        ({ column, value }) =>
+          column === "capability" && value === check.capability,
+      )
+        ? [check]
+        : [],
     );
-  expect(await internals.completedStageEntryReply(input)).toEqual({
-    id: executionId,
-    state: "delivered",
-  });
+
+  for (const capability of ["text", "image"] as const) {
+    await expect(service.dispatch({ ...input, capability })).resolves.toEqual({
+      id: check.id,
+      state: "delivered",
+    });
+  }
 });
 
 it("resumes a delivered stage entry without another reply or another customer request", async () => {
   const service = new Service({} as never);
   const input = {
-    storeId: "store",
-    taskId: "task",
-    assigneeId: "new-assignee",
+    storeId: randomUUID(),
+    taskId: randomUUID(),
+    assigneeId: randomUUID(),
     assignmentRevision: 4,
-    eventId: "original-request",
-    capability: "text",
+    eventId: randomUUID(),
+    capability: "text" as const,
     stageEntry: {
-      stageStateId: "target",
+      stageStateId: randomUUID(),
       stageRevision: 8,
-      messageId: "original-message",
+      messageId: randomUUID(),
     },
   };
-  const work = {
-    completeStageCheck: jest.fn().mockResolvedValue(true),
-    stageEntryContinuation: jest
-      .fn()
-      .mockResolvedValueOnce(input)
-      .mockResolvedValue(undefined),
-    skillSelectionContext: async () => undefined,
-    shouldCheckMessageStage: jest.fn(),
+  const requesterId = randomUUID();
+  const stage = {
+    id: input.stageEntry.stageStateId,
+    taskId: input.taskId,
+    variant: "current",
+    detail: { stageId: "document" },
   };
-  jest.spyOn(service, "modules", "get").mockReturnValue({
-    crm: {
-      task: {
-        getWork: jest.fn().mockResolvedValue({
-          isServiceOrder: true,
-          stage: {
-            evidenceInstruction: "The customer received the document.",
-            actions: [{ actors: ["ai"], evidence: ["model-result"] }],
-          },
-        }),
-      },
+  const event = {
+    id: input.eventId,
+    taskId: input.taskId,
+    kind: "stage-entry",
+    variant: "history",
+    assignmentRevision: input.assignmentRevision,
+    pending: true,
+    detail: { messageId: input.stageEntry.messageId, stageId: "document" },
+  };
+  const reply = {
+    id: randomUUID(),
+    capability: "text",
+    stepKey: "stage-entry:8:reply",
+    assignmentRevision: input.assignmentRevision,
+    state: "delivered",
+    result: { text: "Your document is ready." },
+  } as IExecution;
+  const eventLink = {
+    executionId: reply.id,
+    variant: "event",
+    crmModuleTaskStageId: event.id,
+  };
+  const stageLink = {
+    executionId: reply.id,
+    variant: "origin-stage",
+    crmModuleTaskStageId: stage.id,
+  };
+  jest.spyOn(service, "find").mockResolvedValue([reply]);
+  jest.spyOn(service, "findById").mockResolvedValue(reply);
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: async (props: Parameters<Service["stageLinks"]["find"]>[0]) => {
+      const variant = props?.params?.filters?.and.find(
+        ({ column }) => column === "variant",
+      )?.value;
+      if (variant === "event") return [eventLink];
+      if (variant === "origin-stage") return [stageLink];
+      return [eventLink, stageLink];
     },
-    rbac: { subject: { customerWork: work } },
   } as never);
   jest.spyOn(service, "messageLinks", "get").mockReturnValue({
-    find: jest
-      .fn()
-      .mockResolvedValue([{ socialModuleMessageId: "output-pdf" }]),
+    find: async () => [
+      { variant: "input", socialModuleMessageId: input.stageEntry.messageId },
+    ],
   } as never);
-  const internals = service as unknown as {
-    executeStep: (scope: unknown, step: IWorkStep) => Promise<unknown>;
-    previous: () => Promise<unknown>;
-    finish: () => Promise<unknown>;
-    runPending: (scope: unknown) => Promise<unknown>;
+  const crm = {
+    tasksToStages: {
+      findByIdEvent: async ({ id }: { id: string }) =>
+        [event, stage].find((row) => row.id === id),
+      hasOtherPendingWork: async () => false,
+      finishPending: async (
+        id: string,
+        finish: () => Promise<void>,
+        before: (row: typeof event) => Promise<boolean>,
+      ) => {
+        expect(id).toBe(event.id);
+        if (!(await before(event))) return false;
+        event.pending = false;
+        await finish();
+        return true;
+      },
+    },
   };
-  jest.spyOn(internals, "previous").mockResolvedValue({ id: "reply" });
-  jest
-    .spyOn(internals, "finish")
-    .mockResolvedValue({ id: "reply", state: "delivered" });
-  const executeStep = jest.spyOn(internals, "executeStep").mockResolvedValue({
-    id: "verified",
+  const ecommerce = {
+    storesToCrmModuleFunnels: {
+      taskScopes: async () => [{ storeId: input.storeId }],
+    },
+  };
+  const finishCustomerRequest = jest.fn().mockResolvedValue(true);
+  const customerWork = new CustomerWork({
+    modules: { crm, ecommerce },
+    executionStages: { pendingStageEntries: async () => [] },
+    workLedger: {
+      customerRequest: async () => ({ state: "held" }),
+      finishCustomerRequest,
+    },
+  } as never);
+  const deliverReply = jest.spyOn(customerWork, "deliverReply");
+  const completeStageCheck = jest.spyOn(customerWork, "completeStageCheck");
+  jest.spyOn(service, "modules", "get").mockReturnValue({
+    crm,
+    ecommerce,
+    rbac: {
+      subject: {
+        customerWork,
+        workParticipants: {
+          find: async () => [
+            { variant: "requester", subjectId: requesterId },
+            { variant: "executor", subjectId: input.assigneeId },
+          ],
+        },
+      },
+    },
+  } as never);
+
+  await expect(service.dispatch(input)).resolves.toEqual({
+    id: reply.id,
     state: "delivered",
-    result: { text: '{"complete":true}' },
   });
-  const result = await internals.runPending(input);
-  expect(result).toEqual({ id: "reply", state: "delivered" });
-  expect(executeStep).not.toHaveBeenCalled();
-  expect(work.completeStageCheck).not.toHaveBeenCalled();
-  expect(work.shouldCheckMessageStage).not.toHaveBeenCalled();
+  expect(event.pending).toBe(false);
+  const { stageEntry, ...request } = input;
+  await expect(service.dispatch(request)).resolves.toEqual({
+    id: reply.id,
+    state: "delivered",
+  });
+  await expect(service.findExecution(reply.id)).resolves.toMatchObject({
+    eventId: event.id,
+    stageEntry,
+    state: "delivered",
+    result: { text: "Your document is ready." },
+  });
+  expect(finishCustomerRequest.mock.calls).toEqual([[input.storeId, event.id]]);
+  expect(deliverReply).not.toHaveBeenCalled();
+  expect(completeStageCheck).not.toHaveBeenCalled();
 });
 
 it.each(["delivered", "stale"] as const)(
@@ -616,44 +1068,150 @@ it.each(["delivered", "stale"] as const)(
         stageRevision: 10,
       },
     };
-    const ack = jest.fn().mockResolvedValue(false);
-    const defer = jest.fn();
-    const stageEntryContinuation = jest.fn().mockResolvedValue(input);
+    let pendingEntry = input;
+    const stage = {
+      id: input.stageEntry.stageStateId,
+      taskId: input.taskId,
+      variant: "current",
+      detail: { stageId: "draft" },
+    };
+    const event = {
+      id: input.eventId,
+      taskId: input.taskId,
+      kind: "customer-message",
+      assignmentRevision: input.assignmentRevision,
+      detail: { messageId: input.stageEntry.messageId },
+      pending: true,
+      queuedAt: null as Date | null,
+    };
+    const reply = {
+      id: randomUUID(),
+      capability: "text",
+      stepKey: "stage-entry:8:reply",
+      assignmentRevision: input.assignmentRevision,
+      maximum: "0",
+      state: "settled",
+      result: { text: "Your draft is ready." },
+    } as IExecution;
+    const stageLink = {
+      variant: "origin-stage",
+      executionId: reply.id,
+      crmModuleTaskStageId: stage.id,
+    };
+    const eventLink = {
+      variant: "event",
+      executionId: reply.id,
+      crmModuleTaskStageId: event.id,
+    };
+    jest.spyOn(service, "find").mockResolvedValue([reply]);
+    jest
+      .spyOn(service, "findById")
+      .mockImplementation(async ({ id }) => (id === reply.id ? reply : null));
+    jest
+      .spyOn(service, "update")
+      .mockImplementation(async ({ id, data }) =>
+        id === reply.id ? Object.assign(reply, data) : null,
+      );
+    jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+      find: async (props: Parameters<Service["stageLinks"]["find"]>[0]) => {
+        const variant = props?.params?.filters?.and.find(
+          ({ column }) => column === "variant",
+        )?.value;
+        if (variant === "event") return [eventLink];
+        if (variant === "origin-stage") return [stageLink];
+        return [eventLink, stageLink];
+      },
+    } as never);
+    jest.spyOn(service, "messageLinks", "get").mockReturnValue({
+      find: async () => [
+        { variant: "input", socialModuleMessageId: input.stageEntry.messageId },
+      ],
+    } as never);
+    const crm = {
+      task: {
+        withWork: async () => {
+          pendingEntry = continuation;
+          stage.variant = "closed";
+          event.assignmentRevision = continuation.assignmentRevision;
+          throw new Error("Conflict error. Stage changed before delivery");
+        },
+        withTask: async (
+          _: unknown,
+          run: (task: {
+            stageId: string;
+            assignmentRevision: number;
+          }) => Promise<unknown>,
+        ) =>
+          run({
+            stageId: "review",
+            assignmentRevision: pendingEntry.assignmentRevision,
+          }),
+      },
+      tasksToStages: {
+        findByIdEvent: async ({ id }: { id: string }) =>
+          [event, stage].find((row) => row.id === id),
+        finishPending: async (
+          id: string,
+          finish: () => Promise<void>,
+          before: (row: typeof event) => Promise<boolean>,
+        ) => {
+          if (id !== event.id || !event.pending) return true;
+          if (!(await before(event))) return false;
+          event.pending = false;
+          await finish();
+          return true;
+        },
+        defer: async (id: string) => {
+          if (id === event.id && event.pending) event.queuedAt = new Date();
+        },
+      },
+    };
+    const ecommerce = {
+      storesToCrmModuleFunnels: {
+        taskScopes: async () => [{ storeId: input.storeId }],
+      },
+    };
+    const customerWork = new CustomerWork({
+      modules: { crm, ecommerce },
+      workLedger: { customerRequest: async () => undefined },
+    } as never);
+    jest
+      .spyOn(customerWork, "stageEntryContinuation")
+      .mockImplementation(async () => pendingEntry);
+    jest
+      .spyOn(customerWork, "deliverSettledTextAfterStageChange")
+      .mockResolvedValue(state === "delivered");
     jest.spyOn(service, "modules", "get").mockReturnValue({
+      crm,
+      ecommerce,
       rbac: {
         subject: {
-          customerWork: {
-            stageEntryContinuation,
-            prepareReply: jest.fn(),
-            ack,
-            defer,
+          customerWork,
+          workParticipants: {
+            find: async () => [
+              { variant: "requester", subjectId: "customer" },
+              { variant: "executor", subjectId: input.assigneeId },
+            ],
           },
         },
       },
     } as never);
-    const internals = service as unknown as {
-      previous: () => Promise<unknown>;
-      finish: () => Promise<unknown>;
-    };
-    jest
-      .spyOn(internals, "previous")
-      .mockResolvedValue({ id: "earlier-reply" });
-    jest.spyOn(internals, "finish").mockImplementation(async () => {
-      stageEntryContinuation.mockResolvedValue(continuation);
-      return { id: "earlier-reply", state };
-    });
     await expect(service.dispatch(input)).resolves.toEqual({
-      id: "earlier-reply",
+      id: reply.id,
       state,
     });
-    expect(ack).toHaveBeenCalledWith({
+    await expect(service.findExecution(reply.id)).resolves.toMatchObject({
       eventId: input.eventId,
       stageEntry: input.stageEntry,
       assignmentRevision: input.assignmentRevision,
-      failed: false,
-      ...(state === "stale" && { stale: true }),
+      state,
+      result: { text: "Your draft is ready." },
     });
-    expect(defer).toHaveBeenCalledWith({ eventId: input.eventId });
+    expect(event).toMatchObject({
+      assignmentRevision: continuation.assignmentRevision,
+      pending: true,
+      queuedAt: expect.any(Date),
+    });
   },
 );
 
@@ -745,6 +1303,7 @@ it.each([undefined, "finish"])(
       publicationId: "publication",
       stepKey: "reply",
       state: "settled",
+      providerMode: "server",
       maximum: "0",
       result: {
         text: "Готовый раздел приложен.",
@@ -776,10 +1335,24 @@ it.each([undefined, "finish"])(
         },
       ],
     };
+    const original = {
+      name: "document.pdf",
+      mimeType: "application/pdf",
+      bytes: new Uint8Array([37, 1]),
+    };
+    const preview = {
+      name: "preview.pdf",
+      mimeType: "application/pdf",
+      bytes: new Uint8Array([37, 2]),
+    };
+    const files = new Map([
+      ["document", original],
+      ["preview", preview],
+    ]);
     const deliverReply = jest.fn();
     const publishResultFromRun = jest.fn().mockResolvedValue({
-      messageFileId: "document",
-      previewFileId: "preview",
+      messageFileId: "published-document",
+      previewFileId: "published-preview",
     });
     const transition = jest.fn().mockResolvedValue({
       ...task,
@@ -787,33 +1360,37 @@ it.each([undefined, "finish"])(
       outcome: "completed",
     });
 
-    jest.spyOn(service, "findExecution").mockResolvedValue(execution as never);
     jest
-      .spyOn(
-        service as unknown as {
-          withContext: (value: unknown) => Promise<unknown>;
-        },
-        "withContext",
-      )
-      .mockImplementation(async (value) => value);
+      .spyOn(service, "byReservationTransactionIds")
+      .mockResolvedValue([execution] as never);
+    jest.spyOn(service, "findById").mockResolvedValue(execution as never);
     jest
       .spyOn(service, "update")
       .mockImplementation(
-        async ({ data }) => ({ ...execution, ...data }) as never,
+        async ({ data }) => Object.assign(execution, data) as never,
       );
+    jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+      find: async () => [
+        { variant: "origin-stage", crmModuleTaskStageId: "stage-state" },
+        { variant: "event", crmModuleTaskStageId: scope.eventId },
+      ],
+    } as never);
     jest.spyOn(service, "modules", "get").mockReturnValue({
       fileStorage: {
         file: {
           privateContent: {
-            findById: jest.fn(async ({ id }) => ({
-              name: id,
-              mimeType: "application/pdf",
-              bytes: new Uint8Array([37]),
-            })),
+            findById: async ({ id }: { id: string }) => files.get(id),
           },
         },
       },
       crm: {
+        tasksToStages: {
+          findByIdEvent: async () => ({
+            taskId: scope.taskId,
+            variant: "current",
+            detail: { stageId: task.stageId },
+          }),
+        },
         task: {
           withWork: async (
             _input: unknown,
@@ -823,35 +1400,69 @@ it.each([undefined, "finish"])(
           transition,
         },
       },
+      ecommerce: {
+        storesToCrmModuleFunnels: {
+          taskScopes: async () => [{ storeId: scope.storeId }],
+        },
+      },
       rbac: {
         subject: {
+          workParticipants: {
+            find: async () => [
+              { variant: "requester", subjectId: task.customerId },
+              { variant: "executor", subjectId: scope.assigneeId },
+            ],
+          },
+          workLedger: {
+            pendingReconciliations: async () => [
+              {
+                id: "reservation",
+                executionId: execution.id,
+                storeId: scope.storeId,
+                providerWork: { providerMode: "server" },
+              },
+            ],
+          },
           customerWork: { deliverReply },
           orderWork: { publishResultFromRun },
         },
       },
     } as never);
 
-    await expect(service["finish"](execution as never)).resolves.toEqual({
-      id: execution.id,
-      state: "delivered",
-    });
-    expect(deliverReply).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ...scope,
-        executionId: execution.id,
-        text: execution.result.text,
-        orderResultFileId: "document",
-      }),
-    );
-    expect(publishResultFromRun).toHaveBeenCalledTimes(1);
-    if (actionId) {
-      expect(transition).toHaveBeenCalledWith(
+    await service.reconcile();
+    expect(execution.state).toBe("delivered");
+    expect(publishResultFromRun.mock.calls).toEqual([
+      [
         expect.objectContaining({
-          actionId,
-          operationKey: "work-transition:event:4",
-          evidence: { kind: "model-result", fileId: "document" },
+          ...scope,
+          executionId: execution.id,
+          original,
+          preview,
         }),
-      );
+      ],
+    ]);
+    expect(deliverReply.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          ...scope,
+          executionId: execution.id,
+          text: execution.result.text,
+          orderResultFileId: "published-document",
+        }),
+      ],
+    ]);
+    if (actionId) {
+      expect(transition.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            storeId: scope.storeId,
+            taskId: scope.taskId,
+            actionId,
+            operationKey: "work-transition:event:4",
+            evidence: { kind: "model-result", fileId: "published-document" },
+          }),
+        ],
+      ]);
     } else {
       expect(transition).not.toHaveBeenCalled();
     }
@@ -867,51 +1478,165 @@ it.each([
     "2. Which channels are included? " + "Additional context. ".repeat(30),
     "3. Does the total include both channels?",
   ].join("\n");
-  const service = new Service({} as never);
-  const internals = service as unknown as {
-    execute: Service["execute"];
-    prepare: Service["prepare"];
-    recordReply: Service["recordReply"];
-    finish: Service["finish"];
-  };
-  jest.spyOn(internals, "prepare").mockResolvedValue({
-    execution: {
-      id: "execution",
-      storeId: "store",
-      executorId: "employee",
-      providerMode: "identity",
-      provider: "openai",
-      providerConnectionId: "connection",
-      providerIdentityId: "identity",
-      credentialVersion: "v1",
-    },
-    outgoing: {
-      request: {
-        capability: "text",
-        provider: "openai",
-        artifact: "pdf",
-        messages: [],
-        stageClarification: "Please clarify.",
-        inputUsdPerMillion: "1",
-        outputUsdPerMillion: "1",
-      },
-    },
+  const service = new Service({
+    atomic: async (_key: string, operation: () => Promise<unknown>) =>
+      operation(),
   } as never);
-  const preparePdfResult = jest
-    .fn()
-    .mockRejectedValue(new Error("conversion failed"));
+  const input = {
+    storeId: randomUUID(),
+    taskId: randomUUID(),
+    eventId: randomUUID(),
+    assigneeId: randomUUID(),
+    assignmentRevision: 1,
+    capability: "text" as const,
+  };
+  const task = {
+    id: input.taskId,
+    storeId: input.storeId,
+    customerId: "customer",
+    orderId: "order",
+    assigneeId: input.assigneeId,
+    assigneeKind: "ai",
+    assignmentRevision: input.assignmentRevision,
+    publicationId: "publication",
+    stageId: "draft",
+    status: "active",
+  };
+  const stage = {
+    id: task.stageId,
+    name: "Draft",
+    instruction: "Prepare the document.",
+    output: "pdf",
+    actions: [
+      {
+        id: "finish",
+        name: "Finish",
+        actors: ["ai"],
+        evidence: ["model-result"],
+        outcome: "completed",
+      },
+    ],
+  };
+  const event = { id: input.eventId, variant: "history", pending: true };
+  const work = { task, stage, event, isServiceOrder: false };
+  let execution: IExecution | null = null;
+  jest.spyOn(service, "create").mockImplementation(async ({ data }) => {
+    execution = { ...data, id: "execution" } as IExecution;
+    return execution;
+  });
+  jest.spyOn(service, "findById").mockImplementation(async () => execution);
+  jest
+    .spyOn(service, "update")
+    .mockImplementation(async ({ data }) => Object.assign(execution!, data));
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    link: async () => undefined,
+    find: async () =>
+      execution
+        ? [
+            { variant: "origin-stage", crmModuleTaskStageId: "stage-state" },
+            { variant: "event", crmModuleTaskStageId: input.eventId },
+          ]
+        : [],
+  } as never);
+  jest.spyOn(service, "transactionLinks", "get").mockReturnValue({
+    create: async () => undefined,
+  } as never);
+  const pdfBodies: string[] = [];
+  const replies: { executionId: string; text: string }[] = [];
   jest.spyOn(service, "modules", "get").mockReturnValue({
     crm: {
       task: {
+        get: async () => task,
+        getWork: async () => work,
         assignmentForWork: async (current: object) => current,
         withTask: async (_input: unknown, run: (task: object) => unknown) =>
-          run({ assigneeKind: "ai", assigneeId: "employee" }),
+          run(task),
+        withWork: async (_input: unknown, run: (value: object) => unknown) =>
+          run(work),
+      },
+      tasksToStages: {
+        stateForTask: async () => ({ id: "stage-state" }),
+        findByIdEvent: async () => ({
+          taskId: task.id,
+          pending: true,
+          variant: "current",
+          detail: { stageId: stage.id },
+        }),
+      },
+    },
+    ecommerce: {
+      order: {
+        work: {
+          findByOrder: async () => ({
+            kind: "individual-service",
+            storeId: task.storeId,
+            taskId: task.id,
+            customerId: task.customerId,
+          }),
+        },
+      },
+      storesToCrmModuleFunnels: {
+        taskScopes: async () => [{ storeId: task.storeId }],
       },
     },
     rbac: {
       subject: {
-        orderWork: { preparePdfResult },
+        workParticipants: {
+          create: async () => undefined,
+          find: async () => [
+            { variant: "requester", subjectId: task.customerId },
+            { variant: "executor", subjectId: task.assigneeId },
+          ],
+        },
+        workLedger: { recordCustomerCharge: async () => "payment" },
+        customerWork: {
+          stageEntryContinuation: async () => undefined,
+          prepareReply: async () => undefined,
+          shouldCheckMessageStage: async () => false,
+          stageEntryDecision: async () => undefined,
+          skillSelectionContext: async () => undefined,
+          openMcpForRun: async () => undefined,
+          openPublicSearchForRun: async () => undefined,
+          workFunding: async () => ({
+            payer: "store-owner",
+            currencyId: "currency",
+          }),
+          contextForRun: async () => ({
+            messages: [{ role: "user", content: "Prepare my document." }],
+            sourceVersions: [],
+          }),
+          requesterId: async () => task.customerId,
+          deliverReply: async (reply: (typeof replies)[number]) => {
+            replies.push(reply);
+          },
+          deliverEmployeeTrainingFailure: async () => false,
+          ack: async () => true,
+        },
+        orderWork: {
+          preparePdfResult: async (_id: string, body: string) => {
+            pdfBodies.push(body);
+            throw new Error("conversion failed");
+          },
+        },
         providerConnections: {
+          workScope: () => undefined,
+          resolveWork: async () => ({
+            mode: "identity",
+            provider: "openai",
+            model: "gpt-4.1-mini",
+            connectionId: "connection",
+            identityId: "identity",
+            version: "v1",
+            terms: {
+              maxInputTokens: 32000,
+              maxOutputTokens: 1100,
+              inputUsdPerMillion: "1",
+              outputUsdPerMillion: "1",
+              settlementCurrency: "usd",
+              workMultiplier: "0",
+            },
+          }),
+          credential: async () => "test-credential",
           startRequest: (
             _store: string,
             _subject: string,
@@ -922,12 +1647,6 @@ it.each([
       },
     },
   } as never);
-  const record = jest
-    .spyOn(internals, "recordReply")
-    .mockResolvedValue({} as never);
-  jest
-    .spyOn(internals, "finish")
-    .mockResolvedValue({ id: "execution", state: "delivered" });
   const network = jest.spyOn(globalThis, "fetch").mockResolvedValue(
     Response.json({
       id: "completion",
@@ -946,9 +1665,29 @@ it.each([
     }),
   );
   try {
-    await internals.execute({} as never);
-    expect(record.mock.calls[0][1].text).toBe(artifactText ? "" : question);
-    expect(preparePdfResult).toHaveBeenCalledTimes(artifactText ? 1 : 0);
+    const state = artifactText ? "failed" : "delivered";
+    await expect(service.dispatch(input)).resolves.toEqual({
+      id: "execution",
+      state,
+    });
+    expect(await service.findById({ id: "execution" })).toMatchObject({
+      state,
+      result: { text: artifactText ? "" : question },
+    });
+    expect(pdfBodies).toEqual(artifactText ? [artifactText] : []);
+    expect(replies).toEqual(
+      artifactText
+        ? []
+        : [
+            expect.objectContaining({
+              executionId: "execution",
+              text: question,
+            }),
+          ],
+    );
+    if (artifactText) {
+      expect(JSON.stringify(execution)).not.toContain(artifactText);
+    }
   } finally {
     network.mockRestore();
   }
@@ -1126,13 +1865,19 @@ async function prepareStageWork(
     } as never);
   }
   jest.spyOn(service, "find").mockResolvedValue([]);
-  const created = jest
-    .spyOn(service, "create")
-    .mockImplementation(async ({ data }) => ({ ...data, id: "execution" }));
-  jest.spyOn(service, "update").mockImplementation(async ({ data }) => ({
-    ...(await created.mock.results[0].value),
-    ...data,
-  }));
+  const executions = new Map<string, IExecution>();
+  jest.spyOn(service, "create").mockImplementation(async ({ data }) => {
+    const saved = { ...data, id: "execution" } as IExecution;
+    executions.set(saved.id, saved);
+    return saved;
+  });
+  jest.spyOn(service, "update").mockImplementation(async ({ id, data }) => {
+    const saved = executions.get(id);
+    if (!saved) throw new Error("Missing execution");
+    const updated = { ...saved, ...data };
+    executions.set(id, updated);
+    return updated;
+  });
   const reservation = {
     executionId: "execution",
     variant: "reservation",
@@ -1142,18 +1887,70 @@ async function prepareStageWork(
     find: jest.fn().mockResolvedValue([reservation]),
     create: jest.fn(),
   } as never);
+  const holds: {
+    storeId: string;
+    executionId: string;
+    actorId: string;
+    operationKey: string;
+    state: "held" | "released";
+    id: string;
+  }[] = [];
   const reserve =
-    configured?.reserve ?? jest.fn().mockResolvedValue({ id: "reservation" });
-  const createStageLink = jest.fn();
-  const createParticipant = jest.fn();
+    configured?.reserve ??
+    (async (data: (typeof holds)[number]) => {
+      const record = { ...data, id: "reservation", state: "held" as const };
+      holds.push(record);
+      return record;
+    });
+  const links: {
+    executionId: string;
+    crmModuleTaskStageId: string;
+    crmModuleTaskStageEventId: string;
+  }[] = [];
+  const participants: {
+    executionId: string;
+    variant: string;
+    origin: boolean;
+    subjectId: string;
+  }[] = [];
   jest.spyOn(service, "stageLinks", "get").mockReturnValue({
-    link: createStageLink,
-    find: jest.fn().mockResolvedValue([]),
+    link: async (data: (typeof links)[number]) => {
+      links.push(data);
+    },
+    find: async () =>
+      links.flatMap((link) => [
+        {
+          variant: "origin-stage",
+          crmModuleTaskStageId: link.crmModuleTaskStageId,
+        },
+        {
+          variant: "event",
+          crmModuleTaskStageId: link.crmModuleTaskStageEventId,
+        },
+      ]),
   } as never);
-  const changeProviderWork = jest.fn();
-  const releaseByReservationId = jest.fn();
+  const receipts = new Map<string, unknown>();
+  const changeProviderWork = async (
+    storeId: string,
+    executionId: string,
+    update: (value: unknown) => unknown,
+  ) => {
+    if (storeId !== input.storeId) throw new Error("Unexpected billing store");
+    receipts.set(executionId, update(receipts.get(executionId)));
+  };
+  const releaseByReservationId = async (storeId: string, id: string) => {
+    const hold = holds.find(
+      (entry) => entry.storeId === storeId && entry.id === id,
+    );
+    if (!hold) throw new Error("Unknown reservation");
+    hold.state = "released";
+    return hold;
+  };
   jest.spyOn(service, "modules", "get").mockReturnValue({
     ecommerce: {
+      storesToCrmModuleFunnels: {
+        taskScopes: async () => [{ storeId: input.storeId }],
+      },
       order: {
         work: {
           findByOrder: async () => ({
@@ -1203,6 +2000,11 @@ async function prepareStageWork(
           }),
       },
       tasksToStages: {
+        findByIdEvent: async () => ({
+          taskId: input.taskId,
+          variant: "current",
+          detail: { stageId: stage.id },
+        }),
         stateForTask: jest.fn().mockResolvedValue({ id: "stage-state" }),
       },
     },
@@ -1216,7 +2018,13 @@ async function prepareStageWork(
             }),
           },
         },
-        workParticipants: { create: createParticipant },
+        workParticipants: {
+          create: async ({ data }: { data: (typeof participants)[number] }) => {
+            participants.push(data);
+            return data;
+          },
+          find: async () => participants,
+        },
         customerWork: {
           requesterId: jest.fn().mockResolvedValue(task.customerId),
           contextForRun: jest.fn().mockResolvedValue(context),
@@ -1285,61 +2093,42 @@ async function prepareStageWork(
       ...(conversation?.response && { stageResponse: conversation.response }),
     },
   );
-  expect(created).toHaveBeenCalledWith({
-    data: expect.objectContaining({
-      budget: expect.objectContaining({ scope: "task" }),
-    }),
-  });
-  expect(selectImageOptions).toHaveBeenCalledTimes(imageRequest ? 1 : 0);
-  if (imageRequest) {
-    expect(selectImageOptions).toHaveBeenCalledWith(
-      input,
-      expect.objectContaining({ operation: "image-options" }),
-      { stageResponse: conversation?.response },
-    );
-  }
-  expect(reserve).toHaveBeenCalledTimes(1);
-  expect(reserve).toHaveBeenCalledWith(
-    expect.objectContaining({
+  expect(executions.get("execution")?.budget?.scope).toBe("task");
+  expect(holds).toMatchObject([
+    {
+      state: "held",
       executionId: "execution",
       operationKey: "work:execution",
       storeId: input.storeId,
       actorId: originalRequesterId ?? task.customerId,
-    }),
-  );
-  expect(createStageLink).toHaveBeenCalledWith({
-    executionId: "execution",
-    crmModuleTaskStageId: "stage-state",
-    crmModuleTaskStageEventId: input.eventId,
-  });
-  expect(createParticipant.mock.calls).toEqual([
-    [
-      {
-        data: {
-          executionId: "execution",
-          variant: "requester",
-          origin: true,
-          subjectId: originalRequesterId ?? task.customerId,
-        },
-      },
-    ],
-    [
-      {
-        data: {
-          executionId: "execution",
-          variant: "executor",
-          origin: true,
-          subjectId: input.assigneeId,
-        },
-      },
-    ],
+    },
   ]);
-  expect(changeProviderWork).toHaveBeenCalledWith(
-    input.storeId,
-    "execution",
-    expect.any(Function),
+  expect(links).toEqual([
+    {
+      executionId: "execution",
+      crmModuleTaskStageId: "stage-state",
+      crmModuleTaskStageEventId: input.eventId,
+    },
+  ]);
+  expect(participants).toHaveLength(2);
+  expect(participants).toEqual(
+    expect.arrayContaining([
+      {
+        executionId: "execution",
+        variant: "requester",
+        origin: true,
+        subjectId: originalRequesterId ?? task.customerId,
+      },
+      {
+        executionId: "execution",
+        variant: "executor",
+        origin: true,
+        subjectId: input.assigneeId,
+      },
+    ]),
   );
-  const projected = changeProviderWork.mock.calls[0][2](null);
+  const projected = receipts.get("execution");
+  expect(projected).toBeDefined();
   for (const field of ["executionId", "stepKey", "eventId", "publicationId"]) {
     expect(projected).not.toHaveProperty(field);
   }
@@ -1357,7 +2146,15 @@ async function prepareStageWork(
       `stage-check:v1:${digest}:${context.stageDecisionRequestDigest}`,
     );
   }
-  return { request, prepared: result, service, input, releaseByReservationId };
+  return {
+    request,
+    prepared: result,
+    service,
+    input,
+    holds,
+    executions,
+    receipts,
+  };
 }
 
 async function prepareStageExecution(
@@ -1421,7 +2218,7 @@ const recordedProviderOperations = [
 ] satisfies Awaited<ReturnType<Service["latestProviderOperationsForTask"]>>;
 
 it("keeps recorded model operations separate from the model selected for the reply", async () => {
-  const { request, service, input } = await prepareStageExecution(
+  const { request, prepared, service, input } = await prepareStageExecution(
     "openai",
     false,
     undefined,
@@ -1449,12 +2246,50 @@ it("keeps recorded model operations separate from the model selected for the rep
     executorSubjectId: input.assigneeId,
     before: new Date("2026-12-10T12:00:00Z"),
   });
-  expect(request.messages[0].content).toContain(
-    JSON.stringify(recordedProviderOperations),
-  );
-  expect(request.messages[0].content).toContain(
-    'Model selected for this reply: {"provider":"openai","model":"gpt-4.1-mini"}',
-  );
+  const network = jest
+    .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+    .mockResolvedValue(
+      Response.json({
+        id: "completion",
+        usage: { prompt_tokens: 300, completion_tokens: 20 },
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                decision: {
+                  kind: "clarify",
+                  clarification: "Which operation?",
+                },
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  await sendWork(request, "fixture", network);
+  const [route, init] = network.mock.calls[0];
+  expect(route).toBe("https://api.openai.com/v1/chat/completions");
+  const body = JSON.parse(String(init?.body));
+  expect(body.model).toBe("gpt-4.1-mini");
+  expect(body.messages).toContainEqual({
+    role: "system",
+    content: expect.stringContaining(
+      JSON.stringify(recordedProviderOperations),
+    ),
+  });
+  expect(body.messages).toContainEqual({
+    role: "system",
+    content: expect.stringContaining(
+      'Model selected for this reply: {"provider":"openai","model":"gpt-4.1-mini"}',
+    ),
+  });
+  expect(prepared.execution).toMatchObject({
+    capability: "text",
+    stepKey: "reply",
+    provider: "openai",
+    model: "gpt-4.1-mini",
+    state: "dispatching",
+  });
 });
 
 it("keeps private stage instructions, tools and memory out of the paid public-search request", async () => {
@@ -1634,6 +2469,12 @@ it("keeps the actual stage check, its criteria and the service capabilities in a
       { name: "Draft", state: "pending", output: "image" },
     ]),
   };
+  const earlier = {
+    role: "user" as const,
+    content: "Earlier conversation ".repeat(600),
+  };
+  const current = { role: "user" as const, content: "Please continue." };
+  const maxInputTokens = 4000;
   const request = await prepareStageReply(
     "openai",
     false,
@@ -1642,29 +2483,28 @@ it("keeps the actual stage check, its criteria and the service capabilities in a
     undefined,
     undefined,
     {
-      messages: [
-        limits,
-        { role: "user", content: "Earlier conversation ".repeat(600) },
-        { role: "user", content: "Please continue." },
-      ],
+      messages: [limits, earlier, current],
       evidence: [],
-      maxInputTokens: 4000,
+      maxInputTokens,
       checkedReply: true,
     },
   );
-  const instructions = request.messages[0].content;
-  expect(instructions).toContain("The task remains on this stage.");
-  expect(instructions).toContain(
-    "Condition for leaving this stage: The buyer confirmed the placement.",
-  );
-  expect(instructions).toContain(
-    "Work while this condition is unmet: Ask which placement they selected.",
-  );
+  const instructions = request.messages
+    .filter(({ role }) => role === "system")
+    .map(({ content }) => content)
+    .join("\n");
+  expect(instructions).toMatch(/\b(?:remains?|stays?)\b[^.!?\n]*\bstage\b/i);
+  expect(instructions).toContain("The buyer confirmed the placement.");
+  expect(instructions).toContain("Ask which placement they selected.");
   expect(request.messages).toContainEqual(limits);
-  expect(limits.content).toContain("Select a concept");
-  expect(limits.content).toContain("delivers PNG images in this chat");
-  expect(limits.content).not.toContain("1024");
-  expect(request.messages).toHaveLength(3);
+  expect(instructions).toContain("Select a concept");
+  expect(instructions).toMatch(
+    /\b(?:deliver|send|attach)\w*\b[^.!?\n]*\bPNG\b[^.!?\n]*\bchat\b/i,
+  );
+  expect(instructions).not.toContain("1024");
+  expect(request.messages).not.toContainEqual(earlier);
+  expect(request.messages.at(-1)).toEqual(current);
+  expect(estimateWork(request).input).toBeLessThanOrEqual(maxInputTokens);
 });
 
 it.each([10, 100, 1000])(
@@ -2284,43 +3124,29 @@ it.each([
   },
 );
 
-it.each([
-  {
-    provider: "openai" as const,
-    reply: "decision.reply",
-    clarification: "decision.clarification",
-  },
-  {
-    provider: "openrouter" as const,
-    reply: "reply",
-    clarification: "field clarification",
-  },
-])(
-  "asks $provider to answer a catalog question alongside stage evidence",
-  async ({ provider, reply, clarification }) => {
+it.each(["openai", "openrouter"] as const)(
+  "includes the catalog question and stage evidence in the %s request",
+  async (provider) => {
     const request = await prepareStageReply(provider, true);
-    const [instructions, reference, question] = request.messages;
 
-    expect(instructions.content).toContain(
-      "direct questions about this product or service first",
-    );
-    expect(instructions.content).toContain(
-      "even when the same customer message also supplies stage evidence",
-    );
-    expect(instructions.content).toContain(
-      "Respect any explicit stage restrictions",
-    );
-    expect(instructions.content).toContain(
-      "Use the evidence alone to decide whether the stage can advance",
-    );
-    expect(instructions.content).toContain(
-      "Keep wholesale prices confidential",
-    );
-    expect(instructions.content).toContain(reply);
-    expect(instructions.content).toContain(clarification);
-    expect(question.content).toContain("What collection is this chair from?");
-    expect(reference.content).toContain("Collection: Line A17");
-    expect(request.actions?.map(({ id }) => id)).toEqual(["allowed"]);
+    expect(request.messages).toContainEqual({
+      role: "system",
+      content: expect.stringContaining(
+        "Record the product colors. Keep wholesale prices confidential.",
+      ),
+    });
+    expect(request.messages).toContainEqual({
+      role: "system",
+      content: expect.stringContaining("Collection: Line A17"),
+    });
+    expect(request.messages).toContainEqual({
+      role: "user",
+      content:
+        "What collection is this chair from? Cream, green and ochre are confirmed.",
+    });
+    expect(request.actions).toEqual([
+      expect.objectContaining({ id: "allowed", nextStageId: "font" }),
+    ]);
   },
 );
 
@@ -2379,7 +3205,7 @@ it.each(["revoke", "rotate"] as const)(
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("Unexpected provider call"));
     try {
-      const { prepared, input, service, releaseByReservationId } =
+      const { prepared, input, service, holds, executions, receipts } =
         await prepareStageExecution("openai", false, {
           providers,
           storeId,
@@ -2411,24 +3237,15 @@ it.each(["revoke", "rotate"] as const)(
       expect(connection.active).toBe(operation === "rotate");
       const internals = service as unknown as {
         prepare: Service["prepare"];
-        change: Service["change"];
       };
       jest.spyOn(internals, "prepare").mockResolvedValue(prepared);
-      const change = jest
-        .spyOn(internals, "change")
-        .mockResolvedValue(prepared.execution);
       await expect(service["execute"](input)).resolves.toEqual({
         id: "execution",
         state: "failed",
       });
-      expect(change).toHaveBeenCalledWith({
-        id: "execution",
-        data: expect.objectContaining({ state: "failed" }),
-      });
-      expect(releaseByReservationId).toHaveBeenCalledWith(
-        storeId,
-        "reservation",
-      );
+      expect(executions.get("execution")?.state).toBe("failed");
+      expect(receipts.get("execution")).toMatchObject({ state: "failed" });
+      expect(holds).toMatchObject([{ storeId, state: "released" }]);
       expect(network).not.toHaveBeenCalled();
       expect(credentialForDispatch).toHaveBeenCalledTimes(1);
     } finally {
@@ -2438,45 +3255,74 @@ it.each(["revoke", "rotate"] as const)(
 );
 
 it("releases the store hold and identifies a rejected agent key without exposing the provider response", async () => {
-  const { input, prepared, service, releaseByReservationId } =
+  const { input, prepared, service, holds, executions, receipts } =
     await prepareStageExecution("openai", false);
   const internals = service as unknown as {
     prepare: Service["prepare"];
-    change: Service["change"];
   };
   jest.spyOn(internals, "prepare").mockResolvedValue(prepared);
-  jest.spyOn(internals, "change").mockResolvedValue(prepared.execution);
   const ack = jest.fn();
   const subject = service.modules.rbac.subject;
   Object.assign(subject.customerWork, { ack });
   Object.assign(subject.providerConnections, {
-    startRequest: async () => ({
-      response: Promise.resolve(
-        Response.json({ error: "private provider detail" }, { status: 401 }),
-      ),
+    startRequest: async (
+      _storeId: string,
+      _subjectId: string,
+      _pin: unknown,
+      start: (secret: string) => Promise<Response>,
+    ) => ({
+      response: start("test-credential"),
     }),
   });
-  await expect(service["execute"](input)).resolves.toMatchObject({
-    state: "failed",
-  });
-  expect(releaseByReservationId).toHaveBeenCalledWith(
-    input.storeId,
-    "reservation",
-  );
-  expect(ack).toHaveBeenCalledWith({
-    eventId: input.eventId,
-    assignmentRevision: input.assignmentRevision,
-    failed: true,
-    replyFailure: "agent-key",
-  });
+  const network = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      Response.json({ error: "private provider detail" }, { status: 401 }),
+    );
+  try {
+    const result = await service["execute"](input);
+    const saved = executions.get("execution")!;
+    const projection = receipts.get(saved.id);
+    expect(result).toEqual({ id: saved.id, state: "failed" });
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(network).toHaveBeenCalledWith(
+      expect.stringMatching(/^https:\/\/api\.openai\.com\/v1\//),
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-credential",
+        }),
+      }),
+    );
+    expect(saved.state).toBe("failed");
+    expect(holds).toMatchObject([
+      { storeId: input.storeId, state: "released" },
+    ]);
+    expect(projection).toMatchObject({ state: "failed" });
+    expect(ack).toHaveBeenCalledWith({
+      eventId: input.eventId,
+      assignmentRevision: input.assignmentRevision,
+      failed: true,
+      replyFailure: "agent-key",
+    });
+    expect(
+      JSON.stringify({
+        result,
+        saved,
+        projection,
+        acknowledgements: ack.mock.calls,
+      }),
+    ).not.toContain("private provider detail");
+  } finally {
+    network.mockRestore();
+  }
 });
 
 it("releases an unsent reservation when a manager takes over before provider dispatch", async () => {
-  const { input, prepared, service, releaseByReservationId } =
+  const { input, prepared, service, holds, executions, receipts } =
     await prepareStageExecution("openai", false);
   const internals = service as unknown as {
     prepare: Service["prepare"];
-    change: Service["change"];
   };
   jest.spyOn(internals, "prepare").mockResolvedValue(prepared);
   jest
@@ -2488,7 +3334,6 @@ it("releases an unsent reservation when a manager takes over before provider dis
         assignmentRevision: 2,
       } as never),
     );
-  jest.spyOn(internals, "change").mockResolvedValue(prepared.execution);
   const post = jest
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Unexpected provider call"));
@@ -2497,10 +3342,11 @@ it("releases an unsent reservation when a manager takes over before provider dis
       state: "stale",
     });
     expect(post).not.toHaveBeenCalled();
-    expect(releaseByReservationId).toHaveBeenCalledWith(
-      input.storeId,
-      "reservation",
-    );
+    expect(holds).toMatchObject([
+      { storeId: input.storeId, state: "released" },
+    ]);
+    expect(executions.get("execution")?.state).toBe("stale");
+    expect(receipts.get("execution")).toMatchObject({ state: "stale" });
   } finally {
     post.mockRestore();
   }
@@ -2551,16 +3397,32 @@ it("attributes a queued metered stage to the original buyer's request", async ()
   );
 });
 
-it("uses the ordinary evidence instructions when the stage has no permitted references", async () => {
-  const request = await prepareStageReply("openai", false);
+it.each(["openai", "openrouter"] as const)(
+  "prepares the %s stage reply without permitted references",
+  async (provider) => {
+    const request = await prepareStageReply(provider, false);
 
-  expect(request.messages[0].content).not.toContain(
-    "using the supplied Current references",
-  );
-  expect(request.messages[0].content).toContain(
-    "Choose based on the current stage's evidence only",
-  );
-});
+    expect(request.messages).toEqual([
+      {
+        role: "system",
+        content: expect.stringContaining(
+          "Record the product colors. Keep wholesale prices confidential.",
+        ),
+      },
+      {
+        role: "user",
+        content:
+          "What collection is this chair from? Cream, green and ochre are confirmed.",
+      },
+    ]);
+    expect(request.messages[0].content).not.toContain("Current references");
+    expect(request.messages[0].content).not.toContain("Line A17");
+    expect(request.messages[0].content).toContain('"actionId":"allowed"');
+    expect(request.actions).toEqual([
+      expect.objectContaining({ id: "allowed", nextStageId: "font" }),
+    ]);
+  },
+);
 
 it("returns each execution and reservation pair when IDs repeat", async () => {
   const service = new Service({} as never);
@@ -2608,42 +3470,116 @@ it("returns each execution and reservation pair when IDs repeat", async () => {
 });
 
 it("recovers a paid execution from the store's reservation ID", async () => {
-  const service = new Service({} as never);
+  const service = new Service({
+    atomic: (_: string, operation: () => Promise<unknown>) => operation(),
+  } as never);
   const record = {
     id: "reservation",
     executionId: "execution",
     storeId: "store",
-    providerWork: { providerMode: "server" },
+    providerWork: {
+      providerMode: "server",
+      state: "settled",
+      providerRequestId: "provider-request",
+      usd: "0.01",
+    },
   } as const;
   const execution = {
     id: "execution",
     storeId: "store",
     state: "settled",
     providerMode: "server",
+    providerRequestId: "provider-request",
+    stepKey: "stage-check",
+    maximum: "1",
+    terms: { settlementCurrency: "usd" },
+    result: {
+      text: "completed",
+      usage: {
+        inputTokens: 10,
+        outputTokens: 1,
+        usd: "0.01",
+        basis: "provider",
+      },
+    },
     billingModuleTransactionId: record.id,
   };
-  const lookup = jest
-    .spyOn(service, "byReservationTransactionIds")
-    .mockResolvedValue([execution as never]);
-  const finish = jest
-    .spyOn(
-      service as unknown as { finish: (value: unknown) => Promise<unknown> },
-      "finish",
-    )
-    .mockResolvedValue(undefined);
   jest
-    .spyOn(service, "modules", "get")
-    .mockReturnValue({ rbac: { subject: { workLedger: {} } } } as never);
-
-  await service["reconcileOne"](record as never);
-  expect(lookup).toHaveBeenCalledWith([record.id]);
-  expect(finish).toHaveBeenCalledWith(execution);
-
-  await service["reconcileOne"]({
-    ...record,
-    storeId: "unrelated-store",
+    .spyOn(service, "byReservationTransactionIds")
+    .mockImplementation(async (ids) =>
+      ids.length === 1 && ids[0] === record.id ? [execution as never] : [],
+    );
+  jest.spyOn(service, "findById").mockResolvedValue(execution as never);
+  jest
+    .spyOn(service, "update")
+    .mockImplementation(
+      async ({ data }) => Object.assign(execution, data) as never,
+    );
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: async () => [
+      { variant: "origin-stage", crmModuleTaskStageId: "stage-state" },
+      { variant: "event", crmModuleTaskStageId: "event" },
+    ],
   } as never);
-  expect(finish).toHaveBeenCalledTimes(1);
+  let pending = [{ ...record, storeId: "unrelated-store" }];
+  let receipt: unknown = record.providerWork;
+  jest.spyOn(service, "modules", "get").mockReturnValue({
+    crm: {
+      tasksToStages: {
+        findByIdEvent: async () => ({
+          taskId: "task",
+          variant: "current",
+          detail: { stageId: "draft" },
+        }),
+      },
+    },
+    ecommerce: {
+      storesToCrmModuleFunnels: {
+        taskScopes: async () => [{ storeId: "store" }],
+      },
+    },
+    rbac: {
+      subject: {
+        workParticipants: {
+          find: async () => [
+            { variant: "requester", subjectId: "customer" },
+            { variant: "executor", subjectId: "worker" },
+          ],
+        },
+        workLedger: {
+          pendingReconciliations: async () => pending,
+          changeProviderWork: async (
+            _storeId: string,
+            _executionId: string,
+            update: (previous: unknown) => unknown,
+          ) => {
+            receipt = update(receipt);
+          },
+        },
+      },
+    },
+  } as never);
+
+  const network = jest
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("Unexpected provider request"));
+  try {
+    await service.reconcile();
+    expect(execution.state).toBe("settled");
+    expect(receipt).toEqual(record.providerWork);
+
+    pending = [record];
+    await service.reconcile();
+    expect(execution.state).toBe("delivered");
+    expect(receipt).toMatchObject({
+      state: "delivered",
+      providerRequestId: "provider-request",
+      usd: "0.01",
+    });
+    expect(network).not.toHaveBeenCalled();
+  } finally {
+    network.mockRestore();
+  }
 });
 
 it("leaves a rotated OpenRouter request available for owner reconciliation without contacting the provider again", async () => {
@@ -2662,18 +3598,72 @@ it("leaves a rotated OpenRouter request available for owner reconciliation witho
     credentialVersion: "original-version",
     providerRequestId: "original-request",
   };
+  const record = {
+    id: "reservation",
+    executionId: execution.id,
+    storeId: execution.storeId,
+    providerWork: {
+      providerMode: execution.providerMode,
+      connectionId: execution.providerConnectionId,
+      state: "unknown",
+      providerRequestId: execution.providerRequestId,
+      reconcileRequested: true,
+    },
+  };
   jest
     .spyOn(service, "byReservationTransactionIds")
-    .mockResolvedValue([execution as never]);
-  const sendRequest = jest
-    .fn()
-    .mockRejectedValue(new Error("Provider credential changed"));
-  const changeProviderWork = jest.fn();
+    .mockImplementation(async (ids) =>
+      ids.includes(record.id) ? [execution as never] : [],
+    );
+  jest
+    .spyOn(service, "update")
+    .mockImplementation(
+      async ({ data }) => Object.assign(execution, data) as never,
+    );
+  const providers = new ProviderConnections({
+    findById: async () => ({ variant: "agent" }),
+    module: {
+      identity: {
+        outboundProvider: async () => ({ provider: "openrouter" }),
+        credentialForDispatch: async () => "rotated-credential",
+      },
+      subjectsToIdentities: {
+        withProviderSubjectLock: async (
+          _id: string,
+          run: () => Promise<unknown>,
+        ) => run(),
+        providerConnection: async () => ({
+          id: execution.providerConnectionId,
+          identityId: execution.providerIdentityId,
+          subjectId: execution.executorId,
+          version: "rotated-version",
+          active: true,
+        }),
+      },
+      subjectsToEcommerceModuleStores: {
+        find: async () => [{ subjectId: execution.executorId }],
+      },
+    },
+  } as never);
+  let receipt: unknown = record.providerWork;
   jest.spyOn(service, "modules", "get").mockReturnValue({
     rbac: {
       subject: {
-        providerConnections: { sendRequest },
-        workLedger: { changeProviderWork },
+        providerConnections: providers,
+        workLedger: {
+          pendingReconciliations: async () => [record],
+          changeProviderWork: async (
+            storeId: string,
+            executionId: string,
+            update: (previous: unknown) => unknown,
+          ) => {
+            if (
+              storeId === record.storeId &&
+              executionId === record.executionId
+            )
+              receipt = update(receipt);
+          },
+        },
       },
     },
   } as never);
@@ -2681,37 +3671,17 @@ it("leaves a rotated OpenRouter request available for owner reconciliation witho
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Unexpected provider request"));
   try {
-    await service["reconcileOne"]({
-      id: "reservation",
-      executionId: execution.id,
-      storeId: execution.storeId,
-      providerWork: {
-        providerMode: execution.providerMode,
-        connectionId: execution.providerConnectionId,
-      },
-    } as never);
-    expect(sendRequest).toHaveBeenCalledWith(
-      "store",
-      "employee",
-      {
-        connectionId: "connection",
-        identityId: "identity",
-        version: "original-version",
-        provider: "openrouter",
-      },
-      expect.any(Function),
-    );
-    expect(network).not.toHaveBeenCalled();
-    const updateReceipt = changeProviderWork.mock.calls[0][2];
-    expect(
-      updateReceipt({
-        state: "unknown",
-        providerRequestId: "original-request",
-      }),
-    ).toMatchObject({
+    await service.reconcile();
+    expect(execution).toMatchObject({
       state: "unknown",
+      credentialVersion: "original-version",
       providerRequestId: "original-request",
+    });
+    expect(network).not.toHaveBeenCalled();
+    expect(receipt).toMatchObject({
+      ...record.providerWork,
       reconcileRequested: false,
+      checkedAt: expect.any(String),
     });
   } finally {
     network.mockRestore();

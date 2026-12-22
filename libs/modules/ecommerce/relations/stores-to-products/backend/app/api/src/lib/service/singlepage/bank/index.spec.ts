@@ -1,4 +1,3 @@
-import type { ITransactionReceipt } from "@sps/billing/models/transaction/sdk/model";
 import { randomUUID } from "node:crypto";
 import type {
   IBankQuote,
@@ -40,13 +39,11 @@ function fixture() {
   };
   let fundingWalletId: string = recipientWalletId;
   let fundingRole = "work-funding";
-  let assignmentLocked = false;
-  const reads: { filters: IAssignmentFilter; locked: boolean }[] = [];
+  let pendingAssignment: { role: string; walletId: string } | undefined;
   const current = async (filters: IAssignmentFilter) => {
     if (filters.role === "servicing") {
       return servicing.filter(({ walletId }) => filters.walletId === walletId);
     }
-    reads.push({ filters, locked: assignmentLocked });
     if (
       filters.role === fundingRole &&
       filters.storeId === fundingStoreId &&
@@ -57,42 +54,31 @@ function fixture() {
     }
     return [];
   };
-  const withAssignmentLocks = jest.fn(
-    async (_scopes: unknown[], run: () => Promise<unknown>) => {
-      assignmentLocked = true;
-      try {
-        return await run();
-      } finally {
-        assignmentLocked = false;
-      }
-    },
-  );
+  // A concurrent administrator finishes a reassignment while confirmation is waiting.
+  async function withAssignmentLocks(scopes: IAssignmentFilter[], run: () => Promise<unknown>) {
+    if (pendingAssignment && scopes.some(({ role, storeId, currencyId: assignedCurrency }) =>
+      role === pendingAssignment?.role && storeId === fundingStoreId && assignedCurrency === currencyId
+    )) {
+      fundingRole = pendingAssignment.role;
+      fundingWalletId = pendingAssignment.walletId;
+      pendingAssignment = undefined;
+    }
+    return run();
+  }
   const quotes = new Map<
     string,
     { terms: IBankQuote; receiptId: string | null }
   >();
   const operationKey = "fund-store";
-  const receipt: ITransactionReceipt = {
-    id: randomUUID(),
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    operationKey,
-    operationType: "transfer",
-    purpose: request.purpose,
-    kind: "transfer",
-    state: "posted",
-    amount: request.quantity,
-    advanceAmount: "0",
-    currencyId,
-    fundingPrecision: null,
-    settlement: null,
-    walletPosting: null,
-  };
-  const findByIdReceipt = jest.fn(async () => receipt);
-  const postWalletOperation = jest.fn().mockResolvedValue(receipt);
-  const acceptBankQuote = jest.fn(async (id: string, receiptId: string) => {
+  const ledger: { id: string; operationKey: string; recipientWalletId: string }[] = [];
+  async function postWalletOperation({ operationKey, recipientWalletId }: { operationKey: string; recipientWalletId:string }) {
+    const receipt = {id:randomUUID(), operationKey, recipientWalletId};
+    ledger.push(receipt);
+    return receipt;
+  }
+  async function acceptBankQuote(id:string,receiptId:string) {
     quotes.get(id)!.receiptId = receiptId;
-  });
+  }
   const bank = new BankOffers({
     repository: { atomic: async (run: () => Promise<unknown>) => run() },
     findById: async () => ({ id: offerId, sku: "transfer", storeId: bankId }),
@@ -106,7 +92,7 @@ function fixture() {
           repository: { lockOperation: async () => undefined },
           walletOperationByKey: async () => undefined,
           postWalletOperation,
-          findByIdReceipt,
+          findByIdReceipt: async ({id}:{id:string}) => ledger.find((row) => row.id === id),
         },
       },
     },
@@ -167,56 +153,32 @@ function fixture() {
       fundingWalletId = walletId;
       fundingRole = role;
     },
-    reads,
-    receipt,
-    findByIdReceipt,
-    withAssignmentLocks,
-    postWalletOperation,
-    acceptBankQuote,
+    replaceOnConfirmation(role:string) {
+      pendingAssignment = {role, walletId: randomUUID()};
+    },
+    ledger,
+    acceptedReceipt: (id:string) => quotes.get(id)?.receiptId,
   };
 }
 
-it("locks both Store settlement roles before confirming and rejects a replaced recipient", async () => {
+it("rejects confirmation when the recipient is replaced in either Store settlement role", async () => {
   const f = fixture();
-  const { fundingStoreId: storeId, currencyId, recipientWalletId } = f.request;
+  const { fundingStoreId: storeId, recipientWalletId } = f.request;
   const quote = await f.bank.quote(f.request);
   expect(quote.fundingStoreId).toBe(storeId);
-  f.reassign(randomUUID());
 
-  await expect(
-    f.bank.confirm(f.quoteForConfirmation(quote.id)),
-  ).rejects.toThrow("not an active Store settlement wallet");
-  expect(f.postWalletOperation).not.toHaveBeenCalled();
-  expect(f.withAssignmentLocks).toHaveBeenCalledWith(
-    expect.arrayContaining([
-      { storeId, currencyId, role: "revenue" },
-      { storeId, currencyId, role: "work-funding" },
-    ]),
-    expect.any(Function),
-  );
-  expect(f.reads.slice(-2)).toEqual([
-    {
-      locked: true,
-      filters: {
-        storeId,
-        currencyId,
-        role: "revenue",
-        walletId: recipientWalletId,
-      },
-    },
-    {
-      locked: true,
-      filters: {
-        storeId,
-        currencyId,
-        role: "work-funding",
-        walletId: recipientWalletId,
-      },
-    },
-  ]);
-  await expect(f.bank.quote(f.request)).rejects.toThrow(
-    "not an active Store settlement wallet",
-  );
+  for (const role of ["work-funding", "revenue"]) {
+    f.reassign(recipientWalletId, role);
+    f.replaceOnConfirmation(role);
+    await expect(
+      f.bank.confirm(f.quoteForConfirmation(quote.id)),
+    ).rejects.toThrow("not an active Store settlement wallet");
+    await expect(f.bank.quote(f.request)).rejects.toThrow(
+      "not an active Store settlement wallet",
+    );
+  }
+  expect(f.ledger).toEqual([]);
+  expect(f.acceptedReceipt(quote.id)).toBeNull();
   await expect(
     f.bank.quote({ ...f.request, fundingStoreId: undefined }),
   ).resolves.toMatchObject({ recipientWalletId });
@@ -229,15 +191,14 @@ it("confirms a renewed assignment for the original recipient and replays its rec
   f.reassign(f.request.recipientWalletId, "revenue");
 
   const original = await f.bank.confirm(command);
-  expect(original.receipt).toEqual(f.receipt);
-  expect(f.postWalletOperation).toHaveBeenCalledWith(
-    expect.objectContaining({ recipientWalletId: f.request.recipientWalletId }),
-  );
-  expect(f.acceptBankQuote).toHaveBeenCalledWith(quote.id, f.receipt.id);
+  expect(original.receipt).toMatchObject({
+    operationKey: command.operationKey,
+    recipientWalletId: f.request.recipientWalletId,
+  });
+  expect(f.acceptedReceipt(quote.id)).toBe(original.receipt.id);
 
   f.reassign(randomUUID());
   await expect(f.bank.confirm(command)).resolves.toEqual(original);
-  expect(f.findByIdReceipt).toHaveBeenCalledWith({ id: f.receipt.id });
-  expect(f.postWalletOperation).toHaveBeenCalledTimes(1);
-  expect(f.withAssignmentLocks).toHaveBeenCalledTimes(1);
+  expect(f.ledger).toEqual([original.receipt]);
+  expect(f.acceptedReceipt(quote.id)).toBe(original.receipt.id);
 });

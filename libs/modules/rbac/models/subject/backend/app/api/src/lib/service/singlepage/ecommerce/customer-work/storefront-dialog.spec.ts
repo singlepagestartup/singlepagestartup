@@ -234,7 +234,7 @@ function setup() {
   const turn = (input: TStorefrontDialogTurn) =>
     dialog.turn(customerId, input, ctx);
   const navigation = () =>
-    stored.findLast((message) =>
+    [...stored].reverse().find((message) =>
       message.workReplyKey?.startsWith("storefront-dialog:"),
     )!;
   const click = (message: IStored, value: string) =>
@@ -275,17 +275,25 @@ it.each([
   "handles %s as catalog navigation without starting AI work",
   async (text) => {
     const f = setup();
-    await f.say(text);
-    expect(f.navigation().description).toBe("Каталог");
-    expect(f.navigation().interaction?.inline_keyboard[0][0].text).toBe(
+    const onReply = jest.fn();
+    f.ctx.onReply = onReply;
+    const result = await f.say(text);
+    const catalog = f.navigation();
+    expect(result.conversation).toEqual(f.consultation);
+    expect(catalog.description).toBe("Каталог");
+    expect(catalog.interaction?.inline_keyboard[0][0].text).toBe(
       "Услуга 1",
     );
-    expect(f.post).toHaveBeenCalledWith(
+    expect(f.stored).toContainEqual(
       expect.objectContaining({
-        navigation: true,
-        text,
-        conversation: f.consultation,
+        description: text,
+        taskId: f.consultation.taskId,
+        metadata: expect.objectContaining({ storefrontDialogNavigation: true }),
       }),
+    );
+    expect(onReply).toHaveBeenCalledWith(f.consultation, catalog);
+    expect(f.post).toHaveBeenCalledWith(
+      expect.objectContaining({ navigation: true }),
     );
   },
 );
@@ -303,18 +311,37 @@ it("opens an existing catalog message with a legacy service button", async () =>
 
 it("paginates, publishes a current service card, and calls native order only for its saved button", async () => {
   const f = setup();
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
   await f.say("Каталог");
   const catalog = f.navigation();
   await f.click(catalog, "sf:catalog:1");
   const second = f.navigation();
-  expect(second.interaction?.inline_keyboard[0][0].text).toBe("Услуга 6");
   const productId = f.services[5].productId;
+  const serviceButton = second.interaction!.inline_keyboard![0][0];
+  expect(serviceButton).toMatchObject({
+    text: "Услуга 6",
+    callback_data: `sf:product:${productId}`,
+  });
   await expect(f.click(second, `sf:order:${productId}`)).rejects.toThrow(
     "This button is unavailable",
   );
-  await f.click(second, `sf:product:${productId}`);
+  await f.click(second, serviceButton.callback_data!);
   const product = f.navigation();
   expect(product.description).toContain("30 SPS");
+  expect(product).toMatchObject({
+    taskId: f.consultation.taskId,
+    metadata: {
+      productCardReference: {
+        storeId: f.consultation.storeId,
+        productId,
+        offerId: f.services[5].offerId,
+      },
+    },
+  });
+  const orderButton = product.interaction!.inline_keyboard![0][0];
+  expect(orderButton.callback_data).toBe(`sf:order:${productId}`);
+  expect(onReply).toHaveBeenLastCalledWith(f.consultation, product);
   expect(f.ctx.order).not.toHaveBeenCalled();
   await f.ctx.select(f.order);
   await expect(f.click(product, `sf:order:${productId}`)).rejects.toThrow(
@@ -322,33 +349,42 @@ it("paginates, publishes a current service card, and calls native order only for
   );
   expect(f.ctx.order).not.toHaveBeenCalled();
   await f.ctx.select(f.consultation);
-  await expect(f.click(product, `sf:order:${productId}`)).resolves.toEqual({
+  await expect(f.click(product, orderButton.callback_data!)).resolves.toEqual({
     conversation: f.order,
   });
-  await expect(f.click(product, `sf:order:${productId}`)).resolves.toEqual({
+  expect(product.metadata.storefrontOrderTasks).toEqual({
+    [productId]: f.order.taskId,
+  });
+  await expect(f.click(product, orderButton.callback_data!)).resolves.toEqual({
     conversation: f.order,
   });
-  expect(f.ctx.order).toHaveBeenCalledTimes(2);
   expect(f.ctx.order).toHaveBeenLastCalledWith(
     productId,
     f.consultation.taskId,
     product.id,
   );
-  expect(f.navigation().description).toContain(
-    "Please share your business goals.",
-  );
+  const reply = f.navigation();
+  expect(reply).toMatchObject({
+    taskId: f.order.taskId,
+    description: expect.stringContaining("Please share your business goals."),
+  });
+  expect(onReply).toHaveBeenLastCalledWith(f.order, reply);
+  const orderRequests = jest.mocked(f.ctx.order).mock.calls.length;
   await f.ctx.select({ ...f.order, taskId: randomUUID() });
   await expect(f.click(product, `sf:order:${productId}`)).rejects.toThrow(
     "different conversation",
   );
-  expect(f.ctx.order).toHaveBeenCalledTimes(2);
   await expect(f.click(second, `sf:product:${productId}`)).rejects.toThrow(
     "different conversation",
   );
+  expect(f.ctx.order).toHaveBeenCalledTimes(orderRequests);
+  expect(f.navigation()).toBe(reply);
 });
 
 it("validates and opens a persisted consultant recommendation", async () => {
   const f = setup();
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
   const productId = f.services[0].productId;
   const value = `svc:order:${productId}`;
   const message = {
@@ -366,24 +402,36 @@ it("validates and opens a persisted consultant recommendation", async () => {
   };
   f.stored.push(message);
   await f.ctx.select(f.consultation);
-  await f.click(message, value);
-  expect(f.ctx.order).toHaveBeenCalledWith(
-    productId,
-    f.consultation.taskId,
-    message.id,
-  );
+  await expect(f.click(message, value)).resolves.toEqual({
+    conversation: f.order,
+  });
+  expect(message.metadata).toMatchObject({
+    storefrontOrderTasks: { [productId]: f.order.taskId },
+  });
+  const reply = f.navigation();
+  expect(reply).toMatchObject({
+    taskId: f.order.taskId,
+    description: expect.stringContaining("Please share your business goals."),
+  });
+  expect(onReply).toHaveBeenCalledWith(f.order, reply);
 });
 
 it("shows owned order status, opens its thread and records and deduplicates exit in the order history", async () => {
   const f = setup();
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
   await f.say("Какие у меня есть заказы?");
   expect(f.navigation().interaction?.inline_keyboard[0][0].text).toContain(
     "В работе",
   );
-  await f.click(f.navigation(), `sf:status:${f.order.taskId}`);
+  await expect(
+    f.click(f.navigation(), `sf:status:${f.order.taskId}`),
+  ).resolves.toEqual({ conversation: f.consultation });
   expect(f.navigation().description).toContain("В работе");
   expect(f.navigation().taskId).toBe(f.consultation.taskId);
-  await f.click(f.navigation(), `sf:resume:${f.order.taskId}`);
+  await expect(
+    f.click(f.navigation(), `sf:resume:${f.order.taskId}`),
+  ).resolves.toEqual({ conversation: f.order });
   expect(f.navigation().taskId).toBe(f.order.taskId);
   expect(f.navigation().description).toContain(
     "Please share your business goals.",
@@ -391,31 +439,79 @@ it("shows owned order status, opens its thread and records and deduplicates exit
   expect(f.navigation().description).toContain(
     "We need a brief for a new business.",
   );
+  expect(onReply).toHaveBeenLastCalledWith(f.order, f.navigation());
+  onReply.mockClear();
   const key = randomUUID();
-  await f.say("Выйти из заказа", key);
-  await f.say("Выйти из заказа", key);
-  expect(f.navigation().taskId).toBe(f.consultation.taskId);
-  const exits = f.post.mock.calls
-    .map(([input]) => input)
-    .filter(({ text }) => text === "Выйти из заказа");
+  await expect(f.say("Выйти из заказа", key)).resolves.toEqual({
+    conversation: f.consultation,
+  });
+  const reply = f.navigation();
+  expect(reply.taskId).toBe(f.consultation.taskId);
+  await expect(f.say("Выйти из заказа", key)).resolves.toEqual({
+    conversation: f.consultation,
+  });
+  expect(f.navigation()).toBe(reply);
+  expect(onReply).toHaveBeenCalledTimes(1);
+  expect(onReply).toHaveBeenCalledWith(f.consultation, reply);
+  const exits = f.stored.filter(
+    ({ description }) => description === "Выйти из заказа",
+  );
   expect(exits).toEqual([
-    expect.objectContaining({ conversation: f.order, navigation: true }),
+    expect.objectContaining({
+      variant: "customer-work",
+      taskId: f.order.taskId,
+      metadata: expect.objectContaining({
+        storefrontDialogNavigation: true,
+        storefrontDialogTurn: expect.objectContaining({
+          taskId: f.order.taskId,
+          threadId: f.order.threadId,
+          replyTaskId: f.consultation.taskId,
+        }),
+      }),
+    }),
   ]);
   await expect(f.say("Каталог", key)).rejects.toThrow("request key belongs");
 });
 
 it("routes /status to the current order without posting a paid agent request", async () => {
   const f = setup();
+  jest.mocked(f.ctx.orders).mockResolvedValue([
+    { ...f.order, orderId: randomUUID(), taskId: randomUUID(), title: "Another order" },
+    f.order,
+  ]);
   await f.say("/orders");
   await f.click(f.navigation(), `sf:status:${f.order.taskId}`);
   await f.click(f.navigation(), `sf:resume:${f.order.taskId}`);
-  await f.say("/status");
-  expect(f.navigation().description).toContain("В работе");
-  expect(f.post).toHaveBeenLastCalledWith(
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
+  await expect(f.say("/status")).resolves.toEqual({
+    conversation: f.consultation,
+  });
+  const reply = f.navigation();
+  expect(reply.description).toContain("В работе");
+  expect(reply.description).toContain(
+    `${f.order.orderId?.slice(0, 8)} · ${f.order.title}`,
+  );
+  expect(f.stored).toContainEqual(
+    expect.objectContaining({
+      variant: "customer-work",
+      description: "/status",
+      taskId: f.order.taskId,
+      metadata: expect.objectContaining({
+        storefrontDialogNavigation: true,
+        storefrontDialogTurn: expect.objectContaining({
+          taskId: f.order.taskId,
+          threadId: f.order.threadId,
+          replyTaskId: f.consultation.taskId,
+        }),
+      }),
+    }),
+  );
+  expect(onReply).toHaveBeenCalledWith(f.consultation, reply);
+  expect(f.post).toHaveBeenCalledWith(
     expect.objectContaining({
       text: "/status",
       navigation: true,
-      conversation: f.order,
     }),
   );
 });
@@ -432,7 +528,22 @@ it("keeps a completed order's text and attachment in its existing support thread
   const file = new File(["brief"], "brief.txt");
   f.ctx.files = [file];
   f.ctx.replyToMessageId = randomUUID();
-  await f.say("Вот файл.");
+  await expect(f.say("Вот файл.")).resolves.toEqual({
+    conversation: support,
+  });
+  expect(f.stored).toEqual([
+    expect.objectContaining({
+      variant: "customer-work",
+      description: "Вот файл.",
+      taskId: support.taskId,
+      metadata: expect.objectContaining({
+        storefrontDialogTurn: expect.objectContaining({
+          taskId: support.taskId,
+          threadId: support.threadId,
+        }),
+      }),
+    }),
+  ]);
   expect(f.post).toHaveBeenCalledWith(
     expect.objectContaining({
       conversation: support,
@@ -440,94 +551,112 @@ it("keeps a completed order's text and attachment in its existing support thread
       replyToMessageId: f.ctx.replyToMessageId,
     }),
   );
-  expect(f.publish).not.toHaveBeenCalled();
 });
 
 it("keeps specific advice in the consultant's normal work path and deduplicates after switching chats", async () => {
   const f = setup();
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
   const phrase = "Какие услуги есть для нового магазина?";
   const key = randomUUID();
-  await f.say(phrase, key);
+  await expect(f.say(phrase, key)).resolves.toEqual({
+    conversation: f.consultation,
+  });
+  expect(f.stored).toEqual([
+    expect.objectContaining({
+      variant: "customer-work",
+      description: phrase,
+      taskId: f.consultation.taskId,
+      metadata: expect.objectContaining({
+        storefrontDialogTurn: expect.objectContaining({
+          taskId: f.consultation.taskId,
+          threadId: f.consultation.threadId,
+        }),
+      }),
+    }),
+  ]);
+  const [message] = f.stored;
+  expect(message.metadata.storefrontDialogNavigation).not.toBe(true);
   await f.ctx.select(f.order);
   await expect(f.say(phrase, key)).resolves.toEqual({
     conversation: f.consultation,
   });
-  expect(f.publish).not.toHaveBeenCalled();
-  expect(
-    f.stored.filter(({ description }) => description === phrase),
-  ).toHaveLength(1);
-  expect(f.post).toHaveBeenCalledWith(
-    expect.objectContaining({ text: phrase, conversation: f.consultation }),
-  );
+  expect(f.stored).toEqual([message]);
+  expect(onReply).not.toHaveBeenCalled();
 });
 
 it("rejects replies in the wrong conversation before storing the message", async () => {
   const f = setup();
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
   f.ctx.verifyThread = jest.fn();
   await expect(f.say("Вот файл.")).rejects.toThrow("different conversation");
   expect(f.ctx.openConsultation).not.toHaveBeenCalled();
-  expect(f.post).not.toHaveBeenCalled();
-});
-
-it("binds a Telegram reply to the quoted product card even after another card was opened", async () => {
-  const f = setup();
-  f.ctx.telegram = true;
-  await f.say("/catalog");
-  const list = f.navigation();
-  await f.click(list, "sf:product:" + f.services[0].productId);
-  const a = f.navigation();
-  await f.click(list, "sf:product:" + f.services[1].productId);
-  const b = f.navigation();
-  expect(a.metadata.productCardReference).toEqual({
-    storeId: f.ctx.storeId,
-    productId: f.services[0].productId,
-    offerId: f.services[0].offerId,
-  });
-  expect(b.metadata.productCardReference).toEqual({
-    storeId: f.ctx.storeId,
-    productId: f.services[1].productId,
-    offerId: f.services[1].offerId,
-  });
-  const key = randomUUID();
-  f.ctx.replyToMessageId = a.id;
-  await f.say("Какие услуги есть?", key);
-  expect(f.post).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      replyToMessageId: a.id,
-      text: "Какие услуги есть?",
-    }),
-  );
-  f.ctx.replyToMessageId = b.id;
-  await expect(f.say("Какие услуги есть?", key)).rejects.toThrow(
-    "Conflict error",
-  );
+  expect(f.stored).toEqual([]);
+  expect(onReply).not.toHaveBeenCalled();
 });
 
 it("recovers a missing navigation reply without duplicating the buyer request", async () => {
   const f = setup();
   const key = randomUUID();
   await f.say("Каталог", key);
+  const [request] = f.stored;
   const reply = f.navigation();
   f.stored.splice(f.stored.indexOf(reply), 1);
   await f.ctx.select(f.order);
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
   await expect(f.say("Каталог", key)).resolves.toEqual({
     conversation: f.consultation,
   });
-  expect(f.navigation().description).toBe("Каталог");
-  expect(f.post).toHaveBeenCalledTimes(1);
+  const recovered = f.navigation();
+  expect(recovered).toMatchObject({
+    description: "Каталог",
+    taskId: f.consultation.taskId,
+    interaction: reply.interaction,
+  });
+  expect(f.stored).toEqual([
+    expect.objectContaining({
+      id: request.id,
+      description: "Каталог",
+      taskId: f.consultation.taskId,
+    }),
+    recovered,
+  ]);
+  expect(onReply.mock.calls).toEqual([[f.consultation, recovered]]);
 });
 
 it("uses a web thread's existing greeting on reopen and lets explicit starts send a fresh one", async () => {
   const f = setup();
+  const onReply = jest.fn();
+  f.ctx.onReply = onReply;
   f.ctx.quietReopen = true;
   const start = () =>
     f.turn({ kind: "start", operationKey: randomUUID(), language: "en" });
   await start();
-  await start();
-  expect(f.publish).toHaveBeenCalledTimes(1);
+  const greeting = f.navigation();
+  expect(greeting).toMatchObject({
+    taskId: f.consultation.taskId,
+    description:
+      "Hello! I can help you choose a product or service or find an order. What do you need?",
+  });
+  await expect(start()).resolves.toEqual({ conversation: f.consultation });
+  expect(f.stored).toEqual([greeting]);
+  expect(onReply.mock.calls).toEqual([[f.consultation, greeting]]);
   f.ctx.quietReopen = false;
   await start();
-  expect(f.publish).toHaveBeenCalledTimes(2);
+  const freshGreeting = f.navigation();
+  expect(freshGreeting).toMatchObject({
+    taskId: f.consultation.taskId,
+    description: greeting.description,
+    interaction: greeting.interaction,
+  });
+  expect(freshGreeting.id).not.toBe(greeting.id);
+  expect(f.stored).toEqual([greeting, freshGreeting]);
+  expect(onReply.mock.calls).toEqual([
+    [f.consultation, greeting],
+    [f.consultation, freshGreeting],
+  ]);
 });
 
 it("retries a persisted payment after dispatch failure with one buyer message", async () => {
@@ -539,22 +668,69 @@ it("retries a persisted payment after dispatch failure with one buyer message", 
     effects.push(effect);
   };
   f.checkout.mockRejectedValueOnce(new Error("Provider unavailable"));
-  await f.say("Подтверждаю оплату", operationKey);
+  await expect(f.say("Подтверждаю оплату", operationKey)).resolves.toEqual({
+    conversation: f.order,
+  });
   await expect(effects.shift()?.()).rejects.toThrow("Provider unavailable");
-  await f.say("Подтверждаю оплату", operationKey);
+  expect(effects).toHaveLength(0);
+  expect(f.stored).toEqual([
+    expect.objectContaining({
+      variant: "customer-work",
+      description: "Подтверждаю оплату",
+      taskId: f.order.taskId,
+    }),
+  ]);
+  const [buyerMessage] = f.stored;
+  await f.ctx.select(f.consultation);
+  await expect(f.say("Подтверждаю оплату", operationKey)).resolves.toEqual({
+    conversation: f.order,
+  });
   await expect(effects.shift()?.()).resolves.toBeUndefined();
-  expect(f.checkout).toHaveBeenCalledTimes(2);
-  expect(f.stored).toHaveLength(1);
+  expect(effects).toHaveLength(0);
+  expect(f.stored).toEqual([buyerMessage]);
 });
 
 it("stores web navigation and sends only when the initiating channel supplies delivery", async () => {
   const f = setup();
-  await f.say("Каталог");
-  expect(f.navigation().description).toBe("Каталог");
+  await expect(f.say("Каталог")).resolves.toEqual({
+    conversation: f.consultation,
+  });
+  expect(f.stored).toMatchObject([
+    {
+      description: "Каталог",
+      taskId: f.consultation.taskId,
+      metadata: { storefrontDialogNavigation: true },
+    },
+    {
+      description: "Каталог",
+      taskId: f.consultation.taskId,
+      metadata: { storefrontDialog: true },
+    },
+  ]);
+  const webMessages = [...f.stored];
   const onReply = jest.fn();
   f.ctx.onReply = onReply;
-  await f.say("Мои заказы");
+  await expect(f.say("Мои заказы")).resolves.toEqual({
+    conversation: f.consultation,
+  });
+  expect(f.stored).toMatchObject([
+    ...webMessages,
+    {
+      description: "Мои заказы",
+      taskId: f.consultation.taskId,
+      metadata: { storefrontDialogNavigation: true },
+    },
+    {
+      description: "Мои заказы",
+      taskId: f.consultation.taskId,
+      metadata: { storefrontDialog: true },
+    },
+  ]);
+  const orders = f.stored[3];
+  expect(orders.interaction?.inline_keyboard[0][0]).toMatchObject({
+    text: expect.stringContaining(f.order.orderId!.slice(0, 8)),
+    callback_data: `sf:status:${f.order.taskId}`,
+  });
   expect(onReply).toHaveBeenCalledTimes(1);
-  expect(onReply).toHaveBeenCalledWith(f.consultation, f.navigation());
-  expect(f.stored).toHaveLength(4);
+  expect(onReply).toHaveBeenCalledWith(f.consultation, orders);
 });

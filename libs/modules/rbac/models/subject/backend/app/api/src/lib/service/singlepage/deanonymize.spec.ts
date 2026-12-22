@@ -45,50 +45,60 @@ describe("Given: a checkout email belongs to a subject", () => {
    *
    * Given: the current subject has no identity links.
    * When: deanonymization receives an email used elsewhere.
-   * Then: a new plain-email identity is created for the current subject
-   * without a global find-or-create lookup.
+   * Then: a new plain-email identity is created and linked only to the
+   * current subject.
    */
   it("When: subject has no identities Then: creates a subject-scoped contact identity", async () => {
-    const identity = {
-      find: jest.fn(),
-    } as any;
-    const subjectsToIdentities = {
-      find: jest.fn().mockResolvedValue([]),
-    } as any;
-    const service = new Service({
-      findById: jest.fn().mockResolvedValue({ id: "subject-current" }),
-      identity,
-      subjectsToIdentities,
-    });
-
-    await service.execute({
-      id: "subject-current",
-      email: "same@example.com",
-    });
-
-    expect(identity.find).not.toHaveBeenCalled();
-    expect(mockIdentityCreate).toHaveBeenCalledWith({
-      data: {
+    const contacts = [
+      {
+        id: "identity-other-subject",
         email: "same@example.com",
         provider: "email",
       },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "test-rbac-secret",
-        },
-      },
+    ];
+    const owners = [{ subjectId: "another", identityId: contacts[0].id }];
+    const service = new Service({
+      findById: jest.fn().mockResolvedValue({ id: "subject-current" }),
+      identity: { find: async () => contacts } as never,
+      subjectsToIdentities: {
+        find: async () =>
+          owners.filter((owner) => owner.subjectId === "subject-current"),
+      } as never,
     });
-    expect(mockSubjectsToIdentitiesCreate).toHaveBeenCalledWith({
-      data: {
-        subjectId: "subject-current",
-        identityId: "identity-created",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "test-rbac-secret",
-        },
-      },
+    const authorize = (options: { headers: Record<string, string> }) => {
+      if (options.headers["X-RBAC-SECRET-KEY"] !== "test-rbac-secret")
+        throw new Error("Identity write denied");
+    };
+    mockIdentityCreate.mockImplementation(async ({ data, options }) => {
+      authorize(options);
+      const contact = { ...data, id: "identity-created" };
+      contacts.push(contact);
+      return contact;
     });
+    mockSubjectsToIdentitiesCreate.mockImplementationOnce(
+      async ({ data, options }) => {
+        authorize(options);
+        owners.push(data);
+        return { ...data, id: "new-link" };
+      },
+    );
+    const buyer = await service.execute({
+      id: "subject-current",
+      email: "same@example.com",
+    });
+    expect(buyer.id).toBe("subject-current");
+    expect(contacts).toEqual([
+      {
+        id: "identity-other-subject",
+        email: "same@example.com",
+        provider: "email",
+      },
+      { id: "identity-created", email: "same@example.com", provider: "email" },
+    ]);
+    expect(owners).toEqual([
+      { subjectId: "another", identityId: "identity-other-subject" },
+      { subjectId: buyer.id, identityId: "identity-created" },
+    ]);
   });
 
   /**
@@ -99,6 +109,7 @@ describe("Given: a checkout email belongs to a subject", () => {
    * Then: no duplicate identity or relation is created.
    */
   it("When: subject already owns the email Then: reuses the linked identity", async () => {
+    const subject = { id: "subject-current" };
     const identity = {
       find: jest.fn().mockResolvedValue([
         {
@@ -118,50 +129,48 @@ describe("Given: a checkout email belongs to a subject", () => {
       ]),
     } as any;
     const service = new Service({
-      findById: jest.fn().mockResolvedValue({ id: "subject-current" }),
+      findById: jest.fn().mockResolvedValue(subject),
       identity,
       subjectsToIdentities,
     });
 
-    await service.execute({
+    const result = await service.execute({
       id: "subject-current",
       email: "same@example.com",
     });
 
-    expect(identity.find).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: ["identity-existing"],
-            },
-          ],
-        },
-      },
-    });
+    expect(result).toEqual(subject);
     expect(mockIdentityCreate).not.toHaveBeenCalled();
     expect(mockSubjectsToIdentitiesCreate).not.toHaveBeenCalled();
   });
 });
 
-it("uses an edited receipt email for the order without adding it as an account identity", async () => {
+it("keeps the buyer's linked login identity when the receipt email differs", async () => {
   mockIdentityCreate.mockClear();
+  mockSubjectsToIdentitiesCreate.mockClear();
+  const buyer = { id: "buyer" };
   const login = {
     id: "login",
     provider: "email_and_password",
     email: "login@example.test",
   };
   const service = new Service({
-    findById: jest.fn().mockResolvedValue({ id: "buyer" }),
+    findById: jest.fn().mockResolvedValue(buyer),
     subjectsToIdentities: {
-      find: jest.fn().mockResolvedValue([{ identityId: "login" }]),
+      find: jest
+        .fn()
+        .mockResolvedValue([{ subjectId: buyer.id, identityId: login.id }]),
     } as any,
     identity: {
       find: jest.fn().mockResolvedValue([login]),
     } as any,
   });
-  await service.execute({ id: "buyer", email: "receipt@example.test" });
+  const result = await service.execute({
+    id: buyer.id,
+    email: "receipt@example.test",
+  });
+
+  expect(result).toEqual(buyer);
   expect(mockIdentityCreate).not.toHaveBeenCalled();
+  expect(mockSubjectsToIdentitiesCreate).not.toHaveBeenCalled();
 });

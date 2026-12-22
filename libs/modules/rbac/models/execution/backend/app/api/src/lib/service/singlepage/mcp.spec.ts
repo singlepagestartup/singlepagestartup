@@ -181,21 +181,21 @@ it("projects schema fields from the SPS response while keeping raw records and a
 });
 
 it("discards cached exchanges when the delegated sender session changes", async () => {
-  const { service, scope, session } = fixture();
-  let digest = "";
+  const { service, scope, session, call } = fixture();
   const perform = jest.fn(async (round: IMcpRound) => {
-    digest ||= round.digest;
     return {
       state: "delivered",
-      requestDigest: digest,
-      result: { text: "null" },
+      requestDigest: round.digest,
+      result: { text: await service.call(round, [lookup]) },
     } as never;
   });
   Object.assign(session, { authorityKey: "first-session" });
-  await service.plan(scope, perform);
+  const { advice } = await service.plan(scope, perform);
+  expect(advice?.evidence).toContain("page one");
+  perform.mockResolvedValueOnce(await perform.mock.results[0].value);
   Object.assign(session, { authorityKey: "second-session" });
   await expect(service.plan(scope, perform)).resolves.toEqual({});
-  expect(perform.mock.calls[1][0].digest).not.toBe(digest);
+  expect(call).toHaveBeenCalledTimes(1);
 });
 
 it("keeps two paid tool rounds in native order and closes the connection", async () => {
@@ -227,15 +227,26 @@ it("keeps two paid tool rounds in native order and closes the connection", async
 });
 
 it("omits results from a changed catalog and makes no paid call without connections", async () => {
-  const { service, scope, session, open } = fixture();
-  const oldExecution = jest.fn().mockResolvedValue({
-    state: "delivered",
-    requestDigest: "stale",
-    result: { text: "private output" },
+  const { service, scope, session, open, call } = fixture();
+  const perform = jest.fn(async (round: IMcpRound) => {
+    return {
+      state: "delivered",
+      requestDigest: round.digest,
+      result: { text: await service.call(round, [lookup]) },
+    } as never;
   });
-  await expect(service.plan(scope, oldExecution)).resolves.toEqual({});
-  expect(session.close).toHaveBeenCalledTimes(1);
+  const { advice } = await service.plan(scope, perform);
+  expect(advice?.evidence).toContain("page one");
+  perform.mockResolvedValueOnce(await perform.mock.results[0].value);
+  session.tools = [
+    ...session.tools,
+    { ...tool, function: { ...tool.function, name: "catalog_categories" } },
+  ];
+  await expect(service.plan(scope, perform)).resolves.toEqual({});
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(session.close).toHaveBeenCalledTimes(2);
+  perform.mockClear();
   open.mockResolvedValue(undefined);
-  await expect(service.plan(scope, oldExecution)).resolves.toEqual({});
-  expect(oldExecution).toHaveBeenCalledTimes(1);
+  await expect(service.plan(scope, perform)).resolves.toEqual({});
+  expect(perform).not.toHaveBeenCalled();
 });

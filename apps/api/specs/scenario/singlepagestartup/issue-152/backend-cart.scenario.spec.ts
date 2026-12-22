@@ -1,152 +1,92 @@
 /**
- * BDD Suite: issue-152 backend cart behavior with real API and database.
+ * BDD Scenario: a buyer's saved cart (#152).
  *
- * Given: API server, database, and fixed RBAC test subject are running from apps/api/.env.
- * When: subject adds a product to cart and requests list/quantity endpoints.
- * Then: order + orders-to-products are persisted in DB, list returns cart orders, and quantity returns summed amount.
+ * Given: a signed-in buyer and a separate guest have empty carts.
+ * When: the buyer adds three units of a priced product and signs in again.
+ * Then: the same order, product, quantity and currency total appear on both
+ *       reads. The guest's cart stays empty and the buyer's details are private.
  */
-
+import { cleanScenarioRecords } from "../../test-utils/cleanup";
 import { authenticateScenarioSubject } from "./test-utils/auth";
-import { getCartStateFromDb } from "./test-utils/db";
 import {
-  clearSubjectCartOrders,
+  createCartGuest,
   createCartOrder,
   createCartScenarioFixtures,
-  getCartOrders,
-  getCartQuantity,
-  getCartQuantityRaw,
-  type TCartScenarioFixtures,
+  readCart,
+  removeFixtureCart,
+  requireEmptyCart,
 } from "./test-utils/fixtures";
 import { requestApi } from "./test-utils/http";
-import { waitForCondition } from "./test-utils/polling";
 
-async function clearHttpCache() {
-  const response = await requestApi({
-    method: "GET",
-    path: "/api/http-cache/clear",
-    // Flushing is an operator action and the route is guarded on itself
-    // (issue #277), so the scenario presents the same credential it uses for
-    // the other operator reads here.
-    includeSecret: true,
-  });
-
-  if (response.status !== 200) {
-    throw new Error(
-      `HTTP cache clear route must return 200. Got ${response.status}: ${JSON.stringify(response.payload)}`,
-    );
-  }
+async function signIn() {
+  const { id, jwt } = await authenticateScenarioSubject();
+  return { subjectId: id, jwt };
 }
 
-describe("Given: issue-152 backend cart scenario", () => {
-  let subjectId = "";
-  let jwt = "";
-  let fixtures: TCartScenarioFixtures | null = null;
+it("refreshes warmed cart reads and preserves the buyer's order across sign-in without changing another visitor's cart", async () => {
+  const unitPrice = 200;
+  const quantity = 3;
+  const empty = { orders: [], details: [], quantity: 0, totals: [] };
+  const buyer = await signIn();
+  await requireEmptyCart(buyer);
+  expect(await readCart(buyer)).toEqual(empty);
 
-  beforeAll(async () => {
-    const auth = await authenticateScenarioSubject();
-    subjectId = auth.id;
-    jwt = auth.jwt;
-    fixtures = await createCartScenarioFixtures();
-  });
-
-  beforeEach(async () => {
-    await clearSubjectCartOrders({ subjectId, jwt });
-  });
-
-  afterAll(async () => {
-    await clearSubjectCartOrders({ subjectId, jwt });
-    await fixtures?.cleanup();
-  });
-
-  it("When: Add to cart is called without existing new cart order Then: DB contains new cart order and orders-to-products relation", async () => {
-    if (!fixtures) {
-      throw new Error("Fixtures were not initialized");
-    }
-
-    const quantity = 2;
-
+  const guest = await createCartGuest(buyer.subjectId);
+  const cleanup = [guest.cleanup];
+  try {
+    expect(await readCart(guest)).toEqual(empty);
+    const fixtures = await createCartScenarioFixtures(unitPrice);
+    const { productId, currencyId, storeId } = fixtures;
+    cleanup.unshift(
+      () => removeFixtureCart(buyer, productId),
+      fixtures.cleanup,
+    );
     await createCartOrder({
-      subjectId,
-      jwt,
-      productId: fixtures.productId,
-      storeId: fixtures.storeId,
-      currencyId: fixtures.currencyId,
+      ...buyer,
+      productId,
+      storeId,
+      currencyId,
       quantity,
     });
 
-    const dbState = await getCartStateFromDb({
-      subjectId,
-      productId: fixtures.productId,
-    });
-
-    expect(dbState.cartOrders.length).toBeGreaterThan(0);
-    expect(dbState.ordersToProducts.length).toBeGreaterThan(0);
-    expect(dbState.ordersToProducts[0]?.quantity).toBe(quantity);
-  });
-
-  it("When: subject has new cart order Then: list returns cart orders and quantity endpoint returns sum", async () => {
-    if (!fixtures) {
-      throw new Error("Fixtures were not initialized");
-    }
-
-    const quantity = 3;
-
-    await createCartOrder({
-      subjectId,
-      jwt,
-      productId: fixtures.productId,
-      storeId: fixtures.storeId,
-      currencyId: fixtures.currencyId,
+    const current = await readCart(buyer);
+    const orderId = current.orders[0]?.id;
+    expect(orderId).toBeTruthy();
+    const order = { id: orderId, type: "cart", status: "new" };
+    const total = {
+      billingModuleCurrency: { id: currencyId },
+      total: unitPrice * quantity,
+    };
+    const expected = {
+      orders: [order],
+      details: [
+        {
+          ...order,
+          cartDetails: {
+            lines: [{ productId, quantity }],
+            billingModuleCurrencyId: currencyId,
+            totals: [total],
+          },
+        },
+      ],
       quantity,
+      totals: [{ ...total, orders: [{ id: orderId }] }],
+    };
+    expect(current).toMatchObject(expected);
+    expect(await readCart(guest)).toEqual(empty);
+
+    const denied = await requestApi<{ data?: unknown }>({
+      method: "GET",
+      path: `/api/rbac/subjects/${buyer.subjectId}/ecommerce-module/orders?includeCartDetails=true`,
+      token: guest.jwt,
     });
+    expect(denied.status).toBe(401);
+    expect(denied.payload.data ?? null).toBeNull();
 
-    const orders = await getCartOrders({
-      subjectId,
-      jwt,
-    });
-
-    expect(orders.length).toBeGreaterThan(0);
-    expect(orders[0]?.type).toBe("cart");
-
-    await waitForCondition(async () => {
-      const summedQuantity = await getCartQuantity({
-        subjectId,
-        jwt,
-      });
-
-      return summedQuantity === quantity;
-    });
-  });
-
-  it("When: quantity is requested before and after add-to-cart Then: endpoint returns fresh quantity without cache-bust params", async () => {
-    if (!fixtures) {
-      throw new Error("Fixtures were not initialized");
-    }
-
-    await clearHttpCache();
-
-    const beforeQuantity = await getCartQuantityRaw({
-      subjectId,
-      jwt,
-    });
-    expect(beforeQuantity).toBe(0);
-
-    await createCartOrder({
-      subjectId,
-      jwt,
-      productId: fixtures.productId,
-      storeId: fixtures.storeId,
-      currencyId: fixtures.currencyId,
-      quantity: 1,
-    });
-
-    await waitForCondition(async () => {
-      const afterQuantity = await getCartQuantityRaw({
-        subjectId,
-        jwt,
-      });
-
-      return afterQuantity === 1;
-    });
-  });
+    const returningBuyer = await signIn();
+    expect(returningBuyer.subjectId).toBe(buyer.subjectId);
+    expect(await readCart(returningBuyer)).toMatchObject(expected);
+  } finally {
+    await cleanScenarioRecords(cleanup);
+  }
 });

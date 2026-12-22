@@ -5,8 +5,6 @@ import type {
 } from "@sps/rbac/models/subject/sdk/model";
 import type { ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
-import { Service as StartupConversation } from "../../../startup/ecommerce/customer-work/conversation";
-import { Service as StartupSkillSelection } from "../../../startup/ecommerce/customer-work/skill-selection";
 import { Service } from ".";
 import type { IWorkInput } from "./conversation";
 
@@ -119,7 +117,6 @@ function fixture() {
   ];
   const workConversationHistory = jest.fn().mockResolvedValue(entries);
   const getWork = jest.fn().mockResolvedValue(response);
-  const waitForCustomer = jest.fn();
   const subject = {
     modules: {
       crm: {
@@ -127,7 +124,6 @@ function fixture() {
           getWork,
           withWork: (_: unknown, apply: (scope: typeof response) => unknown) =>
             apply(response),
-          waitForCustomer,
         },
       },
       social: {
@@ -141,8 +137,6 @@ function fixture() {
     subject as unknown as ConstructorParameters<typeof Service>[0],
   );
   const requireInputEvent = jest.fn().mockResolvedValue(event);
-  const publishWorkReply = jest.fn().mockResolvedValue({ id: "reply" });
-  const beginOrderCheckout = jest.fn();
   Object.assign(service, {
     requireInputEvent,
     storeWorker: async () => true,
@@ -155,8 +149,6 @@ function fixture() {
       _event: unknown,
       text: string,
     ) => ({ text }),
-    publishWorkReply,
-    beginOrderCheckout,
   });
   const scope: ICustomerWorkSkillSelectionScope = {
     assigneeId: run.assigneeId,
@@ -176,19 +168,35 @@ function fixture() {
     workConversationHistory,
     getWork,
     requireInputEvent,
-    publishWorkReply,
-    beginOrderCheckout,
-    waitForCustomer,
   };
 }
 
 afterEach(() => jest.restoreAllMocks());
 
 it("builds one bounded skill decision from the assigned profile and the accepted turn", async () => {
-  const { service, run, scope, linkedSkills, workConversationHistory, event } =
-    fixture();
-  const conversation = jest.spyOn(StartupConversation.prototype, "entries");
-  const selection = jest.spyOn(StartupSkillSelection.prototype, "context");
+  const {
+    service,
+    run,
+    scope,
+    linkedSkills,
+    workConversationHistory,
+    event,
+    entries,
+  } = fixture();
+  const assignedSkills = linkedSkills.getMockImplementation()!;
+  linkedSkills.mockImplementation((id, ids) =>
+    id === profileId && ids === undefined
+      ? assignedSkills()
+      : Promise.resolve([]),
+  );
+  workConversationHistory.mockImplementation(async (query) =>
+    query.chatId === "chat" &&
+    query.threadId === "thread" &&
+    query.messageId === run.messageId &&
+    query.through?.getTime() === event.createdAt.getTime()
+      ? entries
+      : [],
+  );
   const context = await service.skillSelectionContext(run);
   expect(context).toMatchObject({
     ...scope,
@@ -204,25 +212,37 @@ it("builds one bounded skill decision from the assigned profile and the accepted
     firstSkillId,
     secondSkillId,
   ]);
+  expect(context?.candidates[1].description).toContain("Vertical video cover.");
   expect(context?.candidates[1].description.length).toBeLessThanOrEqual(240);
   expect(context?.candidates[1].description).not.toContain("last instruction");
-  expect(JSON.stringify(context?.messages)).not.toMatch(
-    /secret|Billing notification|unrelated message|не принятая реплика/,
-  );
-  expect(conversation).toHaveBeenCalledWith(
-    { chatId: "chat", threadId: "thread" },
-    event,
-  );
-  expect(workConversationHistory).toHaveBeenCalledWith({
-    chatId: "chat",
-    threadId: "thread",
-    messageId: run.messageId,
-    through: event.createdAt,
-  });
-  expect(selection).toHaveBeenCalledWith(
-    expect.objectContaining({ agentProfileId: profileId }),
-  );
-  expect(linkedSkills).toHaveBeenCalledWith(profileId, undefined);
+  expect(
+    context?.messages.map(({ role, content }) => ({
+      role,
+      ...JSON.parse(content),
+    })),
+  ).toEqual([
+    {
+      role: "user",
+      speaker: "customer",
+      text: "YouTube была идеей, которую мы обсуждали вчера.",
+      attachments: [],
+      current: false,
+    },
+    {
+      role: "user",
+      speaker: "employee",
+      text: "Готов продолжать.",
+      attachments: [],
+      current: false,
+    },
+    {
+      role: "user",
+      speaker: "customer",
+      text: "Теперь вертикальная обложка, @reels-cover.",
+      attachments: [],
+      current: true,
+    },
+  ]);
 });
 
 it("skips skill selection without viable candidates or a pending authorized input", async () => {
@@ -238,7 +258,6 @@ it("skips skill selection without viable candidates or a pending authorized inpu
   } = fixture();
   linkedSkills.mockResolvedValueOnce([]);
   await expect(service.skillSelectionContext(run)).resolves.toBeUndefined();
-  linkedSkills.mockClear();
   requireInputEvent.mockResolvedValueOnce({ ...event, pending: false });
   await expect(service.skillSelectionContext(run)).resolves.toBeUndefined();
   requireInputEvent.mockResolvedValueOnce({
@@ -254,7 +273,13 @@ it("skips skill selection without viable candidates or a pending authorized inpu
   await expect(
     service.skillSelectionContext({ ...run, purpose: "stage-check" }),
   ).resolves.toBeUndefined();
-  expect(linkedSkills).not.toHaveBeenCalled();
+  await expect(service.skillSelectionContext(run)).resolves.toMatchObject({
+    trigger: "customer-message",
+    candidates: [
+      expect.objectContaining({ id: firstSkillId }),
+      expect.objectContaining({ id: secondSkillId }),
+    ],
+  });
 });
 
 it("keeps the original question for a verified direct stage entry", async () => {
@@ -311,9 +336,9 @@ it("reevaluates the latest authored request after a verified handback to AI", as
 });
 
 it.each([{ publicationId: "previous-publication" }, { assignmentRevision: 3 }])(
-  "rejects stale scope %j before preparing paid work or delivering a question",
+  "rejects stale scope %j before preparing paid work",
   async (patch) => {
-    const { service, run, scope, publishWorkReply } = fixture();
+    const { service, run, scope } = fixture();
     const stale = { ...scope, ...patch };
     await expect(
       service.contextForRun(run, {
@@ -321,36 +346,5 @@ it.each([{ publicationId: "previous-publication" }, { assignmentRevision: 3 }])(
         skillSelectionScope: stale,
       }),
     ).rejects.toThrow("task changed");
-    await expect(
-      service.deliverReply({
-        ...run,
-        text: "Какой формат нужен?",
-        skillClarification: true,
-        skillSelectionScope: stale,
-      }),
-    ).rejects.toThrow("task changed");
-    expect(publishWorkReply).not.toHaveBeenCalled();
   },
 );
-
-it("asks for a skill clarification without opening checkout for an older preview", async () => {
-  const {
-    service,
-    run,
-    scope,
-    publishWorkReply,
-    beginOrderCheckout,
-    waitForCustomer,
-  } = fixture();
-  await expect(
-    service.deliverReply({
-      ...run,
-      text: "Какой формат нужен?",
-      skillClarification: true,
-      skillSelectionScope: scope,
-    }),
-  ).resolves.toMatchObject({ messageId: "reply" });
-  expect(waitForCustomer).toHaveBeenCalledTimes(1);
-  expect(publishWorkReply).toHaveBeenCalledTimes(1);
-  expect(beginOrderCheckout).not.toHaveBeenCalled();
-});

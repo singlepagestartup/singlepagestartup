@@ -1,5 +1,8 @@
 import { workAccounts } from "../../test-utils/work-accounts";
-import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/model";
+import {
+  connectAgentProvider,
+  useOfflineInputCount,
+} from "../../test-utils/agent-provider";
 import { checkChatCover } from "./chat-cover";
 import { checkTaskChatScope } from "./task-chat-scope";
 import assert from "node:assert/strict";
@@ -913,8 +916,21 @@ it("transfers an eligible task between a manager and an agent without losing con
           text: "Please try this question",
           hasAttachments: false,
         };
+        await connectAgentProvider(
+          subject,
+          owner.id,
+          storeId,
+          agent.id,
+          "handoff-provider-fixture-key",
+        );
         const unanswered = await subject.customerWork.messageFromThread({
           ...question,
+          hasAttachments: true,
+          attachments: [
+            new File(["day,status\nMonday,available"], "delivery.csv", {
+              type: "text/csv",
+            }),
+          ],
           sourceSystemId: randomUUID(),
         });
         assert.ok(unanswered);
@@ -927,52 +943,64 @@ it("transfers an eligible task between a manager and an agent without losing con
         const [waiting] = await replyActions(thread.id, unanswered.id);
         expect(waiting.payload.status).toBe("running");
 
-        for (let attempt = 0; attempt < 4; attempt++) {
-          // Redeliver the published message to a fresh execution service.
-          const worker = createWorker(createScenarioAssembly());
-          const generate = jest
-            .spyOn(worker, "dispatch")
-            .mockRejectedValue(new Error("Temporary preparation failure"));
-          await worker.dispatchAssignedMessage(queued);
-          expect(generate).toHaveBeenCalledTimes(1);
-          if (attempt < 3) {
-            expect(
-              await subject.customerWork.listPendingWork({
-                taskId: scope.taskId,
-              }),
-            ).toEqual([]);
-            expect(
-              (await replyActions(thread.id, unanswered.id))[0],
-            ).toMatchObject({ id: waiting.id, payload: { status: "running" } });
-            assert.equal(
-              await subject.customerWork.preparationFailures(queued.eventId),
-              attempt + 1,
+        const history = async () =>
+          (await subject.crmWorkspace.thread(owner.id, discussion)).messages;
+        const beforeFailure = (await history()).map(({ id }) => id);
+        const failureText =
+          "I couldn’t prepare a reply. Please send your message again.";
+        const providerFetch = jest.spyOn(globalThis, "fetch").mockImplementation(
+          async () => Response.json({ error: "Unavailable" }, { status: 503 }),
+        );
+        try {
+          for (let attempt = 0; attempt < 4; attempt++) {
+            // Redeliver the published message to a fresh execution service.
+            const worker = createWorker(createScenarioAssembly());
+            useOfflineInputCount(worker);
+            await worker.dispatchAssignedMessage(queued);
+            expect(providerFetch).toHaveBeenCalledTimes(attempt + 1);
+            expect(providerFetch).toHaveBeenLastCalledWith(
+              "https://api.openai.com/v1/responses/input_tokens",
+              expect.objectContaining({ method: "POST" }),
             );
+            if (attempt < 3) {
+              expect(
+                await subject.customerWork.listPendingWork({
+                  taskId: scope.taskId,
+                }),
+              ).toEqual([]);
+              expect(await replyActions(thread.id, unanswered.id)).toMatchObject([
+                { id: waiting.id, payload: { status: "running" } },
+              ]);
+              expect((await history()).map(({ id }) => id)).toEqual(beforeFailure);
+            }
           }
+          expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
+          const failedHistory = await history();
+          expect(failedHistory.map(({ id }) => id)).toEqual(
+            expect.arrayContaining(beforeFailure),
+          );
+          expect(failedHistory.filter(({ id }) => !beforeFailure.includes(id)))
+            .toMatchObject([
+              {
+                description: failureText,
+                metadata: { customerWorkReplyFailure: "prepare" },
+              },
+            ]);
+          const worker = createWorker(createScenarioAssembly());
+          useOfflineInputCount(worker);
+          await worker.dispatchAssignedMessage(queued);
+          expect(providerFetch).toHaveBeenCalledTimes(4);
+          expect((await history()).map(({ id }) => id)).toEqual(
+            failedHistory.map(({ id }) => id),
+          );
+        } finally {
+          providerFetch.mockRestore();
         }
         expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
-        const failureNotice = await social.message.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "workReplyKey",
-                  method: "eq",
-                  value: customerWorkReplyFailureNoticeKey(queued.eventId),
-                },
-              ],
-            },
-          },
-        });
-        expect(failureNotice).toHaveLength(1);
-        expect(failureNotice[0].metadata).toMatchObject({
-          customerWorkReplyFailure: "prepare",
-        });
         expect(
-          (
-            await subject.crmWorkspace.thread(owner.id, discussion)
-          ).messages.map(({ id }) => id),
-        ).toContain(failureNotice[0].id);
+          (await subject.crmWorkspace.thread(owner.id, scope)).messages
+            .filter(({ description }) => description === failureText),
+        ).toEqual([]);
         expect(await replyActions(scope.threadId, unanswered.id)).toEqual([]);
         expect(
           await subject.customerWork.listPendingWork({ taskId: scope.taskId }),
@@ -1003,8 +1031,11 @@ it("transfers an eligible task between a manager and an agent without losing con
           await subject.crmWorkspace.thread(owner.id, discussion)
         ).messages;
         expect(
-          messages.filter(({ id }) => id === failureNotice[0].id),
+          messages.filter(({ description }) => description === failureText),
         ).toHaveLength(1);
+        expect(messages).toContainEqual(
+          expect.objectContaining({ description: "Delivery confirmed." }),
+        );
         const legacy = await open(owner.id, "Legacy shared account", true);
         assert.equal(
           (await settings.presentation(owner.id, legacy.chatId)).canManageChat,

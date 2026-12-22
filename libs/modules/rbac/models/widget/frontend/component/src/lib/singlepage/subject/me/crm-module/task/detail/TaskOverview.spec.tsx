@@ -231,10 +231,11 @@ it("assigns an AI employee to an unassigned task and preserves the operation key
 
 it("keeps the conversation visible when task management actions are unavailable", () => {
   openTask({ ...detail, canManageTasks: false });
-  expect(screen.getByText("Переписка задачи")).toBeInTheDocument();
+  expect(screen.getByText("Переписка задачи")).toBeVisible();
   expect(
     screen.queryByRole("radiogroup", { name: "Исполнитель задачи" }),
   ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Назначить" })).not.toBeInTheDocument();
 });
 
 it("disables the selection and submit controls while an assignment is pending", async () => {
@@ -396,7 +397,7 @@ it.each([
   expect(screen.getByText(label)).toBeVisible();
 });
 
-it("places assignment controls with the assignee and presents the order state without the event or expense lists", () => {
+it("shows the current assignee and canceled order without the event or expense lists", () => {
   openTask({
     ...detail,
     task: {
@@ -415,22 +416,16 @@ it("places assignment controls with the assignee and presents the order state wi
       },
     ],
   });
-  const assignee = within(
-    screen.getByRole("region", { name: "Исполнитель задачи" }),
-  );
   expect(
-    assignee.getByRole("link", { name: `Профиль · ${employee.name}` }),
+    screen.getByRole("link", { name: `Профиль · ${employee.name}` }),
   ).toHaveAttribute(
     "href",
     `/ru/ecommerce/stores/shop/employees/${employee.id}`,
   );
-  expect(assignee.getByRole("radio", { name: employee.name })).toBeChecked();
-  expect(assignee.getAllByRole("button", { name: "Назначить" })).toHaveLength(
-    1,
-  );
-  const order = within(document.getElementById("crm-order-order-1")!);
-  expect(order.getByText("Отменён")).toBeVisible();
-  expect(order.queryByText("Оплачен")).not.toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: employee.name })).toBeChecked();
+  expect(screen.getByRole("button", { name: "Назначить" })).toBeVisible();
+  expect(screen.getByText("Отменён")).toBeVisible();
+  expect(screen.queryByText("Оплачен")).not.toBeInTheDocument();
   expect(screen.queryByText("История и назначения")).not.toBeInTheDocument();
   expect(screen.queryByText("Перевод клиенту")).not.toBeInTheDocument();
 });
@@ -498,29 +493,23 @@ it("assigns only on submit and selects the current participant after the task is
   const { rerender } = render(view());
   const assignee = () =>
     within(screen.getByRole("region", { name: "Исполнитель задачи" }));
-  const viewRadios = () => assignee().getAllByRole("radio", { hidden: true });
-  const chat = within(screen.getByRole("region", { name: "Переписка" }));
-  expect(screen.getByRole("region", { name: "Переписка" })).toHaveAttribute(
-    "data-variant",
-    "me-social-module-profile-chat-overview-default",
-  );
+  expect(screen.getByRole("region", { name: "Переписка" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Анна" })).toHaveAttribute(
     "href",
     "/ru/ecommerce/stores/shop/customers/customer-1",
   );
   expect(
-    document.getElementById(`crm-task-${detail.task.id}`),
-  ).toContainElement(
     screen.getByRole("heading", { name: detail.task.label, level: 1 }),
-  );
-  expect(chat.queryByRole("link", { name: /Заказ/ })).toBeNull();
-  expect(chat.queryByRole("radiogroup")).toBeNull();
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: "order-1" })).not.toBeInTheDocument();
   expect(assignee().queryByRole("combobox")).toBeNull();
-  expect(assignee().queryByText("Взять в работу")).toBeNull();
-  expect(assignee().queryByText("Вернуть исполнителю этапа")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Взять в работу" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Вернуть исполнителю этапа" })).toBeNull();
   expect(assignee().getByRole("radio", { name: "Алиса" })).toBeChecked();
-  expect(viewRadios()).toHaveLength(2);
-  expect(viewRadios()[0]).toHaveAccessibleName("Алиса");
+  expect(assignee().getAllByRole("radio")).toHaveLength(2);
+  expect(assignee().getByRole("radio", { name: "Алиса" })).toHaveAccessibleDescription(
+    "ИИ-сотрудник · Текущий",
+  );
   expect(assignee().getByRole("button", { name: "Назначить" })).toBeDisabled();
 
   const user = userEvent.setup();
@@ -530,7 +519,10 @@ it("assigns only on submit and selects the current participant after the task is
     expect(assignee().getByRole("radio", { name: "Мария" })).toBeChecked(),
   );
   await user.keyboard("{/ArrowDown}");
-  expect(viewRadios()[0]).toHaveAccessibleName("Алиса");
+  expect(assignee().getByRole("radio", { name: "Алиса" })).toHaveAccessibleDescription(
+    "ИИ-сотрудник · Текущий",
+  );
+  expect(assignee().getByRole("button", { name: "Назначить" })).toBeEnabled();
   expect(mockCommand).not.toHaveBeenCalled();
   await user.click(assignee().getByRole("button", { name: "Назначить" }));
   expect(mockCommand).toHaveBeenCalledTimes(1);
@@ -570,10 +562,16 @@ it("assigns only on submit and selects the current participant after the task is
     "href",
     "/ru/ecommerce/stores/shop/orders/order-1",
   );
-  expect(chat.queryByRole("link", { name: "order-1" })).toBeNull();
+  expect(screen.getByText("Новый")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Переписка" })).toBeVisible();
   expect(assignee().getByRole("radio", { name: "Мария" })).toBeChecked();
-  expect(viewRadios()).toHaveLength(2);
-  expect(viewRadios()[0]).toHaveAccessibleName("Мария");
+  expect(assignee().getAllByRole("radio")).toHaveLength(2);
+  expect(assignee().getByRole("radio", { name: "Мария" })).toHaveAccessibleDescription(
+    "Сотрудник магазина · Текущий",
+  );
+  expect(assignee().getByRole("radio", { name: "Алиса" })).toHaveAccessibleDescription(
+    "ИИ-сотрудник",
+  );
   expect(assignee().getByRole("button", { name: "Назначить" })).toBeDisabled();
   await user.click(assignee().getByRole("radio", { name: "Алиса" }));
   expect(mockCommand).toHaveBeenCalledTimes(1);
@@ -705,6 +703,7 @@ it("lets the store manager take over a service chat and return it to its origina
         ...agentTask,
         assigneeId: "manager-1",
         assigneeKind: "human",
+        revision: 8,
         assignmentRevision: 2,
       },
     },
@@ -712,12 +711,28 @@ it("lets the store manager take over a service chat and return it to its origina
   first.rerender(view());
   expect(screen.getByRole("button", { name: "Сменить этап" })).toBeVisible();
   expect(screen.getByRole("radio", { name: "Мария" })).toBeChecked();
+  expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
   await userEvent.click(screen.getByRole("radio", { name: employee.name }));
   await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() =>
     expect(mockCommand).toHaveBeenLastCalledWith({
       kind: "assign",
-      assignment: expect.objectContaining({ assigneeId: employee.id }),
+      assignment: expect.objectContaining({
+        assigneeId: employee.id,
+        expectedRevision: 8,
+      }),
     }),
   );
+  mockUseDetail.mockReturnValue({
+    data: {
+      ...service,
+      task: { ...agentTask, revision: 9, assignmentRevision: 3 },
+    },
+  });
+  first.rerender(view());
+  expect(screen.getByRole("radio", { name: employee.name })).toBeChecked();
+  expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "Сменить этап" }),
+  ).not.toBeInTheDocument();
 });

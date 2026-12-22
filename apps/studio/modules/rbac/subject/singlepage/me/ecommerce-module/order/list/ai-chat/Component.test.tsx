@@ -4,6 +4,7 @@ import { Component as Subject } from "../../../../../..";
 import { AccountProvider } from "../../../../account/Account";
 import { aiChatAccount } from "../../../../account/fixture";
 import type { IRepeatState } from "./interface";
+import orders from "./orders.json";
 
 function render(repeatState: IRepeatState) {
   return renderToStaticMarkup(
@@ -36,8 +37,17 @@ test("only the repeated row shows pending and success offers the cart", () => {
 });
 
 test("paid purchases have no repeat action", () => {
-  const html = render("idle");
-  expect(html.match(/Повторить заказ/g)).toHaveLength(3);
-  expect(html).toContain("Оплачено");
-  expect(html).toContain("Отменяется");
+  const rows = render("idle").match(/<li\b[^>]*>[\s\S]*?<\/li>/g) ?? [];
+  const paidOrders = orders.filter((order) => order.status === "Paid");
+  expect(paidOrders.length).toBeGreaterThan(0);
+  for (const order of paidOrders) {
+    const row = rows.find((row) => row.includes(order.id));
+    expect(row).toContain("Оплачено");
+    expect(row).toContain("Чек");
+    expect(row).not.toContain("Повторить заказ");
+  }
+  for (const status of ["Ожидает оплаты", "Ошибка оплаты", "Отменяется"]) {
+    const row = rows.find((row) => row.includes(status));
+    expect(row).toContain("Повторить заказ");
+  }
 });

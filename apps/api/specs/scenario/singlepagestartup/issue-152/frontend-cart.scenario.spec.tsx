@@ -7,7 +7,7 @@
  *
  * Given: jsdom renders real module components and JWT cookie for a real subject.
  * When: user clicks Add to cart in the UI.
- * Then: visible cart badge is correct after reload and backend quantity endpoint confirms side effects.
+ * Then: the API returns one item and a freshly mounted cart shows exactly one.
  */
 
 jest.mock("@sps/shared-utils", () => {
@@ -22,6 +22,12 @@ jest.mock("@sps/shared-utils", () => {
     },
   };
 });
+
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/",
+}));
 
 jest.mock("wagmi", () => ({
   useConnection: () => ({
@@ -47,8 +53,21 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => {
     "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/ecommerce-module/order/list/quantity-default",
   );
 
+  const { Component: OrderCreate } = jest.requireActual(
+    "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/ecommerce-module/order/create-default/ClientComponent",
+  );
+  const { Component: CartWidget } = jest.requireActual(
+    "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/cart-default/ClientComponent",
+  );
+
   return {
     Component: (props: Parameters<typeof Subject>[0]) => {
+      if (props.variant === "ecommerce-module-order-create-default") {
+        return <OrderCreate {...props} />;
+      }
+      if (props.variant === "me-ecommerce-module-cart-default") {
+        return <CartWidget {...props} />;
+      }
       if (props.variant === "authentication-me-default") {
         return <AuthenticationMeDefault {...props} />;
       }
@@ -57,29 +76,24 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => {
         return <OrderListQuantityDefault {...props} />;
       }
 
-      if (props.variant === "ecommerce-module-order-list-checkout-default") {
-        return null;
-      }
-
       return null;
     },
   };
 });
 
-import type { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   Provider as ClientApiProvider,
   queryClient,
 } from "@sps/shared-frontend-client-api";
-import { Component as OrderCreate } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/ecommerce-module/order/create-default/ClientComponent";
-import { Component as CartWidget } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/cart-default/ClientComponent";
 import {
   authenticateScenarioSubject,
   type TScenarioSubject,
 } from "./test-utils/auth";
 import {
-  clearSubjectCartOrders,
+  requireEmptyCart,
+  removeFixtureCart,
   createCartScenarioFixtures,
   getCartQuantityRaw,
   type TCartScenarioFixtures,
@@ -96,17 +110,22 @@ describe("Given: issue-152 frontend cart scenario", () => {
     subjectId = auth.id;
     jwt = auth.jwt;
     subject = auth.subject;
+    await requireEmptyCart({ subjectId, jwt });
     fixtures = await createCartScenarioFixtures();
   });
 
   beforeEach(async () => {
-    await clearSubjectCartOrders({ subjectId, jwt });
+    await requireEmptyCart({ subjectId, jwt });
     queryClient.clear();
     document.cookie = `rbac.subject.jwt=${jwt}; path=/`;
   });
 
+  afterEach(async () => {
+    if (subjectId && jwt && fixtures)
+      await removeFixtureCart({ subjectId, jwt }, fixtures.productId);
+  });
+
   afterAll(async () => {
-    await clearSubjectCartOrders({ subjectId, jwt });
     queryClient.clear();
     await fixtures?.cleanup();
   });
@@ -122,7 +141,7 @@ describe("Given: issue-152 frontend cart scenario", () => {
       render(
         <ClientApiProvider>
           <>
-            <OrderCreate
+            <Subject
               isServer={false}
               variant="ecommerce-module-order-create-default"
               data={scenarioSubject}
@@ -132,22 +151,29 @@ describe("Given: issue-152 frontend cart scenario", () => {
               language="en"
             />
 
-            <div data-testid="cart-widget">
-              <CartWidget
-                isServer={false}
-                variant="me-ecommerce-module-cart-default"
-                data={scenarioSubject}
-                language="en"
-              />
-            </div>
+            <Subject
+              isServer={false}
+              variant="me-ecommerce-module-cart-default"
+              data={scenarioSubject}
+              language="en"
+            />
           </>
         </ClientApiProvider>,
       );
 
     const initialView = renderScenario();
+    // Live API requests can outlast the default one-second jsdom wait.
+    const options = { timeout: 10000 };
 
-    const addButton = screen.getByRole("button", { name: "Add to cart" });
-    await waitFor(() => expect(addButton).toHaveProperty("disabled", false));
+    const addButton = await screen.findByRole(
+      "button",
+      { name: "Add to cart" },
+      options,
+    );
+    await waitFor(
+      () => expect(addButton).toHaveProperty("disabled", false),
+      options,
+    );
     fireEvent.click(addButton);
 
     await waitFor(async () => {
@@ -157,22 +183,15 @@ describe("Given: issue-152 frontend cart scenario", () => {
       });
 
       expect(backendQuantity).toBe(1);
-    });
+    }, options);
 
     initialView.unmount();
     queryClient.clear();
     renderScenario();
 
     await waitFor(() => {
-      const cartWidget = screen.getByTestId("cart-widget");
-      expect(cartWidget.textContent).toContain("1");
-    });
-
-    const backendQuantity = await getCartQuantityRaw({
-      subjectId,
-      jwt,
-    });
-
-    expect(backendQuantity).toBe(1);
+      const cartWidget = screen.getByRole("button", { name: "Open cart" });
+      expect(cartWidget.textContent).toBe("1");
+    }, options);
   });
 });

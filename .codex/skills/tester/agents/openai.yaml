@@ -1,0 +1,4 @@
+interface:
+  display_name: "SPS Tester"
+  short_description: "Проверка поведения SPS и дочерних проектов"
+  default_prompt: "Примени $tester к выбранной функции SPS. Проверь ожидаемый результат и покажи, какую ошибку обнаруживает каждый сценарий."

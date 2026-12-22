@@ -16,7 +16,6 @@ import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/d
 import { Table as Intent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as IntentInvoices } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
-import { Table as InvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Denomination } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
@@ -52,7 +51,20 @@ async function wallet(currencyIds: string[]) {
   );
   return row.id;
 }
+async function invoiceLinks(transactionIds: string[]) {
+  if (!transactionIds.length) return [];
+  return billing.invoicesToTransactions.find({
+    params: {
+      filters: {
+        and: [
+          { column: "transactionId", method: "inArray", value: transactionIds },
+        ],
+      },
+    },
+  });
+}
 async function documents(transactionId: string) {
+  const links = await invoiceLinks([transactionId]);
   return db
     .select({
       intentId: Intent.id,
@@ -63,11 +75,15 @@ async function documents(transactionId: string) {
       provider: Invoice.provider,
       paymentUrl: Invoice.paymentUrl,
     })
-    .from(InvoiceTransactions)
-    .innerJoin(Invoice, eq(Invoice.id, InvoiceTransactions.invoiceId))
+    .from(Invoice)
     .innerJoin(IntentInvoices, eq(IntentInvoices.invoiceId, Invoice.id))
     .innerJoin(Intent, eq(Intent.id, IntentInvoices.paymentIntentId))
-    .where(eq(InvoiceTransactions.transactionId, transactionId));
+    .where(
+      inArray(
+        Invoice.id,
+        links.map((link) => link.invoiceId),
+      ),
+    );
 }
 function transfer(
   senderWalletId: string,
@@ -108,10 +124,7 @@ afterEach(async () => {
         inArray(TransactionLinks.targetTransactionId, ids),
       ),
     );
-  const invoices = db
-    .select({ id: InvoiceTransactions.invoiceId })
-    .from(InvoiceTransactions)
-    .where(inArray(InvoiceTransactions.transactionId, ids));
+  const invoices = (await invoiceLinks(ids)).map((link) => link.invoiceId);
   await db
     .delete(Intent)
     .where(
@@ -422,9 +435,11 @@ it("requires the full transfer and fee, then posts both exactly once", async () 
   const retry = await billing.transaction.postWalletOperation(input);
   expect(retry.id).toBe(receipt.id);
   const originalDocuments = await documents(receipt.id);
-  await db
-    .delete(InvoiceTransactions)
-    .where(eq(InvoiceTransactions.transactionId, receipt.id));
+  expect(originalDocuments).toMatchObject([{ invoiceStatus: "paid" }]);
+  for (const { id } of await invoiceLinks([receipt.id])) {
+    await billing.invoicesToTransactions.delete({ id });
+  }
+  expect(await documents(receipt.id)).toEqual([]);
   const recovered = await billing.transaction.postWalletOperation(input);
   expect(recovered.id).toBe(receipt.id);
   expect(await documents(receipt.id)).toEqual(originalDocuments);
@@ -558,7 +573,7 @@ it("records an exact 18-place credit and its one-unit fee without losing the fra
   expect(await billing.walletsToCurrencies.total(a, coin)).toBe("0");
 });
 
-it("reconstructs the accepted movement and charge order from scalar transactions and wallet relations", async () => {
+it("reconstructs the accepted movement and charge order in wallet operation receipts", async () => {
   const rub = await currency(2);
   const a = await wallet([rub]);
   const b = await wallet([rub]);
@@ -595,37 +610,17 @@ it("reconstructs the accepted movement and charge order from scalar transactions
   ];
 
   const first = await billing.transaction.postWalletOperation(input);
-  const stored = await db
-    .select()
-    .from(Transaction)
-    .where(
-      inArray(
-        Transaction.id,
-        db
-          .select({ id: Denomination.transactionId })
-          .from(Denomination)
-          .where(eq(Denomination.currencyId, rub)),
-      ),
-    );
-  expect(stored.map(({ kind }) => kind).sort()).toEqual([
-    "charge",
-    "charge",
-    "charge",
-    "transfer",
+  expect(first.walletPosting?.movements).toEqual([
+    { ...input.movements[0], amount: "2" },
+    { ...input.movements[1], amount: "10" },
   ]);
-  for (const row of stored) {
-    expect(row).not.toHaveProperty("currencyId");
-    expect(row).not.toHaveProperty("walletPosting");
-    expect(row).not.toHaveProperty("settlement");
-  }
-  expect(
-    first.walletPosting?.movements.map(({ chargeId }) => chargeId),
-  ).toEqual(["wallet-fee", undefined]);
-  expect(first.walletPosting?.charges.map(({ id }) => id)).toEqual([
-    "external-fee",
-    "wallet-fee",
-    "zero-fee",
+  expect(first.walletPosting?.charges).toEqual([
+    { ...input.charges[0], amount: "1" },
+    { ...input.charges[1], amount: "2" },
+    { ...input.charges[2], amount: "0" },
   ]);
+  expect(await billing.walletsToCurrencies.total(b, rub)).toBe("10");
+  expect(await billing.walletsToCurrencies.total(feeWallet, rub)).toBe("2");
   expect(await billing.walletsToCurrencies.total(a, rub)).toBe("8");
   expect(await billing.walletsToCurrencies.total(processor, rub)).toBe("0");
   expect(

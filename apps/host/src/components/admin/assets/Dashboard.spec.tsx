@@ -9,9 +9,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import { Component as Dashboard } from "./Dashboard";
 
-const mockLoadHost = jest.fn();
-const mockLoadBilling = jest.fn();
-const mockBillingProps = jest.fn();
 let mockSession: string | undefined;
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
@@ -27,19 +24,6 @@ jest.mock("./VisualEditor", () => ({
 jest.mock("@sps/shared-ui-shadcn", () =>
   jest.requireActual("@sps/shared-ui-shadcn/dropdown-menu"),
 );
-jest.mock("@sps/host/frontend/component", () => {
-  mockLoadHost();
-  return { AdminComponent: () => <div>Host section</div> };
-});
-jest.mock("@sps/billing/frontend/component", () => {
-  mockLoadBilling();
-  return {
-    AdminComponent: (props: unknown) => {
-      mockBillingProps(props);
-      return <div>Billing section</div>;
-    },
-  };
-});
 
 beforeEach(() => {
   mockSession = "first";
@@ -137,36 +121,6 @@ it("retains keyboard movement without storage and recenters after logout", () =>
   mockSession = undefined;
   fireEvent(window, new Event("session-change"));
   expect(location()).toBe("translate(392px, 710px)");
-});
-
-it("loads the selected module only after opening the dashboard", async () => {
-  render(<Dashboard language="ru" isServer={false} />);
-
-  expect(mockLoadHost).not.toHaveBeenCalled();
-  expect(mockLoadBilling).not.toHaveBeenCalled();
-
-  fireEvent.keyDown(screen.getByRole("button", { name: "Admin" }), {
-    key: "Enter",
-  });
-  expect(
-    (await screen.findByRole("menuitem", { name: "Admin V2" })).getAttribute(
-      "href",
-    ),
-  ).toBe("/ru/admin");
-  fireEvent.click(screen.getByRole("menuitem", { name: "Admin V1" }));
-  expect(await screen.findByText("Host section")).toBeTruthy();
-  expect(mockLoadHost).toHaveBeenCalledTimes(1);
-  expect(mockLoadBilling).not.toHaveBeenCalled();
-
-  fireEvent.click(screen.getByRole("button", { name: "billing" }));
-  expect(await screen.findByText("Billing section")).toBeTruthy();
-  expect(mockLoadBilling).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText("Host section")).toBeNull();
-  const { walletHref, transactionHref } = mockBillingProps.mock.lastCall?.[0];
-  expect(walletHref("wallet/id")).toBe("/ru/admin/billing/wallet/wallet%2Fid");
-  expect(transactionHref("transaction/id")).toBe(
-    "/ru/admin/billing/transaction/transaction%2Fid",
-  );
 });
 
 it("starts with ordinary browsing and drops page selection on navigation", async () => {

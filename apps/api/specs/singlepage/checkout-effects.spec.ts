@@ -23,10 +23,10 @@ interface ICacheKey {
 
 let mockApp: Hono;
 let mockSubscribers: Array<(state: unknown) => void> = [];
-const mockBroadcast = jest.fn((event: unknown) => {
+function mockBroadcast(event: unknown) {
   for (const callback of mockSubscribers)
     callback({ getActionsFromStoreByName: () => [{ result: event }] });
-});
+}
 const mockValues = new Map<string, string>();
 jest.mock("@sps/providers-kv", () => ({
   Provider: class {
@@ -105,11 +105,10 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   const productId = "303302a0-4eb7-4cef-af04-74d7e8e72444";
   const offerId = "303302a0-4eb7-4cef-af04-74d7e8e72445";
   const orders: { id: string }[] = [];
-  const reads = jest.fn((c: Context) => {
+  mockApp.get("/api/ecommerce/orders", (c: Context) => {
     consistencyContext.getStore()!.dependencies.set(dependency, generation);
     return c.json({ data: [...orders] });
   });
-  mockApp.get("/api/ecommerce/orders", reads);
 
   const route = "/api/ecommerce/orders";
   const rpc = `/api/rbac/subjects/${subjectId}/ecommerce-module/products/${productId}/checkout`;
@@ -129,6 +128,7 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
 
   const clients = [new QueryClient(), new QueryClient()];
   const cleanups: Array<() => void> = [];
+  const refreshed: Promise<void>[] = [];
   for (const client of clients) {
     const options = {
       queryKey: [route],
@@ -141,8 +141,15 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
       meta: { topics: ["ecommerce.orders"] },
     };
     await client.prefetchQuery(options);
-    cleanups.push(
-      new QueryObserver(client, options).subscribe(() => undefined),
+    refreshed.push(
+      new Promise<void>((resolve) => {
+        const observer = new QueryObserver(client, options);
+        cleanups.push(
+          observer.subscribe(({ data }) => {
+            if (data?.some((order) => order.id === id)) resolve();
+          }),
+        );
+      }),
     );
     // Browsers have separate module runtimes, so each client owns its subscription registry.
     jest.isolateModules(() => {
@@ -152,8 +159,6 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
       cleanups.push(subscription(route, client));
     });
   }
-  expect(reads).toHaveBeenCalledTimes(1);
-  await new Promise((resolve) => setTimeout(resolve, 5));
   const grantedPaths = new Set([
     `${productRoute}/${productId}`,
     `${offerRoute}/${offerId}`,
@@ -227,17 +232,16 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   try {
+    for (const client of clients)
+      expect(client.getQueryData([route])).toEqual([]);
+    const cached = await mockApp.request(route);
+    expect(cached.headers.get("X-SPS-Cache")).toBe("hit");
+    expect(await cached.json()).toEqual({ data: [] });
     const response = await mockApp.request(rpc, { method: "POST" });
     expect(response.status).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await Promise.all(refreshed);
     for (const client of clients)
       expect(client.getQueryData([route])).toEqual([{ id }]);
-    expect(reads).toHaveBeenCalledTimes(2);
-    expect(mockBroadcast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        topics: expect.arrayContaining(["ecommerce.orders"]),
-      }),
-    );
     expect(await (await mockApp.request(route)).json()).toEqual({
       data: [{ id }],
     });

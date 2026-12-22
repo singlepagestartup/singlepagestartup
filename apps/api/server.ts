@@ -46,6 +46,7 @@ await consistencyMiddleware.start();
 serve({
   fetch: app.fetch,
   port: API_SERVICE_PORT,
+  hostname: process.env["API_SERVICE_BIND_HOST"] || undefined,
   websocket,
   idleTimeout: 0,
   maxRequestBodySize: API_MAX_REQUEST_BODY_BYTES,

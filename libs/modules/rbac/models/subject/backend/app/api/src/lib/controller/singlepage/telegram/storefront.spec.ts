@@ -61,6 +61,17 @@ it("passes each channel's customer JWT to the same consultation dialog", async (
     body: JSON.stringify({ operation: "dialog", turn }),
   });
   expect(web.status).toBe(200);
+  await expect(web.json()).resolves.toEqual({
+    data: { conversation: { taskId: "task" } },
+  });
+  expect(dialog).toHaveBeenCalledWith(
+    "buyer",
+    turn,
+    expect.objectContaining({
+      scope: "web",
+      senderAccessToken: "web-buyer-access",
+    }),
+  );
   const body = new FormData();
   body.set(
     "data",
@@ -76,17 +87,10 @@ it("passes each channel's customer JWT to the same consultation dialog", async (
     body,
   });
   expect(telegram.status).toBe(200);
-  expect(dialog).toHaveBeenNthCalledWith(
-    1,
-    "buyer",
-    turn,
-    expect.objectContaining({
-      scope: "web",
-      senderAccessToken: "web-buyer-access",
-    }),
-  );
-  expect(dialog).toHaveBeenNthCalledWith(
-    2,
+  await expect(telegram.json()).resolves.toEqual({
+    data: { conversation: { taskId: "task" } },
+  });
+  expect(dialog).toHaveBeenCalledWith(
     "buyer",
     turn,
     expect.objectContaining({
@@ -179,6 +183,7 @@ it("resolves a Telegram callback and refuses a client-supplied Social message ID
       operationKey,
       fromId: "9",
       chatId: "9",
+      telegramMessageId: "91",
       messageId,
       value: "sf:catalog",
     }),
@@ -196,7 +201,7 @@ it("resolves a Telegram callback and refuses a client-supplied Social message ID
       app.request(input as string, init),
     );
   try {
-    await api.telegramStorefront({
+    const result = await api.telegramStorefront({
       host,
       secret: "operator",
       fromId: 9,
@@ -209,6 +214,7 @@ it("resolves a Telegram callback and refuses a client-supplied Social message ID
         telegramMessageId: "91",
       },
     });
+    expect(result.conversation?.taskId).toBe("task");
     expect(telegramStorefrontCustomer).toHaveBeenCalledWith("9", false);
     expect(dialog).toHaveBeenCalledWith(
       "buyer",

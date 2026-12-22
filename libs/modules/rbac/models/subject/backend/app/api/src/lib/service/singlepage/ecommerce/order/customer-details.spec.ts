@@ -254,6 +254,19 @@ describe("Customer order details", () => {
       receiptFileId: "receipt",
       expertArchive: ["private"],
     });
+    const delivery = {
+      id: "result",
+      versionId: "delivered-version",
+      name: "result.pdf",
+      savedToKnowledge: false,
+    };
+    service.orderWork.profileKnowledgeResult.mockResolvedValue(delivery);
+    const path =
+      "/api/rbac/subjects/subject/ecommerce-module/orders/order/work/artifacts/receipt";
+    service.protectedContent.hasGrant.mockImplementation(
+      async (grantee, resource, method) =>
+        grantee === subjectId && resource === path && method === "GET",
+    );
     const list = await reader.execute({
       subjectId,
       ownedHistoryOrderIds: ["order"],
@@ -264,27 +277,18 @@ describe("Customer order details", () => {
       price: { amount: 25, symbol: "₽", precision: 2 },
     });
     expect(list.get("order")?.checkout).toBeUndefined();
-    expect(service.orderWork.profileKnowledgeResult).not.toHaveBeenCalled();
-    const delivery = {
-      id: "result",
-      versionId: "delivered-version",
-      name: "result.pdf",
-      savedToKnowledge: false,
-    };
-    service.orderWork.profileKnowledgeResult.mockResolvedValue(delivery);
+    expect(list.get("order")?.deliveredResult).toBeUndefined();
+    expect(list.get("order")?.discussion).toBeUndefined();
     const result = await reader.execute({
       subjectId,
       ownedHistoryOrderIds: ["order"],
       requestedOrderId: "order",
     });
     expect(result.get("order")?.deliveredResult).toEqual(delivery);
-    const path =
-      "/api/rbac/subjects/subject/ecommerce-module/orders/order/work/artifacts/receipt";
-    expect(service.protectedContent.hasGrant).toHaveBeenCalledWith(
-      subjectId,
-      path,
-      "GET",
-    );
+    expect(result.get("order")?.discussion).toEqual({
+      chatId: "chat",
+      threadId: "thread",
+    });
     expect(result.get("order")?.checkout).toEqual({
       email: "buyer@example.test",
       paymentProvider: "dummy",
@@ -293,11 +297,22 @@ describe("Customer order details", () => {
       total: { amount: 25, symbol: "₽", precision: 2 },
       receipts: [{ id: "receipt", path }],
     });
+    const foreign = await reader.execute({
+      subjectId: "other-subject",
+      ownedHistoryOrderIds: ["other-order"],
+      requestedOrderId: "order",
+    });
+    expect([...foreign.keys()]).toEqual(["other-order"]);
     service.protectedContent.hasGrant.mockResolvedValue(false);
     const revoked = await reader.execute({
       subjectId,
       ownedHistoryOrderIds: ["order"],
       requestedOrderId: "order",
+    });
+    expect(revoked.get("order")?.checkout?.total).toEqual({
+      amount: 25,
+      symbol: "₽",
+      precision: 2,
     });
     expect(revoked.get("order")?.checkout?.receipts).toBeUndefined();
   });
@@ -660,28 +675,53 @@ describe("Customer order details", () => {
 
   it("returns only the identifiers of the authorized task thread", async () => {
     const { reader, service } = fixture();
-    const details = await reader.execute({
+    const thread = { chatId: "customer-chat", threadId: "customer-thread" };
+    service.customerWork.discussionForOrder.mockImplementation(
+      async ({ customerId, orderId }) =>
+        customerId === subjectId && orderId === "order"
+          ? { taskId: "private-task", ...thread }
+          : undefined,
+    );
+    service.socialModuleChatLifecycleAssertSubjectOwnsChat.mockImplementation(
+      async ({ subjectId: memberId, socialModuleChatId }) => {
+        if (memberId !== subjectId || socialModuleChatId !== thread.chatId) {
+          throw new Error("Authorization error. Not a participant");
+        }
+      },
+    );
+    service.customerWork.assertChatAccess.mockImplementation(
+      async ({ subjectId: memberId, chatId, threadId, edit }) => {
+        if (
+          memberId !== subjectId ||
+          chatId !== thread.chatId ||
+          threadId !== thread.threadId ||
+          edit !== false
+        ) {
+          throw new Error("Not Found error. Unavailable");
+        }
+      },
+    );
+    const request = {
       subjectId,
       ownedHistoryOrderIds: ["order"],
       requestedOrderId: "order",
-    });
-    expect(service.customerWork.discussionForOrder).toHaveBeenCalledWith({
-      customerId: subjectId,
-      orderId: "order",
-    });
-    expect(
-      service.socialModuleChatLifecycleAssertSubjectOwnsChat,
-    ).toHaveBeenCalledWith({ subjectId, socialModuleChatId: "chat" });
-    expect(service.customerWork.assertChatAccess).toHaveBeenCalledWith({
-      subjectId,
-      chatId: "chat",
-      threadId: "thread",
-      edit: false,
-    });
-    expect(details.get("order")?.discussion).toEqual({
-      chatId: "chat",
-      threadId: "thread",
-    });
+    };
+    const details = await reader.execute(request);
+    expect(details.get("order")?.discussion).toEqual(thread);
+
+    service.socialModuleChatLifecycleAssertSubjectOwnsChat.mockRejectedValueOnce(
+      new Error("Authorization error. Not a participant"),
+    );
+    expect((await reader.execute(request)).get("order")).not.toHaveProperty(
+      "discussion",
+    );
+
+    service.customerWork.assertChatAccess.mockRejectedValueOnce(
+      new Error("Not Found error. Unavailable"),
+    );
+    expect((await reader.execute(request)).get("order")).not.toHaveProperty(
+      "discussion",
+    );
   });
 
   it.each(["no task", "no membership", "no thread access"])(
@@ -717,15 +757,23 @@ describe("Customer order details", () => {
     },
   );
 
-  it("skips all dependent reads for an exact order outside the owned history", async () => {
-    const { reader, service, ecommerce } = fixture();
-    const result = await reader.execute({
+  it("returns no details for an exact order outside the subject's owned history", async () => {
+    const { reader, line } = fixture();
+    const owned = await reader.execute({
       subjectId,
-      ownedHistoryOrderIds: [],
-      requestedOrderId: "foreign",
+      ownedHistoryOrderIds: ["order"],
+      requestedOrderId: "order",
     });
-    expect(result.size).toBe(0);
-    expect(ecommerce.ordersToProducts.findSelection).not.toHaveBeenCalled();
-    expect(service.customerWork.discussionForOrder).not.toHaveBeenCalled();
+    expect(owned.get("order")).toMatchObject({
+      lines: [{ id: line.id, productId: line.productId }],
+      discussion: { chatId: "chat", threadId: "thread" },
+    });
+
+    const foreign = await reader.execute({
+      subjectId: "other-subject",
+      ownedHistoryOrderIds: [],
+      requestedOrderId: "order",
+    });
+    expect(foreign.size).toBe(0);
   });
 });

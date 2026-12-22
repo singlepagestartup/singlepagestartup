@@ -16,7 +16,12 @@ const mockContent = jest.fn();
 const mockFindById = jest.fn();
 const mockServerFindById = jest.fn();
 const mockProvider = jest.fn(({ children }: any) => children);
-const mockSubscription = jest.fn<jest.Mock, unknown[]>(() => jest.fn());
+const mockSubscriptions = new Set<symbol>();
+function mockSubscription() {
+  const token = Symbol();
+  mockSubscriptions.add(token);
+  return () => { mockSubscriptions.delete(token); };
+}
 jest.mock("@sps/file-storage/models/file/sdk/client", () => ({
   api: {
     content: (...args: any[]) => mockContent(...args),
@@ -42,7 +47,7 @@ jest.mock("@sps/shared-frontend-client-api", () => {
       params,
       { host, principal: "subject-a" },
     ],
-    subscription: (...args: any[]) => mockSubscription(...args),
+    subscription: () => mockSubscription(),
   };
 });
 jest.mock("@sps/shared-frontend-client-utils", () => ({
@@ -76,6 +81,7 @@ jest.mock("../attachment-ai-chat", () => ({ Component: () => null }));
 import { queryClient } from "@sps/shared-frontend-client-api";
 import { Component as File, ProtectedMediaProvider } from "../../../index";
 import { Component as ServerReader } from "@sps/shared-frontend-components/singlepage/default/server";
+import { Component as DefaultFileComponent } from "../default/Component";
 
 const file = {
   id: "private-file",
@@ -137,7 +143,7 @@ function media(
 it("retains public SSR output and the ordinary metadata reader without a binary request", async () => {
   const html = renderToStaticMarkup(media());
   expect(html).toContain(
-    "https://api.example.com/public/protected-original.png",
+    'src="https://api.example.com/public/protected-original.png"',
   );
   expect(mockContent).not.toHaveBeenCalled();
   mockFindById.mockReturnValue({ data: file, isLoading: false });
@@ -145,54 +151,115 @@ it("retains public SSR output and the ordinary metadata reader without a binary 
     <File
       isServer={false}
       variant="default"
-      data={file as any}
+      data={{ id: file.id } as any}
       language="en"
     />,
   );
   expect(mockFindById).toHaveBeenCalledWith({
     id: file.id,
   });
-  expect(mockProvider).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("img", { name: file.alt.en }).getAttribute("src")).toBe(
+    "https://api.example.com/public/protected-original.png",
+  );
   unmount();
   mockServerFindById.mockResolvedValue(file);
   const result = await ServerReader({
     isServer: true,
     variant: "default",
     data: { id: file.id },
+    language: "en",
     api: { findById: mockServerFindById },
-    Component: () => null,
+    Component: DefaultFileComponent,
     Skeleton: () => null,
   } as any);
-  expect(result!.props.data).toBe(file);
+  expect(renderToStaticMarkup(result!)).toContain(
+    'src="https://api.example.com/public/protected-original.png"',
+  );
+  expect(mockContent).not.toHaveBeenCalled();
 });
 
-it("loads protected image bytes through the SDK from the registered public path without metadata reads or another Provider", async () => {
-  const { container, unmount } = render(
-    media({ scope: "subject-a/article/slot" }),
+it("loads and refreshes protected image bytes through the credentialed SDK endpoint", async () => {
+  const { action: clientContent } = jest.requireActual(
+    "../../../../../../sdk/client/src/lib/singlepage/content",
   );
-  await waitFor(() =>
-    expect(container.querySelector("img")?.getAttribute("src")).toBe(
-      "blob:protected-1",
-    ),
+  const { action: serverContent } = jest.requireActual(
+    "../../../../../../sdk/server/src/lib/singlepage/content",
   );
-  expect(mockContent).toHaveBeenCalledTimes(1);
-  expect(mockContent).toHaveBeenCalledWith({
-    id: file.id,
-    options: { signal: expect.any(Object), cache: "no-store" },
-  });
-  expect(mockFindById).not.toHaveBeenCalled();
-  expect(mockServerFindById).not.toHaveBeenCalled();
-  expect(mockProvider).not.toHaveBeenCalled();
-  expect(container.innerHTML).not.toContain("/public/");
-  expect(container.querySelector("img")?.alt).toBe(file.alt.en);
-  expect(container.querySelector("img")?.title).toBe(file.title.en);
-  expect(queryClient.getQueryCache().getAll()[0].meta?.topics).toContain(
-    "file-storage.files",
+  const { api: serverApi } = jest.requireMock(
+    "@sps/file-storage/models/file/sdk/server",
   );
-  unmount();
-  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protected-1");
-  expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
-  expect(mockSubscription.mock.results[0].value).toHaveBeenCalledTimes(1);
+  const clientUtils = jest.requireMock("@sps/shared-frontend-client-utils");
+  const originalFetch = Object.getOwnPropertyDescriptor(globalThis,"fetch");
+  const original = new Blob(["PRIVATE-BYTES"], { type: file.mimeType });
+  const updated = new Blob(["UPDATED-PRIVATE-BYTES"], { type: file.mimeType });
+  const fetchContent = jest
+    .fn()
+    .mockResolvedValueOnce({ ok: true, blob: async () => original })
+    .mockResolvedValue({ ok: true, blob: async () => updated });
+  Object.defineProperty(globalThis, "fetch", { configurable:true, writable:true, value:fetchContent });
+  serverApi.content = serverContent;
+  clientUtils.saturateHeaders = () => ({});
+  mockContent.mockImplementation(clientContent);
+
+  try {
+    const scopedMedia = () => media({ scope: "subject-a/article/slot" });
+    const { container, unmount } = render(scopedMedia());
+    expect(
+      (await screen.findByRole("img", { name: file.alt.en })).getAttribute("src"),
+    ).toBe("blob:protected-1");
+    expect(fetchContent).toHaveBeenCalledTimes(1);
+    expect(fetchContent).toHaveBeenCalledWith(
+      `https://api.example.com/api/file-storage/files/${file.id}/content`,
+      expect.objectContaining({
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+        signal: expect.any(Object),
+      }),
+    );
+    expect(URL.createObjectURL).toHaveBeenCalledWith(original);
+    expect(mockSubscriptions.size).toBeGreaterThan(0);
+    expect(mockFindById).not.toHaveBeenCalled();
+    expect(mockServerFindById).not.toHaveBeenCalled();
+    expect(container.innerHTML).not.toContain("/public/");
+    expect(mockProvider).not.toHaveBeenCalled();
+    expect(container.querySelector("img")?.title).toBe(file.title.en);
+    expect(queryClient.getQueryCache().getAll()[0].meta?.topics).toContain("file-storage.files");
+
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        predicate: (query) =>
+          (query.meta?.topics as string[] | undefined)?.includes(
+            "file-storage.files",
+          ) ?? false,
+      });
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("img", { name: file.alt.en }).getAttribute("src"),
+      ).toBe("blob:protected-2"),
+    );
+    expect(URL.createObjectURL).toHaveBeenCalledWith(updated);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protected-1");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protected-2");
+    expect(mockSubscriptions.size).toBe(0);
+
+    fetchContent.mockClear();
+    const remounted = render(scopedMedia());
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(
+      (await screen.findByRole("img", { name: file.alt.en })).getAttribute("src"),
+    ).toBe("blob:protected-3");
+    expect(fetchContent).toHaveBeenCalledTimes(1);
+    remounted.unmount();
+  } finally {
+    if (originalFetch) Object.defineProperty(globalThis, "fetch",originalFetch);
+    else Reflect.deleteProperty(globalThis, "fetch");
+    delete serverApi.content;
+    delete clientUtils.saturateHeaders;
+    mockContent.mockReset();
+  }
 });
 
 it.each([

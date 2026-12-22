@@ -440,7 +440,17 @@ it("reuses the configured offer, services, destination, currency, quantity and e
   ).toContain("#configured-invoice");
 });
 
-it("forwards the configured purchase through the public loaded-data reader and explicit client boundary", () => {
+it("shows the configured purchase and lets the buyer proceed to payment through the public checkout", async () => {
+  mockCheckout.mockResolvedValue({
+    billingModule: {
+      invoices: [
+        {
+          id: "invoice",
+          paymentUrl: `${window.location.origin}/#configured-invoice`,
+        },
+      ],
+    },
+  });
   const view = render(
     <PublicCheckout
       {...props}
@@ -463,6 +473,35 @@ it("forwards the configured purchase through the public loaded-data reader and e
     />,
   );
   expect(screen.queryByText("One step checkout")).toBeNull();
+  view.rerender(
+    <PublicCheckout
+      {...props}
+      dataSource="props"
+      purchaseConfiguration={purchaseConfiguration}
+    />,
+  );
+  fireEvent.click(screen.getByText("One step checkout"));
+  fireEvent.change(screen.getByLabelText("Email for a bill"), {
+    target: { value: "customer@example.com" },
+  });
+  fireEvent.click(screen.getByText("Continue to payment"));
+  await waitFor(() =>
+    expect(mockCheckout).toHaveBeenCalledWith({
+      id: "subject",
+      productId: "product",
+      data: expect.objectContaining({
+        email: "customer@example.com",
+        offerId: purchaseConfiguration.selection.offerId,
+        storeId: purchaseConfiguration.storeId,
+        quantity: purchaseConfiguration.selection.quantity,
+        destination: purchaseConfiguration.selection.destination,
+        services: purchaseConfiguration.selection.services,
+        expectedQuoteVersion: purchaseConfiguration.expectedQuoteVersion,
+        billingModule: { currency: { id: purchaseConfiguration.selection.currencyId } },
+      }),
+    }),
+  );
+  await waitFor(() => expect(window.location.hash).toBe("#configured-invoice"));
 });
 
 it("keeps payment disabled for an incomplete shared configuration and retains payment details when it becomes ready", async () => {
@@ -826,32 +865,56 @@ it.each([
 );
 
 it("refreshes the cart after an ambiguous outcome without retrying the purchase or losing the payment error", async () => {
-  mockCheckout.mockRejectedValueOnce(new Error("Network unavailable"));
-  mockInvalidate.mockRejectedValueOnce(new Error("Read unavailable"));
-  render(
-    <Component {...props} purchaseConfiguration={purchaseConfiguration} />,
-  );
-  fireEvent.change(screen.getByLabelText("Email for a bill"), {
-    target: { value: "customer@example.com" },
+  const { QueryClient, QueryObserver } = jest.requireActual<
+    typeof import("@tanstack/react-query")
+  >("@tanstack/react-query");
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  fireEvent.submit(screen.getByText("Continue to payment").closest("form")!);
-  expect(await screen.findByText("Network unavailable")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Refresh cart" }));
-  expect(
-    await screen.findByText("Could not refresh the cart. Please retry."),
-  ).toBeTruthy();
-  expect(screen.getByText("Network unavailable")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Refresh cart" }));
-  await waitFor(() => expect(mockInvalidate).toHaveBeenCalledTimes(2));
-  expect(mockInvalidate).toHaveBeenLastCalledWith(
-    { queryKey: ["/api/rbac/subjects/subject/ecommerce-module/orders"] },
-    { throwOnError: true },
-  );
-  expect(screen.getByText("Continue to payment").hasAttribute("disabled")).toBe(
-    true,
-  );
-  fireEvent.submit(screen.getByText("Continue to payment").closest("form")!);
-  await waitFor(() => expect(mockCheckout).toHaveBeenCalledTimes(1));
+  const queryKey = ["/api/rbac/subjects/subject/ecommerce-module/orders"];
+  const orders = [{ id: "order" }];
+  const observer = new QueryObserver(queryClient, {
+    queryKey,
+    initialData: [],
+    queryFn: jest
+      .fn()
+      .mockRejectedValueOnce(new Error("Read unavailable"))
+      .mockResolvedValueOnce(orders),
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  mockCheckout.mockRejectedValueOnce(new Error("Network unavailable"));
+  mockInvalidate.mockImplementation(queryClient.invalidateQueries.bind(queryClient));
+  try {
+    render(
+      <Component {...props} purchaseConfiguration={purchaseConfiguration} />,
+    );
+    fireEvent.change(screen.getByLabelText("Email for a bill"), {
+      target: { value: "customer@example.com" },
+    });
+    fireEvent.submit(screen.getByText("Continue to payment").closest("form")!);
+    expect(await screen.findByText("Network unavailable")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh cart" }));
+    expect(
+      await screen.findByText("Could not refresh the cart. Please retry."),
+    ).toBeTruthy();
+    expect(screen.getByText("Network unavailable")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh cart" }));
+    await waitFor(() => {
+      expect(queryClient.getQueryData(queryKey)).toEqual(orders);
+      expect(screen.getByRole("button", { name: "Refresh cart" })).toHaveProperty("disabled", false);
+    });
+    expect(screen.queryByText("Could not refresh the cart. Please retry.")).toBeNull();
+    expect(screen.getByText("Network unavailable")).toBeTruthy();
+    const payment = screen.getByRole("button", { name: "Continue to payment" });
+    expect(payment).toHaveProperty("disabled", true);
+    await act(async () => {
+      fireEvent.submit(payment.closest("form")!);
+    });
+    expect(mockCheckout).toHaveBeenCalledTimes(1);
+  } finally {
+    unsubscribe();
+    queryClient.clear();
+  }
 });
 
 it.each([
@@ -899,6 +962,7 @@ it.each([
       <Component {...props} purchaseConfiguration={null} hideWhenIdle />,
     );
     await act(async () => reject(cause));
+    expect(screen.getByText(cause.message)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Email for a bill"), {
       target: { value: "another@example.com" },
     });
@@ -999,6 +1063,18 @@ it.each([
             title: "Different bank",
             bank: { id: "another-store" },
           },
+          {
+            ...wallet,
+            id: "foreign",
+            title: "Another owner's wallet",
+            ownerId: "another-subject",
+          },
+          {
+            ...wallet,
+            id: "eur",
+            title: "EUR only",
+            allowedCurrencyIds: ["currency-eur"],
+          },
         ],
       },
     });
@@ -1045,13 +1121,17 @@ it.each([
         expect(screen.queryByRole("option", { name: "stripe" })).toBeNull();
     } else expect(screen.queryByRole("option", { name: /^dummy$/ })).toBeNull();
     expect(screen.queryByRole("option", { name: "Different bank" })).toBeNull();
+    expect(
+      screen.queryByRole("option", { name: "Another owner's wallet" }),
+    ).toBeNull();
+    expect(screen.queryByRole("option", { name: "EUR only" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Wallet to receive RUB"), {
       target: { value: "two" },
     });
     fireEvent.change(screen.getByLabelText("Email for a bill"), {
       target: { value: "customer@example.com" },
     });
-    fireEvent.submit(button.closest("form")!);
+    fireEvent.click(button);
     await waitFor(() =>
       expect(mockCheckout).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1059,6 +1139,7 @@ it.each([
             provider,
             depositWalletId: "two",
             quantity: 3,
+            billingModule: { currency: { id: "rub" } },
           }),
         }),
       ),
@@ -1070,29 +1151,62 @@ it.each([
           .getByRole("link", { name: "Check balance" })
           .getAttribute("href"),
       ).toBe("/en/rbac/subjects/wallets?walletId=two");
-    } else
+      expect(screen.queryByRole("link", { name: "Pay invoice 1" })).toBeNull();
+    } else {
       expect(
-        await screen.findByRole("link", { name: "Pay invoice 1" }),
-      ).toBeTruthy();
+        (await screen.findByRole("link", { name: "Pay invoice 1" })).getAttribute(
+          "href",
+        ),
+      ).toBe("/#deposit-payment");
+      expect(screen.queryByText(/Test payment submitted/)).toBeNull();
+    }
   },
 );
 
-it("keeps a guest deposit out of the account reader", () => {
-  mockAccounts.mockClear();
-  render(
+it("requires sign-in before exposing deposit wallets or checkout to a guest", () => {
+  mockAccounts.mockReturnValue({
+    data: {
+      depositPaymentProviders: ["stripe"],
+      wallets: [
+        {
+          id: "private-wallet",
+          title: "Private deposit wallet",
+          ownerId: props.data.id,
+          bank: { id: purchaseConfiguration.storeId },
+          allowedCurrencyIds: [purchaseConfiguration.selection.currencyId],
+        },
+      ],
+    },
+  });
+  const deposit = {
+    ...purchaseConfiguration,
+    quote: { ...purchaseConfiguration.quote, walletDeposit: true },
+  };
+  const view = render(
+    <Checkout
+      {...props}
+      data={{ ...props.data, authenticated: true }}
+      purchaseConfiguration={deposit}
+    />,
+  );
+  fireEvent.click(screen.getByText("One step checkout"));
+  expect(
+    screen.getByRole("option", { name: "Private deposit wallet" }),
+  ).toBeTruthy();
+
+  view.rerender(
     <Checkout
       {...props}
       data={{ ...props.data, authenticated: false }}
-      purchaseConfiguration={{
-        ...purchaseConfiguration,
-        quote: { ...purchaseConfiguration.quote, walletDeposit: true },
-      }}
+      purchaseConfiguration={deposit}
     />,
   );
   expect(
     screen.getByRole("link", {
       name: "Sign in to choose an account to top up",
-    }),
-  ).toBeTruthy();
-  expect(mockAccounts).not.toHaveBeenCalled();
+    }).getAttribute("href"),
+  ).toBe("/en/rbac/subject/authentication/select-method");
+  expect(screen.queryByText("Private deposit wallet")).toBeNull();
+  expect(screen.queryByText("One step checkout")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Continue to payment" })).toBeNull();
 });

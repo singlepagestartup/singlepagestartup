@@ -69,7 +69,7 @@ export async function expectOk<T = unknown>(
 
   if (result.status < 200 || result.status >= 300) {
     throw new Error(
-      `Request failed (${request.method} ${request.path}) with status ${result.status}: ${JSON.stringify(result.payload)}`,
+      `Request failed (${request.method} ${request.path}) with status ${result.status}`,
     );
   }
 

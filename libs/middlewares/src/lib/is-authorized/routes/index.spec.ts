@@ -7,7 +7,15 @@
  *       routes are not — the route list is now a tested, extensible unit.
  */
 
+import { Hono } from "hono";
+import { sign } from "hono/jwt";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { Middleware } from "..";
 import { createAllowedRoutesMatcher, startupAllowedRoutes } from "./index";
+
+jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
+  api: { authenticationIsAuthorized: jest.fn() },
+}));
 
 describe("is-authorized allowed routes", () => {
   const matcher = createAllowedRoutesMatcher();
@@ -38,13 +46,74 @@ describe("is-authorized allowed routes", () => {
     },
   );
 
-  it("checks thread reads and attachment requests against the project's Permissions", () => {
-    const thread = `/api/rbac/subjects/${uuid}/customer-work/threads/${uuid}`;
-    const attachment = `${thread}/messages/${uuid}/attachments/${uuid}`;
-    expect(matcher.matches(thread, "GET")).toBe(false);
-    expect(matcher.matches(attachment, "GET")).toBe(false);
-    expect(matcher.matches(attachment, "HEAD")).toBe(false);
-  });
+  const subjects = "/api/rbac/subjects";
+  const profile = `${subjects}/${uuid}/social-module/profiles/${uuid}`;
+  const thread = `${subjects}/${uuid}/customer-work/threads/${uuid}`;
+  const attachment = `${thread}/messages/${uuid}/attachments/${uuid}`;
+
+  it.each([
+    ["GET", thread],
+    ["GET", attachment],
+    ["HEAD", attachment],
+    ...["website-builder/widgets", "file-storage/files"].flatMap((resource) =>
+      ["", "/", "/count", `/${uuid}`, "/dump"].map((suffix) => [
+        "GET",
+        `/api/${resource}${suffix}`,
+      ]),
+    ),
+    ["GET", `/api/file-storage/files/${uuid}/content`],
+    ["HEAD", `/api/file-storage/files/${uuid}/content`],
+    ["POST", `${subjects}/blog-module/articles/${uuid}/private-files`],
+    ["GET", `${subjects}/${uuid}/blog-module/publications`],
+    ["POST", `${profile}/publication-products`],
+    ["PATCH", `${profile}/publications/${uuid}`],
+    ["POST", `${subjects}/${uuid}/ecommerce-module/orders/${uuid}/support`],
+  ])(
+    "allows %s %s only for the subject holding that permission",
+    async (method, path) => {
+      const owner = await sign({ subject: { id: uuid } }, "test-secret");
+      const other = await sign(
+        { subject: { id: "other-subject" } },
+        "test-secret",
+      );
+      const app = new Hono();
+      app.use(new Middleware().init());
+      // Hono routes HEAD through the corresponding GET handler.
+      app.on(method === "HEAD" ? "GET" : method, path, (c) =>
+        c.text("Private resource"),
+      );
+      const request = (token: string) =>
+        app.request(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+      const authorize = jest.mocked(
+        rbacModuleSubjectApi.authenticationIsAuthorized,
+      );
+      let granted = true;
+      authorize.mockImplementation(async ({ params, options }) => {
+        if (
+          granted &&
+          new Headers(options?.headers).get("Authorization") === owner &&
+          params.permission.route === path &&
+          params.permission.method === method
+        ) {
+          return { ok: true, public: false };
+        }
+        throw new Error("Permission error. Access denied");
+      });
+
+      try {
+        expect((await request(owner)).status).toBe(200);
+        expect((await request(other)).status).toBe(403);
+        granted = false;
+        expect((await request(owner)).status).toBe(403);
+      } finally {
+        authorize.mockReset();
+      }
+    },
+  );
 
   it.each(["quote", "address-suggestions"])(
     "delegates the offer %s read to the project's RBAC permission",
@@ -112,33 +181,6 @@ describe("is-authorized allowed routes", () => {
     expect(matcher.matches(path, "PATCH")).toBe(false);
     expect(matcher.matches(path, "POST")).toBe(false);
     expect(matcher.matches(`${path}/other`, "GET")).toBe(false);
-  });
-
-  it("delegates Website Builder and File Storage API reads to RBAC", () => {
-    for (const resource of ["website-builder/widgets", "file-storage/files"]) {
-      for (const suffix of ["", "/", "/count", `/${uuid}`, "/dump"]) {
-        expect(matcher.matches(`/api/${resource}${suffix}`, "GET")).toBe(false);
-      }
-    }
-    for (const method of ["GET", "HEAD"]) {
-      expect(
-        matcher.matches(`/api/file-storage/files/${uuid}/content`, method),
-      ).toBe(false);
-    }
-  });
-
-  it("resolves author, private placement and support operations through RBAC Permission", () => {
-    const subjects = "/api/rbac/subjects";
-    const profile = `${subjects}/${uuid}/social-module/profiles/${uuid}`;
-    for (const [path, method] of [
-      [`${subjects}/blog-module/articles/${uuid}/private-files`, "POST"],
-      [`${subjects}/${uuid}/blog-module/publications`, "GET"],
-      [`${profile}/publication-products`, "POST"],
-      [`${profile}/publications/${uuid}`, "PATCH"],
-      [`${subjects}/${uuid}/ecommerce-module/orders/${uuid}/support`, "POST"],
-    ]) {
-      expect(matcher.matches(path, method)).toBe(false);
-    }
   });
 
   it("checks Host records and URL resolution through permissions", () => {

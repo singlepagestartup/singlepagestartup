@@ -54,9 +54,12 @@ test("Source variant renders multiple scoped Files and excludes another section'
       </SourceProvider>
     </FilesProvider>,
   );
-  expect(html).toContain('data-id="pottery:brief:Project and products"');
-  expect(html).toContain("Workshop notes.txt");
-  expect(html).toContain("Audience.txt");
+  expect(html).toContain(">Project and products<");
+  expect(html).toContain(">Notes<");
+  expect(html).toContain(">Workshop notes.txt<");
+  expect(html).toContain(">Audience.txt<");
+  expect(html).toContain('href="/notes.txt"');
+  expect(html).toContain('href="/audience.txt"');
   expect(html).toContain("Файлы · 2");
   expect(html).toContain("Изученные материалы");
   expect(html).toContain("Описание для справки");
@@ -64,5 +67,5 @@ test("Source variant renders multiple scoped Files and excludes another section'
   expect(html).not.toContain("Generated files");
   expect(html).not.toContain("References ·");
   expect(html).not.toContain("Approve file");
-  expect(html).toContain("Загрузить файлы");
+  expect(html).toContain(">Загрузить файлы</button>");
 });

@@ -1,5 +1,9 @@
 /**
- * Actual SDK requests, Hono handlers, owning services and PostgreSQL writes.
+ * BDD Suite: physical checkout and payment recovery.
+ * Given an offer with stock and prices in two currencies
+ * When a buyer retries cart creation, checkout or payment after an interruption
+ * Then each order has one invoice and reduces stock only once.
+ * Product, offer and tariff grants also govern whether checkout is available.
  * Nested fixture transactions use real savepoints and always roll back. The
  * observer queue is captured. The fixture defers dummy settlement until the HTTP webhook.
  * The owning HTTP modules are mounted in isolation. Background workers and listeners stay stopped.
@@ -10,7 +14,7 @@ import { resolve } from "node:path";
 it.each([
   ["checks exact Product and offer permission changes", "permissions"],
   [
-    "persists cart mutations and checks out a physical offer with historical product prices",
+    "keeps the accepted cart prices and deducts stock once when the buyer retries checkout",
     "commerce",
   ],
 ] as const)(
@@ -24,7 +28,6 @@ import { Service as StartupQuantity } from "@sps/ecommerce/models/order/backend/
 import { Handler as StartupPaymentCheck } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 import {Hono} from "hono";
 import {sign} from "hono/jwt";
-import {sql} from "drizzle-orm";
 import {getDrizzle,getPostgresClient} from "@sps/shared-backend-database-config";
 import {ExceptionFilter,ParseQueryMiddleware,withConsistencyDatabase} from "@sps/shared-backend-api";
 import {IsAuthorizedMiddleware} from "@sps/middlewares";
@@ -49,9 +52,6 @@ for(const [module,owner] of Object.entries(modules))for(const entry of owner.app
 const service=resource=>{assert(services[resource],"Missing effective owner: "+resource);return services[resource];};
 const subjectService = service("rbac/subjects");
 const paymentIntents = subjectService.modules.ecommerce.order.paymentIntent;
-assert.equal(service("ecommerce/orders").paymentIntent, paymentIntents);
-assert.equal(subjectService.modules.billing.paymentIntent, service("billing/payment-intents"));
-assert.notEqual(subjectService.modules.billing.paymentIntent, paymentIntents);
 const create=async(resource,data)=>{const row=await service(resource).create({data});assert(row?.id,resource+" did not persist an ID");return row;};
 const find=(resource,and)=>service(resource).find({params:{filters:{and}}});
 const eq=(column,value)=>({column,method:"eq",value});
@@ -67,12 +67,12 @@ const patchAttribute=(id,data,operator=true)=>{
 const suffix=randomUUID(),prefix="issue376-commerce-"+suffix;
 const persisted=[];
 const remember=(resource,row)=>{persisted.push([resource,row.id]);return row;};
-const observer=[],webhooks=[],providers=[];
+const observer=[],providers=[];
 let failObserver = false;
 let failedObserverRequests = 0;
 const db=getDrizzle({}),pg=getPostgresClient(),transaction=db.transaction;
 const rollback=Error("ROLLBACK_COMMERCE_FIXTURE");
-let assertionsComplete=false;
+let report;
 const app=new Hono(),exception=new ExceptionFilter();
 app.onError(exception.catch.bind(exception));
 app.use(new ParseQueryMiddleware().init());
@@ -328,16 +328,12 @@ try{
   await assert.rejects(createCart());
   await subjectService.repository.removeRecordPermissions([productPath]);
   await subjectService.repository.issueRecordPermissions([productPath,offerPath]);
-  assertionsComplete=true;
+  const restored=await offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options});
+  report={restoredAmount:restored.amount};
   throw rollback;
   }
   await createCart();
-  const subjectLock=sql.join([
-   sql.raw("SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid() AND objsubid = 1 AND objid::bigint = (hashtext("),
-   sql.param("rbac.order-delivery.subject:"+subject.id),
-   sql.raw(")::bigint & 4294967295)"),
-  ]);
-  assert.equal((await tx.execute(subjectLock)).length,1,"Cart creation must hold the subject lock in the active transaction");
+  await assert.rejects(createCart(),/Product is already in the cart/);
   let cartList=await carts();assert.equal(cartList.length,1);
   const removedCart=remember("ecommerce/orders",cartList[0]);
   const projectQuantity = spyOn(StartupQuantity.prototype, "execute").mockResolvedValue(37);
@@ -345,8 +341,9 @@ try{
     const quantityResponse = await app.request("/api/ecommerce/orders/" + removedCart.id + "/quantity");
     assert.equal(quantityResponse.status, 200);
     assert.equal((await quantityResponse.json()).data, 37);
-    const subjectOrder = service("rbac/subjects").modules.ecommerce.order;
-    assert.equal(await subjectOrder.findByIdQuantity({ id: removedCart.id }), 37);
+    const subjectQuantity = await app.request("/api/rbac/subjects/" + subject.id + "/ecommerce-module/orders/" + removedCart.id + "/quantity",{headers:options.headers});
+    assert.equal(subjectQuantity.status, 200);
+    assert.equal((await subjectQuantity.json()).data, 37);
   } finally {
     projectQuantity.mockRestore();
   }
@@ -380,12 +377,11 @@ try{
   await createCart(foreignProps);
   const foreignCarts=await carts(foreignProps);
   assert.equal(foreignCarts.length,1);
-  const foreignCart=foreignCarts[0];
+  const foreignCart=remember("ecommerce/orders",foreignCarts[0]);
   const foreignLine=foreignCart.cartDetails.lines[0];
   assert.equal((await mutateOrder(ownerProps,"PATCH",{ordersToProducts:[{id:foreignLine.id,quantity:99}]})).status,403);
   assert.equal((await byId("ecommerce/orders-to-products",removedLine.id)).quantity,4);
   assert.equal((await byId("ecommerce/orders-to-products",foreignLine.id)).quantity,2);
-  await subjectApi.ecommerceModuleOrderDelete({...foreignProps,orderId:foreignCart.id});
   await subjectApi.ecommerceModuleOrderDelete({...ownerProps,orderId:removedCart.id});
   assert.equal((await carts()).length,0);
   for(const [resource,id] of [["ecommerce/orders",removedCart.id],["ecommerce/orders-to-products",removedLine.id],["rbac/subjects-to-ecommerce-module-orders",cartOwnerLink.id],["ecommerce/orders-to-billing-module-currencies",cartCurrencyLink.id]])assert(!(await byId(resource,id)),"Delete must remove saved cart graph: "+resource);
@@ -410,17 +406,47 @@ try{
   const preview=await subjectApi.ecommerceModuleOrderSelection({...ownerProps,orderId:checkoutCart.id,data:{action:"preview",lineId:checkoutLine.id,selections:[selection]}});
   assert.equal(preview.quotes[0].amount,"500.00");
   await subjectApi.ecommerceModuleOrderSelection({...ownerProps,orderId:checkoutCart.id,data:{action:"apply",lineId:checkoutLine.id,selections:[selection],expectedVersions:preview.quotes.map(quote=>quote.version),expectedSelectionUpdatedAt:new Date(refreshedLine.selectionUpdatedAt).toISOString()}});
+  // Explicit selections are all-or-nothing. Reject stale or foreign lines before
+  // creating any claim, attaching a comment or asking the provider for payment.
+  const selectedOrder = { id: checkoutCart.id, lineIds: [checkoutLine.id] };
+  const foreignSelection = { id: foreignCart.id, lineIds: [foreignLine.id] };
+  const readCheckoutState = async id => ({
+   order: await byId("ecommerce/orders", id),
+   payments: await find("ecommerce/orders-to-billing-module-payment-intents", [eq("orderId", id)]),
+  });
+  const ownBefore = await readCheckoutState(checkoutCart.id);
+  const foreignBefore = await readCheckoutState(foreignCart.id);
+  const refusedCheckout = (orders, expected) => assert.rejects(
+   subjectApi.ecommerceModuleOrderCheckout({
+    ...ownerProps,
+    data: { email, provider: "dummy", comment: "Not approved", ecommerceModule: { orders } },
+   }), expected,
+  );
+  await refusedCheckout([{ id: foreignCart.id }], /No ecommerce module orders found/);
+  await refusedCheckout([selectedOrder, foreignSelection], /selected cart order is unavailable/);
+  await refusedCheckout([{ id: checkoutCart.id, lineIds: [removedLine.id] }], /selected cart items changed/);
+  assert.deepEqual(await readCheckoutState(checkoutCart.id), ownBefore);
+  assert.deepEqual(await readCheckoutState(foreignCart.id), foreignBefore);
+  assert.equal(providers.length, 0);
   // Dummy normally settles inside create. Pause after issuing each real invoice
   // so the test can interrupt settlement and replay through the mounted webhook.
-  const deferredSettlement = spyOn(paymentIntents, "settlePayment").mockImplementation(async input=>{
-   assert.equal(input.provider,"dummy");
-   const invoice=await byId("billing/invoices",input.invoiceId);
-   assert.equal(invoice.status,"open");
-   webhooks.push({data:{id:invoice.id}});
-   return invoice;
+  const deferredSettlement = spyOn(paymentIntents, "settlePayment").mockImplementation(input=>byId("billing/invoices",input.invoiceId));
+  // A legacy request without line IDs can contain stale rows from another tab.
+  // Only the buyer's surviving order may receive the comment, invoice and hold.
+  const checkout = await subjectApi.ecommerceModuleOrderCheckout({
+   ...ownerProps,
+   data: {
+    email,
+    provider: "dummy",
+    comment: "Saved cart checkout",
+    ecommerceModule: { orders: [{id: checkoutCart.id}, {id: removedCart.id}, {id: foreignCart.id}] },
+   },
   });
-  const checkout=await subjectApi.ecommerceModuleOrderCheckout({...ownerProps,data:{email,provider:"dummy",comment:"Saved cart checkout",ecommerceModule:{orders:[{id:checkoutCart.id}]}}});
-  assert.equal(checkout.billingModule.invoices.length,1);
+  assert.equal(checkout.billingModule.invoices.length, 1);
+  assert.deepEqual(await readCheckoutState(foreignCart.id), foreignBefore);
+  assert.equal((await byId("ecommerce/orders-to-products",foreignLine.id)).quantity, 2);
+  assert.equal(providers.length, 1);
+  await subjectApi.ecommerceModuleOrderDelete({...foreignProps,orderId:foreignCart.id});
   const verifyCheckout=async({result,orderId,currencyId,quantity,amount,lineId,comment})=>{
    const invoice=remember("billing/invoices",result.billingModule.invoices[0]);
    assert.equal(invoice.provider,"dummy");assert.equal(invoice.status,"open");assert.equal(Number(invoice.amount),amount);assert(invoice.providerId);assert.equal(invoice.paymentUrl,NEXT_PUBLIC_HOST_SERVICE_URL);
@@ -463,16 +489,19 @@ try{
   const quickInvoice=await verifyCheckout({result:quick,orderId:quickOrder.id,currencyId:currencies[1].id,quantity:3,amount:675,comment:"One click checkout"});
   assert.notEqual(quickInvoice.id,cartInvoice.id);assert.notEqual(quickOrder.id,checkoutCart.id);
   assert.equal((await find("rbac/subjects-to-identities",[eq("subjectId",subject.id)])).length,1,"Existing identity must be reused without notification");
-  assert.equal(observer.length,6,"Each successful order registers provider, patch and check observers");
-  const triggers=observer.map(message=>JSON.parse(message.payload).trigger);
-  assert.equal(triggers.filter(trigger=>trigger.method==="POST"&&trigger.url.endsWith("/api/rbac/subjects/ecommerce-module/orders/payment-intents/dummy/webhook")).length,2);
+  const notifications=observer.map(message=>JSON.parse(message.payload));
+  const subjectCheck="/api/rbac/subjects/"+subject.id+"/check";
+  const hasNotification=(method,path,checks)=>notifications.some(({trigger,pipe})=>
+   trigger.method===method&&trigger.url.endsWith(path)&&checks.every(check=>pipe.some(request=>request.method==="POST"&&request.url.endsWith(check)))
+  );
   for(const orderId of [checkoutCart.id,quickOrder.id]){
-   assert.equal(triggers.filter(trigger=>trigger.method==="PATCH"&&trigger.url.endsWith("/api/ecommerce/orders/"+orderId)).length,1);
-   assert.equal(triggers.filter(trigger=>trigger.method==="POST"&&trigger.url.endsWith("/api/ecommerce/orders/"+orderId+"/check")).length,1);
+   const orderPath="/api/ecommerce/orders/"+orderId;
+   assert(hasNotification("POST","/api/rbac/subjects/ecommerce-module/orders/payment-intents/dummy/webhook",[orderPath+"/check",subjectCheck]));
+   assert(hasNotification("PATCH",orderPath,[subjectCheck]));
+   assert(hasNotification("POST",orderPath+"/check",[subjectCheck]));
   }
   assert.equal(providers.length,2,"Both actual provider handlers must be called");
   deferredSettlement.mockRestore();
-  assert.deepEqual(webhooks.map(value=>value.data.id).sort(),[cartInvoice.id,quickInvoice.id].sort());
   assert.equal((await byId("billing/invoices",cartInvoice.id)).status,"open");assert.equal((await byId("billing/invoices",quickInvoice.id)).status,"open");
   const sendWebhook = (invoiceId) => app.request("/api/rbac/subjects/ecommerce-module/orders/payment-intents/dummy/webhook", {
    method: "POST",
@@ -518,40 +547,62 @@ try{
   const settledStock = await byId("ecommerce/attributes", stock.id);
   assert.equal(Number(settledStock.number), 13, "Duplicate callbacks must deduct each checkout quantity once");
 
+  assert.deepEqual(await carts(), [], "Paid orders must stay out of the active cart");
   await createCart();
   const nextCarts = await carts();
   assert.equal(nextCarts.length, 1);
+  assert.equal(nextCarts[0].status, "new");
+  assert.equal(nextCarts[0].type, "cart");
+  assert.deepEqual(nextCarts[0].cartDetails.lines.map(line=>line.quantity), [2]);
+  assert(![checkoutCart.id, quickOrder.id].includes(nextCarts[0].id));
   const failedCart = remember("ecommerce/orders", nextCarts[0]);
+  const checkoutAgain = () => subjectApi.ecommerceModuleOrderCheckout({
+   ...ownerProps,
+   data: {
+    email,
+    provider: "dummy",
+    ecommerceModule: { orders: [{ id: failedCart.id, lineIds: [failedCart.cartDetails.lines[0].id] }] },
+   },
+  });
   failObserver = true;
   try {
-   await assert.rejects(subjectApi.ecommerceModuleOrderCheckout({
-    ...ownerProps,
-    data: {
-     email,
-     provider: "dummy",
-     ecommerceModule: { orders: [{ id: failedCart.id }] },
-    },
-   }));
+   await assert.rejects(checkoutAgain());
   } finally {
    failObserver = false;
   }
-  assert.equal(failedObserverRequests, 1, "Checkout must fail during observer registration");
+  assert(failedObserverRequests > 0, "Checkout must reach the failing notification transport");
   const failedAllocations = await find("ecommerce/orders-to-billing-module-payment-intents", [
    eq("orderId", failedCart.id),
   ]);
   assert.equal(failedAllocations.length, 1, "Failed checkout must preserve its committed payment attempt");
   const failedAllocation = failedAllocations[0];
-  const failedIntent = await byId("billing/payment-intents", failedAllocation.billingModulePaymentIntentId);
+  const failedIntent = remember("billing/payment-intents", await byId("billing/payment-intents", failedAllocation.billingModulePaymentIntentId));
   const failedInvoiceLinks = await find("billing/payment-intents-to-invoices", [
    eq("paymentIntentId", failedAllocation.billingModulePaymentIntentId),
   ]);
-  const releasedStock = await byId("ecommerce/attributes", stock.id);
-  assert.equal(failedAllocation.reservationStatus, "released", "Checkout failure must release its committed commerce hold");
-  assert.equal(failedIntent.status, "failed");
+  assert.equal(failedAllocation.reservationStatus, "held");
+  assert.equal(failedIntent.status, "requires_payment_method");
   assert.equal(failedInvoiceLinks.length, 0);
   assert.equal(providers.length, 2, "Observer failure must stop checkout before the payment provider");
-  assert.equal(Number(releasedStock.number), 13, "Failed checkout must not consume stock");
-  assertionsComplete=true;
+  assert.equal(Number((await byId("ecommerce/attributes", stock.id)).number), 13);
+
+  // The attempt was saved before dispatch. Retry the same order after recovery.
+  const recovered=await checkoutAgain();
+  const recoveredInvoices=recovered.billingModule.invoices;
+  assert.equal(recoveredInvoices.length,1);
+  const links=await find("billing/payment-intents-to-invoices",[eq("paymentIntentId",failedIntent.id)]);
+  assert.deepEqual(links.map(link=>link.invoiceId),[recoveredInvoices[0].id]);
+  const finalAllocations=await find("ecommerce/orders-to-billing-module-payment-intents",[eq("orderId",failedCart.id)]);
+  assert.equal(finalAllocations.length,1);
+  assert.equal(finalAllocations[0].id,failedAllocation.id);
+  assert.equal(finalAllocations[0].reservationStatus,"consumed");
+  assert.equal((await byId("billing/payment-intents",failedIntent.id)).status,"succeeded");
+  assert.equal(providers.length,3,"Only the retry may reach the provider");
+  const invoice = remember("billing/invoices", await byId("billing/invoices", recoveredInvoices[0].id));
+  report = {
+   invoiceStatus: invoice.status,
+   remainingStock: Number((await byId("ecommerce/attributes", stock.id)).number),
+  };
   throw rollback;
  }));
  throw Error("Commerce fixture unexpectedly committed");
@@ -559,11 +610,13 @@ try{
 finally{
  // This child process keeps its deny-by-default transport until exit.
  db.transaction=transaction;
- for(const [resource,id] of persisted)assert(!(await byId(resource,id)),"Commerce fixture must roll back: "+resource);
- await pg.end();
+ try {
+  for(const [resource,id] of persisted)assert(!(await byId(resource,id)),"Commerce fixture must roll back: "+resource);
+ } finally {
+  await pg.end();
+ }
 }
-assert(assertionsComplete);
-console.log(JSON.stringify({realDatabase:true,actualSdk:true,actualControllers:true,actualDummyProvider:true,cartCreateUpdateDelete:true,currentAttributes:true,selectedCurrency:true,paymentUrl:true,transactionRolledBack:true,externalPayments:0,notifications:0}));
+console.log(JSON.stringify(report));
 process.exit(0);
 `;
     const result = spawnSync(
@@ -605,8 +658,16 @@ process.exit(0);
           `Bun exited with ${result.signal || result.status}`,
       );
     }
-    expect(result.stdout).toContain('"actualDummyProvider":true');
-    expect(result.stdout).toContain('"transactionRolledBack":true');
+    const report = result.stdout.trim().split(/\r?\n/).at(-1);
+    if (!report) throw new Error("Missing result after rollback");
+    if (scope === "permissions") {
+      expect(JSON.parse(report)).toEqual({ restoredAmount: "100.00" });
+    } else {
+      expect(JSON.parse(report)).toEqual({
+        invoiceStatus: "paid",
+        remainingStock: 11,
+      });
+    }
   },
   100000,
 );

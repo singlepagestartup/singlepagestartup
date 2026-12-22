@@ -1184,9 +1184,6 @@ it("edits funnel parts independently and moves unfinished work without recording
     funnelId: funnel.id,
     expectedRevision: funnel.revision,
   };
-  const readStorage = async () =>
-    getPostgresClient()`select f.id, f.position, f.xmin::text as link_write, s.key, s.xmin::text as stage_write from sps_cm_funnels_to_stages f join sps_cm_stage s on s.id=f.stage_id where f.funnel_id=${funnel.id} order by f.position`;
-  const original = await readStorage();
   const settings = await workflow.funnel.edit(
     {
       kind: "save-funnel-settings",
@@ -1194,7 +1191,12 @@ it("edits funnel parts independently and moves unfinished work without recording
     },
     actorId,
   );
-  expect(await readStorage()).toEqual(original);
+  const savedSettings = await workflow.funnel.get(scope.storeId, funnel.id);
+  expect(savedSettings).toMatchObject({
+    name: "New name",
+    definition: { goal: "New goal" },
+  });
+  expect(savedSettings.definition.stages).toEqual(funnel.definition.stages);
   const patch = {
     kind: "save-funnel-stage" as const,
     funnel: {
@@ -1204,14 +1206,15 @@ it("edits funnel parts independently and moves unfinished work without recording
     },
   };
   const edited = await workflow.funnel.edit(patch, actorId);
-  expect(edited).toMatchObject({
+  const changed = await workflow.funnel.get(scope.storeId, funnel.id);
+  expect(changed).toMatchObject({
     name: "New name",
     definition: { goal: "New goal" },
   });
-  const changed = await readStorage();
-  expect(changed.slice(1)).toEqual(original.slice(1));
-  expect(changed[0].link_write).toBe(original[0].link_write);
-  expect(changed[0].stage_write).not.toBe(original[0].stage_write);
+  expect(changed.definition.stages).toEqual([
+    patch.funnel.stage,
+    ...funnel.definition.stages.slice(1),
+  ]);
   await expect(
     workflow.funnel.edit(
       {
@@ -1253,9 +1256,7 @@ it("edits funnel parts independently and moves unfinished work without recording
       actorId,
     ),
   ).rejects.toThrow("different stage");
-  expect((await workflow.funnel.get(scope.storeId, funnel.id)).revision).toBe(
-    edited.revision,
-  );
+  expect(await workflow.funnel.get(scope.storeId, funnel.id)).toEqual(changed);
   const closed = await workflow.task.open({
     ...openInput,
     operationKey: randomUUID(),
@@ -1286,9 +1287,7 @@ it("edits funnel parts independently and moves unfinished work without recording
   expect(await workflow.task.get({ ...scope, taskId: task.id })).toEqual(
     before,
   );
-  expect((await workflow.funnel.get(scope.storeId, funnel.id)).revision).toBe(
-    edited.revision,
-  );
+  expect(await workflow.funnel.get(scope.storeId, funnel.id)).toEqual(changed);
   const removed = await workflow.funnel.edit(
     { ...deletion, funnel: { ...deletion.funnel, targetStageId: "delivery" } },
     actorId,

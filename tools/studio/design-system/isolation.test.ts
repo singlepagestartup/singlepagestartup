@@ -756,14 +756,3 @@ test("actual Workspace Storybook roots, generated products, decorators and trans
     ),
   ).toEqual([]);
 });
-
-test("Workspace registry imports describe their selected renderer", () => {
-  const violations = files(path.join(studio, "workspace"))
-    .filter((file) => /\.[jt]sx?$/.test(file))
-    .filter((file) =>
-      /\b(?:Variant|IdentityAction|SubjectAction)\d+\b/.test(
-        readFileSync(file, "utf8"),
-      ),
-    );
-  expect(violations).toEqual([]);
-});

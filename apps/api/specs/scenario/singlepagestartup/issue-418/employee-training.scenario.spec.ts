@@ -26,6 +26,7 @@ import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/a
 import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
 import { Service as EmployeeTraining } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/crm/workspace/training";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { Service as ProfileMcpCatalog } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/mcp/catalog";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { Service as ProfileMcpClient } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/mcp/singlepagestartup-client";
@@ -579,18 +580,6 @@ it("keeps employee training private and reports insufficient store funds in the 
             },
           };
         });
-        const mcpServer = new McpServer({ name: "stock", version: "1" });
-        mcpServer.registerTool(
-          "catalog_stock",
-          {
-            description: "Read product availability",
-            inputSchema: { sku: z.string() },
-          },
-          callStock,
-        );
-        const mcpClient = new McpClient({ name: "employee", version: "1" });
-        const [clientTransport, serverTransport] =
-          InMemoryTransport.createLinkedPair();
         const exchange = async (
           _url: Parameters<typeof fetch>[0],
           options?: RequestInit,
@@ -607,8 +596,8 @@ it("keeps employee training private and reports insufficient store funds in the 
             expires_in: 60,
           });
         };
-        const listTools = jest.fn(() => mcpClient.listTools());
-        const close = jest.fn(() => mcpClient.close());
+        const connected = new Set<McpClient>();
+        let catalogAvailable = false;
         const catalog = new ProfileMcpCatalog(
           new ProfileMcpClient({
             mcpUrl: "https://mcp.example.test/mcp",
@@ -616,13 +605,37 @@ it("keeps employee training private and reports insufficient store funds in the 
             fetch: exchange as typeof fetch,
             createWireClient: async ({ accessToken }) => {
               expect(accessToken).toBe("employee-mcp-token");
+              const mcpServer = new McpServer({ name: "stock", version: "1" });
+              mcpServer.registerTool(
+                "catalog_stock",
+                {
+                  description: "Read product availability",
+                  inputSchema: { sku: z.string() },
+                },
+                callStock,
+              );
+              const mcpClient = new McpClient({ name: "employee", version: "1" });
+              const [clientTransport, serverTransport] =
+                InMemoryTransport.createLinkedPair();
               await mcpServer.connect(serverTransport);
               await mcpClient.connect(clientTransport);
+              connected.add(mcpClient);
+              mcpClient.onclose = () => connected.delete(mcpClient);
               return {
-                listTools,
+                listTools: async () => {
+                  if (!catalogAvailable) {
+                    throw Object.assign(new Error("MCP unavailable"), {
+                      code: "ECONNREFUSED",
+                    });
+                  }
+                  return mcpClient.listTools();
+                },
                 callTool: (params, _schema, options) =>
                   mcpClient.callTool(params, undefined, options),
-                close,
+                close: async () => {
+                  await mcpClient.close();
+                  await mcpServer.close();
+                },
               };
             },
           }),
@@ -636,39 +649,35 @@ it("keeps employee training private and reports insufficient store funds in the 
           .mockImplementation((options) => catalog.open(options));
         const stockQuestion = await send("Проверь на складе остаток М13.");
         const stockRun = await pendingMessage(stockQuestion.id);
-        // A disconnected catalog must leave the original input pending, with no paid operation to replay.
-        openTools.mockRejectedValueOnce(
-          Object.assign(new Error("MCP unavailable"), { code: "ECONNREFUSED" }),
-        );
-        await expect(worker.dispatch(stockRun)).rejects.toBeInstanceOf(
-          McpCatalogUnavailable,
-        );
-        expect(
-          await subject.customerWork.pendingForMessage({
-            messageId: stockQuestion.id,
-            threadId: named.threadId,
-          }),
-        ).toMatchObject({ eventId: stockRun.eventId });
-        expect(
-          await worker.stageLinks.count({
-            params: {
-              filters: {
-                and: [
-                  { column: "variant", method: "eq", value: "event" },
-                  {
-                    column: "crmModuleTaskStageId",
-                    method: "eq",
-                    value: stockRun.eventId,
-                  },
-                ],
-              },
-            },
-          }),
-        ).toBe(0);
         const callsBeforeMcp = providerFetch.mock.calls.filter(([url]) =>
           /\/(?:chat\/completions|responses)$/.test(String(url)),
         ).length;
         try {
+          const beforeDiscovery = await balance(storeWallet);
+          const beforeDiscoveryOperations = (
+            await subject.providerConnections.list(owner.id, store.id)
+          ).operations;
+          await expect(worker.dispatch(stockRun)).rejects.toBeInstanceOf(
+            McpCatalogUnavailable,
+          );
+          expect(
+            await subject.customerWork.pendingForMessage({
+              messageId: stockQuestion.id,
+              threadId: named.threadId,
+            }),
+          ).toMatchObject({ eventId: stockRun.eventId });
+          expect(connected.size).toBe(0);
+          expect(await balance(storeWallet)).toBe(beforeDiscovery);
+          expect(
+            (await subject.providerConnections.list(owner.id, store.id))
+              .operations,
+          ).toEqual(beforeDiscoveryOperations);
+          expect(
+            providerFetch.mock.calls.filter(([url]) =>
+              /\/(?:chat\/completions|responses)$/.test(String(url)),
+            ),
+          ).toHaveLength(callsBeforeMcp);
+          catalogAvailable = true;
           await providerFetch.withImplementation(
             async (url, options) => {
               if (String(url).endsWith("/embeddings")) {
@@ -748,9 +757,7 @@ it("keeps employee training private and reports insufficient store funds in the 
             },
           );
           expect(callStock).toHaveBeenCalledTimes(2);
-          expect(listTools).toHaveBeenCalledTimes(1);
-          expect(close).toHaveBeenCalledTimes(1);
-          expect(openTools).toHaveBeenCalledTimes(2);
+          expect(connected.size).toBe(0);
           const traces = await social.action.find({
             params: {
               filters: {
@@ -847,7 +854,6 @@ it("keeps employee training private and reports insufficient store funds in the 
           );
         } finally {
           openTools.mockRestore();
-          await mcpServer.close();
           await social.profile.update({
             id: employee.profileId,
             data: { allowedMcpServerIds: [] },
@@ -1089,10 +1095,16 @@ it("manages the employee profile and keeps training attachments in its private S
       await social.chatsToCrmModuleTasks.create({
         data: { chatId: shopperChat.id, crmModuleTaskId: task.id },
       });
-      for (const memberId of [buyerProfile.id, actorProfile.id, profileId]) {
+      const grants = new ChatGrants(subject);
+      for (const [memberId, memberSubjectId] of [
+        [buyerProfile.id, buyer.id],
+        [actorProfile.id, owner.id],
+        [profileId, id],
+      ]) {
         await social.profilesToChats.create({
           data: { chatId: shopperChat.id, profileId: memberId },
         });
+        await grants.grantScoped(memberSubjectId, shopperChat.id);
       }
       const tasks = await subject.crmWorkspace.tasks(owner.id, {
         storeId: store.id,

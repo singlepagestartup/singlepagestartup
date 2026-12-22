@@ -299,7 +299,8 @@ it("runs separate private steps through the employee Identity and publishes one 
           if (!message) {
             throw new Error("Fixture message is not queued");
           }
-          const operationCalls = () => external.mock.calls;
+          const providerRequests = () =>
+            external.mock.calls.map(([url]) => String(url));
           const run = { ...message, capability: "text" as const };
           const settlementFailure = new Error(
             "Temporary failure before wallet posting",
@@ -312,6 +313,8 @@ it("runs separate private steps through the employee Identity and publishes one 
           } finally {
             interrupted.mockRestore();
           }
+          const routingRequests = providerRequests();
+          expect(routingRequests).toEqual([decisionUrl]);
           const [received] = await worker.findForTask({ taskId: task.id });
           expect(received).toMatchObject({
             state: "received",
@@ -340,7 +343,7 @@ it("runs separate private steps through the employee Identity and publishes one 
           ]);
           await worker.reconcile(30, store.id);
           expect(await worker.transactionIds(received.id)).toEqual(recovered);
-          expect(operationCalls()).toHaveLength(1);
+          expect(providerRequests()).toEqual(routingRequests);
           // The routing step has already settled when preparing the final reply fails.
           const createExecution = worker.create.bind(worker);
           const outage = jest
@@ -356,7 +359,14 @@ it("runs separate private steps through the employee Identity and publishes one 
               id: saved.id,
               state: "queued",
             });
-            expect(operationCalls()).toHaveLength(1);
+            expect(providerRequests()).toEqual(routingRequests);
+            const pendingView = await subject.customerWork.view(customer.id, {
+              storeId: store.id,
+              taskId: task.id,
+            });
+            expect(
+              pendingView.messages.filter((entry) => entry.kind === "operator"),
+            ).toEqual([]);
             await expect(
               subject.customerWork.preparationFailures(saved.id),
             ).resolves.toBe(1);
@@ -374,10 +384,14 @@ it("runs separate private steps through the employee Identity and publishes one 
           }
           const result = await worker.dispatch(run);
           expect(result.state).toBe("delivered");
+          const replyRequests = providerRequests();
+          expect(replyRequests.slice(routingRequests.length)).toEqual([
+            completionUrl,
+          ]);
           await expect(
             createService(createScenarioAssembly()).dispatch(run),
           ).resolves.toEqual(result);
-          expect(operationCalls()).toHaveLength(2);
+          expect(providerRequests()).toEqual(replyRequests);
           const [originStage, relatedStage] = await Promise.all([
             crm.tasksToStages.stateForTask(task.id, "reply"),
             crm.tasksToStages.stateForTask(task.id, "review"),
@@ -573,8 +587,12 @@ it("runs separate private steps through the employee Identity and publishes one 
             });
           });
           await createService(createScenarioAssembly()).drainKnowledgeIndex();
+          const indexRequests = providerRequests();
+          expect(indexRequests.slice(replyRequests.length)).toEqual([
+            "https://api.openai.com/v1/embeddings",
+          ]);
           await createService(createScenarioAssembly()).drainKnowledgeIndex();
-          expect(operationCalls()).toHaveLength(3);
+          expect(providerRequests()).toEqual(indexRequests);
           const embeddingIndex = `openai:${model}:768:v1`;
           expect(
             await knowledge.source.hasEmbeddingIndex(
@@ -799,13 +817,32 @@ it("runs separate private steps through the employee Identity and publishes one 
               expect(body).toContain("Store references");
               return resultWith("The battery warranty is included.");
             });
+          const beforeAnswer = await subject.customerWork.view(customer.id, scope);
           const answered = await worker.dispatch({
             ...latest,
             capability: "text",
           });
           await Promise.all(external.mock.results.map(({ value }) => value));
           expect(answered.state).toBe("delivered");
-          expect(operationCalls()).toHaveLength(7);
+          const followUpRequests = providerRequests();
+          expect(followUpRequests.slice(indexRequests.length).sort()).toEqual(
+            [
+              decisionUrl,
+              completionUrl,
+              "https://api.openai.com/v1/embeddings",
+              completionUrl,
+            ].sort(),
+          );
+          const answeredView = await subject.customerWork.view(customer.id, scope);
+          expect(
+            answeredView.messages
+              .filter(
+                (entry) =>
+                  entry.kind === "operator" &&
+                  !beforeAnswer.messages.some(({ id }) => id === entry.id),
+              )
+              .map((entry) => entry.body),
+          ).toEqual(["The battery warranty is included."]);
           const operations = (
             await connections.list(owner.id, store.id)
           ).operations.filter((entry) => entry.taskId === followUp.taskId);
@@ -872,6 +909,8 @@ it("runs separate private steps through the employee Identity and publishes one 
           );
           const uncertain = await worker.dispatch(uncertainRun);
           expect(uncertain.state).toBe("unknown");
+          const uncertainRequests = providerRequests();
+          expect(uncertainRequests.slice(followUpRequests.length)).toHaveLength(1);
           await expect(worker.dispatch(uncertainRun)).resolves.toEqual(
             uncertain,
           );
@@ -893,7 +932,7 @@ it("runs separate private steps through the employee Identity and publishes one 
               ({ reservationId }) => reservationId === outstanding?.id,
             ),
           ).toBe(false);
-          expect(operationCalls()).toHaveLength(8);
+          expect(providerRequests()).toEqual(uncertainRequests);
 
           const competing =
             await subject.module.subjectsToEcommerceModuleProducts.create({

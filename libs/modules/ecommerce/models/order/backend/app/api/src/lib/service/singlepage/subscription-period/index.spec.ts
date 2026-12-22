@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: paid subscription periods.
+ * Given an order and the invoices issued for it.
+ * When a buyer pays, a confirmation arrives late or the provider retries.
+ * Then the buyer receives the agreed interval once and keeps its original dates.
+ */
 import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Service } from "./index";
 import { intervalEnd } from "./utils";
@@ -31,8 +37,17 @@ function fixture(
     ],
     ...overrides,
   };
-  const write = jest.fn(
-    async ({ before, startsAt, endsAt, invoiceId, status }) => {
+  const service = new Service({
+    paymentIntent: PaymentIntent.prototype,
+    findByIdExtended: async () => order,
+    findById: async ({ id }) => (id === "source" ? order.sourceOrder : order),
+    writeSubscriptionPeriod: async ({
+      before,
+      startsAt,
+      endsAt,
+      invoiceId,
+      status,
+    }) => {
       if (
         before.subscriptionPeriodInvoiceId !== order.subscriptionPeriodInvoiceId
       )
@@ -46,14 +61,8 @@ function fixture(
       };
       return order;
     },
-  );
-  const service = new Service({
-    paymentIntent: PaymentIntent.prototype,
-    findByIdExtended: async () => order,
-    findById: async ({ id }) => (id === "source" ? order.sourceOrder : order),
-    writeSubscriptionPeriod: write,
   });
-  return { service, write, order: () => order };
+  return { service, order: () => order };
 }
 
 describe("confirmed subscription period", () => {
@@ -80,29 +89,37 @@ describe("confirmed subscription period", () => {
   });
 
   it("accepts one invoice once under simultaneous retries", async () => {
-    const { service, write, order } = fixture();
+    const { service, order } = fixture();
+    const acceptedPeriod = {
+      subscriptionPeriodInvoiceId: "invoice-a",
+      subscriptionPeriodStartsAt: new Date("2026-10-23T10:00:00Z"),
+      subscriptionPeriodEndsAt: new Date("2026-10-24T10:00:00Z"),
+      status: "delivering",
+    };
     const results = await Promise.all(
       Array.from({ length: 8 }, () =>
         service.execute({ id: "order", expectedInvoiceId: null }),
       ),
     );
     expect(results.filter((item) => item.accepted)).toHaveLength(1);
-    expect(order().subscriptionPeriodEndsAt).toEqual(
-      new Date("2026-10-24T10:00:00Z"),
-    );
-    await service.execute({ id: "order", expectedInvoiceId: "invoice-a" });
-    expect(order().subscriptionPeriodEndsAt).toEqual(
-      new Date("2026-10-24T10:00:00Z"),
-    );
-    expect(write).toHaveBeenCalledTimes(8);
+    for (const result of results) {
+      expect(result.order).toMatchObject(acceptedPeriod);
+    }
+    expect(order()).toMatchObject(acceptedPeriod);
+
+    jest.setSystemTime(new Date("2026-10-23T12:00:00Z"));
+    const replay = await service.execute({
+      id: "order",
+      expectedInvoiceId: "invoice-a",
+    });
+    expect(replay.accepted).toBe(false);
+    expect(replay.order).toMatchObject(acceptedPeriod);
+    expect(order()).toMatchObject(acceptedPeriod);
   });
 
-  it.each([
-    ["2026-10-25T10:00:00Z", "2026-10-26T10:00:00Z"],
-    ["2026-10-22T10:00:00Z", "2026-10-24T10:00:00Z"],
-  ])(
+  it.each(["2026-10-25T10:00:00Z", "2026-10-22T10:00:00Z"])(
     "keeps an accepted period immutable when a second invoice appears %s",
-    async (endsAt, _expected) => {
+    async (endsAt) => {
       const { service } = fixture(
         {
           status: "delivering",
@@ -174,24 +191,24 @@ describe("confirmed subscription period", () => {
   });
 
   it("ignores an OPEN renewal and an older paid invoice", async () => {
-    const { service, write } = fixture(
-      {
-        status: "delivering",
-        subscriptionPeriodInvoiceId: "invoice-b",
-        subscriptionPeriodStartsAt: new Date("2026-10-22T00:00:00Z"),
-        subscriptionPeriodEndsAt: new Date("2026-10-23T00:00:00Z"),
-      },
-      [
-        invoice("invoice-a", "2026-10-20T00:00:00Z"),
-        invoice("invoice-b", "2026-10-21T00:00:00Z"),
-        invoice("invoice-c", "2026-10-22T00:00:00Z", "open"),
-      ],
-    );
-    expect(
-      (await service.execute({ id: "order", expectedInvoiceId: "invoice-b" }))
-        .accepted,
-    ).toBe(false);
-    expect(write).not.toHaveBeenCalled();
+    const paidPeriod = {
+      status: "delivering",
+      subscriptionPeriodInvoiceId: "invoice-b",
+      subscriptionPeriodStartsAt: new Date("2026-10-22T00:00:00Z"),
+      subscriptionPeriodEndsAt: new Date("2026-10-23T00:00:00Z"),
+    };
+    const { service, order } = fixture(structuredClone(paidPeriod), [
+      invoice("invoice-a", "2026-10-20T00:00:00Z"),
+      invoice("invoice-b", "2026-10-21T00:00:00Z"),
+      invoice("invoice-c", "2026-10-22T00:00:00Z", "open"),
+    ]);
+    const result = await service.execute({
+      id: "order",
+      expectedInvoiceId: "invoice-b",
+    });
+    expect(result.accepted).toBe(false);
+    expect(result.order).toMatchObject(paidPeriod);
+    expect(order()).toMatchObject(paidPeriod);
   });
 
   it("orders equal creation dates by stable invoice id", async () => {
@@ -220,17 +237,24 @@ describe("confirmed subscription period", () => {
   });
 
   it("freezes the legacy delivery clock without prolonging it and is replay safe", async () => {
-    const { service, write } = fixture({ status: "delivering" });
+    const { service, order } = fixture({ status: "delivering" });
     const input = { id: "order", expectedUpdatedAt: "2026-10-21T00:00:00Z" };
-    const result = await service.freeze(input);
-    expect(result.order.subscriptionPeriodStartsAt).toEqual(
-      new Date(input.expectedUpdatedAt),
-    );
-    expect(result.order.subscriptionPeriodEndsAt).toEqual(
-      new Date("2026-10-22T00:00:00Z"),
-    );
-    expect((await service.freeze(input)).accepted).toBe(false);
-    expect(write).toHaveBeenCalledTimes(1);
+    const frozen = {
+      status: "delivering",
+      subscriptionPeriodInvoiceId: "invoice-a",
+      subscriptionPeriodStartsAt: new Date(input.expectedUpdatedAt),
+      subscriptionPeriodEndsAt: new Date("2026-10-22T00:00:00Z"),
+    };
+    expect(await service.freeze(input)).toMatchObject({
+      accepted: true,
+      order: frozen,
+    });
+    jest.setSystemTime(new Date("2026-11-02T10:00:00Z"));
+    expect(await service.freeze(input)).toMatchObject({
+      accepted: false,
+      order: frozen,
+    });
+    expect(order()).toMatchObject(frozen);
   });
 
   it("refuses a concurrent legacy update and incomplete period", async () => {
@@ -251,11 +275,21 @@ describe("confirmed subscription period", () => {
     ).rejects.toThrow("Incomplete");
   });
 
-  it.each(["minute", "hour", "day", "week", "four_weeks", "month", "year"])(
-    "supports the existing calendar interval %s",
-    (interval) => {
-      expect(intervalEnd(new Date(), interval).getTime()).toBeGreaterThan(
-        Date.now(),
+  it.each([
+    ["minute", "2026-12-31T23:59:00", "2027-01-01T00:00:00"],
+    ["hour", "2026-12-31T23:30:00", "2027-01-01T00:30:00"],
+    ["day", "2026-12-31T10:00:00", "2027-01-01T10:00:00"],
+    ["week", "2026-12-28T10:00:00", "2027-01-04T10:00:00"],
+    ["four_weeks", "2026-12-20T10:00:00", "2027-01-17T10:00:00"],
+    ["month", "2026-12-31T10:00:00", "2027-01-31T10:00:00"],
+    ["month", "2024-02-01T10:00:00", "2024-03-01T10:00:00"],
+    ["year", "2023-12-31T10:00:00", "2024-12-31T10:00:00"],
+    ["year", "2024-02-28T10:00:00", "2025-02-28T10:00:00"],
+  ])(
+    "ends a %s subscription starting at %s on %s",
+    (interval, startsAt, expectedEnd) => {
+      expect(intervalEnd(new Date(startsAt), interval)).toEqual(
+        new Date(expectedEnd),
       );
     },
   );

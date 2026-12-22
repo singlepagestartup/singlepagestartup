@@ -1,3 +1,8 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@sps/providers-db";
+import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend/repository/database";
+import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
+import { Table as ChannelMessage } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 import { randomUUID } from "node:crypto";
 import { Service } from "../../../startup/ecommerce/order/proceed";
@@ -11,17 +16,23 @@ import { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/
 import { Configuration as RoleConfiguration } from "@sps/rbac/models/role/backend/app/api/src/lib/configuration";
 import { Repository as CurrencyRepository } from "@sps/billing/models/currency/backend/app/api/src/lib/repository";
 import { Configuration as CurrencyConfiguration } from "@sps/billing/models/currency/backend/app/api/src/lib/configuration";
-import { Repository as GrantsRepository } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/repository";
-import { Configuration as GrantsConfiguration } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/configuration";
-import { Service as GrantsService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
 import { Service as PeriodService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/subscription-period";
 import {
+  getDrizzle,
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
-import { createAppAssembly, scopeDependencyKey } from "@sps/shared-backend-api";
+import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
+import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as SubjectOrder } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/repository/database";
+import {
+  createAppAssembly,
+  scopeDependencyKey,
+  consistencyContext,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 
@@ -36,11 +47,8 @@ describe("paid order atomic fulfillment", () => {
     new CurrencyConfiguration(),
     assembly,
   );
-  const grantRepository = new GrantsRepository(
-    new GrantsConfiguration(),
-    assembly,
-  );
-  const grants = new GrantsService(grantRepository);
+  subjectService.configureRoleRevocation();
+  const grants = subjectService.module.subjectsToRoles;
   const { wallet, walletsToCurrencies, transaction } =
     subjectService.modules.billing;
   const owners = subjectService.module.subjectsToBillingModuleWallets;
@@ -68,18 +76,129 @@ describe("paid order atomic fulfillment", () => {
     }
   });
 
+  /**
+   * Given two buyers, one shared order and more than a page of expired subscriptions
+   * When the scheduler processes only the first buyer twice
+   * Then only that buyer receives renewal requests, including the last subscription.
+   */
+  it("reaches the owner's last subscription without renewing for another buyer", async () => {
+    const rollback = new Error("Discard renewal queue fixture");
+    const assembly = createAppAssembly();
+    const subject = configureSubjectRecordAccess(assembly);
+    const requested: { subjectId: string; orderId: string }[] = [];
+    const scheduler = new Service({
+      module: subject.module,
+      modules: subject.modules,
+      repository: new SubjectRepository(new SubjectConfiguration(), assembly),
+      notify: (props) => subject.notify(props),
+      ecommerceProductCheckout: (props) =>
+        subject.ecommerceProductCheckout(props),
+      ecommerceOrderRenewal: async (request) => {
+        requested.push(request);
+        return {};
+      },
+    });
+
+    await expect(
+      withConsistencyTransaction(getDrizzle({}), async () => {
+        const tx = consistencyContext.getStore()!.database!;
+        const [buyer, other] = await tx
+          .insert(Subject)
+          .values([{}, {}])
+          .returning();
+        const ids = Array.from({ length: 102 }, () => randomUUID()).sort();
+        const [foreign, ...own] = ids;
+        await tx.insert(Order).values(
+          ids.map((id) => ({
+            id,
+            type: "history",
+            status: "expired",
+            subscriptionPeriodInvoiceId: randomUUID(),
+          })),
+        );
+        const links = own.map((ecommerceModuleOrderId) => ({
+          id: randomUUID(),
+          subjectId: buyer.id,
+          ecommerceModuleOrderId,
+        }));
+        await tx.insert(SubjectOrder).values([
+          ...links,
+          {
+            id: randomUUID(),
+            subjectId: other.id,
+            ecommerceModuleOrderId: foreign,
+          },
+          {
+            id: randomUUID(),
+            subjectId: other.id,
+            ecommerceModuleOrderId: own[0],
+          },
+        ]);
+        // Catalogue enrichment is independent of which buyers and orders are due.
+        const order = subject.modules.ecommerce.order;
+        jest
+          .spyOn(order, "findByIdExtended")
+          .mockImplementation(async ({ id }) => {
+            const record = await order.findById({ id });
+            if (!record) throw new Error("Missing subscription");
+            return {
+              ...record,
+              ordersToProducts: [],
+              ordersToBillingModulePaymentIntents: [],
+              ordersToBillingModuleCurrencies: [],
+              ordersToFileStorageModuleFiles: [],
+              checkoutAttributesByCurrency: {
+                type: "subscription",
+                amount: 5,
+                interval: "month",
+              },
+            };
+          });
+        await scheduler.execute({ subjectId: buyer.id });
+        expect(requested).toHaveLength(100);
+        expect(requested.every(({ subjectId }) => subjectId === buyer.id)).toBe(
+          true,
+        );
+        const first = requested.map(({ orderId }) => orderId);
+        expect(new Set(first).size).toBe(100);
+        expect(first).not.toContain(foreign);
+        requested.length = 0;
+        await scheduler.execute({ subjectId: buyer.id });
+        expect(requested).toHaveLength(1);
+        expect(requested[0].subjectId).toBe(buyer.id);
+        expect([...first, requested[0].orderId].sort()).toEqual(own);
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+  }, 30000);
+
   it("rolls back subscription delivery and Role on failure, then retries without changing the wallet", async () => {
     const queuedOrders: string[] = [];
-    cleanup.push(async () => {
-      const keys = queuedOrders.map((id) => `notification:${id}`);
-      await getPostgresClient()`
-        DELETE FROM sps_bt_message AS message
-        USING sps_bt_cs_to_ms_34z AS link, sps_bt_channel AS channel
-        WHERE message.id = link.me_id AND link.cl_id = channel.id
-          AND channel.slug = 'ecommerce-order-payment-effects'
-          AND link.delivery_key = ANY(${keys}::text[])
-      `;
-    });
+    const deleteJobs = async (slug: string, keys: string[]) => {
+      if (!keys.length) return;
+      const deliveries = db
+        .select({ id: ChannelMessage.messageId })
+        .from(ChannelMessage)
+        .innerJoin(
+          BroadcastChannel,
+          eq(BroadcastChannel.id, ChannelMessage.channelId),
+        )
+        .where(
+          and(
+            eq(BroadcastChannel.slug, slug),
+            inArray(ChannelMessage.deliveryKey, keys),
+          ),
+        );
+      await db
+        .delete(BroadcastMessage)
+        .where(inArray(BroadcastMessage.id, deliveries));
+    };
+    cleanup.push(() =>
+      deleteJobs(
+        "ecommerce-order-payment-effects",
+        queuedOrders.map((id) => `notification:${id}`),
+      ),
+    );
     const suffix = randomUUID();
     const subject = await subjects.insert({ slug: `issue-376-${suffix}` });
     cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
@@ -88,6 +207,105 @@ describe("paid order atomic fulfillment", () => {
       title: `Issue 376 ${suffix}`,
     });
     cleanup.push(() => roles.deleteFirstByField("id", role.id));
+    const adminSubject = await subjects.insert({
+      slug: `issue-376-admin-${suffix}`,
+    });
+    cleanup.push(() => subjects.deleteFirstByField("id", adminSubject.id));
+    const adminRole = await roles.insert({
+      slug: `issue-376-admin-${suffix}`,
+      title: `Issue 376 admin ${suffix}`,
+    });
+    cleanup.push(() => roles.deleteFirstByField("id", adminRole.id));
+    const adminGrant = await grants.create({
+      data: { subjectId: adminSubject.id, roleId: adminRole.id },
+    });
+    cleanup.push(() => grants.delete({ id: adminGrant.id }));
+    const recipients = [
+      { subjectId: adminSubject.id, email: `admin-${suffix}@example.test` },
+      { subjectId: subject.id, email: `owner-${suffix}@example.test` },
+    ];
+    for (const { subjectId, email } of recipients) {
+      const identity = await subjectService.module.identity.create({
+        data: { email },
+      });
+      cleanup.push(() =>
+        subjectService.module.identity.delete({ id: identity.id }),
+      );
+      const link = await subjectService.module.subjectsToIdentities.create({
+        data: { subjectId, identityId: identity.id },
+      });
+      cleanup.push(() =>
+        subjectService.module.subjectsToIdentities.delete({ id: link.id }),
+      );
+    }
+    const { notification } = subjectService.modules.notification;
+    const { channel } = subjectService.modules.broadcast;
+    const messages = () =>
+      notification.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "reciever",
+                method: "inArray",
+                value: recipients.map(({ email }) => email),
+              },
+            ],
+          },
+        },
+      });
+    const jobs = async (slug: string, keys: string[]) => {
+      const [row] = await channel.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+        },
+      });
+      return row ? channel.queue.states(row.id, keys) : [];
+    };
+    const paymentJobs = () =>
+      jobs(
+        "ecommerce-order-payment-effects",
+        queuedOrders.map((id) => `notification:${id}`),
+      );
+    // Keep real notification scheduling and persistence, with delivery deferred.
+    const deferDelivery = jest
+      .spyOn(notification, "send")
+      .mockResolvedValue(null);
+    cleanup.push(async () => deferDelivery.mockRestore());
+    cleanup.push(async () => {
+      const saved = await messages();
+      await deleteJobs(
+        "notification-delivery",
+        saved.map(({ id }) => id),
+      );
+      for (const { id } of saved) await notification.delete({ id });
+    });
+    const expectQueuedNotifications = async (orderIds: string[]) => {
+      const saved = await messages();
+      expect(saved).toHaveLength(orderIds.length * recipients.length);
+      for (const id of orderIds) {
+        for (const { email } of recipients) {
+          expect(saved).toContainEqual(
+            expect.objectContaining({
+              reciever: email,
+              data: expect.objectContaining({
+                ecommerce: expect.objectContaining({
+                  order: expect.objectContaining({ id, status: "delivering" }),
+                }),
+              }),
+            }),
+          );
+        }
+      }
+      const effects = await paymentJobs();
+      expect(effects).toHaveLength(orderIds.length);
+      for (const effect of effects) expect(effect.finishedAt).toBeTruthy();
+      const deliveries = await jobs(
+        "notification-delivery",
+        saved.map(({ id }) => id),
+      );
+      expect(deliveries).toHaveLength(saved.length);
+    };
     const currency = await currencies.insert({
       slug: `issue-376-${suffix}`,
       title: "Wallet test currency",
@@ -175,7 +393,7 @@ describe("paid order atomic fulfillment", () => {
       repository: subjects,
       module: {
         identity: {} as any,
-        role: Object.create({} as any, {
+        role: Object.create({ find: async () => [adminRole] } as any, {
           module: {
             value: {
               rolesToEcommerceModuleProducts: {
@@ -228,17 +446,11 @@ describe("paid order atomic fulfillment", () => {
           },
           storesToProducts: { find: async () => [] },
         } as any,
-        notification: { template: { find: async () => [] } } as any,
+        notification: subjectService.modules.notification,
       },
       notify: (props) => subjectService.notify(props),
       ecommerceProductCheckout: async () => undefined,
     });
-    const admin = jest
-      .spyOn(service, "notifyAdmin")
-      .mockResolvedValue(undefined);
-    const notifyOwner = jest
-      .spyOn(service, "notifyOrderOwner")
-      .mockResolvedValue(undefined);
     const input = {
       order: await readExtended(),
       extendedOrder: await readExtended(),
@@ -284,8 +496,8 @@ describe("paid order atomic fulfillment", () => {
     ).toHaveLength(0);
     expect(await total()).toBe("37.125");
     expect(await versions()).toEqual(before);
-    expect(admin).not.toHaveBeenCalled();
-    expect(notifyOwner).not.toHaveBeenCalled();
+    expect(await paymentJobs()).toEqual([]);
+    expect(await messages()).toEqual([]);
     acceptPeriod.mockRestore();
     await Promise.all(
       Array.from({ length: 5 }, () => service.fromPaidStatus(input)),
@@ -307,8 +519,7 @@ describe("paid order atomic fulfillment", () => {
         },
       }),
     ).toHaveLength(1);
-    expect(admin).toHaveBeenCalledTimes(1);
-    expect(notifyOwner).toHaveBeenCalledTimes(1);
+    await expectQueuedNotifications([order.id]);
     const after = await versions();
     expect(BigInt(after[0])).toBeGreaterThan(BigInt(before[0]));
     expect(BigInt(after[1])).toBeGreaterThan(BigInt(before[1]));
@@ -343,8 +554,7 @@ describe("paid order atomic fulfillment", () => {
         .subscriptionPeriodInvoiceId,
     ).toBe(invoice.id);
     expect(await total()).toBe("37.125");
-    expect(admin).toHaveBeenCalledTimes(1);
-    expect(notifyOwner).toHaveBeenCalledTimes(1);
+    await expectQueuedNotifications([order.id]);
 
     const secondOrder = await orders.insert({
       type: "history",
@@ -368,8 +578,7 @@ describe("paid order atomic fulfillment", () => {
     expect((await orders.findFirstByField("id", secondOrder.id)).status).toBe(
       "delivering",
     );
-    expect(admin).toHaveBeenCalledTimes(2);
-    expect(notifyOwner).toHaveBeenCalledTimes(2);
+    await expectQueuedNotifications([order.id, secondOrder.id]);
 
     const packOrder = await orders.insert({ type: "history", status: "paid" });
     cleanup.push(() => orders.deleteFirstByField("id", packOrder.id));

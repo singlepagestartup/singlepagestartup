@@ -3,32 +3,17 @@
   "tasks": [
     {
       "label": "Run NX Jest Test",
-      "type": "shell",
-      "command": "npx",
-      "args": [
-        "nx",
-        "run",
-        "${input:projectName}:jest:test",
-        "--testFile=${file}"
-      ],
+      "type": "process",
+      "command": "npm",
+      "windows": { "command": "npm.cmd" },
+      "args": ["run", "test:file", "--", "${file}"],
+      "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": ["$tsc"],
       "group": {
         "kind": "test",
         "isDefault": true
       },
-      "detail": "Run Jest tests using NX based on the project path"
-    }
-  ],
-  "inputs": [
-    {
-      "id": "projectName",
-      "type": "command",
-      "command": "extension.commandvariable.file.relativeDirToWs",
-      "args": {
-        "separator": "/",
-        "match": "libs/modules/(.*?)/",
-        "replace": "@sps/$1"
-      }
+      "detail": "Run the active unit test file in its owning Nx project"
     }
   ]
 }

@@ -1,7 +1,42 @@
 import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { App } from "@sps/rbac/backend/app/api/src/lib/app";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
+
+export type TScenarioSubjectService = ReturnType<typeof createService>;
+
+/** Defer all connections until execution, including for Jest --collectTests. */
+export function useScenarioSubject(
+  ready: (service: TScenarioSubjectService) => void,
+) {
+  let database: ReturnType<typeof getPostgresClient> | undefined;
+  let kv: KvProvider["client"] | undefined;
+
+  beforeAll(() => {
+    database = getPostgresClient();
+    kv = new KvProvider({ type: KV_PROVIDER }).client;
+    const assembly = createAppAssembly();
+    const subject = createService(assembly);
+    new App(new ExceptionFilter(), assembly).configureRecordAccess();
+    ready(subject);
+  });
+
+  afterAll(async () => {
+    try {
+      await database?.end();
+    } finally {
+      if (kv?.client && "disconnect" in kv.client) kv.client.disconnect();
+      if (database) await resetPostgresClient();
+    }
+  });
+}
 
 interface IRegistration {
   host: string;
@@ -42,13 +77,15 @@ export async function registerLocalAccount({
     });
   try {
     if (!code) throw new Error("Registration email was not delivered");
-    return await api.authenticationEmailAndPasswordRegistration({
-      host,
-      options: guest
-        ? { headers: { Authorization: "Bearer " + guest.jwt } }
-        : undefined,
-      data: { ...data, code, challengeId },
-    });
+    return await rbacModuleSubjectApi.authenticationEmailAndPasswordRegistration(
+      {
+        host,
+        options: guest
+          ? { headers: { Authorization: "Bearer " + guest.jwt } }
+          : undefined,
+        data: { ...data, code, challengeId },
+      },
+    );
   } finally {
     await subject.module.action.delete({ id: challengeId });
   }

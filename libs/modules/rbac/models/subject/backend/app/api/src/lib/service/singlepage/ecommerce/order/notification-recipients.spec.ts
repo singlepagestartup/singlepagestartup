@@ -95,8 +95,16 @@ it("preserves framework admin selection", async () => {
     extendedEcommerceModuleOrder: order as any,
     status: "approving",
   });
+  expect(mockNotify).toHaveBeenCalledTimes(1);
   expect(mockNotify).toHaveBeenCalledWith(
-    expect.objectContaining({ subjectId: "admin-subject" }),
+    expect.objectContaining({
+      subjectId: "admin-subject",
+      data: expect.objectContaining({
+        notification: expect.objectContaining({
+          template: { id: "template" },
+        }),
+      }),
+    }),
   );
 });
 /**
@@ -108,14 +116,24 @@ it("preserves framework admin selection", async () => {
 it("deduplicates repeated administrator relations", async () => {
   const { service, order } = fixture(Service);
   (service.module.subjectsToRoles.find as jest.Mock).mockResolvedValue([
-    { subjectId: "admin-subject" },
-    { subjectId: "admin-subject" },
+    { subjectId: "admin-subject", roleId: "admin-role" },
+    { subjectId: "admin-subject", roleId: "admin-role" },
   ]);
   await service.notifyAdmin({
     extendedEcommerceModuleOrder: order as any,
     status: "approving",
   });
   expect(mockNotify).toHaveBeenCalledTimes(1);
+  expect(mockNotify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      subjectId: "admin-subject",
+      data: expect.objectContaining({
+        notification: expect.objectContaining({
+          template: { id: "template" },
+        }),
+      }),
+    }),
+  );
 });
 /**
  * BDD Scenario: a child selects its own service channel.

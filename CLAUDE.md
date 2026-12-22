@@ -81,15 +81,6 @@ and must preserve meaning, uncertainty, terminology, formatting, and voice.
 - Start API server: `npm run api:dev`
 - Start host (Next.js) server: `npm run host:dev`
 
-## Test format (BDD)
-
-All test files (`*.spec.*`, `*.test.*`, `*.e2e.*`) must use the repository BDD format:
-
-- Top-level JSDoc with `BDD Suite` or `BDD Scenario`.
-- Mandatory `Given`, `When`, `Then` lines in that header.
-- Behavior-first test naming; avoid inline `Given/When/Then` comments in test bodies.
-- JSDoc with `BDD Suite` or `BDD Scenario` above test case.
-
 ## Development Workflow Commands
 
 The unified development workflow is defined in
@@ -161,6 +152,13 @@ Before publishing a deployable release or upgrading an existing installation,
 complete the pre-release checks in the [deployer runbook](tools/deployer/README.md#upgrade-an-existing-deployment).
 Review the installed and target versions, resolve broken Nx targets, and verify
 the full API startup migration and seed on representative data.
+
+## Testing
+
+Use the [shared testing contract](.agents/contracts/engineering/testing.md)
+when designing, changing, running or reviewing tests. Start with an observable
+journey. Shared assertions stay with the scenario when Startup changes the UI.
+The Codex `tester` skill and Claude `/tester` command use this same contract.
 
 ## Code Review Rules
 

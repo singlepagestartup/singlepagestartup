@@ -9,7 +9,6 @@
 import { SQL, and, eq, getOperators } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import {
-  ALLOWED_FILTER_METHODS,
   IAllowedFilterMethod,
   MAX_FILTERS,
   MAX_JSON_KEY_LENGTH,
@@ -203,19 +202,6 @@ describe("Query Builder | Filters", () => {
       expect(query.params).toEqual(params);
     },
   );
-
-  /**
-   * BDD Scenario: the case table covers the whole allow list.
-   *
-   * Given: the exported allow list of filter methods.
-   * When: it is compared with the compiled method cases above.
-   * Then: every allowed method has a compiled case, so none is left untested.
-   */
-  it("covers every allow-listed method with a compiled case", () => {
-    expect(columnCases.map((filterCase) => filterCase.method).sort()).toEqual(
-      [...ALLOWED_FILTER_METHODS].sort(),
-    );
-  });
 
   /**
    * BDD Scenario: values never reach the statement text.

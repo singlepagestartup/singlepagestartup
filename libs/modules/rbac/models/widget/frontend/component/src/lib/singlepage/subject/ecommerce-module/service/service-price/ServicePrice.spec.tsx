@@ -8,12 +8,16 @@
  */
 
 import { render, screen } from "@testing-library/react";
+import type { IComponentProps as IStoreProps } from "@sps/ecommerce/models/store/frontend/component";
 import type { IComponentProps as ISubjectProps } from "@sps/rbac/models/subject/frontend/component";
 import { ServicePrice } from "./index";
 import type { IServicePriceProps } from "./interface";
 
 const mockAvailability = jest.fn();
-const mockQuoteReader = jest.fn();
+const mockFindOffers = jest.fn();
+const mockQuote = jest.fn();
+const mockCurrency = jest.fn();
+const mockStore = jest.fn();
 let mockQuoteIsMetered = true;
 let mockAuthenticated = false;
 let mockSubject: { id: string } | undefined;
@@ -44,11 +48,38 @@ jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
 }));
 
 jest.mock("@sps/ecommerce/models/store/frontend/component", () => ({
-  Component: (props: { workPriceSlot?: React.ReactNode }) => {
-    mockQuoteReader(props);
-    return mockQuoteIsMetered ? props.workPriceSlot : <span>1,900 ₽</span>;
+  Component: (props: IStoreProps) => {
+    if (props.variant !== "product-price-default" || props.isServer)
+      return null;
+    if (mockQuoteIsMetered) return props.workPriceSlot;
+    const { Component: StorePriceReader } = jest.requireActual(
+      "../../../../../../../../../../../../ecommerce/models/store/frontend/component/src/lib/singlepage/product-price-default/client",
+    );
+    return <StorePriceReader {...props} />;
   },
 }));
+
+jest.mock("@sps/ecommerce/relations/stores-to-products/sdk/client", () => ({
+  api: {
+    find: (props: unknown) => mockFindOffers(props),
+    quote: (props: unknown) => mockQuote(props),
+  },
+}));
+jest.mock("@sps/billing/models/currency/sdk/client", () => ({
+  api: { findById: (props: unknown) => mockCurrency(props) },
+}));
+jest.mock("@sps/ecommerce/models/store/sdk/client", () => ({
+  api: { findById: (props: unknown) => mockStore(props) },
+}));
+jest.mock("@sps/ecommerce/models/product/frontend/component", () =>
+  jest.requireActual(
+    "../../../../../../../../../../../../ecommerce/models/product/frontend/component/src/lib/singlepage/price-default/Component",
+  ),
+);
+jest.mock(
+  "../../../../../../../../../../../../ecommerce/models/product/frontend/component/src/lib/singlepage/price-default/Attributes",
+  () => ({ Component: () => null }),
+);
 
 const product = {
   id: "product",
@@ -79,6 +110,17 @@ beforeEach(() => {
 });
 
 it("reads localized wallet rates for the exact selected offer after guest bootstrap", () => {
+  mockAvailability.mockImplementation(
+    ({ id, storeId, offerId, productId }) => ({
+      data:
+        id === "guest" &&
+        storeId === offer.storeId &&
+        offerId === offer.id &&
+        productId === product.id
+          ? { workTariff: tariff }
+          : undefined,
+    }),
+  );
   mockSubject = undefined;
   const { rerender } = render(
     <ServicePrice
@@ -88,7 +130,7 @@ it("reads localized wallet rates for the exact selected offer after guest bootst
     />,
   );
   expect(screen.getByRole("status").textContent).toBe("Загружаем тариф…");
-  expect(mockAvailability).not.toHaveBeenCalled();
+  expect(screen.queryByText("custom-text-model")).toBeNull();
 
   mockSubject = { id: "guest" };
   rerender(
@@ -99,12 +141,6 @@ it("reads localized wallet rates for the exact selected offer after guest bootst
     />,
   );
 
-  expect(mockAvailability).toHaveBeenCalledWith({
-    id: "guest",
-    storeId: "store",
-    offerId: "offer",
-    productId: "product",
-  });
   expect(screen.getByText("Валюта оплаты — USD")).toBeTruthy();
   expect(screen.getByText("custom-text-model")).toBeTruthy();
   expect(
@@ -113,9 +149,6 @@ it("reads localized wallet rates for the exact selected offer after guest bootst
   expect(
     screen.getByText("Выход (ответ)").nextElementSibling?.textContent,
   ).toBe("80");
-  expect(mockQuoteReader).toHaveBeenCalledWith(
-    expect.objectContaining({ offerId: offer.id }),
-  );
 });
 
 it("shows an unavailable tariff when the offer has no published rate or access is denied", () => {
@@ -150,40 +183,69 @@ it("shows an unavailable tariff when the offer has no published rate or access i
 
 it("delegates fixed prices to the existing public offer quote reader", () => {
   mockQuoteIsMetered = false;
+  const fixedOffer = {
+    ...offer,
+    productId: product.id,
+    variant: "default",
+    createdAt: "2026-01-02T00:00:00Z",
+  };
+  mockFindOffers.mockReturnValue({
+    data: [
+      { ...fixedOffer, id: "earlier-offer", createdAt: "2026-01-01T00:00:00Z" },
+      fixedOffer,
+    ],
+  });
+  mockQuote.mockImplementation(({ data }) => ({
+    data:
+      data.offerId === fixedOffer.id
+        ? {
+            offerId: fixedOffer.id,
+            productId: product.id,
+            quantity: 1,
+            currencyId: "rub",
+            currencyIds: ["rub"],
+            workMetered: false,
+            charges: [{ role: "product", amount: "1900.00" }],
+            issues: [],
+          }
+        : undefined,
+  }));
+  mockCurrency.mockReturnValue({ data: { id: "rub", symbol: "₽" } });
+  mockStore.mockReturnValue({
+    data: { id: offer.storeId, title: { en: "Service shop" } },
+  });
   render(
     <ServicePrice
-      ecommerceModuleProduct={product}
-      ecommerceModuleOffer={{ ...offer, settings: {} }}
+      ecommerceModuleProduct={{ ...product, kind: "service" }}
+      ecommerceModuleOffer={offer}
       language="en"
     />,
   );
-  expect(mockQuoteReader).toHaveBeenCalledWith(
-    expect.objectContaining({
-      isServer: false,
-      variant: "product-price-default",
-      offerId: "offer",
-      storeId: "store",
-      product,
-      readOnly: true,
-    }),
-  );
   expect(screen.getByText("1,900 ₽")).toBeTruthy();
+  expect(screen.getByText("Service shop")).toBeTruthy();
   expect(mockAvailability).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(
-  "shows a single metered tariff in booking (authenticated=%s)",
+  "hides the price panel's tariff when booking displays it (authenticated=%s)",
   (authenticated) => {
     mockAuthenticated = authenticated;
-    render(
+    mockSubject = { id: authenticated ? "buyer" : "guest" };
+    const price = (tariffInBooking: boolean) => (
       <ServicePrice
         ecommerceModuleProduct={product}
         ecommerceModuleOffer={offer}
         language="ru"
-        tariffInBooking
-      />,
+        tariffInBooking={tariffInBooking}
+      />
     );
+    const { rerender } = render(price(false));
+    expect(screen.getByText("Валюта оплаты — USD")).toBeTruthy();
+    expect(screen.getByText("custom-text-model")).toBeTruthy();
+    rerender(price(true));
     expect(screen.queryByText("Валюта оплаты — USD")).toBeNull();
-    expect(mockAvailability).not.toHaveBeenCalled();
+    expect(screen.queryByText("custom-text-model")).toBeNull();
+    rerender(price(false));
+    expect(screen.getByText("Валюта оплаты — USD")).toBeTruthy();
   },
 );
