@@ -108,12 +108,12 @@ The cart reads `GET /:id/ecommerce-module/orders/quantity` and `…/total` answe
 
 ## Historical Context (from thoughts/)
 
-- `thoughts/shared/research/singlepage/ISSUE-234.md` documents the anonymous `init` subject that owns the cart.
+- [`ISSUE-234.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-234.md) documents the anonymous `init` subject that owns the cart.
 - PR #350 (issue #347) adds `RequestSubjectIdOwner` to the two checkout routes of the same table and a route-table spec at `controller/singlepage/index.spec.ts`; PR #346 adds a spec at the same path.
 
 ## Related Research
 
-- `thoughts/shared/research/singlepage/ISSUE-234.md`
+- [`ISSUE-234.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-234.md)
 
 ## Open Questions
 

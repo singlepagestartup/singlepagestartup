@@ -439,6 +439,12 @@ architectural finding.
   Never mutate a shared repository's database handle per request. Do not split
   one atomic operation into SDK HTTP calls. External storage/model calls have
   separate failure and compensation behavior from database rollback.
+- For a retryable write, trace the operation key from the original client
+  request or provider event. A lock on a newly generated order ID cannot
+  identify a retry. Check that the service looks up the original result
+  within the correct owner scope before repeating a charge or creating
+  another record. Simulate a lost response, replay the same input and
+  verify that a new key still permits a separate operation.
 - Before replacing self-HTTP with DI, enumerate the inner writes and actual
   route topic resolution, cache bumps, WebSocket events, authorization and
   other middleware effects. A controller's outer route need not cover those

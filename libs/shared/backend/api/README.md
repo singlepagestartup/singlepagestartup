@@ -72,6 +72,13 @@ RBAC, and registers response caching after authorization, billing and query
 parsing. Business services use ordinary transactions. Knowledge and CRM do not
 require publisher setters in the API host or CLI.
 
+[`DefaultApp.useRoutes()`](src/lib/app/default/index.ts) registers middleware
+with `hono.use(path, middleware)`. The HTTP method applies to the handler.
+A guard can therefore run for another method on the same path or for a
+literal segment matched by `:id`. Mount the controller in a test and exercise
+both the protected route and its neighbours, including an allowed request
+that must still reach its handler.
+
 ## API response cache
 
 `MIDDLEWARE_HTTP_CACHE=true` enables the single response cache exposed by

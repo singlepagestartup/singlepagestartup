@@ -24,12 +24,12 @@ lists the existing journeys and their data requirements.
 
 ## Choose a boundary for each failure
 
-| Boundary | What the example proves |
-| --- | --- |
-| Browser | A visitor can complete a journey in the real Host. Drive visible controls and inspect what the person sees or downloads. Reload or use a second browser context when persistence or isolation matters. |
-| Public API or CLI | A consumer receives the correct status, data, files or exit code. Check saved effects through a fresh read. Use the supported client, command or transport. |
-| Integration | A particular dependency can break the journey. Exercise it directly, for example a transaction rollback, parallel payment, query-cache invalidation or a grant change. |
-| Unit | A deterministic rule can fail independently. Cover meaningful inputs quickly, including precision, invalid states and permission boundaries. Keep servers and persistent data out of this lane. |
+| Boundary          | What the example proves                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Browser           | A visitor can complete a journey in the real Host. Drive visible controls and inspect what the person sees or downloads. Reload or use a second browser context when persistence or isolation matters. |
+| Public API or CLI | A consumer receives the correct status, data, files or exit code. Check saved effects through a fresh read. Use the supported client, command or transport.                                            |
+| Integration       | A particular dependency can break the journey. Exercise it directly, for example a transaction rollback, parallel payment, query-cache invalidation or a grant change.                                 |
+| Unit              | A deterministic rule can fail independently. Cover meaningful inputs quickly, including precision, invalid states and permission boundaries. Keep servers and persistent data out of this lane.        |
 
 Work down from the journey. A CLI-only change can start at the CLI. Keep
 each lower-level case for the distinct failure it detects or the combinations
@@ -144,6 +144,10 @@ Preserve separate transports, principals, race conditions and failure modes.
 Delete a check only when its guarantee is covered elsewhere or no longer
 applies. Give the reason and the surviving test path. Parallel agents must
 coordinate ownership of shared files and use the same contract.
+
+The [test audit for #240](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-240-test-audit.md)
+maps the original cases to proposed replacements. Check the current assertions
+and run the replacement before relying on that mapping to remove a case.
 
 Run the affected cases and containing suites. Verify the expected files were
 selected. Report the scenario, command, result, failing or skipped cases,

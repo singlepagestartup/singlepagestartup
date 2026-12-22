@@ -70,11 +70,11 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - **Phase**: Research
 - **Occurrences**: 1
-- **Symptom**: The issue comments, the ticket, and `libs/modules/rbac/README.md:117-122` describe `start.sh api` running `migrate.sh seed` in the foreground with fail-fast semantics; `README.md:131-133` describes the aggregate RBAC migrate running repair first. `thoughts/shared/research/singlepage/ISSUE-213.md` describes advisory locks in Telegram bootstrap and an `advisory-lock.ts` helper.
+- **Symptom**: The issue comments, the ticket, and `libs/modules/rbac/README.md:117-122` describe `start.sh api` running `migrate.sh seed` in the foreground with fail-fast semantics; `README.md:131-133` describes the aggregate RBAC migrate running repair first. [`ISSUE-213.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-213.md) describes advisory locks in Telegram bootstrap and an `advisory-lock.ts` helper.
 - **Root Cause**: Commits after those documents changed the code: `ecf319e3bf` (2026-07-22) backgrounded `migrate.sh seed` in `start.sh:12`; `53b059643c` (2026-07-25) moved the apply step to the end of `libs/modules/rbac/project.json:38-55`; `e0273194c8` (2026-07-22) removed the advisory locks and runtime cleanup from `bootstrap.ts`. None of the documents was updated.
 - **Fix**: Recorded the live state and each contradiction in the research document's verification table and open questions; did not edit README or code (research is documentation-only).
 - **Preventive Action**: Treat deployment scripts and README rollout sections as unverified by tests; read `start.sh`, `migrate.sh`, and the Nx target definitions directly before relying on any process description of them, and check `git log -- start.sh migrate.sh` for changes after the artifact date.
-- **References**: `start.sh:10-14`, `migrate.sh:15-19`, `libs/modules/rbac/project.json:38-71`, `libs/modules/rbac/README.md:115-147`, `thoughts/shared/research/singlepage/ISSUE-213.md:28`
+- **References**: `start.sh:10-14`, `migrate.sh:15-19`, `libs/modules/rbac/project.json:38-71`, `libs/modules/rbac/README.md:115-147`, [`ISSUE-213.md:28`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-213.md#L28)
 
 ### Incident 3 — Editorial-pass contract path does not exist in this checkout
 

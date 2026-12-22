@@ -36,9 +36,9 @@ The goal is to validate Waku through a real runnable app before considering any 
   - host layouts/pages/widgets;
   - external module widget rendering through `widgets-to-external-widgets`.
 - This issue is directly related to issue `#162` and should use these artifacts as required context:
-  - `thoughts/shared/tickets/singlepage/ISSUE-162.md`
-  - `thoughts/shared/processes/singlepage/ISSUE-162.md`
-  - `thoughts/shared/retrospectives/singlepage/ISSUE-162/2026-04-19_02-56-44.md`
+  - [`tickets/ISSUE-162.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/tickets/singlepage/ISSUE-162.md)
+  - [`processes/ISSUE-162.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/processes/singlepage/ISSUE-162.md)
+  - [`2026-04-19_02-56-44.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/retrospectives/singlepage/ISSUE-162/2026-04-19_02-56-44.md)
 - The local `deep-research-report.md` concluded that Waku is the closest architectural fit for SPS because it preserves React server/client composition and programmatic routing while avoiding the current Next.js/Turbopack constraints. If Waku exposes blocking limitations during the spike, capture them explicitly and treat Vike as the fallback comparison candidate rather than silently expanding scope.
 - The user has already attempted to get a properly working project on the current Next.js line and was not able to reach a stable result. This issue exists to test a concrete alternative path, not to reopen the same migration effort under a different title.
 

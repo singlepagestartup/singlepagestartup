@@ -66,7 +66,7 @@ last_updated_by: flakecode
 
 Пересчёт относительных путей от нового местоположения каждого документа затрагивает 300 Markdown-ссылок в 82 файлах, включая 29 изображений. Ещё 49 ссылок на изображения сохраняют цель при совместном переносе папки. Вне архива есть ссылки в `apps/studio/workspace/products/singlepage/singlepagestartup/website/crm-workflows.md:3` и `libs/modules/rbac/models/subject/README.md:1207`.
 
-В девятом столбце `ISSUE-240-test-audit.tsv` 2 184 ссылки на архив. В ревизии удалось проверить 2 143 цели с номерами строк. Ещё 41 ссылка ведёт в шесть локальных файлов по №295, №336 и №337, которых в этой ревизии нет. Они доступны в рабочей папке. Для оценки последствий переноса такие различия следует фиксировать отдельно.
+В девятом столбце [`ISSUE-240-test-audit.tsv`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-240-test-audit.tsv) 2 184 ссылки на архив. В ревизии удалось проверить 2 143 цели с номерами строк. Ещё 41 ссылка ведёт в шесть локальных файлов по №295, №336 и №337, которых в этой ревизии нет. Они доступны в рабочей папке. Для оценки последствий переноса такие различия следует фиксировать отдельно.
 
 ## Detailed Findings
 
@@ -126,7 +126,7 @@ env -u TARGET_REPO -u GITHUB_REPOSITORY -u GH_REPO bash -c '
 | Относительная Markdown-ссылка на описание PR     |       8 |                    8 |
 | Всего без повторного подсчёта файлов             | **125** |               **51** |
 
-- В файле `ISSUE-240-test-audit.tsv` из аудита №240 столбец «Обсуждение» содержит 56 ссылок на описания и 9 на план Social. Все 65 номеров строк находятся в пределах исходных файлов. Аудит есть в локальной `main`. В `origin/main` на `fe28cb14e3` его нет, и тот же поиск даёт 60 строк в 50 файлах.
+- В файле [`ISSUE-240-test-audit.tsv`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-240-test-audit.tsv) из аудита №240 столбец «Обсуждение» содержит 56 ссылок на описания и 9 на план Social. Все 65 номеров строк находятся в пределах исходных файлов. Аудит есть в локальной `main`. В `origin/main` на `fe28cb14e3` его нет, и тот же поиск даёт 60 строк в 50 файлах.
 - Восемь относительных ссылок находятся в отчёте о ходе №280 (строка 194), журналах №213, 280, 299, 369, 387, 524 и исследовании №369 (строка 134, фрагмент `#L34`). В числе 125 также учтены ссылка документа №243 на себя и историческая запись о №259 в журнале №267.
 - Ещё **три ссылки ведут из перемещаемых файлов**. В описаниях №140 (строка 26) и №262 (строка 37) они открывают отчёты о проверках, в №325 (строка 51) выводят на раздел `#host-revalidation-secret` руководства по развёртыванию. Сейчас все три пути разрешаются. При добавлении уровня каталога без поправки относительных путей теряются все три цели.
 - Журнал №227 (строка 63) и исследование №227 (строка 100) сообщают об отсутствии файла для №228. Такие записи, примеры с `<n>` и три сокращённых имени после №239 в `handoffs/singlepagestartup/general/2026-09-18_09-12-28_agents-pipeline-compaction.md:61` не входят в подсчёт. Замена всех вхождений без разбора меняет смысл исторических записей.
@@ -178,9 +178,9 @@ git grep -nE '\]\(\.\./' "$rev" -- ':(glob)thoughts/shared/prs/*.md' ':(glob)tho
 
 ## Related Research
 
-- [Исследование №222](ISSUE-222.md) описывает выбор репозитория и роль адаптеров. Действующие пути указаны выше.
-- [Исследование №201](ISSUE-201.md) и [план №201](../../plans/singlepage/ISSUE-201.md) ссылаются на план переноса страниц в Storybook.
-- Локальный отчёт `thoughts/shared/research/singlepagestartup/ISSUE-240-test-audit.md` объясняет назначение таблицы со ссылками на исходные обсуждения.
+- [Исследование №222](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-222.md) описывает выбор репозитория и роль адаптеров. Действующие пути указаны выше.
+- [Исследование №201](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-201.md) и [план №201](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/plans/singlepage/ISSUE-201.md) ссылаются на план переноса страниц в Storybook.
+- Отчёт [`ISSUE-240-test-audit.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-240-test-audit.md) объясняет назначение таблицы со ссылками на исходные обсуждения.
 
 ## Уточнённые границы №267
 

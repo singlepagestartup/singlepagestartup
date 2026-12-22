@@ -29,7 +29,7 @@ Side work completed in the same session: PR #239 committed a Codex session's in-
 
 ## Critical References
 
-- `thoughts/shared/research/singlepage/2026-09-18-pre-development-rule-ledger.md` (with `.tsv` and `2026-09-18-pre-development-goldens.txt` beside it): the checklist for phases 3 and 4 and the baseline every rule move must reproduce.
+- [`2026-09-18-pre-development-rule-ledger.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-09-18-pre-development-rule-ledger.md) (with `.tsv` and [`2026-09-18-pre-development-goldens.txt`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-09-18-pre-development-goldens.txt) beside it): the checklist for phases 3 and 4 and the baseline every rule move must reproduce.
 - `.agents/pipeline/pre-development.yaml` and `tools/singlepagestartup/pipeline/check.ts`: the executable stage machine; `npm run singlepagestartup:pipeline:check -- --format text`.
 - `.agents/contracts/downstream-migrations.md` via `.agents/workflows/engineering/utilities/commit.md`: every commit needs validated `Downstream-*` trailers and no Claude attribution.
 
@@ -55,10 +55,10 @@ Side work completed in the same session: PR #239 committed a Codex session's in-
 
 ## Artifacts
 
-- `thoughts/shared/research/singlepage/2026-09-18-pre-development-rule-ledger.md`
-- `thoughts/shared/research/singlepage/2026-09-18-pre-development-rule-ledger.tsv`
-- `thoughts/shared/research/singlepage/2026-09-18-pre-development-goldens.txt`
-- `thoughts/shared/prs/singlepage/239_description.md`, `242_description.md`, `247_description.md`, `248_description.md`
+- [`2026-09-18-pre-development-rule-ledger.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-09-18-pre-development-rule-ledger.md)
+- [`2026-09-18-pre-development-rule-ledger.tsv`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-09-18-pre-development-rule-ledger.tsv)
+- [`2026-09-18-pre-development-goldens.txt`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-09-18-pre-development-goldens.txt)
+- [`239_description.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/prs/singlepage/239_description.md), [`242_description.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/prs/singlepage/242_description.md), [`247_description.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/prs/singlepage/247_description.md), [`248_description.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/prs/singlepage/248_description.md)
 - `.agents/pipeline/pre-development.yaml`
 - `tools/singlepagestartup/pipeline/definition.ts`, `checks.ts`, `check.ts`, `fixture.ts`, `check.test.ts`
 - Memory: `agents-pipeline-compaction-progress.md` and `studio-inheritance-parity-priority.md` in the project memory directory.
@@ -68,7 +68,7 @@ Side work completed in the same session: PR #239 committed a Codex session's in-
 1. Confirm PR #248 is merged; if it is still open, wait for the user or leave it. Then create the phase-3 branch from `origin/main` inside the worktree, for example `claude/agents-pipeline-prose`.
 2. Obtain the four remaining decisions from the user before rewriting prose: retire contracts without pointer stubs (recommended); which downstream projects are live and whether one workspace can be copied for a dry run; confirm `.agents/migrations/` with dated procedures loaded on detection; which migration procedures in the ledger can be dropped because their legacy shape no longer exists anywhere.
 3. Phase 3 rewrite, file group by file group, using the ledger TSV as the checklist so every sentence ends in one place or is removed with a recorded reason: workflow to about 1,500 words; roles to method, red flags and handoff; contracts merged into evidence, confirmation, inheritance (new), editorial, tool-use, github; migration sections moved to `.agents/migrations/`; CLAUDE.md and AGENTS.md pre-development summaries replaced by short pointers kept in sync; workspace and Studio READMEs trimmed to operator content; Codex and Claude adapters updated. Keep cursor schema, stage IDs, `active_artifacts` vocabulary and document anchors unchanged.
-4. After every group: `npm run studio:validate`, the pipeline check must reproduce the goldens on singlepage, and the workspace snapshot must match `2026-09-18-pre-development-goldens.txt` (rebuild the snapshot with the loader and review resolver as described in the ledger).
+4. After every group: `npm run studio:validate`, the pipeline check must reproduce the goldens on singlepage, and the workspace snapshot must match [`2026-09-18-pre-development-goldens.txt`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-09-18-pre-development-goldens.txt) (rebuild the snapshot with the loader and review resolver as described in the ledger).
 5. Phase 4: rewrite the assertions in `tools/studio/presentation/structure.test.ts` that read `.agents/workflows/pre-development.md`, roles and templates; add a TypeScript duplicate-sentence lint under `tools/agents` beside `editorial-pass.test.mjs`.
 6. Phase 5: dry run `/singlepagestartup` on singlepage in the worktree and against the downstream fixture from `tools/singlepagestartup/pipeline/fixture.ts`; compare handoffs with the pre-change behavior.
 7. Phase 6: one squash-able PR with `Downstream-Impact: required` trailers describing conflict resolution for children that edited `.agents`, `.claude`, `.codex`, `CLAUDE.md`, `AGENTS.md`.
@@ -81,8 +81,8 @@ Side work completed in the same session: PR #239 committed a Codex session's in-
 
 ## Update 2026-09-18, phase 3
 
-- PR #248 was merged (`80bf5cdb14`) with the owner's authorization; phase 3 is PR #250 on branch `claude/agents-pipeline-prose`, four commits, each with validated `Downstream-*` trailers, description in `thoughts/shared/prs/singlepage/250_description.md`.
+- PR #248 was merged (`80bf5cdb14`) with the owner's authorization; phase 3 is PR #250 on branch `claude/agents-pipeline-prose`, four commits, each with validated `Downstream-*` trailers, description in [`250_description.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/prs/singlepage/250_description.md).
 - The four decisions were taken: contracts removed without stubs; `flakecode/m2commerce` (local checkout under `/Users/rogwild/code/flakecode/`, `default_layer: startup`) is the only live downstream project with a Studio workspace and its workspace may be copied for read-only dry runs; `.agents/migrations/` confirmed; all eight migration procedures removed because no live workspace carries a legacy shape.
-- The ledger's `Decisions taken` and `Phase 3 outcome` sections and the TSV `phase3` column record where every section's rules ended; `2026-09-18-pre-development-goldens-phase3.txt` is the baseline for phases 4 and 5 (8 template hash lines differ from phase 1, everything else identical).
+- The ledger's `Decisions taken` and `Phase 3 outcome` sections and the TSV `phase3` column record where every section's rules ended; [`2026-09-18-pre-development-goldens-phase3.txt`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-09-18-pre-development-goldens-phase3.txt) is the baseline for phases 4 and 5 (8 template hash lines differ from phase 1, everything else identical).
 - Templates were left byte-identical except four reference fixes; their comment trimming, the semantic rewrite of `structure.test.ts`, the editorial-pass heading requirement and the duplicate-sentence lint are phase 4. Phase 5 dry runs can use the m2commerce copy: link `.agents` into a scratch root beside a copy of `apps/studio/workspace` and run the check with `--repository-root <root> --repository flakecode/m2commerce`.
 - `tools/studio/products/MIGRATION.md` is still in Russian and documents the retired Business transfer; translating or retiring it is an open decision for the owner.

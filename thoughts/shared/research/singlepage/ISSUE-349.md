@@ -236,7 +236,7 @@ route follows, and how the seed rows are produced.
 
 ### Seed production
 
-- #303 records (`thoughts/shared/research/singlepage/ISSUE-303.md`,
+- #303 records ([`ISSUE-303.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-303.md),
   "Seed production and propagation"): the seeder drops snapshot ids on insert,
   so rows are created through the API on a `pg_dump` copy of the development
   database and written by `npx nx run api:db:dump`, which rewrites every data
@@ -278,14 +278,14 @@ route follows, and how the seed rows are produced.
 
 ## Historical Context (from thoughts/)
 
-- `thoughts/shared/research/singlepage/ISSUE-303.md` and the #303 plan,
+- [`ISSUE-303.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-303.md) and the #303 plan,
   progress and process files: the cart moved to the owner order route, the
   order variants render the order they are handed, the reviewed list and the
   seed procedure.
 
 ## Related Research
 
-- `thoughts/shared/research/singlepage/ISSUE-303.md`
+- [`ISSUE-303.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-303.md)
 
 ## Open Questions
 

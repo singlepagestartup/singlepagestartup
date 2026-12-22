@@ -177,12 +177,12 @@ host renders on public pages.
 
 ## Historical Context (from thoughts/)
 
-- `thoughts/shared/research/singlepage/ISSUE-303.md` - seed inventory, dump flow and the reviewed list this issue edits.
-- `thoughts/shared/processes/singlepage/ISSUE-303.md` - incidents of the dump flow (seeded databases get new ids; `bash migrate.sh` from the root).
+- [`research/ISSUE-303.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-303.md) - seed inventory, dump flow and the reviewed list this issue edits.
+- [`processes/ISSUE-303.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/processes/singlepage/ISSUE-303.md) - incidents of the dump flow (seeded databases get new ids; `bash migrate.sh` from the root).
 
 ## Related Research
 
-- `thoughts/shared/research/singlepage/ISSUE-303.md`
+- [`research/ISSUE-303.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-303.md)
 
 ## Open Questions
 

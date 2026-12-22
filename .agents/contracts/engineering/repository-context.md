@@ -6,6 +6,13 @@ Workflow commands must resolve the target repository and artifact namespace from
 
 Use the database configured for the API in the current project directory for implementation, migrations, data cleanup, database-backed checks and the server used for manual verification. Check the effective host, port and database name before making changes. Keep credentials and full connection strings out of logs and reports.
 
+For local writes, set `API_SERVICE_URL` and `NEXT_PUBLIC_API_SERVICE_URL`
+before importing the SDK. Compare the model's
+`serverHost` or `clientHost` with the intended API origin. The CRUD factory
+captures the host when it builds the methods. Passing `host` to a call leaves
+that destination unchanged. If the origins differ, stop and restart the
+process with the corrected environment before writing any fixtures.
+
 When a workspace lacks a local app environment and the operator identifies an
 existing configured checkout of the same project, use that configuration as
 the source for the local process. Pass the environment file to the runtime and

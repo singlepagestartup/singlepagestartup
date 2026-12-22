@@ -84,7 +84,7 @@ last_updated_by: flakecode
 
 - 1 962 файла `index.tsx` передают `serverApi={serverApi}`. Например, [Page Admin V2](../../../../libs/modules/host/models/page/frontend/component/src/lib/singlepage/admin-v2/card/index.tsx#L1) передаёт обе реализации. [Общая карточка](../../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/card/index.tsx#L24) выбирает читателя и SDK по `isServer`. Серверная ветка содержит `"use server"` и `server-only`.
 - 111 файлов `sdk/client` используют экспорты во время исполнения. Один дополнительный текстовый результат [private-media.ts:4](../../../../libs/modules/rbac/models/subject/sdk/client/src/lib/singlepage/private-media.ts#L4) импортирует только тип.
-- Из пяти клиентских UI-файлов три рассмотрены выше. Две таблицы Social в `libs/modules/social/relations/profiles-to-blog-module-articles/frontend/component/src/lib/singlepage/{admin,admin-v2}/table/ClientComponent.tsx:8,33,40` передают `serverApi` и `isServer={false}`. Общие таблицы выбирают `clientApi`. Возможность передать функцию через границу React Server Components исследовалась отдельно в [#224](./ISSUE-224.md#decision-on-2026-12-18).
+- Из пяти клиентских UI-файлов три рассмотрены выше. Две таблицы Social в `libs/modules/social/relations/profiles-to-blog-module-articles/frontend/component/src/lib/singlepage/{admin,admin-v2}/table/ClientComponent.tsx:8,33,40` передают `serverApi` и `isServer={false}`. Общие таблицы выбирают `clientApi`. Возможность передать функцию через границу React Server Components исследовалась отдельно в [#224](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-224.md#decision-on-2026-12-18).
 
 [Контракт компонентов](https://github.com/singlepagestartup/singlepagestartup/blob/b325ce9ec969821a87b34846ed388cfd102e8894/.agents/contracts/engineering/frontend-components.md#specialized-clientserver-readers) закрепляет запросы за клиентскими и серверными читателями, интерактивные изменения за клиентским SDK, кеш за React Query. [Реестр Subject](../../../../libs/modules/rbac/models/subject/frontend/component/src/lib/variants.ts#L1) применяет Startup поверх Singlepage. Изменение публичных экспортов, порядка переопределений или способа сборки реестров затронет и проекты со своими вариантами. Для воспроизведения трёх ошибок изменения этих контрактов не понадобились.
 
@@ -158,7 +158,7 @@ last_updated_by: flakecode
 
 ## Related Research
 
-[Исследование #376](./ISSUE-376-rbac-client-boundary-review.md) ограничивалось шестью входами RBAC. [Исследование #224](./ISSUE-224.md) отделяет сериализацию свойств React от выбора адреса HTTP-запроса. [Исследование #315](./ISSUE-315.md) описывает прежний обработчик ошибок.
+[Исследование #376](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-376-rbac-client-boundary-review.md) ограничивалось шестью входами RBAC. [Исследование #224](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-224.md) отделяет сериализацию свойств React от выбора адреса HTTP-запроса. [Исследование #315](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-315.md) описывает прежний обработчик ошибок.
 
 ## Open Questions
 

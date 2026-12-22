@@ -74,12 +74,12 @@ dig +short CNAME '<код-Bing>.example.com'
 
 ## Historical Context (from thoughts/)
 
-В [проверке #380](ISSUE-380-production-review.md) отдельно рассмотрены доступность карты и фактическая индексация страниц. В [исследовании #478](ISSUE-478.md) описана повторная публикация SVCB для MCP без дубликатов.
+В [проверке #380](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-380-production-review.md) отдельно рассмотрены доступность карты и фактическая индексация страниц. В [исследовании #478](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-478.md) описана повторная публикация SVCB для MCP без дубликатов.
 
 ## Related Research
 
-- [#380. Метаданные и индексация страниц Host](ISSUE-380.md)
-- [#478. Публикация DNS-AID в Cloudflare](ISSUE-478.md)
+- [#380. Метаданные и индексация страниц Host](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-380.md)
+- [#478. Публикация DNS-AID в Cloudflare](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-478.md)
 
 ## Open Questions
 

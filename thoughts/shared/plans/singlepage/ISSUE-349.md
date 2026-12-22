@@ -254,4 +254,4 @@ of one per cart order.
 ## References
 
 - Original ticket: `thoughts/shared/tickets/singlepage/ISSUE-349.md` (local)
-- Related research: `thoughts/shared/research/singlepage/ISSUE-349.md`, `ISSUE-303.md`
+- Related research: `thoughts/shared/research/singlepage/ISSUE-349.md`, [`ISSUE-303.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-303.md)

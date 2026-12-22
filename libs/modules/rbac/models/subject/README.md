@@ -1204,12 +1204,14 @@ project implementations without inheriting internal state. Social supplies persi
 Thread metadata; RBAC owns the versioned `rbacAiThreadContext` contract, with a
 separate state for each replying Profile.
 
-`RBAC_AI_CONTEXT_MODE=full|compact` controls assembly. The default is `full`:
-the final-code trial has eleven complete pairs, with 80.52% lower Credits in
-compact. All twelve compact tasks passed; the full visual task was stopped by
-the $5 budget reservation guard. Complete that pair before enabling compact.
-The trial and activation decision are in
-[the experiment report](../../../../../thoughts/shared/research/singlepage/2026-10-14-ai-chat-context-experiment.md).
+`RBAC_AI_CONTEXT_MODE=full|compact` controls assembly. Keep the default
+`full` until both modes complete the visual task. The trial used one
+24-message thread with 13 attachments and `openai/gpt-6.1-sol`. Across
+11 completed pairs, `compact` used 80.52% fewer Credits. All 12 compact
+tasks passed. The $5 reservation guard stopped the full visual run.
+The trial covered the shared backend. It did not exercise the AI Chat UI
+or Telegram transport. See
+[the experiment report](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/2026-10-14-ai-chat-context-experiment.md).
 
 In `compact`, the last three completed user/assistant exchanges and the current
 request retain their exact text. Older history is summarized when unsummarized

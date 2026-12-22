@@ -339,7 +339,7 @@ Knowledge search/generate POST и платные model calls не становя
 
 ## Источники и связь с документацией
 
-- [Предыдущее внедрение React Query/cache patches](ISSUE-195.md): исторический контекст; текущие факты зафиксированы выше.
+- [Предыдущее внедрение React Query/cache patches](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/plans/singlepage/ISSUE-195.md): исторический контекст; текущие факты зафиксированы выше.
 - [План исправлений PR #374](2026-10-15-pr-374-review-remediation.md): границы сервисов и сохранение эффектов прямых записей.
 - [Frontend component contract](/Users/rogwild/code/singlepagestartup/sps-lite/.agents/contracts/engineering/frontend-components.md).
 - [Module dependencies](/Users/rogwild/code/singlepagestartup/sps-lite/.agents/contracts/engineering/module-dependencies.md).

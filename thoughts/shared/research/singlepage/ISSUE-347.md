@@ -131,14 +131,14 @@ Server SDK actions: `libs/modules/rbac/models/subject/sdk/server/src/lib/singlep
 
 ## Historical Context (from thoughts/)
 
-- `thoughts/shared/research/singlepage/ISSUE-173.md` documents the active-subscription validation inside `ecommerceOrderCheckout` and the Telegram checkout callback that reports it.
-- `thoughts/shared/research/singlepage/ISSUE-234.md:161` documents `deanonymize` and its two callers, the two checkout handlers.
+- [`ISSUE-173.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-173.md) documents the active-subscription validation inside `ecommerceOrderCheckout` and the Telegram checkout callback that reports it.
+- [`ISSUE-234.md:161`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-234.md#L161) documents `deanonymize` and its two callers, the two checkout handlers.
 - PR #346 (branch `claude/issue-303-roleless-permissions`, open) adds `controller/singlepage/index.spec.ts`, a spec that mounts the real route table through `DefaultApp.useRoutes`, and changes the same `index.ts` in a different hunk.
 
 ## Related Research
 
-- `thoughts/shared/research/singlepage/ISSUE-173.md`
-- `thoughts/shared/research/singlepage/ISSUE-234.md`
+- [`ISSUE-173.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-173.md)
+- [`ISSUE-234.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-234.md)
 
 ## Open Questions
 

@@ -165,7 +165,7 @@ The issue body, the ticket, and the second comment require, per maintained downs
 None of this evidence exists in the repository or the issue at the time of research:
 
 - The GitHub issue has two comments, both defining the contract; no rollout table, version, or per-environment row has been posted.
-- `thoughts/shared/handoffs/singlepage/ISSUE-211-progress.md:47` records that live Telegram verification was left to the user at code review; `thoughts/shared/plans/singlepage/ISSUE-211.md` leaves the manual "restored affected database can be backed up, repaired, constrained, and rechecked" item unchecked.
+- [`ISSUE-211-progress.md:47`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/handoffs/singlepage/ISSUE-211-progress.md#L47) records that live Telegram verification was left to the user at code review; [`plans/ISSUE-211.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/plans/singlepage/ISSUE-211.md) leaves the manual "restored affected database can be backed up, repaired, constrained, and rechecked" item unchecked.
 - No list of maintained downstream projects exists in `tools/deployer/`, `thoughts/`, or any README.
 - The repository does not record which tag is the compatibility release; the history above is the only source for that determination.
 
@@ -235,18 +235,18 @@ The Swarm deployment runs the migration chain inside the API container itself at
 
 ## Historical Context (from thoughts/)
 
-- `thoughts/shared/research/singlepage/ISSUE-211.md` documents the original race (independent `forum_topic_created` and `/start` background tasks, find-then-create grant provisioning, no natural-key indexes) and records that the restored local dump contained no duplicates. Its references to runtime duplicate handling in `bootstrap.ts:1321-1469`, `:1586-1655`, and `:1847-1900` describe code that commit `e0273194c8` removed; the file is now 1,163 lines.
-- `thoughts/shared/plans/singlepage/ISSUE-211.md` Phase 1 planned the grant repair as an RBAC-owned maintenance command with check/apply targets. Phase 3 planned PostgreSQL advisory locks for bootstrap and free-subscription checkout; `libs/modules/rbac/README.md:107-113` and the absence of `advisory-lock.ts` show that approach was later replaced by constraint-only enforcement. The plan's "Migration Notes" (quiesce, check, apply, migrate, verify) are the ancestor of `libs/modules/rbac/README.md:124-135`.
-- `thoughts/shared/handoffs/singlepage/ISSUE-211-progress.md:21-23` records that the local database had no pre-existing duplicate groups and that duplicate inserts returned PostgreSQL `23505` after migration; `:47` records that live Telegram verification was left to the user.
-- `thoughts/shared/research/singlepage/ISSUE-213.md:28` and `:135` describe advisory locks at `bootstrap.ts:1726-1734` and `checkout-free-subscription.ts:131-145` and an `advisory-lock.integration.spec.ts`; that research was written at commit `254fb0b6` on 2026-07-21, before `e0273194c8` removed the locks. Its description of the grant repair (`:47`, `:146`) still matches `natural-key-repair.ts:238-400`.
+- [`research/ISSUE-211.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-211.md) documents the original race (independent `forum_topic_created` and `/start` background tasks, find-then-create grant provisioning, no natural-key indexes) and records that the restored local dump contained no duplicates. Its references to runtime duplicate handling in `bootstrap.ts:1321-1469`, `:1586-1655`, and `:1847-1900` describe code that commit `e0273194c8` removed; the file is now 1,163 lines.
+- [`plans/ISSUE-211.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/plans/singlepage/ISSUE-211.md) Phase 1 planned the grant repair as an RBAC-owned maintenance command with check/apply targets. Phase 3 planned PostgreSQL advisory locks for bootstrap and free-subscription checkout; `libs/modules/rbac/README.md:107-113` and the absence of `advisory-lock.ts` show that approach was later replaced by constraint-only enforcement. The plan's "Migration Notes" (quiesce, check, apply, migrate, verify) are the ancestor of `libs/modules/rbac/README.md:124-135`.
+- [`ISSUE-211-progress.md:21-23`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/handoffs/singlepage/ISSUE-211-progress.md#L21-L23) records that the local database had no pre-existing duplicate groups and that duplicate inserts returned PostgreSQL `23505` after migration; `:47` records that live Telegram verification was left to the user.
+- [`ISSUE-213.md:28`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-213.md#L28) and [`ISSUE-213.md:135`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-213.md#L135) describe advisory locks at `bootstrap.ts:1726-1734` and `checkout-free-subscription.ts:131-145` and an `advisory-lock.integration.spec.ts`; that research was written at commit `254fb0b6` on 2026-07-21, before `e0273194c8` removed the locks. Its description of the grant repair (`:47`, `:146`) still matches `natural-key-repair.ts:238-400`.
 - `thoughts/shared/processes/singlepage/ISSUE-216.md` (Create phase) records that the issue was created on 2026-07-21 and that removal is gated on downstream evidence.
 
 ## Related Research
 
-- `thoughts/shared/research/singlepage/ISSUE-211.md`
-- `thoughts/shared/plans/singlepage/ISSUE-211.md`
-- `thoughts/shared/handoffs/singlepage/ISSUE-211-progress.md`
-- `thoughts/shared/research/singlepage/ISSUE-213.md`
+- [`research/ISSUE-211.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-211.md)
+- [`plans/ISSUE-211.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/plans/singlepage/ISSUE-211.md)
+- [`ISSUE-211-progress.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/handoffs/singlepage/ISSUE-211-progress.md)
+- [`research/ISSUE-213.md`](https://github.com/singlepagestartup/singlepagestartup/blob/b2330c3c3ead401ff6edec0d31093712d3dcf5bd/thoughts/shared/research/singlepage/ISSUE-213.md)
 - `thoughts/shared/tickets/singlepage/ISSUE-216.md`
 
 ## Open Questions

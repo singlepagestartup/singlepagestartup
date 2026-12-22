@@ -35,7 +35,7 @@ Closes #489
 - [ ] Расширенная группа RBAC прошла 428 из 433 тестов. На `beba6ef531` воспроизведены три ошибки снимков прав Admin и две ошибки цитат Telegram.
 - [ ] Проверка зависимостей показывает пять исходных нарушений в Billing Transaction и RBAC Execution. В предыдущей части PR сохранились 14 исходных диагностик TypeScript в CRM и customer-work.
 
-[Журнал проверок](https://github.com/singlepagestartup/singlepagestartup/blob/codex/issue-489-private-files/thoughts/shared/handoffs/singlepagestartup/ISSUE-489-progress.md)
+[Журнал проверок](https://github.com/singlepagestartup/singlepagestartup/blob/06853bc06f535a7b57709dc55fb3bd2158bdb8c5/thoughts/shared/handoffs/singlepagestartup/ISSUE-489-progress.md)
 
 ## Notes
 

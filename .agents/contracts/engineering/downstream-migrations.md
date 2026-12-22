@@ -127,13 +127,16 @@ the version that was imported.
 1. Compare both pre-update documents to the integrated file. Git can carry a
    project edit into `singlepage/` during a rename without a conflict, or
    leave a project-only file at its old path. For example, inspect
-   `git show "${CHILD}:thoughts/shared/prs/259_description.md"` and
-   `git show "${UPSTREAM}:thoughts/shared/prs/singlepage/259_description.md"`.
-   Preserve subsequent edits too. Recover the project text in
-   `prs/startup/259_description.md` before restoring the exact imported
-   `prs/singlepage/259_description.md`. A project never edits the inherited
-   text to describe its own PR. With missing history or uncertain ownership,
-   keep the evidence and report the affected files as pending.
+   `git show "${CHILD}:thoughts/shared/prs/259_description.md"`. Check whether
+   the imported tree contains the corresponding framework file with
+   `git ls-tree "${UPSTREAM}" -- thoughts/shared/prs/singlepage/259_description.md`.
+   Recover the project text and any subsequent edits in
+   `prs/startup/259_description.md`. If the framework file exists, restore
+   its imported contents. If upstream removed it during cleanup, leave it
+   absent and use the last revision containing it for historical links.
+   A closed framework PR says nothing about a child PR with the same number.
+   With missing history or uncertain ownership, keep the evidence and report
+   the affected files as pending.
 2. Repoint project-owned links from their new locations, including progress
    `plan_file`, Markdown images, JSON evidence and TSV line references.
    Preserve quoted historical paths, revision-specific URLs, repository names
@@ -143,9 +146,9 @@ the version that was imported.
    and expect `startup`. Run `npm run check:thoughts`. Compare the inherited
    files to the imported tree and verify all previously working links.
    Resolve a same-numbered ticket and PR using the local path helper. Check
-   that a second run selects the project files and leaves both framework
-   originals unchanged. Use a stub for publication tests. Do not publish a
-   real description as part of adaptation.
+   that a second run selects the project files and leaves the imported tree
+   unchanged, including any deletions. Use a stub for publication tests.
+   Do not publish a real description as part of adaptation.
 4. Check the proposed child commit with `npm run check:thoughts -- --staged`.
    The checker verifies inherited changes against the local tracking ref
    `upstream/HEAD` or `upstream/main` for a mapped framework repository.
