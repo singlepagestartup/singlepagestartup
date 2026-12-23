@@ -641,9 +641,8 @@ fs.appendFileSync(process.argv[2], JSON.stringify({ operation: process.argv[3], 
   },
 );
 
-test("the release reconciles only this deployment's public MCP endpoint", (t) => {
+test("manual MCP discovery in release mode reconciles only the local public endpoint", (t) => {
   const directory = temporary(t);
-  const step = workflow("mcp.yml").jobs["publish-discovery"].steps.at(-1);
   const env = {
     PATH: `${directory}:${process.env.PATH}`,
     DOMAIN: "example.test",
@@ -668,11 +667,13 @@ echo "$SERVICE_URL $STATE $ENVIRONMENT_TYPE $MCP_DNSSEC_ENABLED" >> "$LOG"
     { MCP_SERVICE_PUBLIC_URL: "https://old.example.test/mcp" },
     { MCP_SERVICE_PUBLIC_URL: "https://agent.example.test/mcp" },
   ]) {
-    const run = spawnSync("bash", ["-c", step.run], {
-      cwd: root,
+    const run = spawnSync("bash", ["./mcp_dns_aid.sh", "release"], {
+      cwd: deployer,
       env: { ...env, ...overrides },
       encoding: "utf8",
+      timeout: 5000,
     });
+    assert.ifError(run.error);
     assert.equal(run.status, 0, run.stderr);
     assert.ok(!run.stdout.includes(env.ROOT_CLOUDFLARE_ACCOUNT_API_KEY));
   }
