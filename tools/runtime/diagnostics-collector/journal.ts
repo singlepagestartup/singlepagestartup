@@ -23,7 +23,7 @@ interface IJournalEntry {
   CONTAINER_TAG?: unknown;
   CONTAINER_NAME?: unknown;
   COM_DOCKER_SWARM_SERVICE_NAME?: unknown;
-  SPS_DIAGNOSTICS_SOURCE?: unknown;
+  DIAGNOSTICS_SOURCE?: unknown;
   MESSAGE?: unknown;
 }
 
@@ -41,7 +41,7 @@ export function journalRecord(value: unknown, config: IJournalSource) {
     entry._MACHINE_ID !== config.machine ||
     entry.CONTAINER_TAG !== "sps-api-" + config.service ||
     entry.COM_DOCKER_SWARM_SERVICE_NAME !== "api_" + config.service ||
-    entry.SPS_DIAGNOSTICS_SOURCE !== config.source ||
+    entry.DIAGNOSTICS_SOURCE !== config.source ||
     typeof entry.CONTAINER_NAME !== "string" ||
     !entry.CONTAINER_NAME.replace(/^\//, "").startsWith(
       "api_" + config.service + ".",
@@ -82,14 +82,14 @@ export class JournalReader implements IReader {
       "--quiet",
       "--output=json",
       "--all",
-      "--output-fields=MESSAGE,CONTAINER_TAG,CONTAINER_NAME,COM_DOCKER_SWARM_SERVICE_NAME,SPS_DIAGNOSTICS_SOURCE,_MACHINE_ID",
+      "--output-fields=MESSAGE,CONTAINER_TAG,CONTAINER_NAME,COM_DOCKER_SWARM_SERVICE_NAME,DIAGNOSTICS_SOURCE,_MACHINE_ID",
       "--directory=" + this.config.directory,
       since
         ? "--since=" + cursor.slice(6).replace("T", " ").replace("Z", " UTC")
         : "--cursor=" + cursor,
       "CONTAINER_TAG=sps-api-" + this.config.service,
       "COM_DOCKER_SWARM_SERVICE_NAME=api_" + this.config.service,
-      "SPS_DIAGNOSTICS_SOURCE=" + this.config.source,
+      "DIAGNOSTICS_SOURCE=" + this.config.source,
     ];
     const child = spawn("journalctl", args, {
       stdio: ["ignore", "pipe", "ignore"],

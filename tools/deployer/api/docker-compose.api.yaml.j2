@@ -18,12 +18,12 @@ services:
       start_period: 30m
       retries: 6
     labels:
-      sps.diagnostics.source: "{{ diagnostics_source }}"
+      DIAGNOSTICS_SOURCE: "{{ diagnostics_source }}"
     logging:
       driver: journald
       options:
         tag: "sps-api-{{ SERVICE_NAME }}"
-        labels: "sps.diagnostics.source,com.docker.swarm.service.name"
+        labels: "DIAGNOSTICS_SOURCE,com.docker.swarm.service.name"
     deploy:
       update_config:
         order: start-first
@@ -56,12 +56,12 @@ services:
       - /var/log/journal:/var/log/journal:ro
       - /etc/machine-id:/run/sps/host-machine-id:ro
     environment:
-      SPS_DIAGNOSTICS_SOURCE: "{{ diagnostics_source }}"
-      SPS_DIAGNOSTICS_SERVICE: "{{ SERVICE_NAME }}"
-      SPS_DIAGNOSTICS_DATABASE_HOST: postgres
-      SPS_DIAGNOSTICS_DATABASE_NAME: {{ DATABASE_NAME | to_json }}
-      SPS_DIAGNOSTICS_DATABASE_USERNAME: "{{ diagnostics_db_role }}"
-      SPS_DIAGNOSTICS_DATABASE_PASSWORD_FILE: /run/secrets/diagnostics_password
+      DIAGNOSTICS_SOURCE: "{{ diagnostics_source }}"
+      DIAGNOSTICS_SERVICE: "{{ SERVICE_NAME }}"
+      DIAGNOSTICS_DATABASE_HOST: postgres
+      DIAGNOSTICS_DATABASE_NAME: {{ DATABASE_NAME | to_json }}
+      DIAGNOSTICS_DATABASE_USERNAME: "{{ diagnostics_db_role }}"
+      DIAGNOSTICS_DATABASE_PASSWORD_FILE: /run/secrets/diagnostics_password
     secrets:
       - source: diagnostics_password
         target: diagnostics_password

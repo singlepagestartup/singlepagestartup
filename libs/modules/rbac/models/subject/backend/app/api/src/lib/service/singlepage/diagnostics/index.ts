@@ -29,7 +29,7 @@ export class Service {
   constructor(
     private readonly store: () => Store = () =>
       new DiagnosticsStore(
-        process.env.SPS_DIAGNOSTICS_SOURCE ?? "",
+        process.env.DIAGNOSTICS_SOURCE ?? "",
         getPostgresClient(),
       ),
   ) {}

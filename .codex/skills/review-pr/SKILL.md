@@ -11,6 +11,9 @@ Read that workflow completely and apply it to the requested revision. It owns
 the review scope, architecture rules, documentation routing, findings format,
 and action boundaries.
 
+Apply [Public imports and environment names](../../../.agents/workflows/engineering/review_pr.md#public-imports-and-environment-names)
+when checking named library exports and new settings with an `SPS_` prefix.
+
 ## Final editorial pass
 
 Use the project `unslop` skill and

@@ -249,7 +249,7 @@ paths:
       tags:
         - "agent-agent"
       summary: Purge expired diagnostic events
-      description: Requires the operator credential. Retention and installation come from the server.
+      description: Requires a private RBAC grant for this POST route. Retention and installation come from the server.
       responses:
         "200":
           description: The batch completed or diagnostic collection is disabled.
@@ -268,7 +268,7 @@ paths:
                       skipped:
                         type: boolean
         "403":
-          description: Operator credential required
+          description: No private permission for this operation
 
   /agent/agents/host-module-page-indexnow:
     post:

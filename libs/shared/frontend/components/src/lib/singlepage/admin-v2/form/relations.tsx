@@ -6,7 +6,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@sps/shared-ui-shadcn/tabs";
+} from "@sps/shared-ui-shadcn";
 
 export interface IRelationSection {
   id: string;

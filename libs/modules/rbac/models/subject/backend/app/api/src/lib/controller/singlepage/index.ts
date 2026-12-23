@@ -48,6 +48,7 @@ import {
   RequestSignedInSubject,
   RequestOperatorSecret,
   RequestAuthenticatedAdmin,
+  RequestPrivatePermission,
   RequestSubjectOwnsEcommerceModuleOrder,
   RequestSubjectOwnsSocialModuleChat,
   RequestSubjectOwnsIdentity,
@@ -176,6 +177,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       activeSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
     });
+    const privatePermission = new RequestPrivatePermission().init();
     const authenticatedAdmin = new RequestAuthenticatedAdmin().init({
       authenticationMe: (props) => this.service.authenticationMe(props),
       isAdmin: (subjectId) => this.service.isAdmin(subjectId),
@@ -606,19 +608,19 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/diagnostics/events",
         handler: (c) => new Diagnostics(this.service.diagnostics).events(c),
-        middlewares: [authenticatedAdmin],
+        middlewares: [privatePermission],
       },
       {
         method: "GET",
         path: "/diagnostics/events/:eventId",
         handler: (c) => new Diagnostics(this.service.diagnostics).detail(c),
-        middlewares: [authenticatedAdmin],
+        middlewares: [privatePermission],
       },
       {
         method: "GET",
         path: "/diagnostics/summary",
         handler: (c) => new Diagnostics(this.service.diagnostics).summary(c),
-        middlewares: [authenticatedAdmin],
+        middlewares: [privatePermission],
       },
       {
         method: "POST",

@@ -1,4 +1,4 @@
-import type { IDiagnosticSummary } from "@sps/shared-utils/diagnostics";
+import type { IDiagnosticSummary } from "@sps/shared-utils";
 
 /** The server describes expiring counts by position in this immutable response.
  * Recompute from the original on every tick so resuming a tab never double-counts. */

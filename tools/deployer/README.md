@@ -859,10 +859,11 @@ sudo journalctl -t "$tag" --since yesterday --no-pager -o cat |
   sort | uniq -c | sort -nr
 ```
 
-The versioned records additionally feed **Settings → Logs** in Admin V2. Every
-authenticated administrator of this installation can read the retained
-incidents, filter by request and Subject ID, and see server-side counts and
-route summaries. The private index accepts events marked by either logger.
+The versioned records feed **Settings → Logs** in Admin V2. Administrators
+can filter incidents by request and Subject ID and read counts and route
+summaries for this installation. [Private route grants](../../apps/api/README.md#admin-v2-diagnostics)
+also allow API access independently of panel access. The private index
+accepts events marked by either logger.
 It keeps their individual event IDs and occurrence times, and stores only
 the diagnostic projection. It excludes general stdout/stderr and the
 unversioned history from previous releases.
@@ -877,13 +878,18 @@ capabilities, and a memory limit. The group ID must match on the manager nodes,
 and the deployment inventory must include the node running PostgreSQL.
 There is no Docker socket mount.
 
-`SPS_DIAGNOSTICS_SOURCE` defaults to an installation identifier derived from
+If you tested the earlier PR with prefixed settings, rename the diagnostics
+variables by dropping the `SPS_` prefix. Keep the same source value in the API
+and collector so the retained events stay visible. Restart both together.
+The Docker journal label and the collector now use `DIAGNOSTICS_SOURCE`.
+
+`DIAGNOSTICS_SOURCE` defaults to an installation identifier derived from
 the API hostname. To keep the source stable when changing that hostname, set
 the existing identifier in the deployer's environment or Actions repository
-variable (`PREVIEW_SPS_DIAGNOSTICS_SOURCE` for preview). Each installation and
+variable (`PREVIEW_DIAGNOSTICS_SOURCE` for preview). Each installation and
 environment must have its own value. Both `github.sh up PREVIEW` and
 `api.sh up PREVIEW` read only
-`PREVIEW_SPS_DIAGNOSTICS_SOURCE`. A blank value leaves an existing Actions
+`PREVIEW_DIAGNOSTICS_SOURCE`. A blank value leaves an existing Actions
 variable unchanged. The deployment passes that value to the
 API, the Docker logging metadata and the collector. Source, service metadata
 and host identity are checked before parsing a record. The collector uses a
@@ -935,14 +941,14 @@ the remaining incidents have expired, and preserve the technical schema.
 
 #### Local file delivery without journald
 
-Set a unique `SPS_DIAGNOSTICS_SOURCE` in the API's development environment
+Set a unique `DIAGNOSTICS_SOURCE` in the API's development environment
 and in the separate collector process. Create a private temporary directory
-with `mktemp -d`. Set `SPS_DIAGNOSTICS_INPUT` to a file in that directory
+with `mktemp -d`. Set `DIAGNOSTICS_INPUT` to a file in that directory
 and keep the path stable while testing. From the repository root, start the API
 with its development command and direct its output to the safe capture writer:
 
 ```bash
-(cd apps/api && bun run dev) 2>&1 | bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts capture "$SPS_DIAGNOSTICS_INPUT"
+(cd apps/api && bun run dev) 2>&1 | bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts capture "$DIAGNOSTICS_INPUT"
 ```
 
 Capture only writes versioned records matching the source, rotates between complete
@@ -951,18 +957,18 @@ lines at 16 MiB, and retains the current file and one predecessor.
 After applying the normal development migrations, provision the source's
 delivery login using `tools/deployer/api/create_diagnostics_role.sh` with
 the local PostgreSQL container ID, the role name `sps_diag_` followed by
-the first 48 hex characters of SHA-256 of `SPS_DIAGNOSTICS_SOURCE`, and the
+the first 48 hex characters of SHA-256 of `DIAGNOSTICS_SOURCE`, and the
 source itself as arguments. Pass a private file containing a 64-character
 random hexadecimal password over stdin. Configure the collector's
-`SPS_DIAGNOSTICS_DATABASE_HOST`, `SPS_DIAGNOSTICS_DATABASE_PORT`,
-`SPS_DIAGNOSTICS_DATABASE_NAME`, `SPS_DIAGNOSTICS_DATABASE_USERNAME`
-and `SPS_DIAGNOSTICS_DATABASE_PASSWORD_FILE` with that login and the
+`DIAGNOSTICS_DATABASE_HOST`, `DIAGNOSTICS_DATABASE_PORT`,
+`DIAGNOSTICS_DATABASE_NAME`, `DIAGNOSTICS_DATABASE_USERNAME`
+and `DIAGNOSTICS_DATABASE_PASSWORD_FILE` with that login and the
 connected development database. The default port is 5432. Set
-`SPS_DIAGNOSTICS_DATABASE_TLS=true` when the database requires verified TLS.
+`DIAGNOSTICS_DATABASE_TLS=true` when the database requires verified TLS.
 Start the reader in another terminal:
 
 ```bash
-bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts file "$SPS_DIAGNOSTICS_INPUT" developer-stream
+bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts file "$DIAGNOSTICS_INPUT" developer-stream
 ```
 
 Use a new stream name for each separate capture input. Stop the capture writer

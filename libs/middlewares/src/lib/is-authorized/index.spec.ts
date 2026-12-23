@@ -157,14 +157,21 @@ it.each(["missing", "%0A", "%0D", "%E2%80%A8", "%E2%80%A9"])(
   },
 );
 
-it("rejects a missing decision even when the SDK returns without an exception", async () => {
-  jest
-    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
-    .mockResolvedValue(undefined);
-  const result = await app().request("/api/private/undecided");
-  expect(result.status).toBe(403);
-  expect(result.headers.get("Cache-Control")).toBe("private, no-store");
-});
+it.each([undefined, { ok: true }, { ok: true, public: "false" }])(
+  "rejects an incomplete authorization decision %p",
+  async (decision) => {
+    jest
+      .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
+      .mockResolvedValue(
+        decision as Awaited<
+          ReturnType<typeof rbacModuleSubjectApi.authenticationIsAuthorized>
+        >,
+      );
+    const result = await app().request("/api/private/undecided");
+    expect(result.status).toBe(403);
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  },
+);
 it("returns not-found after authorization allows an unknown private path", async () => {
   jest
     .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
@@ -263,6 +270,11 @@ it.each([
   ["POST", "/api/host/pages/seo-preview"],
   ["POST", "/api/host/pages/seo-preview/page"],
   ["POST", "/api/host/pages/indexing"],
+  ["GET", "/api/rbac/subjects/diagnostics/events"],
+  ["GET", "/api/rbac/subjects/diagnostics/events/" + recordId],
+  ["GET", "/api/rbac/subjects/diagnostics/summary"],
+  ["HEAD", "/api/rbac/subjects/diagnostics/events"],
+  ["POST", "/api/agent/agents/diagnostics-purge-expired"],
 ])(
   "requires permission for %s %s before the controller runs",
   async (method, route) => {

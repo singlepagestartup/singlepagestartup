@@ -4,7 +4,7 @@ import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
-import { cn } from "@sps/shared-frontend-client-utils/cn";
+import { cn } from "@sps/shared-frontend-client-utils";
 
 const Sheet = SheetPrimitive.Root;
 

@@ -14,10 +14,10 @@ import { AdminV2Subject } from "@sps/rbac/frontend/component";
 import {
   Diagnostics,
   DiagnosticSheet,
-  filterById,
+  filterDiagnosticById,
   initialLogView,
   type ILogView,
-} from "@sps/shared-frontend-components/singlepage/admin-v2/diagnostics";
+} from "@sps/shared-frontend-components";
 
 interface IEventProps {
   id: string;
@@ -139,7 +139,9 @@ function LogReader({
             key={selected}
             id={selected}
             onExit={() => onChange({ ...state, selected: undefined })}
-            onFilter={(key, value) => onChange(filterById(key, value))}
+            onFilter={(key, value) =>
+              onChange(filterDiagnosticById(key, value))
+            }
           />
         )
       }

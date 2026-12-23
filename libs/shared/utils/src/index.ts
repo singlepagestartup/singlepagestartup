@@ -50,4 +50,9 @@ export {
 } from "./lib/rich-text";
 
 export type * from "./lib/types/diagnostics";
-export { diagnosticSummary, diagnosticCode } from "./lib/diagnostics";
+export {
+  diagnosticSummary,
+  diagnosticCode,
+  diagnosticValues,
+  matchesDiagnosticValue,
+} from "./lib/diagnostics";

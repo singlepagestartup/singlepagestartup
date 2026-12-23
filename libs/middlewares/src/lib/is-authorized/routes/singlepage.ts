@@ -1,12 +1,11 @@
-import { IRouteRule, RBAC_DIAGNOSTICS_READ_PATH } from "@sps/shared-utils";
+import { IRouteRule } from "@sps/shared-utils";
 
 /**
  * Framework routes that skip the permission check (Singlepage layer).
  *
- * Authentication endpoints and administrative diagnostic reads check their own
- * credentials. The favicon and Page SEO GET routes also run before RBAC.
- * All other routes require the permission service's decision before
- * controller-level checks.
+ * Authentication endpoints handle their own credentials. The favicon and
+ * Page SEO GET routes also run before RBAC. All other routes require the
+ * permission service's decision before controller-level checks.
  *
  * Anchor rules at both ends to confine each exception to its named paths
  * and methods. Projects may narrow the list through Startup or constructor
@@ -50,8 +49,5 @@ export const allowedRoutes: IRouteRule[] = [
       /^\/api\/rbac\/subjects\/authentication\/oauth\/[a-z0-9-]+\/callback$/,
     methods: ["GET"],
   },
-  // Every diagnostics read verifies an active access JWT and the admin role
-  // in RequestAuthenticatedAdmin, including requests carrying operator credentials.
-  { regexPath: RBAC_DIAGNOSTICS_READ_PATH, methods: ["GET", "HEAD"] },
   { regexPath: /^\/api\/host\/pages\/seo\/?$/, methods: ["GET"] },
 ];

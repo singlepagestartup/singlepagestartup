@@ -1,17 +1,19 @@
 "use client";
 import { memo, useCallback, useRef, useEffect } from "react";
 import { ArrowDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@sps/shared-ui-shadcn/button";
 import {
+  Button,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from "@sps/shared-ui-shadcn/table";
-import { Tabs, TabsList, TabsTrigger } from "@sps/shared-ui-shadcn/tabs";
-import type { IDiagnosticRow } from "@sps/shared-utils/diagnostics";
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@sps/shared-ui-shadcn";
+import type { IDiagnosticRow } from "@sps/shared-utils";
 import { Chart, utcDate, utcTime } from "./Chart";
 import { ColumnFilter, Filters, compact } from "./Filters";
 import { Status } from "./Status";
@@ -223,7 +225,7 @@ export function Diagnostics({
               {error.status === 401
                 ? "Sign in to view the error log."
                 : error.status === 403
-                  ? "Administrator access required."
+                  ? "You do not have permission to view this log."
                   : error.status === 400
                     ? "Invalid search or expired page."
                     : "Error log unavailable."}

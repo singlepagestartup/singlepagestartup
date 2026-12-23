@@ -230,8 +230,8 @@ with open(os.environ['CALL_LOG'], 'a') as target:
     values.DOMAIN = 'example.test-$(touch should-not-exist)-"quoted"';
     values.RBAC_RATE_LIMIT_ENABLED = "false";
     values.NOTIFICATION_SES_MESSAGES_PER_SECOND = "0";
-    values.SPS_DIAGNOSTICS_SOURCE = "production-logs";
-    values.PREVIEW_SPS_DIAGNOSTICS_SOURCE = "preview-logs";
+    values.DIAGNOSTICS_SOURCE = "production-logs";
+    values.PREVIEW_DIAGNOSTICS_SOURCE = "preview-logs";
     values.INDEXNOW_KEY = "live-123456";
     values.PREVIEW_INDEXNOW_KEY = "test-654321";
     Object.assign(values, verification);
@@ -305,7 +305,7 @@ for (const prefix of ["", "PREVIEW_"]) {
         .data.VARIABLE_CONTENT,
       fixture.values[prefix + "INDEXNOW_KEY"],
     );
-    const source = prefix + "SPS_DIAGNOSTICS_SOURCE";
+    const source = prefix + "DIAGNOSTICS_SOURCE";
     assert.equal(
       writes.find(({ data }) => data.VARIABLE_NAME === source)?.data
         .VARIABLE_CONTENT,
@@ -753,12 +753,12 @@ test("manual preview never falls back to the production log source", (t) => {
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   }
-  writeFileSync(file, "SPS_DIAGNOSTICS_SOURCE=production-logs\n");
+  writeFileSync(file, "DIAGNOSTICS_SOURCE=production-logs\n");
   assert.equal(source(""), "production-logs");
   assert.equal(source("PREVIEW"), "");
   writeFileSync(
     file,
-    "SPS_DIAGNOSTICS_SOURCE=production-logs\nPREVIEW_SPS_DIAGNOSTICS_SOURCE=preview-logs\n",
+    "DIAGNOSTICS_SOURCE=production-logs\nPREVIEW_DIAGNOSTICS_SOURCE=preview-logs\n",
   );
   assert.equal(source("PREVIEW"), "preview-logs");
 });
@@ -769,10 +769,19 @@ test(
   (t) => {
     const directory = temporary(t);
     const playbook = path.join(directory, "indexnow.yaml");
-    const templates = { host: "host/host.env.local.j2", api: "api/api.env.j2" };
+    const templates = {
+      host: "host/host.env.local.j2",
+      api: "api/api.env.j2",
+      compose: "api/docker-compose.api.yaml.j2",
+    };
     const settings = {
       HOST_SERVICE_URL: "example.test",
       SERVICE_URL: "api.example.test",
+      SERVICE_NAME: "api",
+      DOCKER_HUB_URL: "registry.test",
+      DOCKER_HUB_SERVICE_REPOSITORY: "api",
+      DATABASE_NAME: "fixture",
+      diagnostics_journal_gid: 123,
       HOST_SERVICE_REVALIDATION_SECRET: "fixture",
       RBAC_SECRET_KEY: "fixture",
       RBAC_JWT_SECRET: "fixture",
@@ -814,7 +823,7 @@ test(
     writeFileSync(
       path.join(directory, ".env"),
       "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n" +
-        "SPS_DIAGNOSTICS_SOURCE=logs-ansible-up\nPREVIEW_SPS_DIAGNOSTICS_SOURCE=logs-ansible-up-preview\n",
+        "DIAGNOSTICS_SOURCE=logs-ansible-up\nPREVIEW_DIAGNOSTICS_SOURCE=logs-ansible-up-preview\n",
     );
     for (const [branch, key, enabled] of [
       ["ansible-up", "live-123456", "true"],
@@ -828,8 +837,8 @@ test(
             '. "$1/get_env.sh"',
             '. "$1/ansible_vars.sh"',
             "load_indexnow_key ./up.sh",
-            "SPS_DIAGNOSTICS_SOURCE=$(get_diagnostics_source ./api.sh)",
-            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED SPS_DIAGNOSTICS_SOURCE",
+            "DIAGNOSTICS_SOURCE=$(get_diagnostics_source ./api.sh)",
+            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED DIAGNOSTICS_SOURCE",
           ].join(" && "),
           "fixture",
           deployer,
@@ -850,7 +859,18 @@ test(
       assert.ok(host.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_ENABLED=" + enabled));
-      assert.ok(api.includes("SPS_DIAGNOSTICS_SOURCE=logs-" + branch));
+      const { services } = YAML.parse(
+        readFileSync(path.join(directory, "compose.env"), "utf8"),
+      );
+      const source = services.diagnostics.environment.DIAGNOSTICS_SOURCE;
+      assert.equal(source, "logs-" + branch);
+      assert.ok(api.includes("DIAGNOSTICS_SOURCE=" + source));
+      assert.equal(services.api.labels.DIAGNOSTICS_SOURCE, source);
+      assert.ok(
+        services.api.logging.options.labels
+          .split(",")
+          .includes("DIAGNOSTICS_SOURCE"),
+      );
       assert.ok(!host.some((line) => line.startsWith("INDEXNOW_ENABLED=")));
       for (const [name, value] of Object.entries(verification))
         assert.ok(api.includes(name + "=" + value));

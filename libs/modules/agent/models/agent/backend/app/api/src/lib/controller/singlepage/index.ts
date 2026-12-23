@@ -9,7 +9,10 @@ import { Handler as Dummy } from "../startup/dummy";
 import { Handler as Cron } from "../startup/cron";
 import { Handler as HostModulePageCache } from "../startup/page/cache";
 import { Handler as HostModulePageIndexNow } from "../startup/page/indexnow";
-import { RequestOperatorSecret } from "@sps/rbac/models/subject/backend/app/middlewares";
+import {
+  RequestOperatorSecret,
+  RequestPrivatePermission,
+} from "@sps/rbac/models/subject/backend/app/middlewares";
 import { Handler as EcommerceModuleOrdersCheck } from "../startup/ecommerce-module/order/check";
 import { Handler as EcommerceModuleOrdersDeleteCanceled } from "../startup/ecommerce-module/order/delete-canceled";
 import { Handler as TelegramBot } from "../startup/telegram/bot";
@@ -62,7 +65,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/diagnostics-purge-expired",
-        middlewares: [new RequestOperatorSecret().init(), agentRun],
+        middlewares: [new RequestPrivatePermission().init(), agentRun],
         handler: this.purgeExpiredDiagnostics,
       },
       {

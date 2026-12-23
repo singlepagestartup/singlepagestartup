@@ -1,17 +1,16 @@
+/**
+ * BDD Suite: diagnostic retention via the Agent controller.
+ * Given an RBAC decision, when cleanup is requested, only a private grant
+ * can start the operation and a scheduled run must still own its lease.
+ */
 import { Hono } from "hono";
-import { RequestOperatorSecret } from "@sps/rbac/models/subject/backend/app/middlewares";
+import { DefaultApp } from "@sps/shared-backend-api";
+import { RBAC_PUBLIC_CONTEXT_KEY } from "@sps/shared-utils";
 import { runIdHeader } from "@sps/agent/models/agent/sdk/model";
-import { AgentRun } from "../../../../../../middlewares";
+import { Controller } from "..";
 import type { Service } from "../../../service";
-import { Handler } from "../../startup/diagnostics";
 
-jest.mock("@sps/shared-utils", () => ({
-  ...jest.requireActual("@sps/shared-utils"),
-  RBAC_SECRET_KEY: "fixture-operator",
-}));
-
-/** Given a scheduled cleanup, only a valid operator with a current run can claim it. */
-it("refuses guests and lost leases, then closes the run after one bounded purge", async () => {
+it("requires a private grant and completes a scheduled cleanup only on the current lease", async () => {
   const purgeExpiredDiagnostics = jest.fn().mockResolvedValue({ deleted: 42 });
   const stop = jest.fn();
   const agentRun = {
@@ -21,31 +20,33 @@ it("refuses guests and lost leases, then closes the run after one bounded purge"
       .mockResolvedValue(stop),
     markFinished: jest.fn().mockResolvedValue(true),
   };
-  const handler = new Handler({
+  const controller = new Controller({
     purgeExpiredDiagnostics,
+    agentRun,
   } as unknown as Service);
-  const app = new Hono();
-  const path = "/diagnostics-purge-expired";
-  app.post(
-    path,
-    new RequestOperatorSecret().init(),
-    new AgentRun({ agentRun }).init(),
-    (c) => handler.execute(c),
-  );
-  const run = (authorized: boolean) =>
-    app.request(path, {
+  const routes = new DefaultApp({} as any, controller as any, {} as any);
+  routes.useRoutes();
+  const app = new Hono<{
+    Variables: Record<typeof RBAC_PUBLIC_CONTEXT_KEY, boolean>;
+  }>();
+  let isPublic = true;
+  app.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, isPublic);
+    await next();
+  });
+  app.route("/", routes.hono);
+  const run = () =>
+    app.request("/diagnostics-purge-expired", {
       method: "POST",
-      headers: {
-        [runIdHeader]: "run-1",
-        ...(authorized ? { "X-RBAC-SECRET-KEY": "fixture-operator" } : {}),
-      },
+      headers: { [runIdHeader]: "run-1" },
       body: JSON.stringify({ source: "another", days: 0 }),
     });
-  expect((await run(false)).status).toBe(403);
+  expect((await run()).status).toBe(403);
   expect(agentRun.startHandler).not.toHaveBeenCalled();
-  expect((await run(true)).status).toBe(409);
+  isPublic = false;
+  expect((await run()).status).toBe(409);
   expect(purgeExpiredDiagnostics).not.toHaveBeenCalled();
-  expect(await (await run(true)).json()).toEqual({
+  expect(await (await run()).json()).toEqual({
     data: { ok: true, skipped: false },
   });
   expect(purgeExpiredDiagnostics).toHaveBeenCalledWith();
@@ -57,4 +58,12 @@ it("refuses guests and lost leases, then closes the run after one bounded purge"
       runId: "run-1",
     }),
   );
+
+  const manual = await app.request("/diagnostics-purge-expired", {
+    method: "POST",
+  });
+  expect(await manual.json()).toEqual({ data: { ok: true, skipped: false } });
+  expect(purgeExpiredDiagnostics).toHaveBeenCalledTimes(2);
+  expect(agentRun.startHandler).toHaveBeenCalledTimes(2);
+  expect(agentRun.markFinished).toHaveBeenCalledTimes(1);
 });

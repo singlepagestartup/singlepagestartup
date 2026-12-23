@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
-import { validDiagnosticsSource } from "../../../libs/shared/backend/utils/src/lib/logger/error-record/projection";
+import { validDiagnosticsSource } from "@sps/backend-utils/diagnostics";
 import { captureFile, FileReader } from "./file";
 import { JournalReader } from "./journal";
 import { collectBatch, type IReader } from "./reader";
 
 async function start() {
-  const source = process.env.SPS_DIAGNOSTICS_SOURCE;
+  const source = process.env.DIAGNOSTICS_SOURCE;
   if (!validDiagnosticsSource(source)) {
     throw new Error("Missing diagnostics source");
   }
@@ -20,7 +20,7 @@ async function start() {
   if (mode === "file" && input && stream && validDiagnosticsSource(stream)) {
     reader = new FileReader(input, source, stream);
   } else if (mode === "journal") {
-    const service = process.env.SPS_DIAGNOSTICS_SERVICE;
+    const service = process.env.DIAGNOSTICS_SERVICE;
     const machine = (await readFile("/run/sps/host-machine-id", "utf8")).trim();
     if (
       !service ||
@@ -38,11 +38,11 @@ async function start() {
   } else {
     throw new Error("Invalid collector input");
   }
-  const host = process.env.SPS_DIAGNOSTICS_DATABASE_HOST;
-  const database = process.env.SPS_DIAGNOSTICS_DATABASE_NAME;
-  const username = process.env.SPS_DIAGNOSTICS_DATABASE_USERNAME;
-  const passwordFile = process.env.SPS_DIAGNOSTICS_DATABASE_PASSWORD_FILE;
-  const port = Number(process.env.SPS_DIAGNOSTICS_DATABASE_PORT ?? 5432);
+  const host = process.env.DIAGNOSTICS_DATABASE_HOST;
+  const database = process.env.DIAGNOSTICS_DATABASE_NAME;
+  const username = process.env.DIAGNOSTICS_DATABASE_USERNAME;
+  const passwordFile = process.env.DIAGNOSTICS_DATABASE_PASSWORD_FILE;
+  const port = Number(process.env.DIAGNOSTICS_DATABASE_PORT ?? 5432);
   if (
     !host ||
     !database ||
@@ -68,9 +68,7 @@ async function start() {
     connect_timeout: 5,
     idle_timeout: 30,
     ssl:
-      process.env.SPS_DIAGNOSTICS_DATABASE_TLS === "true"
-        ? "verify-full"
-        : false,
+      process.env.DIAGNOSTICS_DATABASE_TLS === "true" ? "verify-full" : false,
     connection: {
       statement_timeout: 10_000,
       lock_timeout: 5_000,
@@ -78,6 +76,8 @@ async function start() {
     },
     onnotice: () => undefined,
   });
+  // The provider root initializes the API database client. This process only
+  // has the restricted collector connection, so use its isolated entry point.
   const { DiagnosticsStore } = await import("@sps/providers-db/diagnostics");
   const store = new DiagnosticsStore(source, sql);
   const controller = new AbortController();

@@ -1,4 +1,4 @@
-import { cn } from "@sps/shared-frontend-client-utils/cn";
+import { cn } from "@sps/shared-frontend-client-utils";
 import * as React from "react";
 
 const Table = React.forwardRef<

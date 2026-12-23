@@ -31,7 +31,7 @@ async function request<T extends IDiagnosticWindow>(
   if (!apiBase) {
     throw new Error("Validation error. Expected a configured API host");
   }
-  // Only the access JWT can authorize diagnostic reads.
+  // Forward only the caller’s bearer token. The gateway checks each route grant.
   const authorization = new Headers(options?.headers).get("Authorization");
   const headers = new Headers({ "Cache-Control": "no-store" });
   if (authorization) {

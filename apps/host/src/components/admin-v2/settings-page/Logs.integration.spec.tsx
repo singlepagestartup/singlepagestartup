@@ -13,7 +13,7 @@ import {
   within,
   waitFor,
 } from "@testing-library/react";
-import type { IDiagnosticEvent } from "@sps/shared-utils/diagnostics";
+import type { IDiagnosticEvent } from "@sps/shared-utils";
 
 let Settings: typeof import("./index").SettingsPageComponent;
 let queryClient: typeof import("@sps/shared-frontend-client-api").queryClient;
@@ -314,7 +314,7 @@ it("keeps the active error and rows on a failed refresh, then clears both on acc
   await act(async () => {
     await queryClient.refetchQueries({ type: "active" });
   });
-  await screen.findByText("Administrator access required.");
+  await screen.findByText("You do not have permission to view this log.");
   expect(panel.isConnected).toBe(false);
   expect(table.isConnected).toBe(false);
   detailStatus = 200;
@@ -379,7 +379,7 @@ it("hides previous rows after access is revoked", async () => {
   await screen.findByRole("button", { name: /Message request timed out/ });
   denied = true;
   fireEvent.click(screen.getByRole("button", { name: "Refresh events" }));
-  await screen.findByText("Administrator access required.");
+  await screen.findByText("You do not have permission to view this log.");
   expect(screen.queryByText(row.summary)).toBeNull();
 });
 

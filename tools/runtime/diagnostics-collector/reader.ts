@@ -1,5 +1,5 @@
 import type { IDiagnosticEvent } from "@sps/shared-utils";
-import { readDiagnostic } from "../../../libs/shared/backend/utils/src/lib/logger/error-record/projection";
+import { readDiagnostic } from "@sps/backend-utils/diagnostics";
 
 export const batchSize = 100;
 export const maximumLineBytes = 64 * 1024;

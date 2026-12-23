@@ -42,9 +42,9 @@ get_env_or_default() {
 }
 
 get_diagnostics_source() {
-    local setting=SPS_DIAGNOSTICS_SOURCE
+    local setting=DIAGNOSTICS_SOURCE
     case "${ENVIRONMENT_TYPE:-}:${BRANCH_NAME:-}" in
-        PREVIEW:*|preview:*|*:*-preview*) setting=PREVIEW_SPS_DIAGNOSTICS_SOURCE ;;
+        PREVIEW:*|preview:*|*:*-preview*) setting=PREVIEW_DIAGNOSTICS_SOURCE ;;
     esac
     get_env "$1" "$setting"
 }

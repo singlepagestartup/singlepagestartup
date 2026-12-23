@@ -3,7 +3,7 @@ import type {
   IDiagnosticPage,
   IDiagnosticQuery,
   IDiagnosticSummary,
-} from "@sps/shared-utils/diagnostics";
+} from "@sps/shared-utils";
 import type { ReactNode } from "react";
 
 export type Column = keyof IDiagnosticSummary["facets"];

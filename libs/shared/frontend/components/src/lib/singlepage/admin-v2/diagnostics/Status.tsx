@@ -1,4 +1,4 @@
-import { Badge } from "@sps/shared-ui-shadcn/badge";
+import { Badge } from "@sps/shared-ui-shadcn";
 export function Status({ value }: { value?: number }) {
   if (!value)
     return (

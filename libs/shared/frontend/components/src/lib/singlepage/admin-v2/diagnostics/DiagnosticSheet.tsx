@@ -1,21 +1,19 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, ChevronDown, X } from "lucide-react";
-import { Button } from "@sps/shared-ui-shadcn/button";
 import {
+  Button,
   Sheet,
   SheetContent,
   SheetTitle,
   SheetDescription,
   SheetClose,
-} from "@sps/shared-ui-shadcn/sheet";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
   DropdownMenuLabel,
   DropdownMenuItem,
-} from "@sps/shared-ui-shadcn/dropdown-menu";
+} from "@sps/shared-ui-shadcn";
 import {
   AdminInitialRelations,
   AdminRecordPath,
@@ -27,7 +25,7 @@ import {
   diagnosticCode,
   type IDiagnosticDetail,
   type IDiagnosticEvent,
-} from "@sps/shared-utils/diagnostics";
+} from "@sps/shared-utils";
 import { compact } from "./Filters";
 import { utcDate, utcTime } from "./Chart";
 import { Status } from "./Status";
@@ -483,7 +481,7 @@ export function DiagnosticSheet({
               {result.error.status === 404
                 ? "Event unavailable. The log retains events for 14 days."
                 : result.error.status === 403 || result.error.status === 401
-                  ? "Administrator access required."
+                  ? "You do not have permission to view this log."
                   : "Unable to load event."}
             </p>
           ) : data ? (

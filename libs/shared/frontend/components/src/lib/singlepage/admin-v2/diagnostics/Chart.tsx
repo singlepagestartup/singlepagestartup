@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import type { IDiagnosticSummary } from "@sps/shared-utils/diagnostics";
-import { Tabs, TabsList, TabsTrigger } from "@sps/shared-ui-shadcn/tabs";
+import type { IDiagnosticSummary } from "@sps/shared-utils";
+import { Tabs, TabsList, TabsTrigger } from "@sps/shared-ui-shadcn";
 import type { ILogView } from "./interface";
 
 const groups = [

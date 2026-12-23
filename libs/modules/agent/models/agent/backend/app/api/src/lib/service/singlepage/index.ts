@@ -177,7 +177,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async purgeExpiredDiagnostics() {
-    const source = process.env.SPS_DIAGNOSTICS_SOURCE;
+    const source = process.env.DIAGNOSTICS_SOURCE;
     if (!source) {
       return;
     }

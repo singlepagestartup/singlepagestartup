@@ -34,7 +34,7 @@ IDs, when present. Error arguments, such as raw driver errors and their SQL
 parameters, are not serialized. General application output remains restricted
 to server operators. Each `errorEvent` emitted by either logger receives a
 stable event ID, occurrence time and `diagnosticsVersion`. The optional
-`SPS_DIAGNOSTICS_SOURCE` identifies this installation and environment for
+`DIAGNOSTICS_SOURCE` identifies this installation and environment for
 the external collector. The collector validates that marker and the source,
 projects safe fields again, and delivers events independently of business
 request execution. Configure the same source for the API, collector and its
@@ -104,9 +104,32 @@ list explicitly.
 
 ## Admin V2 diagnostics
 
-The RBAC Subject SDK reads three administrator-only GET endpoints under
-`/api/rbac/subjects/diagnostics`. The server selects the installation from
-`SPS_DIAGNOSTICS_SOURCE`. Responses use `Cache-Control: private, no-store`.
+The API logs versioned errors to its normal output. In Swarm the collector
+reads journald and writes selected fields to `sps_diagnostics.event` in
+PostgreSQL. The admin page reads that index through the RBAC Subject SDK.
+The API selects the installation using `DIAGNOSTICS_SOURCE` and returns
+`Cache-Control: private, no-store`.
+
+The collector imports the record format from the public
+`@sps/backend-utils/diagnostics` entry point. This keeps the API logger and
+WebSocket manager out of the collector process. The API uses the configured
+`logger` from `@sps/backend-utils`. Provider tests use the same instance via
+`@sps/backend-utils/logger` to avoid loading unrelated HTTP clients in Bun.
+
+The usual HTTP permission resolver checks each GET under
+`/api/rbac/subjects/diagnostics`. With no matching grant, the administrator's
+`HTTP * *` permission provides access. To delegate log viewing, link the role
+to GET permissions for `/events`, `/events/:uuid` and `/summary` under that
+prefix. A role-less permission is public in RBAC, so these private operations
+reject it even for a signed-in administrator. Link the permission to a role
+or remove it to restore the default. The diagnostics SDK sends the caller's
+bearer token only. Access to Admin V2, the Subject form and its relations
+is checked separately. The recorded `subjectId` identifies
+the caller of the original request and never authorizes the viewer.
+
+Agent runs the independent `POST /api/agent/agents/diagnostics-purge-expired`.
+Its permission grants no read access. The scheduler uses its existing operator
+credential. No Agent call is needed to view logs.
 
 - `/events` returns the newest matching rows first. Use the returned `until`
   with `nextCursor` as `cursor` for the next page. The maximum page size is 100.

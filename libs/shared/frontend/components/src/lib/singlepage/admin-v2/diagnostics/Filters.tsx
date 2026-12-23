@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ChevronDown, RefreshCw, Search, X } from "lucide-react";
-import { Button } from "@sps/shared-ui-shadcn/button";
-import { Input } from "@sps/shared-ui-shadcn/input";
 import {
+  Button,
+  Input,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -11,14 +11,14 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuCheckboxItem,
-} from "@sps/shared-ui-shadcn/dropdown-menu";
+} from "@sps/shared-ui-shadcn";
 import {
   diagnosticValues,
   matchesDiagnosticValue,
   type DiagnosticSelection,
   type IDiagnosticQuery,
   type IDiagnosticSummary,
-} from "@sps/shared-utils/diagnostics";
+} from "@sps/shared-utils";
 import type { ILogView, Column } from "./interface";
 
 const columns: Column[] = ["status", "route", "summary", "event"];

@@ -2,11 +2,9 @@ import { createHash } from "node:crypto";
 import {
   diagnosticValues,
   type DiagnosticSelection,
-} from "@sps/shared-utils/diagnostics";
-import type {
-  IDiagnosticEvent,
-  IDiagnosticQuery,
-  IDiagnosticRow,
+  type IDiagnosticEvent,
+  type IDiagnosticQuery,
+  type IDiagnosticRow,
 } from "@sps/shared-utils";
 
 export const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;

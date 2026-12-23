@@ -36,8 +36,8 @@ status: in_progress
 
 ### Changes Made
 
-1. [Вкладка Logs в Host](../../../../apps/host/src/components/admin-v2/settings-page/Logs.tsx) открывается по `/{language}/admin/settings/logs`. Таблица появляется перед сводкой. График, фильтры, выборка по маршрутам и [панель ошибки](../../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/DiagnosticSheet.tsx) используют общие компоненты Admin V2. Из **Requested by** открывается форма Subject, далее **Relations → Identities** и форма выбранной Identity. В Studio данные вымышлены.
-2. Оба логгера маркируют ошибки. [Сборщик](../../../../tools/runtime/diagnostics-collector/index.ts) передаёт ограниченный набор полей в [индекс PostgreSQL](../../../../libs/providers/db/src/lib/diagnostics/index.ts). События и позиция чтения фиксируются одной транзакцией. [API](../../../../apps/api/README.md#admin-v2-diagnostics) проверяет действующие права администратора и берёт источник из настроек сервера. Поиск по автору учитывает подтверждённый Subject именно этого события. Общий trace ID не связывает ошибки разных запросов.
+1. [Вкладка Logs в Host](../../../../apps/host/src/components/admin-v2/settings-page/Logs.tsx) открывается по `/{language}/admin/settings/logs`. Таблица появляется перед сводкой. График, фильтры, выборка по маршрутам и [панель ошибки](../../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/DiagnosticSheet.tsx) используют общие компоненты Admin V2. Из **Requested by** открывается форма Subject, далее **Relations → Identities** и форма выбранной Identity. Вкладка читает только данные API. Демо Studio удалено после ревью.
+2. Оба логгера маркируют ошибки. [Сборщик](../../../../tools/runtime/diagnostics-collector/index.ts) передаёт ограниченный набор полей в [индекс PostgreSQL](../../../../libs/providers/db/src/lib/diagnostics/index.ts). События и позиция чтения фиксируются одной транзакцией. [API](../../../../apps/api/README.md#admin-v2-diagnostics) проверяет разрешение на каждый маршрут и берёт источник из настроек сервера. Поиск по автору учитывает подтверждённый Subject именно этого события. Общий trace ID не связывает ошибки разных запросов.
 3. Доступ заканчивается ровно через 14 суток от времени события. [Agent](../../../../libs/modules/agent/models/agent/backend/app/api/src/lib/controller/singlepage/diagnostics/index.ts) удаляет просроченные строки каждые пять минут партиями по 500, до десяти партий за запуск. При задержке очистки записи остаются недоступны. Данные индекса исключены из штатного длительного резервного копирования.
 
 ### Локальные проверки
@@ -103,10 +103,17 @@ status: in_progress
 - В отчёте `check:module-dependencies` те же четыре нарушения и те же циклы, что до ревью. Тест `agents:editorial:test` останавливается на `.codex/skills/tester/SKILL.md`. Файлы с замечаниями совпадают с `main`.
 - При повторном запуске `npm run openapi:build` Redocly 2.98.0 отклонил 196 ссылок в 142 файлах. Регистр имён в ссылках не совпадает с `Model.yaml`, `Relation.yaml` и `Internationalisation.yaml`. Все 142 файла и три схемы совпадают с `main`. Отдельно проверены ответы 200 и 403 для `diagnostics-purge-expired`. Остальные операции в `paths.yaml` Agent совпадают с `main`.
 
+### Ревью владельца PR #587 · 23 декабря 2026
+
+- Проверены семь веток обсуждения. Интерфейс читает только индекс через три GET в RBAC Subject. Вход в панель требует роль `admin`. Доступ к API можно отдельно выдать роли. Очистка использует собственное разрешение POST. Обе операции отклоняют публичное или неполное решение RBAC.
+- Переменные источника теперь называются `DIAGNOSTICS_SOURCE` и `PREVIEW_DIAGNOSTICS_SOURCE`. При обновлении ранней версии нужно сохранить значения, переименовать настройки сборщика и перезапустить оба сервиса. В шаблонах проверено совпадение источника API, метки Docker и сборщика.
+- Элементы управления импортируются из `@sps/shared-ui-shadcn`. Публичные точки входа логгера и провайдера БД изолируют сборщик от инициализации приложений. Правила именования настроек и импорта добавлены в навык и общий процесс ревью.
+- Прошли 541 тест Jest, включая семь проверок PostgreSQL, 16 тестов на обеих версиях Bun, 13 проверок связей Admin V2 и 17 проверок развёртывания. Успешны сборки Host, API и сборщика, проверка типов и ESLint для 77 файлов. Отчёт по зависимостям модулей совпал с предыдущим. Проверка редакторских правил снова указала на навык tester из `main`. В описании PR остались ограничения OpenAPI и проверки на стенде.
+
 ### Final Status
 
 - [ ] All phases completed
 - [ ] All automated verification passed
 - [ ] Issue marked as Done
 
-**Last updated**: 2026-12-23T08:03:50Z
+**Last updated**: 2026-12-23T14:46:52Z

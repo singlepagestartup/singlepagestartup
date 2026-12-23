@@ -32,6 +32,12 @@
       "@sps/agent/*": ["./libs/modules/agent/*"],
       "@sps/analytic/*": ["./libs/modules/analytic/*"],
       "@sps/backend-utils": ["./libs/shared/backend/utils/src/index.ts"],
+      "@sps/backend-utils/diagnostics": [
+        "./libs/shared/backend/utils/src/lib/logger/error-record/projection.ts"
+      ],
+      "@sps/backend-utils/logger": [
+        "./libs/shared/backend/utils/src/lib/logger/index.ts"
+      ],
       "@sps/backend-utils/rbac-secret": [
         "./libs/shared/backend/utils/src/lib/rbac-secret/index.ts"
       ],
@@ -90,6 +96,9 @@
       "@sps/shared-frontend-client-web3": [
         "./libs/shared/frontend/client/web3/src/index.ts"
       ],
+      "@sps/shared-frontend-components": [
+        "./libs/shared/frontend/components/src/index.ts"
+      ],
       "@sps/shared-frontend-components/*": [
         "./libs/shared/frontend/components/src/lib/*"
       ],
@@ -127,7 +136,6 @@
         "./libs/shared/ui/adapter/src/lib/tiptap/index.ts"
       ],
       "@sps/shared-ui-shadcn/*": ["./libs/shared/ui/shadcn/src/lib/*"],
-      "@sps/shared-utils/diagnostics": ["./libs/shared/utils/src/lib/diagnostics/index.ts"],
       "@sps/shared-utils": ["./libs/shared/utils/src/index.ts"],
       "@sps/shared-utils/localized-text": [
         "./libs/shared/utils/src/lib/localized-text.ts"

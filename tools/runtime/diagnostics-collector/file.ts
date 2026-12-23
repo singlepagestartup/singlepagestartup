@@ -1,7 +1,7 @@
 import { open, rename, stat, appendFile } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import type { IDiagnosticEvent } from "@sps/shared-utils";
-import { diagnosticsVersion } from "../../../libs/shared/backend/utils/src/lib/logger/error-record/projection";
+import { diagnosticsVersion } from "@sps/backend-utils/diagnostics";
 import {
   batchSize,
   boundedLines,

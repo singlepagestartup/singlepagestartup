@@ -10,7 +10,7 @@ import {
   type IDiagnosticQuery,
   type IDiagnosticRow,
   type IDiagnosticSummary,
-} from "@sps/shared-utils/diagnostics";
+} from "@sps/shared-utils";
 import {
   asIso,
   encodeCursor,

@@ -6,7 +6,11 @@
  * Then: each route checks ownership before invoking the service, and CRM form submission requires an active session.
  */
 
-import { OPEN_ROUTER_ASSISTANT_MODEL } from "@sps/shared-utils";
+import { Hono } from "hono";
+import {
+  RBAC_PUBLIC_CONTEXT_KEY,
+  OPEN_ROUTER_ASSISTANT_MODEL,
+} from "@sps/shared-utils";
 import { Provider as StoreProvider } from "@sps/providers-kv";
 import { HTTPException } from "hono/http-exception";
 
@@ -94,58 +98,44 @@ async function requestCatalog(subjectId?: string) {
   });
 }
 
-describe("private administrative diagnostics", () => {
-  const base = "/diagnostics";
-  const eventId = "ca95b5fa-69a5-43af-99d7-d0ad3bb0277f";
-
+/**
+ * BDD Scenario: the gateway has already authorized the requested HTTP route.
+ * A private role grant permits that operation without another admin lookup.
+ * A public grant or an absent authorization decision must not release logs.
+ */
+describe("diagnostic permissions", () => {
   it.each([
-    ["events", base + "/events"],
-    ["summary", base + "/summary"],
-    ["detail", base + "/events/" + eventId],
+    ["events", "/diagnostics/events"],
+    ["summary", "/diagnostics/summary"],
+    ["detail", "/diagnostics/events/ca95b5fa-69a5-43af-99d7-d0ad3bb0277f"],
   ])(
-    "authorizes %s using the current admin session before looking up data",
+    "returns private %s data only after a private grant",
     async (operation, path) => {
       const data = { serverTime: "2026-12-20T01:00:00.000Z" };
       const read = jest.fn().mockResolvedValue(data);
-      const auth = jest.fn(async ({ subjectId }: { subjectId: string }) => ({
-        authenticated: subjectId !== "anonymous",
-        variant: subjectId === "anonymous" ? "anonymous" : "default",
-      }));
-      const isAdmin = jest.fn(
-        async (subjectId: string) => subjectId === "admin",
-      );
-      const app = createApp({
-        authenticationMe: auth,
-        isAdmin,
-        diagnostics: { [operation]: read },
+      const app = new Hono<{
+        Variables: Record<typeof RBAC_PUBLIC_CONTEXT_KEY, boolean>;
+      }>();
+      let isPublic: boolean | undefined;
+      app.use(async (c, next) => {
+        if (isPublic !== undefined) {
+          c.set(RBAC_PUBLIC_CONTEXT_KEY, isPublic);
+        }
+        await next();
       });
-
-      for (const headers of [
-        {},
-        { "X-RBAC-SECRET-KEY": "test-rbac-secret-key" },
-        await createHeaders("anonymous"),
-      ]) {
-        const response = await app.request(path, { headers });
-        expect(response.status).toBe(401);
-        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-      }
-
-      const ordinaryHeaders = await createHeaders("ordinary");
-      const nonAdmin = await app.request(path, { headers: ordinaryHeaders });
-      expect(nonAdmin.status).toBe(403);
-      expect(nonAdmin.headers.get("Cache-Control")).toBe("private, no-store");
+      app.route("/", createApp({ diagnostics: { [operation]: read } }));
+      const headers = await createHeaders("log-reader");
+      const request = () => app.request(path, { headers });
+      expect((await request()).status).toBe(403);
+      isPublic = true;
+      expect((await request()).status).toBe(403);
       expect(read).not.toHaveBeenCalled();
 
-      const headers = await createHeaders("admin");
-      const response = await app.request(path, { headers });
+      isPublic = false;
+      const response = await request();
       expect(response.status).toBe(200);
       expect(response.headers.get("Cache-Control")).toBe("private, no-store");
       expect(await response.json()).toEqual({ data });
-      expect(read).toHaveBeenCalledTimes(1);
-
-      isAdmin.mockResolvedValue(false);
-      const revoked = await app.request(path, { headers });
-      expect(revoked.status).toBe(403);
       expect(read).toHaveBeenCalledTimes(1);
     },
   );

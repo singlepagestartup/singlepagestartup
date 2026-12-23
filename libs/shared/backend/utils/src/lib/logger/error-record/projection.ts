@@ -181,7 +181,7 @@ function project(
 
 /** Only an errorEvent provider assigns the protocol marker and source. */
 export function versionedDiagnostic(record: Record<string, unknown>) {
-  const source = process.env.SPS_DIAGNOSTICS_SOURCE;
+  const source = process.env.DIAGNOSTICS_SOURCE;
   return {
     ...project(
       record,

@@ -52,7 +52,7 @@ async function runSynthetic(script: string, env: Record<string, string>) {
     // Older Bun releases can lose a child's piped output in a subdirectory test.
     const child = Bun.spawnSync({
       cmd: [process.execPath, "--no-env-file", "-e", script],
-      cwd: process.cwd(),
+      cwd: import.meta.dir,
       env: { PATH: process.env.PATH ?? "", ...env },
       stdin: "ignore",
       stdout: Bun.file(stdoutPath),
@@ -70,10 +70,6 @@ async function runSynthetic(script: string, env: Record<string, string>) {
 }
 
 async function emit(provider: "console" | "pino") {
-  const specification =
-    provider === "console"
-      ? 'import { ConsoleLogger as Logger } from "./libs/shared/backend/utils/src/lib/logger/providers/console"; const logger = new Logger();'
-      : 'import { PinoLogger as Logger } from "./libs/shared/backend/utils/src/lib/logger/providers/pino"; const logger = new Logger({level:"silent"});';
   const record = {
     event: "api.error",
     requestId,
@@ -103,7 +99,7 @@ async function emit(provider: "console" | "pino") {
     diagnosticsSource: otherSource,
   };
   const script = [
-    specification,
+    'import { util as logger } from "@sps/backend-utils/logger";',
     "logger.errorEvent(" + JSON.stringify(record) + ")",
     "logger.errorEvent({event:'api.telegram.unavailable', requestId:" +
       JSON.stringify(requestId) +
@@ -112,7 +108,11 @@ async function emit(provider: "console" | "pino") {
     "logger.errorEvent({event:'downstream.failure', status:503})",
     "logger.error('private message', {headers:{Authorization:'synthetic-secret'}})",
   ].join("\n");
-  return runSynthetic(script, { SPS_DIAGNOSTICS_SOURCE: source });
+  return runSynthetic(script, {
+    LOG_PROVIDER: provider,
+    LOG_LEVEL: "silent",
+    DIAGNOSTICS_SOURCE: source,
+  });
 }
 
 for (const provider of ["console", "pino"] as const) {
@@ -169,7 +169,7 @@ test("journal metadata isolates sources using the same service tag", () => {
     _MACHINE_ID: machine,
     CONTAINER_TAG: "sps-api-api",
     COM_DOCKER_SWARM_SERVICE_NAME: "api_api",
-    SPS_DIAGNOSTICS_SOURCE: source,
+    DIAGNOSTICS_SOURCE: source,
     CONTAINER_NAME: "api_api.1.synthetic-task",
     MESSAGE: wire("api.error", {
       requestId,
@@ -185,7 +185,7 @@ test("journal metadata isolates sources using the same service tag", () => {
   });
   expect(journalRecord(entry, config)?.subjectId).toBeUndefined();
   expect(
-    journalRecord({ ...entry, SPS_DIAGNOSTICS_SOURCE: otherSource }, config),
+    journalRecord({ ...entry, DIAGNOSTICS_SOURCE: otherSource }, config),
   ).toBeUndefined();
   expect(
     journalRecord(
@@ -215,7 +215,7 @@ test("journal resume detects a rotated cursor and accepts the next available eve
     _MACHINE_ID: machine,
     CONTAINER_TAG: "sps-api-api",
     COM_DOCKER_SWARM_SERVICE_NAME: "api_api",
-    SPS_DIAGNOSTICS_SOURCE: source,
+    DIAGNOSTICS_SOURCE: source,
     CONTAINER_NAME: "api_api.1.synthetic-task",
     MESSAGE: wire("api.error", { requestId }),
   };
@@ -234,13 +234,13 @@ test("journal resume detects a rotated cursor and accepts the next available eve
       directory,
     });
     const output = await runSynthetic(
-      'import { JournalReader } from "./tools/runtime/diagnostics-collector/journal";' +
-        "const reader = new JournalReader(JSON.parse(process.env.SPS_TEST_JOURNAL_CONFIG));" +
+      'import { JournalReader } from "./journal";' +
+        "const reader = new JournalReader(JSON.parse(process.env.TEST_JOURNAL_CONFIG));" +
         'const recovered = await reader.read("s=synthetic;i=2");' +
         "const idle = await reader.read(recovered.cursor);" +
         "console.log(JSON.stringify({recovered,idle}));",
       {
-        SPS_TEST_JOURNAL_CONFIG: configuration,
+        TEST_JOURNAL_CONFIG: configuration,
         PATH: directory + ":" + (process.env.PATH ?? ""),
       },
     );

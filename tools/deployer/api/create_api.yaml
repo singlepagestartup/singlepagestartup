@@ -9,7 +9,7 @@
     portainer_url: "{{ PORTAINER_URL }}"
     telegram_service_bot_token: "{{ TELEGRAM_SERVICE_BOT_TOKEN }}"
     api_image: "{{ DOCKER_HUB_URL }}/{{ DOCKER_HUB_SERVICE_REPOSITORY }}"
-    diagnostics_source: "{{ SPS_DIAGNOSTICS_SOURCE | default(('sps-' ~ (SERVICE_URL | hash('sha256'))), true) }}"
+    diagnostics_source: "{{ DIAGNOSTICS_SOURCE | default(('sps-' ~ (SERVICE_URL | hash('sha256'))), true) }}"
     diagnostics_db_role: "sps_diag_{{ (diagnostics_source | hash('sha256'))[:48] }}"
     diagnostics_secret_name: "sps-diagnostics-{{ (diagnostics_source | hash('sha256'))[:32] }}"
   tasks:
