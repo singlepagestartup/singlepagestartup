@@ -18,7 +18,10 @@ import {
   OperatorSecretAttemptsMiddleware,
   ApiRateLimitMiddleware,
 } from "@sps/middlewares";
-import { MIDDLEWARE_HTTP_CACHE } from "@sps/shared-utils";
+import {
+  API_RATE_LIMIT_CONFIGURED,
+  MIDDLEWARE_HTTP_CACHE,
+} from "@sps/shared-utils";
 import { resolveCorsOrigin } from "@sps/backend-utils";
 import { app as agentApp } from "@sps/agent/backend/app/api";
 import { app as analyticApp } from "@sps/analytic/backend/app/api";
@@ -100,11 +103,13 @@ app.use(
 );
 
 app.use(new RequestIdMiddleware().init());
-app.use(
-  new ApiRateLimitMiddleware({
-    resolveSubjectId: (token) => rbacApp.resolveSubjectId(token),
-  }).init(),
-);
+if (API_RATE_LIMIT_CONFIGURED) {
+  app.use(
+    new ApiRateLimitMiddleware({
+      resolveSubjectId: (token) => rbacApp.resolveSubjectId(token),
+    }).init(),
+  );
+}
 
 /**
  * Every route refuses a request body larger than `API_MAX_REQUEST_BODY_BYTES`.

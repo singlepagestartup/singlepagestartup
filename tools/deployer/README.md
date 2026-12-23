@@ -1657,16 +1657,15 @@ image releases preserve and update the volume automatically.
 
 ## API admission and proxy addresses
 
-All API replicas must share the same KV store and `API_RATE_LIMIT_*` settings.
-The defaults allow a Subject 20000 requests per 10 seconds and 120000 per minute;
-an IP gets 100000 and 600000. These budgets leave room for pages assembled from
-many widgets, including several users behind one IP. The values are initial
-budgets to tune against normal traffic, not a claim about the server's capacity.
-Limits do not replace CDN/WAF protection against distributed floods, network
-saturation, or per-operation resource bounds. The Next.js Host is a separate
-entry point.
+With all four `API_RATE_LIMIT_*` values blank or absent, the API skips the shared
+IP and Subject counters. Authentication and operator credential checks keep
+their own limits. Leave `RBAC_RATE_LIMIT_ENABLED` enabled for those checks.
 
-Set the four values in `tools/deployer/.env` before deploying API:
+Setting any one budget enables all four windows on every API request covered
+by the middleware. Unspecified windows use the values below. To retain the
+previous default limits on upgrade, set these values in `tools/deployer/.env`
+and apply the API stack before updating the image. All replicas must share
+the same settings and KV store.
 
 ```dotenv
 API_RATE_LIMIT_BURST_PER_SUBJECT=20000
@@ -1678,9 +1677,8 @@ API_RATE_LIMIT_MINUTE_PER_ADDRESS=600000
 For local API startup, put overrides in `apps/api/.env` and restart API.
 For GitHub Actions deployment, use repository secrets with these names for
 production and the `PREVIEW_` prefix for preview. Both workflows pass the values
-through the deployer into the API container. Empty settings use the defaults;
-existing explicit overrides remain in effect. Authentication route budgets
-are separate and are not raised by these variables.
+through the deployer into the API container. Existing explicit overrides remain
+in effect.
 
 The deployer publishes Traefik ports 80/443 in host mode, preserving the peer IP.
 It uses `stop-first` updates because two tasks on the same node cannot bind those
@@ -1722,8 +1720,8 @@ To locate a particular Subject, add `and .subjectId == $id` to the predicate
 and pass `--arg id "$subject_id"` to jq. HTTP 429 carries `Retry-After`; clients
 should wait that long rather than retry immediately. The temporary marker is a
 Redis counter with TTL under `rate-limit:*`. It disappears automatically and
-never changes the account's status. A KV outage returns HTTP 503 with a one-second
-retry delay; bounded commands and a short retry pause prevent an unbounded queue.
+never changes the account's status. When API-wide limits are enabled, a counter
+timeout returns HTTP 503. Each API process waits one second before retrying.
 
 A new environment setting must be passed through both production and preview
 sections of `.github/workflows/ansible.yml`, `api.sh`, and `api/api.env.j2`.

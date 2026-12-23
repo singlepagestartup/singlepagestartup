@@ -642,7 +642,12 @@ Network failures allow a retry on focus or reconnection.
 
 ## Rate limits
 
-`ApiRateLimitMiddleware` runs before body parsing, observers, permission queries,
+The API skips general IP and Subject counters when all four `API_RATE_LIMIT_*`
+settings are blank or absent. Authentication and operator credential limits
+remain active. Setting any one API budget enables all four windows. The table
+below gives the defaults for the remaining windows.
+
+When enabled, `ApiRateLimitMiddleware` runs before body parsing, observers, permission queries,
 HTTP caching and public file reads. It applies to all API routes, including
 public routes and the WebSocket handshake. CORS preflight ends before admission;
 WebSocket frames and the Next.js Host are outside this middleware.
@@ -670,7 +675,7 @@ are five times the Subject budgets to accommodate shared network addresses.
 They are starting values, not measured server capacity or a definition of an
 attack. Tune them against ordinary page loads, polling and expensive operations.
 Set overrides in `apps/api/.env` locally or `tools/deployer/.env` for deployment,
-then restart or redeploy API. Empty settings use the defaults. Authentication
+then restart or redeploy API. Authentication
 routes retain their separate, lower budgets against credential guessing.
 A fixed window can admit two budgets around its boundary; the independent minute
 window also counts requests rejected by the short window. This mechanism limits
@@ -684,12 +689,12 @@ and `Cache-Control: no-store`; access resumes when the exhausted window ends.
 IPv4-mapped addresses are normalized and IPv6 clients share a /64 budget.
 Unknown peer information uses a common budget instead of bypassing the guard.
 
-The global guard returns HTTP 503 if KV is unavailable. Commands have a bounded
-deadline; after a failure each process waits at least one second before retrying
-KV. Requests are refused during that interval, with no retry queue. The explicit
-`RBAC_RATE_LIMIT_ENABLED=false` switch disables limits for controlled tests.
-The lower-level route limiter remains configurable for standalone use; the
-application's global guard enforces availability of the shared store first.
+The optional global guard returns HTTP 503 if KV is unavailable. After a
+failure each process refuses requests for one second before retrying KV.
+Without that guard, a failed route counter lets the handler continue.
+Password authentication still requires a successful attempt reservation.
+Use `RBAC_RATE_LIMIT_ENABLED=false` only for controlled tests because it also
+disables authentication limits.
 
 Authentication retains stricter, independent windows of
 `RBAC_RATE_LIMIT_WINDOW_IN_SECONDS` (default 60):

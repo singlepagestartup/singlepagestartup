@@ -84,7 +84,15 @@ export const RBAC_RATE_LIMIT_OPERATOR_SECRET_FAILURES_PER_ADDRESS =
   Number(process.env["RBAC_RATE_LIMIT_OPERATOR_SECRET_FAILURES_PER_ADDRESS"]) ||
   10;
 
-/** Short bursts and sustained traffic have independent fixed-window budgets. */
+/** Only explicit API budgets add a shared counter check to every request. */
+export const API_RATE_LIMIT_CONFIGURED = [
+  process.env["API_RATE_LIMIT_BURST_PER_ADDRESS"],
+  process.env["API_RATE_LIMIT_MINUTE_PER_ADDRESS"],
+  process.env["API_RATE_LIMIT_BURST_PER_SUBJECT"],
+  process.env["API_RATE_LIMIT_MINUTE_PER_SUBJECT"],
+].some((value) => Boolean(value?.trim()));
+
+/** Unspecified windows use these values when a project opts in. */
 export const API_RATE_LIMIT_BURST_PER_ADDRESS =
   Number(process.env["API_RATE_LIMIT_BURST_PER_ADDRESS"]) || 100_000;
 export const API_RATE_LIMIT_MINUTE_PER_ADDRESS =

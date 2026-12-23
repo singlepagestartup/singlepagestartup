@@ -80,8 +80,8 @@ async function readAccount(
  * account, one from that account. A request over either budget is answered 429
  * with `Retry-After` until its window ends.
  *
- * Private addresses share the same rules. The global API admission guard
- * handles store outages before this route-specific guard is reached.
+ * Private addresses share the same rules. This route guard operates
+ * independently of the optional API-wide counters.
  */
 export class Middleware {
   private readonly rateLimiter: IRateLimiter;

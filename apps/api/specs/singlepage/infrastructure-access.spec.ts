@@ -1,6 +1,6 @@
 /**
  * BDD Suite: API infrastructure routes.
- * Given a route grant in the mounted API
+ * Given a mounted API without global budgets and a failing counter store
  * When a guest uses a public asset or the Consistency transport
  * Then the route checks RBAC before serving the request, including after revocation.
  */
@@ -32,19 +32,25 @@ const mockCheck = jest.fn(async () => ({ refs: [], renewedRefs: [] }));
 const mockDiagnostics = jest.fn(async () => ({ epoch: "fixture" }));
 const mockClearCache = jest.fn(async () => {});
 const mockCacheRead = jest.fn();
+const mockIncrement = jest.fn(async () => {
+  throw new Error("Counter unavailable");
+});
 const mockEmptyApi = () => ({ app: { hono: new Hono() } });
 
 jest.mock("@hono/bun", () => ({
   upgradeWebSocket: () => (c: Context) => c.text("Upgrade required", 426),
 }));
 jest.mock("nanoid", () => ({ nanoid: () => "infrastructure-request" }));
-jest.mock("@sps/providers-kv", () => ({ Provider: jest.fn() }));
+jest.mock("@sps/providers-kv", () => ({
+  Provider: jest.fn(() => ({ incr: mockIncrement, get: async () => null })),
+}));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   API_CORS_ALLOWED_ORIGINS: "https://host.example",
   BUG_SERVICE_TELEGRAM_BOT_TOKEN: undefined,
   RBAC_SECRET_KEY: "infrastructure-test-secret",
-  RBAC_RATE_LIMIT_ENABLED: false,
+  RBAC_RATE_LIMIT_ENABLED: true,
+  API_RATE_LIMIT_CONFIGURED: false,
   MIDDLEWARE_HTTP_CACHE: "true",
 }));
 jest.mock("@sps/shared-backend-api", () => ({
@@ -124,6 +130,7 @@ it.each(["/public/site.txt", "/public/file-storage/static/site.txt"])(
     expect((await app.request(path)).status).toBe(403);
     expect((await app.request(path, { method: "HEAD" })).status).toBe(403);
     expect(mockAsset).not.toHaveBeenCalled();
+    expect(mockIncrement).not.toHaveBeenCalled();
     expect(mockCacheRead).not.toHaveBeenCalled();
   },
 );
