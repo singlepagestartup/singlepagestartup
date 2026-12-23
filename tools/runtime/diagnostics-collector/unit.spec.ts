@@ -16,7 +16,6 @@ import {
   writeFile,
   readFile,
 } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
 import os from "node:os";
 import { join } from "node:path";
 import type { IDiagnosticEvent } from "@sps/shared-utils";
@@ -51,24 +50,15 @@ async function runSynthetic(script: string, env: Record<string, string>) {
   const stderrPath = join(directory, "stderr");
   try {
     // Older Bun releases can lose a child's piped output in a subdirectory test.
-    const child = spawnSync(
-      "bash",
-      [
-        "-c",
-        'umask 077; "$1" --no-env-file -e "$2" > "$3" 2> "$4"',
-        "diagnostics-test",
-        process.execPath,
-        script,
-        stdoutPath,
-        stderrPath,
-      ],
-      {
-        cwd: process.cwd(),
-        env: { PATH: process.env.PATH ?? "", ...env },
-        stdio: "ignore",
-      },
-    );
-    expect(child.status).toBe(0);
+    const child = Bun.spawnSync({
+      cmd: [process.execPath, "--no-env-file", "-e", script],
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? "", ...env },
+      stdin: "ignore",
+      stdout: Bun.file(stdoutPath),
+      stderr: Bun.file(stderrPath),
+    });
+    expect(child.exitCode).toBe(0);
     const [stdout, stderr] = await Promise.all([
       readFile(stdoutPath, "utf8"),
       readFile(stderrPath, "utf8"),
@@ -245,13 +235,12 @@ test("journal resume detects a rotated cursor and accepts the next available eve
     });
     const output = await runSynthetic(
       'import { JournalReader } from "./tools/runtime/diagnostics-collector/journal";' +
-        "const reader = new JournalReader(" +
-        configuration +
-        ");" +
+        "const reader = new JournalReader(JSON.parse(process.env.SPS_TEST_JOURNAL_CONFIG));" +
         'const recovered = await reader.read("s=synthetic;i=2");' +
         "const idle = await reader.read(recovered.cursor);" +
         "console.log(JSON.stringify({recovered,idle}));",
       {
+        SPS_TEST_JOURNAL_CONFIG: configuration,
         PATH: directory + ":" + (process.env.PATH ?? ""),
       },
     );
