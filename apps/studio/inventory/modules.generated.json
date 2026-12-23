@@ -5,7 +5,7 @@
     "modules": 15,
     "entities": 67,
     "variants": 1113,
-    "coveredVariants": 241,
+    "coveredVariants": 242,
     "representedEntities": 67
   },
   "modules": [
@@ -5074,7 +5074,9 @@
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
+              "coveredBy": [
+                "rbac.subject.admin-v2-form"
+              ]
             },
             {
               "variant": "admin-v2-select-input",
@@ -5498,6 +5500,7 @@
           "storyFiles": [
             "apps/studio/modules/rbac/subject/Skeleton.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/admin-v2-card/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/admin-v2-form/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/admin-v2-settings/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me-blog-module-article-create-default/Component.stories.tsx",

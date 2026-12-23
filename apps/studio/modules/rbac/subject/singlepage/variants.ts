@@ -2,6 +2,7 @@ import { Component as MeEcommerceModuleOrderDetailCustomerDefault } from "./me/e
 import { Component as MeEcommerceModuleOrderListCustomerDefault } from "./me/ecommerce-module/order/list/customer-default";
 import { Component as MeBlogModuleArticleCreateDefault } from "./me-blog-module-article-create-default";
 import { Component as AdminV2Card } from "./admin-v2-card/index";
+import { Component as AdminV2Form } from "./admin-v2-form/index";
 import { Component as AdminV2Settings } from "./admin-v2-settings/index";
 import { Component as AdminV2Table } from "./admin-v2-table/index";
 import { Component as MeCrmModuleFormDefault } from "./me-crm-module-form-default/index";
@@ -39,6 +40,7 @@ export const variants = {
     MeEcommerceModuleOrderListCustomerDefault,
   "me-blog-module-article-create-default": MeBlogModuleArticleCreateDefault,
   "admin-v2-card": AdminV2Card,
+  "admin-v2-form": AdminV2Form,
   "admin-v2-settings": AdminV2Settings,
   "admin-v2-table": AdminV2Table,
   "me-crm-module-form-default": MeCrmModuleFormDefault,

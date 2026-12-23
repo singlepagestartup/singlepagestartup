@@ -36,7 +36,7 @@ status: in_progress
 
 ### Changes Made
 
-1. [Вкладка Logs в Host](../../../../apps/host/src/components/admin-v2/settings-page/Logs.tsx) открывается по `/{language}/admin/settings/logs`. Таблица появляется перед сводкой. График, фильтры, выборка по маршрутам и [панель ошибки](../../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/DiagnosticSheet.tsx) используют общие компоненты Admin V2. Из **Requested by** открывается форма Subject, далее **Relations → Identities** и форма выбранной Identity. Вкладка читает только данные API. Демо Studio удалено после ревью.
+1. [Вкладка Logs в Host](../../../../apps/host/src/components/admin-v2/settings-page/Logs.tsx) открывается по `/{language}/admin/settings/logs`. Таблица появляется перед сводкой. График, фильтры, выборка по маршрутам и [панель ошибки](../../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/DiagnosticSheet.tsx) используют общие компоненты Admin V2. Из **Requested by** открывается форма Subject, далее **Relations → Identities** и форма выбранной Identity. Вкладка читает только данные API. Демо Studio использует те же компоненты с локальными данными.
 2. Оба логгера маркируют ошибки. [Сборщик](../../../../tools/runtime/diagnostics-collector/index.ts) передаёт ограниченный набор полей в [индекс PostgreSQL](../../../../libs/providers/db/src/lib/diagnostics/index.ts). События и позиция чтения фиксируются одной транзакцией. [API](../../../../apps/api/README.md#admin-v2-diagnostics) проверяет разрешение на каждый маршрут и берёт источник из настроек сервера. Поиск по автору учитывает подтверждённый Subject именно этого события. Общий trace ID не связывает ошибки разных запросов.
 3. Доступ заканчивается ровно через 14 суток от времени события. [Agent](../../../../libs/modules/agent/models/agent/backend/app/api/src/lib/controller/singlepage/diagnostics/index.ts) удаляет просроченные строки каждые пять минут партиями по 500, до десяти партий за запуск. При задержке очистки записи остаются недоступны. Данные индекса исключены из штатного длительного резервного копирования.
 
@@ -110,10 +110,16 @@ status: in_progress
 - Элементы управления импортируются из `@sps/shared-ui-shadcn`. Публичные точки входа логгера и провайдера БД изолируют сборщик от инициализации приложений. Правила именования настроек и импорта добавлены в навык и общий процесс ревью.
 - Прошли 541 тест Jest, включая семь проверок PostgreSQL, 16 тестов на обеих версиях Bun, 13 проверок связей Admin V2 и 17 проверок развёртывания. Успешны сборки Host, API и сборщика, проверка типов и ESLint для 77 файлов. Отчёт по зависимостям модулей совпал с предыдущим. Проверка редакторских правил снова указала на навык tester из `main`. В описании PR остались ограничения OpenAPI и проверки на стенде.
 
+### Уточнение владельца · демо в Studio
+
+В [Studio](../../../../apps/studio/README.md#admin-v2-error-log) доступны четыре состояния журнала и форма Subject для просмотра связей. Host получает данные от SDK, Studio передаёт компонентам восемь локальных событий. Идентификатор Subject связывает событие с участником запроса, если сервер его подтвердил. Фоновая ошибка может иметь тот же `requestId` и не иметь `subjectId`.
+
+После уточнения прошли сборка Storybook без кэша, TypeScript, 154 теста Studio, проверки манифестов и обоих слоёв рабочего пространства. ESLint проверил 93 файла ветки. В Chromium проверены фильтры, поиск, график, маршруты, вложенные панели и возврат, пустой журнал, повторная загрузка и просроченное событие. Использовались локальные примеры без запросов к API.
+
 ### Final Status
 
 - [ ] All phases completed
 - [ ] All automated verification passed
 - [ ] Issue marked as Done
 
-**Last updated**: 2026-12-23T14:46:52Z
+**Last updated**: 2026-12-23T15:10:11Z
