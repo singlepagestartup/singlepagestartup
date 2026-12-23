@@ -1,4 +1,7 @@
-import type { NextRequestOptions } from "@sps/shared-utils";
+import {
+  PUBLIC_REVALIDATE_SECONDS,
+  type NextRequestOptions,
+} from "@sps/shared-utils";
 import { cache } from "react";
 
 interface IGuestEntry {
@@ -16,7 +19,7 @@ export async function readNext(url: string, options: NextRequestOptions) {
   const tag = headers.get("X-SPS-Query-Tag");
   const ttl =
     typeof options.next.revalidate === "number"
-      ? Math.min(options.next.revalidate, 300)
+      ? Math.min(options.next.revalidate, PUBLIC_REVALIDATE_SECONDS)
       : undefined;
   const origin: NextRequestOptions = {
     ...options,

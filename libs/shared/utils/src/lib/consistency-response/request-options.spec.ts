@@ -1,5 +1,20 @@
 import { consistencyRequestOptions } from "./request-options";
 
+it("keeps a guest query for a day unless the caller requests a shorter lifetime", async () => {
+  const url = "https://api.example.test/api/items";
+  for (const [requested, expected] of [
+    [undefined, 86400],
+    [86400, 86400],
+    [172800, 86400],
+    [60, 60],
+  ]) {
+    const result = await consistencyRequestOptions(url, {
+      next: { revalidate: requested },
+    });
+    expect(result.next.revalidate).toBe(expected);
+  }
+});
+
 it("keeps private Next fetches dynamic without disabling the authorized API cache", async () => {
   const result = await consistencyRequestOptions("http://localhost/api/items", {
     next: {},

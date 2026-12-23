@@ -185,14 +185,17 @@ it("skips the cache without a revalidation secret or a complete API registration
   expect(mockEntries.size).toBe(0);
 });
 
-it("never serves the stale entry during background renewal", async () => {
-  jest
+it("reuses a registered guest body through hour 23 and checks access again after a day", async () => {
+  const request = jest
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(Response.json({ data: "public" }, { headers }))
     .mockResolvedValueOnce(Response.json({}, { status: 403 }));
   expect((await guest()).status).toBe(200);
   const now = Date.now();
-  jest.spyOn(Date, "now").mockReturnValue(now + 3_601_000);
+  const clock = jest.spyOn(Date, "now").mockReturnValue(now + 23 * 3600000);
+  expect((await guest()).status).toBe(200);
+  expect(request).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(now + 86401000);
   expect((await guest()).status).toBe(403);
 });
 

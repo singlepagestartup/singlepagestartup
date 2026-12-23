@@ -312,6 +312,42 @@ async function verifyRetiredResource() {
   await pg.unsafe("DROP TABLE " + retiredResource);
 }
 
+async function verifyDocumentRetention() {
+  const tag = "sps:q:" + "d".repeat(64);
+  const registered = await store.register({
+    auth, identity: "guest page", dependencies: { [key]: "0" }, tags: ["/items", tag],
+  });
+  const ref = registered.ref;
+  const [row] = await pg.unsafe(
+    "SELECT retain_until > now() + interval '48 hours 10 minutes' AS retained, " +
+    "expires_at < now() + interval '6 minutes' AS short_lease FROM sps_consistency.query WHERE ref = $1", [ref],
+  );
+  assert(row.retained && row.short_lease, "An old detail can be used to build a new page without extending its subscription");
+  // The new Host can start while the previous API still registers short-lived tags.
+  await pg.unsafe(
+    "UPDATE sps_consistency.query SET expires_at = now() - interval '12 hours', " +
+    "retain_until = now() + interval '2 minutes' WHERE ref = $1", [ref],
+  );
+  await store.cleanup();
+  const [upgraded] = await pg.unsafe(
+    "SELECT retain_until > now() + interval '36 hours' AS covered FROM sps_consistency.query WHERE ref = $1", [ref],
+  );
+  assert(upgraded.covered, "A document built during rollout must keep receiving invalidations");
+  await pg.unsafe(
+    "UPDATE sps_consistency.query SET expires_at = now() - interval '23 hours', " +
+    "retain_until = retain_until - interval '11 hours' WHERE ref = $1", [ref],
+  );
+  await store.cleanup();
+  assert.equal((await store.queries([ref], auth)).length, 0);
+  await pg.unsafe(
+    "INSERT INTO sps_consistency.outbox(id,operation_id,keys) VALUES($1,$2,$3::text::jsonb)",
+    [randomUUID(),randomUUID(),JSON.stringify([key])],
+  );
+  const invalidated = new Set();
+  await store.dispatch(async (tags) => tags.forEach((value) => invalidated.add(value)));
+  assert(invalidated.has(tag), "A write after 23 hours must still expire the public page");
+}
+
 async function verifyMaintenanceReset(initial) {
   await waitFor(async () => {
     await store.dispatch();
@@ -355,6 +391,7 @@ try {
   const baseline = await step(verifyMigrationRetry, earlyId, earlyKey);
   await step(verifyNewField, baseline);
   await step(verifyRetiredResource);
+  await step(verifyDocumentRetention);
   await step(verifyMaintenanceReset, initial);
   console.log(JSON.stringify(cursors));
 } finally {

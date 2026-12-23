@@ -106,6 +106,13 @@ export class ConsistencyStore {
     const status = props.status ?? (await this.status());
     const candidate = randomUUID() + randomUUID().replaceAll("-", "");
     const expires = new Date(Date.now() + CONSISTENCY_LEASE_MS);
+    // A detail read near the end of its first day can feed a new document
+    // for another day. Allow for regeneration without extending the ref lease.
+    const retention = props.tags?.some((tag) =>
+      /^sps:q:[a-f0-9]{64}$/.test(tag),
+    )
+      ? this.sql`now() + interval '49 hours'`
+      : this.sql`DEFAULT`;
     const sorted = (values: Record<string, string>) =>
       Object.entries(values).sort(([a], [b]) => a.localeCompare(b));
     const fingerprint = createHash("sha256")
@@ -122,13 +129,13 @@ export class ConsistencyStore {
       .digest("hex");
     const [registration] = await this.sql`
       INSERT INTO sps_consistency.query AS registration (
-        ref, fingerprint, auth, identity, dependencies, collections, tags, expires_at
+        ref, fingerprint, auth, identity, dependencies, collections, tags, expires_at, retain_until
       ) VALUES (
         ${candidate}, ${fingerprint}, ${props.auth}, ${props.identity},
         ${JSON.stringify(props.dependencies)}::text::jsonb,
         ${JSON.stringify(props.collections || {})}::text::jsonb,
         ${JSON.stringify(props.tags || [])}::text::jsonb,
-        ${expires.toISOString()}
+        ${expires.toISOString()}, ${retention}
       )
       ON CONFLICT (fingerprint) DO UPDATE SET
         expires_at = greatest(registration.expires_at, excluded.expires_at),
@@ -315,6 +322,15 @@ export class ConsistencyStore {
   }
 
   async cleanup() {
+    // During a rolling upgrade the new Host can build a document against
+    // the old API. Repair those short registrations as they approach expiry.
+    // Only the invalidation window changes. The ref itself remains expired.
+    await this.sql`UPDATE sps_consistency.query
+      SET retain_until = expires_at + interval '49 hours'
+      WHERE retain_until < now() + interval '10 minutes'
+        AND expires_at + interval '49 hours' > now()
+        AND retain_until < expires_at + interval '48 hours'
+        AND tags @? '$[*] ? (@ like_regex "^sps:q:[a-f0-9]{64}$")'`;
     await this.sql`DELETE FROM sps_consistency.query WHERE retain_until<now()`;
     await this
       .sql`DELETE FROM sps_consistency.outbox WHERE processed AND created_at<now()-interval '7 days'`;

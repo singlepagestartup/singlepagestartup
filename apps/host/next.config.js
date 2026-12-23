@@ -45,8 +45,9 @@ function makeConfig() {
     // crawlers; metadata/page absence must be settled before streaming HTML.
     htmlLimitedBots: /.*/,
     deploymentId: process.env.NEXT_DEPLOYMENT_ID || undefined,
-    // Do not advertise a year of stale public documents to shared HTTP caches.
-    expireTime: 300,
+    // Let the first visit after a day start a background refresh.
+    // A Consistency tag expiry still requires a fresh render immediately.
+    expireTime: 24 * 60 * 60 + 5 * 60,
     staticPageGenerationTimeout: 6000,
     images: {
       unoptimized: true,

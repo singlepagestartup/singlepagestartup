@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 it("defers localized guest documents to the first visit and bounds their lifetime", async () => {
   expect(await pageRoute.generateStaticParams()).toEqual([]);
-  expect(pageRoute.revalidate).toBe(300);
+  expect(pageRoute.revalidate).toBe(24 * 60 * 60);
   expect(pageRoute.dynamicParams).toBe(true);
 });
 it("resolves the locale root for SEO and renders the root document", async () => {

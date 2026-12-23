@@ -69,8 +69,9 @@ secret on either side, new responses cannot enter this cache. Clear old
 entries when disabling or changing the delivery topology.
 
 The SDK uses the model's `next.revalidate` setting, commonly supplied by
-`NEXT_PUBLIC_REVALIDATE` in seconds. The adapter caps guest CRUD reads at
-five minutes. `find({ revalidate: 0 })` bypasses Next for the
+`NEXT_PUBLIC_REVALIDATE` in seconds. Guest queries default to 24 hours.
+A shorter explicit interval also shortens the lifetime of a page using
+that query. The upper limit is one day. `find({ revalidate: 0 })` bypasses Next for the
 list and all its detail reads. The API's Redis cache has its own lifetime.
 
 The guest tag hashes the tuple of URL, `Accept-Language` and `Accept`.

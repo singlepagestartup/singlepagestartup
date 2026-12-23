@@ -73,8 +73,10 @@ Server Component payload on the first visit to each localized path. The
 [server SDK](../../libs/shared/frontend/server/api/README.md#guest-reads-in-nextjs)
 adds the query tags for nested records, lists and permission checks to that
 render. Consistency expires the affected entries when the API reports a
-change. The route also requests regeneration after five minutes. Next can
-serve the previous version while it regenerates or if regeneration fails.
+change. With no changes, the document stays fresh for 24 hours. The first
+visit in the next five minutes starts a background refresh. After that
+window, a request waits for the new render. A tag expired by Consistency
+requires a fresh render even inside the background refresh window.
 
 Keep the server tree independent of the visitor. The layout reads the locale
 from route parameters. Current-user controls and private content load through

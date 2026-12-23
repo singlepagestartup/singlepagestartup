@@ -4,6 +4,7 @@ export const CONSISTENCY_CACHE_NAMESPACE = "sps-consistency:";
 export const CONSISTENCY_CACHE_PREFIX = `${CONSISTENCY_CACHE_NAMESPACE}http`;
 export const CONSISTENCY_RESPONSE_EVENT = "sps:consistency-response";
 export const CONSISTENCY_LEASE_MS = 5 * 60 * 1000;
+export const PUBLIC_REVALIDATE_SECONDS = 24 * 60 * 60;
 export const CONSISTENCY_MAX_DEPENDENCIES = 256;
 export const CONSISTENCY_COLLECTION_SHARDS = 16;
 export const CONSISTENCY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;

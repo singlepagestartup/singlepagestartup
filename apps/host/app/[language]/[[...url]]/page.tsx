@@ -7,7 +7,7 @@ import { Component as Admin } from "../../../src/components/admin";
 
 // Render each guest document on first use. The server SDK contributes query
 // tags for the document and its children, including denied record lookups.
-export const revalidate = 300;
+export const revalidate = 86400;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
