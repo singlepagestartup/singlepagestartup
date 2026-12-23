@@ -89,12 +89,20 @@ async function start() {
       let wait = 5_000;
       try {
         const batch = await collectBatch(reader, store);
-        if (batch.coverageGap) console.warn("Diagnostics input coverage gap");
-        if (failures) console.info("Diagnostics delivery recovered");
+        if (batch.coverageGap) {
+          console.warn("Diagnostics input coverage gap");
+        }
+        if (failures) {
+          console.info("Diagnostics delivery recovered");
+        }
         failures = 0;
-        if (batch.more) wait = 0;
+        if (batch.more) {
+          wait = 0;
+        }
       } catch {
-        if (!failures) console.error("Diagnostics delivery unavailable");
+        if (!failures) {
+          console.error("Diagnostics delivery unavailable");
+        }
         failures = Math.min(failures + 1, 6);
         wait = Math.min(60_000, 1_000 * 2 ** failures);
       }

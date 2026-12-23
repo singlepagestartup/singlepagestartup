@@ -41,6 +41,14 @@ get_env_or_default() {
     echo "$ENV_VALUE"
 }
 
+get_diagnostics_source() {
+    local setting=SPS_DIAGNOSTICS_SOURCE
+    case "${ENVIRONMENT_TYPE:-}:${BRANCH_NAME:-}" in
+        PREVIEW:*|preview:*|*:*-preview*) setting=PREVIEW_SPS_DIAGNOSTICS_SOURCE ;;
+    esac
+    get_env "$1" "$setting"
+}
+
 # Preview runs from Actions carry BRANCH_NAME but no script argument.
 load_indexnow_key() {
     local LC_ALL=C setting=INDEXNOW_KEY

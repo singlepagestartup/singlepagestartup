@@ -24,7 +24,6 @@ export function AdminSettings({
   const metrics = [
     [
       ru ? "Проверено" : "Checked",
-      logState,
       scanState === "running" ? "52 / 158" : "158 / 158",
     ],
     [ru ? "Новые" : "New", "2"],

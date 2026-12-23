@@ -230,6 +230,8 @@ with open(os.environ['CALL_LOG'], 'a') as target:
     values.DOMAIN = 'example.test-$(touch should-not-exist)-"quoted"';
     values.RBAC_RATE_LIMIT_ENABLED = "false";
     values.NOTIFICATION_SES_MESSAGES_PER_SECOND = "0";
+    values.SPS_DIAGNOSTICS_SOURCE = "production-logs";
+    values.PREVIEW_SPS_DIAGNOSTICS_SOURCE = "preview-logs";
     values.INDEXNOW_KEY = "live-123456";
     values.PREVIEW_INDEXNOW_KEY = "test-654321";
     Object.assign(values, verification);
@@ -302,6 +304,12 @@ for (const prefix of ["", "PREVIEW_"]) {
       writes.find(({ data }) => data.VARIABLE_NAME === prefix + "INDEXNOW_KEY")
         .data.VARIABLE_CONTENT,
       fixture.values[prefix + "INDEXNOW_KEY"],
+    );
+    const source = prefix + "SPS_DIAGNOSTICS_SOURCE";
+    assert.equal(
+      writes.find(({ data }) => data.VARIABLE_NAME === source)?.data
+        .VARIABLE_CONTENT,
+      fixture.values[source],
     );
     const domain = writes.find(
       ({ data }) => data.VARIABLE_NAME === `${prefix}DOMAIN`,
@@ -724,6 +732,37 @@ test("IndexNow rejects invalid settings before sync and never falls back to the 
   assert.deepEqual(fixture.calls(), []);
 });
 
+test("manual preview never falls back to the production log source", (t) => {
+  const directory = temporary(t);
+  const file = path.join(directory, ".env");
+  function source(environment) {
+    const result = spawnSync(
+      "bash",
+      [
+        "-c",
+        '. "$1/get_env.sh" && get_diagnostics_source ./api.sh',
+        "fixture",
+        deployer,
+      ],
+      {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, ENVIRONMENT_TYPE: environment, BRANCH_NAME: "" },
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  writeFileSync(file, "SPS_DIAGNOSTICS_SOURCE=production-logs\n");
+  assert.equal(source(""), "production-logs");
+  assert.equal(source("PREVIEW"), "");
+  writeFileSync(
+    file,
+    "SPS_DIAGNOSTICS_SOURCE=production-logs\nPREVIEW_SPS_DIAGNOSTICS_SOURCE=preview-logs\n",
+  );
+  assert.equal(source("PREVIEW"), "preview-logs");
+});
+
 test(
   "the running Host and API receive the selected key, only production can send",
   { skip: Boolean(spawnSync("ansible-playbook", ["--version"]).error) },
@@ -757,7 +796,12 @@ test(
           hosts: "localhost",
           connection: "local",
           gather_facts: false,
-          vars: settings,
+          vars: {
+            ...settings,
+            ...YAML.parse(
+              readFileSync(path.join(deployer, "api/create_api.yaml"), "utf8"),
+            )[0].vars,
+          },
           tasks: Object.entries(templates).map(([name, file]) => ({
             "ansible.builtin.template": {
               src: path.join(deployer, file),
@@ -769,7 +813,8 @@ test(
     );
     writeFileSync(
       path.join(directory, ".env"),
-      "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n",
+      "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n" +
+        "SPS_DIAGNOSTICS_SOURCE=logs-ansible-up\nPREVIEW_SPS_DIAGNOSTICS_SOURCE=logs-ansible-up-preview\n",
     );
     for (const [branch, key, enabled] of [
       ["ansible-up", "live-123456", "true"],
@@ -783,7 +828,8 @@ test(
             '. "$1/get_env.sh"',
             '. "$1/ansible_vars.sh"',
             "load_indexnow_key ./up.sh",
-            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED",
+            "SPS_DIAGNOSTICS_SOURCE=$(get_diagnostics_source ./api.sh)",
+            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED SPS_DIAGNOSTICS_SOURCE",
           ].join(" && "),
           "fixture",
           deployer,
@@ -804,6 +850,7 @@ test(
       assert.ok(host.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_ENABLED=" + enabled));
+      assert.ok(api.includes("SPS_DIAGNOSTICS_SOURCE=logs-" + branch));
       assert.ok(!host.some((line) => line.startsWith("INDEXNOW_ENABLED=")));
       for (const [name, value] of Object.entries(verification))
         assert.ok(api.includes(name + "=" + value));

@@ -17,6 +17,7 @@ export interface ILogView {
 
 export interface ILogResult<T> {
   data?: T;
+  refetch?: () => Promise<unknown>;
   error?: { status?: number; message?: string } | null;
 }
 

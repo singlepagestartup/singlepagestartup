@@ -238,7 +238,7 @@ describe("Installation-scoped diagnostics", () => {
       ]),
     );
     expect(filtered.routes.map((row) => [row.route, row.count])).toEqual([
-      ["none", 3],
+      ["POST /api/example/:id", 1],
     ]);
     const page = await store.summary({
       period: "hour",
@@ -249,7 +249,7 @@ describe("Installation-scoped diagnostics", () => {
       limit: 1,
     });
     expect(page.routes.map((row) => [row.route, row.count])).toEqual([
-      ["POST /api/example/:id", 1],
+      ["none", 3],
     ]);
     expect(page.total).toBe(4);
     expect(page.nextCursor).toBeUndefined();
@@ -299,6 +299,72 @@ describe("Installation-scoped diagnostics", () => {
         { value: "POST /api/example/:id", count: 1 },
       ]),
     );
+  });
+
+  it("excludes a single route without losing routes beyond the first hundred choices", async () => {
+    await store.deliver({
+      stream: "node",
+      cursor: "1",
+      records: Array.from({ length: 101 }, (_, index) =>
+        event({ method: "GET", route: "/r" + String(index).padStart(3, "0") }),
+      ),
+    });
+    const first = await store.summary({ period });
+    expect(first.facets.route).toHaveLength(100);
+    const query = { period, route: { exclude: ["GET /r000"] }, limit: 100 };
+    const filtered = await store.summary(query);
+    expect(filtered.total).toBe(100);
+    expect(filtered.facets.route).toContainEqual({
+      value: "GET /r000",
+      count: 1,
+    });
+    const { events } = await store.events(query);
+    expect(events).toHaveLength(100);
+    expect(events.some((row) => row.route === "/r100")).toBe(true);
+    expect(events.some((row) => row.route === "/r000")).toBe(false);
+  });
+
+  it("keeps a route on one page when its error count drops between requests", async () => {
+    const route = (path: string, age: number) =>
+      event({
+        method: "GET",
+        route: path,
+        occurredAt: new Date(now - age).toISOString(),
+      });
+    await store.deliver({
+      stream: "node",
+      cursor: "1",
+      records: [
+        route("/a", RETENTION_MS - 1),
+        route("/a", 100),
+        route("/b", 200),
+        route("/c", 200),
+      ],
+    });
+    const first = await store.summary({ period, limit: 1 });
+    expect(first.routes).toMatchObject([{ route: "GET /a", count: 2 }]);
+    expect(first.nextCursor).toBeDefined();
+
+    now += 1;
+    const second = await store.summary({
+      period,
+      limit: 1,
+      until: first.until,
+      cursor: first.nextCursor,
+    });
+    expect(second.nextCursor).toBeDefined();
+    const third = await store.summary({
+      period,
+      limit: 1,
+      until: first.until,
+      cursor: second.nextCursor,
+    });
+    expect(
+      [first, second, third].flatMap((page) =>
+        page.routes.map((row) => row.route),
+      ),
+    ).toEqual(["GET /a", "GET /b", "GET /c"]);
+    expect(third.nextCursor).toBeUndefined();
   });
 
   it("commits one cursor with its records, deduplicates replay and resumes after a failed transaction", async () => {

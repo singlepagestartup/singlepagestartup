@@ -1,6 +1,27 @@
-import type { IDiagnosticEvent } from "../types/diagnostics";
+import type {
+  DiagnosticSelection,
+  IDiagnosticEvent,
+} from "../types/diagnostics";
 
 export type * from "../types/diagnostics";
+
+export function diagnosticValues(
+  selection: DiagnosticSelection = [],
+): string[] {
+  return Array.isArray(selection) ? selection : selection.exclude;
+}
+
+export function matchesDiagnosticValue(
+  selection: DiagnosticSelection | undefined,
+  value: string,
+) {
+  if (!selection) {
+    return true;
+  }
+  return Array.isArray(selection)
+    ? selection.includes(value)
+    : !selection.exclude.includes(value);
+}
 
 export function diagnosticCode(event: IDiagnosticEvent) {
   return event.code ?? event.locations?.find((location) => location.code)?.code;

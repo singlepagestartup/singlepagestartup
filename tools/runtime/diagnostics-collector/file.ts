@@ -58,7 +58,9 @@ export class FileReader implements IReader {
     try {
       // Open the newest pathname first: during rename, either it or .1 keeps the old inode.
       const current = await candidate(this.path);
-      if (current) files.unshift(current);
+      if (current) {
+        files.unshift(current);
+      }
       const previous = await candidate(this.path + ".1");
       if (previous && previous.identity !== current?.identity) {
         files.unshift(previous);
@@ -110,7 +112,9 @@ export class FileReader implements IReader {
               buffer.subarray(start, newline).toString("utf8"),
               this.source,
             );
-            if (record) records.push(record);
+            if (record) {
+              records.push(record);
+            }
           }
           count += 1;
           start = newline + 1;
@@ -147,12 +151,16 @@ export async function captureFile(
   let size = await stat(path)
     .then((info) => info.size)
     .catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
       return 0;
     });
   for await (const line of boundedLines(input)) {
     const record = line ? parseDiagnostic(line, source) : undefined;
-    if (!record) continue;
+    if (!record) {
+      continue;
+    }
     const data =
       JSON.stringify({
         ...record,

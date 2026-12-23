@@ -130,9 +130,8 @@ describe("private administrative diagnostics", () => {
         expect(response.headers.get("Cache-Control")).toBe("private, no-store");
       }
 
-      const nonAdmin = await app.request(path, {
-        headers: await createHeaders("ordinary"),
-      });
+      const ordinaryHeaders = await createHeaders("ordinary");
+      const nonAdmin = await app.request(path, { headers: ordinaryHeaders });
       expect(nonAdmin.status).toBe(403);
       expect(nonAdmin.headers.get("Cache-Control")).toBe("private, no-store");
       expect(read).not.toHaveBeenCalled();

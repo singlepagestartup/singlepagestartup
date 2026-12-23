@@ -29,8 +29,6 @@ export function ageSummary(snapshot: IDiagnosticSummary, now: number) {
     total,
     bins,
     facets,
-    routes: routes
-      .filter((item) => item.count > 0)
-      .sort((a, b) => b.count - a.count),
+    routes: routes.filter((item) => item.count > 0),
   };
 }

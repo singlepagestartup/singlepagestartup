@@ -8,6 +8,8 @@ import {
 } from "@sps/shared-frontend-components/singlepage/admin-v2/diagnostics";
 import {
   diagnosticSummary,
+  diagnosticValues,
+  matchesDiagnosticValue,
   type IDiagnosticEvent,
   type IDiagnosticSummary,
 } from "@sps/shared-utils/diagnostics";
@@ -140,7 +142,9 @@ export function LogPreview({
   type Column = keyof IDiagnosticSummary["facets"];
   const columns: Column[] = ["event", "status", "route", "summary"];
   const matches = (e: (typeof rows)[number], skip?: Column) =>
-    columns.every((k) => k === skip || !q[k] || q[k]?.includes(values(e)[k]));
+    columns.every(
+      (k) => k === skip || matchesDiagnosticValue(q[k], values(e)[k]),
+    );
   const bins = Array.from({ length: size }, (_, i) => ({
     start: at((minutes * (size - i)) / size),
     end: at((minutes * (size - i - 1)) / size),
@@ -161,7 +165,7 @@ export function LogPreview({
   const facets = {} as IDiagnosticSummary["facets"];
   for (const k of columns)
     facets[k] = Array.from(
-      new Set([...rows.map((e) => values(e)[k]), ...(q[k] ?? [])]),
+      new Set([...rows.map((e) => values(e)[k]), ...diagnosticValues(q[k])]),
       (value) => ({
         value,
         count: selected.filter((e) => matches(e, k) && values(e)[k] === value)

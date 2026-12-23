@@ -9,7 +9,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Component as Admin } from "./index";
 import { Component as Revalidation } from "../revalidation";
 import { queryClient } from "@sps/shared-frontend-client-api";
-import { clientHost } from "@sps/rbac/models/subject/sdk/model";
+import { clientHost as rbacModuleSubjectClientHost } from "@sps/rbac/models/subject/sdk/model";
 
 jest.mock("react-use-websocket", () => ({
   __esModule: true,
@@ -108,7 +108,10 @@ it.each([
         const authorized =
           new Headers(options?.headers).get("authorization") ===
           "Bearer " + token;
-        if (url.origin !== clientHost || (options?.method ?? "GET") !== "GET")
+        if (
+          url.origin !== rbacModuleSubjectClientHost ||
+          (options?.method ?? "GET") !== "GET"
+        )
           throw new Error("Unexpected origin or method");
         if (
           path === "/api/rbac/subjects/authentication/me" &&

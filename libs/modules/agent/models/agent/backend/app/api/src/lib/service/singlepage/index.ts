@@ -178,7 +178,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async purgeExpiredDiagnostics() {
     const source = process.env.SPS_DIAGNOSTICS_SOURCE;
-    if (!source) return;
+    if (!source) {
+      return;
+    }
     return new DiagnosticsStore(source, getPostgresClient()).purge();
   }
 

@@ -111,14 +111,18 @@ The RBAC Subject SDK reads three administrator-only GET endpoints under
 - `/events` returns the newest matching rows first. Use the returned `until`
   with `nextCursor` as `cursor` for the next page. The maximum page size is 100.
 - `/summary` returns time buckets, filter counts, routes and delivery coverage.
-  Supply the same `until` and filters as the first page to align the chart.
+  Routes sort by the latest error first, then by route. This keeps pagination
+  stable as older errors expire. Supply the same `until` and filters as the
+  first page to align the chart.
 - `/events/:eventId` returns the recorded diagnostic fields and events with
   the same request ID. Missing and expired events return 404.
 
 The list and summary accept `period=hour|day|retention`. The default is one
 hour, or 14 days for an exact UUID in `query`. Use `scope=requestId`,
 `scope=subjectId` or `scope=both` to choose which IDs to match. The column
-filters `status`, `route`, `event` and `summary` accept JSON arrays of strings.
+filters `status`, `route`, `event` and `summary` accept JSON arrays of strings
+to include, or an object such as `{"exclude":["403"]}` to omit values
+without restricting the rest of the results to the first 100 choices.
 Use `"none"` for a missing status or route. Invalid queries return 400.
 
 Reads have a five-second SQL statement timeout. An unavailable source returns 503. Records expire 14 days after occurrence, independently of the Agent's

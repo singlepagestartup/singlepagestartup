@@ -1,3 +1,4 @@
+export * from "./diagnostics";
 export * from "./ecommerce-catalog";
 export * from "./store-catalog-directories";
 export * from "./store-product-relations";

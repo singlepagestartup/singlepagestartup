@@ -308,15 +308,21 @@ test("restarts and rotation replay only the missing synthetic records", async ()
       return persisted;
     },
     async deliver(batch) {
-      if (unavailable) throw new Error("Synthetic outage");
+      if (unavailable) {
+        throw new Error("Synthetic outage");
+      }
       if (interrupted) {
         interrupted = false;
         // A write committed and the caller lost the response.
-        for (const event of batch.records) received.set(event.eventId, event);
+        for (const event of batch.records) {
+          received.set(event.eventId, event);
+        }
         persisted = batch.cursor;
         throw new Error("Synthetic response loss");
       }
-      for (const event of batch.records) received.set(event.eventId, event);
+      for (const event of batch.records) {
+        received.set(event.eventId, event);
+      }
       persisted = batch.cursor;
       return {
         applied: true,

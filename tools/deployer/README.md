@@ -881,7 +881,10 @@ There is no Docker socket mount.
 the API hostname. To keep the source stable when changing that hostname, set
 the existing identifier in the deployer's environment or Actions repository
 variable (`PREVIEW_SPS_DIAGNOSTICS_SOURCE` for preview). Each installation and
-environment must have its own value. The deployment passes that value to the
+environment must have its own value. Both `github.sh up PREVIEW` and
+`api.sh up PREVIEW` read only
+`PREVIEW_SPS_DIAGNOSTICS_SOURCE`. A blank value leaves an existing Actions
+variable unchanged. The deployment passes that value to the
 API, the Docker logging metadata and the collector. Source, service metadata
 and host identity are checked before parsing a record. The collector uses a
 dedicated Swarm secret and a PostgreSQL login limited to inserting events and

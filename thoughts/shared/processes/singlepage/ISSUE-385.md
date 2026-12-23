@@ -3,7 +3,7 @@ issue_number: 385
 issue_title: "Спроектировать журнал ошибок проекта в админке в стиле Vercel Runtime Logs"
 repository: singlepagestartup
 created_at: 2026-12-20T13:04:54Z
-last_updated: 2026-12-22T22:36:34Z
+last_updated: 2026-12-23T07:52:08Z
 status: active
 current_phase: implement
 ---
@@ -21,7 +21,7 @@ current_phase: implement
 - Plan: completed
 - Implement: in_progress
 - Current phase: implement
-- Next step: проверить доставку на Linux, штатное расписание и сценарии Admin V2 на тестовой установке.
+- Next step: ревью PR #587 и проверки на тестовой установке перед слиянием.
 
 ## Phase Notes
 
@@ -62,13 +62,18 @@ current_phase: implement
 ### Implement
 
 - Summary: реализованы вкладка Logs с правой панелью, сбор ошибок, поиск по двум идентификаторам и очистка через Agent. Подтверждены переходы `Plan in Review → Ready for Dev → In Dev`. Ветка начата от `008af45438` и обновлена до `addaf9d4c7` из `origin/main`. После обновления повторены проверки.
-- Outputs: [ход работ](../../handoffs/singlepage/ISSUE-385-progress.md).
-- Notes: В актуальном main документы проекта находятся в слое singlepage. Рабочие материалы #385 перенесены в него со ссылками. Публикация и деплой в эту работу не входят.
+- Outputs: [ход работ](../../handoffs/singlepage/ISSUE-385-progress.md), [PR #587](https://github.com/singlepagestartup/singlepagestartup/pull/587), [описание PR](../../prs/singlepage/587_description.md).
+- Задача #385 связана с PR через его описание. На доске подтверждён переход `In Dev → Code Review`. Отдельный комментарий к задаче не опубликован.
+- Notes: В актуальном main документы проекта находятся в слое singlepage. Рабочие материалы #385 перенесены в него со ссылками. Ветка опубликована для ревью. Слияние и развёртывание не выполнялись.
 - В базе разработки применена миграция провайдера и добавлено одно расписание через SDK. Проверены доставка тестовых записей, граница 14 суток и повторная очистка. Результаты замеров, две ошибки общих проверок вне изменений #385 и оставшиеся сценарии записаны в отчёте.
+
+### Code Review
+
+Субагент проверил PR #587 на коммите `4da5559e24` относительно `addaf9d4c7`, затем повторно проверил исправления. При повторной проверке обнаружились две проблемы. После одновременного сбоя таблицы и графика приходилось повторять запрос дважды, а при ручном запуске preview мог получить источник журнала из production. Оба случая покрыты тестами. [Результаты ревью и проверок](../../handoffs/singlepage/ISSUE-385-progress.md#исправления-после-code-review).
 
 ## Incident Log
 
-<!-- incident-count: 8 -->
+<!-- incident-count: 10 -->
 
 ### Incident 1 — Нет конфигурации Project в выделенном checkout
 
@@ -143,6 +148,26 @@ current_phase: implement
 - **Root Cause**: при смене сессии Host сбрасывал кэш и сразу повторял активные запросы предыдущего пользователя. SDK отдельно читает каждый ID из списка. В изолированной проверке один отказ RBAC дал две записи 403, одну для внутренней проверки прав и одну для исходного запроса. Число попыток входа по этому счётчику определить нельзя.
 - **Fix**: при смене сессии кэш очищается сразу. Повторное чтение учитывает владельца запроса и его организацию. При выходе SDK прекращает чтение журнала. В проверке Admin V2 с тремя тестовыми связями и управляемыми HTTP-ответами число лишних запросов снизилось с восьми до нуля. После входа появляются данные новой сессии. Серверный журнал и правила доступа сохранены.
 - **References**: `apps/host/src/components/admin-v2/Session.integration.spec.tsx`, `apps/host/src/components/revalidation/ClientComponent.tsx`, `libs/shared/frontend/client/api/src/lib/consistency/index.ts`, `libs/shared/frontend/api/src/lib/actions/find/index.ts`, `libs/modules/rbac/backend/app/api/src/lib/app.ts`.
+
+### Incident 9 — Повтор маршрута на следующей странице
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: в тесте PostgreSQL маршрут `/a` появился дважды, а `/c` не попал на вторую страницу.
+- **Root Cause**: курсор зависел от количества ошибок. Между чтениями одна запись вышла за пределы 14 суток, и маршрут сдвинулся в списке.
+- **Fix**: сортировка и курсор используют время последней ошибки и имя маршрута при совпадении времени.
+- **Preventive Action**: проверять переход между страницами при истечении срока записи и при одинаковом времени ошибок.
+- **References**: `libs/providers/db/src/lib/diagnostics/integration.spec.ts`.
+
+### Incident 10 — Один источник журнала для двух окружений
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: синхронизация настроек GitHub пропускала имя источника. Ручной запуск preview читал значение production.
+- **Root Cause**: синхронизация и запуск API по-разному выбирали переменную окружения.
+- **Fix**: для preview скрипты и workflow читают `PREVIEW_SPS_DIAGNOSTICS_SOURCE`. Если значения нет, API определяет источник по своему домену.
+- **Preventive Action**: проверять оба способа запуска с разными именами и без значения для preview.
+- **References**: `tools/deployer/github/configuration.test.mjs`, `tools/deployer/get_env.sh`, `.github/workflows/ansible.yml`.
 
 ## Уточнение плана · переход к автору ошибки
 

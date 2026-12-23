@@ -173,7 +173,10 @@ Open **Settings → Logs** at `/{language}/admin/settings/logs`. Administrators
 can inspect all delivered error types for this installation, including
 background errors without an HTTP status. Filter the columns or select a
 chart interval. An exact UUID lookup searches the 14-day window unless you
-select a shorter period.
+select a shorter period. **By route** lists the most recent error first.
+Copy the address to share the active filters and selected event with another
+administrator. These values stay in the URL fragment. Opening the link
+starts on the first page and checks the current administrator’s access.
 
 Open a row to inspect the recorded fields in the right panel. **Filter by ID**
 can find other events for the same request or other requests by the same

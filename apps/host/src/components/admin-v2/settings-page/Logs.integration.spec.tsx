@@ -5,6 +5,7 @@
  * subject SDK readers, Radix tabs and panels. Only HTTP is controlled.
  */
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -15,7 +16,7 @@ import {
 import type { IDiagnosticEvent } from "@sps/shared-utils/diagnostics";
 
 let Settings: typeof import("./index").SettingsPageComponent;
-let queryClient: typeof import("@sps/rbac/models/subject/sdk/client").queryClient;
+let queryClient: typeof import("@sps/shared-frontend-client-api").queryClient;
 const token = `e30.${Buffer.from(JSON.stringify({ sub: "administrator" })).toString("base64url")}.test`;
 const origin = "https://api.logs.test";
 const previous = [
@@ -74,13 +75,15 @@ const respond = (data: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 let denied = false;
+let unavailable = false;
+let detailStatus = 200;
 let removed = false;
 let defaults: ReturnType<typeof queryClient.getDefaultOptions>;
 const previousMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
 beforeAll(async () => {
   process.env.NEXT_PUBLIC_API_SERVICE_URL = origin;
   process.env.API_SERVICE_URL = "http://internal.test";
-  ({ queryClient } = await import("@sps/rbac/models/subject/sdk/client"));
+  ({ queryClient } = await import("@sps/shared-frontend-client-api"));
   ({ SettingsPageComponent: Settings } = await import("./index"));
 });
 beforeEach(() => {
@@ -88,6 +91,9 @@ beforeEach(() => {
   removed = false;
   queryClient.setDefaultOptions({ queries: { retry: false } });
   denied = false;
+  unavailable = false;
+  detailStatus = 200;
+  window.history.replaceState(null, "", "/en/admin/settings/logs");
   calls.length = 0;
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -164,6 +170,9 @@ beforeEach(() => {
       new Headers(options.headers).get("authorization") !== `Bearer ${token}`
     )
       return respond({}, 403);
+    if (unavailable) return respond({}, 503);
+    if (url.pathname === base + "events/" + id(1) && detailStatus !== 200)
+      return respond({}, detailStatus);
     if (url.pathname === base + "summary") return respond(summary);
     if (url.pathname === base + "events")
       return respond({ ...metadata, events: [row, other] });
@@ -267,6 +276,104 @@ it("opens only explicitly selected events and preserves the parent relation on r
       .getAttribute("aria-selected"),
   ).toBe("true");
 });
+it("recovers both the list and the chart after one retry in a fixed window", async () => {
+  window.history.replaceState(null, "", "#until=" + encodeURIComponent(at));
+  render(<Settings language="en" logs />);
+  await screen.findByRole("button", { name: /Message request timed out/ });
+  await screen.findByText(/^2 events ·/);
+  unavailable = true;
+  await act(async () => {
+    await queryClient.refetchQueries({ type: "active" });
+  });
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  unavailable = false;
+  fireEvent.click(retry);
+  await waitFor(() =>
+    expect(screen.queryByText(/Could not refresh the log/)).toBeNull(),
+  );
+  expect(
+    screen.getByRole("button", { name: /Message request timed out/ }),
+  ).toBeTruthy();
+});
+
+it("keeps the active error and rows on a failed refresh, then clears both on access denial", async () => {
+  const panel = await open();
+  const table = screen.getByRole("table", {
+    name: "Error events",
+    hidden: true,
+  });
+  unavailable = true;
+  await act(async () => {
+    await queryClient.refetchQueries({ type: "active" });
+  });
+  await within(panel).findByText(/Could not refresh this event/);
+  expect(within(panel).getByText("241 ms")).toBeTruthy();
+  expect(table.isConnected).toBe(true);
+  unavailable = false;
+  detailStatus = 403;
+  await act(async () => {
+    await queryClient.refetchQueries({ type: "active" });
+  });
+  await screen.findByText("Administrator access required.");
+  expect(panel.isConnected).toBe(false);
+  expect(table.isConnected).toBe(false);
+  detailStatus = 200;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByRole("dialog", { name: row.summary });
+});
+
+it("restores filters on Back and opens an unavailable event from a copied link", async () => {
+  const params = new URLSearchParams({
+    period: "retention",
+    scope: "requestId",
+    query: id(2),
+    status: JSON.stringify({ exclude: ["403"] }),
+  });
+  window.history.replaceState(null, "", "#" + params);
+  const panel = await open();
+  const link = window.location.href;
+  const target = new URLSearchParams(new URL(link).hash.slice(1));
+  expect(target.get("eventId")).toBe(id(1));
+  expect(calls[0].searchParams.get("status")).toBe('{"exclude":["403"]}');
+  expect(calls[0].searchParams.get("query")).toBe(id(2));
+  expect(new URL(link).search).toBe("");
+
+  window.history.back();
+  await waitFor(() => expect(panel.isConnected).toBe(false));
+  expect(screen.getByDisplayValue(id(2))).toBeTruthy();
+  cleanup();
+  queryClient.clear();
+  detailStatus = 404;
+  window.history.replaceState(null, "", link);
+  render(<Settings language="en" logs />);
+  await screen.findByText(
+    "Event unavailable. The log retains events for 14 days.",
+  );
+  expect(screen.queryByText("241 ms")).toBeNull();
+});
+
+it("keeps all other values when one status is unchecked, then restores All", async () => {
+  render(<Settings language="en" logs />);
+  await screen.findByRole("button", { name: /Message request timed out/ });
+  const filter = screen.getByRole("button", { name: "Filter by Status" });
+  fireEvent.keyDown(filter, { key: "ArrowDown" });
+  const item = await screen.findByRole("menuitemcheckbox", { name: /500/ });
+  fireEvent.click(item);
+  await waitFor(() => {
+    const url = calls
+      .filter((entry) => entry.pathname.endsWith("/events"))
+      .at(-1);
+    expect(url?.searchParams.get("status")).toBe('{"exclude":["500"]}');
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "All" }));
+  await waitFor(() => {
+    const url = calls
+      .filter((entry) => entry.pathname.endsWith("/events"))
+      .at(-1);
+    expect(url?.searchParams.has("status")).toBe(false);
+  });
+});
+
 it("hides previous rows after access is revoked", async () => {
   render(<Settings language="en" logs />);
   await screen.findByRole("button", { name: /Message request timed out/ });
@@ -289,6 +396,19 @@ it("opens the caller’s real Subject relations and follows identityId without l
   );
   expect(identities.getAttribute("aria-selected")).toBe("true");
   expect(within(subject).getByRole("tab", { name: "Roles" })).toBeTruthy();
+  fireEvent.click(
+    await within(subject).findByRole("button", { name: "Subject" }),
+  );
+  const nestedSubject = await screen.findByRole("dialog", { name: "Subject" });
+  expect(
+    (
+      await within(nestedSubject).findByRole("tab", { name: "Details" })
+    ).getAttribute("aria-selected"),
+  ).toBe("true");
+  fireEvent.click(
+    within(nestedSubject).getByRole("button", { name: "Subject" }),
+  );
+  await waitFor(() => expect(nestedSubject.isConnected).toBe(false));
   fireEvent.click(
     await within(subject).findByRole("button", { name: "Identity" }),
   );

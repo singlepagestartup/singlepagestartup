@@ -398,7 +398,7 @@ export function DiagnosticSheet({
 }: IDetailProps) {
   const [subject, setSubject] = useState(false);
 
-  const data = result.error ? undefined : result.data;
+  const { data } = result;
   const e = data?.record;
   const actor = e?.actor === "subject" ? e.subjectId : undefined;
   const title = e ? diagnosticSummary(e) : "Error event";
@@ -460,7 +460,25 @@ export function DiagnosticSheet({
               )}
             </SheetDescription>
           </header>
-          {result.error ? (
+          {result.error && data && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 px-6 pt-2 text-xs"
+            >
+              Could not refresh this event. Showing the last available details.
+              {result.refetch && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void result.refetch?.()}
+                >
+                  Retry
+                </Button>
+              )}
+            </div>
+          )}
+          {result.error && !data ? (
             <p role="alert" className="p-6 text-sm">
               {result.error.status === 404
                 ? "Event unavailable. The log retains events for 14 days."

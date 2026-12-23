@@ -6,6 +6,7 @@
 import { diagnosticEvents, diagnosticSummary, diagnosticEvent } from ".";
 
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
+  ...jest.requireActual("@sps/rbac/models/subject/sdk/model"),
   serverHost: "https://api.example.test/internal/",
   clientHost: "https://public.example.test/gateway",
   route: "/api/rbac/subjects",

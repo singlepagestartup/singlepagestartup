@@ -1,6 +1,7 @@
 import {
   route,
   clientHost,
+  diagnosticSearchParams,
   serverHost,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
@@ -19,19 +20,6 @@ export interface IOptions {
   options?: Partial<NextRequestOptions>;
 }
 
-function queryString(query: IDiagnosticQuery) {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) {
-      search.set(
-        key,
-        Array.isArray(value) ? JSON.stringify(value) : String(value),
-      );
-    }
-  }
-  return search.toString();
-}
-
 async function request<T extends IDiagnosticWindow>(
   path: string,
   { host = serverHost, options }: IOptions,
@@ -46,7 +34,9 @@ async function request<T extends IDiagnosticWindow>(
   // Only the access JWT can authorize diagnostic reads.
   const authorization = new Headers(options?.headers).get("Authorization");
   const headers = new Headers({ "Cache-Control": "no-store" });
-  if (authorization) headers.set("Authorization", authorization);
+  if (authorization) {
+    headers.set("Authorization", authorization);
+  }
   const requestOptions: NextRequestOptions = {
     ...options,
     headers,
@@ -77,14 +67,20 @@ export function diagnosticEvents(
   query: IDiagnosticQuery,
   options: IOptions = {},
 ) {
-  return request<IDiagnosticPage>(`events?${queryString(query)}`, options);
+  return request<IDiagnosticPage>(
+    `events?${diagnosticSearchParams(query)}`,
+    options,
+  );
 }
 
 export function diagnosticSummary(
   query: IDiagnosticQuery,
   options: IOptions = {},
 ) {
-  return request<IDiagnosticSummary>(`summary?${queryString(query)}`, options);
+  return request<IDiagnosticSummary>(
+    `summary?${diagnosticSearchParams(query)}`,
+    options,
+  );
 }
 
 export async function diagnosticEvent(eventId: string, options: IOptions = {}) {

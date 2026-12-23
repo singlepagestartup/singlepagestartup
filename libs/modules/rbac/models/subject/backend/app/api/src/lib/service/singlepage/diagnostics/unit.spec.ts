@@ -27,6 +27,7 @@ it("keeps precise ID search, filter and pagination values with the deployment's 
     new URLSearchParams({
       query: uuid.toUpperCase(),
       scope: "requestId",
+      route: '{"exclude":["GET /example"]}',
       status: '["500","none"]',
       event: "[]",
       until,
@@ -39,6 +40,7 @@ it("keeps precise ID search, filter and pagination values with the deployment's 
     query: uuid,
     scope: "requestId",
     status: ["500", "none"],
+    route: { exclude: ["GET /example"] },
     event: [],
     until,
     cursor: "opaque-token",
@@ -62,6 +64,8 @@ it.each([
   "until=not-a-date",
   "status=500",
   'status=["other"]',
+  'status={"exclude":["other"]}',
+  'event={"exclude":"runtime.error"}',
 ])(
   "refuses an invalid read (%s) before accessing the store",
   async (params) => {

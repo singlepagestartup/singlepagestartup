@@ -114,7 +114,13 @@ export function Diagnostics({
   const { query, view, cursors } = state;
   const routes = view === "routes";
   const error = summary.error ?? ((!routes && page.error) || undefined);
-  const loaded = !error && (routes ? summary.data : page.data);
+  const loaded = routes ? summary.data : page.data;
+  const blockingError =
+    error &&
+    (!loaded ||
+      error.status === 401 ||
+      error.status === 403 ||
+      error.status === 400);
   const data = loaded ? summary.data : undefined;
   const rows = routes ? data?.routes : page.data?.events;
   const next = routes ? data?.nextCursor : page.data?.nextCursor;
@@ -195,7 +201,23 @@ export function Diagnostics({
         />
       </div>
       <div className="overflow-hidden rounded-xl border border-border [&_tr]:border-border">
-        {error ? (
+        {error && !blockingError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 border-b px-3 py-1 text-xs"
+          >
+            Could not refresh the log. Showing the last available results.
+            <Button
+              type="button"
+              className={compact}
+              variant="ghost"
+              onClick={onRetry}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+        {blockingError ? (
           <div role="alert" className="space-y-2 p-8 text-center text-sm">
             <p>
               {error.status === 401
@@ -217,13 +239,6 @@ export function Diagnostics({
               {error.status === 400 ? "Reset search and filters" : "Retry"}
             </Button>
           </div>
-        ) : !loaded ? (
-          <p
-            role="status"
-            className="p-8 text-center text-sm text-muted-foreground"
-          >
-            Loading events…
-          </p>
         ) : (
           <>
             <Table
@@ -321,7 +336,15 @@ export function Diagnostics({
                 </>
               )}
             </Table>
-            {!rows?.length && (
+            {!loaded && (
+              <p
+                role="status"
+                className="p-8 text-center text-sm text-muted-foreground"
+              >
+                Loading events…
+              </p>
+            )}
+            {loaded && !rows?.length && (
               <div role="status" className="space-y-2 p-8 text-center text-sm">
                 <h3 className="font-semibold">
                   {data?.startedAt
@@ -338,7 +361,7 @@ export function Diagnostics({
                 </Button>
               </div>
             )}
-            {!!(rows?.length || cursors.length) && (
+            {loaded && !!(rows?.length || cursors.length) && (
               <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-1 text-xs text-muted-foreground">
                 <span aria-live="polite">
                   {rows?.length ? start + 1 + "–" + (start + rows.length) : 0}
@@ -375,7 +398,7 @@ export function Diagnostics({
           </>
         )}
       </div>
-      {!error && detail}
+      {!blockingError && detail}
     </section>
   );
 }

@@ -208,7 +208,9 @@ export function FormRelations({
       ))}
       {available.length ? (
         <TabsContent value="relations" className="mt-0 pt-6">
-          <RelationTabs sections={available} />
+          <AdminInitialRelations.Provider value={null}>
+            <RelationTabs sections={available} />
+          </AdminInitialRelations.Provider>
         </TabsContent>
       ) : null}
     </Tabs>

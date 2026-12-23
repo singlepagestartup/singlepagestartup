@@ -33,15 +33,18 @@ export interface IDiagnosticRow extends Pick<
 > {
   summary: string;
 }
+/** Arrays include only those values. An exclusion leaves unseen values selected. */
+export type DiagnosticSelection = string[] | { exclude: string[] };
+
 export interface IDiagnosticQuery {
   period: "hour" | "day" | "retention";
   query?: string;
   scope?: "requestId" | "subjectId" | "both";
   /** status is the decimal string or "none". route is METHOD + space + template, or "none". */
-  status?: string[];
-  route?: string[];
-  event?: string[];
-  summary?: string[];
+  status?: DiagnosticSelection;
+  route?: DiagnosticSelection;
+  event?: DiagnosticSelection;
+  summary?: DiagnosticSelection;
   /** Freeze the chart and page boundaries while navigating. */
   until?: string;
   bin?: number;

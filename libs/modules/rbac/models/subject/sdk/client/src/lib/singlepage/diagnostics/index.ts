@@ -133,7 +133,19 @@ function useDiagnostics<Input, Result extends IDiagnosticWindow>(
     const filters = { queryKey: prefix };
     void client.cancelQueries(filters).then(() => {
       for (const query of client.getQueryCache().findAll(filters)) {
-        query.setState({ data: undefined, dataUpdatedAt: 0 });
+        // The rejected operation may be a nested detail that unmounts
+        // immediately. Keep its refusal visible on the parent reader.
+        if (
+          query.state.error !== result.error ||
+          query.state.data !== undefined
+        ) {
+          query.setState({
+            data: undefined,
+            dataUpdatedAt: 0,
+            status: "error",
+            error: result.error,
+          });
+        }
       }
     });
   }, [client, session, denied, result.errorUpdatedAt]);
@@ -162,11 +174,18 @@ function useDiagnostics<Input, Result extends IDiagnosticWindow>(
     };
   }, [deadline, keyHash, client, result.dataUpdatedAt]);
 
+  // A transient refresh failure does not invalidate the current snapshot.
+  // Never reuse it on a refusal, a missing event or an expired deadline.
+  const transient =
+    status === undefined || status === 408 || status === 429 || status >= 500;
   const data =
-    input == null || result.isError || expired ? undefined : result.data;
+    input == null || expired || (result.isError && !transient)
+      ? undefined
+      : result.data;
   return {
     ...result,
     data,
+    error: input == null ? null : result.error,
     isPending: result.isPending || (expired && !result.isError),
   };
 }

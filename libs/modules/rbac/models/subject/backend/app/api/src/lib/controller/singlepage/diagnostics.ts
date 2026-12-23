@@ -12,19 +12,20 @@ export class Handler {
   }
 
   async events(c: Context) {
-    return c.json({ data: await this.service.events(this.params(c)) });
+    const data = await this.service.events(this.params(c));
+    return c.json({ data });
   }
 
   async summary(c: Context) {
-    return c.json({ data: await this.service.summary(this.params(c)) });
+    const data = await this.service.summary(this.params(c));
+    return c.json({ data });
   }
 
   async detail(c: Context) {
-    return c.json({
-      data: await this.service.detail(
-        c.req.param("eventId") ?? "",
-        this.params(c),
-      ),
-    });
+    const data = await this.service.detail(
+      c.req.param("eventId") ?? "",
+      this.params(c),
+    );
+    return c.json({ data });
   }
 }

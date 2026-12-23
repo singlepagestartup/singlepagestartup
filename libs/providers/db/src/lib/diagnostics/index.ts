@@ -1,10 +1,14 @@
 import type { Sql, TransactionSql } from "postgres";
 import {
   diagnosticSummary,
+  diagnosticValues,
+  matchesDiagnosticValue,
+  type DiagnosticSelection,
   type IDiagnosticDetail,
   type IDiagnosticEvent,
   type IDiagnosticPage,
   type IDiagnosticQuery,
+  type IDiagnosticRow,
   type IDiagnosticSummary,
 } from "@sps/shared-utils/diagnostics";
 import {
@@ -64,6 +68,15 @@ function filterValue(tx: TransactionSql, filter: DiagnosticFilter) {
   }
 }
 
+function selectionPredicate(
+  tx: TransactionSql,
+  column: ReturnType<typeof filterValue>,
+  selection: DiagnosticSelection,
+) {
+  const match = tx`${column} = ANY(${diagnosticValues(selection)}::text[])`;
+  return Array.isArray(selection) ? tx`AND ${match}` : tx`AND NOT (${match})`;
+}
+
 function filterWhere(
   tx: TransactionSql,
   context: IQueryContext,
@@ -90,19 +103,21 @@ function filterWhere(
       ? until
       : new Date(start + (selectedBin + 1) * binWidth).toISOString();
   const exclusiveEnd = selectedBin !== undefined && selectedBin < binCount - 1;
-  const search =
-    query === undefined
-      ? tx``
-      : scope === "requestId"
-        ? tx`AND request_id = ${query}::uuid`
-        : scope === "subjectId"
-          ? tx`AND subject_id = ${query}::uuid`
-          : tx`AND (request_id = ${query}::uuid OR subject_id = ${query}::uuid)`;
+  let search = tx``;
+  if (query !== undefined) {
+    if (scope === "requestId") {
+      search = tx`AND request_id = ${query}::uuid`;
+    } else if (scope === "subjectId") {
+      search = tx`AND subject_id = ${query}::uuid`;
+    } else {
+      search = tx`AND (request_id = ${query}::uuid OR subject_id = ${query}::uuid)`;
+    }
+  }
   const column = (filter: DiagnosticFilter) => {
     const values = filters[filter];
     return options.unfiltered || values === undefined
       ? tx``
-      : tx`AND ${filterValue(tx, filter)} = ANY(${values}::text[])`;
+      : selectionPredicate(tx, filterValue(tx, filter), values);
   };
   return tx`
     source = ${source}
@@ -277,7 +292,9 @@ export class DiagnosticsStore {
   }
 
   async detail(eventId: string): Promise<IDiagnosticDetail | undefined> {
-    if (!isDiagnosticUuid(eventId)) throw new InvalidDiagnosticsQuery();
+    if (!isDiagnosticUuid(eventId)) {
+      throw new InvalidDiagnosticsQuery();
+    }
     const now = this.clock();
     const serverTime = now.toISOString();
     const cutoff = new Date(now.getTime() - RETENTION_MS).toISOString();
@@ -295,37 +312,40 @@ export class DiagnosticsStore {
         FROM sps_diagnostics.event
         WHERE ${window} AND event_id = ${eventId}::uuid
       `;
-        if (!event) return;
-        const [requestStats] = event.request_id
-          ? await tx`
+        if (!event) {
+          return;
+        }
+        async function stats(
+          column: "request_id" | "subject_id",
+          id: string | null,
+        ) {
+          if (!id) {
+            return { count: 0, oldest: null };
+          }
+          const [row] = await tx`
             SELECT count(*) AS count, min(occurred_at) AS oldest
-            FROM sps_diagnostics.event WHERE ${window} AND request_id = ${event.request_id}::uuid
-          `
-          : [{ count: 0, oldest: null }];
-        const [subjectStats] = event.subject_id
-          ? await tx`
-            SELECT count(*) AS count, min(occurred_at) AS oldest
-            FROM sps_diagnostics.event WHERE ${window} AND subject_id = ${event.subject_id}::uuid
-          `
-          : [{ count: 0, oldest: null }];
-        const related = event.request_id
-          ? await tx<IEventRow[]>`
+            FROM sps_diagnostics.event WHERE ${window} AND ${tx(column)} = ${id}::uuid
+          `;
+          return { count: Number(row.count), oldest: row.oldest };
+        }
+        const requestStats = await stats("request_id", event.request_id);
+        const subjectStats = await stats("subject_id", event.subject_id);
+        const requestCount = requestStats.count;
+        let relatedRows: IDiagnosticRow[] = [];
+        if (event.request_id && requestCount > 1) {
+          const related = await tx<IEventRow[]>`
             SELECT ${listColumns(tx)} FROM sps_diagnostics.event
             WHERE ${window} AND request_id = ${event.request_id}::uuid AND event_id <> ${eventId}::uuid
             ORDER BY occurred_at DESC, event_id DESC LIMIT 99
-          `
-          : [];
-        const requestCount = Number(requestStats.count);
-        const relatedRows =
-          requestCount > 1
-            ? [...related, event]
-                .map(toRow)
-                .sort(
-                  (a, b) =>
-                    b.occurredAt.localeCompare(a.occurredAt) ||
-                    b.eventId.localeCompare(a.eventId),
-                )
-            : [];
+          `;
+          relatedRows = [...related, event]
+            .map(toRow)
+            .sort(
+              (a, b) =>
+                b.occurredAt.localeCompare(a.occurredAt) ||
+                b.eventId.localeCompare(a.eventId),
+            );
+        }
         return {
           serverTime,
           expiresAt: nextExpiry(
@@ -335,7 +355,7 @@ export class DiagnosticsStore {
           ),
           record: event.record,
           requestCount,
-          subjectCount: Number(subjectStats.count),
+          subjectCount: subjectStats.count,
           related: relatedRows,
         };
       },
@@ -350,6 +370,8 @@ export class DiagnosticsStore {
         await tx`SET LOCAL statement_timeout = '5s'`;
         // Read the wide event table once. Bin, route and self-excluding facet
         // counts all use the same compact, transaction-local groups.
+        // Expiration can reduce a route's count between pages. Its most
+        // recent timestamp stays fixed until the entire route expires.
         const cursor =
           context.cursor?.kind === "summary" ? context.cursor : undefined;
         const predicate = (omit?: DiagnosticFilter, wholePeriod = false) => {
@@ -357,13 +379,13 @@ export class DiagnosticsStore {
             const values = context.filters[key];
             return key === omit || values === undefined
               ? tx``
-              : tx`AND ${tx(key)}=ANY(${values}::text[])`;
+              : selectionPredicate(tx, tx`${tx(key)}`, values);
           };
           return tx`TRUE ${wholePeriod || context.bin === undefined ? tx`` : tx`AND bin=${context.bin}`}
             ${column("status")} ${column("event")} ${column("route")} ${column("summary")}`;
         };
         function options(key: DiagnosticFilter) {
-          const selected = context.filters[key] ?? [];
+          const selected = diagnosticValues(context.filters[key]);
           return tx`(
             WITH counts AS (
               SELECT ${tx(key)} AS value,sum(n)::bigint AS count, min(first_at) as oldest
@@ -408,8 +430,8 @@ export class DiagnosticsStore {
           SELECT jsonb_agg(r) FROM (
             SELECT route,sum(n)::bigint AS count,max(last_at) AS last
             FROM groups WHERE ${predicate()} GROUP BY route
-            ${cursor ? tx`HAVING sum(n)<${cursor.count} OR (sum(n)=${cursor.count} AND route>${cursor.route})` : tx``}
-            ORDER BY count DESC,route ASC LIMIT ${context.limit + 1}
+            ${cursor ? tx`HAVING max(last_at)<${cursor.last}::timestamptz OR (max(last_at)=${cursor.last}::timestamptz AND route COLLATE "C">${cursor.route})` : tx``}
+            ORDER BY last DESC,route COLLATE "C" ASC LIMIT ${context.limit + 1}
           ) r
         ) AS routes
         `;
@@ -447,7 +469,9 @@ export class DiagnosticsStore {
           const values: { value: string; count: number; oldest: string }[] =
             stats[key] ?? [];
           facets[key] = values.map(({ value, count }) => ({ value, count }));
-          if (values[0]?.oldest) oldest.push(values[0].oldest);
+          if (values[0]?.oldest) {
+            oldest.push(values[0].oldest);
+          }
         }
         const routeRows: IDiagnosticSummary["routes"] = stats.routes ?? [];
         const routes = routeRows
@@ -478,29 +502,42 @@ export class DiagnosticsStore {
           for (const row of expiring) {
             const occurred = new Date(row.occurred_at).getTime();
             const at = occurred + RETENTION_MS;
-            if (at >= refreshAt) break;
+            if (at >= refreshAt) {
+              break;
+            }
             const bin = Math.min(
               context.binCount - 1,
               Math.floor((occurred - context.start) / context.binWidth),
             );
             const matchesBin = context.bin === undefined || context.bin === bin;
             const failing = FILTERS.filter(
-              (key) =>
-                context.filters[key] &&
-                !context.filters[key]?.includes(row[key]),
+              (key) => !matchesDiagnosticValue(context.filters[key], row[key]),
             );
             const indices: Partial<Record<DiagnosticFilter, number>> = {};
-            if (matchesBin)
+            if (matchesBin) {
               for (const key of FILTERS) {
-                if (failing.some((other) => other !== key)) continue;
+                if (failing.some((other) => other !== key)) {
+                  continue;
+                }
                 const i = facets[key].findIndex((x) => x.value === row[key]);
-                if (i !== -1) indices[key] = i;
+                if (i !== -1) {
+                  indices[key] = i;
+                }
               }
-            if (failing.length && Object.keys(indices).length === 0) continue;
+            }
+            if (failing.length && Object.keys(indices).length === 0) {
+              continue;
+            }
             const route =
               matchesBin && !failing.length
                 ? routes.findIndex((item) => item.route === row.route)
                 : -1;
+            let group: "server" | "client" | "other" = "other";
+            if (row.status.startsWith("5")) {
+              group = "server";
+            } else if (row.status.startsWith("4")) {
+              group = "client";
+            }
             changes.push({
               at,
               indices,
@@ -509,16 +546,14 @@ export class DiagnosticsStore {
                 ? undefined
                 : {
                     bin,
-                    group: row.status.startsWith("5")
-                      ? "server"
-                      : row.status.startsWith("4")
-                        ? "client"
-                        : "other",
+                    group,
                     selected: matchesBin,
                   },
             });
           }
-          if (changes.length) aging = { refreshAt, changes };
+          if (changes.length) {
+            aging = { refreshAt, changes };
+          }
         }
         // The latest heartbeat describes the index as a whole; it does not
         // establish health for each node in the deployment.
@@ -545,7 +580,7 @@ export class DiagnosticsStore {
                   fingerprint: context.fingerprint,
                   until: context.until,
                   route: last.route,
-                  count: last.count,
+                  last: last.last,
                 })
               : undefined,
         };
@@ -582,7 +617,9 @@ export class DiagnosticsStore {
         return result.count;
       });
       deleted += count;
-      if (count < 500) break;
+      if (count < 500) {
+        break;
+      }
     }
     return this.sql.begin(async (tx) => {
       await tx`SET LOCAL statement_timeout = '5s'`;

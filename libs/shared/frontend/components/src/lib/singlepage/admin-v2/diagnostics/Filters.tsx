@@ -12,9 +12,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuCheckboxItem,
 } from "@sps/shared-ui-shadcn/dropdown-menu";
-import type {
-  IDiagnosticQuery,
-  IDiagnosticSummary,
+import {
+  diagnosticValues,
+  matchesDiagnosticValue,
+  type DiagnosticSelection,
+  type IDiagnosticQuery,
+  type IDiagnosticSummary,
 } from "@sps/shared-utils/diagnostics";
 import type { ILogView, Column } from "./interface";
 
@@ -49,10 +52,9 @@ export function ColumnFilter({
   outline,
 }: IFilters & { column: Column; outline?: boolean }) {
   const options = summary?.facets[column] ?? [];
-  const values = options.map((x) => x.value);
   const selected = state.query[column];
-  const checked = selected ?? values;
-  const change = (next: string[] | undefined) =>
+  const values = diagnosticValues(selected);
+  const change = (next: DiagnosticSelection | undefined) =>
     onChange({
       ...state,
       cursors: [],
@@ -127,18 +129,16 @@ export function ColumnFilter({
           <DropdownMenuCheckboxItem
             key={value}
             className="gap-2 text-xs pointer-coarse:min-h-11"
-            checked={checked.includes(value)}
+            checked={matchesDiagnosticValue(selected, value)}
             onSelect={(e) => e.preventDefault()}
             onCheckedChange={(include) => {
-              const next = include
-                ? [...checked, value]
-                : checked.filter((v) => v !== value);
-              change(
-                next.length === values.length &&
-                  values.every((v) => next.includes(v))
-                  ? undefined
-                  : next,
-              );
+              const inclusive = Array.isArray(selected);
+              const next =
+                include === inclusive
+                  ? [...values, value]
+                  : values.filter((v) => v !== value);
+              if (inclusive) change(next);
+              else change(next.length ? { exclude: next } : undefined);
             }}
           >
             <span className="min-w-0 break-words">{name(column, value)}</span>
@@ -302,11 +302,14 @@ export function Filters({
             </Button>
           )}
           {active.map((key) => {
-            const values = query[key]!;
+            const selection = query[key]!;
+            const values = diagnosticValues(selection);
+            const excluded = !Array.isArray(selection);
             const description =
               values.length <= 2
-                ? values.map((v) => name(key, v)).join(", ") || "None"
-                : values.length + " selected";
+                ? (excluded ? "Except " : "") +
+                  (values.map((v) => name(key, v)).join(", ") || "None")
+                : values.length + (excluded ? " excluded" : " selected");
             return (
               <Button
                 key={key}

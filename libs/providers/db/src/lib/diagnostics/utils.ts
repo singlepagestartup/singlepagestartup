@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import {
+  diagnosticValues,
+  type DiagnosticSelection,
+} from "@sps/shared-utils/diagnostics";
 import type {
   IDiagnosticEvent,
   IDiagnosticQuery,
@@ -36,7 +40,7 @@ interface IEventCursor extends ICursorBase {
 
 interface IRouteCursor extends ICursorBase {
   kind: "summary";
-  count: number;
+  last: string;
   route: string;
 }
 
@@ -53,7 +57,7 @@ export interface IQueryContext {
   bin?: number;
   query?: string;
   scope: NonNullable<IDiagnosticQuery["scope"]>;
-  filters: Record<DiagnosticFilter, string[] | undefined>;
+  filters: Record<DiagnosticFilter, DiagnosticSelection | undefined>;
   limit: number;
   fingerprint: string;
   cursor?: DiagnosticCursor;
@@ -91,19 +95,20 @@ export function queryContext(
   }
   const filters = {} as IQueryContext["filters"];
   for (const name of FILTERS) {
-    const values = query[name];
+    const selection = query[name];
+    if (selection === undefined) {
+      continue;
+    }
+    const values = diagnosticValues(selection);
     if (
-      values !== undefined &&
-      (!Array.isArray(values) ||
-        values.length > 100 ||
-        values.some(
-          (value) => typeof value !== "string" || value.length > 1024,
-        ))
+      !Array.isArray(values) ||
+      values.length > 100 ||
+      values.some((value) => typeof value !== "string" || value.length > 1024)
     ) {
       throw new InvalidDiagnosticsQuery();
     }
-    filters[name] =
-      values === undefined ? undefined : [...new Set(values)].sort();
+    const unique = [...new Set(values)].sort();
+    filters[name] = Array.isArray(selection) ? unique : { exclude: unique };
   }
   const until = new Date(untilMs).toISOString();
   const search = query.query?.toLowerCase();
@@ -145,7 +150,9 @@ function decodeCursor(
   fingerprint: string,
   until: string,
 ): DiagnosticCursor | undefined {
-  if (token === undefined) return;
+  if (token === undefined) {
+    return;
+  }
   try {
     if (token.length > 4096 || !/^[a-z0-9_-]+$/i.test(token)) {
       throw new InvalidDiagnosticsQuery();
@@ -168,8 +175,9 @@ function decodeCursor(
         throw new InvalidDiagnosticsQuery();
       }
     } else if (
-      !Number.isSafeInteger(cursor.count) ||
-      cursor.count < 1 ||
+      typeof cursor.last !== "string" ||
+      !Number.isFinite(Date.parse(cursor.last)) ||
+      cursor.last !== new Date(cursor.last).toISOString() ||
       typeof cursor.route !== "string" ||
       cursor.route.length > 1024
     ) {
