@@ -32,6 +32,12 @@
       "@sps/agent/*": ["./libs/modules/agent/*"],
       "@sps/analytic/*": ["./libs/modules/analytic/*"],
       "@sps/backend-utils": ["./libs/shared/backend/utils/src/index.ts"],
+      "@sps/backend-utils/diagnostics": [
+        "./libs/shared/backend/utils/src/lib/logger/error-record/projection.ts"
+      ],
+      "@sps/backend-utils/logger": [
+        "./libs/shared/backend/utils/src/lib/logger/index.ts"
+      ],
       "@sps/backend-utils/rbac-secret": [
         "./libs/shared/backend/utils/src/lib/rbac-secret/index.ts"
       ],
@@ -50,6 +56,7 @@
       "@sps/revalidation": ["./libs/middlewares/src/lib/revalidation/index.ts"],
       "@sps/http-cache": ["./libs/middlewares/src/lib/http-cache/index.ts"],
       "@sps/notification/*": ["./libs/modules/notification/*"],
+      "@sps/providers-db/diagnostics": ["./libs/providers/db/src/lib/diagnostics/index.ts"],
       "@sps/providers-db": ["./libs/providers/db/src/index.ts"],
       "@sps/providers-db/consistency": [
         "./libs/providers/db/src/lib/consistency/index.ts"
@@ -88,6 +95,9 @@
       ],
       "@sps/shared-frontend-client-web3": [
         "./libs/shared/frontend/client/web3/src/index.ts"
+      ],
+      "@sps/shared-frontend-components": [
+        "./libs/shared/frontend/components/src/index.ts"
       ],
       "@sps/shared-frontend-components/*": [
         "./libs/shared/frontend/components/src/lib/*"

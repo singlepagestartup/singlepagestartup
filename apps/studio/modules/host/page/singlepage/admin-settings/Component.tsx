@@ -1,12 +1,12 @@
-import type { IComponentProps, IComponentVariantProps } from "./interface";
+import { Component as RbacModuleSubject } from "../../../../rbac/subject";
+import { Component as ClientComponent } from "./ClientComponent";
+import type { IComponentProps } from "./interface";
 export type { IComponentVariantProps } from "./interface";
-import { Component as RbacModuleSubject } from "../../../../rbac/subject/index";
-
-import { AdminV2PageShell } from "../shared/AdminV2PageShell";
 
 export function AdminSettings({
   variant = "admin-settings",
   language = "en",
+  logState,
   scanState = "complete",
 }: IComponentProps = {}) {
   const ru = language === "ru";
@@ -36,12 +36,7 @@ export function AdminSettings({
       data-model="page"
       data-variant={variant}
     >
-      <AdminV2PageShell
-        activePath="/admin/settings"
-        eyebrow="host.page"
-        title="Workspace settings"
-        description="Manage the account and preferences for this workspace."
-      >
+      <ClientComponent key={logState} logState={logState}>
         <RbacModuleSubject variant="admin-v2-settings" />
         <section className="mt-6 space-y-4 rounded-xl border bg-card p-5 text-card-foreground shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -192,7 +187,7 @@ export function AdminSettings({
             {ru ? "Отправить в IndexNow (1)" : "Send to IndexNow (1)"}
           </button>
         </section>
-      </AdminV2PageShell>
+      </ClientComponent>
     </div>
   );
 }

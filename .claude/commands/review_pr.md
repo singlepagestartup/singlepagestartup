@@ -8,3 +8,6 @@ Canonical source: `.agents/workflows/engineering/review_pr.md`.
 
 Read the canonical workflow fully and carry out the requested review in the
 current context, retaining its scope, findings format, and action boundaries.
+
+Apply [Public imports and environment names](../../.agents/workflows/engineering/review_pr.md#public-imports-and-environment-names)
+when checking named library exports and new settings with an `SPS_` prefix.

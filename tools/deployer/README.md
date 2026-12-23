@@ -486,7 +486,9 @@ The archive contains application objects and data. The target bootstrap installs
 `vector`; backup and restore omit object grants. Reapply any project-specific
 access grants separately from reviewed configuration after recovery.
 
-A dump contains every table, identities and subjects included. The directory is
+A dump contains application data including identities and subjects. It preserves
+the diagnostics schema and excludes all rows in `sps_diagnostics`, including
+error events and delivery and cleanup checkpoints. The directory is
 `0700` and each dump `0600`, both owned by root, and the script also tightens
 dumps that an earlier version left readable. A new dump replaces nothing until
 `pg_dump` succeeds, and only then are dumps older than
@@ -514,6 +516,8 @@ Keep a copy off the database host for recovery after host loss. To restore:
 
 3. Check the exit status, a known row, sequence values and the application
    schema on the target. Start the API against it only after those checks.
+   Redeploy the API stack to restore the diagnostics delivery grant and start
+   the collector against the empty index. Review its coverage start time.
 
 The restore connects as the target application login. `pg_restore` ignores
 original ownership and grants, and rolls back the transaction on the first
@@ -855,13 +859,67 @@ sudo journalctl -t "$tag" --since yesterday --no-pager -o cat |
   sort | uniq -c | sort -nr
 ```
 
+The versioned records feed **Settings → Logs** in Admin V2. Administrators
+can filter incidents by request and Subject ID and read counts and route
+summaries for this installation. [Private route grants](../../apps/api/README.md#admin-v2-diagnostics)
+also allow API access independently of panel access. The private index
+accepts events marked by either logger.
+It keeps their individual event IDs and occurrence times, and stores only
+the diagnostic projection. It excludes general stdout/stderr and the
+unversioned history from previous releases.
+
+Deploy the updated installation using the API playbook. It creates a separate
+Swarm service, `api_diagnostics`, in global mode on the API's manager nodes
+and provisions its database account after the API migrates the technical schema.
+The API image supplies `journalctl`. Only the collector mounts
+`/var/log/journal` and the node's machine ID, read-only. It runs as a
+non-root user with the host's numeric `systemd-journal` group, no added Linux
+capabilities, and a memory limit. The group ID must match on the manager nodes,
+and the deployment inventory must include the node running PostgreSQL.
+There is no Docker socket mount.
+
+If you tested the earlier PR with prefixed settings, rename the diagnostics
+variables by dropping the `SPS_` prefix. Keep the same source value in the API
+and collector so the retained events stay visible. Restart both together.
+The Docker journal label and the collector now use `DIAGNOSTICS_SOURCE`.
+
+`DIAGNOSTICS_SOURCE` defaults to an installation identifier derived from
+the API hostname. To keep the source stable when changing that hostname, set
+the existing identifier in the deployer's environment or Actions repository
+variable (`PREVIEW_DIAGNOSTICS_SOURCE` for preview). Each installation and
+environment must have its own value. Both `github.sh up PREVIEW` and
+`api.sh up PREVIEW` read only
+`PREVIEW_DIAGNOSTICS_SOURCE`. A blank value leaves an existing Actions
+variable unchanged. The deployment passes that value to the
+API, the Docker logging metadata and the collector. Source, service metadata
+and host identity are checked before parsing a record. The collector uses a
+dedicated Swarm secret and a PostgreSQL login limited to inserting events and
+reading/writing its own delivery checkpoint through row-level policies. The
+root-only copy of that secret is under `/root/.sps-diagnostics/` on the
+deployment manager. Keep that file protected and available for redeploys. The
+diagnostics database is connected on the internal network.
+
+The collector polls in batches of at most 100 journal entries per node.
+Storage and the stream cursor commit together. During a database outage the
+collector retries with a bounded delay, independently of API request handling.
+After a restart it resumes at the committed cursor. A missing cursor caused
+by journal rotation records a coverage gap and resumes from available history.
+Records more than 14 days old are excluded even on replay. The
+`diagnostics-purge-expired` Agent task physically removes expired rows in
+bounded batches. Verify delivery timestamps and coverage in the Admin V2
+summary and use the collector service's own fixed operational messages to
+diagnose a failure. A webhook that updates only the API task does not update
+its collector image. For a change to the diagnostics protocol or collector,
+run `./api.sh up` to update both services and provision their grant.
+
 The node administrator controls journal rotation, rate limiting and free space.
 `sudo journalctl --disk-usage` shows current usage;
 `sudo journalctl -t "$tag" --no-pager -o short-iso | head -1` shows the oldest
 available API entry. A seven-day query does not guarantee seven days of
 retention. Disk loss, rotation and journal rate limits can remove entries.
-For a fixed retention period or recovery after node loss, forward the
-allowlisted incident events to a private store with an explicit quota and TTL.
+The private Error log retains delivered events for up to 14 days. Node
+loss, journal rate limiting and a delivery outage longer than source retention
+can reduce its coverage.
 
 Telegram is optional. Set the four `BUG_SERVICE_*` entries in the deployer's
 `.env.example` in your local `.env`, or supply the corresponding repository
@@ -871,14 +929,51 @@ token private. A blocked network results in one delivery attempt, a local
 See [API diagnostics](../../apps/api/README.md#environment) for the precise
 per-process limits and the one allowed chat-migration retry.
 
-Only trusted server operators should have journal or Docker access. Both
-grant visibility beyond API incidents. For a future admin view, the narrowest
-option is read-only aggregates by route, status and time. For per-incident
-lookup, project only the allowlisted fields into a private store, enforce
-authenticated RBAC Subject plus a dedicated diagnostics permission and tenant
-scope, and audit access. Bound date ranges and pagination. Give the app
-neither the Docker socket nor access to host journals, shell commands or
-arbitrary file paths. Treat the request ID as a lookup key, never a credential.
+Only trusted server operators should have journal or Docker access. The
+administrator's read-only Error log uses the private index and bounded queries.
+The request ID is a lookup key. Downstream installations with a different
+logging driver must deliver the same versioned records through a separate
+collector with a persistent source cursor and the same projection and
+installation-scoped grant. Exclude both the private index and any temporary
+capture data from long-lived backups, and keep source retention under operator
+control. When rolling back, stop the collector, retain scheduled expiry until
+the remaining incidents have expired, and preserve the technical schema.
+
+#### Local file delivery without journald
+
+Set a unique `DIAGNOSTICS_SOURCE` in the API's development environment
+and in the separate collector process. Create a private temporary directory
+with `mktemp -d`. Set `DIAGNOSTICS_INPUT` to a file in that directory
+and keep the path stable while testing. From the repository root, start the API
+with its development command and direct its output to the safe capture writer:
+
+```bash
+(cd apps/api && bun run dev) 2>&1 | bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts capture "$DIAGNOSTICS_INPUT"
+```
+
+Capture only writes versioned records matching the source, rotates between complete
+lines at 16 MiB, and retains the current file and one predecessor.
+
+After applying the normal development migrations, provision the source's
+delivery login using `tools/deployer/api/create_diagnostics_role.sh` with
+the local PostgreSQL container ID, the role name `sps_diag_` followed by
+the first 48 hex characters of SHA-256 of `DIAGNOSTICS_SOURCE`, and the
+source itself as arguments. Pass a private file containing a 64-character
+random hexadecimal password over stdin. Configure the collector's
+`DIAGNOSTICS_DATABASE_HOST`, `DIAGNOSTICS_DATABASE_PORT`,
+`DIAGNOSTICS_DATABASE_NAME`, `DIAGNOSTICS_DATABASE_USERNAME`
+and `DIAGNOSTICS_DATABASE_PASSWORD_FILE` with that login and the
+connected development database. The default port is 5432. Set
+`DIAGNOSTICS_DATABASE_TLS=true` when the database requires verified TLS.
+Start the reader in another terminal:
+
+```bash
+bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts file "$DIAGNOSTICS_INPUT" developer-stream
+```
+
+Use a new stream name for each separate capture input. Stop the capture writer
+and collector when testing is complete, then remove the private temporary
+input according to your local retention needs.
 
 ### Traefik access log and security headers
 

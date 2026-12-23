@@ -73,10 +73,10 @@ export class Middleware {
             },
           },
         });
-        if (decision?.ok !== true) {
+        if (decision?.ok !== true || typeof decision.public !== "boolean") {
           throw new Error("Permission error. Missing authorization decision");
         }
-        c.set(RBAC_PUBLIC_CONTEXT_KEY, decision.public === true);
+        c.set(RBAC_PUBLIC_CONTEXT_KEY, decision.public);
       } catch (error: any) {
         c.header("Cache-Control", "private, no-store");
         const { status, message, details } = getHttpErrorType(error);

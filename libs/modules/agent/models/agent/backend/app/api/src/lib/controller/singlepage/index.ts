@@ -4,11 +4,15 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/agent/models/agent/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
+import { Handler as PurgeDiagnostics } from "../startup/diagnostics";
 import { Handler as Dummy } from "../startup/dummy";
 import { Handler as Cron } from "../startup/cron";
 import { Handler as HostModulePageCache } from "../startup/page/cache";
 import { Handler as HostModulePageIndexNow } from "../startup/page/indexnow";
-import { RequestOperatorSecret } from "@sps/rbac/models/subject/backend/app/middlewares";
+import {
+  RequestOperatorSecret,
+  RequestPrivatePermission,
+} from "@sps/rbac/models/subject/backend/app/middlewares";
 import { Handler as EcommerceModuleOrdersCheck } from "../startup/ecommerce-module/order/check";
 import { Handler as EcommerceModuleOrdersDeleteCanceled } from "../startup/ecommerce-module/order/delete-canceled";
 import { Handler as TelegramBot } from "../startup/telegram/bot";
@@ -57,6 +61,12 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/host-module-page-cache",
         middlewares: [new RequestOperatorSecret().init(), agentRun],
         handler: this.hostModulePageCache,
+      },
+      {
+        method: "POST",
+        path: "/diagnostics-purge-expired",
+        middlewares: [new RequestPrivatePermission().init(), agentRun],
+        handler: this.purgeExpiredDiagnostics,
       },
       {
         method: "POST",
@@ -147,6 +157,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
   async hostModulePageCache(c: Context, next: any): Promise<Response> {
     return new HostModulePageCache(this.service).execute(c, next);
+  }
+
+  async purgeExpiredDiagnostics(c: Context): Promise<Response> {
+    return new PurgeDiagnostics(this.service).execute(c);
   }
 
   async hostModulePageIndexNow(c: Context): Promise<Response> {

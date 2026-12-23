@@ -274,7 +274,7 @@ function target(
   glob = false,
 ): string | undefined {
   const name = glob ? specifier : specifier.split(/[?#]/)[0];
-  const pureUtility = pureStudioUtility(options.root, name);
+  const pureUtility = pureStudioUtility(options.root, name, file);
   if (pureUtility) return pureUtility;
   if (/^(?:https?:|data:|blob:|node:|#)/.test(name)) return undefined;
   if (name.startsWith("/module-assets/"))
@@ -395,7 +395,7 @@ function isolationViolations(
             within(dependency, path.join(options.root, "apps/host"))));
       const pureSource = isPureStudioUtilityFile(options.root, file);
       const pureDependency =
-        Boolean(pureStudioUtility(options.root, reference.specifier)) ||
+        Boolean(pureStudioUtility(options.root, reference.specifier, file)) ||
         Boolean(
           pureSource &&
           reference.specifier.startsWith(".") &&
@@ -501,6 +501,9 @@ test.each([
     "@sps/shared-frontend-client-utils/chat-scroll",
     "@sps/social/models/message/sdk/client",
   ],
+  ["@sps/shared-frontend-components", "@sps/rbac/models/subject/sdk/client"],
+  ["@sps/shared-ui-shadcn", "next/navigation"],
+  ["@sps/shared-utils", "@sps/providers-db"],
   ["@sps/ui-adapter/toast", "@sps/rbac/models/subject/sdk/client"],
   ["@sps/ui-adapter/toast", "@sps/ui-adapter"],
   ["@sps/ui-adapter/toast", "next/navigation"],

@@ -244,6 +244,32 @@ paths:
                 required:
                   - data
 
+  /agent/agents/diagnostics-purge-expired:
+    post:
+      tags:
+        - "agent-agent"
+      summary: Purge expired diagnostic events
+      description: Requires a private RBAC grant for this POST route. Retention and installation come from the server.
+      responses:
+        "200":
+          description: The batch completed or diagnostic collection is disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [ok, skipped]
+                    properties:
+                      ok:
+                        type: boolean
+                      skipped:
+                        type: boolean
+        "403":
+          description: No private permission for this operation
+
   /agent/agents/host-module-page-indexnow:
     post:
       tags:

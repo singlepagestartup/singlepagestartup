@@ -17,10 +17,13 @@ services:
       timeout: 5s
       start_period: 30m
       retries: 6
+    labels:
+      DIAGNOSTICS_SOURCE: "{{ diagnostics_source }}"
     logging:
       driver: journald
       options:
         tag: "sps-api-{{ SERVICE_NAME }}"
+        labels: "DIAGNOSTICS_SOURCE,com.docker.swarm.service.name"
     deploy:
       update_config:
         order: start-first
@@ -40,6 +43,51 @@ services:
         - traefik.http.middlewares.{{ SERVICE_NAME }}-security-headers.headers.contenttypenosniff=true
         - traefik.http.middlewares.{{ SERVICE_NAME }}-security-headers.headers.referrerpolicy=strict-origin-when-cross-origin
         - traefik.swarm.network=traefik_overlay
+
+  diagnostics:
+    image: {{ api_deployment_image | default(DOCKER_HUB_URL ~ '/' ~ DOCKER_HUB_SERVICE_REPOSITORY) }}
+    command: ["bun", "--no-env-file", "--tsconfig-override=tsconfig.base.json", "tools/runtime/diagnostics-collector/index.ts", "journal"]
+    user: "1000:{{ diagnostics_journal_gid }}"
+    read_only: true
+    cap_drop: [ALL]
+    networks:
+      - traefik_overlay
+    volumes:
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/run/sps/host-machine-id:ro
+    environment:
+      DIAGNOSTICS_SOURCE: "{{ diagnostics_source }}"
+      DIAGNOSTICS_SERVICE: "{{ SERVICE_NAME }}"
+      DIAGNOSTICS_DATABASE_HOST: postgres
+      DIAGNOSTICS_DATABASE_NAME: {{ DATABASE_NAME | to_json }}
+      DIAGNOSTICS_DATABASE_USERNAME: "{{ diagnostics_db_role }}"
+      DIAGNOSTICS_DATABASE_PASSWORD_FILE: /run/secrets/diagnostics_password
+    secrets:
+      - source: diagnostics_password
+        target: diagnostics_password
+        uid: "1000"
+        gid: "{{ diagnostics_journal_gid }}"
+        mode: 0400
+    logging:
+      driver: journald
+      options:
+        tag: "sps-diagnostics-{{ SERVICE_NAME }}"
+    deploy:
+      mode: global
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          memory: 192M
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+secrets:
+  diagnostics_password:
+    name: {{ diagnostics_secret_name }}
+    external: true
 
 networks:
   traefik_overlay:

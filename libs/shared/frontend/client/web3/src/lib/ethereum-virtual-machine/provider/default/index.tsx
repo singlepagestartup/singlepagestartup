@@ -4,7 +4,11 @@ import { useContext, type ReactNode } from "react";
 import { WagmiContext, WagmiProvider, deserialize, serialize } from "wagmi";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
-import { QueryClient, QueryClientContext } from "@tanstack/react-query";
+import {
+  defaultShouldDehydrateQuery,
+  QueryClient,
+  QueryClientContext,
+} from "@tanstack/react-query";
 import type { IComponentProps, IWalletProviderProps } from "./interface";
 import { config as defaultConfig } from "../../wagmi-config/default";
 
@@ -26,7 +30,13 @@ function WalletQueryClientProvider({ children }: { children?: ReactNode }) {
   return (
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister }}
+      persistOptions={{
+        persister,
+        dehydrateOptions: {
+          shouldDehydrateQuery: (query) =>
+            query.meta?.persist !== false && defaultShouldDehydrateQuery(query),
+        },
+      }}
     >
       {children}
     </PersistQueryClientProvider>

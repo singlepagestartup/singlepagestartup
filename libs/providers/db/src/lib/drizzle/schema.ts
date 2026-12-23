@@ -7,7 +7,11 @@ import {
   bigint,
   index,
   boolean,
+  integer,
+  primaryKey,
+  uuid,
 } from "drizzle-orm/pg-core";
+import type { IDiagnosticEvent } from "@sps/shared-utils";
 
 export const consistency = pgSchema("sps_consistency");
 
@@ -86,4 +90,66 @@ export const consistencyResources = consistency.table("resource", {
   resource: text("resource").primaryKey(),
   topic: text("topic").notNull(),
   columns: jsonb("columns").$type<Record<string, string>>().notNull(),
+});
+
+// Private, installation-scoped diagnostic index. The consistency catalog only
+// registers domain repositories; these tables have no public CRUD routes.
+export const diagnostics = pgSchema("sps_diagnostics");
+
+export const diagnosticsEvents = diagnostics.table(
+  "event",
+  {
+    source: text("source").notNull(),
+    eventId: uuid("event_id").notNull(),
+    occurredAt: timestamp("occurred_at", {
+      withTimezone: true,
+      precision: 3,
+    }).notNull(),
+    event: text("event").notNull(),
+    method: text("method"),
+    route: text("route"),
+    status: integer("status"),
+    requestId: uuid("request_id"),
+    subjectId: uuid("subject_id"),
+    summary: text("summary").notNull(),
+    record: jsonb("record").$type<IDiagnosticEvent>().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.source, table.eventId] }),
+    index("diagnostics_event_time").on(
+      table.source,
+      table.occurredAt,
+      table.eventId,
+    ),
+    index("diagnostics_event_request_time")
+      .on(table.source, table.requestId, table.occurredAt, table.eventId)
+      .where(sql`${table.requestId} is not null`),
+    index("diagnostics_event_subject_time")
+      .on(table.source, table.subjectId, table.occurredAt, table.eventId)
+      .where(sql`${table.subjectId} is not null`),
+  ],
+);
+
+export const diagnosticsDelivery = diagnostics.table(
+  "delivery",
+  {
+    source: text("source").notNull(),
+    stream: text("stream").notNull(),
+    cursor: text("cursor"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    lastDeliveryAt: timestamp("last_delivery_at", {
+      withTimezone: true,
+    }).notNull(),
+    gapAt: timestamp("gap_at", { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.source, table.stream] })],
+);
+
+export const diagnosticsCleanup = diagnostics.table("cleanup", {
+  source: text("source").primaryKey(),
+  lastPurgeAt: timestamp("last_purge_at", { withTimezone: true }).notNull(),
+  deleted: integer("deleted").notNull(),
+  oldestExpiredAgeMs: bigint("oldest_expired_age_ms", {
+    mode: "number",
+  }).notNull(),
 });

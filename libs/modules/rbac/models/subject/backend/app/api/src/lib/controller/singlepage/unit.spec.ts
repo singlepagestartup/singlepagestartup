@@ -6,7 +6,11 @@
  * Then: each route checks ownership before invoking the service, and CRM form submission requires an active session.
  */
 
-import { OPEN_ROUTER_ASSISTANT_MODEL } from "@sps/shared-utils";
+import { Hono } from "hono";
+import {
+  RBAC_PUBLIC_CONTEXT_KEY,
+  OPEN_ROUTER_ASSISTANT_MODEL,
+} from "@sps/shared-utils";
 import { Provider as StoreProvider } from "@sps/providers-kv";
 import { HTTPException } from "hono/http-exception";
 
@@ -93,6 +97,49 @@ async function requestCatalog(subjectId?: string) {
     headers: await createHeaders(subjectId),
   });
 }
+
+/**
+ * BDD Scenario: the gateway has already authorized the requested HTTP route.
+ * A private role grant permits that operation without another admin lookup.
+ * A public grant or an absent authorization decision must not release logs.
+ */
+describe("diagnostic permissions", () => {
+  it.each([
+    ["events", "/diagnostics/events"],
+    ["summary", "/diagnostics/summary"],
+    ["detail", "/diagnostics/events/ca95b5fa-69a5-43af-99d7-d0ad3bb0277f"],
+  ])(
+    "returns private %s data only after a private grant",
+    async (operation, path) => {
+      const data = { serverTime: "2026-12-20T01:00:00.000Z" };
+      const read = jest.fn().mockResolvedValue(data);
+      const app = new Hono<{
+        Variables: Record<typeof RBAC_PUBLIC_CONTEXT_KEY, boolean>;
+      }>();
+      let isPublic: boolean | undefined;
+      app.use(async (c, next) => {
+        if (isPublic !== undefined) {
+          c.set(RBAC_PUBLIC_CONTEXT_KEY, isPublic);
+        }
+        await next();
+      });
+      app.route("/", createApp({ diagnostics: { [operation]: read } }));
+      const headers = await createHeaders("log-reader");
+      const request = () => app.request(path, { headers });
+      expect((await request()).status).toBe(403);
+      isPublic = true;
+      expect((await request()).status).toBe(403);
+      expect(read).not.toHaveBeenCalled();
+
+      isPublic = false;
+      const response = await request();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({ data });
+      expect(read).toHaveBeenCalledTimes(1);
+    },
+  );
+});
 
 it("keeps separate registration address and normalized account budgets for requesting and verifying a code", async () => {
   const counters = new Map<string, number>();

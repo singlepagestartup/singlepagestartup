@@ -570,6 +570,17 @@ import {
   type IProps as IPermissionDefaultsProps,
 } from "./permission-defaults";
 import {
+  diagnosticEvent,
+  diagnosticEvents,
+  diagnosticSummary,
+} from "./diagnostics";
+import type {
+  IDiagnosticDetail,
+  IDiagnosticPage,
+  IDiagnosticQuery,
+  IDiagnosticSummary,
+} from "@sps/rbac/models/subject/sdk/model";
+import {
   action as hostCacheRevalidate,
   type IProps as IHostCacheRevalidateProps,
   type IResult as IHostCacheRevalidateResult,
@@ -587,6 +598,9 @@ export type IProps = {
   IEcommerceModuleOfferCreateProps: IEcommerceModuleOfferCreateProps;
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
   IPermissionDefaultsProps: IPermissionDefaultsProps;
+  IDiagnosticEventsProps: IDiagnosticQuery;
+  IDiagnosticSummaryProps: IDiagnosticQuery;
+  IDiagnosticEventProps: string;
   IHostCacheRevalidateProps: IHostCacheRevalidateProps;
   IBlogArticlePrivateFilesProps: IBlogArticlePrivateFilesProps;
   IBlogArticlePrivateFileChangeProps: IBlogArticlePrivateFileChangeProps;
@@ -705,6 +719,9 @@ export type IResult = {
   IEcommerceModuleOfferCreateResult: IEcommerceModuleOfferCreateResult;
   IEcommerceModuleCatalogAttributeSetResult: IEcommerceModuleCatalogAttributeSetResult;
   IPermissionDefaultsResult: IPermissionDefaultsResult;
+  IDiagnosticEventsResult: IDiagnosticPage;
+  IDiagnosticSummaryResult: IDiagnosticSummary;
+  IDiagnosticEventResult: IDiagnosticDetail;
   IHostCacheRevalidateResult: IHostCacheRevalidateResult;
   IBlogArticlePrivateFilesResult: IArticlePrivateFiles;
   IBlogArticlePrivateFileChangeResult: IArticlePrivateFiles;
@@ -845,6 +862,9 @@ export const api = {
   ecommerceModuleOfferCreate,
   ecommerceModuleCatalogAttributeSet,
   permissionDefaults,
+  diagnosticEvent,
+  diagnosticEvents,
+  diagnosticSummary,
   hostCacheRevalidate,
   blogArticlePrivateFiles,
   blogArticlePrivateFileChange,

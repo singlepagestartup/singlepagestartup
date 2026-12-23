@@ -41,6 +41,9 @@ const pureEntries = new Map([
     "libs/shared/ui/shadcn/src/lib/select/SearchMultiSelect.tsx",
   ],
   ...[
+    "sheet",
+    "table",
+    "tabs",
     "badge",
     "button",
     "checkbox",
@@ -59,6 +62,17 @@ const pureEntries = new Map([
         `libs/shared/ui/shadcn/src/lib/${control}/index.tsx`,
       ] as const,
   ),
+  // Keep the specific subpaths first. Bare names resolve to UI-only exports.
+  [
+    "@sps/shared-frontend-components",
+    "libs/shared/frontend/components/src/studio.ts",
+  ],
+  ["@sps/shared-ui-shadcn", "libs/shared/ui/shadcn/src/studio.ts"],
+  ["@sps/shared-utils", "libs/shared/utils/src/lib/diagnostics/index.ts"],
+  [
+    "@sps/shared-frontend-client-utils",
+    "libs/shared/frontend/client/utils/src/lib/cn/index.ts",
+  ],
 ]);
 
 export function pureStudioAliases(root: string): Record<string, string> {
@@ -70,7 +84,17 @@ export function pureStudioAliases(root: string): Record<string, string> {
 export function pureStudioUtility(
   root: string,
   specifier: string,
+  importer?: string,
 ): string | undefined {
+  // The shadcn controls use the public cn export. Studio code must still use
+  // a narrow utility entry instead of importing the whole client library.
+  if (
+    specifier === "@sps/shared-frontend-client-utils" &&
+    !importer?.startsWith(
+      path.join(root, "libs/shared/ui/shadcn/src") + path.sep,
+    )
+  )
+    return undefined;
   const file = pureEntries.get(specifier);
   return file ? path.join(root, file) : undefined;
 }
@@ -86,7 +110,15 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
         root,
         "libs/shared/utils/src/lib/constants/provider-models.ts",
       ) ||
+    file ===
+      path.join(root, "libs/shared/utils/src/lib/types/diagnostics.ts") ||
+    file ===
+      path.join(
+        root,
+        "libs/shared/frontend/components/src/lib/singlepage/admin-v2/form/relations.tsx",
+      ) ||
     [
+      "libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics",
       "libs/shared/utils/src/lib/metadata",
       "libs/shared/ui/adapter/src/lib/toast",
       "libs/shared/ui/adapter/src/lib/icons",
@@ -103,6 +135,7 @@ export function isPureStudioExternal(specifier: string): boolean {
     "@radix-ui/react-dropdown-menu",
     "@radix-ui/react-popover",
     "@radix-ui/react-slot",
+    "@radix-ui/react-tabs",
     "class-variance-authority",
     "clsx",
     "cmdk",

@@ -193,6 +193,7 @@ import { ChatInput } from "../startup/social-module/chat/input";
 import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
 import { MessageDelivery } from "../startup/social-module/chat/message-delivery";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
+import { Service as Diagnostics } from "../startup/diagnostics";
 import { Service as FirstAdministrator } from "../startup/authentication/first-administrator";
 import type {
   IExecuteProps as IFirstAdministratorProps,
@@ -806,6 +807,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.module.role.module.permission,
       this.module.role.module.rolesToPermissions,
     ).execute();
+  }
+
+  get diagnostics() {
+    return new Diagnostics();
   }
 
   async isAdmin(subjectId: string) {

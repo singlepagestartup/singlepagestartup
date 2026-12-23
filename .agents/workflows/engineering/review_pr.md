@@ -282,6 +282,18 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
   Check mapped row keys against persisted record IDs and keep pending state and
   draft edits with the same record after sorting or refetching.
 
+### Public imports and environment names
+
+Apply the [library and configuration rules](../../contracts/engineering/code-placement.md#public-imports-and-environment-names)
+to every changed file, including tests and deployment templates.
+
+- Check that library consumers use named exports from the public entry point.
+  Report deep imports of exported controls such as `@sps/shared-ui-shadcn/tabs`.
+  Verify the runtime boundary before changing a documented isolated entry point.
+- Flag new environment names with an `SPS_` prefix, including after an
+  environment selector such as `PREVIEW_`. Trace the descriptive name from
+  configuration to its readers and check overrides for each environment.
+
 ### SDK import names
 
 Check every changed source file, including services, Markdown, tests and tools.
