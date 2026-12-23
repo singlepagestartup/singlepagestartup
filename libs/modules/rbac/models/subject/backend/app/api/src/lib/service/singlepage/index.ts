@@ -66,12 +66,13 @@ import { inject, injectable } from "inversify";
 import {
   CRUDService,
   DI,
+  createSnapshotCache,
   withConsistencySnapshot,
 } from "@sps/shared-backend-api";
 import { Repository } from "../../repository";
 import { verify } from "hono/jwt";
 import { requestHostRevalidation } from "@sps/backend-utils";
-import { RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { RBAC_JWT_SECRET, RBAC_READ_CACHE_TTL_MS } from "@sps/shared-utils";
 import { Service as AiContextService } from "../startup/social-module/profile/ai/context";
 import type {
   IAiContextServiceProps,
@@ -174,7 +175,11 @@ import type {
 
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
 import { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
-import { setRbacAiThreadModelPreference } from "@sps/rbac/models/subject/sdk/model";
+import {
+  setRbacAiThreadModelPreference,
+  selectSchema,
+  type IModel,
+} from "@sps/rbac/models/subject/sdk/model";
 import { Service as SocialProfileKnowledgeAccessService } from "../startup/social-module/profile/knowledge/access";
 import type { IEnsureSocialProfileKnowledgeAccessProps } from "./social-module/profile/knowledge/access";
 import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-module/profile/avatar";
@@ -834,6 +839,31 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async authenticationMe(props: { subjectId: string }) {
     return new AuthenticationMe(this).execute(props);
+  }
+
+  private readonly profiles = createSnapshotCache<
+    (IModel & { authenticated: boolean }) | null
+  >({
+    ttlMs: RBAC_READ_CACHE_TTL_MS,
+    maxSize: 512,
+  });
+
+  /** Called after the access token and current revocation mark are verified. */
+  async authenticationProfile(subjectId: string) {
+    const read = async () => {
+      const subject = await this.authenticationMe({ subjectId });
+      if (!subject) {
+        return null;
+      }
+      return {
+        ...selectSchema.parse(subject),
+        authenticated: subject.authenticated,
+      };
+    };
+    if (!RBAC_READ_CACHE_TTL_MS) {
+      return read();
+    }
+    return withConsistencySnapshot(() => this.profiles(subjectId, read));
   }
 
   protected async completeUserAuthentication<T extends { jwt: string }>(

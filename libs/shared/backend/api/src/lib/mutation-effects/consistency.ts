@@ -171,6 +171,8 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
   const metrics = {
     cacheHits: 0,
     cacheMisses: 0,
+    snapshotCacheHits: 0,
+    snapshotCacheMisses: 0,
     shadowMatches: 0,
     shadowMismatches: 0,
     shadowRaces: 0,
@@ -688,6 +690,13 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         }
         const startedAtRevision = revision;
         const context: IConsistencyReadContext = {
+          onSnapshotRead(hit) {
+            if (hit) {
+              metrics.snapshotCacheHits++;
+            } else {
+              metrics.snapshotCacheMisses++;
+            }
+          },
           queryTag: c.req
             .header("X-SPS-Query-Tag")
             ?.match(/^sps:q:[a-f0-9]{64}$/)?.[0],

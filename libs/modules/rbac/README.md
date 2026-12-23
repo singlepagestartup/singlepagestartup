@@ -48,6 +48,27 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
   with the operations that require them.
 - No middleware or Subject decision survives the request. Consistency tracks
   reads of permissions, role links and data and manages response reuse.
+- With `MIDDLEWARE_HTTP_CACHE=true`, each API instance can reuse three
+  service reads in memory for up to 30 seconds. The route key includes the
+  permission type, method and path. Memberships and the public-field
+  projection of `authentication/me` use separate caches keyed by Subject ID.
+  The limits are 1,024 routes, 1,024 memberships and 512 profiles per service.
+  Responses from `authentication/me` still use `private, no-store`. No JWT,
+  revocation mark or final authorization decision belongs in these entries.
+  The operator can compare `snapshotCacheHits` and `snapshotCacheMisses`
+  in `/api/consistency/status` separately from HTTP response cache counters.
+- Each hit checks the Consistency epoch and dependency versions in the
+  request's read-only PostgreSQL snapshot. A role grant moved between two
+  permissions changes both sets of dependencies. Adding the first role
+  invalidates a public grant. Removing the last role restores public access
+  under the same permission. A membership change affects the linked Subject.
+  Logout and token expiry are checked before reuse. Journal delivery evicts
+  stale entries, but correctness does not depend on delivery timing.
+- Set `RBAC_READ_CACHE_TTL_MS=0` on API to disable these reads from memory.
+  Use this setting if a project overrides the readers to use untracked
+  sources or introduces additional scope such as a tenant or device.
+  Include that scope in the key and track its dependencies before enabling
+  reuse. Keep ownership and session checks in their existing handlers.
 - Manage permissions and role assignments in the database. In **Admin v2 → Settings → Public API permissions**, an administrator can select missing public permissions from the project's RBAC dump. See the [permission model](models/permission/README.md#role-less-permissions).
 - Add route access through `rbac.permissions`; keep resource ownership and module-specific checks in `backend/app/middlewares/src/lib/*` middleware for that module.
 - Controllers should compose exported middleware instances, not define middleware bodies inline.
