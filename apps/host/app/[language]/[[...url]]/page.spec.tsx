@@ -63,10 +63,9 @@ beforeEach(() => {
     structuredData: [],
   });
 });
-it("keeps request-time record reads out of on-demand static generation", () => {
-  expect(pageRoute).not.toHaveProperty("generateStaticParams");
-  expect(pageRoute).not.toHaveProperty("dynamic", "force-dynamic");
-  expect(pageRoute.revalidate).toBe(3600);
+it("defers localized guest documents to the first visit and bounds their lifetime", async () => {
+  expect(await pageRoute.generateStaticParams()).toEqual([]);
+  expect(pageRoute.revalidate).toBe(300);
   expect(pageRoute.dynamicParams).toBe(true);
 });
 it("resolves the locale root for SEO and renders the root document", async () => {

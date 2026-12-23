@@ -161,6 +161,9 @@ export async function proxy(request: NextRequest) {
 
   const language = hasLanguagePrefix ? pathSegments[0] : defaultLanguage;
   const pagePath = hasLanguagePrefix ? pathSegments.slice(1) : pathSegments;
+  if (pagePath[0] === "api" && pagePath[1] === "render") {
+    return new NextResponse(null, { status: 404 });
+  }
   const publishDiscovery =
     pagePath.length === 0 &&
     resolveMcpDiscovery(
@@ -188,6 +191,13 @@ export async function proxy(request: NextRequest) {
       await import("./app/[language]/[[...url]]/markdown");
     response = await markdownPage(pathname, language, request.method);
     varyBy(response.headers, navigationHeaders);
+  } else if (document && !process.env.HOST_SERVICE_REVALIDATION_SECRET) {
+    // A no-store SDK read cannot switch an ISR route to dynamic at runtime.
+    // Keep the original origin. NextURL normalizes 127.0.0.1 to localhost,
+    // which would send the rewrite through Proxy a second time.
+    const target = new URL(request.url);
+    target.pathname = ["/" + language, "api", "render", ...pagePath].join("/");
+    response = NextResponse.rewrite(target);
   } else {
     response = NextResponse.next();
   }

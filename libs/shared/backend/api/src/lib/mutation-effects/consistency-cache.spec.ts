@@ -49,7 +49,10 @@ jest.mock("@sps/shared-backend-database-config", () => ({
 }));
 import { createConsistencyRuntime, consistencyAuth } from "./consistency";
 import { consistencyContext } from "../repository/database/context";
-import { registerRecordRoute } from "../repository/database/record-access";
+import {
+  approveGuestMetadata,
+  registerRecordRoute,
+} from "../repository/database/record-access";
 
 const queryTag = "sps:q:" + "a".repeat(64);
 interface IAuthorizationEnv {
@@ -121,7 +124,7 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
     const read = consistencyContext.getStore()!;
     read.dependencies.set("list|fk|lookup", "0");
     c.set(RBAC_PUBLIC_CONTEXT_KEY, !c.req.query("not-authorized"));
-    read.publicMetadata = !c.req.query("hidden");
+    if (!c.req.query("hidden")) approveGuestMetadata(c);
     if (c.req.query("session")) c.header("Set-Cookie", "locale=en");
     c.header("Cache-Control", "private, no-store");
     return c.json({ metadataOnly: true, data: [] });
@@ -133,6 +136,11 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
   const guest = await get();
   expect(guest.headers.get("X-SPS-Public-Cache")).toBe("1");
   expect(guest.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(
+    (await get("", { "Cache-Control": "no-store" })).headers.has(
+      "X-SPS-Public-Cache",
+    ),
+  ).toBe(false);
   for (const header of ["Authorization", "Cookie", "X-RBAC-SECRET-KEY"]) {
     const response = await get("", { [header]: "test" });
     expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);

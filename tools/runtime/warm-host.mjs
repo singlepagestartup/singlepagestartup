@@ -36,7 +36,9 @@ export async function warmHost(env, request = fetch, wait = sleep) {
   const host = env.HOST_SERVICE_URL || "http://host:3000";
   const health = new URL("/api/rbac/subjects/authentication/me", api);
   const target = new URL("/api/agent/agents/host-module-page-cache", api);
-  for (let attempt = 0; attempt < 60; attempt++) {
+  // The replacement API can spend an hour applying and seeding repositories.
+  // Only this background job polls. Host serves requests throughout startup.
+  for (let attempt = 0; attempt < 390; attempt++) {
     if (
       (await ready(request, "http://127.0.0.1:3000/robots.txt", deployment)) &&
       (await ready(request, new URL("/robots.txt", host), deployment)) &&

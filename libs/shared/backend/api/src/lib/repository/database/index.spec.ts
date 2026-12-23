@@ -211,15 +211,14 @@ describe("Database", () => {
         expect([...context.dependencies.keys()]).toContainEqual(
           expect.stringContaining("|left_id|"),
         );
-        return context.publicMetadata;
       };
-      expect(await read(false, true)).toBe(true);
-      expect(await read(true, false)).toBe(true);
+      await read(false, true);
+      await read(true, false);
       expect(visibility).not.toHaveBeenCalled();
-      expect(await read(false, false)).toBeUndefined();
+      await read(false, false);
       expect(visibility).toHaveBeenCalledTimes(1);
-      expect(await read(false, true, true)).toBeUndefined();
-      expect(await read(true, true, true)).toBeUndefined();
+      await read(false, true, true);
+      await read(true, true, true);
       expect(visibility).toHaveBeenCalledTimes(3);
       expect(queryParams()).toEqual([
         [leftId],

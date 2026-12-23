@@ -1548,8 +1548,9 @@ The local Host, internal Host service and API must all report the image's
 it on the health check with `X-SPS-Deployment-Probe: 1`. The runtime then
 sends one operator POST to the internal Agent using `API_SERVICE_URL` and
 `RBAC_SECRET_KEY`. It never forwards the key to Host or follows redirects.
-Missing configuration skips warmup. The job checks readiness up to 60 times,
-waiting ten seconds between attempts. The POST has a 30-minute deadline,
+Missing configuration skips warmup. The job checks readiness up to 390 times,
+waiting ten seconds between attempts to cover an hour of API startup.
+The POST has a 30-minute deadline,
 including the wait for response headers while Agent visits the pages.
 The site stays up if the warmup fails.
 

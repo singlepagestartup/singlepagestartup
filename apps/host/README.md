@@ -68,14 +68,25 @@ explicit port. The path and query parameters remain in the redirect.
 `skipProxyUrlNormalize` prevents Next from rewriting loopback hosts in the
 outgoing Location header; a login on `127.0.0.1` keeps the same cookie origin.
 
-The public `[language]/[[...url]]` page renders HTML on request. Leave
-`generateStaticParams` unset. Returning an empty array asks Next.js to
-prerender each path on first use, which conflicts with the uncached permission
-checks for nested records. The one-hour `revalidate` setting applies to eligible
-data reads. Each record still passes through API authorization before the API
-can reuse a public response. The layout reads the locale from route parameters.
-Current-user controls load through client readers. Admin has a separate route.
-The sitemap can enumerate URLs through the URL enumeration API.
+The public `[language]/[[...url]]` route generates guest HTML and the React
+Server Component payload on the first visit to each localized path. The
+[server SDK](../../libs/shared/frontend/server/api/README.md#guest-reads-in-nextjs)
+adds the query tags for nested records, lists and permission checks to that
+render. Consistency expires the affected entries when the API reports a
+change. The route also requests regeneration after five minutes. Next can
+serve the previous version while it regenerates or if regeneration fails.
+
+Keep the server tree independent of the visitor. The layout reads the locale
+from route parameters. Current-user controls and private content load through
+client readers. Admin has a separate dynamic route. Proxy still resolves
+redirects on each visit, including when the document is cached.
+
+Set the same `HOST_SERVICE_REVALIDATION_SECRET` on Host and API. Without the
+Host secret, Proxy routes document requests to the dynamic renderer under
+`/[language]/api/render`. Visitors keep the original URL. Direct requests
+to the internal path return 404. When updating a project that needs
+request-specific server reads, keep those routes dynamic or move those
+reads to a client slot before enabling guest page reuse.
 
 ## Markdown negotiation and shared caches
 

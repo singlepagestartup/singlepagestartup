@@ -69,6 +69,27 @@ test("a replacement waits for its own listener, the new Host service and a healt
   );
 });
 
+test("a long API seed still lets the replacement warm its pages once", async () => {
+  let probes = 0;
+  let runs = 0;
+  const result = await warmHost(
+    environment,
+    async (url, options) => {
+      if (options.method === "POST") {
+        runs++;
+        return Response.json({ data: { ok: true } });
+      }
+      if (new URL(url).hostname === "api" && ++probes <= 270) {
+        return release("old");
+      }
+      return release();
+    },
+    wait,
+  );
+  assert.equal(result, "finished");
+  assert.equal(runs, 1);
+});
+
 test("incomplete configuration and an old release never trigger an Agent run", async () => {
   const methods = [];
   const request = async (url, options) => {

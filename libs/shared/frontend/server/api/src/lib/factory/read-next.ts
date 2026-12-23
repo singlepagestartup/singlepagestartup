@@ -1,10 +1,23 @@
 import type { NextRequestOptions } from "@sps/shared-utils";
+import { cache } from "react";
+
+interface IGuestEntry {
+  body: string;
+  expiresAt: number;
+}
+
+// React owns the lifetime of this map. A separate render, even in the same
+// process, gets a fresh map. Only confirmed guest bodies can resolve a read.
+const renderReads = cache(() => new Map<string, Promise<IGuestEntry>>());
 
 /** Cache one confirmed guest response. Lists and their detail reads have independent tags. */
 export async function readNext(url: string, options: NextRequestOptions) {
   const headers = new Headers(options.headers);
   const tag = headers.get("X-SPS-Query-Tag");
-  const ttl = options.next.revalidate;
+  const ttl =
+    typeof options.next.revalidate === "number"
+      ? Math.min(options.next.revalidate, 300)
+      : undefined;
   const origin: NextRequestOptions = {
     ...options,
     headers,
@@ -60,15 +73,26 @@ export async function readNext(url: string, options: NextRequestOptions) {
     [tag, String(ttl)],
     { revalidate: ttl, tags: options.next.tags },
   );
+  const reads = renderReads();
+  const key = JSON.stringify([url, tag, ttl, options.next.tags]);
+  const existing = reads.get(key);
+  const pending = existing ?? load();
+  if (!existing) reads.set(key, pending);
   try {
-    const entry = await load();
+    // If the first read was denied or private, every waiter needs its own response.
+    const entry = await (existing ? existing.catch(() => load()) : pending);
+    if (options.signal?.aborted) options.signal.throwIfAborted();
     // Next can serve stale data during background renewal. Never extend the
     // API's registration lifetime when the replacement is a denial or error.
-    if (entry.expiresAt <= Date.now()) return request();
+    if (entry.expiresAt <= Date.now()) {
+      reads.delete(key);
+      return bypass ?? request();
+    }
     return new Response(entry.body, {
       headers: { "Content-Type": "application/json" },
     });
   } catch (error) {
+    if (reads.get(key) === pending) reads.delete(key);
     if (bypass) return bypass;
     throw error;
   }

@@ -768,6 +768,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
             if (
               publicReadAuthorized(c) &&
               tag &&
+              !/\bno-store\b/i.test(c.req.header("Cache-Control") ?? "") &&
               HOST_SERVICE_REVALIDATION_SECRET &&
               props.invalidateTags &&
               failures === 0 &&

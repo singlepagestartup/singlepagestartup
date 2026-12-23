@@ -21,7 +21,7 @@ export interface IConsistencyReadContext {
   onSnapshotRead?: (hit: boolean) => void;
   /** Skip publishing a snapshot when delivery overtook this request. */
   isCurrent?: () => boolean;
-  /** Collection projection produced metadata independently of detail grants. */
+  /** The handler approved a guest metadata projection after filtering. */
   publicMetadata?: boolean;
   /** Validated identity tag supplied by the server reader. */
   queryTag?: string;
