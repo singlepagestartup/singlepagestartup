@@ -295,15 +295,17 @@ introduce an extra request on the first screen.
 In production Webpack builds, the [Host loader](../../tools/runtime/host-admin-loader.mjs)
 defers Singlepage `admin` and `admin-v2` views. It handles both named
 `Component` imports in `variants.ts` and the client references that Next.js
-creates for Server Components. The first admin view loads the shared
-`sps-admin` chunk. Client files that also export helpers keep their original
-exports. Startup overrides still take precedence and keep their own loading
-strategy. Turbopack development builds skip the loader.
+creates for Server Components. The first deferred admin view loads the shared
+`admin.<hash>.js` file from `/_next/static/chunks/`. The source files stay
+with their models and relations. Client files that also export helpers keep
+their original exports. Startup overrides still take precedence and keep their
+own loading strategy. Turbopack development builds skip the loader.
 
 After changing a registry or the loader, run
 `node --test tools/runtime/host-admin-loader.test.mjs`. In a production build,
 visit a public page, follow a public link and check that neither visit
-requests `sps-admin`. Then sign in and open an edit form in each admin version.
+requests `admin.<hash>.js`. Then sign in and open an edit form in each admin
+version.
 
 Compare production builds on the same data, final URL and locale. Keep the
 server cache state consistent and run each device profile at least three

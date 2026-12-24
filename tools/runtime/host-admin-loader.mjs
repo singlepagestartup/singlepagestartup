@@ -5,10 +5,10 @@ import ts from "typescript";
 // admin view. Keep the public registry synchronous and split both edges.
 // A separate chunk per import would also fragment the shared guest bundles.
 function lazyComponent(request) {
-  return `__spsAdminLazy(() => import(/* webpackChunkName: "sps-admin" */ ${JSON.stringify(request)}).then(({ Component }) => ({ default: Component })))`;
+  return `__adminLazy(() => import(/* webpackChunkName: "admin" */ ${JSON.stringify(request)}).then(({ Component }) => ({ default: Component })))`;
 }
 
-const lazyImport = 'import { lazy as __spsAdminLazy } from "react";';
+const lazyImport = 'import { lazy as __adminLazy } from "react";';
 
 function registry(source, file) {
   let result = "";
@@ -76,7 +76,7 @@ function clientOnly(file) {
 }
 
 export default function hostAdminLoader(source) {
-  if (this.resourceQuery || source.includes("__spsAdminLazy")) return source;
+  if (this.resourceQuery || source.includes("__adminLazy")) return source;
   const file = ts.createSourceFile(
     this.resourcePath,
     source,
@@ -88,7 +88,7 @@ export default function hostAdminLoader(source) {
 
   // The queried request compiles the original client with its own relative
   // imports. Only this small boundary appears in the initial RSC entry.
-  const request = "./" + basename(this.resourcePath) + "?spsAdmin";
+  const request = "./" + basename(this.resourcePath) + "?admin";
   // A variant can re-export the client directly. React DOM rejects a lazy
   // import that resolves to another lazy component, so export a function.
   return `"use client";

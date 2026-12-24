@@ -121,7 +121,7 @@ for (const declaration of [
     const chunks = (await readdir(output)).filter(
       (name) => name.endsWith(".cjs") && name !== "entry.cjs",
     );
-    assert.equal(chunks.length, 1);
+    assert.deepEqual(chunks, ["admin.cjs"]);
     const admin = join(output, chunks[0]);
     await rename(admin, admin + ".offline");
     const { variants, helper, Client } = createRequire(import.meta.url)(
