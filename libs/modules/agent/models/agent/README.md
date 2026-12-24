@@ -87,14 +87,20 @@ Routine message expiry leaves the durable delivery in place. See the
 
 A deployed Host runs the operator-only
 `POST /api/agent/agents/host-module-page-cache` after the Host and API
-readiness checks. An existing scheduled Agent with this slug uses the same
-handler. The default installation adds no recurring full-site crawl.
+readiness checks. The deployment request revalidates each localized Page
+path before fetching it. If the Agent is busy, the background Host task
+retries after checking that the deployment is still current.
+
+The scheduled Agent uses the same endpoint with a validated run ID. It
+visits every eligible URL without forcing revalidation. Host can serve
+fresh entries and regenerate missing, invalidated or expired entries.
+The first scheduled run waits for its cron minute.
 
 The Agent reads `/robots.txt` and `/sitemap.xml` through the internal Host
 address. For a sitemap index it visits each distinct local part from 1 to 100.
-It ignores foreign origins and refuses redirects. The Agent then revalidates
-and reads localized HTML for Page URLs, respecting the available languages
-of each URL. An empty list of languages skips that page. Technical routes
+It ignores foreign origins and refuses redirects. The Agent then reads
+localized HTML for Page URLs, including available `noindex` shells.
+An empty list of languages skips that page. Technical routes
 have no language prefix. They require no Page records.
 
 A technical failure yields 502 even if the remaining HTML requests succeed.
@@ -113,6 +119,7 @@ them and the cron dispatcher runs each one on its interval.
 
 - `billing-module-payment-intents-check` (`* * * * *`).
 - `ecommerce-module-orders-check` (`* * * * *`).
+- `host-module-page-cache` (`15 */6 * * *`) warms Page URLs every six hours.
 - `host-module-page-indexnow` (`0 1 * * *`) checks public Page content and
   submits new and changed URLs to IndexNow at 04:00 Moscow time. The Page
   service requires the configured production key and matching Host release ID.

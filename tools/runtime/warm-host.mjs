@@ -44,7 +44,8 @@ export async function warmHost(env, request = fetch, wait = sleep) {
       (await ready(request, new URL("/robots.txt", host), deployment)) &&
       (await ready(request, health, deployment))
     ) {
-      // A lost response does not imply the Agent stopped. Never replay a POST.
+      // A lost response does not imply the Agent stopped. Never replay an
+      // ambiguous POST.
       // Agent sends headers only after the crawl. The default HTTP client
       // would close the connection after five minutes despite the longer signal.
       const dispatcher = new Agent({
@@ -60,6 +61,14 @@ export async function warmHost(env, request = fetch, wait = sleep) {
           dispatcher,
           signal,
         });
+        // A scheduled visit can own the agent during a rollout. Only retry
+        // when the API confirms that this deployment's crawl never started.
+        if (response.status === 409) {
+          const result = await response.json().catch(() => undefined);
+          if (result?.data?.stopped !== "running") return "agent-http-409";
+          await wait(10000);
+          continue;
+        }
         if (!response.ok) {
           await response.body?.cancel();
           return `agent-http-${response.status}`;

@@ -10,6 +10,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import {
+  PUBLIC_ASSET_REVISION_CONTEXT_KEY,
+  RBAC_PUBLIC_CONTEXT_KEY,
+} from "@sps/shared-utils";
 import { HTTPException } from "hono/http-exception";
 import {
   configureRecordAccess,
@@ -32,6 +36,12 @@ import { Service } from "../../../service";
 import { Handler as PublicAsset } from "../public-asset";
 import { App } from "../../../app";
 import { Controller } from "..";
+
+// A deployed API keeps uploads on a volume and also serves bundled assets.
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  FILE_STORAGE_FOLDER: "file-storage/dynamic",
+}));
 
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>';
@@ -102,6 +112,14 @@ async function fixture() {
   );
   await app.init();
   const assetApp = new Hono();
+  const delivery: { revision?: number } = {};
+  assetApp.use(async (c, next) => {
+    if (!c.req.header("Authorization")) {
+      c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+      c.set(PUBLIC_ASSET_REVISION_CONTEXT_KEY, () => delivery.revision);
+    }
+    await next();
+  });
   const asset = new PublicAsset(service);
   assetApp.on(["GET", "HEAD"], "/public/:name{.+}", (c) => asset.execute(c));
   const read = (url: string, method = "GET", signedIn = true) =>
@@ -109,7 +127,7 @@ async function fixture() {
       method,
       headers: signedIn ? { Authorization: "Bearer member" } : {},
     });
-  return { member, guest, read, repository };
+  return { member, guest, read, repository, delivery, assetApp };
 }
 
 async function withFiles(
@@ -292,6 +310,62 @@ it("requires a guest grant for the stored path and rejects revoked or orphaned a
     }),
   );
 });
+
+it.each(["file-storage/static", "file-storage/dynamic"])(
+  "revalidates images in %s and refuses an old ETag after revocation or loss of delivery",
+  async (folder) => {
+    const file = fileRecord();
+    const name = `/${folder}/${file.id}.webp`;
+    const url = "/public" + name;
+    const location = path.join(process.cwd(), "apps/api", url);
+    const image = await sharp(Buffer.from(svg)).webp().toBuffer();
+    await fs.mkdir(path.dirname(location), { recursive: true });
+    await fs.writeFile(location, image, { flag: "wx" });
+    try {
+      const actual = await fs.realpath(location);
+      const blob = await openAsBlob(location, { type: "image/webp" });
+      Object.defineProperty(globalThis, "Bun", {
+        value: {
+          file: (key: string) =>
+            Object.assign(blob, {
+              exists: async () => key === actual,
+              lastModified: 1000,
+            }),
+        },
+        configurable: true,
+      });
+      await withFiles(async ({ repository, guest, delivery, assetApp }) => {
+        await repository.db.insert(Table).values({
+          ...file,
+          file: name,
+          mimeType: "image/webp",
+          extension: "webp",
+          size: image.length,
+        });
+        guest.add(file.id);
+        delivery.revision = 1;
+        const first = await assetApp.request(url);
+        expect(first.status).toBe(200);
+        expect(first.headers.get("Cache-Control")).toBe(
+          "public, max-age=0, must-revalidate",
+        );
+        const headers = { "If-None-Match": first.headers.get("ETag")! };
+        const second = await assetApp.request(url, { headers });
+        expect(second.status).toBe(304);
+        expect(await second.text()).toBe("");
+        guest.clear();
+        delivery.revision = undefined;
+        expect((await assetApp.request(url, { headers })).status).toBe(404);
+        delivery.revision = 2;
+        expect(
+          (await assetApp.request(url, { headers, method: "HEAD" })).status,
+        ).toBe(404);
+      });
+    } finally {
+      await fs.rm(location, { force: true });
+    }
+  },
+);
 
 it("serves an inline publication image at its preallocated URL until its grant is revoked", async () => {
   const file = fileRecord();

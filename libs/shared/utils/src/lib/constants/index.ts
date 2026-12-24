@@ -41,6 +41,10 @@ export const RBAC_PRIVILEGED_CONTEXT_KEY = "rbac.privileged";
 /** Whether RBAC explicitly authorized public access to the request. */
 export const RBAC_PUBLIC_CONTEXT_KEY = "rbac.public";
 
+/** Current Consistency revision for anonymous public asset reads, when caught up. */
+export const PUBLIC_ASSET_REVISION_CONTEXT_KEY =
+  "consistency.public-asset-revision";
+
 /** A route acknowledged a duplicate without executing its mutation. */
 export const MUTATION_SKIPPED_CONTEXT_KEY = "mutation.skipped";
 

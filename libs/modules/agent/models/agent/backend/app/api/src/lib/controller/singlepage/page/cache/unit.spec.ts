@@ -124,6 +124,27 @@ function pageResponse(path: string) {
 }
 
 describe("Given: Host page URLs use the documented string contract", () => {
+  it("warms scheduled visits including noindex shells without expiring fresh pages", async () => {
+    const handler = createHandler({
+      urls: [{ url: "/" }, { url: "/account", languages: ["ru"] }],
+    });
+    const invalidate = jest
+      .spyOn(handler, "revalidatePage")
+      .mockResolvedValue(undefined);
+    const visit = jest.fn(async (path: string) => pageResponse(path));
+    globalThis.fetch = visit as any;
+
+    await handler.execute(createContext({ runId: "nightly" }), jest.fn());
+
+    expect(visit.mock.calls.map(([url]) => url)).toEqual([
+      ...technicalPaths,
+      host + "/en",
+      host + "/ru",
+      host + "/ru/account",
+    ]);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });

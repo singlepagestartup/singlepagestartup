@@ -17,6 +17,7 @@ import {
   HOST_SERVICE_REVALIDATION_SECRET,
   HTTP_CACHE_MAX_ENTRY_BYTES,
   MIDDLEWARE_HTTP_CACHE,
+  PUBLIC_ASSET_REVISION_CONTEXT_KEY,
   PUBLIC_READ_CACHE_TTL_MS,
   PUBLIC_READ_CACHE_MAX_SIZE,
   RBAC_PUBLIC_CONTEXT_KEY,
@@ -669,7 +670,17 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       });
     },
     middleware(options: { metadata?: boolean } = {}) {
+      const readRevision = () => (canReuse() ? revision : undefined);
       return createMiddleware(async (c, next) => {
+        if (
+          c.req.path.startsWith("/public/") &&
+          (c.req.method === "GET" || c.req.method === "HEAD") &&
+          isGuestRequest(c) &&
+          c.req.header("Cache-Control") !== "no-store"
+        ) {
+          c.set(PUBLIC_ASSET_REVISION_CONTEXT_KEY, readRevision);
+          return next();
+        }
         if (
           !c.req.path.startsWith("/api/") ||
           c.req.path.startsWith("/api/consistency")

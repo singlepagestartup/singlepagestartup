@@ -8,6 +8,10 @@ import { POST } from "./route";
 
 const mockTag = jest.fn();
 const mockPath = jest.fn();
+const mockRedirects = jest.fn();
+jest.mock("@sps/host/models/page/sdk/server", () => ({
+  api: { invalidateRedirects: (...args: unknown[]) => mockRedirects(...args) },
+}));
 let mockSecret: string | undefined = "fixture-revalidation-secret";
 jest.mock("next/cache", () => ({
   revalidateTag: (...args: unknown[]) => mockTag(...args),
@@ -31,6 +35,7 @@ const request = (body: unknown, credential = "fixture-revalidation-secret") =>
 afterEach(() => {
   mockTag.mockReset();
   mockPath.mockReset();
+  mockRedirects.mockReset();
   mockSecret = "fixture-revalidation-secret";
 });
 
@@ -46,6 +51,7 @@ it.each(["", "wrong", "fixture-revalidation-secrex"])(
     expect(read).not.toHaveBeenCalled();
     expect(mockTag).not.toHaveBeenCalled();
     expect(mockPath).not.toHaveBeenCalled();
+    expect(mockRedirects).not.toHaveBeenCalled();
   },
 );
 
@@ -70,6 +76,11 @@ it("expires deduplicated tags and the requested layout before acknowledging", as
     ["two", { expire: 0 }],
   ]);
   expect(mockPath).toHaveBeenCalledWith("/", "layout");
+  expect(mockRedirects).toHaveBeenCalledWith({
+    tags: ["one", "two"],
+    path: "/",
+    type: "layout",
+  });
 });
 
 it("accepts a path-only request for a localized page", async () => {

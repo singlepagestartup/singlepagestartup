@@ -1,4 +1,7 @@
-import { registerRecordRoute } from "@sps/shared-backend-api";
+import {
+  registerRecordRoute,
+  createConsistencyRuntime,
+} from "@sps/shared-backend-api";
 import { RBAC_PUBLIC_CONTEXT_KEY } from "@sps/shared-utils";
 import { Hono } from "hono";
 import { Middleware } from "./index";
@@ -17,6 +20,54 @@ function app() {
   return app;
 }
 beforeEach(() => jest.resetAllMocks());
+it("reuses only the guest asset permission for this method while delivery is current", async () => {
+  const server = new Hono();
+  const path = "/public/file-storage/static/test.webp";
+  const status = { epoch: "version-1", cursor: "0", degraded: false };
+  const runtime = createConsistencyRuntime({
+    publicReads: true,
+    verifyAuthorization: async () => {},
+    store: {
+      sql: { listen: async () => ({ unlisten: jest.fn() }) },
+      status: async () => status,
+      events: async () => [],
+      dispatch: async () => 0,
+    } as any,
+  });
+  server.use(runtime.middleware());
+  server.use(new Middleware().init());
+  server.get(path, (c) => c.text("file"));
+  const authorize = jest.mocked(
+    rbacModuleSubjectApi.authenticationIsAuthorized,
+  );
+  authorize
+    .mockResolvedValueOnce({ ok: true, public: true })
+    .mockRejectedValue(new Error("Forbidden error. Denied"));
+  const stop = runtime.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((await server.request(path)).status).toBe(200);
+    expect((await server.request(path)).status).toBe(200);
+    expect(authorize).toHaveBeenCalledTimes(1);
+    expect((await server.request(path, { method: "HEAD" })).status).toBe(403);
+    for (const headers of [
+      { Authorization: "Bearer user" },
+      { Cookie: "session=user" },
+      { "Cache-Control": "no-store" },
+    ]) {
+      expect((await server.request(path, { headers })).status).toBe(403);
+    }
+    status.degraded = true;
+    await runtime.tick();
+    expect((await server.request(path)).status).toBe(403);
+    status.degraded = false;
+    status.epoch = "version-2";
+    await runtime.tick();
+    expect((await server.request(path)).status).toBe(403);
+  } finally {
+    stop();
+  }
+});
 it.each([
   ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", true],
   ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", false],

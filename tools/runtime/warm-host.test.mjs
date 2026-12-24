@@ -107,6 +107,22 @@ test("incomplete configuration and an old release never trigger an Agent run", a
   assert.ok(methods.length && methods.every((method) => method === "GET"));
 });
 
+test("a busy Agent defers the release crawl until it can start", async () => {
+  let attempts = 0;
+  const result = await warmHost(
+    environment,
+    async (_url, options) => {
+      if (options.method === "GET") return release();
+      if (++attempts === 1)
+        return Response.json({ data: { stopped: "running" } }, { status: 409 });
+      return Response.json({ data: { ok: true } });
+    },
+    wait,
+  );
+  assert.equal(result, "finished");
+  assert.equal(attempts, 2);
+});
+
 test("a failed or interrupted POST is reported without starting another crawl", async () => {
   for (const result of ["agent-http-502", "lost", "incomplete"]) {
     let count = 0;

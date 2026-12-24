@@ -214,7 +214,7 @@ paths:
       tags:
         - "agent-agent"
       summary: Host module page cache
-      description: Revalidate and warm host module pages
+      description: Direct runs revalidate each Host page before warming it. Scheduled runs visit the same URLs and reuse fresh pages.
       requestBody:
         required: false
         content:
