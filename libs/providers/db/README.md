@@ -11,6 +11,11 @@ the configured application database credentials. The `@sps/providers-db` entry
 point also initializes the application database and is intended for database
 consumers such as migrations and API database composition.
 
+Import `DiagnosticsStore` and `InvalidDiagnosticsQuery` from the public
+`@sps/providers-db/diagnostics` entry point. It also avoids initializing
+the application database on import. The collector can then connect with
+its own restricted database credentials.
+
 ## Model and relation changes
 
 Define framework fields in `fields/singlepage.ts` and project extensions in

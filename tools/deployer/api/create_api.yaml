@@ -9,6 +9,9 @@
     portainer_url: "{{ PORTAINER_URL }}"
     telegram_service_bot_token: "{{ TELEGRAM_SERVICE_BOT_TOKEN }}"
     api_image: "{{ DOCKER_HUB_URL }}/{{ DOCKER_HUB_SERVICE_REPOSITORY }}"
+    diagnostics_source: "{{ DIAGNOSTICS_SOURCE | default(('sps-' ~ (SERVICE_URL | hash('sha256'))), true) }}"
+    diagnostics_db_role: "sps_diag_{{ (diagnostics_source | hash('sha256'))[:48] }}"
+    diagnostics_secret_name: "sps-diagnostics-{{ (diagnostics_source | hash('sha256'))[:32] }}"
   tasks:
     # Keep API history on the Swarm node across task replacement. Respect an
     # operator's explicit journald policy; fail before replacing the service
@@ -37,6 +40,53 @@
       delay: 1
       until: journal_probe.rc == 0
       changed_when: false
+
+    - name: Validate diagnostics source and journal readers
+      ansible.builtin.assert:
+        that:
+          - diagnostics_source is match('^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$')
+          - SERVICE_NAME is match('^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$')
+
+    - name: Find the host's journal-reader group
+      ansible.builtin.command: getent group systemd-journal
+      register: diagnostics_journal_group
+      changed_when: false
+
+    - name: Resolve the journal-reader group ID
+      ansible.builtin.set_fact:
+        diagnostics_journal_gid: "{{ diagnostics_journal_group.stdout.split(':')[2] }}"
+
+    - name: Verify the same journal-reader group ID on each deployment node
+      ansible.builtin.assert:
+        that:
+          - diagnostics_journal_gid == hostvars[ansible_play_hosts[0]].diagnostics_journal_gid
+        fail_msg: Configure the systemd-journal numeric group consistently on Swarm manager nodes.
+
+    - name: Prepare the dedicated delivery credential and Swarm secret
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        install -d -m 0700 /root/.sps-diagnostics
+        credential="/root/.sps-diagnostics/{{ diagnostics_secret_name }}.secret"
+        if [ ! -f "$credential" ]; then
+          if docker secret inspect "{{ diagnostics_secret_name }}" >/dev/null 2>&1; then
+            exit 1
+          fi
+          openssl rand -hex 32 > "$credential"
+        fi
+        chmod 0600 "$credential"
+        if ! docker secret inspect "{{ diagnostics_secret_name }}" >/dev/null 2>&1; then
+          docker secret create "{{ diagnostics_secret_name }}" "$credential" >/dev/null
+        fi
+      run_once: true
+      no_log: true
+
+    - name: Obtain the private delivery credential on the deployment manager
+      ansible.builtin.slurp:
+        src: "/root/.sps-diagnostics/{{ diagnostics_secret_name }}.secret"
+      register: diagnostics_password
+      run_once: true
+      no_log: true
 
     # The API image runs as uid 1000 and writes uploads into this directory.
     - name: Create api_data directory
@@ -154,6 +204,43 @@
 
         - name: Run api service
           shell: docker stack deploy --with-registry-auth --compose-file=/home/code/docker-compose.api.yaml api
+
+        # Migration runs in the API startup path. Give the delivery account
+        # only the two migrated tables and the configured installation scope.
+        - name: Locate the PostgreSQL task on its manager
+          ansible.builtin.command:
+            argv: [docker, ps, --filter, label=com.docker.swarm.service.name=postgres_postgres, --format, "{{ '{{.ID}}' }}"]
+          register: diagnostics_postgres
+          changed_when: false
+
+        - name: Verify that the deployment inventory includes the PostgreSQL task
+          ansible.builtin.assert:
+            that:
+              - (ansible_play_hosts | map('extract', hostvars, 'diagnostics_postgres') | selectattr('stdout', 'ne', '') | list | length) == 1
+            fail_msg: Include the manager running the PostgreSQL task in the deployment inventory.
+          run_once: true
+
+        - name: Copy the delivery role provisioning script
+          ansible.builtin.copy:
+            src: create_diagnostics_role.sh
+            dest: /home/code/create_diagnostics_role.sh
+            mode: "0700"
+          when: diagnostics_postgres.stdout | length > 0
+
+        - name: Configure the delivery account after diagnostics migration
+          ansible.builtin.command:
+            argv:
+              - /home/code/create_diagnostics_role.sh
+              - "{{ diagnostics_postgres.stdout }}"
+              - "{{ diagnostics_db_role }}"
+              - "{{ diagnostics_source }}"
+            stdin: "{{ diagnostics_password.content | b64decode | trim }}"
+          register: diagnostics_database_grant
+          retries: 90
+          delay: 10
+          until: diagnostics_database_grant.rc == 0
+          when: diagnostics_postgres.stdout | length > 0
+          no_log: true
 
         - name: Wait for the new pinned API replica to pass its health check
           ansible.builtin.command:

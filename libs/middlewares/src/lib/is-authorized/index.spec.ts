@@ -27,6 +27,7 @@ it("reuses only the guest asset permission for this method while delivery is cur
   const runtime = createConsistencyRuntime({
     publicReads: true,
     verifyAuthorization: async () => {},
+    cache: { get: jest.fn(), set: jest.fn(), delByPrefix: jest.fn() },
     store: {
       sql: { listen: async () => ({ unlisten: jest.fn() }) },
       status: async () => status,
@@ -208,14 +209,21 @@ it.each(["missing", "%0A", "%0D", "%E2%80%A8", "%E2%80%A9"])(
   },
 );
 
-it("rejects a missing decision even when the SDK returns without an exception", async () => {
-  jest
-    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
-    .mockResolvedValue(undefined);
-  const result = await app().request("/api/private/undecided");
-  expect(result.status).toBe(403);
-  expect(result.headers.get("Cache-Control")).toBe("private, no-store");
-});
+it.each([undefined, { ok: true }, { ok: true, public: "false" }])(
+  "rejects an incomplete authorization decision %p",
+  async (decision) => {
+    jest
+      .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
+      .mockResolvedValue(
+        decision as Awaited<
+          ReturnType<typeof rbacModuleSubjectApi.authenticationIsAuthorized>
+        >,
+      );
+    const result = await app().request("/api/private/undecided");
+    expect(result.status).toBe(403);
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  },
+);
 it("returns not-found after authorization allows an unknown private path", async () => {
   jest
     .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
@@ -314,6 +322,11 @@ it.each([
   ["POST", "/api/host/pages/seo-preview"],
   ["POST", "/api/host/pages/seo-preview/page"],
   ["POST", "/api/host/pages/indexing"],
+  ["GET", "/api/rbac/subjects/diagnostics/events"],
+  ["GET", "/api/rbac/subjects/diagnostics/events/" + recordId],
+  ["GET", "/api/rbac/subjects/diagnostics/summary"],
+  ["HEAD", "/api/rbac/subjects/diagnostics/events"],
+  ["POST", "/api/agent/agents/diagnostics-purge-expired"],
 ])(
   "requires permission for %s %s before the controller runs",
   async (method, route) => {
@@ -330,7 +343,8 @@ it.each([
 
     authorize
       .mockRejectedValueOnce(new Error("Forbidden error. Denied"))
-      .mockResolvedValueOnce({ ok: true, public: false });
+      .mockResolvedValueOnce({ ok: true, public: false })
+      .mockRejectedValueOnce(new Error("Forbidden error. Access revoked"));
     const request = () => apiApp.request(route, { method });
 
     const denied = await request();
@@ -338,7 +352,10 @@ it.each([
     expect(denied.headers.get("Cache-Control")).toBe("private, no-store");
     expect(controller).not.toHaveBeenCalled();
     expect((await request()).status).toBe(200);
-    expect(authorize).toHaveBeenCalledTimes(2);
+    const revoked = await request();
+    expect(revoked.status).toBe(403);
+    expect(revoked.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(authorize).toHaveBeenCalledTimes(3);
     expect(authorize).toHaveBeenLastCalledWith(
       expect.objectContaining({
         params: { permission: { route, method, type: "HTTP" } },

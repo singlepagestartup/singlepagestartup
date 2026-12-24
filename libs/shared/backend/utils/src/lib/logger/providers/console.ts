@@ -1,9 +1,10 @@
 import { ILogger } from "../interface";
 import { runtimeErrorRecord } from "../error-record";
+import { versionedDiagnostic } from "../error-record/projection";
 
 export class ConsoleLogger implements ILogger {
   errorEvent(record: Record<string, unknown>) {
-    console.error(JSON.stringify(record));
+    console.error(JSON.stringify(versionedDiagnostic(record)));
   }
 
   info(...args: any[]) {

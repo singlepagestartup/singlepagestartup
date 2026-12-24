@@ -36,8 +36,14 @@ fewer fields. Responses constructed without throwing do not pass this filter.
 The shared logger also emits `runtime.error` for repository and background
 errors. These records keep source locations and the active request and trace
 IDs, when present. Error arguments, such as raw driver errors and their SQL
-parameters, are not serialized. Other application output is not an incident
-feed and must remain restricted to server operators.
+parameters, are not serialized. General application output remains restricted
+to server operators. Each `errorEvent` emitted by either logger receives a
+stable event ID, occurrence time and `diagnosticsVersion`. The optional
+`DIAGNOSTICS_SOURCE` identifies this installation and environment for
+the external collector. The collector validates that marker and the source,
+projects safe fields again, and delivers events independently of business
+request execution. Configure the same source for the API, collector and its
+installation-scoped database grant.
 
 `API_ERROR_DETAILS=brief` is the deployment default. The client receives the
 request ID, route, method, status and a categorized error. For 5xx the brief
@@ -100,6 +106,56 @@ or separators denies all origins instead of enabling the permissive default.
 CORS controls browser response access; it does not replace RBAC or prevent
 non-browser requests and simple cross-origin writes. Configure the production
 list explicitly.
+
+## Admin V2 diagnostics
+
+The API logs versioned errors to its normal output. In Swarm the collector
+reads journald and writes selected fields to `sps_diagnostics.event` in
+PostgreSQL. The admin page reads that index through the RBAC Subject SDK.
+The API selects the installation using `DIAGNOSTICS_SOURCE` and returns
+`Cache-Control: private, no-store`.
+
+The collector imports the record format from the public
+`@sps/backend-utils/diagnostics` entry point. This keeps the API logger and
+WebSocket manager out of the collector process. The API uses the configured
+`logger` from `@sps/backend-utils`. Provider tests use the same instance via
+`@sps/backend-utils/logger` to avoid loading unrelated HTTP clients in Bun.
+
+The usual HTTP permission resolver checks each GET under
+`/api/rbac/subjects/diagnostics`. With no matching grant, the administrator's
+`HTTP * *` permission provides access. To delegate log viewing, link the role
+to GET permissions for `/events`, `/events/:uuid` and `/summary` under that
+prefix. A role-less permission is public in RBAC, so these private operations
+reject it even for a signed-in administrator. Link the permission to a role
+or remove it to restore the default. The diagnostics SDK sends the caller's
+bearer token only. Access to Admin V2, the Subject form and its relations
+is checked separately. The recorded `subjectId` identifies
+the caller of the original request and never authorizes the viewer.
+
+Agent runs the independent `POST /api/agent/agents/diagnostics-purge-expired`.
+Its permission grants no read access. The scheduler uses its existing operator
+credential. No Agent call is needed to view logs.
+
+- `/events` returns the newest matching rows first. Use the returned `until`
+  with `nextCursor` as `cursor` for the next page. The maximum page size is 100.
+- `/summary` returns time buckets, filter counts, routes and delivery coverage.
+  Routes sort by the latest error first, then by route. This keeps pagination
+  stable as older errors expire. Supply the same `until` and filters as the
+  first page to align the chart.
+- `/events/:eventId` returns the recorded diagnostic fields and events with
+  the same request ID. Missing and expired events return 404.
+
+The list and summary accept `period=hour|day|retention`. The default is one
+hour, or 14 days for an exact UUID in `query`. Use `scope=requestId`,
+`scope=subjectId` or `scope=both` to choose which IDs to match. The column
+filters `status`, `route`, `event` and `summary` accept JSON arrays of strings
+to include, or an object such as `{"exclude":["403"]}` to omit values
+without restricting the rest of the results to the first 100 choices.
+Use `"none"` for a missing status or route. Invalid queries return 400.
+
+Reads have a five-second SQL statement timeout. An unavailable source returns 503. Records expire 14 days after occurrence, independently of the Agent's
+physical cleanup schedule. See the [collector setup](../../tools/deployer/README.md#finding-an-api-error)
+for source configuration, replay and coverage limits.
 
 ## Tests that combine modules and global middleware
 

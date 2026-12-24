@@ -1,3 +1,4 @@
+export * from "./diagnostics";
 export * from "./ecommerce-catalog";
 export * from "./store-catalog-directories";
 export * from "./store-product-relations";
@@ -29,6 +30,16 @@ export interface IPermissionDefault {
   path: string;
   configured: boolean;
 }
+
+export type {
+  IDiagnosticDetail,
+  IDiagnosticEvent,
+  IDiagnosticPage,
+  IDiagnosticQuery,
+  IDiagnosticRow,
+  IDiagnosticSummary,
+  IDiagnosticWindow,
+} from "@sps/shared-utils";
 
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;

@@ -54,6 +54,14 @@ load_host_revalidation_secret() {
     require_host_revalidation_secret "$HOST_SERVICE_REVALIDATION_SECRET"
 }
 
+get_diagnostics_source() {
+    local setting=DIAGNOSTICS_SOURCE
+    case "${ENVIRONMENT_TYPE:-}:${BRANCH_NAME:-}" in
+        PREVIEW:*|preview:*|*:*-preview*) setting=PREVIEW_DIAGNOSTICS_SOURCE ;;
+    esac
+    get_env "$1" "$setting"
+}
+
 # Preview runs from Actions carry BRANCH_NAME but no script argument.
 load_indexnow_key() {
     local LC_ALL=C setting=INDEXNOW_KEY

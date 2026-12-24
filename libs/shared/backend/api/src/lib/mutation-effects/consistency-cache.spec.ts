@@ -111,6 +111,38 @@ it("tracks a tagged record denial for Next without disclosing a ref or caching i
   expect(register).toHaveBeenCalledTimes(3);
 });
 
+it("omits a private diagnostic read from consistency registration even when the caller supplies a query tag", async () => {
+  const register = jest.fn();
+  const runtime = createConsistencyRuntime({
+    store: { register } as any,
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono();
+  const path = "/api/rbac/subjects/diagnostics/events";
+  app.use(
+    runtime.middleware({
+      excludedRoutes: [
+        {
+          regexPath: /^\/api\/rbac\/subjects\/diagnostics\/events$/,
+          methods: ["GET"],
+        },
+      ],
+    }),
+  );
+  app.get(path, (c) => {
+    expect(consistencyContext.getStore()).toBeUndefined();
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ data: [] });
+  });
+  const result = await app.request(path, {
+    headers: { Authorization: "Bearer synthetic", "X-SPS-Query-Tag": queryTag },
+  });
+  expect(result.status).toBe(200);
+  expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(result.headers.has("X-SPS-Consistency")).toBe(false);
+  expect(register).not.toHaveBeenCalled();
+});
+
 it("allows only registered anonymous metadata to be reused by Next", async () => {
   const register = jest.fn(async () => ({ ref: "list" }));
   const runtime = createConsistencyRuntime({

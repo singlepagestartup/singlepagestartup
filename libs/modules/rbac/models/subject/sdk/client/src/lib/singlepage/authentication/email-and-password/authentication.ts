@@ -7,6 +7,7 @@ import {
   useQueryClient,
   UseMutationOptions,
 } from "@tanstack/react-query";
+import { resetSessionQueries } from "@sps/shared-frontend-client-api";
 import { toast } from "sonner";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
 import { createId } from "@paralleldrive/cuid2";
@@ -51,7 +52,7 @@ export function action(props: IProps) {
             browserSession,
           }),
         );
-        await queryClient.resetQueries();
+        await resetSessionQueries(queryClient);
 
         return result;
       } catch (error: any) {

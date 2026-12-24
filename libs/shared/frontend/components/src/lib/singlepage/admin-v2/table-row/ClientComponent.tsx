@@ -22,6 +22,7 @@ import {
   SheetTitle,
 } from "@sps/shared-ui-shadcn";
 import {
+  ChevronRight,
   ArrowLeftFromLine,
   ArrowRightFromLine,
   Eye,
@@ -29,10 +30,51 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { ReactNode, useState } from "react";
+import { ReactNode, useState, useContext, useId } from "react";
+import { AdminRecordPath } from "../form/relations";
+
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { useTableContext } from "../table-controller/Context";
 import { RowFields } from "./Fields";
+
+function LinkedRecord({
+  children,
+  label,
+  back,
+}: {
+  children: ReactNode;
+  label: string;
+  back: () => void;
+}) {
+  const id = useId();
+  const path = useContext(AdminRecordPath);
+  if (!path) return children;
+  const parents = [...path.parents, { id, label: path.current, select: back }];
+  return (
+    <AdminRecordPath.Provider value={{ parents, current: label }}>
+      <nav
+        aria-label="Record path"
+        className="flex min-h-[52px] flex-wrap items-center gap-1 border-b border-border py-2 pr-12 pl-4 text-xs"
+      >
+        {parents.map(({ id, label, select }) => (
+          <span key={id ?? label} className="flex items-center gap-1">
+            <Button
+              type="button"
+              className="h-7 w-auto px-1 text-xs text-muted-foreground"
+              variant="ghost"
+              onClick={select}
+            >
+              {label}
+            </Button>
+            <ChevronRight className="size-3" />
+          </span>
+        ))}
+        {label}
+      </nav>
+      {children}
+    </AdminRecordPath.Provider>
+  );
+}
 
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>> & {
@@ -273,11 +315,18 @@ export function Component<M extends { id: string }, V>(
                     <SheetDescription className="sr-only">
                       Open the left model
                     </SheetDescription>
-                    {props.leftModelAdminForm({
-                      language: props.language,
-                      data: props.data,
-                      isServer: false,
-                    })}
+                    {isLeftModelAdminFormOpen && (
+                      <LinkedRecord
+                        label={props.leftModelAdminFormLabel ?? "Record"}
+                        back={() => setIsLeftModelAdminFormOpen(false)}
+                      >
+                        {props.leftModelAdminForm({
+                          language: props.language,
+                          data: props.data,
+                          isServer: false,
+                        })}
+                      </LinkedRecord>
+                    )}
                   </SheetContent>
                 </Sheet>
               ) : null}
@@ -314,11 +363,18 @@ export function Component<M extends { id: string }, V>(
                     <SheetDescription className="sr-only">
                       Open the right model
                     </SheetDescription>
-                    {props.rightModelAdminForm({
-                      language: props.language,
-                      data: props.data,
-                      isServer: false,
-                    })}
+                    {isRightModelAdminFormOpen && (
+                      <LinkedRecord
+                        label={props.rightModelAdminFormLabel ?? "Record"}
+                        back={() => setIsRightModelAdminFormOpen(false)}
+                      >
+                        {props.rightModelAdminForm({
+                          language: props.language,
+                          data: props.data,
+                          isServer: false,
+                        })}
+                      </LinkedRecord>
+                    )}
                   </SheetContent>
                 </Sheet>
               ) : null}

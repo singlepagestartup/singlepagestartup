@@ -93,11 +93,11 @@ export class Middleware {
             },
           },
         });
-        if (decision?.ok !== true) {
+        if (decision?.ok !== true || typeof decision.public !== "boolean") {
           throw new Error("Permission error. Missing authorization decision");
         }
-        c.set(RBAC_PUBLIC_CONTEXT_KEY, decision.public === true);
-        if (key && decision.public === true && revision === readRevision?.()) {
+        c.set(RBAC_PUBLIC_CONTEXT_KEY, decision.public);
+        if (key && decision.public && revision === readRevision?.()) {
           this.publicAssets.set(key, revision);
         }
       } catch (error: any) {

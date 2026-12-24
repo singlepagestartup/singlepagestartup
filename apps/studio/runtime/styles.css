@@ -1,9 +1,11 @@
 @import "tailwindcss" source(none);
 @import "./theme.css";
 
+@source "../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/*.{ts,tsx}";
+@source "../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/form/relations.tsx";
 @source "../../../libs/shared/ui/adapter/src/lib/toast/**/*.{ts,tsx}";
 @source "../../../libs/shared/ui/adapter/src/lib/model-picker/*.{ts,tsx}";
-@source "../../../libs/shared/ui/shadcn/src/lib/{button,dropdown-menu,floating-toolbar,formula-editor,input,popover}/index.tsx";
+@source "../../../libs/shared/ui/shadcn/src/lib/{sheet,tabs,table,badge,button,dropdown-menu,floating-toolbar,formula-editor,input,popover}/index.tsx";
 
 @source "../modules/**/*.{js,ts,jsx,tsx,html}";
 @source "../workspace/**/*.{js,ts,jsx,tsx,html}";

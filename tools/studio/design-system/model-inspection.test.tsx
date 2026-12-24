@@ -323,6 +323,33 @@ test("the Studio table and card identify the same fixture and leave empty states
   expect(card("missing").querySelector("[data-id]")).toBeNull();
 });
 
+test("Settings renders the local log, an empty source and a failed read through the Host Page", () => {
+  const render = (logState: "events" | "empty" | "unavailable") =>
+    JSDOM.fragment(
+      renderToStaticMarkup(
+        <HostModulePage variant="admin-settings" logState={logState} />,
+      ),
+    );
+  const log = render("events");
+  expect(log.querySelector('main nav [aria-current="page"]')?.textContent).toBe(
+    "Logs",
+  );
+  expect(
+    log.querySelector('[aria-label="Error events"] tbody')?.textContent,
+  ).toContain("Message request timed out");
+  expect(
+    log.querySelector(
+      '[aria-label="Errors over time"] button[aria-pressed]:enabled',
+    ),
+  ).not.toBeNull();
+  expect(
+    render("empty").querySelector('[role="status"]')?.textContent,
+  ).toContain("No events received");
+  expect(
+    render("unavailable").querySelector('[role="alert"]')?.textContent,
+  ).toContain("Error log unavailable");
+});
+
 test("Host provider variants mark existing view roots and preserve embedded form layout", () => {
   for (const [model, element] of [
     ["layout", <HostModuleLayout variant="admin-v2-form" embedded />],

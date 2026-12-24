@@ -122,6 +122,20 @@ avoid a word the repository already uses for something else — `project` means 
 workspace project, an Nx project and a GitHub project here, so it cannot also
 mean a projection.
 
+## Public imports and environment names
+
+Use named exports from a library's public entry point. For example, import
+`{ Tabs, TabsList, TabsTrigger } from "@sps/shared-ui-shadcn"`. Add a missing
+public export in the owning library. Avoid imports through control folders
+or internal source paths. Keep a documented entry point when it isolates a
+runtime, such as a collector that must never initialize the API database client.
+
+Name new environment variables after the setting they control. Use
+`DIAGNOSTICS_SOURCE` and the deployer's `PREVIEW_DIAGNOSTICS_SOURCE` for the
+two environments. Do not add an `SPS_` prefix to new settings. Keep the name
+consistent in readers, examples, workflows, templates and tests. When renaming
+an existing setting, document the change for installations that override it.
+
 ## Checking the tree
 
 `node tools/agents/code-placement.mjs` reports the part of this contract a tree

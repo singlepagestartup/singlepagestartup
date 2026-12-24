@@ -191,7 +191,8 @@ describe("a successful dump", () => {
    * Given a running postgres_postgres container
    * When the nightly job runs
    * Then pg_dump connects from inside that container using the application
-   *      login and requires password authentication
+   *      login, requires password authentication, and excludes the private
+   *      diagnostics data and checkpoints from the archive
    */
   test("runs pg_dump inside the running postgres container", () => {
     const result = runDump({ backupDirectory: createBackupDirectory() });
@@ -200,6 +201,11 @@ describe("a successful dump", () => {
     expect(
       result.calls.some((call) =>
         call.includes('pg_dump --host="$(hostname)"'),
+      ),
+    ).toBe(true);
+    expect(
+      result.calls.some((call) =>
+        call.includes('--exclude-table-data="sps_diagnostics.*"'),
       ),
     ).toBe(true);
   });
