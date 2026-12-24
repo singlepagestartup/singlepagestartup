@@ -642,12 +642,18 @@ Network failures allow a retry on focus or reconnection.
 
 ## Rate limits
 
-`ApiRateLimitMiddleware` runs before body parsing, observers, permission queries,
-HTTP caching and public file reads. It applies to all API routes, including
-public routes and the WebSocket handshake. CORS preflight ends before admission;
-WebSocket frames and the Next.js Host are outside this middleware.
+The API limits writes by default. `ApiRateLimitMiddleware` applies to new and
+existing routes before body parsing and permission checks. All methods except
+`GET`, `HEAD` and `OPTIONS` spend the write budgets, including `POST`, `PUT`,
+`PATCH` and `DELETE`. A controller's cache headers have no effect on admission.
+Blank `API_RATE_LIMIT_*` values use the defaults below.
 
-Every visitor spends an IP budget. A valid access JWT also spends a Subject
+Ordinary reads, public files, WebSocket upgrades, `GET /authentication/me` and
+`GET /authentication/is-authorized` skip the write counters and their JWT lookup.
+Session initialization and the OAuth callback have their own GET limits.
+The operator credential guard still checks submitted secrets on any method.
+
+Every visitor write spends an IP budget. A valid access JWT also spends a Subject
 budget. RBAC resolves the Subject and checks token type, expiry and logout
 revocation using its existing service. Changing devices, refreshing a JWT or
 changing social profiles does not create a new Subject budget. An invalid token
@@ -664,32 +670,26 @@ still applies.
 | Subject, 10 seconds | 20000   | `API_RATE_LIMIT_BURST_PER_SUBJECT`  |
 | Subject, minute     | 120000  | `API_RATE_LIMIT_MINUTE_PER_SUBJECT` |
 
-These defaults leave room for pages assembled from many widgets and related
-models. The minute budgets allow six full short-window budgets; the IP budgets
-are five times the Subject budgets to accommodate shared network addresses.
-They are starting values, not measured server capacity or a definition of an
-attack. Tune them against ordinary page loads, polling and expensive operations.
+The defaults allow high volumes of writes. Tune them against actual write
+traffic, including shared addresses, batch edits and client consistency checks.
 Set overrides in `apps/api/.env` locally or `tools/deployer/.env` for deployment,
-then restart or redeploy API. Empty settings use the defaults. Authentication
-routes retain their separate, lower budgets against credential guessing.
-A fixed window can admit two budgets around its boundary; the independent minute
-window also counts requests rejected by the short window. This mechanism limits
-request admission, not the execution time or concurrency of work already admitted.
-High-cost routes may need tighter domain limits and bounded execution queues.
+then restart or redeploy API. Requests near a fixed window boundary can spend
+two budgets in quick succession. The minute budget also counts writes rejected
+by the short window.
 
-Counters live in the configured KV store under `rate-limit:*`, shared by all API
-replicas. Counter increments and TTL updates run in one Redis transaction. No
-ban is written to a Subject or social profile. HTTP 429 includes `Retry-After`
-and `Cache-Control: no-store`; access resumes when the exhausted window ends.
-IPv4-mapped addresses are normalized and IPv6 clients share a /64 budget.
-Unknown peer information uses a common budget instead of bypassing the guard.
+Each API process keeps its own counters in memory. Restarting clears them and
+adding replicas increases the effective budget across the installation. Each
+rule tracks up to 10,000 keys per window. Additional keys share one overflow
+counter until the window expires. A timer releases the window even when
+traffic stops. IPv4-mapped addresses are normalized, IPv6 clients share a /64
+budget and unknown peers share a fallback budget.
 
-The global guard returns HTTP 503 if KV is unavailable. Commands have a bounded
-deadline; after a failure each process waits at least one second before retrying
-KV. Requests are refused during that interval, with no retry queue. The explicit
-`RBAC_RATE_LIMIT_ENABLED=false` switch disables limits for controlled tests.
-The lower-level route limiter remains configurable for standalone use; the
-application's global guard enforces availability of the shared store first.
+An exhausted budget returns HTTP 429 with `Retry-After` and
+`Cache-Control: no-store`. The Subject stays active. Redis can still store
+security summaries independently of the admission decision. Middleware
+consumers can explicitly inject a shared counter store. Use
+`RBAC_RATE_LIMIT_ENABLED=false` only for controlled tests because it disables
+both write and authentication limits.
 
 Authentication retains stricter, independent windows of
 `RBAC_RATE_LIMIT_WINDOW_IN_SECONDS` (default 60):
@@ -698,7 +698,8 @@ Authentication retains stricter, independent windows of
 | ----------------------------------------------------- | ------------------------------ | ------------------------------ |
 | `POST /email-and-password/authentication`             | IP: all calls; login: failures | 20 / 10, plus 50 failures/hour |
 | `POST /email-and-password/forgot-password`            | IP and normalized email        | 20 / 10                        |
-| Registration, reset password, Ethereum authentication | IP                             | 20                             |
+| Registration code and verification                   | IP and normalized login        | 20 / 10                        |
+| Reset password, Ethereum authentication, OAuth steps   | IP per operation               | 20                             |
 | Init and refresh                                      | IP                             | 60                             |
 | Wrong operator secret on any protected route          | IP                             | 10                             |
 
@@ -711,21 +712,19 @@ counters. Private and loopback addresses are counted too. Login gives the same
 201 `{ data: { ok: true } }` for every address. Registration still reports an
 existing identity; address confirmation is tracked in #280.
 
-Password authentication reserves a login's short-window and hourly slots in one
-Redis Lua operation before checking credentials. Parallel requests cannot all
-observe an unused slot. HTTP 401 retains the reservation; a successful login,
-validation error or server failure releases its own reservation. Completion is
-idempotent. A process crash conservatively keeps its pending slot until expiry.
-The per-IP route budget still counts every request, including successful logins.
+Password authentication reserves both slots in memory before checking
+credentials. Parallel checks count toward both limits. HTTP 401 keeps the
+failed attempt. Success, validation errors and server failures release only
+their own reservation. Repeated completions have no effect. The address budget
+counts every request, including successful logins.
 
 `RBAC_RATE_LIMIT_PASSWORD_FAILURES_PER_HOUR` defaults to 50. The short login
 budget uses `RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT` (10) and
-`RBAC_RATE_LIMIT_WINDOW_IN_SECONDS` (60 seconds). Redis supplies the clock.
-Windows start with activity and expire without being prolonged by rejected
-requests; they are not sliding windows. Requests near a boundary can consume
-both neighboring windows. All API replicas must use the same limits and store.
-Redis loss or eviction also loses counters; use a dedicated, monitored instance.
-If Redis cannot reserve a password attempt, authentication returns HTTP 503.
+`RBAC_RATE_LIMIT_WINDOW_IN_SECONDS` (60 seconds). Windows start with activity.
+Rejections never extend them. A successful check frees an entry with no other
+pending checks or failures. Expired entries are removed on access and once a
+minute while idle. At 50,000 tracked logins per process, new login keys receive
+429 until space opens. Existing entries keep their limits.
 
 Fifty failures/hour slows sustained guessing against one login by twelve times
 compared with ten/minute. It allows several rounds of ordinary typing mistakes,

@@ -8,6 +8,7 @@ import { type IService } from "../../../../service";
 import { type IParseQueryMiddlewareGeneric } from "../../../../middleware";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
+  approveGuestMetadata,
   isRecordCollection,
   recordRouteFor,
   withRecordReadScope,
@@ -25,9 +26,8 @@ export class Handler<
     next: Next,
   ): Promise<Response> {
     try {
-      const route = recordRouteFor(
-        this.service.repository?.configuration?.repository,
-      );
+      const config = this.service.repository?.configuration?.repository;
+      const route = recordRouteFor(config);
       if (!route && c.req?.path && isRecordCollection(c.req.path)) {
         throw new Error("Configuration error. Missing collection policy");
       }
@@ -41,6 +41,7 @@ export class Handler<
           false,
           this.service.repository?.appAssembly,
         );
+        if (!config?.sensitive) approveGuestMetadata(c);
         return c.json({ data });
       }
       const data = await count();

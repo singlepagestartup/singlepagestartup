@@ -107,7 +107,7 @@ it("saves a calendar day at UTC midnight alongside an edited datetime", async ()
   expect(datetime.value).toBe("09.10.2025 14:20");
   expect(screen.getAllByText("Hours")).toHaveLength(1);
   expect(screen.getAllByText("Minutes")).toHaveLength(1);
-  const november = screen.getByRole("grid", { name: "November 2025" });
+  const november = await screen.findByRole("grid", { name: "November 2025" });
   expect(
     within(november).getByRole("gridcell", { selected: true }).textContent,
   ).toBe("10");
@@ -148,7 +148,7 @@ it("rejects an incomplete datetime, clears to null, and restores date and time o
   expect(onSubmit).not.toHaveBeenCalled();
 
   fireEvent.change(datetime, { target: { value: "19.06.2026 17:25" } });
-  expect(screen.getByRole("grid", { name: "June 2026" })).toBeTruthy();
+  await screen.findByRole("grid", { name: "June 2026" });
   fireEvent.change(datetime, { target: { value: "" } });
   const june = screen.getByRole("grid", { name: "June 2026" });
   expect(within(june).queryByRole("gridcell", { selected: true })).toBeNull();
@@ -185,7 +185,7 @@ it("rejects incomplete and impossible days, accepts a leap day, and clears to nu
   }
 
   fireEvent.change(date, { target: { value: "29.02.2028" } });
-  const february = screen.getByRole("grid", { name: "February 2028" });
+  const february = await screen.findByRole("grid", { name: "February 2028" });
   expect(
     within(february).getByRole("gridcell", { selected: true }).textContent,
   ).toBe("29");

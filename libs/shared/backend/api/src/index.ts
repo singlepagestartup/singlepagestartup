@@ -40,6 +40,7 @@ export * from "./lib/repository";
 export * from "./lib/repository/database/record-access";
 export {
   consistencyContext,
+  createSnapshotCache,
   trackRepositoryRead,
   withConsistencyDatabase,
   withConsistencyTransaction,

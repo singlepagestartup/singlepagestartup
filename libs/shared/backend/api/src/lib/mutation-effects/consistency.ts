@@ -17,6 +17,7 @@ import {
   HOST_SERVICE_REVALIDATION_SECRET,
   HTTP_CACHE_MAX_ENTRY_BYTES,
   MIDDLEWARE_HTTP_CACHE,
+  PUBLIC_ASSET_REVISION_CONTEXT_KEY,
   PUBLIC_READ_CACHE_TTL_MS,
   PUBLIC_READ_CACHE_MAX_SIZE,
   RBAC_PUBLIC_CONTEXT_KEY,
@@ -171,6 +172,8 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
   const metrics = {
     cacheHits: 0,
     cacheMisses: 0,
+    snapshotCacheHits: 0,
+    snapshotCacheMisses: 0,
     shadowMatches: 0,
     shadowMismatches: 0,
     shadowRaces: 0,
@@ -670,7 +673,17 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       options: { metadata?: boolean; excludedRoutes?: IRouteRule[] } = {},
     ) {
       const excludedRoutes = new RouteMatcher(options.excludedRoutes ?? []);
+      const readRevision = () => (canReuse() ? revision : undefined);
       return createMiddleware(async (c, next) => {
+        if (
+          c.req.path.startsWith("/public/") &&
+          (c.req.method === "GET" || c.req.method === "HEAD") &&
+          isGuestRequest(c) &&
+          c.req.header("Cache-Control") !== "no-store"
+        ) {
+          c.set(PUBLIC_ASSET_REVISION_CONTEXT_KEY, readRevision);
+          return next();
+        }
         if (
           !c.req.path.startsWith("/api/") ||
           c.req.path.startsWith("/api/consistency") ||
@@ -692,6 +705,13 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         }
         const startedAtRevision = revision;
         const context: IConsistencyReadContext = {
+          onSnapshotRead(hit) {
+            if (hit) {
+              metrics.snapshotCacheHits++;
+            } else {
+              metrics.snapshotCacheMisses++;
+            }
+          },
           queryTag: c.req
             .header("X-SPS-Query-Tag")
             ?.match(/^sps:q:[a-f0-9]{64}$/)?.[0],
@@ -763,6 +783,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
             if (
               publicReadAuthorized(c) &&
               tag &&
+              !/\bno-store\b/i.test(c.req.header("Cache-Control") ?? "") &&
               HOST_SERVICE_REVALIDATION_SECRET &&
               props.invalidateTags &&
               failures === 0 &&

@@ -10,6 +10,12 @@ import { readNext } from "./read-next";
 
 const mockEntries = new Map<string, unknown>();
 const mockTags: string[][] = [];
+// A test can model two sibling readers in a single server render.
+let mockRender: Map<string, unknown> | undefined;
+jest.mock("react", () => ({
+  ...jest.requireActual("react"),
+  cache: (create: () => unknown) => () => mockRender ?? create(),
+}));
 jest.mock("next/cache", () => ({
   unstable_cache:
     (
@@ -39,10 +45,49 @@ beforeEach(() => {
   mockTags.length = 0;
 });
 afterEach(() => {
+  mockRender = undefined;
   if (original === undefined)
     delete process.env.HOST_SERVICE_REVALIDATION_SECRET;
   else process.env.HOST_SERVICE_REVALIDATION_SECRET = original;
   jest.restoreAllMocks();
+});
+
+it("shares a simultaneous guest read only within a render and gives each reader a body", async () => {
+  mockRender = new Map();
+  const options = await consistencyRequestOptions(url, { next: {} });
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ data: "first" }, { headers }))
+    .mockResolvedValueOnce(Response.json({ data: "next" }, { headers }));
+  const [left, right] = await Promise.all([
+    readNext(url, options),
+    readNext(url, options),
+  ]);
+  expect(await left.json()).toEqual({ data: "first" });
+  expect(await right.json()).toEqual({ data: "first" });
+  expect(request).toHaveBeenCalledTimes(1);
+  mockRender = new Map();
+  mockEntries.clear();
+  expect(await (await guest()).json()).toEqual({ data: "next" });
+});
+
+it("does not share a private response between concurrent readers", async () => {
+  mockRender = new Map();
+  const options = await consistencyRequestOptions(url, { next: {} });
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ data: "one" }))
+    .mockResolvedValueOnce(Response.json({ data: "two" }));
+  const responses = await Promise.all([
+    readNext(url, options),
+    readNext(url, options),
+  ]);
+  expect(await Promise.all(responses.map((r) => r.json()))).toEqual([
+    { data: "one" },
+    { data: "two" },
+  ]);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(mockEntries.size).toBe(0);
 });
 
 it("caches a list and each permitted detail independently and rechecks an omitted detail", async () => {
@@ -140,14 +185,17 @@ it("skips the cache without a revalidation secret or a complete API registration
   expect(mockEntries.size).toBe(0);
 });
 
-it("never serves the stale entry during background renewal", async () => {
-  jest
+it("reuses a registered guest body through hour 23 and checks access again after a day", async () => {
+  const request = jest
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(Response.json({ data: "public" }, { headers }))
     .mockResolvedValueOnce(Response.json({}, { status: 403 }));
   expect((await guest()).status).toBe(200);
   const now = Date.now();
-  jest.spyOn(Date, "now").mockReturnValue(now + 3_601_000);
+  const clock = jest.spyOn(Date, "now").mockReturnValue(now + 23 * 3600000);
+  expect((await guest()).status).toBe(200);
+  expect(request).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(now + 86401000);
   expect((await guest()).status).toBe(403);
 });
 

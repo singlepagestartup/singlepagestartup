@@ -1,7 +1,7 @@
 /**
- * BDD Suite: fixed-window attempt counters in the KV store.
+ * BDD Suite: fixed-window attempt counters in memory and an optional shared store.
  *
- * Given: a limiter over a KV store and a clock the test controls.
+ * Given: a limiter and a clock the test controls.
  * When: attempts are counted and read within and across windows, the store
  *       fails, and a request over its budget is refused.
  * Then: the attempt that exceeds a budget is reported with the seconds left in
@@ -25,6 +25,36 @@ const WINDOW = {
   limit: 3,
   windowInSeconds: 60,
 };
+
+it("counts concurrent requests locally and retires a full window without evicting blocked identities", async () => {
+  let now = 119_100;
+  const limiter = createRateLimiter({ now: () => now, maxKeysPerWindow: 1 });
+  const result = await Promise.all(
+    Array.from({ length: 5 }, () => limiter.count(WINDOW)),
+  );
+  expect(result.map((item) => item?.limited)).toEqual([
+    false,
+    false,
+    false,
+    true,
+    true,
+  ]);
+  expect(result.filter((item) => item?.firstExceeded)).toHaveLength(1);
+  const extra = { ...WINDOW, key: "other", limit: 1 };
+  expect((await limiter.count(extra))?.limited).toBe(false);
+  expect((await limiter.count({ ...extra, key: "new" }))?.limited).toBe(true);
+  expect(await limiter.read(WINDOW)).toMatchObject({
+    attempts: 5,
+    limited: true,
+    retryAfterInSeconds: 1,
+  });
+  expect(
+    (await limiter.count({ ...WINDOW, prefix: "another" }))?.attempts,
+  ).toBe(1);
+  now = 120_000;
+  expect((await limiter.read(extra))?.attempts).toBe(0);
+  expect((await limiter.count(WINDOW))?.attempts).toBe(1);
+});
 
 function createStore() {
   const counters = new Map<string, number>();

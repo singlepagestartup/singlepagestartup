@@ -649,9 +649,8 @@ fs.appendFileSync(process.argv[2], JSON.stringify({ operation: process.argv[3], 
   },
 );
 
-test("the release reconciles only this deployment's public MCP endpoint", (t) => {
+test("manual MCP discovery in release mode reconciles only the local public endpoint", (t) => {
   const directory = temporary(t);
-  const step = workflow("mcp.yml").jobs["publish-discovery"].steps.at(-1);
   const env = {
     PATH: `${directory}:${process.env.PATH}`,
     DOMAIN: "example.test",
@@ -676,11 +675,13 @@ echo "$SERVICE_URL $STATE $ENVIRONMENT_TYPE $MCP_DNSSEC_ENABLED" >> "$LOG"
     { MCP_SERVICE_PUBLIC_URL: "https://old.example.test/mcp" },
     { MCP_SERVICE_PUBLIC_URL: "https://agent.example.test/mcp" },
   ]) {
-    const run = spawnSync("bash", ["-c", step.run], {
-      cwd: root,
+    const run = spawnSync("bash", ["./mcp_dns_aid.sh", "release"], {
+      cwd: deployer,
       env: { ...env, ...overrides },
       encoding: "utf8",
+      timeout: 5000,
     });
+    assert.ifError(run.error);
     assert.equal(run.status, 0, run.stderr);
     assert.ok(!run.stdout.includes(env.ROOT_CLOUDFLARE_ACCOUNT_API_KEY));
   }
@@ -764,7 +765,7 @@ test("manual preview never falls back to the production log source", (t) => {
 });
 
 test(
-  "the running Host and API receive the selected key, only production can send",
+  "Host and API share their revalidation secret and only production can send IndexNow updates",
   { skip: Boolean(spawnSync("ansible-playbook", ["--version"]).error) },
   (t) => {
     const directory = temporary(t);
@@ -782,7 +783,6 @@ test(
       DOCKER_HUB_SERVICE_REPOSITORY: "api",
       DATABASE_NAME: "fixture",
       diagnostics_journal_gid: 123,
-      HOST_SERVICE_REVALIDATION_SECRET: "fixture",
       RBAC_SECRET_KEY: "fixture",
       RBAC_JWT_SECRET: "fixture",
       RBAC_COOKIE_SESSION_SECRET: "fixture",
@@ -823,7 +823,7 @@ test(
     writeFileSync(
       path.join(directory, ".env"),
       "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n" +
-        "DIAGNOSTICS_SOURCE=logs-ansible-up\nPREVIEW_DIAGNOSTICS_SOURCE=logs-ansible-up-preview\n",
+        "HOST_SERVICE_REVALIDATION_SECRET=shared-fixture\nDIAGNOSTICS_SOURCE=logs-ansible-up\nPREVIEW_DIAGNOSTICS_SOURCE=logs-ansible-up-preview\n",
     );
     for (const [branch, key, enabled] of [
       ["ansible-up", "live-123456", "true"],
@@ -837,8 +837,9 @@ test(
             '. "$1/get_env.sh"',
             '. "$1/ansible_vars.sh"',
             "load_indexnow_key ./up.sh",
+            "load_host_revalidation_secret ./up.sh",
             "DIAGNOSTICS_SOURCE=$(get_diagnostics_source ./api.sh)",
-            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED DIAGNOSTICS_SOURCE",
+            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED DIAGNOSTICS_SOURCE HOST_SERVICE_REVALIDATION_SECRET",
           ].join(" && "),
           "fixture",
           deployer,
@@ -856,6 +857,11 @@ test(
       const api = readFileSync(path.join(directory, "api.env"), "utf8").split(
         "\n",
       );
+      for (const service of [host, api]) {
+        assert.ok(
+          service.includes("HOST_SERVICE_REVALIDATION_SECRET=shared-fixture"),
+        );
+      }
       assert.ok(host.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_ENABLED=" + enabled));

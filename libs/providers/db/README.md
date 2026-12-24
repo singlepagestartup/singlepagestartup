@@ -97,9 +97,13 @@ journal independently. LISTEN/NOTIFY wakes it; a one-second control poll
 recovers missed notifications.
 
 Delivery retention is seven days. Unprocessed outbox entries are not removed.
-Identical query/auth/version registrations reuse one opaque ref. Query capabilities
-have five-minute renewable leases; tag registrations remain
-for 12 hours 7 minutes to cover the maximum supported Next cache lifetime.
+Identical query/auth/version registrations reuse one opaque ref. The ref
+has a renewable five-minute lease. Consistency retains the dependencies of
+tagged Host queries for 49 hours. A guest read cached for almost a day can
+feed a new document that stays fresh for another day. During a rolling
+upgrade, cleanup extends shorter registrations from the previous API
+before they expire. This does not renew access to a ref. Other registrations
+keep the database default of 12 hours and 7 minutes.
 `ConsistencyStore.status()` reports epoch, newest/oldest cursor and outbox lag.
 `npx nx run @sps/providers-db:consistency-status` also reports pending writes,
 active/retained refs, generations and delivery rows. The operator-only API

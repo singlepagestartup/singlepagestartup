@@ -182,6 +182,13 @@ describe("a fresh bootstrap", () => {
     expect(apiRun.stdout).not.toContain("superuser");
   });
 
+  test("creates a dedicated Host revalidation secret on a new installation", () => {
+    expect(api["HOST_SERVICE_REVALIDATION_SECRET"]).toMatch(/^[0-9a-f]{64}$/);
+    expect(api["HOST_SERVICE_REVALIDATION_SECRET"]).not.toBe(
+      api["RBAC_SECRET_KEY"],
+    );
+  });
+
   /**
    * BDD Scenario: Two roles with their own passwords
    * Given a fresh database bootstrap
@@ -351,7 +358,7 @@ describe("Host MCP discovery environment", () => {
     );
     writeFileSync(
       path.join(root, hostEnv),
-      "HOST_SERVICE_REVALIDATION_SECRET=existing-secret\n",
+      "HOST_SERVICE_REVALIDATION_SECRET=revalidate-secret\n",
     );
     expect(runShell(root, "./create_env.sh").status).toBe(0);
     expect(readHostEndpoint(root)).toBe(customMcpUrl);
@@ -464,13 +471,86 @@ describe("Host MCP discovery environment", () => {
     expect(readHostEndpoint(root)).toBeUndefined();
   });
 
+  test("copies the API secret and reports conflicting values without printing or changing them", () => {
+    const root = fixture("host-secret");
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    const file = path.join(root, hostEnv);
+    const secret = readEnv(
+      path.join(root, "apps/api/.env"),
+    ).HOST_SERVICE_REVALIDATION_SECRET;
+    expect(readEnv(file).HOST_SERVICE_REVALIDATION_SECRET).toBe(secret);
+    const quoted = `export HOST_SERVICE_REVALIDATION_SECRET="${secret}"\n`;
+    writeFileSync(file, quoted);
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    expect(readFileSync(file, "utf8")).toContain(quoted);
+    const override = "HOST_SERVICE_REVALIDATION_SECRET=other-host-secret\n";
+    writeFileSync(file, override);
+    const result = runShell(root, "./create_env.sh");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("HOST_SERVICE_REVALIDATION_SECRET");
+    expect(result.stderr + result.stdout).not.toContain(secret);
+    expect(result.stderr + result.stdout).not.toContain("other-host-secret");
+    expect(readFileSync(file, "utf8")).toBe(override);
+  });
+
+  test("rejects a quoted empty API secret before copying it into Host", () => {
+    const root = fixture("empty-api-secret");
+    const target = path.join(root, hostEnv);
+    writeFileSync(
+      path.join(root, "apps/api/.env"),
+      'HOST_SERVICE_REVALIDATION_SECRET=""\nRBAC_SECRET_KEY=rbac-secret\n',
+    );
+    writeFileSync(target, "EXISTING=yes\n");
+    const result = runShell(path.join(root, "apps/host"), "./create_env.sh");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("HOST_SERVICE_REVALIDATION_SECRET");
+    expect(readFileSync(target, "utf8")).toBe("EXISTING=yes\n");
+  });
+
+  test.each(["host", "api"])(
+    "refuses an unconfigured %s before writing the deployment environment",
+    (app) => {
+      const root = fixture("required-" + app);
+      const target = path.join(
+        root,
+        "apps",
+        app,
+        app === "host" ? ".env.local" : ".env",
+      );
+      writeFileSync(target, "EXISTING=yes\n");
+      for (const value of ["", "  ", "X".repeat(64)]) {
+        const result = runShell(
+          root,
+          "./create_env.sh " + app + " deployment",
+          {
+            HOST_SERVICE_REVALIDATION_SECRET: value,
+          },
+        );
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain("HOST_SERVICE_REVALIDATION_SECRET");
+        expect(readFileSync(target, "utf8")).toBe("EXISTING=yes\n");
+      }
+      const result = runShell(root, "./create_env.sh " + app + " deployment", {
+        HOST_SERVICE_REVALIDATION_SECRET: "shared-deployment-secret",
+      });
+      expect(result.status).toBe(0);
+      expect(readEnv(target).HOST_SERVICE_REVALIDATION_SECRET).toBe(
+        "shared-deployment-secret",
+      );
+    },
+  );
+
   test("does not inherit MCP configuration into the Host deployment env", () => {
     const root = fixture("mcp-deployment");
     writeFileSync(
       path.join(root, "apps/mcp/.env"),
       `MCP_SERVICE_PUBLIC_URL=${defaultMcpUrl}\n`,
     );
-    expect(runShell(root, "./create_env.sh host deployment").status).toBe(0);
+    expect(
+      runShell(root, "./create_env.sh host deployment", {
+        HOST_SERVICE_REVALIDATION_SECRET: "deployment-fixture",
+      }).status,
+    ).toBe(0);
     const deployed = readEnv(path.join(root, "apps/host/.env.local"));
     expect(deployed["HOST_PUBLIC_MCP_URL"]).toBeUndefined();
   });

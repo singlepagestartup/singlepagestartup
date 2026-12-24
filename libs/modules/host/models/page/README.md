@@ -76,6 +76,12 @@ content before enabling a redirect.
 For public document GET and HEAD requests, the Host proxy calls
 `Page.redirectByUrl` before choosing HTML or Markdown. The API uses the
 unique URL index to check for a redirect and verifies the chain on a match.
+When Host revalidation is configured, each Host process remembers a public
+redirect or its absence for up to `PUBLIC_READ_CACHE_TTL_MS` (30 seconds by
+default). Only successful guest responses with a registered Consistency tag
+qualify. Tag or path revalidation removes the matching entry. Layout
+revalidation clears the redirect cache. Each request still constructs its
+own localized destination and query string.
 The lookup has a 1.5-second timeout. If it fails, regular routing continues.
 The old URL can then return 404 until the lookup recovers.
 
@@ -90,8 +96,9 @@ schemas remain independent of presentation variants. Administrative reads use
 the same SDK contracts and the caller's credentials.
 
 The API response cache tracks the actual dependencies of Page operations,
-including dynamic URL sources. Host renders the public document on each request
-so the API can recheck permissions for nested records. Layouts read the locale
+including dynamic URL sources. Host renders eligible guest documents on
+first use and revalidates them after 86,400 seconds or an earlier dependency
+change. Layouts read the locale
 from the `[language]` route parameter. Admin has a separate route.
 
 The `document` Page variant is a server reader for `Page.resolvePageSeo`.
@@ -102,7 +109,7 @@ The root loading boundary is omitted so a missing Page returns HTTP 404.
 Global errors and unmatched routes have standalone fallback documents.
 
 Eligible anonymous Page/Metadata SDK reads use the Next data cache and
-consistency tags. The route sets a default revalidation interval of one hour.
+consistency tags.
 Nested API reads contribute their dependencies to the consistency context.
 Committed mutations invalidate those tags asynchronously before notification
 delivery, including captured direct database writes. Record detail requests,

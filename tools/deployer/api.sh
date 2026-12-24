@@ -6,16 +6,17 @@ set +x
 prepare_first_admin_credentials "${1:-}" "${2:-}" || exit 1
 get_environment_type $2
 
-./create_inventory.sh || exit 1
-
 . ./get_env.sh
-if [ "$1" != "down" ]; then load_indexnow_key "$BASH_SOURCE" || exit 1; fi
+if [ "$1" != "down" ]; then
+    load_indexnow_key "$BASH_SOURCE" || exit 1
+    load_host_revalidation_secret "$BASH_SOURCE" || exit 1
+fi
+./create_inventory.sh || exit 1
 . ./ansible_vars.sh
 
 DOMAIN=$(get_env "$BASH_SOURCE" "DOMAIN")
 
 HOST_SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "HOST_SERVICE_SUBDOMAIN")
-HOST_SERVICE_REVALIDATION_SECRET=$(get_env "$BASH_SOURCE" "HOST_SERVICE_REVALIDATION_SECRET")
 
 SERVICE_NAME=$(get_env "$BASH_SOURCE" "API_SERVICE_NAME")
 SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "API_SERVICE_SUBDOMAIN")

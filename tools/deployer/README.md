@@ -305,13 +305,11 @@ publishes the MCP hostname and HTTPS port. The public server card at
 
 ### DNSSEC for production discovery
 
-The initial MCP deployment and the production release workflow run the same
-Ansible playbook. To apply the DNS configuration from `tools/deployer/.env`
-without restarting any service, run `./mcp_dns_aid.sh present production` from
-`tools/deployer`. A full deployment reconciles withdrawals as well. A release
-skips discovery when the public URL is missing or points outside this
-installation. Releases never delete records or move an existing binding.
-Use the full MCP deployment to change the website hostname or MCP target.
+The MCP deployment manages discovery and DNSSEC. Image releases leave DNS
+unchanged. To apply the DNS configuration from `tools/deployer/.env` without
+restarting any service, run `./mcp_dns_aid.sh present production` from
+`tools/deployer`. Use the full MCP deployment to change the website hostname
+or MCP target or to withdraw a record.
 
 Publishing a local MCP endpoint enables Cloudflare signing for the entire
 production zone by default. Set `MCP_DNSSEC_ENABLED=false` before deployment
@@ -765,8 +763,14 @@ API and Host share `HOST_SERVICE_REVALIDATION_SECRET`. The API sends it in
 `X-HOST-REVALIDATION-SECRET`. When Host rejects a request, Consistency leaves
 the batch pending and retries it.
 
-Configure both services before releasing the upgrade. Update the API and Host
-as part of the same rollout so their request format and credential match.
+The API and Host require this secret at startup. The deployer checks the
+shared setting before provisioning and the containers check it before API
+migrations or Host warmup. An empty value, whitespace or the example
+placeholder stops startup. The Host image build needs no secret.
+
+Configure both services before releasing the upgrade. Separate processes
+can validate their local settings only. After rotating the secret, verify
+that a page edit invalidates the cached document on each Host replica.
 
 1. Generate a value with `openssl rand -hex 32` for each environment.
 2. Set it as `HOST_SERVICE_REVALIDATION_SECRET` in `tools/deployer/.env` and
@@ -776,8 +780,11 @@ as part of the same rollout so their request format and credential match.
    workflow or `./api.sh up` and `./host.sh up` from `tools/deployer`.
    An image release alone does not add the variable to existing services.
 
-In an existing developer checkout, set the same value in `apps/api/.env`
-and `apps/host/.env.development.local`, then restart both services.
+On a new local installation, `./create_env.sh` generates the secret in
+`apps/api/.env` and copies it to `apps/host/.env.development.local`.
+On an existing checkout, keep the API value and run `./create_env.sh`
+to fill a missing Host entry. If the files disagree, align them manually.
+Restart both services after changing the value.
 
 ### Traefik log level
 
@@ -1608,20 +1615,29 @@ API startup applies consistency infrastructure migrations before model and
 relation migrations, finishes seeding, and then starts the HTTP listener.
 A failed migration or seed stops startup. The API service health check probes
 its loopback `authentication/me` endpoint and requires a successful HTTP
-response; an unauthenticated request returns an empty session. The 30-minute
-startup allowance covers migrations. The probe sends `Cache-Control: no-store`
+response. The API stack template allows 30 minutes for startup. Compare that
+allowance with the measured migration and seed time on staging before rollout.
+The probe sends `Cache-Control: no-store`
 so cache-version lookups cannot stall the liveness request. Without credentials,
 the endpoint returns an empty session without querying subjects or identities.
 With `start-first` updates, Swarm retains the previous API task until the new
 task passes this check. Existing services must apply the API compose health
 check once before an image with synchronous migrations is rolled out.
 
-The API release job waits for its Swarm update and every target-image task to
-reach `running` before dependent service jobs can continue. It resolves the
-service and endpoint from the existing Portainer webhook; no separate service
-ID map is required. A paused update, rollback, missing health check or timeout
-fails the job and keeps dependent services on their previous images. Check the
-gate with `node --test tools/deployer/portainer/wait-service.test.mjs`.
+For production and preview, [the release workflow](../../.github/workflows/release.yml)
+builds and publishes the image, then sends independent Portainer webhooks for
+API, Host, LLM, MCP and Telegram. Each POST carries the published tag and
+manifest digest. Each job ends when its HTTP request finishes, with a timeout
+of 40 seconds. A failed request fails that job. The other requests can still
+run.
+
+Swarm pulls the image and manages startup, health checks and replacement.
+GitHub Actions reports webhook delivery. Verify the running versions and
+service health separately using [step 5 of the upgrade procedure](#upgrade-an-existing-deployment).
+Services can switch versions in any order. Check that the new Host works with
+the previous API during migrations and that existing clients work with the
+new API. A Host that starts early can exhaust its cache warmup attempts
+before the API is ready.
 
 At the end of `api:db:seed`, the new API task clears the HTTP response cache
 directly in KV if caching is enabled. The previous task can still serve
@@ -1636,8 +1652,9 @@ The local Host, internal Host service and API must all report the image's
 it on the health check with `X-SPS-Deployment-Probe: 1`. The runtime then
 sends one operator POST to the internal Agent using `API_SERVICE_URL` and
 `RBAC_SECRET_KEY`. It never forwards the key to Host or follows redirects.
-Missing configuration skips warmup. The job checks readiness up to 60 times,
-waiting ten seconds between attempts. The POST has a 30-minute deadline,
+Missing configuration skips warmup. The job checks readiness up to 390 times,
+waiting ten seconds between attempts to cover an hour of API startup.
+The POST has a 30-minute deadline,
 including the wait for response headers while Agent visits the pages.
 The site stays up if the warmup fails.
 
@@ -1655,18 +1672,12 @@ if the service already has a hook. A login failure or a mismatched hook stops
 the play before publishing an update URL. The server and the deployer keep the
 token-bearing files readable only by their owner (mode `0600`).
 
-Release workflows still update each service through its Portainer webhook. A
-shared preparation job first pulls every unique release image through the
-Portainer Docker API and waits for extraction to finish. This prevents API,
-Host, LLM, MCP, and Telegram Swarm tasks from concurrently extracting the same
-large image before their webhooks run.
-
-The release passes the published manifest digest to both the preparation job
-and the service webhooks. Both pulls use that digest. When given a tag alone,
-the standalone preparation job and the Ansible playbook resolve it in the
-registry before pulling. If cleanup runs between preparation and service
-startup, the webhook can fetch the same digest again. Release tags remain
-available in the registry.
+Several services may pull the same large image at once. For a manual rollout,
+the standalone [Prepare Docker images workflow](../../.github/workflows/prepare-docker-images.yml)
+can pull each unique image through Portainer in advance. It runs separately
+from releases. Given a tag alone, this workflow and the Ansible playbook
+resolve its digest in the registry before pulling. If cleanup removes a
+prepared image, Swarm can fetch the pinned digest again.
 
 The server's root cron job runs every five minutes. It removes stopped
 containers, then removes all images without a container, including tagged
@@ -1750,16 +1761,16 @@ image releases preserve and update the volume automatically.
 
 ## API admission and proxy addresses
 
-All API replicas must share the same KV store and `API_RATE_LIMIT_*` settings.
-The defaults allow a Subject 20000 requests per 10 seconds and 120000 per minute;
-an IP gets 100000 and 600000. These budgets leave room for pages assembled from
-many widgets, including several users behind one IP. The values are initial
-budgets to tune against normal traffic, not a claim about the server's capacity.
-Limits do not replace CDN/WAF protection against distributed floods, network
-saturation, or per-operation resource bounds. The Next.js Host is a separate
-entry point.
+The API limits writes in each process by default. All methods except GET,
+HEAD and OPTIONS spend the general budgets. Session creation and OAuth
+callbacks have separate limits even on GET. Profile and permission reads
+skip the counters. The operator credential guard checks supplied secrets
+on every method. Setting `RBAC_RATE_LIMIT_ENABLED=false` disables all these
+limits, including password protection.
 
-Set the four values in `tools/deployer/.env` before deploying API:
+Each API replica has its own counters. A restart resets them. Set overrides
+consistently across replicas and allow for traffic distribution when sizing
+the limits. Blank `API_RATE_LIMIT_*` settings use the following defaults.
 
 ```dotenv
 API_RATE_LIMIT_BURST_PER_SUBJECT=20000
@@ -1771,9 +1782,8 @@ API_RATE_LIMIT_MINUTE_PER_ADDRESS=600000
 For local API startup, put overrides in `apps/api/.env` and restart API.
 For GitHub Actions deployment, use repository secrets with these names for
 production and the `PREVIEW_` prefix for preview. Both workflows pass the values
-through the deployer into the API container. Empty settings use the defaults;
-existing explicit overrides remain in effect. Authentication route budgets
-are separate and are not raised by these variables.
+through the deployer into the API container. Existing explicit overrides remain
+in effect.
 
 The deployer publishes Traefik ports 80/443 in host mode, preserving the peer IP.
 It uses `stop-first` updates because two tasks on the same node cannot bind those
@@ -1812,11 +1822,12 @@ sudo journalctl -t "$tag" --since '1 hour ago' --no-pager -o cat |
 ```
 
 To locate a particular Subject, add `and .subjectId == $id` to the predicate
-and pass `--arg id "$subject_id"` to jq. HTTP 429 carries `Retry-After`; clients
-should wait that long rather than retry immediately. The temporary marker is a
-Redis counter with TTL under `rate-limit:*`. It disappears automatically and
-never changes the account's status. A KV outage returns HTTP 503 with a one-second
-retry delay; bounded commands and a short retry pause prevent an unbounded queue.
+and pass `--arg id "$subject_id"` to jq. Clients receiving HTTP 429 should
+wait for the interval in `Retry-After`. The counters expire automatically.
+Account status stays unchanged. Redis still stores aggregate security
+summaries. The default limiter makes its decision in memory. See
+[RBAC rate limits](../../libs/modules/rbac/models/subject/README.md#rate-limits)
+for window sizes and capacity limits.
 
 A new environment setting must be passed through both production and preview
 sections of `.github/workflows/ansible.yml`, `api.sh`, and `api/api.env.j2`.

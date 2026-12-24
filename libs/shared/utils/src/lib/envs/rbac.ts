@@ -54,6 +54,15 @@ export const RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY =
 
 export const RBAC_RATE_LIMIT_ENABLED =
   process.env["RBAC_RATE_LIMIT_ENABLED"] !== "false";
+
+/** Per API process. Zero disables optional, version-checked RBAC reads. */
+const readTtl = Number(process.env["RBAC_READ_CACHE_TTL_MS"] ?? 30000);
+export const RBAC_READ_CACHE_TTL_MS =
+  process.env["MIDDLEWARE_HTTP_CACHE"] === "true" &&
+  Number.isSafeInteger(readTtl) &&
+  readTtl > 0
+    ? readTtl
+    : 0;
 export const RBAC_RATE_LIMIT_WINDOW_IN_SECONDS =
   Number(process.env["RBAC_RATE_LIMIT_WINDOW_IN_SECONDS"]) || 60;
 /** No forwarding headers are trusted on a direct API installation. */
@@ -75,7 +84,7 @@ export const RBAC_RATE_LIMIT_OPERATOR_SECRET_FAILURES_PER_ADDRESS =
   Number(process.env["RBAC_RATE_LIMIT_OPERATOR_SECRET_FAILURES_PER_ADDRESS"]) ||
   10;
 
-/** Short bursts and sustained traffic have independent fixed-window budgets. */
+/** Per-process write budgets. Authentication has its own narrower limits. */
 export const API_RATE_LIMIT_BURST_PER_ADDRESS =
   Number(process.env["API_RATE_LIMIT_BURST_PER_ADDRESS"]) || 100_000;
 export const API_RATE_LIMIT_MINUTE_PER_ADDRESS =

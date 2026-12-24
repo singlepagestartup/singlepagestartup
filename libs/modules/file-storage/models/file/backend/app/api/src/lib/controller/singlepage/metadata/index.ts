@@ -1,4 +1,5 @@
 import {
+  approveGuestMetadata,
   recordCollectionMetadata,
   withRecordReadScope,
 } from "@sps/shared-backend-api";
@@ -27,6 +28,8 @@ export class Handler {
         if (!file) {
           throw new Error("Not Found error. File not found");
         }
+        // Private storage returns presentation fields only. Never share them.
+        if ("file" in file) approveGuestMetadata(c);
         return c.json({ data: file });
       }
       const data = await withRecordReadScope(
@@ -39,7 +42,9 @@ export class Handler {
         false,
         this.service.repository.appAssembly,
       );
-      return c.json(recordCollectionMetadata(data));
+      const result = recordCollectionMetadata(data);
+      approveGuestMetadata(c);
+      return c.json(result);
     } catch (error) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });

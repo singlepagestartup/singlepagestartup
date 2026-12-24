@@ -1,10 +1,23 @@
+/**
+ * BDD Suite: Consistency reads across requests.
+ * Given a process with a warm cache and a separate writer
+ * When a dependency changes before delivery or an old request finishes late
+ * Then the next snapshot reads current data and retains its exact dependencies.
+ */
 import { pgTable, uuid, integer, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { getDrizzle } from "@sps/shared-backend-database-config";
+jest.mock("@sps/shared-backend-database-config", () => ({
+  ...jest.requireActual("@sps/shared-backend-database-config"),
+  getDrizzle: jest.fn(),
+}));
 jest.mock("@sps/providers-db/consistency", () => ({
   ConsistencyStore: jest.fn(),
 }));
 import { createMemoryCache } from "@sps/shared-utils";
 import {
   consistencyContext,
+  createSnapshotCache,
+  withConsistencySnapshot,
   readDependencyKeys,
   scopeDependencyKey,
   trackRepositoryRead,
@@ -27,6 +40,89 @@ const context = (): IConsistencyReadContext => ({
   resources: new Set(),
   complete: true,
   isCovered: async () => true,
+});
+
+describe("versioned reads", () => {
+  it("does not substitute a different entry while a hit is being validated", async () => {
+    const pending = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const current = [{ epoch: "one", valid: true }];
+    const execute = jest.fn(async () => current);
+    jest.mocked(getDrizzle).mockReturnValue({
+      transaction: (run: (tx: object) => Promise<unknown>) => run({ execute }),
+    } as any);
+    const cached = createSnapshotCache<string>({ ttlMs: 30000, maxSize: 8 });
+    const read = (version: string) =>
+      consistencyContext.run(context(), () =>
+        withConsistencySnapshot(() =>
+          cached("route", async () => {
+            consistencyContext
+              .getStore()!
+              .dependencies.set("permission", version);
+            return version;
+          }),
+        ),
+      );
+    await read("1");
+    execute.mockImplementationOnce(async () => {
+      pending.resolve();
+      await resume.promise;
+      return current;
+    });
+    const older = read("1");
+    await pending.promise;
+    execute.mockResolvedValueOnce([{ epoch: "one", valid: false }]);
+    expect(await read("2")).toBe("2");
+    resume.resolve();
+    expect(await older).toBe("1");
+    execute.mockResolvedValueOnce([{ epoch: "one", valid: false }]);
+    expect(await read("2")).toBe("2");
+  });
+
+  it("isolates accounts, rejects stale versions and skips writes and incomplete reads", async () => {
+    let epoch = "first";
+    let version = "1";
+    const tx = {
+      execute: jest.fn(async () => [{ epoch, valid: true }]),
+    };
+    const transaction = async (
+      run: (database: typeof tx) => Promise<unknown>,
+    ) => run(tx);
+    jest.mocked(getDrizzle).mockReturnValue({ transaction } as any);
+    const cached = createSnapshotCache<{ account: string; version: string }>({
+      ttlMs: 30000,
+      maxSize: 8,
+    });
+    const load = jest.fn(async (account: string) => {
+      consistencyContext.getStore()!.dependencies.set(account, version);
+      return { account, version };
+    });
+    const read = (account: string, scope = context()) =>
+      consistencyContext.run(scope, () =>
+        withConsistencySnapshot(() => cached(account, () => load(account))),
+      );
+    const first = await read("a");
+    first.account = "changed";
+    const next = context();
+    expect(await read("a", next)).toEqual({ account: "a", version: "1" });
+    expect(next.dependencies.get("a")).toBe("1");
+    expect(load).toHaveBeenCalledTimes(1);
+    expect((await read("b")).account).toBe("b");
+    version = "2";
+    tx.execute.mockResolvedValueOnce([{ epoch, valid: false }]);
+    expect((await read("a")).version).toBe("2");
+    epoch = "second";
+    version = "3";
+    expect((await read("a")).version).toBe("3");
+    version = "uncommitted";
+    expect((await read("a", { ...context(), database: {} })).version).toBe(
+      "uncommitted",
+    );
+    expect((await read("a", { ...context(), complete: false })).version).toBe(
+      "uncommitted",
+    );
+    expect((await read("a")).version).toBe("3");
+  });
 });
 
 describe("automatic repository dependencies", () => {

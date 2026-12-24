@@ -1,0 +1,10 @@
+{
+  "title": "Host Module Page Cache",
+  "adminTitle": "Host Module Page Cache",
+  "id": "3664763f-70bd-4e25-92cf-a6eba9f85f77",
+  "createdAt": "2026-12-24T00:11:07.356Z",
+  "updatedAt": "2026-12-24T00:11:07.356Z",
+  "variant": "default",
+  "slug": "host-module-page-cache",
+  "interval": "15 */6 * * *"
+}

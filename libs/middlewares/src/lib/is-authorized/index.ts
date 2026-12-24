@@ -2,6 +2,10 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import {
   IRouteRule,
+  createMemoryCache,
+  PUBLIC_ASSET_REVISION_CONTEXT_KEY,
+  PUBLIC_READ_CACHE_MAX_SIZE,
+  PUBLIC_READ_CACHE_TTL_MS,
   RBAC_PRIVILEGED_CONTEXT_KEY,
   RBAC_PUBLIC_CONTEXT_KEY,
   RouteMatcher,
@@ -30,6 +34,10 @@ export interface IMiddlewareOptions {
 }
 
 export class Middleware {
+  private readonly publicAssets = createMemoryCache({
+    ttlMs: PUBLIC_READ_CACHE_TTL_MS,
+    maxSize: PUBLIC_READ_CACHE_MAX_SIZE,
+  });
   private allowedRoutesMatcher: RouteMatcher;
 
   constructor(private readonly options?: IMiddlewareOptions) {
@@ -55,6 +63,18 @@ export class Middleware {
 
       try {
         const token = authorization(c);
+        const readRevision: (() => number | undefined) | undefined = c.get(
+          PUBLIC_ASSET_REVISION_CONTEXT_KEY,
+        );
+        const revision = readRevision?.();
+        const key =
+          revision !== undefined && reqPath.length <= 2048
+            ? `${reqMethod} ${reqPath}`
+            : undefined;
+        if (key && this.publicAssets.peek<number>(key) === revision) {
+          c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+          return next();
+        }
         const decision = await rbacModuleSubjectApi.authenticationIsAuthorized({
           request: this.options?.dispatchAuthorizationRequest,
           params: {
@@ -77,6 +97,9 @@ export class Middleware {
           throw new Error("Permission error. Missing authorization decision");
         }
         c.set(RBAC_PUBLIC_CONTEXT_KEY, decision.public);
+        if (key && decision.public && revision === readRevision?.()) {
+          this.publicAssets.set(key, revision);
+        }
       } catch (error: any) {
         c.header("Cache-Control", "private, no-store");
         const { status, message, details } = getHttpErrorType(error);

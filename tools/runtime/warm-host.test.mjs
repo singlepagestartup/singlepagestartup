@@ -69,6 +69,27 @@ test("a replacement waits for its own listener, the new Host service and a healt
   );
 });
 
+test("a long API seed still lets the replacement warm its pages once", async () => {
+  let probes = 0;
+  let runs = 0;
+  const result = await warmHost(
+    environment,
+    async (url, options) => {
+      if (options.method === "POST") {
+        runs++;
+        return Response.json({ data: { ok: true } });
+      }
+      if (new URL(url).hostname === "api" && ++probes <= 270) {
+        return release("old");
+      }
+      return release();
+    },
+    wait,
+  );
+  assert.equal(result, "finished");
+  assert.equal(runs, 1);
+});
+
 test("incomplete configuration and an old release never trigger an Agent run", async () => {
   const methods = [];
   const request = async (url, options) => {
@@ -84,6 +105,22 @@ test("incomplete configuration and an old release never trigger an Agent run", a
   assert.equal(methods.length, 0);
   assert.equal(await warmHost(environment, request, wait), "readiness-timeout");
   assert.ok(methods.length && methods.every((method) => method === "GET"));
+});
+
+test("a busy Agent defers the release crawl until it can start", async () => {
+  let attempts = 0;
+  const result = await warmHost(
+    environment,
+    async (_url, options) => {
+      if (options.method === "GET") return release();
+      if (++attempts === 1)
+        return Response.json({ data: { stopped: "running" } }, { status: 409 });
+      return Response.json({ data: { ok: true } });
+    },
+    wait,
+  );
+  assert.equal(result, "finished");
+  assert.equal(attempts, 2);
 });
 
 test("a failed or interrupted POST is reported without starting another crawl", async () => {

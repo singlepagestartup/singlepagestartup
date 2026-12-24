@@ -12,6 +12,7 @@ import {
   recordCollectionMetadata,
 } from "../../../../output-schema";
 import {
+  approveGuestMetadata,
   isRecordCollection,
   recordRouteFor,
   withRecordReadScope,
@@ -48,6 +49,7 @@ export class Handler<
           rows,
           config.seed.type === "relation",
         );
+        if (!config.sensitive) approveGuestMetadata(c);
         return c.json(result);
       }
       const data = await find();

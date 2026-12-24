@@ -68,14 +68,30 @@ explicit port. The path and query parameters remain in the redirect.
 `skipProxyUrlNormalize` prevents Next from rewriting loopback hosts in the
 outgoing Location header; a login on `127.0.0.1` keeps the same cookie origin.
 
-The public `[language]/[[...url]]` page renders HTML on request. Leave
-`generateStaticParams` unset. Returning an empty array asks Next.js to
-prerender each path on first use, which conflicts with the uncached permission
-checks for nested records. The one-hour `revalidate` setting applies to eligible
-data reads. Each record still passes through API authorization before the API
-can reuse a public response. The layout reads the locale from route parameters.
-Current-user controls load through client readers. Admin has a separate route.
-The sitemap can enumerate URLs through the URL enumeration API.
+The public `[language]/[[...url]]` route generates guest HTML and the React
+Server Component payload on the first visit to each localized path. The
+[server SDK](../../libs/shared/frontend/server/api/README.md#guest-reads-in-nextjs)
+adds the query tags for nested records, lists and permission checks to that
+render. Consistency expires the affected entries when the API reports a
+change. With no changes, the document stays fresh for 24 hours. The first
+visit in the next five minutes starts a background refresh. After that
+window, a request waits for the new render. A tag expired by Consistency
+requires a fresh render even inside the background refresh window.
+
+Keep the server tree independent of the visitor. The layout reads the locale
+from route parameters. Current-user controls and private content load through
+client readers. Admin has a separate dynamic route. Proxy still resolves
+redirects on each visit, including when the document is cached.
+
+Host and API require the same `HOST_SERVICE_REVALIDATION_SECRET` at startup.
+The Host build runs without it. Local setup generates the value in
+`apps/api/.env` and copies it to `apps/host/.env.development.local`. If the
+files disagree, setup stops and preserves both values. For a local
+`next start`, provide the same secret in the process environment because
+Next.js loads `.env.development.local` only in development. For deployments,
+follow the [revalidation setup](../../tools/deployer/README.md#host-revalidation-secret).
+Keep routes that depend on the visitor dynamic or move those reads to a client
+component. All guest documents use the regular page route.
 
 ## Markdown negotiation and shared caches
 
@@ -300,6 +316,27 @@ load the heavy implementation when the user reaches that feature. Check
 the scripts on the public landing page and the first interaction with the
 feature. A lazy wrapper around a component that mounts immediately may
 introduce an extra request on the first screen.
+
+In production Webpack builds, the [Host loader](../../tools/runtime/host-variant-loader.mjs)
+defers Singlepage admin views at both the registry and the React Server
+Component client boundary. The first admin view loads `admin.<hash>.js`.
+The loader also splits the RBAC client screens for chat, publication editing,
+wallets, CRM, store management and checkout by feature. These screens load
+when React renders them. Session checks and the cart counter in the header
+stay synchronous. The shared calendar loads its day grid separately so users
+can type a date while the grid loads.
+
+Keep the implementation with its model or relation. The loader handles
+single-export client components in the paths named by `clientGroup`.
+Files that export helpers keep their original exports. Startup overrides
+still take precedence. Turbopack development builds skip the loader.
+
+Run `node --test tools/runtime/host-variant-loader.test.mjs` after changing
+the loader or a registry. In a production build, visit a page without the
+deferred features and follow a public link. Check that the browser requests
+a feature's JavaScript only when the page uses it. Sign in, open a wallet
+and a store, then edit a date in an admin form. Verify the calendar selection
+and the value after reopening the form.
 
 Compare production builds on the same data, final URL and locale. Keep the
 server cache state consistent and run each device profile at least three

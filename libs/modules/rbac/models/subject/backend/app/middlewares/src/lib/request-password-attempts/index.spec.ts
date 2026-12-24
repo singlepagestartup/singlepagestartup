@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Middleware } from ".";
+import { Provider } from "@sps/providers-kv";
+
+jest.mock("@sps/providers-kv", () => ({ Provider: jest.fn() }));
 
 function setup(status: 201 | 400 | 401 | 500, allowed = true) {
   const operations: Array<{ prefix: string; args: string[]; key: string }> = [];
@@ -48,6 +51,45 @@ function setup(status: 201 | 400 | 401 | 500, allowed = true) {
 }
 
 describe("Password failure reservation", () => {
+  it("limits the normalized login without waiting for a Redis security summary", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const report = jest.fn((_operation: unknown) => pending);
+    jest
+      .mocked(Provider)
+      .mockImplementationOnce(() => ({ eval: report }) as unknown as Provider);
+    const handler = jest.fn(() => {
+      throw new HTTPException(401);
+    });
+    const app = new Hono();
+    app.post(
+      "/",
+      new Middleware({ enabled: true, minuteLimit: 1 }).init(),
+      handler,
+    );
+    const request = (login: string) => {
+      const form = new FormData();
+      form.set("data", JSON.stringify({ login }));
+      return app.request("/", { method: "POST", body: form });
+    };
+    jest.useFakeTimers({ now: 120_000 });
+    try {
+      expect((await request(" Owner@example.com ")).status).toBe(401);
+      const refused = await request("owner@example.com");
+      expect(refused.status).toBe(429);
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledTimes(2);
+      for (const [operation] of report.mock.calls) {
+        expect(operation).toMatchObject({ prefix: "security:summary" });
+      }
+    } finally {
+      finish();
+      jest.useRealTimers();
+    }
+  });
+
   it.each([201, 400, 500] as const)(
     "releases the slot after HTTP %s",
     async (status) => {
@@ -73,7 +115,7 @@ describe("Password failure reservation", () => {
     expect(response.headers.get("Retry-After")).toBe("3590");
     expect(test.handler).not.toHaveBeenCalled();
   });
-  it("refuses login if Redis cannot reserve an attempt", async () => {
+  it("refuses login when a project explicitly requires an unavailable shared counter", async () => {
     const test = setup(201);
     test.store.eval.mockRejectedValueOnce(new Error("offline"));
     expect((await test.request()).status).toBe(503);

@@ -9,6 +9,7 @@ import {
   CONSISTENCY_MAX_DEPENDENCIES,
   API_SERVICE_URL,
   RBAC_PUBLIC_CONTEXT_KEY,
+  createMemoryCache,
   observeConsistencyResponses,
   observeMemoryCache,
   invalidateMemoryCacheEntries,
@@ -17,9 +18,10 @@ import { ConsistencyStore } from "@sps/providers-db/consistency";
 import type { IFilterGroups } from "../../../query-builder/filters";
 
 export interface IConsistencyReadContext {
+  onSnapshotRead?: (hit: boolean) => void;
   /** Skip publishing a snapshot when delivery overtook this request. */
   isCurrent?: () => boolean;
-  /** Collection projection produced metadata independently of detail grants. */
+  /** The handler approved a guest metadata projection after filtering. */
   publicMetadata?: boolean;
   /** Validated identity tag supplied by the server reader. */
   queryTag?: string;
@@ -96,22 +98,122 @@ observeMemoryCache(({ type, metadata }) => {
       context.complete = false;
       return;
     }
-    if (!snapshot.complete) context.complete = false;
-    context.collections ||= new Map();
-    for (const [key, version] of snapshot.collections || []) {
-      const previous = context.collections.get(key);
-      if (previous === undefined || BigInt(previous) > BigInt(version))
-        context.collections.set(key, version);
-    }
-    for (const [key, version] of snapshot.dependencies) {
-      const previous = context.dependencies.get(key);
-      if (previous === undefined || BigInt(previous) > BigInt(version))
-        context.dependencies.set(key, version);
-      context.resources.add(key.split("|")[0]);
-    }
+    inheritRead(context, snapshot);
   }
   return undefined;
 });
+
+function inheritRead(
+  context: IConsistencyReadContext,
+  snapshot: IMemorySnapshot,
+) {
+  if (!snapshot.complete) {
+    context.complete = false;
+  }
+  context.collections ||= new Map();
+  for (const [key, version] of snapshot.collections || []) {
+    const previous = context.collections.get(key);
+    if (previous === undefined || BigInt(previous) > BigInt(version)) {
+      context.collections.set(key, version);
+    }
+  }
+  for (const [key, version] of snapshot.dependencies) {
+    const previous = context.dependencies.get(key);
+    if (previous === undefined || BigInt(previous) > BigInt(version)) {
+      context.dependencies.set(key, version);
+    }
+    context.resources.add(key.split("|")[0]);
+  }
+}
+
+const readSnapshots = new WeakSet<object>();
+
+interface ISnapshotEntry<T> {
+  epoch: string;
+  versions: Record<string, string>;
+  value: T;
+}
+
+/** Reuse only tracked, deterministic service reads in a read-only snapshot.
+ * The journal evicts entries eagerly. PostgreSQL also checks every hit so
+ * another replica's commit takes effect before journal delivery.
+ */
+export function createSnapshotCache<T>(options: {
+  ttlMs: number;
+  maxSize: number;
+}) {
+  const cache = createMemoryCache(options);
+  return async (key: string, load: () => Promise<T>): Promise<T> => {
+    const parent = consistencyContext.getStore();
+    if (
+      !parent?.complete ||
+      !readSnapshots.has(parent.database) ||
+      options.ttlMs <= 0 ||
+      options.maxSize <= 0 ||
+      key.length > 2048
+    ) {
+      return load();
+    }
+    const entry = cache.peek<ISnapshotEntry<T>>(key);
+    const [state] = await parent.database.execute(sql`
+      SELECT value AS epoch, NOT EXISTS (
+        SELECT 1 FROM jsonb_each_text(${JSON.stringify(entry?.versions ?? {})}::jsonb) AS expected(key, version)
+        LEFT JOIN sps_consistency.generation AS current ON current.key = expected.key
+        WHERE coalesce(current.version::text, '0') <> expected.version
+      ) AS valid FROM sps_consistency.state WHERE id='epoch'
+    `);
+    if (!state?.epoch) {
+      return load();
+    }
+    // A replacement may have arrived while validation was in flight.
+    if (
+      entry &&
+      entry.epoch === state.epoch &&
+      state.valid === true &&
+      cache.peek(key) === entry &&
+      cache.get(key) === entry
+    ) {
+      compactDependencies(parent);
+      parent.onSnapshotRead?.(true);
+      return structuredClone(entry.value);
+    }
+
+    parent.onSnapshotRead?.(false);
+    // A route lookup must not inherit the previous caller's subject reads.
+    const scope: IConsistencyReadContext = {
+      ...parent,
+      resources: new Set(),
+      dependencies: new Map(),
+      collections: new Map(),
+    };
+    try {
+      return await consistencyContext.run(scope, async () => {
+        const value = await load();
+        if (
+          scope.complete &&
+          scope.dependencies.size &&
+          value != null &&
+          Buffer.byteLength(JSON.stringify(value)) <= 16384
+        ) {
+          cache.set<ISnapshotEntry<T>>(key, {
+            epoch: state.epoch,
+            versions: Object.fromEntries(scope.dependencies),
+            value: structuredClone(value),
+          });
+        }
+        return value;
+      });
+    } finally {
+      inheritRead(parent, {
+        complete: scope.complete,
+        dependencies: [...scope.dependencies],
+        collections: [...(scope.collections ?? [])],
+      });
+      compactDependencies(parent);
+    }
+  };
+}
+
 export function invalidateConsistencyMemory(keys?: string[]) {
   const changed = new Set(keys);
   invalidateMemoryCacheEntries((metadata) => {
@@ -490,7 +592,14 @@ export function withConsistencySnapshot<T>(
 ): Promise<T> {
   if (consistencyContext.getStore()?.database) return operation();
   return getDrizzle({}).transaction(
-    (tx) => withConsistencyDatabase(tx, operation),
+    async (tx) => {
+      readSnapshots.add(tx);
+      try {
+        return await withConsistencyDatabase(tx, operation);
+      } finally {
+        readSnapshots.delete(tx);
+      }
+    },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }

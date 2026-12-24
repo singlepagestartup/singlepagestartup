@@ -35,7 +35,7 @@ export interface IMiddlewareOptions {
   minutePerSubject?: number;
 }
 
-/** Admission runs before bodies, observers, permission lookups and HTTP caches. */
+/** Limit writes across all modules before parsing bodies or resolving credentials. */
 export class Middleware {
   private readonly rateLimiter: IRateLimiter;
   private readonly events?: SecurityEvents;
@@ -45,11 +45,11 @@ export class Middleware {
   private readonly subjectLimits: { burst: number; minute: number };
 
   constructor(private readonly options: IMiddlewareOptions) {
-    const storeProvider =
-      options.storeProvider ?? new StoreProvider({ type: KV_PROVIDER });
-    this.events = SecurityEvents.fromStore(storeProvider);
+    this.events = SecurityEvents.fromStore(
+      options.storeProvider ?? new StoreProvider({ type: KV_PROVIDER }),
+    );
     this.rateLimiter = createRateLimiter({
-      storeProvider,
+      storeProvider: options.storeProvider,
       failureMode: "closed",
     });
     this.readAddress = createClientAddressReader(
@@ -105,7 +105,7 @@ export class Middleware {
     };
     // A minute refusal gives the caller the longer, actionable retry delay.
     if (minute?.firstExceeded || burst?.firstExceeded) {
-      await this.events?.record("api-limited");
+      void this.events?.record("api-limited");
     }
     assertWithinRateLimit(c, minute, details);
     assertWithinRateLimit(c, burst, details);
@@ -113,9 +113,18 @@ export class Middleware {
 
   init(): MiddlewareHandler {
     return createMiddleware(async (c, next) => {
+      const method = c.req.method;
+      if (
+        !this.enabled ||
+        method === "GET" ||
+        method === "HEAD" ||
+        method === "OPTIONS"
+      ) {
+        return next();
+      }
       // Verified operator traffic includes nested SDK calls. Counting it as a
       // visitor would exhaust one shared budget for all server-side activity.
-      if (!this.enabled || rbacSecretMatches(readRbacSecret(c))) {
+      if (rbacSecretMatches(readRbacSecret(c))) {
         return next();
       }
       const address = this.readAddress(c) ?? "unknown";

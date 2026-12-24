@@ -22,7 +22,11 @@ import { Table } from "@sps/file-storage/models/file/backend/repository/database
 import path from "path";
 import {
   AWS_S3_BUCKET_NAME,
+  createMemoryCache,
+  PUBLIC_READ_CACHE_MAX_SIZE,
+  PUBLIC_READ_CACHE_TTL_MS,
   FILE_STORAGE_FOLDER,
+  FILE_STORAGE_STATIC_FOLDER,
   FILE_STORAGE_MAX_UPLOAD_BYTES,
   FILE_STORAGE_PROVIDER,
   HOST_SERVICE_URL,
@@ -301,7 +305,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async openPublicAsset(name: string) {
+  private readonly approvedImages = createMemoryCache({
+    ttlMs: PUBLIC_READ_CACHE_TTL_MS,
+    maxSize: PUBLIC_READ_CACHE_MAX_SIZE,
+  });
+
+  isStaticImage(name: string, type: string) {
+    const folder = FILE_STORAGE_FOLDER.replace(/^\/+|\/+$/g, "");
+    const directory = path.dirname(name);
+    return (
+      (directory === FILE_STORAGE_STATIC_FOLDER ||
+        (!!folder && directory === folder)) &&
+      !name.startsWith(`${publicationImageDirectory}${path.sep}`) &&
+      /^image\/(?:webp|jpeg|png|avif|gif)$/.test(type)
+    );
+  }
+
+  async openPublicAsset(name: string, readRevision?: () => number | undefined) {
     const relative = path.normalize(name);
     if (!name || relative.startsWith("..") || path.isAbsolute(relative)) return;
     for (const root of ["public", "apps/api/public"]) {
@@ -311,11 +331,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (!location.startsWith(directory + path.sep)) return;
         const file = Bun.file(location);
         if (!(await file.exists())) continue;
+        // Check the canonical path on every read. A new alias, file replacement
+        // or a change delivered by Consistency requires a new guest decision.
+        const revision =
+          readRevision &&
+          name === relative &&
+          path.join(directory, relative) === location &&
+          this.isStaticImage(relative, file.type)
+            ? readRevision()
+            : undefined;
+        const key =
+          revision === undefined
+            ? undefined
+            : JSON.stringify([location, file.size, file.lastModified]);
+        if (key && this.approvedImages.peek<number>(key) === revision)
+          return file;
         const records = await this.guestAssetRecords([
           relative,
           path.relative(directory, location),
         ]);
-        if (!records.length) return;
+        if (!records.length) {
+          if (key) this.approvedImages.del(key);
+          return;
+        }
         if (relative.startsWith(`${publicationImageDirectory}${path.sep}`)) {
           const publicationImageId = publicPublicationImageId(
             `/public/${relative}`,
@@ -331,6 +369,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             return undefined;
           }
         }
+        if (key && revision === readRevision?.())
+          this.approvedImages.set(key, revision);
         return file;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

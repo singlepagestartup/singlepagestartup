@@ -49,7 +49,10 @@ jest.mock("@sps/shared-backend-database-config", () => ({
 }));
 import { createConsistencyRuntime, consistencyAuth } from "./consistency";
 import { consistencyContext } from "../repository/database/context";
-import { registerRecordRoute } from "../repository/database/record-access";
+import {
+  approveGuestMetadata,
+  registerRecordRoute,
+} from "../repository/database/record-access";
 
 const queryTag = "sps:q:" + "a".repeat(64);
 interface IAuthorizationEnv {
@@ -153,7 +156,7 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
     const read = consistencyContext.getStore()!;
     read.dependencies.set("list|fk|lookup", "0");
     c.set(RBAC_PUBLIC_CONTEXT_KEY, !c.req.query("not-authorized"));
-    read.publicMetadata = !c.req.query("hidden");
+    if (!c.req.query("hidden")) approveGuestMetadata(c);
     if (c.req.query("session")) c.header("Set-Cookie", "locale=en");
     c.header("Cache-Control", "private, no-store");
     return c.json({ metadataOnly: true, data: [] });
@@ -165,6 +168,11 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
   const guest = await get();
   expect(guest.headers.get("X-SPS-Public-Cache")).toBe("1");
   expect(guest.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(
+    (await get("", { "Cache-Control": "no-store" })).headers.has(
+      "X-SPS-Public-Cache",
+    ),
+  ).toBe(false);
   for (const header of ["Authorization", "Cookie", "X-RBAC-SECRET-KEY"]) {
     const response = await get("", { [header]: "test" });
     expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
@@ -573,7 +581,10 @@ it.each(["Authorization", "Cookie", "X-RBAC-SECRET-KEY"])(
     await request("actor-a");
     expect((await request("actor-a")).headers.get("X-SPS-Cache")).toBe("hit");
     const other = await request("actor-b");
-    expect((await other.json()).data.owner).toBe(credential("actor-b"));
+    expect(await other.json()).toHaveProperty(
+      "data.owner",
+      credential("actor-b"),
+    );
     const anonymous = await app.request("/api/fixture");
     expect(anonymous.status).toBe(403);
     expect(await anonymous.json()).toEqual({ error: "Forbidden" });
@@ -910,7 +921,8 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
   expect((await request()).status).toBe(200);
   expect((await request()).headers.get("X-SPS-Cache")).toBe("hit");
   expect(reads).toBe(1);
-  expect((await (await request("actor-b")).json()).data.owner).toBe("actor-b");
+  const other = await request("actor-b");
+  expect(await other.json()).toHaveProperty("data.owner", "actor-b");
   expect(reads).toBe(2);
   denied = true;
   expect((await request()).status).toBe(403);
@@ -925,7 +937,7 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
   release();
   await stale;
   const reconciled = await request();
-  expect((await reconciled.json()).data.version).toBe("1");
+  expect(await reconciled.json()).toHaveProperty("data.version", "1");
   expect(reconciled.headers.get("X-SPS-Cache")).not.toBe("hit");
 });
 

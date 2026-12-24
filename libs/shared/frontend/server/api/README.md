@@ -37,6 +37,9 @@ The Node.js Host uses the same server SDK for models and relations.
 The tag includes the full request URL, including filters, and the requested
 representation. A hydrated `find` has one entry for the list of IDs and
 one per detail. Two lists sharing a record can reuse its detail entry.
+Within one React server render, readers with the same URL, representation,
+tags and lifetime share the pending read. Each receives its own response
+body. If the API refuses reuse, waiting readers make independent requests.
 
 Server readers that paginate a hydrated list can pass `onCollectionRead`
 to `find`. The SDK reports the original ordered IDs after reading the
@@ -49,23 +52,26 @@ Startup overrides that delegate to the SDK should forward it.
 The Host fetches the original response with `no-store`. It admits the body
 to the Next Data Cache only on a registered HTTP 200 carrying both
 `X-SPS-Public-Cache: 1` and `X-SPS-Consistency`. The API issues this marker
-after a public Subject decision for an eligible detail or a metadata
-list/count that did not need a restricted predicate. The marker applies
-only to the SDK's server cache. Keep HTTP cache restrictions on collections.
+after a public Subject decision. A collection handler can approve its metadata
+or count after applying record visibility and selecting the fields to return.
+The File handler can also approve public file metadata after excluding
+protected receipts. File bytes and private storage metadata stay outside this
+cache. The marker applies only to the SDK's server cache. Keep HTTP cache
+restrictions on collections.
 Requests with a cookie, Authorization, operator key, unrecognized headers
 or an explicit cache bypass, and responses setting a cookie, bypass reuse.
 Browser and API-internal SDK calls do not use the Next adapter.
 
-Set the same `HOST_SERVICE_REVALIDATION_SECRET` on API and Host. Point the
+API and Host require the same `HOST_SERVICE_REVALIDATION_SECRET` at startup. Point the
 API's `HOST_SERVICE_URL` at the Host that owns the cache. An installation
-with independent Host caches needs tag delivery to each cache. Without the
-secret on either side, new responses cannot enter this cache. Clear old
-entries when disabling or changing the delivery topology.
+with independent Host caches needs tag delivery to each cache. SDK callers
+outside those servers bypass the Next cache without the secret. Clear old
+entries when changing the delivery topology.
 
 The SDK uses the model's `next.revalidate` setting, commonly supplied by
-`NEXT_PUBLIC_REVALIDATE` in seconds. The fallback is one hour. The upper
-limit is 12 hours because Consistency retains the tag registration for
-12 hours and 7 minutes. `find({ revalidate: 0 })` bypasses Next for the
+`NEXT_PUBLIC_REVALIDATE` in seconds. Guest queries default to 24 hours.
+A shorter explicit interval also shortens the lifetime of a page using
+that query. The upper limit is one day. `find({ revalidate: 0 })` bypasses Next for the
 list and all its detail reads. The API's Redis cache has its own lifetime.
 
 The guest tag hashes the tuple of URL, `Accept-Language` and `Accept`.
@@ -82,7 +88,9 @@ matching entries. The next render reads the affected data again. A guest
 without exposing a query reference or caching the error body. If the record
 becomes public, the next render can include it even when the ID list stayed
 unchanged. Delivery is asynchronous. During an outage an existing entry may
-remain visible until delivery succeeds or the entry reaches its lifetime.
+remain visible until delivery succeeds or the entry refreshes. The same
+tags expire the rendered public document. Next may serve the previous
+document during background regeneration and retry a failed regeneration.
 
 An open tab keeps its rendered server components until the next render.
 Client readers subscribe to their own changes through the existing WebSocket

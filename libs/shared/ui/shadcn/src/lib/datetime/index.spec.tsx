@@ -12,7 +12,7 @@ jest.mock(
   { virtual: true },
 );
 
-it("edits a saved date across months without submitting the form", () => {
+it("edits a saved date across months without submitting the form", async () => {
   const onChange = jest.fn();
   const onSubmit = jest.fn((event) => event.preventDefault());
 
@@ -22,7 +22,7 @@ it("edits a saved date across months without submitting the form", () => {
     </form>,
   );
 
-  const november = screen.getByRole("grid", { name: "November 2025" });
+  const november = await screen.findByRole("grid", { name: "November 2025" });
   expect(
     within(november).getByRole("gridcell", { selected: true }).textContent,
   ).toBe("10");

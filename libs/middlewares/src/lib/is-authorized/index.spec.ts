@@ -1,4 +1,7 @@
-import { registerRecordRoute } from "@sps/shared-backend-api";
+import {
+  registerRecordRoute,
+  createConsistencyRuntime,
+} from "@sps/shared-backend-api";
 import { RBAC_PUBLIC_CONTEXT_KEY } from "@sps/shared-utils";
 import { Hono } from "hono";
 import { Middleware } from "./index";
@@ -17,6 +20,56 @@ function app() {
   return app;
 }
 beforeEach(() => jest.resetAllMocks());
+it("reuses only the guest asset permission for this method while delivery is current", async () => {
+  const server = new Hono();
+  const path = "/public/file-storage/static/test.webp";
+  const status = { epoch: "version-1", cursor: "0", degraded: false };
+  const runtime = createConsistencyRuntime({
+    publicReads: true,
+    verifyAuthorization: async () => {},
+    cache: { get: jest.fn(), set: jest.fn(), delByPrefix: jest.fn() },
+    store: {
+      sql: { listen: async () => ({ unlisten: jest.fn() }) },
+      status: async () => status,
+      events: async () => [],
+      dispatch: async () => 0,
+    } as any,
+  });
+  server.use(runtime.middleware());
+  server.use(new Middleware().init());
+  server.get(path, (c) => c.text("file"));
+  const authorize = jest.mocked(
+    rbacModuleSubjectApi.authenticationIsAuthorized,
+  );
+  authorize
+    .mockResolvedValueOnce({ ok: true, public: true })
+    .mockRejectedValue(new Error("Forbidden error. Denied"));
+  const stop = runtime.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((await server.request(path)).status).toBe(200);
+    expect((await server.request(path)).status).toBe(200);
+    expect(authorize).toHaveBeenCalledTimes(1);
+    expect((await server.request(path, { method: "HEAD" })).status).toBe(403);
+    const bypassHeaders: Record<string, string>[] = [
+      { Authorization: "Bearer user" },
+      { Cookie: "session=user" },
+      { "Cache-Control": "no-store" },
+    ];
+    for (const headers of bypassHeaders) {
+      expect((await server.request(path, { headers })).status).toBe(403);
+    }
+    status.degraded = true;
+    await runtime.tick();
+    expect((await server.request(path)).status).toBe(403);
+    status.degraded = false;
+    status.epoch = "version-2";
+    await runtime.tick();
+    expect((await server.request(path)).status).toBe(403);
+  } finally {
+    stop();
+  }
+});
 it.each([
   ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", true],
   ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", false],
@@ -291,7 +344,8 @@ it.each([
 
     authorize
       .mockRejectedValueOnce(new Error("Forbidden error. Denied"))
-      .mockResolvedValueOnce({ ok: true, public: false });
+      .mockResolvedValueOnce({ ok: true, public: false })
+      .mockRejectedValueOnce(new Error("Forbidden error. Access revoked"));
     const request = () => apiApp.request(route, { method });
 
     const denied = await request();
@@ -299,7 +353,10 @@ it.each([
     expect(denied.headers.get("Cache-Control")).toBe("private, no-store");
     expect(controller).not.toHaveBeenCalled();
     expect((await request()).status).toBe(200);
-    expect(authorize).toHaveBeenCalledTimes(2);
+    const revoked = await request();
+    expect(revoked.status).toBe(403);
+    expect(revoked.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(authorize).toHaveBeenCalledTimes(3);
     expect(authorize).toHaveBeenLastCalledWith(
       expect.objectContaining({
         params: { permission: { route, method, type: "HTTP" } },

@@ -1,4 +1,5 @@
 import type { NextRequestOptions } from "../types";
+import { PUBLIC_REVALIDATE_SECONDS } from "../constants/consistency";
 
 /** A finite, identity-specific Next entry; private reads always reach the API. */
 export async function consistencyRequestOptions(
@@ -47,7 +48,10 @@ export async function consistencyRequestOptions(
     headers,
     next: {
       ...options.next,
-      revalidate: Math.min(options.next?.revalidate ?? 3600, 43200),
+      revalidate: Math.min(
+        options.next?.revalidate ?? PUBLIC_REVALIDATE_SECONDS,
+        PUBLIC_REVALIDATE_SECONDS,
+      ),
       tags: [...new Set([...(options.next?.tags || []), tag])],
     },
   };

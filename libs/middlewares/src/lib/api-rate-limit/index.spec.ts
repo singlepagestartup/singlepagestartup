@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: API write limits.
+ * Given visitors who can read public responses and change records
+ * When a visitor exhausts a write budget
+ * Then writes return 429 and reads still reach their normal handlers.
+ */
 import { Hono } from "hono";
 import { Middleware, type IMiddlewareOptions } from "./index";
 import { ExceptionFilter } from "@sps/shared-backend-api";
@@ -78,7 +84,7 @@ function request(
     options.path ?? "/api/social/chats",
     {
       headers,
-      method: options.method ?? "GET",
+      method: options.method ?? "POST",
     },
     { requestIP: () => ({ address: options.address ?? "192.0.2.10" }) },
   );
@@ -92,7 +98,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("shares one Subject budget between devices, refreshed tokens and API instances", async () => {
+it("shares the Subject budget across instances when a project injects the same store", async () => {
   const backend = store();
   const first = setup({ storeProvider: backend });
   const second = setup({ storeProvider: backend });
@@ -142,19 +148,25 @@ it("does not let private IPs, forged forwarding headers or IPv6 privacy addresse
   ).toBe(429);
 });
 
-it("counts all methods, public content and missing routes before their handlers", async () => {
-  const { app, handler } = setup({ burstPerAddress: 3 });
-  expect((await request(app, { path: "/public/a.svg" })).status).toBe(200);
+it("limits writes on any path without resolving or counting readers", async () => {
+  jest.spyOn(Date, "now").mockReturnValue(120_000);
+  const { app, backend, resolveSubjectId } = setup({ burstPerAddress: 4 });
+  for (const method of ["GET", "HEAD", "OPTIONS"]) {
+    expect((await request(app, { method, token: "access:alice" })).status).toBe(
+      200,
+    );
+  }
+  expect(backend.incr).not.toHaveBeenCalled();
+  expect(resolveSubjectId).not.toHaveBeenCalled();
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    expect(
+      (await request(app, { method, path: "/new-module/" + method })).status,
+    ).toBe(200);
+  }
+  expect((await request(app, { method: "PUT" })).status).toBe(429);
   expect(
-    (await request(app, { method: "POST", path: "/api/file-storage/files" }))
-      .status,
+    (await request(app, { method: "GET", path: "/public/image.webp" })).status,
   ).toBe(200);
-  expect(
-    (await request(app, { method: "DELETE", path: "/api/social/messages/id" }))
-      .status,
-  ).toBe(200);
-  expect((await request(app, { path: "/missing" })).status).toBe(429);
-  expect(handler).toHaveBeenCalledTimes(3);
 });
 
 it("counts sustained traffic across short windows and releases the subject automatically", async () => {

@@ -168,10 +168,21 @@ attachment, revoke the placement, metadata, GET and HEAD grants together.
 
 The local `/public/...` route checks guest access to every File record that
 points to the requested object. A missing record, a restricted alias or a
-protected receipt returns 404. Metadata and bytes use
+protected receipt returns 404. Metadata and private bytes use
 `Cache-Control: private, no-store`. Both byte routes sandbox directly opened
 documents and serve HTML as an attachment. The storage provider controls
 access and caching for its own object URLs.
+
+With HTTP caching enabled, anonymous GET and HEAD requests can reuse a
+public route decision in the API process. For WebP, JPEG, PNG, GIF and AVIF
+directly under `file-storage/static` or the configured `FILE_STORAGE_FOLDER`,
+the API can also reuse the guest file check. It still checks the canonical
+path and file metadata on each read.
+The decisions expire after `PUBLIC_READ_CACHE_TTL_MS` (default 30 seconds).
+Any change delivered by Consistency invalidates them. A delivery delay,
+credentials or a request with `Cache-Control: no-store` bypasses reuse.
+The browser must revalidate a public image before reuse. An unchanged
+image can return 304 only after access has been confirmed.
 
 ## Public Markdown
 

@@ -9,7 +9,7 @@ import {
   type IAppAssembly,
 } from "../../app/bootstrap";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
-import { consistencyContext } from "./context";
+import { consistencyContext, publicReadAuthorized } from "./context";
 
 export interface IRecordAccess {
   create(route: string, record: Record<string, unknown>): Promise<void>;
@@ -137,11 +137,17 @@ export async function withRecordReadScope<T>(
   // A browser find() owns one ref for its list AND hydrated details. It still
   // needs grant changes. Server readers tag each detail independently.
   if (!metadata) await visibility();
-  const data = await scope.run({ required, visibility }, operation);
-  if (metadata && !pending && context) {
+  return scope.run({ required, visibility }, operation);
+}
+
+/** Call only after the owner has filtered records and selected guest fields.
+ * The transport still requires registration of the data and permission reads.
+ */
+export function approveGuestMetadata(c: Context) {
+  const context = consistencyContext.getStore();
+  if (context?.queryTag && publicReadAuthorized(c)) {
     context.publicMetadata = true;
   }
-  return data;
 }
 
 export async function recordReadScope(route: string | undefined, id: PgColumn) {
