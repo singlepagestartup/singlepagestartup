@@ -101,10 +101,13 @@ function makeConfig() {
     trailingSlash: false,
     webpack(config) {
       config.module.rules.unshift({
-        test: /[\\/]frontend[\\/]component[\\/]src[\\/]lib[\\/]singlepage[\\/](?:variants\.ts|admin(?:-v2)?[\\/].+[\\/](?:client|ClientComponent)\.tsx)$/,
+        test: /[\\/]frontend[\\/]component[\\/]src[\\/]lib[\\/]singlepage[\\/](?:variants\.ts|.+[\\/](?:client|ClientComponent)\.tsx)$/,
         enforce: "pre",
         loader: fileURLToPath(
-          new URL("../../tools/runtime/host-admin-loader.mjs", import.meta.url),
+          new URL(
+            "../../tools/runtime/host-variant-loader.mjs",
+            import.meta.url,
+          ),
         ),
       });
       if (process.env.SPS_HOST_WEBPACK_CACHE === "false") config.cache = false;

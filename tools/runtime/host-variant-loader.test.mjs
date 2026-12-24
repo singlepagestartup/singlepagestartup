@@ -1,8 +1,9 @@
 /**
- * BDD Suite: deferred admin variants in the Host production build.
+ * BDD Suite: deferred variants in the Host production build.
  * Given an inherited registry, a Startup override and a client reference,
  * when a visitor renders a public view and then opens the admin form,
- * only the latter needs the admin chunk. Mixed exports stay available.
+ * the admin, chat and publication screens load independently. A public
+ * counter, mixed exports and Startup overrides stay available.
  */
 import assert from "node:assert/strict";
 import {
@@ -36,12 +37,33 @@ for (const declaration of [
   test(`a guest needs no admin bundle and Startup still wins with ${declaration.split(" ")[1]} exports`, async (t) => {
     const root = await mkdtemp(join(process.cwd(), ".host-admin-test-"));
     t.after(() => rm(root, { recursive: true, force: true }));
+    const rbac = "libs/modules/rbac/models";
+    const subject = rbac + "/subject/frontend/component/src/lib/singlepage";
+    const widget = rbac + "/widget/frontend/component/src/lib";
+    const editor =
+      "subject/me/blog-module/article/publication/editor/ClientComponent";
     const files = {
       "index.js": `
       import { variants } from "./libs/modules/blog/models/article/frontend/component/src/lib/variants";
       export { Component as Client } from "./libs/modules/blog/models/article/frontend/component/src/lib/singlepage/admin-v2/form/ClientComponent";
       export { helper } from "./libs/modules/blog/models/article/frontend/component/src/lib/singlepage/admin/table/client";
+      export { default as Messages } from "./${subject}/social-module/profile/chat/message/list/default/client";
+      export { Component as Count } from "./${subject}/ecommerce-module/order/list/quantity-default/client";
+      export { ClientComponent as Editor } from "./${widget}/singlepage/${editor}";
+      export { ClientComponent as Override } from "./${widget}/startup/${editor}";
       export { variants };`,
+      [`${subject}/social-module/profile/chat/message/list/default/client.tsx`]: `
+        "use client";
+        export default function Client({ title }) { return "chat " + title; }`,
+      [`${subject}/ecommerce-module/order/list/quantity-default/client.tsx`]: `
+        "use client";
+        export function Component() { return "cart"; }`,
+      [`${widget}/singlepage/${editor}.tsx`]: `
+        "use client";
+        export function ClientComponent({ title }) { return "publish " + title; }`,
+      [`${widget}/startup/${editor}.tsx`]: `
+        "use client";
+        export function ClientComponent() { return "custom editor"; }`,
       "variants.ts": `
       import { variants as singlepage } from "./singlepage/variants";
       import { variants as startup } from "./startup/variants";
@@ -72,7 +94,7 @@ for (const declaration of [
     };
     for (const [file, contents] of Object.entries(files)) {
       const path =
-        file === "index.js"
+        file === "index.js" || file.startsWith(rbac)
           ? join(root, file)
           : join(
               root,
@@ -103,7 +125,7 @@ for (const declaration of [
       },
       module: {
         rules: config.module.rules.filter(({ loader }) =>
-          loader?.endsWith("host-admin-loader.mjs"),
+          loader?.endsWith("host-variant-loader.mjs"),
         ),
       },
       optimization: { minimize: false },
@@ -121,15 +143,24 @@ for (const declaration of [
     const chunks = (await readdir(output)).filter(
       (name) => name.endsWith(".cjs") && name !== "entry.cjs",
     );
-    assert.deepEqual(chunks, ["admin.cjs"]);
-    const admin = join(output, chunks[0]);
+    assert.deepEqual(chunks.sort(), ["admin.cjs", "blog.cjs", "chat.cjs"]);
+    const admin = join(output, "admin.cjs");
+    const blog = join(output, "blog.cjs");
+    const chat = join(output, "chat.cjs");
+    await rename(blog, blog + ".offline");
+    await rename(chat, chat + ".offline");
     await rename(admin, admin + ".offline");
-    const { variants, helper, Client } = createRequire(import.meta.url)(
-      join(output, "entry.cjs"),
-    );
+    const { variants, helper, Client, Count, Override, Editor, Messages } =
+      createRequire(import.meta.url)(join(output, "entry.cjs"));
     assert.equal(await render(variants.default, {}), "public");
     assert.equal(await render(variants["admin-table"], {}), "project");
     assert.equal(helper(), "available");
+    assert.equal(await render(Count, {}), "cart");
+    assert.equal(await render(Override, {}), "custom editor");
+    await rename(chat + ".offline", chat);
+    assert.equal(await render(Messages, { title: "Alice" }), "chat Alice");
+    await rename(blog + ".offline", blog);
+    assert.equal(await render(Editor, { title: "News" }), "publish News");
     await rename(admin + ".offline", admin);
     await writeFile(
       join(output, "editor.cjs"),

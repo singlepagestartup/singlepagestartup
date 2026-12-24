@@ -292,20 +292,26 @@ the scripts on the public landing page and the first interaction with the
 feature. A lazy wrapper around a component that mounts immediately may
 introduce an extra request on the first screen.
 
-In production Webpack builds, the [Host loader](../../tools/runtime/host-admin-loader.mjs)
-defers Singlepage `admin` and `admin-v2` views. It handles both named
-`Component` imports in `variants.ts` and the client references that Next.js
-creates for Server Components. The first deferred admin view loads the shared
-`admin.<hash>.js` file from `/_next/static/chunks/`. The source files stay
-with their models and relations. Client files that also export helpers keep
-their original exports. Startup overrides still take precedence and keep their
-own loading strategy. Turbopack development builds skip the loader.
+In production Webpack builds, the [Host loader](../../tools/runtime/host-variant-loader.mjs)
+defers Singlepage admin views at both the registry and the React Server
+Component client boundary. The first admin view loads `admin.<hash>.js`.
+The loader also splits the RBAC client screens for chat, publication editing,
+wallets, CRM, store management and checkout by feature. These screens load
+when React renders them. Session checks and the cart counter in the header
+stay synchronous. The shared calendar loads its day grid separately so users
+can type a date while the grid loads.
 
-After changing a registry or the loader, run
-`node --test tools/runtime/host-admin-loader.test.mjs`. In a production build,
-visit a public page, follow a public link and check that neither visit
-requests `admin.<hash>.js`. Then sign in and open an edit form in each admin
-version.
+Keep the implementation with its model or relation. The loader handles
+single-export client components in the paths named by `clientGroup`.
+Files that export helpers keep their original exports. Startup overrides
+still take precedence. Turbopack development builds skip the loader.
+
+Run `node --test tools/runtime/host-variant-loader.test.mjs` after changing
+the loader or a registry. In a production build, visit a page without the
+deferred features and follow a public link. Check that the browser requests
+a feature's JavaScript only when the page uses it. Sign in, open a wallet
+and a store, then edit a date in an admin form. Verify the calendar selection
+and the value after reopening the form.
 
 Compare production builds on the same data, final URL and locale. Keep the
 server cache state consistent and run each device profile at least three

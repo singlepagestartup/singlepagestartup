@@ -4,11 +4,11 @@ import ts from "typescript";
 // The registry and the RSC client references are independent ways into an
 // admin view. Keep the public registry synchronous and split both edges.
 // A separate chunk per import would also fragment the shared guest bundles.
-function lazyComponent(request) {
-  return `__adminLazy(() => import(/* webpackChunkName: "admin" */ ${JSON.stringify(request)}).then(({ Component }) => ({ default: Component })))`;
+function lazyComponent(request, group = "admin", exported = "Component") {
+  return `__variantLazy(() => import(/* webpackChunkName: ${JSON.stringify(group)} */ ${JSON.stringify(request)}).then((module) => ({ default: module.${exported} })))`;
 }
 
-const lazyImport = 'import { lazy as __adminLazy } from "react";';
+const lazyImport = 'import { lazy as __variantLazy } from "react";';
 
 function registry(source, file) {
   let result = "";
@@ -37,7 +37,26 @@ function registry(source, file) {
   return result + source.slice(offset);
 }
 
-function clientOnly(file) {
+// Singlepage owns the standard client views. The cart counter and the
+// session reader run in the public header, so keep those synchronous.
+function clientGroup(resourcePath) {
+  const path = resourcePath.replaceAll("\\", "/");
+  const relative = path.split("/frontend/component/src/lib/singlepage/")[1];
+  if (!relative) return;
+  if (/^admin(?:-v2)?\//.test(relative)) return "admin";
+  if (path.includes("/rbac/models/widget/")) {
+    if (relative.startsWith("subject-me-crm-module-")) return "crm";
+    return /^subject\/me\/(billing|blog|crm|ecommerce)-module\//.exec(
+      relative,
+    )?.[1];
+  }
+  if (!path.includes("/rbac/models/subject/")) return;
+  if (relative.startsWith("social-module/profile/chat/")) return "chat";
+  if (/^ecommerce-module\/order\/(?:list\/)?checkout-default\//.test(relative))
+    return "ecommerce";
+}
+
+function clientExport(file, group) {
   const [directive] = file.statements;
   if (
     !directive ||
@@ -45,7 +64,7 @@ function clientOnly(file) {
     !ts.isStringLiteral(directive.expression) ||
     directive.expression.text !== "use client"
   )
-    return false;
+    return;
   const exports = file.statements.filter(
     (statement) =>
       ts.isExportAssignment(statement) ||
@@ -55,47 +74,59 @@ function clientOnly(file) {
       ),
   );
   // Some readers also publish hooks or helpers. Keep those modules intact.
-  if (exports.length !== 1) return false;
+  if (exports.length !== 1) return;
   const [component] = exports;
   if (ts.isFunctionDeclaration(component)) {
-    return (
-      component.name?.text === "Component" &&
-      !component.modifiers?.some(
-        ({ kind }) => kind === ts.SyntaxKind.DefaultKeyword,
-      )
+    const name = component.name?.text;
+    const isDefault = component.modifiers?.some(
+      ({ kind }) => kind === ts.SyntaxKind.DefaultKeyword,
     );
+    if (!isDefault && name === "Component") return name;
+    if (group === "admin") return;
+    if (!isDefault && name === "ClientComponent") return name;
+    if (isDefault && (name === "Client" || name === "Component"))
+      return "default";
+    return;
   }
-  if (!ts.isVariableStatement(component)) return false;
+  if (!ts.isVariableStatement(component) || group !== "admin") return;
   const { flags, declarations } = component.declarationList;
-  return (
-    Boolean(flags & ts.NodeFlags.Const) &&
+  if (
+    flags & ts.NodeFlags.Const &&
     declarations.length === 1 &&
     ts.isIdentifier(declarations[0].name) &&
     declarations[0].name.text === "Component"
-  );
+  )
+    return "Component";
 }
 
-export default function hostAdminLoader(source) {
-  if (this.resourceQuery || source.includes("__adminLazy")) return source;
+export default function hostVariantLoader(source) {
+  if (this.resourceQuery || source.includes("__variantLazy")) return source;
+  const filename = basename(this.resourcePath);
+  const group = clientGroup(this.resourcePath);
+  if (!group && filename !== "variants.ts") return source;
   const file = ts.createSourceFile(
     this.resourcePath,
     source,
     ts.ScriptTarget.Latest,
   );
-  if (basename(this.resourcePath) === "variants.ts")
-    return registry(source, file);
-  if (!clientOnly(file)) return source;
+  if (filename === "variants.ts") return registry(source, file);
+  const exported = clientExport(file, group);
+  if (!exported) return source;
+  const declaration =
+    exported === "default"
+      ? "default function Component"
+      : "function " + exported;
 
   // The queried request compiles the original client with its own relative
   // imports. Only this small boundary appears in the initial RSC entry.
-  const request = "./" + basename(this.resourcePath) + "?admin";
+  const request = "./" + filename + "?" + group;
   // A variant can re-export the client directly. React DOM rejects a lazy
   // import that resolves to another lazy component, so export a function.
   return `"use client";
 ${lazyImport}
 import { createElement } from "react";
-const Deferred = ${lazyComponent(request)};
-export function Component(props) {
+const Deferred = ${lazyComponent(request, group, exported)};
+export ${declaration}(props) {
   return createElement(Deferred, props);
 }
 `;
