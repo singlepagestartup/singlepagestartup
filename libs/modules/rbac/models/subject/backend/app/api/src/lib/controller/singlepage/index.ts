@@ -1482,6 +1482,21 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     ]);
     this.bindHttpRoutes([
       ...routes.map((route) => {
+        // A callback can create a session on GET. Budget each OAuth step by
+        // its registered template so changing provider or code cannot reset it.
+        if (route.path.startsWith("/authentication/oauth/")) {
+          return {
+            ...route,
+            middlewares: [
+              new RequestRateLimit().init({
+                name: route.method + ":" + route.path,
+                attemptsPerAddress:
+                  RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS,
+              }),
+              ...(route.middlewares ?? []),
+            ],
+          };
+        }
         if (!route.path.includes(":socialModuleChatId")) {
           return route;
         }

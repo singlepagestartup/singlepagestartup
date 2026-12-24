@@ -192,6 +192,7 @@ exec ansible-playbook "$@" --extra-vars "$ENDPOINTS"
   };
   const configured = {
     ...settings,
+    HOST_SERVICE_REVALIDATION_SECRET: "deployment-fixture",
     HOST_SERVICE_NAME: "host",
     HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME: "example/host",
   };

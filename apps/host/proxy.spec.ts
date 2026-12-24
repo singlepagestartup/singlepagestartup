@@ -28,49 +28,7 @@ jest.mock("@sps/host/models/page/sdk/server", () => ({
   api: { content: jest.fn(), redirectByUrl: jest.fn(async () => undefined) },
 }));
 
-beforeEach(() => {
-  jest.replaceProperty(process, "env", {
-    ...process.env,
-    HOST_SERVICE_REVALIDATION_SECRET: "test",
-  });
-});
 afterEach(() => jest.restoreAllMocks());
-
-it.each(["/ru", "/en/blog/article?_rsc=render"])(
-  "keeps %s dynamic when the Host cannot receive invalidations",
-  async (path) => {
-    delete process.env.HOST_SERVICE_REVALIDATION_SECRET;
-    const url = new URL(path, "https://project.example");
-    const response = await proxy(new NextRequest(url));
-    expect(response.headers.get("location")).toBeNull();
-    expect(response.headers.get("x-middleware-rewrite")).toBe(
-      url.href.replace(/\/(en|ru)\b/, "/$1/api/render"),
-    );
-    expect(
-      (
-        await proxy(new NextRequest("https://project.example/ru/admin"))
-      ).headers.get("x-middleware-next"),
-    ).toBe("1");
-  },
-);
-
-it("keeps the internal renderer out of public navigation", async () => {
-  const response = await proxy(
-    new NextRequest("https://project.example/en/api/render/page"),
-  );
-  expect(response.status).toBe(404);
-});
-
-it("keeps the rewrite internal when Next normalizes the loopback host", async () => {
-  delete process.env.HOST_SERVICE_REVALIDATION_SECRET;
-  const url = "http://127.0.0.1:3100/ru";
-  const request = new NextRequest(url);
-  Object.defineProperty(request, "url", { value: url });
-  const response = await proxy(request);
-  expect(response.headers.get("x-middleware-rewrite")).toBe(
-    url + "/api/render",
-  );
-});
 
 describe("Locale redirects preserve the browser origin", () => {
   it.each(["127.0.0.1:3000", "localhost:3000"])(
@@ -134,16 +92,20 @@ describe("Locale redirects preserve the browser origin", () => {
     );
   });
 
-  it.each(["/ru", "/ru/framework", "/en/framework/", "/en/framework/modules"])(
-    "serves %s directly",
-    async (path) => {
-      const response = await proxy(
-        new NextRequest(`http://localhost:3000${path}?from=menu`),
-      );
-      expect(response.headers.get("location")).toBeNull();
-      expect(response.headers.get("x-middleware-next")).toBe("1");
-    },
-  );
+  it.each([
+    "/ru",
+    "/ru/framework",
+    "/en/framework/",
+    "/en/framework/modules",
+    "/ru/admin",
+  ])("serves %s directly", async (path) => {
+    const response = await proxy(
+      new NextRequest(`http://localhost:3000${path}?from=menu`),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
 
   it("does not redirect an already localized route", async () => {
     const response = await proxy(

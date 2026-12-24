@@ -22,7 +22,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server";
 import webpack from "webpack";
-import host from "../../apps/host/next.config.js";
+import { PHASE_PRODUCTION_BUILD } from "next/constants.js";
+import makeHostConfig from "../../apps/host/next.config.js";
 
 async function render(Component, props) {
   const stream = await renderToReadableStream(createElement(Component, props));
@@ -105,7 +106,10 @@ for (const declaration of [
       await writeFile(path, contents);
     }
     const output = join(root, "build");
-    const config = host.webpack({ module: { rules: [] }, externals: [] });
+    const config = makeHostConfig(PHASE_PRODUCTION_BUILD).webpack({
+      module: { rules: [] },
+      externals: [],
+    });
     const compiler = webpack({
       mode: "production",
       context: root,

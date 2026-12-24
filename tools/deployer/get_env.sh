@@ -41,6 +41,19 @@ get_env_or_default() {
     echo "$ENV_VALUE"
 }
 
+require_host_revalidation_secret() {
+    local value="${1:-}"
+    if [[ -z "$value" || "$value" =~ [[:space:]] || "$value" =~ ^X{64}$ ]]; then
+        echo "Set HOST_SERVICE_REVALIDATION_SECRET to the same nonempty value without whitespace on API and Host." >&2
+        return 1
+    fi
+}
+
+load_host_revalidation_secret() {
+    HOST_SERVICE_REVALIDATION_SECRET=$(get_env "$1" HOST_SERVICE_REVALIDATION_SECRET) || return 1
+    require_host_revalidation_secret "$HOST_SERVICE_REVALIDATION_SECRET"
+}
+
 # Preview runs from Actions carry BRANCH_NAME but no script argument.
 load_indexnow_key() {
     local LC_ALL=C setting=INDEXNOW_KEY

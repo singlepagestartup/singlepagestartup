@@ -1,5 +1,9 @@
 import { fileURLToPath } from "node:url";
 import bundleAnalyzer from "@next/bundle-analyzer";
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_SERVER,
+} from "next/constants.js";
 
 const API_SERVICE_URL = process.env.API_SERVICE_URL || "http://localhost:4000";
 const HOST_SERVICE_URL =
@@ -13,7 +17,15 @@ const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.BUNDLE_ANALYZER === "true",
 });
 
-function makeConfig() {
+export default function makeConfig(phase) {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_SERVER) {
+    const secret = process.env.HOST_SERVICE_REVALIDATION_SECRET;
+    if (!secret || /\s|^X{64}$/.test(secret)) {
+      throw new Error(
+        "Set HOST_SERVICE_REVALIDATION_SECRET to the same nonempty value without whitespace on API and Host.",
+      );
+    }
+  }
   const stripProtocol = (url) =>
     url.replace("https://", "").replace("http://", "");
 
@@ -148,5 +160,3 @@ function makeConfig() {
     logging: false,
   });
 }
-
-export default makeConfig();

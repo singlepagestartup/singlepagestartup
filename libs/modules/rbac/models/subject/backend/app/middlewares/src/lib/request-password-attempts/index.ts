@@ -29,14 +29,15 @@ export class Middleware {
   private readonly enabled: boolean;
 
   constructor(options: IMiddlewareOptions = {}) {
-    const store = options.storeProvider ?? new Provider({ type: KV_PROVIDER });
     this.enabled = options.enabled ?? RBAC_RATE_LIMIT_ENABLED;
     this.attempts = new AuthenticationAttempts(
-      store,
+      options.storeProvider,
       options.minuteLimit ?? RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT,
       options.hourLimit ?? RBAC_RATE_LIMIT_PASSWORD_FAILURES_PER_HOUR,
     );
-    this.events = new SecurityEvents(store);
+    this.events = new SecurityEvents(
+      options.storeProvider ?? new Provider({ type: KV_PROVIDER }),
+    );
   }
 
   init() {
@@ -62,7 +63,7 @@ export class Middleware {
       const reservation = await this.attempts.reserve(account);
       if (!reservation.allowed) {
         if (reservation.firstExceeded) {
-          await this.events.record("password-limited");
+          void this.events.record("password-limited");
         }
         assertWithinRateLimit(
           c,
@@ -88,13 +89,13 @@ export class Middleware {
             status === 401,
           );
           if (status === 401) {
-            await this.events.record("password-failed");
+            void this.events.record("password-failed");
           } else if (
             status >= 200 &&
             status < 300 &&
             outcome.previousFailures > 0
           ) {
-            await this.events.record("password-recovered");
+            void this.events.record("password-recovered");
           }
         } catch {
           // Do not replace an issued session or an existing error with telemetry

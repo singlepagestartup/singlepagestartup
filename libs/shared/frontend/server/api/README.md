@@ -62,11 +62,11 @@ Requests with a cookie, Authorization, operator key, unrecognized headers
 or an explicit cache bypass, and responses setting a cookie, bypass reuse.
 Browser and API-internal SDK calls do not use the Next adapter.
 
-Set the same `HOST_SERVICE_REVALIDATION_SECRET` on API and Host. Point the
+API and Host require the same `HOST_SERVICE_REVALIDATION_SECRET` at startup. Point the
 API's `HOST_SERVICE_URL` at the Host that owns the cache. An installation
-with independent Host caches needs tag delivery to each cache. Without the
-secret on either side, new responses cannot enter this cache. Clear old
-entries when disabling or changing the delivery topology.
+with independent Host caches needs tag delivery to each cache. SDK callers
+outside those servers bypass the Next cache without the secret. Clear old
+entries when changing the delivery topology.
 
 The SDK uses the model's `next.revalidate` setting, commonly supplied by
 `NEXT_PUBLIC_REVALIDATE` in seconds. Guest queries default to 24 hours.

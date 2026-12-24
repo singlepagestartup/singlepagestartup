@@ -21,8 +21,7 @@ export interface IMiddlewareGeneric {}
 
 /**
  * Project extension seam: the settings every route budget shares. Each one
- * defaults to its `RBAC_RATE_LIMIT_*` environment value, and the store to the
- * KV provider.
+ * defaults to its `RBAC_RATE_LIMIT_*` environment value. Pass a store to override in-process counters.
  */
 export interface IMiddlewareOptions {
   storeProvider?: IRateLimitStoreProvider;
@@ -35,7 +34,7 @@ export interface IMiddlewareOptions {
  * The budget of one route.
  */
 export interface IMiddlewareRule {
-  /** Names the route's counters in the KV store. */
+  /** Names the route's counters. */
   name: string;
   /** Attempts one client address may make per window. */
   attemptsPerAddress: number;
@@ -81,7 +80,7 @@ async function readAccount(
  * with `Retry-After` until its window ends.
  *
  * Private addresses share the same rules. This route guard operates
- * independently of the optional API-wide counters.
+ * independently of the API write budgets.
  */
 export class Middleware {
   private readonly rateLimiter: IRateLimiter;
@@ -91,11 +90,11 @@ export class Middleware {
   private readonly readAddress: ReturnType<typeof createClientAddressReader>;
 
   constructor(options: IMiddlewareOptions = {}) {
-    const storeProvider =
-      options.storeProvider ?? new StoreProvider({ type: KV_PROVIDER });
-    this.events = SecurityEvents.fromStore(storeProvider);
+    this.events = SecurityEvents.fromStore(
+      options.storeProvider ?? new StoreProvider({ type: KV_PROVIDER }),
+    );
     this.rateLimiter = createRateLimiter({
-      storeProvider,
+      storeProvider: options.storeProvider,
     });
     this.enabled = options.enabled ?? RBAC_RATE_LIMIT_ENABLED;
     this.windowInSeconds =
@@ -122,7 +121,7 @@ export class Middleware {
         });
 
         if (attempts?.firstExceeded) {
-          await this.events?.record("auth-limited");
+          void this.events?.record("auth-limited");
         }
         assertWithinRateLimit(c, attempts, {
           scope: `authentication:${rule.name}:address`,
@@ -142,7 +141,7 @@ export class Middleware {
           });
 
           if (attempts?.firstExceeded) {
-            await this.events?.record("auth-limited");
+            void this.events?.record("auth-limited");
           }
           assertWithinRateLimit(c, attempts, {
             scope: `authentication:${rule.name}:account`,

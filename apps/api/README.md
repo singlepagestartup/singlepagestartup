@@ -2,6 +2,11 @@
 
 ## Environment
 
+API and Host require one shared `HOST_SERVICE_REVALIDATION_SECRET` to
+invalidate cached pages. Local setup generates it once. Deployed containers
+check it before API migrations or Host warmup. `API_SECRET_STRENGTH=report`
+cannot disable this requirement. See [Host revalidation](../../tools/deployer/README.md#host-revalidation-secret).
+
 The API and its migrations use `DATABASE_USERNAME` and `DATABASE_PASSWORD`.
 They check the authenticated PostgreSQL role before listening or running the
 migration sequence. A missing pair, a privileged login or explicit role

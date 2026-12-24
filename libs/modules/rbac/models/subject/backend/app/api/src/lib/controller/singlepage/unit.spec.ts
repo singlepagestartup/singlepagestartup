@@ -7,7 +7,6 @@
  */
 
 import { OPEN_ROUTER_ASSISTANT_MODEL } from "@sps/shared-utils";
-import { Provider as StoreProvider } from "@sps/providers-kv";
 import { HTTPException } from "hono/http-exception";
 
 const mockChatModels = jest.fn();
@@ -29,6 +28,7 @@ jest.mock("@sps/shared-utils", () => {
     RBAC_JWT_SECRET: "test-jwt-secret",
     RBAC_SECRET_KEY: "test-rbac-secret-key",
     RBAC_RATE_LIMIT_ENABLED: true,
+    RBAC_RATE_LIMIT_SESSION_ATTEMPTS_PER_ADDRESS: 2,
     RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS: 2,
     RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT: 2,
   };
@@ -94,20 +94,51 @@ async function requestCatalog(subjectId?: string) {
   });
 }
 
-it("keeps separate registration address and normalized account budgets for requesting and verifying a code", async () => {
-  const counters = new Map<string, number>();
-  const store = {
-    incr: async ({ prefix, key }: { prefix: string; key: string }) => {
-      const location = `${prefix}:${key}`;
-      const count = (counters.get(location) ?? 0) + 1;
-      counters.set(location, count);
-      return count;
-    },
-    get: async () => null,
-  };
-  const provider = jest.mocked(StoreProvider);
+it("limits session creation and OAuth callbacks independently while allowing profile and permission reads", async () => {
   const clock = jest.spyOn(Date, "now").mockReturnValue(120_000);
-  provider.mockImplementation(() => store as unknown as StoreProvider);
+  try {
+    const init = jest
+      .fn()
+      .mockResolvedValue({ jwt: "access", refresh: "refresh" });
+    const callback = jest
+      .fn()
+      .mockResolvedValue({ redirectUrl: "https://host.example/" });
+    const app = createApp({
+      init,
+      authenticationOAuthCallback: callback,
+      isAuthorized: jest.fn().mockResolvedValue({ ok: true, public: true }),
+    });
+    const get = (operation: string) =>
+      app.request(
+        "/authentication/" + operation,
+        {},
+        { requestIP: () => ({ address: "203.0.113.47" }) },
+      );
+    for (let i = 0; i < 2; i++) {
+      expect((await get("init")).status).toBe(201);
+      expect((await get("oauth/google/callback?code=" + i)).status).toBe(302);
+    }
+    expect((await get("init")).status).toBe(429);
+    expect((await get("oauth/github/callback")).status).toBe(429);
+    expect(init).toHaveBeenCalledTimes(2);
+    expect(callback).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 3; i++) {
+      expect((await get("me")).status).toBe(200);
+      expect(
+        (
+          await get(
+            "is-authorized?permission[route]=%2Fapi%2Ftest&permission[method]=GET",
+          )
+        ).status,
+      ).toBe(200);
+    }
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("keeps separate registration address and normalized account budgets for requesting and verifying a code", async () => {
+  const clock = jest.spyOn(Date, "now").mockReturnValue(120_000);
   try {
     const challengeId = "18fac5b2-a0db-49f7-98db-924d7482ab65";
     const issue = jest.fn().mockResolvedValue({
@@ -174,7 +205,6 @@ it("keeps separate registration address and normalized account budgets for reque
     expect(issue).toHaveBeenCalledTimes(3);
     expect(verify).toHaveBeenCalledTimes(3);
   } finally {
-    provider.mockReset();
     clock.mockRestore();
   }
 });

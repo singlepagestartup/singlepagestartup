@@ -83,12 +83,15 @@ from route parameters. Current-user controls and private content load through
 client readers. Admin has a separate dynamic route. Proxy still resolves
 redirects on each visit, including when the document is cached.
 
-Set the same `HOST_SERVICE_REVALIDATION_SECRET` on Host and API. Without the
-Host secret, Proxy routes document requests to the dynamic renderer under
-`/[language]/api/render`. Visitors keep the original URL. Direct requests
-to the internal path return 404. When updating a project that needs
-request-specific server reads, keep those routes dynamic or move those
-reads to a client slot before enabling guest page reuse.
+Host and API require the same `HOST_SERVICE_REVALIDATION_SECRET` at startup.
+The Host build runs without it. Local setup generates the value in
+`apps/api/.env` and copies it to `apps/host/.env.development.local`. If the
+files disagree, setup stops and preserves both values. For a local
+`next start`, provide the same secret in the process environment because
+Next.js loads `.env.development.local` only in development. For deployments,
+follow the [revalidation setup](../../tools/deployer/README.md#host-revalidation-secret).
+Keep routes that depend on the visitor dynamic or move those reads to a client
+component. All guest documents use the regular page route.
 
 ## Markdown negotiation and shared caches
 

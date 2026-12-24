@@ -726,7 +726,7 @@ test("IndexNow rejects invalid settings before sync and never falls back to the 
 });
 
 test(
-  "the running Host and API receive the selected key, only production can send",
+  "Host and API share their revalidation secret and only production can send IndexNow updates",
   { skip: Boolean(spawnSync("ansible-playbook", ["--version"]).error) },
   (t) => {
     const directory = temporary(t);
@@ -735,7 +735,6 @@ test(
     const settings = {
       HOST_SERVICE_URL: "example.test",
       SERVICE_URL: "api.example.test",
-      HOST_SERVICE_REVALIDATION_SECRET: "fixture",
       RBAC_SECRET_KEY: "fixture",
       RBAC_JWT_SECRET: "fixture",
       RBAC_COOKIE_SESSION_SECRET: "fixture",
@@ -770,7 +769,7 @@ test(
     );
     writeFileSync(
       path.join(directory, ".env"),
-      "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n",
+      "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\nHOST_SERVICE_REVALIDATION_SECRET=shared-fixture\n",
     );
     for (const [branch, key, enabled] of [
       ["ansible-up", "live-123456", "true"],
@@ -784,7 +783,8 @@ test(
             '. "$1/get_env.sh"',
             '. "$1/ansible_vars.sh"',
             "load_indexnow_key ./up.sh",
-            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED",
+            "load_host_revalidation_secret ./up.sh",
+            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED HOST_SERVICE_REVALIDATION_SECRET",
           ].join(" && "),
           "fixture",
           deployer,
@@ -802,6 +802,11 @@ test(
       const api = readFileSync(path.join(directory, "api.env"), "utf8").split(
         "\n",
       );
+      for (const service of [host, api]) {
+        assert.ok(
+          service.includes("HOST_SERVICE_REVALIDATION_SECRET=shared-fixture"),
+        );
+      }
       assert.ok(host.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_ENABLED=" + enabled));

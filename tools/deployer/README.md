@@ -759,8 +759,14 @@ API and Host share `HOST_SERVICE_REVALIDATION_SECRET`. The API sends it in
 `X-HOST-REVALIDATION-SECRET`. When Host rejects a request, Consistency leaves
 the batch pending and retries it.
 
-Configure both services before releasing the upgrade. Update the API and Host
-as part of the same rollout so their request format and credential match.
+The API and Host require this secret at startup. The deployer checks the
+shared setting before provisioning and the containers check it before API
+migrations or Host warmup. An empty value, whitespace or the example
+placeholder stops startup. The Host image build needs no secret.
+
+Configure both services before releasing the upgrade. Separate processes
+can validate their local settings only. After rotating the secret, verify
+that a page edit invalidates the cached document on each Host replica.
 
 1. Generate a value with `openssl rand -hex 32` for each environment.
 2. Set it as `HOST_SERVICE_REVALIDATION_SECRET` in `tools/deployer/.env` and
@@ -770,8 +776,11 @@ as part of the same rollout so their request format and credential match.
    workflow or `./api.sh up` and `./host.sh up` from `tools/deployer`.
    An image release alone does not add the variable to existing services.
 
-In an existing developer checkout, set the same value in `apps/api/.env`
-and `apps/host/.env.development.local`, then restart both services.
+On a new local installation, `./create_env.sh` generates the secret in
+`apps/api/.env` and copies it to `apps/host/.env.development.local`.
+On an existing checkout, keep the API value and run `./create_env.sh`
+to fill a missing Host entry. If the files disagree, align them manually.
+Restart both services after changing the value.
 
 ### Traefik log level
 
@@ -1657,15 +1666,16 @@ image releases preserve and update the volume automatically.
 
 ## API admission and proxy addresses
 
-With all four `API_RATE_LIMIT_*` values blank or absent, the API skips the shared
-IP and Subject counters. Authentication and operator credential checks keep
-their own limits. Leave `RBAC_RATE_LIMIT_ENABLED` enabled for those checks.
+The API limits writes in each process by default. All methods except GET,
+HEAD and OPTIONS spend the general budgets. Session creation and OAuth
+callbacks have separate limits even on GET. Profile and permission reads
+skip the counters. The operator credential guard checks supplied secrets
+on every method. Setting `RBAC_RATE_LIMIT_ENABLED=false` disables all these
+limits, including password protection.
 
-Setting any one budget enables all four windows on every API request covered
-by the middleware. Unspecified windows use the values below. To retain the
-previous default limits on upgrade, set these values in `tools/deployer/.env`
-and apply the API stack before updating the image. All replicas must share
-the same settings and KV store.
+Each API replica has its own counters. A restart resets them. Set overrides
+consistently across replicas and allow for traffic distribution when sizing
+the limits. Blank `API_RATE_LIMIT_*` settings use the following defaults.
 
 ```dotenv
 API_RATE_LIMIT_BURST_PER_SUBJECT=20000
@@ -1717,11 +1727,12 @@ sudo journalctl -t "$tag" --since '1 hour ago' --no-pager -o cat |
 ```
 
 To locate a particular Subject, add `and .subjectId == $id` to the predicate
-and pass `--arg id "$subject_id"` to jq. HTTP 429 carries `Retry-After`; clients
-should wait that long rather than retry immediately. The temporary marker is a
-Redis counter with TTL under `rate-limit:*`. It disappears automatically and
-never changes the account's status. When API-wide limits are enabled, a counter
-timeout returns HTTP 503. Each API process waits one second before retrying.
+and pass `--arg id "$subject_id"` to jq. Clients receiving HTTP 429 should
+wait for the interval in `Retry-After`. The counters expire automatically.
+Account status stays unchanged. Redis still stores aggregate security
+summaries. The default limiter makes its decision in memory. See
+[RBAC rate limits](../../libs/modules/rbac/models/subject/README.md#rate-limits)
+for window sizes and capacity limits.
 
 A new environment setting must be passed through both production and preview
 sections of `.github/workflows/ansible.yml`, `api.sh`, and `api/api.env.j2`.

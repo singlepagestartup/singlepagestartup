@@ -22,20 +22,23 @@ describe("API request budgets", () => {
     jest.restoreAllMocks();
   });
 
-  it("keeps authentication guards active without API budgets", () => {
-    const config = settings({});
-    expect(config.API_RATE_LIMIT_CONFIGURED).toBe(false);
-    expect(config.RBAC_RATE_LIMIT_ENABLED).toBe(true);
+  it("keeps write and authentication limits enabled when settings are absent or blank", () => {
+    for (const config of [
+      settings({}),
+      settings(Object.fromEntries(keys.map((key) => [key, " "]))),
+    ]) {
+      expect(config.RBAC_RATE_LIMIT_ENABLED).toBe(true);
+      expect(keys.map((key) => config[key])).toEqual([
+        100000, 600000, 20000, 120000,
+      ]);
+    }
   });
 
-  it("treats blank deployer values as unset", () => {
-    const config = settings(Object.fromEntries(keys.map((key) => [key, " "])));
-    expect(config.API_RATE_LIMIT_CONFIGURED).toBe(false);
-  });
-
-  it.each(keys)("keeps all windows active when a project sets %s", (key) => {
+  it.each(keys)("allows projects to tune %s independently", (key) => {
     const config = settings({ [key]: "75" });
-    expect(config.API_RATE_LIMIT_CONFIGURED).toBe(true);
     expect(config[key]).toBe(75);
+    expect(keys.filter((k) => k !== key).every((k) => config[k] > 75)).toBe(
+      true,
+    );
   });
 });
