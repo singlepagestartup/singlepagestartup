@@ -581,7 +581,10 @@ it.each(["Authorization", "Cookie", "X-RBAC-SECRET-KEY"])(
     await request("actor-a");
     expect((await request("actor-a")).headers.get("X-SPS-Cache")).toBe("hit");
     const other = await request("actor-b");
-    expect((await other.json()).data.owner).toBe(credential("actor-b"));
+    expect(await other.json()).toHaveProperty(
+      "data.owner",
+      credential("actor-b"),
+    );
     const anonymous = await app.request("/api/fixture");
     expect(anonymous.status).toBe(403);
     expect(await anonymous.json()).toEqual({ error: "Forbidden" });
@@ -918,7 +921,8 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
   expect((await request()).status).toBe(200);
   expect((await request()).headers.get("X-SPS-Cache")).toBe("hit");
   expect(reads).toBe(1);
-  expect((await (await request("actor-b")).json()).data.owner).toBe("actor-b");
+  const other = await request("actor-b");
+  expect(await other.json()).toHaveProperty("data.owner", "actor-b");
   expect(reads).toBe(2);
   denied = true;
   expect((await request()).status).toBe(403);
@@ -933,7 +937,7 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
   release();
   await stale;
   const reconciled = await request();
-  expect((await reconciled.json()).data.version).toBe("1");
+  expect(await reconciled.json()).toHaveProperty("data.version", "1");
   expect(reconciled.headers.get("X-SPS-Cache")).not.toBe("hit");
 });
 

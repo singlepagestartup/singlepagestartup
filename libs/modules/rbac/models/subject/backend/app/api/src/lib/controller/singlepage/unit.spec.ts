@@ -553,7 +553,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       "profile-owned",
       "chat-1",
     );
-    expect(body.data.groups[0].models).toEqual([
+    expect(body).toHaveProperty("data.groups[0].models", [
       expect.objectContaining({ id: OPEN_ROUTER_ASSISTANT_MODEL.id }),
     ]);
   });
@@ -871,6 +871,8 @@ describe("Given: the order lines route of a subject", () => {
     expect(mockEcommerceOrdersToProductsList).toHaveBeenCalledWith(
       expect.objectContaining({ id: "subject-owner" }),
     );
-    expect(body.data).toEqual([expect.objectContaining({ id: "line-1" })]);
+    expect(body).toHaveProperty("data", [
+      expect.objectContaining({ id: "line-1" }),
+    ]);
   });
 });

@@ -51,11 +51,12 @@ it("reuses only the guest asset permission for this method while delivery is cur
     expect((await server.request(path)).status).toBe(200);
     expect(authorize).toHaveBeenCalledTimes(1);
     expect((await server.request(path, { method: "HEAD" })).status).toBe(403);
-    for (const headers of [
+    const bypassHeaders: Record<string, string>[] = [
       { Authorization: "Bearer user" },
       { Cookie: "session=user" },
       { "Cache-Control": "no-store" },
-    ]) {
+    ];
+    for (const headers of bypassHeaders) {
       expect((await server.request(path, { headers })).status).toBe(403);
     }
     status.degraded = true;
