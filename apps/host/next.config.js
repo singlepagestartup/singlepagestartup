@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import bundleAnalyzer from "@next/bundle-analyzer";
 
 const API_SERVICE_URL = process.env.API_SERVICE_URL || "http://localhost:4000";
@@ -99,6 +100,13 @@ function makeConfig() {
     },
     trailingSlash: false,
     webpack(config) {
+      config.module.rules.unshift({
+        test: /[\\/]frontend[\\/]component[\\/]src[\\/]lib[\\/]singlepage[\\/](?:variants\.ts|admin(?:-v2)?[\\/].+[\\/](?:client|ClientComponent)\.tsx)$/,
+        enforce: "pre",
+        loader: fileURLToPath(
+          new URL("../../tools/runtime/host-admin-loader.mjs", import.meta.url),
+        ),
+      });
       if (process.env.SPS_HOST_WEBPACK_CACHE === "false") config.cache = false;
       config.module.rules.push({
         test: /\.svg$/i,
