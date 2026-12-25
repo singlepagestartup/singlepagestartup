@@ -3,11 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createModules } from "@sps/knowledge/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import {
-  consistencyContext,
-  CRUDService,
-  wouldExposeContents,
-} from "@sps/shared-backend-api";
+import { consistencyContext, CRUDService } from "@sps/shared-backend-api";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
 import {
   type ISelectSchema,
@@ -18,7 +14,6 @@ import {
   assertSupportedChatAttachments,
 } from "@sps/shared-utils";
 import type { Repository } from "../../repository";
-import type { Service as ChunkService } from "@sps/knowledge/models/chunk/backend/app/api/src/lib/service";
 import type {
   IFileRelationMutation,
   Service as AttachmentRelationService,
@@ -468,27 +463,13 @@ export class Service extends CRUDService<Source> {
     return this.withTransaction(async (scope) => {
       const [source] = await scope.owner().lock([sourceId]);
       if (!source) return null;
-      return scope.delete({ id: sourceId });
+      return scope.delete({ id: sourceId, cascade: true });
     });
-  }
-
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    source: Source,
-  ) {
-    if (
-      action === "destroy" &&
-      (await wouldExposeContents(this.owner().db, Table, source.id))
-    ) {
-      throw new Error(
-        "Conflict error. Restore the source and clear its remaining chunks first",
-      );
-    }
   }
 
   private async clearSourceChunks(sourceIds: string[]) {
     const ids = await this.module.sourcesToChunks.unlinkSources(sourceIds);
-    await this.module.chunk.removeIds(ids);
+    await this.module.sourcesToChunks.removeUnlinkedChunks(ids);
   }
   async clearDerivedData() {
     return this.withTransaction(async (scope) => {
@@ -498,7 +479,7 @@ export class Service extends CRUDService<Source> {
         .lock(candidates.map((source) => source.id));
       await scope.clearSourceChunks(sources.map((source) => source.id));
       // Explicit clear also removes orphan chunks left by historical imports.
-      await scope.module.chunk.removeIds(
+      await scope.module.sourcesToChunks.removeUnlinkedChunks(
         (await scope.module.chunk.find()).map(({ id }) => id),
       );
       for (const source of sources)
@@ -1249,82 +1230,38 @@ export class Service extends CRUDService<Source> {
         source.searchChunks(props),
       );
     }
-    const collect = (
-      chunks: Awaited<ReturnType<ChunkService["search"]>>,
-      links: { sourceId: string; chunkId: string }[],
-      sources: Awaited<ReturnType<Service["freshHeaders"]>>,
-    ) => {
-      const sourceById = new Map(sources.map((source) => [source.id, source]));
-      const linkByChunk = new Map(links.map((link) => [link.chunkId, link]));
-      return chunks.flatMap((chunk) => {
-        const link = linkByChunk.get(chunk.id);
-        const source = link && sourceById.get(link.sourceId);
-        if (!source) {
-          return [];
-        }
-        return [
-          {
-            ...chunk,
-            sourceId: source.id,
-            sourceTitle: source.title,
-            sourceVersion: source.contentHash,
-            retrievalRole: "seed" as const,
-          },
-        ];
-      });
-    };
-    if (props.sourceIds) {
-      const sources = await this.freshHeaders(
-        props.sourceIds,
-        props.includeCustomerMemory,
-      );
-      const links = await this.module.sourcesToChunks.forSources(
-        sources.map((source) => source.id),
-      );
-      const chunks = await this.module.chunk.search({
-        ...props,
-        materialized: true,
-        ids: links.map((link) => link.chunkId),
-      });
-      return collect(chunks, links, sources);
-    }
-    const total = await this.module.chunk.count();
-    if (!total) {
-      return [];
-    }
-    let limit = Math.min(total, Math.max(64, props.topK * 4));
-    let result: KnowledgeSearchResult[];
-    let needsMoreCandidates: boolean;
-    const privateIds = await this.owner().privateSourceIds();
-    const privateLinks = privateIds.length
-      ? await this.module.sourcesToChunks.forSources(privateIds)
-      : [];
-    const excludeIds = privateLinks.map(({ chunkId }) => chunkId);
-    do {
-      // Keep the global vector scan HNSW-eligible and exclude personal chunks
-      // before reading results. Source content is never loaded here.
-      const chunks = await this.module.chunk.search({
-        embedding: props.embedding,
-        minSimilarity: props.minSimilarity,
-        topK: limit,
-        ...(props.embeddingIndex && { embeddingIndex: props.embeddingIndex }),
-        ...(excludeIds.length && { excludeIds }),
-      });
-      const links = await this.module.sourcesToChunks.forChunkIds(
-        chunks.map((chunk) => chunk.id),
-      );
-      const sources = await this.freshHeaders([
-        ...new Set(links.map((link) => link.sourceId)),
-      ]);
-      result = collect(chunks, links, sources);
-      needsMoreCandidates =
-        result.length < props.topK && chunks.length >= limit && limit < total;
-      if (needsMoreCandidates) {
-        limit = Math.min(total, limit * 2);
-      }
-    } while (needsMoreCandidates);
 
-    return result.slice(0, props.topK);
+    if (!props.sourceIds) {
+      const rows = await this.owner().searchPublicIndex(props);
+      return rows.map((row) => ({ ...row, retrievalRole: "seed" as const }));
+    }
+    const sources = await this.freshHeaders(
+      props.sourceIds,
+      props.includeCustomerMemory,
+    );
+    const links = await this.module.sourcesToChunks.forSources(
+      sources.map((source) => source.id),
+    );
+    const chunks = await this.module.chunk.search({
+      ...props,
+      ids: links.map((link) => link.chunkId),
+    });
+    const sourceById = new Map(sources.map((source) => [source.id, source]));
+    const linkByChunk = new Map(links.map((link) => [link.chunkId, link]));
+    return chunks.flatMap((chunk) => {
+      const link = linkByChunk.get(chunk.id);
+      const source = link && sourceById.get(link.sourceId);
+      if (!source) return [];
+      return [
+        {
+          ...chunk,
+          sourceId: source.id,
+          sourceTitle: source.title,
+          sourceVersion: source.contentHash,
+          retrievalRole: "seed" as const,
+        },
+      ];
+    });
   }
   async findNeighborChunks(props: {
     seeds: {

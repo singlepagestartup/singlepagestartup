@@ -2,12 +2,10 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
-  registerRecordOwner,
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import type { IChunkOwnership } from "@sps/knowledge/models/chunk/backend/app/api/src/lib/repository";
 import { Table } from "@sps/knowledge/models/source/backend/repository/database";
 import { Table as SourceFile } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
 import { Table as SourceChunk } from "@sps/knowledge/relations/sources-to-chunks/backend/repository/database";
@@ -15,48 +13,11 @@ import { and, asc, eq, inArray, isNull, isNotNull, ne, sql } from "drizzle-orm";
 
 import { Table as Chunk } from "@sps/knowledge/models/chunk/backend/repository/database";
 
-registerRecordOwner(
-  Chunk,
-  SourceChunk,
-  SourceChunk.chunkId,
-  Table,
-  SourceChunk.sourceId,
-);
-
 type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  static readonly chunkOwnership: IChunkOwnership = {
-    visible(id, includeUnlinked) {
-      // Creation precedes the first link. Search always requires a live source.
-      const linked = sql`exists (
-        select 1 from ${SourceChunk} join ${Table} on ${Table.id} = ${SourceChunk.sourceId}
-        where ${SourceChunk.chunkId} = ${id} and ${SourceChunk.deletedAt} is null and ${activeRecord(Table)}
-      )`;
-      return includeUnlinked
-        ? sql`(not exists (select 1 from ${SourceChunk} where ${SourceChunk.chunkId} = ${id}) or ${linked})`
-        : linked;
-    },
-    track: (db) => trackRepositoryRead(SourceChunk, db),
-    async linked(db, id) {
-      // Hidden associations still own the text until permanent removal.
-      await trackRepositoryRead(
-        SourceChunk,
-        db,
-        { and: [{ column: "chunkId", method: "eq", value: id }] },
-        { endpoints: false },
-      );
-      const [link] = await db
-        .select({ id: SourceChunk.id })
-        .from(SourceChunk)
-        .where(eq(SourceChunk.chunkId, id))
-        .limit(1);
-      return Boolean(link);
-    },
-  };
-
   async attachedSources(fileId: string) {
     // Invalidation includes hidden owners. Otherwise restore can publish stale file content.
     await trackRepositoryRead(
@@ -210,14 +171,50 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
   }
 
-  async privateSourceIds() {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "variant", method: "eq", value: "customer-memory" }],
-    });
+  /** Rank only current, public index entries, without loading Source text. */
+  async searchPublicIndex(props: {
+    embedding: number[];
+    topK: number;
+    minSimilarity?: number;
+    embeddingIndex?: string;
+  }) {
+    await trackRepositoryRead(SourceChunk, this.db);
+    const vector = `[${props.embedding.join(",")}]`;
+    const distance = sql<number>`${Chunk.embedding} <=> ${vector}::vector`;
     const rows = await this.db
-      .select({ id: Table.id })
-      .from(Table)
-      .where(and(activeRecord(Table), eq(Table.variant, "customer-memory")));
-    return rows.map(({ id }) => id);
+      .select({
+        id: Chunk.id,
+        text: Chunk.text,
+        chunkIndex: Chunk.chunkIndex,
+        metadata: Chunk.metadata,
+        distance,
+        similarity: sql<number>`1 - (${distance})`,
+        sourceId: Table.id,
+        sourceTitle: Table.title,
+        sourceVersion: Table.contentHash,
+      })
+      .from(Chunk)
+      .innerJoin(SourceChunk, eq(SourceChunk.chunkId, Chunk.id))
+      .innerJoin(Table, eq(Table.id, SourceChunk.sourceId))
+      .where(
+        and(
+          activeRecord(Chunk),
+          isNull(SourceChunk.deletedAt),
+          activeRecord(Table),
+          eq(Table.indexedContentHash, Table.contentHash),
+          ne(Table.variant, "customer-memory"),
+          props.embeddingIndex
+            ? sql`${Chunk.metadata}->>'embeddingIndex' = ${props.embeddingIndex}`
+            : sql`${Chunk.metadata}->>'embeddingIndex' IS NULL`,
+          sql`1 - (${distance}) >= ${props.minSimilarity ?? -1}`,
+        ),
+      )
+      .orderBy(distance)
+      .limit(props.topK);
+    return rows.map((row) => ({
+      ...row,
+      distance: Number(row.distance),
+      similarity: Number(row.similarity),
+    }));
   }
 }

@@ -284,3 +284,43 @@ it("follows a relation that owns another placement without walking up to its end
     expect((await db.select().from(PlacementNote))[0].deletedAt).toBeNull();
   });
 });
+
+it("removes a child referenced twice inside the branch and keeps a child referenced from outside", async () => {
+  await example(async ({ entry }, db) => {
+    const [root, group, nested, other, shared] = Array.from({ length: 5 }, () =>
+      randomUUID(),
+    );
+    await db
+      .insert(Entry)
+      .values([root, group, nested, other, shared].map((id) => ({ id })));
+    const links = [
+      [root, nested],
+      [root, group],
+      [group, nested],
+      [root, shared],
+      [group, shared],
+      [other, shared],
+    ].map(([parentId, childId]) => ({ id: randomUUID(), parentId, childId }));
+    await db.insert(Placement).values(links);
+    const archived = await entry.delete({ id: root, cascade: true });
+    const live = async () =>
+      (await db.select().from(Entry))
+        .filter((row) => !row.deletedAt)
+        .map((row) => row.id)
+        .sort();
+    expect(await live()).toEqual([other, shared].sort());
+    expect(
+      (await db.select().from(Placement))
+        .filter((row) => !row.deletedAt)
+        .map((row) => row.id),
+    ).toEqual([links[5].id]);
+    await entry.restore({
+      id: root,
+      deletedAt: archived.deletedAt!.toISOString(),
+    });
+    expect(await live()).toEqual([root, group, nested, other, shared].sort());
+    expect(
+      (await db.select().from(Placement)).every((row) => !row.deletedAt),
+    ).toBe(true);
+  });
+});

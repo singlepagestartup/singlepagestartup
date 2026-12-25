@@ -27,15 +27,19 @@ The Social Chat settings dialog groups the title, description, cover, threads an
 
 ## Removing chats and placements
 
-Deleting the last visible link to a message, thread or action hides the record
-from ordinary reads and counts. A direct `destroy` of its last remaining link
-returns a conflict. Restore the chat and link to make the record visible again.
-For permanent removal, delete and destroy the record itself or destroy its
-deleted chat.
+Deleting a chat in Admin moves only the chat to the trash. History and
+attachment requests through that chat stop working until it is restored.
+Deleting a placement alone leaves the linked message, thread or action intact.
 
-Chat destruction preserves content and private files referenced by another
-chat, including a deleted chat that may be restored. Each child service can
-refuse removal. A refusal rolls back the entire operation.
+The Subject command checks ownership and membership before deleting a chat.
+It moves the chat, its placements and its exclusive messages, threads and
+actions to the trash in one transaction. Other chats keep their shared records.
+Authorship and receipts stay attached to their records. Covers and attachments
+lose only their placements. Files and profiles remain intact.
+
+Restoring the chat restores the records moved by that operation. If a child
+service refuses removal, the whole transaction rolls back. Permanently
+removing a chat does not purge messages, threads, actions or files.
 
 ## Variants
 

@@ -10,7 +10,7 @@ import {
   type IServiceBootstrap,
 } from "@sps/shared-backend-api";
 import type { Service as SourceService } from "@sps/knowledge/models/source/backend/app/api/src/lib/service";
-import { Repository as SourceRepository } from "@sps/knowledge/models/source/backend/app/api/src/lib/repository";
+import type { Repository as SourceRepository } from "@sps/knowledge/models/source/backend/app/api/src/lib/repository";
 import type { Service as ChunkService } from "@sps/knowledge/models/chunk/backend/app/api/src/lib/service";
 import type { Service as SourcesToChunksService } from "@sps/knowledge/relations/sources-to-chunks/backend/app/api/src/lib/service";
 import type { Service as SourcesToFilesService } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/app/api/src/lib/service";
@@ -140,7 +140,6 @@ export function configureSource(
   });
   // The owning graph supplies reverse effects to its dependencies.
   if (!inTransaction) {
-    scope.chunk.configureOwnership(SourceRepository.chunkOwnership);
     scope.fileStorageFile.configureAttachmentInvalidation((fileId) =>
       scope.source.invalidateFileSources(fileId),
     );

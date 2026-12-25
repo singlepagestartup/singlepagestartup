@@ -3,9 +3,7 @@ import {
   activeRecord,
   logicalReferences,
   recordEndpoints,
-  recordPlacement,
   recordState,
-  restorableEndpoint,
 } from "./visibility";
 import { includeCascade, resolveSeedId, transferRecords } from "./transfer";
 import { seedScope, seedRecords } from "../../seeder/seed-records";
@@ -699,7 +697,7 @@ export class Database<
     try {
       return await this.inTransaction(async () => {
         const { row, where } = await this.lockedDeletedRecord(input);
-        await this.lockEndpoints(row, true);
+        await this.lockEndpoints(row);
         await this.beforeLifecycleChange("restore", row);
         const [saved] = await this.db
           .update(this.Table)
@@ -770,7 +768,6 @@ export class Database<
         "Conflict error. Remove dependent links before permanently removing this record",
       );
     }
-    await this.protectLastPlacement(row);
     await this.beforeLifecycleChange("destroy", row);
     const deleted = await this.deleteRow(where);
     if (!deleted) {
@@ -790,50 +787,6 @@ export class Database<
     });
   }
 
-  private async protectLastPlacement(row: T["$inferSelect"]) {
-    const link = recordPlacement(this.Table);
-    if (!link) {
-      return;
-    }
-    const columns = methods.getTableColumns(this.Table);
-    const key = Object.keys(columns).find(
-      (name) => columns[name] === link.childId,
-    );
-    if (!key || !row[key]) {
-      throw new Error("Configuration error. Missing placement endpoint");
-    }
-    const childId = row[key];
-    const { id } = methods.getTableColumns(link.child);
-    await trackRepositoryRead(link.child, this.db, {
-      and: [{ column: "id", method: "eq", value: childId }],
-    });
-    // Serialize competing removals on the child, then read the surviving
-    // links in a fresh statement, including links to hidden owners.
-    await this.db
-      .select({ id })
-      .from(link.child)
-      .where(methods.eq(id, childId))
-      .for("update");
-    await this.trackRead({
-      and: [{ column: key, method: "eq", value: childId }],
-    });
-    const [other] = await this.db
-      .select({ id: this.Table.id })
-      .from(this.Table as PgTable)
-      .where(
-        methods.and(
-          methods.eq(link.childId, childId),
-          methods.ne(this.Table.id, row.id),
-        ),
-      )
-      .limit(1);
-    if (!other) {
-      throw new Error(
-        "Conflict error. Restore the last placement or remove its contents first",
-      );
-    }
-  }
-
   private async deleteRow(where: methods.SQL | undefined) {
     if (!where) {
       throw new Error("Validation error. Missing deletion condition");
@@ -851,7 +804,7 @@ export class Database<
 
   /** Lifecycle transitions take FOR UPDATE. KEY SHARE conflicts with those
    * transitions and still allows payment work holding FOR NO KEY UPDATE. */
-  protected async lockEndpoints(data: Record<string, any>, restoring = false) {
+  protected async lockEndpoints(data: Record<string, any>) {
     const columns = methods.getTableColumns(this.Table);
     for (const { column, target, table, discriminator } of recordEndpoints(
       this.Table,
@@ -865,14 +818,7 @@ export class Database<
       const [row] = await this.db
         .select({ id: target })
         .from(table)
-        .where(
-          methods.and(
-            methods.eq(target, data[key]),
-            restoring
-              ? restorableEndpoint(table, this.Table)
-              : activeRecord(table),
-          ),
-        )
+        .where(methods.and(methods.eq(target, data[key]), activeRecord(table)))
         .for("key share");
       if (!row) {
         throw new Error("Conflict error. The linked record is unavailable");

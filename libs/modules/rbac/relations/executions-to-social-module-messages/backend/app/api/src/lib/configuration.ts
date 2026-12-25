@@ -13,6 +13,12 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        // An execution records a message's provenance. It does not own the text.
+        cascade: {
+          owner: "executionId",
+          child: "socialModuleMessageId",
+          mode: "reference",
+        },
         Table: Table,
         insertSchema,
         selectSchema,

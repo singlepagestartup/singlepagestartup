@@ -36,6 +36,7 @@ interface IRoot {
 }
 interface IStep extends IResource {
   id: string;
+  before: string[];
 }
 
 const rootScope = new AsyncLocalStorage<IRoot>();
@@ -56,7 +57,7 @@ export function registerCascadeService(
   service: Participant,
   repository: IRepository,
 ) {
-  const config = repository.configuration?.repository;
+  const config = repository?.configuration?.repository;
   if (config?.Table) {
     assembly.getOrCreate(registry).set(config.Table, {
       table: config.Table,
@@ -117,6 +118,8 @@ class Graph {
               getTableUniqueName(table),
           );
         }
+        // Authorship and similar metadata do not own either endpoint.
+        if (policy.mode === "reference") continue;
         const outgoing = this.edges.get(owner.table) ?? [];
         outgoing.push({ ...resource, policy, target: children[0].table });
         this.edges.set(owner.table, outgoing);
@@ -153,71 +156,82 @@ function key(table: PgTable, id: string) {
  * Detach placements before their contents, so access hooks can inspect them.
  * Restore uses exactly the opposite order, with the root first. */
 class Removal {
-  private readonly path = new Set<string>();
-  private readonly selected = new Set<string>();
-  private readonly steps: IStep[] = [];
+  private readonly selected = new Map<string, IStep>();
+  private readonly pending = new Map<string, IStep>();
+
   constructor(
     private readonly graph: Graph,
     private readonly store: CascadeRepository,
   ) {}
 
-  private async visit(resource: IResource, id: string, locked = false) {
-    const { table } = resource;
+  private async select(step: IStep) {
+    const { table, id } = step;
     const identity = key(table, id);
-    if (this.path.has(identity)) {
-      throw new Error("Conflict error. Cyclic cascade");
-    }
-    if (this.selected.has(identity)) {
-      return;
-    }
-    this.path.add(identity);
-    if (!locked) {
-      await this.store.lock(table, id);
-    }
+    if (this.selected.has(identity)) return;
+    this.selected.set(identity, step);
     for (const edge of this.graph.edges.get(table) ?? []) {
-      const { owner, child, mode, variants } = edge.policy;
-      const links = await this.store.placements(
+      const { owner, child, mode, variants, childVariants } = edge.policy;
+      for (const link of await this.store.placements(
         edge.table,
         owner,
         child,
         id,
         variants,
-      );
-      for (const link of links) {
-        await this.visit(edge, link.id);
-        if (mode === "link") {
-          continue;
-        }
+      )) {
+        step.before.push(key(edge.table, link.id));
+        await this.select({ ...edge, id: link.id, before: [] });
+        if (mode === "link") continue;
         const target = this.graph.tables.get(edge.target);
-        if (!target) {
+        if (!target)
           throw new Error(
             "Configuration error. Cascade child service is missing",
           );
-        }
-        if (this.path.has(key(target.table, link.childId))) {
-          throw new Error("Conflict error. Cyclic cascade");
-        }
-        await this.store.lock(
-          target.table,
+        const childKey = key(target.table, link.childId);
+        step.before.push(childKey);
+        if (this.selected.has(childKey)) continue;
+        await this.store.lock(target.table, link.childId, childVariants);
+        if (this.pending.has(childKey)) continue;
+        const links = await this.store.incoming(
           link.childId,
-          edge.policy.childVariants,
+          this.graph.references.get(target.table) ?? [],
         );
-        if (
-          await this.store.shared(
-            link.childId,
-            this.graph.references.get(target.table) ?? [],
-            edge.table,
-            link.id,
-          )
-        ) {
-          continue;
-        }
-        await this.visit(target, link.childId, true);
+        this.pending.set(childKey, {
+          ...target,
+          id: link.childId,
+          before: links.map((row) => key(row.table, row.id)),
+        });
       }
     }
-    this.path.delete(identity);
-    this.selected.add(identity);
-    this.steps.push({ ...resource, id });
+  }
+
+  private async plan(root: IResource, id: string) {
+    await this.store.lock(root.table, id);
+    await this.select({ ...root, id, before: [] });
+    // A message can belong to a chat and one of its threads. Only an
+    // incoming link outside the final branch should preserve the message.
+    let previousSize = 0;
+    while (this.selected.size !== previousSize) {
+      previousSize = this.selected.size;
+      for (const [identity, child] of this.pending) {
+        if (!child.before.every((link) => this.selected.has(link))) continue;
+        this.pending.delete(identity);
+        await this.select(child);
+      }
+    }
+    const steps: IStep[] = [];
+    const path = new Set<string>();
+    const visit = (identity: string) => {
+      if (path.has(identity)) throw new Error("Conflict error. Cyclic cascade");
+      const step = this.selected.get(identity);
+      if (!step) return;
+      this.selected.delete(identity);
+      path.add(identity);
+      for (const dependency of step.before) visit(dependency);
+      path.delete(identity);
+      steps.push(step);
+    };
+    visit(key(root.table, id));
+    return steps;
   }
 
   async detach(table: Table, id: string) {
@@ -227,10 +241,10 @@ class Removal {
         "Conflict error. Cascade is not configured for this resource",
       );
     }
-    await this.visit(root, id);
+    const steps = await this.plan(root, id);
     const operation = randomUUID();
     const members: Membership[] = [];
-    for (const step of this.steps.slice(0, -1)) {
+    for (const step of steps.slice(0, -1)) {
       const saved = await step.service.delete({ id: step.id });
       if (!saved || !(saved.deletedAt instanceof Date)) {
         throw new Error("Conflict error. Cascade child was not removed");
@@ -239,7 +253,7 @@ class Removal {
         resource: getTableUniqueName(step.table),
         localId: step.id,
         operation,
-        position: this.steps.length - 1 - members.length,
+        position: steps.length - 1 - members.length,
         deletedAt: saved.deletedAt,
       });
     }

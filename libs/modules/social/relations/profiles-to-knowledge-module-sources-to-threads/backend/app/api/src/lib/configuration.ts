@@ -13,6 +13,11 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        cascade: {
+          owner: "profilesToKnowledgeModuleSourcesId",
+          child: "threadId",
+          mode: "reference",
+        },
         Table: Table,
         insertSchema,
         selectSchema,

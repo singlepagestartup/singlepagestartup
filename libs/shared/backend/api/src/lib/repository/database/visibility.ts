@@ -12,17 +12,6 @@ interface IEndpoint {
   discriminator?: { key: string; value: string; column: PgColumn };
 }
 
-interface IRecordOwner {
-  child: PgTable;
-  placement: PgTable;
-  childId: PgColumn;
-  owner: PgTable;
-  ownerId: PgColumn;
-}
-
-const owners = new WeakMap<PgTable, IRecordOwner>();
-const placements = new WeakMap<PgTable, IRecordOwner>();
-const contents = new WeakMap<PgTable, Map<PgTable, IRecordOwner>>();
 const references = new WeakMap<PgTable, IEndpoint[]>();
 
 const additional = new Map<PgTable, Map<PgColumn, PgTable>>();
@@ -41,35 +30,6 @@ export function registerRecordEndpoint(
   const links = additional.get(table) ?? new Map<PgColumn, PgTable>();
   links.set(column, targetTable);
   additional.set(table, links);
-}
-
-/** Standalone records can be created before placement. Once placed, at least
- * one of their owners must still be active for normal reads. */
-export function registerRecordOwner(
-  child: PgTable,
-  placement: PgTable,
-  childId: PgColumn,
-  owner: PgTable,
-  ownerId: PgColumn,
-) {
-  const link = { child, placement, childId, owner, ownerId };
-  owners.set(child, link);
-  placements.set(placement, link);
-  const links = contents.get(owner) ?? new Map<PgTable, IRecordOwner>();
-  links.set(child, link);
-  contents.set(owner, links);
-}
-
-export function recordContents(table: PgTable) {
-  return contents.get(table)?.values() ?? [];
-}
-
-export function recordOwner(table: PgTable) {
-  return owners.get(table);
-}
-
-export function recordPlacement(table: PgTable) {
-  return placements.get(table);
 }
 
 export function registerEndpointModel(
@@ -119,7 +79,7 @@ export function recordEndpoints(table: PgTable): IEndpoint[] {
 }
 
 // PostgreSQL cannot enforce RESTRICT on application-defined endpoints.
-// Include hidden placements because they remain in the full snapshot.
+// Hidden links still reference their endpoints and may be restored.
 export function* logicalReferences(target: PgTable) {
   for (const [table, links] of additional) {
     for (const [column, endpoint] of links) {
@@ -177,24 +137,6 @@ function condition(table: PgTable, path: Set<PgTable>, alias?: string): SQL {
   const clauses = [isNull(field(marker))];
   if (!path.has(table)) {
     const seen = new Set(path).add(table);
-    const owner = owners.get(table);
-    // The placement query already checks both endpoints. Do not follow the
-    // reverse link back to itself or accidentally shadow an outer SQL alias.
-    if (owner && !path.has(owner.placement)) {
-      const link = sql.identifier("record_placement_" + seen.size);
-      const parent = "record_owner_" + seen.size;
-      const key = sql`${link}.${sql.identifier(owner.childId.name)} = ${field(getTableColumns(table).id)}`;
-      const target = sql`${link}.${sql.identifier(owner.ownerId.name)}`;
-      const deleted = getTableColumns(owner.placement).deletedAt;
-      clauses.push(sql`(
-        not exists (select 1 from ${owner.placement} as ${link} where ${key})
-        or exists (select 1 from ${owner.placement} as ${link}
-          join ${owner.owner} as ${sql.identifier(parent)}
-            on ${sql.identifier(parent)}.${sql.identifier(getTableColumns(owner.owner).id.name)} = ${target}
-          where ${key} and ${link}.${sql.identifier(deleted.name)} is null
-            and ${condition(owner.owner, seen, parent)})
-      )`);
-    }
     for (const endpoint of recordEndpoints(table)) {
       const key = field(endpoint.column);
       const name = "active_endpoint_" + seen.size;
@@ -220,15 +162,6 @@ export function activeRecord(table: PgTable): SQL {
   return condition(table, new Set());
 }
 
-/** When restoring the existing placement, require both endpoints to be
- * active, but do not require a second placement for the same child. */
-export function restorableEndpoint(table: PgTable, placement: PgTable): SQL {
-  if (owners.get(table)?.placement === placement) {
-    return condition(table, new Set([placement]));
-  }
-  return activeRecord(table);
-}
-
 export function recordState(table: PgTable, deleted?: "only") {
   const marker = getTableColumns(table)?.deletedAt;
   if (deleted === "only") {
@@ -240,20 +173,11 @@ export function recordState(table: PgTable, deleted?: "only") {
 export function endpointTables(
   table: PgTable,
   seen = new Set<PgTable>(),
-  root = table,
 ): Set<PgTable> {
-  const owner = owners.get(table);
-  if (owner && owner.placement !== root) {
-    seen.add(owner.placement);
-    if (!seen.has(owner.owner)) {
-      seen.add(owner.owner);
-      endpointTables(owner.owner, seen, root);
-    }
-  }
   for (const endpoint of recordEndpoints(table)) {
     if (!seen.has(endpoint.table)) {
       seen.add(endpoint.table);
-      endpointTables(endpoint.table, seen, root);
+      endpointTables(endpoint.table, seen);
     }
   }
   return seen;

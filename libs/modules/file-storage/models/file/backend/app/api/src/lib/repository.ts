@@ -89,24 +89,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
   commerceReceiptGuard?: TCommerceReceiptGuard;
   invalidateAttachments?: (id: string) => Promise<void>;
 
-  async lockUnreferencedPrivateFile(id: string, variant: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "id", method: "eq", value: id }],
-    });
-    const [row] = await this.db
-      .select({ id: Table.id })
-      .from(Table)
-      .where(
-        and(
-          eq(Table.id, id),
-          eq(Table.variant, variant),
-          isNotNull(Table.privateDigest),
-        ),
-      )
-      .for("update");
-    return row && !(await this.hasFileReferences(row.id));
-  }
-
   async requireSeedIdentity(row: { id: string; file: string; slug?: string }) {
     // Both private and inline object paths encode the File ID. Mapping such a
     // row to another local UUID would leave it pointing at a different object.

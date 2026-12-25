@@ -205,7 +205,7 @@ export class Service {
 
   async deleteChat(chatId: string) {
     return this.subject.repository.withChatSettingsLock(chatId, () =>
-      this.subject.modules.social.chat.delete({ id: chatId }),
+      this.subject.modules.social.chat.delete({ id: chatId, cascade: true }),
     );
   }
 

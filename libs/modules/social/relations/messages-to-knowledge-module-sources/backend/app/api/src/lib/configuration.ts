@@ -19,6 +19,11 @@ export class Configuration
     super({
       repository: {
         type: "database",
+        cascade: {
+          owner: "messageId",
+          child: "knowledgeModuleSourceId",
+          mode: "link",
+        },
         Table: Table,
         insertSchema,
         selectSchema,

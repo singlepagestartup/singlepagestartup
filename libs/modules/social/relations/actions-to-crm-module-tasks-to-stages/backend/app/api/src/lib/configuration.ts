@@ -13,6 +13,11 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        cascade: {
+          owner: "actionId",
+          child: "crmModuleTaskStageId",
+          mode: "link",
+        },
         Table: Table,
         insertSchema,
         selectSchema,

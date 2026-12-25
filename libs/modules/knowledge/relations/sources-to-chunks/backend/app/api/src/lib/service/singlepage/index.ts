@@ -17,8 +17,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
-  forChunkIds(ids: string[]) {
-    return (this.repository as Repository).forChunkIds(ids);
+  async removeUnlinkedChunks(ids: string[]) {
+    const repository = this.repository as Repository;
+    await this.module.chunk.removeUnreferenced(ids, (id) =>
+      repository.linked(id),
+    );
   }
   async forSources(sourceIds: string[]) {
     if (!sourceIds.length) return [];

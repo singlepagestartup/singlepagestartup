@@ -5,7 +5,8 @@
  *       Затем он приглашает того же человека со всей историей и отзывает доступ.
  * Then: сначала участник видит только новое сообщение. Со всей историей он читает
  *       оба сообщения и скачивает исходный файл. После отзыва у участника пропадает
- *       чат и перестаёт работать сохранённая ссылка. Владелец по ней получает файл.
+ *       чат и перестаёт работать сохранённая ссылка. Владелец по ней получает файл
+ *       до удаления чата, после которого обсуждение и оба сообщения попадают в корзину.
  */
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
@@ -19,11 +20,12 @@ const visitors = browserVisitors();
 
 async function registeredVisitor() {
   const visitor = await visitors.arrive();
+  visitor.page.setDefaultTimeout(120000);
   await register(visitor.page, visitors.servers, visitors.account());
   // The registration redirect may still have its own session request in
   // flight. Open the chat in a fresh tab with the same browser identity.
   const page = await visitor.page.context().newPage();
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(120000);
   await visitor.page.close();
   expect(await session(page, true)).toBe(visitor.id);
   return { page, id: visitor.id };
@@ -63,10 +65,10 @@ function readFile(page, url, init = {}) {
 
 const part = { headers: { Range: "bytes=2-6" } };
 
-async function expectNoFile(page, url) {
+async function expectNoFile(page, url, status) {
   for (const init of [{}, { method: "HEAD" }, part]) {
     expect(await readFile(page, url, init)).toEqual({
-      status: 403,
+      status,
       bytes: [],
       filename: null,
       range: null,
@@ -79,11 +81,7 @@ test("chat.history · Приглашённый участник получает
   const member = await registeredVisitor();
   expect(member.id).not.toBe(owner.id);
 
-  const chat = await prepareHistoryChat(
-    visitors.servers.api,
-    owner.id,
-    member.id,
-  );
+  const chat = await prepareHistoryChat(owner.id, member.id);
   try {
     const previous = "До приглашения " + randomUUID();
     const current = "После приглашения " + randomUUID();
@@ -97,7 +95,7 @@ test("chat.history · Приглашённый участник получает
     const url = await downloadFile(owner.page, attachment);
     expect(new URL(url).origin).toBe(visitors.servers.host);
     expect(new URL(url).pathname).toStartWith("/api/private-media/files/");
-    await expectNoFile(member.page, url);
+    await expectNoFile(member.page, url, 403);
 
     await steps.closeChatAttachment(owner.page);
     expect(await steps.inviteToChat(owner.page, chat.recipient, "future")).toBe(
@@ -109,7 +107,7 @@ test("chat.history · Приглашённый участник получает
     expect(recent.messages).toContain(current);
     expect(recent.screen).not.toContain(previous);
     expect(recent.screen).not.toContain(attachment.name);
-    await expectNoFile(member.page, url);
+    await expectNoFile(member.page, url, 403);
 
     await steps.revokeChatAccess(owner.page);
     await steps.inviteToChat(owner.page, chat.recipient, "all");
@@ -132,14 +130,24 @@ test("chat.history · Приглашённый участник получает
     expect(range.bytes).toEqual(Array.from(attachment.buffer.subarray(2, 7)));
 
     await steps.revokeChatAccess(owner.page);
-    await expectNoFile(member.page, url);
+    await expectNoFile(member.page, url, 403);
     expect(await steps.readEmptyInbox(member.page)).toBe(0);
     const retained = await readFile(owner.page, url);
     expect(retained.status).toBe(200);
     expect(retained.bytes).toEqual(Array.from(attachment.buffer));
+
+    await steps.deleteHistoryChat(owner.page);
+    expect(await steps.readEmptyInbox(owner.page)).toBe(0);
+    // The owner retains the grant, but the file has no active chat placement.
+    await expectNoFile(owner.page, url, 404);
+    expect(await chat.archived()).toEqual({
+      chat: true,
+      thread: true,
+      messages: 2,
+    });
   } finally {
     await Promise.all([owner.page.close(), member.page.close()]).finally(
       chat.cleanup,
     );
   }
-}, 420000);
+}, 900000);

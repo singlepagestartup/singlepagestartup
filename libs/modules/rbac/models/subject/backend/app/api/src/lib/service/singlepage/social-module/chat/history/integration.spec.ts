@@ -31,6 +31,8 @@ import {
   configureSubjectRecordAccess,
   createService,
 } from "../../../../../bootstrap";
+import { RequestCustomerWorkChat } from "@sps/rbac/models/subject/backend/app/middlewares";
+import { Handler as DeleteChat } from "../../../../../controller/startup/social-module/profile/find-by-id/chat/find-by-id/delete";
 import { Handler } from "../../../../../controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/find";
 import { Service as Activity } from "../../../../startup/social-module/chat/activity";
 import { Service as Attachments } from "../../../../startup/social-module/chat/attachments";
@@ -53,6 +55,7 @@ it("updates access to past messages, attachments, previews and receipts across i
   registerRecordRoute(chatRoute);
   registerRecordRoute(messageRoute);
   const { social } = subject.modules;
+  Object.values(social);
   const membership = new Membership(subject);
   const files = new Attachments(subject);
   const history = new History(subject);
@@ -156,13 +159,15 @@ it("updates access to past messages, attachments, previews and receipts across i
             mimeType: "text/plain",
           })
           .returning();
-        await social.messagesToFileStorageModuleFiles.create({
-          data: {
-            messageId: earlier.id,
-            fileStorageModuleFileId: file.id,
-            variant: "chat-attachment",
+        const attachment = await social.messagesToFileStorageModuleFiles.create(
+          {
+            data: {
+              messageId: earlier.id,
+              fileStorageModuleFileId: file.id,
+              variant: "chat-attachment",
+            },
           },
-        });
+        );
         const list = new Handler(subject);
         const api = new Hono<{ Variables: { parsedQuery: object } }>().get(
           "/:id/:socialModuleProfileId/:socialModuleChatId/:socialModuleThreadId?",
@@ -326,7 +331,36 @@ it("updates access to past messages, attachments, previews and receipts across i
           reader.id,
         );
         const path = membershipRoute + "/" + second.id;
-        const archived = await subject.socialChatSettings.deleteChat(chat.id);
+        const single = await social.chat.delete({ id: chat.id });
+        await expect(
+          social.message.findById({ id: earlier.id }),
+        ).resolves.toMatchObject({
+          id: earlier.id,
+        });
+        expect([401, 403, 404]).toContain((await requestPage()).status);
+        await expect(history.start(scope)).rejects.toThrow("unavailable");
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
+        await social.chat.restore({
+          id: chat.id,
+          deletedAt: single.deletedAt!.toISOString(),
+        });
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
+        const chatRouter = new Hono().delete(
+          "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId",
+          new RequestCustomerWorkChat(subject.customerWork).init(
+            true,
+            "delete-chat",
+          ),
+          (c, next) => new DeleteChat(subject).execute(c, next),
+        );
+        const deleteChat = (actor: typeof scope) =>
+          chatRouter.request(
+            `/${actor.subjectId}/social-module/profiles/${actor.profileId}/chats/${actor.chatId}`,
+            { method: "DELETE" },
+          );
+        expect((await deleteChat(scope)).status).toBe(403);
+        await expect(page()).resolves.toMatchObject([{ id: earlier.id }]);
+        expect((await deleteChat(authorScope)).status).toBe(200);
         const hidden = await requestPage();
         expect([401, 403, 404]).toContain(hidden.status);
         expect(await hidden.text()).not.toContain("Previous secret");
@@ -334,9 +368,23 @@ it("updates access to past messages, attachments, previews and receipts across i
         await expect(
           social.message.findById({ id: earlier.id }),
         ).resolves.toBeFalsy();
+        const trash = { deleted: "only" as const };
+        await expect(
+          social.message.findById({ id: earlier.id, params: trash }),
+        ).resolves.toMatchObject({ id: earlier.id });
+        await expect(
+          social.messagesToFileStorageModuleFiles.findById({
+            id: attachment.id,
+            params: trash,
+          }),
+        ).resolves.toMatchObject({ fileStorageModuleFileId: file.id });
+        const archived = await social.chat.findById({
+          id: chat.id,
+          params: trash,
+        });
         await social.chat.restore({
           id: chat.id,
-          deletedAt: archived.deletedAt!.toISOString(),
+          deletedAt: archived!.deletedAt!.toISOString(),
         });
         await expect(page()).resolves.toMatchObject([{ id: earlier.id }]);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
@@ -397,102 +445,17 @@ it("updates access to past messages, attachments, previews and receipts across i
       }),
     ),
   ).rejects.toBe(rollback);
-});
-
-/**
- * Given one message placed in two chats,
- * when an administrator destroys one link and then deletes the last link,
- * the message stays hidden until that last link and its owner are restored.
- */
-it("keeps a hidden message out of ordinary reads when removing its last placement", async () => {
-  const subject = configureSubjectRecordAccess(createAppAssembly());
-  const { social } = subject.modules;
-  const rollback = new Error("Discard chat placement fixtures");
-  await expect(
-    getDrizzle({}).transaction((tx) =>
-      withConsistencyDatabase(tx, async () => {
-        const first = await social.chat.create({
-          data: { slug: randomUUID() },
-        });
-        const second = await social.chat.create({
-          data: { slug: randomUUID() },
-        });
-        const message = await social.message.create({
-          data: { description: "Shared" },
-        });
-        const link = (chatId: string) =>
-          social.chatsToMessages.create({
-            data: { chatId, messageId: message.id },
-          });
-        const a = await link(first.id);
-        const b = await link(second.id);
-        const hide = async (id: string) => {
-          const row = await social.chatsToMessages.delete({ id });
-          return {
-            id,
-            deletedAt: row.deletedAt!.toISOString(),
-            confirm: true as const,
-          };
-        };
-        const filter = {
-          params: {
-            filters: {
-              and: [{ column: "id", method: "eq" as const, value: message.id }],
-            },
-          },
-        };
-        await social.chatsToMessages.destroy(await hide(a.id));
-        await expect(social.message.count(filter)).resolves.toBe(1);
-        const last = await hide(b.id);
-        await expect(social.message.count(filter)).resolves.toBe(0);
-        const chat = await social.chat.delete({ id: second.id });
-        await expect(social.chatsToMessages.destroy(last)).rejects.toThrow(
-          "Conflict error",
-        );
-        await expect(social.message.find(filter)).resolves.toEqual([]);
-        await expect(
-          social.message.findById({ id: message.id }),
-        ).resolves.toBeFalsy();
-        await expect(social.chatsToMessages.restore(last)).rejects.toThrow(
-          "Conflict error",
-        );
-        await social.chat.restore({
-          id: second.id,
-          deletedAt: chat.deletedAt!.toISOString(),
-        });
-        await expect(social.message.count(filter)).resolves.toBe(0);
-        await social.chatsToMessages.restore(last);
-        await expect(
-          social.message.findById({ id: message.id }),
-        ).resolves.toMatchObject({ id: message.id });
-        const hidden = await social.message.delete({ id: message.id });
-        await social.message.destroy({
-          id: message.id,
-          deletedAt: hidden.deletedAt!.toISOString(),
-          confirm: true,
-        });
-        await expect(social.message.count(filter)).resolves.toBe(0);
-        await expect(social.chatsToMessages.restore(last)).rejects.toThrow(
-          "Not Found error",
-        );
-        throw rollback;
-      }),
-    ),
-  ).rejects.toBe(rollback);
 }, 60000);
 
 /**
- * Given a chat with a message and a thread that have no other placement,
- * when an administrator attempts to destroy the chat,
- * its contents stay hidden and the administrator can still restore the chat.
+ * Given a message and a thread in one chat,
+ * when an administrator removes the last placement or the chat through CRUD,
+ * only the selected record goes to the trash.
  */
-it("refuses to make hidden chat contents standalone on permanent removal", async () => {
+it("keeps messages and threads when an administrator removes a placement or a chat", async () => {
   const { social } = configureSubjectRecordAccess(createAppAssembly()).modules;
-  registerRecordRoute(
-    chatRoute,
-    social.chat.repository.configuration?.repository,
-  );
-  const rollback = new Error("Discard project retention fixtures");
+  Object.values(social);
+  const rollback = new Error("Discard chat placement fixtures");
   await expect(
     getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
@@ -503,33 +466,72 @@ it("refuses to make hidden chat contents standalone on permanent removal", async
         const thread = await social.thread.create({
           data: { slug: randomUUID() },
         });
-        await social.chatsToMessages.create({
+        const link = await social.chatsToMessages.create({
           data: { chatId: chat.id, messageId: message.id },
         });
-        await social.chatsToThreads.create({
+        const placement = await social.chatsToThreads.create({
           data: { chatId: chat.id, threadId: thread.id },
         });
-        const row = await social.chat.delete({ id: chat.id });
-        const version = {
-          id: chat.id,
-          deletedAt: row.deletedAt!.toISOString(),
-        };
-        await expect(
-          social.chat.destroy({ ...version, confirm: true }),
-        ).rejects.toThrow("Conflict error");
+        const removed = await social.chatsToMessages.delete({ id: link.id });
         await expect(
           social.message.findById({ id: message.id }),
+        ).resolves.toMatchObject({ description: "Retained" });
+        await social.chatsToMessages.destroy({
+          id: link.id,
+          deletedAt: removed.deletedAt!.toISOString(),
+          confirm: true,
+        });
+        const row = await social.chat.delete({ id: chat.id });
+        await expect(
+          social.chatsToThreads.findById({ id: placement.id }),
         ).resolves.toBeFalsy();
         await expect(
           social.thread.findById({ id: thread.id }),
-        ).resolves.toBeFalsy();
-        await social.chat.restore(version);
+        ).resolves.toMatchObject({ id: thread.id });
+        await social.chat.destroy({
+          id: chat.id,
+          deletedAt: row.deletedAt!.toISOString(),
+          confirm: true,
+        });
         await expect(
           social.message.findById({ id: message.id }),
         ).resolves.toMatchObject({ description: "Retained" });
         await expect(
           social.thread.findById({ id: thread.id }),
         ).resolves.toMatchObject({ id: thread.id });
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+}, 60000);
+
+/**
+ * Given a conversation button recorded by its domain command,
+ * when a child service refuses to delete it,
+ * the chat and its placements remain available.
+ */
+it("rolls back the entire chat deletion when a child refuses removal", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const { social } = subject.modules;
+  Object.values(social);
+  const rollback = new Error("Discard protected action fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const chat = await social.chat.create({ data: { slug: randomUUID() } });
+        const button = await social.action.recordChatButton(randomUUID(), {});
+        const placement = await social.chatsToActions.create({
+          data: { chatId: chat.id, actionId: button.id },
+        });
+        await expect(
+          subject.socialChatSettings.deleteChat(chat.id),
+        ).rejects.toThrow("Use the conversation button");
+        await expect(
+          social.chat.findById({ id: chat.id }),
+        ).resolves.toMatchObject({ id: chat.id });
+        await expect(
+          social.chatsToActions.findById({ id: placement.id }),
+        ).resolves.toMatchObject({ actionId: button.id });
         throw rollback;
       }),
     ),
@@ -544,6 +546,7 @@ it("refuses to make hidden chat contents standalone on permanent removal", async
 it("removes the chat without purging its contents, a shared message or the cover", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { social, fileStorage } = subject.modules;
+  Object.values(social);
   registerRecordRoute(
     chatRoute,
     social.chat.repository.configuration?.repository,
@@ -600,8 +603,23 @@ it("removes the chat without purging its contents, a shared message or the cover
         await social.chatsToActions.create({
           data: { chatId: chat.id, actionId: action.id },
         });
-        await social.chatsToMessages.create({
+        const exclusiveLink = await social.chatsToMessages.create({
           data: { chatId: chat.id, messageId: exclusive.id },
+        });
+        const author = await social.profilesToMessages.create({
+          data: { profileId: guest.id, messageId: exclusive.id },
+        });
+        await social.profilesToActions.create({
+          data: { profileId: guest.id, actionId: action.id },
+        });
+        await social.threadsToActions.create({
+          data: { threadId: thread.id, actionId: action.id },
+        });
+        const inThread = await social.threadsToMessages.create({
+          data: { threadId: thread.id, messageId: exclusive.id },
+        });
+        await social.threadsToMessages.create({
+          data: { threadId: thread.id, messageId: shared.id },
         });
         for (const chatId of [chat.id, other.id]) {
           await social.chatsToFileStorageModuleFiles.create({
@@ -638,6 +656,24 @@ it("removes the chat without purging its contents, a shared message or the cover
           };
         };
         const hidden = await remove(chat.id);
+        const trash = { deleted: "only" as const };
+        await expect(
+          social.chatsToMessages.findById({
+            id: exclusiveLink.id,
+            params: trash,
+          }),
+        ).resolves.toMatchObject({ messageId: exclusive.id });
+        await expect(
+          social.threadsToMessages.findById({ id: inThread.id, params: trash }),
+        ).resolves.toMatchObject({ messageId: exclusive.id });
+        await expect(
+          social.profile.findById({ id: guest.id }),
+        ).resolves.toMatchObject({ id: guest.id });
+        await expect(
+          subject.socialChatSettings.coverContent(other.id),
+        ).resolves.toMatchObject({
+          id: cover.id,
+        });
         await expect(
           subject.socialChatSettings.coverId(chat.id),
         ).resolves.toBeNull();
@@ -669,13 +705,17 @@ it("removes the chat without purging its contents, a shared message or the cover
         await expect(
           social.action.findById({ id: action.id }),
         ).resolves.toMatchObject({ id: action.id });
-        await social.thread.delete({ id: thread.id });
-        await social.action.delete({ id: action.id });
-        await social.message.delete({ id: exclusive.id });
-        const otherHidden = await remove(other.id);
+        await expect(
+          social.threadsToMessages.findById({ id: inThread.id }),
+        ).resolves.toMatchObject({ messageId: exclusive.id });
+        await expect(
+          social.profilesToMessages.findById({ id: author.id }),
+        ).resolves.toMatchObject({ profileId: guest.id });
+        await expect(
+          social.message.findById({ id: exclusive.id }),
+        ).resolves.toMatchObject({ description: "Private chat" });
         await social.chat.destroy(await remove(chat.id));
         await expect(grant()).resolves.toBe(false);
-        const trash = { deleted: "only" as const };
         await expect(
           social.chat.findById({ id: chat.id, params: trash }),
         ).resolves.toBeFalsy();
@@ -691,25 +731,19 @@ it("removes the chat without purging its contents, a shared message or the cover
         await expect(
           social.thread.findById({ id: thread.id, params: trash }),
         ).resolves.toMatchObject({ id: thread.id });
-        await expect(social.message.count(filter)).resolves.toBe(0);
-        await social.chat.restore(otherHidden);
+        await expect(social.message.count(filter)).resolves.toBe(1);
         await expect(
           subject.socialChatSettings.coverContent(other.id),
         ).resolves.toMatchObject({ id: cover.id });
         await expect(social.message.find(filter)).resolves.toMatchObject([
           { id: shared.id },
         ]);
-        await social.message.delete({ id: shared.id });
-        await social.chat.destroy(await remove(other.id));
         await expect(
           fileStorage.file.privateContent.findById({
             id: cover.id,
             variant: "chat-cover",
           }),
         ).resolves.toMatchObject({ id: cover.id });
-        await expect(
-          social.message.findById({ id: shared.id, params: trash }),
-        ).resolves.toMatchObject({ description: "Second placement" });
         throw rollback;
       }),
     ),

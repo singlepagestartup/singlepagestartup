@@ -13,6 +13,11 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        cascade: {
+          owner: "messageId",
+          child: "fileStorageModuleFileId",
+          mode: "link",
+        },
         Table: Table,
         insertSchema,
         selectSchema,

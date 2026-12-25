@@ -82,16 +82,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new PrivateContent(this.repository);
   }
 
-  removeUnreferencedPrivateFile(id: string, variant: string) {
-    return this.repository.inTransaction(async () => {
-      if (!(await this.repository.lockUnreferencedPrivateFile(id, variant))) {
-        return false;
-      }
-      await this.privateContent.delete({ id, variant });
-      return true;
-    });
-  }
-
   private assertPublicMetadata(data?: Record<string, unknown>) {
     if (!data) {
       return;

@@ -226,7 +226,8 @@ export class Service {
   async hasMembership({ subjectId, chatId, profileId, threadId }: IChatScope) {
     const social = this.subject.modules.social;
     const chat = await social.chat.findById({ id: chatId });
-    if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+    if (!chat) return false;
+    if (chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
       return this.subject.placedOrderSupport.canRead({
         subjectId,
         chatId,

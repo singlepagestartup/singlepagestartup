@@ -54,7 +54,7 @@ export interface IFilter {
 export interface ICascadeConfiguration {
   owner: string;
   child: string;
-  mode: "off" | "owned" | "link";
+  mode: "off" | "owned" | "link" | "reference";
   variants?: readonly string[];
   childVariants?: readonly string[];
 }

@@ -17,7 +17,6 @@ import { Table as SocialChat } from "@sps/social/models/chat/backend/repository/
 import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
 import { route as chatThreadRoute } from "@sps/social/relations/chats-to-threads/sdk/model";
-import { Table as SocialThread } from "@sps/social/models/thread/backend/repository/database";
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
 import { route as chatMessageRoute } from "@sps/social/relations/chats-to-messages/sdk/model";
 import { route as threadMessageRoute } from "@sps/social/relations/threads-to-messages/sdk/model";
@@ -68,7 +67,6 @@ export class VisibilityQueries {
               },
             ],
           },
-      target === SocialThread ? { endpoints: false } : undefined,
     );
   }
 

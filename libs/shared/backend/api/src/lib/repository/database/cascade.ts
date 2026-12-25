@@ -6,8 +6,6 @@ import {
   getTableUniqueName,
   inArray,
   isNotNull,
-  ne,
-  type SQL,
 } from "drizzle-orm";
 import type { PgColumn, PgTableWithColumns } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -72,36 +70,26 @@ export class CascadeRepository {
       .for("update");
   }
 
-  // The target is locked before checking all incoming references. A hidden
-  // owner or placement may need this same target when it is restored.
-  async shared(
-    id: string,
-    references: IReference[],
-    placement: Table,
-    placementId: string,
-  ) {
+  // Read under the child lock. Even a hidden placement outside this branch
+  // can need the record again on restore.
+  async incoming(id: string, references: IReference[]) {
+    const links: { table: Table; id: string }[] = [];
     for (const { table, column, discriminator } of references) {
-      const predicate: SQL | undefined =
-        discriminator && eq(discriminator.column, discriminator.value);
       await trackRepositoryRead(table, this.db, undefined, {
         endpoints: false,
       });
-      const [other] = await this.db
+      const rows = await this.db
         .select({ id: table.id })
         .from(table)
         .where(
           and(
             eq(column, id),
-            predicate,
-            table === placement ? ne(table.id, placementId) : undefined,
+            discriminator && eq(discriminator.column, discriminator.value),
           ),
-        )
-        .limit(1);
-      if (other) {
-        return true;
-      }
+        );
+      for (const row of rows) links.push({ table, id: row.id });
     }
-    return false;
+    return links;
   }
 
   async archivedLinks(

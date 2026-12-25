@@ -20,9 +20,11 @@ Chunks are searchable fragments derived from source content. Each chunk stores t
 
 ## Search Behavior
 
-Custom knowledge search embeds the query through Ollama and orders chunks with pgvector cosine distance. The HNSW index is defined in the generated migration so search can use the database vector index.
+Knowledge search embeds the query with the configured provider and orders chunks by pgvector cosine distance. The generated migration defines an HNSW index.
 
-The `sources-to-chunks` relation connects a chunk to one Source. Global search requires an active chunk, an active link and a visible Source before ranking candidates. Other Sources can keep their own chunks with the same text. Direct reads and counts also hide a chunk if its Source or link is inactive. They allow newly created chunks before the first link exists.
+The `sources-to-chunks` relation connects a chunk to one Source. Different Sources may index the same text in separate chunks. Global search ranks only active chunks linked to an active Source whose index matches the saved content. It excludes customer memory. Scoped searches use the caller's permitted Source IDs.
+
+Direct Chunk reads and counts use the chunk's own `deletedAt`. An operator with Chunk access can read an active chunk after its Source or link was deleted. An explicit Source cascade moves the linked chunks into the trash too.
 
 ## Variants
 

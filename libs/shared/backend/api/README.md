@@ -26,9 +26,13 @@ cascade: {
 }
 ```
 
-- `owned` archives the placement and walks its right endpoint if no other
-  placement uses it. Hidden placements still count as references.
+- `owned` archives the placement and follows its right endpoint if every
+  placement using that record is part of this operation. A link in another
+  branch protects the record, even when that link is already in the trash.
 - `link` archives the placement alone. Attached files keep their own lifecycle.
+- `reference` records facts such as authorship or a read receipt. The cascade
+  skips this relation and its presence does not keep a message alive.
+  A relation without a policy still protects a referenced child.
 - `variants` selects placement variants. `childVariants` can additionally require
   a matching child before deletion. Leave both unset to accept all variants.
 
@@ -41,6 +45,13 @@ Restore the root using its exact `deletedAt`. The server validates the recorded
 branch against the current relationships and restores the root first. It skips
 records already deleted before this operation. Permanent removal remains local
 and does not invoke this traversal.
+
+Ordinary reads check the row's own `deletedAt`. Relations also require active
+endpoints, including when an endpoint is itself a relation. Deleting a chat
+through ordinary CRUD hides its placements while leaving messages available
+under their own permissions. The Subject operation uses a cascade to archive
+the chat and its exclusive content. A Knowledge source can also be archived
+with its derived chunks.
 
 The generic REST endpoint requires [its own role permission](../../../modules/rbac/models/permission/README.md#deleted-records).
 The author endpoint accepts `cascade=true` within the Subject operation and
