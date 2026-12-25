@@ -40,7 +40,10 @@ import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server
 import { Service as ChatMembership } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/membership";
 import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
-import { purgeFixture } from "../../../../../../../tools/testing/purge-fixture";
+import {
+  purgeFixture,
+  purgePrivateFileFixture,
+} from "../../../../../../../tools/testing/purge-fixture";
 import { getApiUrl, getRequiredEnv } from "../../issue-152/test-utils/env";
 
 interface IFixtureService {
@@ -137,7 +140,6 @@ function fixtures() {
     {
       create: (route, row) =>
         subject.repository.issueRecordPermissions([`${route}/${row.id}`]),
-      remove: (path) => subject.repository.removeRecordPermissions([path]),
       visibility: () => subject.repository.recordVisibility(),
     },
     assembly,
@@ -204,14 +206,14 @@ function fixtures() {
       // The upload can commit before a failed HTTP response supplies its File ID.
       for (const { id, storedPath, digest: storedDigest } of await rows()) {
         const db = getDrizzle({});
-        const grants = await db
-          .select({ id: Permission.id })
-          .from(Permission)
-          .where(like(Permission.path, contentPath(id, "%")));
-        for (const grant of grants)
-          await purgeFixture(permission.repository, grant.id);
         if (storedDigest) {
-          await files.privateContent.delete({ id });
+          await purgePrivateFileFixture(files, { id });
+          expect(
+            await db.$count(
+              Permission,
+              like(Permission.path, contentPath(id, "%")),
+            ),
+          ).toBe(0);
           expect(await files.privateContent.metadataByIds([id])).toEqual([]);
           // The File foreign key removes remaining private placements.
           expect(

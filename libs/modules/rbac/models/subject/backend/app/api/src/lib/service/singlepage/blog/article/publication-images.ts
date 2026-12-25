@@ -224,11 +224,8 @@ export class PublicationImages {
     }
     for (const { file, placement } of removed) {
       await this.files.lock([file.id], "update");
-      const associations = await this.placements.placementsForFiles([file.id]);
+      // Editing the article removes the placement. The File has its own lifecycle.
       await this.placements.delete({ id: placement.id });
-      if (associations.length === 1 && associations[0].id === placement.id) {
-        await this.files.removePublicationImage(file);
-      }
     }
   }
 }

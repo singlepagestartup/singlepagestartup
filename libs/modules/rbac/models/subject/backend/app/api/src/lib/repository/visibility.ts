@@ -74,19 +74,12 @@ export class VisibilityQueries {
     await Promise.all([
       // Historical bindings also keep permissions private. Only the caller's
       // own roles can turn these bindings into an effective grant.
-      trackRepositoryRead(RecordRolePermission, this.db, undefined, {
-        endpoints: false,
-      }),
+      trackRepositoryRead(RecordRolePermission, this.db),
       ...(subjectId
         ? [
-            trackRepositoryRead(
-              RecordSubjectRole,
-              this.db,
-              {
-                and: [{ column: "subjectId", method: "eq", value: subjectId }],
-              },
-              { endpoints: false },
-            ),
+            trackRepositoryRead(RecordSubjectRole, this.db, {
+              and: [{ column: "subjectId", method: "eq", value: subjectId }],
+            }),
             trackRepositoryRead(Table, this.db, {
               and: [{ column: "id", method: "eq", value: subjectId }],
             }),
@@ -113,6 +106,8 @@ export class VisibilityQueries {
     const permission = alias(RecordPermission, "visible_permission");
     const roleGrant = alias(RecordRolePermission, "visible_role_grant");
     const subjectRole = alias(RecordSubjectRole, "visible_subject_role");
+    const role = alias(RecordRole, "visible_role");
+    const subject = alias(Table, "visible_subject");
     const exactPermission = alias(RecordPermission, "exact_permission");
     // Historical restrictions still prevent a private permission becoming public.
     const attached = this.db
@@ -125,6 +120,14 @@ export class VisibilityQueries {
             .select({ id: roleGrant.id })
             .from(roleGrant)
             .innerJoin(subjectRole, eq(subjectRole.roleId, roleGrant.roleId))
+            .innerJoin(
+              role,
+              and(eq(role.id, subjectRole.roleId), activeRecord(role)),
+            )
+            .innerJoin(
+              subject,
+              and(eq(subject.id, subjectRole.subjectId), activeRecord(subject)),
+            )
             .where(
               and(
                 activeRecord(roleGrant),

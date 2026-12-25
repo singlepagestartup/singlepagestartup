@@ -12,12 +12,9 @@ import { Table } from "@sps/ecommerce/models/store/backend/repository/database";
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async hasFunnel(id: string) {
-    await trackRepositoryRead(
-      StoreFunnel,
-      this.db,
-      { and: [{ column: "storeId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(StoreFunnel, this.db, {
+      and: [{ column: "storeId", method: "eq", value: id }],
+    });
     const [linked] = await this.db
       .select({ id: StoreFunnel.id })
       .from(StoreFunnel)

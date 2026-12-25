@@ -117,7 +117,6 @@ describe("REST Controller", () => {
       configureRecordAccess({
         visibility,
         create: jest.fn(),
-        remove: jest.fn(),
       });
       const service = createService();
       service.repository = {
@@ -173,7 +172,7 @@ describe("REST Controller", () => {
     service.repository = { configuration: { repository: config } };
     registerRecordRoute(route, config as never);
     const visibility = jest.fn().mockResolvedValue(() => undefined);
-    configureRecordAccess({ visibility, create: jest.fn(), remove: jest.fn() });
+    configureRecordAccess({ visibility, create: jest.fn() });
     const row = { id: "link", currencyId: "currency", secret: "hidden" };
     service.find.mockImplementation(async () => {
       expect(recordReadRequired()).toBe(false);

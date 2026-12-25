@@ -7,17 +7,13 @@ import {
   RBAC_PRIVILEGED_CONTEXT_KEY,
   publicationPrivateMaterialVariant,
 } from "@sps/shared-utils";
-import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
 import { route as articleRoute } from "@sps/blog/models/article/sdk/model";
 import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   route as widgetPlacementRoute,
   privateArticleWidgetPlacementVariant,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import {
-  route as fileRoute,
-  privatePublicationFileVariant,
-} from "@sps/file-storage/models/file/sdk/model";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import type { Context } from "hono";
 import type { SubjectServiceDependencies } from "./index";
 
@@ -54,10 +50,6 @@ export class Service implements IRecordAccess {
     ]);
   }
 
-  remove(path: string) {
-    return this.subject.repository.removeRecordPermissions([path]);
-  }
-
   async lifecycle(
     action: "delete" | "restore" | "destroy",
     route: string,
@@ -68,11 +60,6 @@ export class Service implements IRecordAccess {
       await this.subject.module.role.removeOwnerRoles(route, row.id, (roleId) =>
         this.subject.repository.hasStoredRoleAssignment(roleId),
       );
-      if (route === fileRoute) {
-        await this.subject.repository.removeRecordPermissions([
-          protectedFileContentPath("me", row.id),
-        ]);
-      }
       return;
     }
     const restore = action === "restore";
@@ -94,6 +81,7 @@ export class Service implements IRecordAccess {
         await this.subject.publicationGrants.synchronizeWidget(
           placement,
           restore,
+          restore ? undefined : row.id,
         );
       }
       for (const placement of files) {
@@ -101,6 +89,7 @@ export class Service implements IRecordAccess {
           placement.id,
           placement.fileStorageModuleFileId,
           restore,
+          restore ? undefined : row.id,
         );
       }
     } else if (

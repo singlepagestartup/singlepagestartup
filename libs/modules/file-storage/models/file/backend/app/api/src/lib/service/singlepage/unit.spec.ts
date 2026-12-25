@@ -26,11 +26,12 @@ describe("File Storage service", () => {
     const deletedAt = new Date();
     const deleted = { ...file, deletedAt };
     const repository = {
-      findFirstByField: jest.fn().mockResolvedValue(deleted),
       delete: jest.fn().mockResolvedValue(deleted),
       destroy: jest.fn().mockResolvedValue({ id: file.id, destroyed: true }),
-      withFileLock: (_id: string, operation: () => Promise<unknown>) =>
-        operation(),
+      withFileLock: (
+        _id: string,
+        operation: (row: typeof deleted) => Promise<unknown>,
+      ) => operation(deleted),
     };
     const service = new Service(repository as never);
     const cleanup = jest

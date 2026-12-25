@@ -1,3 +1,4 @@
+import { purgePrivateFileFixture } from "../../../../../../../tools/testing/purge-fixture";
 import { connectAgentProvider } from "../../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
@@ -264,7 +265,7 @@ async function physicalFixture() {
       });
     }
     for (const id of new Set(fileIds)) {
-      await subjects.modules.fileStorage.file.privateContent.delete({ id });
+      await purgePrivateFileFixture(subjects.modules.fileStorage.file, { id });
     }
   });
   const checkoutPermission =
@@ -766,7 +767,6 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
         expect((await crm.task.get(scope)).stageId).toBe("draft");
         expect((await work.findByOrder(orderId))?.paid).toBeFalsy();
         const invoiceId = order!.resultInvoice!.id;
-        const privateFiles = subjects.modules.fileStorage.file.privateContent;
         const fileIds = [draft.originalFileId, draft.previewFileId];
         try {
           expect(await fileMessage(draft.originalFileId)).toHaveLength(0);
@@ -1067,7 +1067,10 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           const recorded = await work.findByOrder(orderId);
           for (const file of recorded?.files ?? [])
             fileIds.push(file.originalFileId, file.previewFileId);
-          for (const id of new Set(fileIds)) await privateFiles.delete({ id });
+          for (const id of new Set(fileIds))
+            await purgePrivateFileFixture(subjects.modules.fileStorage.file, {
+              id,
+            });
         }
         throw rollback;
       }),
@@ -1236,7 +1239,7 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
     await f.ecommerce.order.delete({ id: order.id });
     await f.db.delete(PublicFile).where(eq(PublicFile.id, source.id));
     if (copy) {
-      await file.privateContent.delete({ id: copy.id });
+      await purgePrivateFileFixture(file, { id: copy.id });
     }
     await unlink(pathname).catch(() => undefined);
   });
@@ -1341,7 +1344,7 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
   const held = await migration.migrate(orphan.id, true);
   cleanup.push(async () => {
     await f.db.delete(PublicFile).where(eq(PublicFile.id, orphan.id));
-    await file.privateContent.delete({ id: held.privateFileId! });
+    await purgePrivateFileFixture(file, { id: held.privateFileId! });
     await unlink(orphanPath).catch(() => undefined);
   });
   expect(held).toMatchObject({ status: "quarantined", digest: dryRun.digest });

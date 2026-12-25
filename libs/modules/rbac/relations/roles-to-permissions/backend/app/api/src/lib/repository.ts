@@ -25,12 +25,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Permission)
       .where(eq(Permission.id, permissionId))
       .for("update");
-    await trackRepositoryRead(
-      Table,
-      db,
-      { and: [{ column: "permissionId", method: "eq", value: permissionId }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, db, {
+      and: [{ column: "permissionId", method: "eq", value: permissionId }],
+    });
     const [remaining] = await db
       .select({ id: Table.id })
       .from(Table)
@@ -47,12 +44,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async storedPermissionIds(roleId: string) {
-    await trackRepositoryRead(
-      Table,
-      this.db,
-      { and: [{ column: "roleId", method: "eq", value: roleId }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "roleId", method: "eq", value: roleId }],
+    });
     const grants = await this.db
       .selectDistinct({ id: Table.permissionId })
       .from(Table)

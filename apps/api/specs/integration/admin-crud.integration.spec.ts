@@ -277,7 +277,7 @@ try {
   assert.equal((await request("/api/billing/wallets/statement/" + correctedWallet.id,"GET",undefined,guestOptions.headers)).status,403);
   assert.equal((await request(statementPath,"GET",undefined,{})).status,403);
   await permission.delete({id:rolePopulateGrant.id});
-  assert(!(await rolesToPermissions.findById({id:walletReaderGrant.id})));
+  assert.equal((await rolesToPermissions.findById({id:walletReaderGrant.id})).deletedAt,null);
   assert.equal((await request(populatePath,"GET",undefined,guestOptions.headers)).status,403);
   assert.equal((await request(statementPath,"GET",undefined,guestOptions.headers)).status,200);
   await permission.delete({id:roleStatementGrant.id});
@@ -472,7 +472,7 @@ try {
     await rbac.subjectsToRoles.delete({id:membership.id});
     assert.equal((await cachedRequest(target,guestOptions.headers)).status,403,target);
     await permission.delete({id:grant.id});
-    assert(!(await rolesToPermissions.findById({id:binding.id})));
+    assert.equal((await rolesToPermissions.findById({id:binding.id})).deletedAt,null);
     assert.equal((await cachedRequest(target)).status,403,target);
     assert.equal((await assertStatus(await cachedRequest(target,options.headers),200)).id,stage.id);
   }
@@ -527,7 +527,7 @@ try {
   assert.equal((await funnels.findById({id: funnel.id, options})).name, marker + "-corrected");
   assert.deepEqual((await funnels.findById({id: funnel.id, options})).definition, { initialStageId: marker + "-first" });
   await funnels.delete({ id: funnel.id, options });
-  assert(!await crm.funnelsToStages.findById({id:firstLink.id}));
+  assert.equal((await crm.funnelsToStages.findById({id:firstLink.id})).deletedAt,null);
   await assert.rejects(() => crm.stage.delete({ id: firstStage.id }), /stage belongs to a funnel/);
   const hiddenFunnel = await crm.funnel.findById({ id: funnel.id, params: { deleted: "only" } });
   assert(hiddenFunnel?.deletedAt);

@@ -46,6 +46,32 @@ export class Service extends CRUDService<IGrant> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
+  async assignmentsForAccess(subjectId: string) {
+    const links = await this.find({
+      params: {
+        filters: {
+          and: [{ column: "subjectId", method: "eq", value: subjectId }],
+        },
+      },
+    });
+    if (!links.length) return [];
+    const roles = await this.module.role.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: links.map((link) => link.roleId),
+            },
+          ],
+        },
+      },
+    });
+    const assigned = new Set(roles.map((role) => role.id));
+    return links.filter((link) => assigned.has(link.roleId));
+  }
+
   private revocation?: IRevocationDependencies;
   configureRevocation(dependencies: IRevocationDependencies) {
     this.revocation = dependencies;

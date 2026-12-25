@@ -891,33 +891,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return path.join(directory, source.slice("/public/".length));
   }
 
-  async removePublicationImage(
-    file: Pick<typeof Table.$inferSelect, "id" | "slug">,
-  ) {
-    if (!consistencyContext.getStore()?.rollbackEffects) {
-      throw new Error(
-        "Internal error. Publication images require a transaction",
-      );
-    }
-    const previous = await this.repository.lockPublicationImageForCleanup(
-      file.id,
-    );
-    const source = publicPublicationImagePath(file.id);
-    if (
-      !previous ||
-      previous.variant !== publicPublicationImageVariant ||
-      previous.file !== source.slice("/public".length) ||
-      previous.slug !== file.slug
-    ) {
-      throw new Error("Conflict error. Publication image location changed");
-    }
-    if (await this.repository.hasFileReferences(file.id)) {
-      return;
-    }
-    await this.purgeForMaintenance(file.id);
-    await new StoredFiles(this, this.publicUpload).removeLocal(previous);
-  }
-
   override async restore(
     props: Parameters<Repository["restore"]>[0],
   ): Promise<typeof Table.$inferSelect> {
@@ -925,14 +898,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   override async destroy(props: Parameters<Repository["destroy"]>[0]) {
-    return this.withFileLock(props.id, async () => {
-      const file = await this.findById({
-        id: props.id,
-        params: { deleted: "only" },
-      });
-      if (!file) throw new Error("Not Found error. File not found");
+    return this.repository.withFileLock(props.id, async (file) => {
+      if (!file?.deletedAt) throw new Error("Not Found error. File not found");
       const result = await super.destroy(props);
-      if (this.publicUpload.storedObject(file.file)) {
+      if (!file.privateDigest && this.publicUpload.storedObject(file.file)) {
         await this.publicUpload.scheduleCleanup(file.file);
       } else {
         await new StoredFiles(this, this.publicUpload).removeLocal(file);

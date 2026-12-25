@@ -9,6 +9,8 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
+import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
+import { VisibilityQueries } from "./visibility";
 import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { activeRecord, trackRepositoryRead } from "@sps/shared-backend-api";
 import { and, eq, exists, isNull, notExists, sql } from "drizzle-orm";
@@ -45,10 +47,7 @@ export class PublicationQueries {
   ) {
     await Promise.all([
       trackRepositoryRead(RecordPermission, this.db),
-      trackRepositoryRead(RecordRolePermission, this.db),
-      trackRepositoryRead(RecordSubjectRole, this.db, {
-        and: [{ column: "subjectId", method: "eq", value: subjectId }],
-      }),
+      new VisibilityQueries(this.db).trackRoleAssignments(subjectId),
       trackRepositoryRead(ArticleFile, this.db, {
         and: [
           { column: "fileStorageModuleFileId", method: "eq", value: fileId },
@@ -89,8 +88,16 @@ export class PublicationQueries {
         RecordSubjectRole,
         eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
       )
+      .innerJoin(
+        RecordRole,
+        and(
+          eq(RecordRole.id, RecordSubjectRole.roleId),
+          activeRecord(RecordRole),
+        ),
+      )
       .where(
         and(
+          activeRecord(RecordPermission),
           activeRecord(RecordRolePermission),
           activeRecord(RecordSubjectRole),
           eq(RecordSubjectRole.subjectId, subjectId),
@@ -106,18 +113,12 @@ export class PublicationQueries {
 
   /** The parent has just been hidden. Retain active placement IDs for grant recalculation. */
   async publicationPlacements(articleId: string) {
-    await trackRepositoryRead(
-      ArticleWidget,
-      this.db,
-      { and: [{ column: "articleId", method: "eq", value: articleId }] },
-      { endpoints: false },
-    );
-    await trackRepositoryRead(
-      ArticleFile,
-      this.db,
-      { and: [{ column: "articleId", method: "eq", value: articleId }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(ArticleWidget, this.db, {
+      and: [{ column: "articleId", method: "eq", value: articleId }],
+    });
+    await trackRepositoryRead(ArticleFile, this.db, {
+      and: [{ column: "articleId", method: "eq", value: articleId }],
+    });
     const widgets = await this.db
       .select()
       .from(ArticleWidget)

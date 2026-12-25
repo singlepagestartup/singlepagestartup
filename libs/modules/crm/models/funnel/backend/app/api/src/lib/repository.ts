@@ -47,18 +47,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async hasStageAssignments(id: string) {
     const db = this.db;
     // Deleting a stage must preserve historical assignments as well.
-    await trackRepositoryRead(
-      FunnelStage,
-      db,
-      { and: [{ column: "stageId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
-    await trackRepositoryRead(
-      TaskStage,
-      db,
-      { and: [{ column: "stageId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(FunnelStage, db, {
+      and: [{ column: "stageId", method: "eq", value: id }],
+    });
+    await trackRepositoryRead(TaskStage, db, {
+      and: [{ column: "stageId", method: "eq", value: id }],
+    });
     const [linked] = await db
       .select({ id: FunnelStage.id })
       .from(FunnelStage)
@@ -73,12 +67,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async hasPrimaryTask(id: string) {
-    await trackRepositoryRead(
-      FunnelTask,
-      this.db,
-      { and: [{ column: "funnelId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(FunnelTask, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: id }],
+    });
     const [assigned] = await this.db
       .select({ id: FunnelTask.id })
       .from(FunnelTask)

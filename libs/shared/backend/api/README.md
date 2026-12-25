@@ -47,11 +47,14 @@ branch against the current relationships and restores the root first. It skips
 records already deleted before this operation. Permanent removal remains local
 and does not invoke this traversal.
 
-Ordinary reads check the row's own `deletedAt`. Relations also require active
-endpoints, including when an endpoint is itself a relation. Deleting a chat
-through ordinary CRUD hides its placements while leaving messages available
-under their own permissions. The Subject operation uses a cascade to archive
-the chat, messages, threads, actions, covers and attachments. A Knowledge source can also be archived
+For models and relations, `find`, `findById` and `count` check the row's own
+`deletedAt` before pagination. A link remains active when either endpoint
+moves to the trash. Each linked record and each nested link has its own
+deletion state. Permissions still govern access to each resource.
+
+Ordinary CRUD deletion of a chat leaves placements and messages intact.
+The Subject operation uses a cascade to archive the chat, messages, threads,
+actions, covers and attachments. A Knowledge source can also be archived
 with its derived chunks.
 
 The generic REST endpoint requires [its own role permission](../../../modules/rbac/models/permission/README.md#deleted-records).

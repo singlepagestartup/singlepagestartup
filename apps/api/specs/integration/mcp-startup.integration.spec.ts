@@ -165,7 +165,6 @@ registerRecordRoute(linkRoute, linkConfiguration.repository);
 configureRecordAccess({
   visibility: async () => () => undefined,
   create: unexpectedRepositoryCall,
-  remove: unexpectedRepositoryCall,
 });
 
 const trashTargets = targets.map((path) => path.replace(/\/([^/]+)$/, "/trash/$1"));

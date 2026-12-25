@@ -20,16 +20,9 @@ type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
 export class Repository extends DatabaseRepository<typeof Table> {
   async attachedSources(fileId: string) {
     // Invalidation includes hidden owners. Otherwise restore can publish stale file content.
-    await trackRepositoryRead(
-      SourceFile,
-      this.db,
-      {
-        and: [
-          { column: "fileStorageModuleFileId", method: "eq", value: fileId },
-        ],
-      },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(SourceFile, this.db, {
+      and: [{ column: "fileStorageModuleFileId", method: "eq", value: fileId }],
+    });
     await trackRepositoryRead(Table, this.db);
     return this.db
       .select()

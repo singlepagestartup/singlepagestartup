@@ -321,45 +321,4 @@ export class PrivateContent {
       );
     return file ? this.findById(file) : null;
   }
-
-  async delete(input: { id: string; variant?: string }) {
-    const effects = consistencyContext.getStore()?.rollbackEffects;
-    let backup;
-    const where = and(
-      eq(Table.id, input.id),
-      isNotNull(Table.privateDigest),
-      input.variant ? eq(Table.variant, input.variant) : undefined,
-    );
-    if (effects) {
-      // This is an owning cleanup operation, and its rollback must include
-      // a hidden private object even though normal readers cannot see it.
-      await trackRepositoryRead(Table, this.repository.db, {
-        and: [{ column: "id", method: "eq", value: input.id }],
-      });
-      const [file] = await this.repository.db
-        .select({ size: Table.size, digest: Table.privateDigest })
-        .from(Table)
-        .where(where)
-        .for("update");
-      if (file) {
-        if (!file.digest || file.size === null)
-          throw new Error("Conflict error. Missing protected File metadata");
-        backup = {
-          digest: file.digest,
-          bytes: await this.directory.read(input.id, file.digest, file.size),
-        };
-      }
-    }
-    const [row] = await this.repository.db
-      .delete(Table)
-      .where(where)
-      .returning({ id: Table.id });
-    if (row) {
-      await this.directory.remove(row.id);
-      if (backup) {
-        const { bytes, digest } = backup;
-        effects?.push(() => this.directory.write(row.id, bytes, digest));
-      }
-    }
-  }
 }

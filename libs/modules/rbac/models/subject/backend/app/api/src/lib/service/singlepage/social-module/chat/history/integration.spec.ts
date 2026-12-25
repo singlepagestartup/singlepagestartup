@@ -155,7 +155,6 @@ it("updates access to past messages, attachments, previews and receipts across i
           mimeType: "text/plain",
           bytes: new TextEncoder().encode("History attachment"),
         });
-        await expect(storage.delete({ id: file.id })).resolves.toBeFalsy();
         const attachment = await social.messagesToFileStorageModuleFiles.create(
           {
             data: {
@@ -377,7 +376,7 @@ it("updates access to past messages, attachments, previews and receipts across i
         ).resolves.toMatchObject({ fileStorageModuleFileId: file.id });
         await expect(
           storage.findById({ id: file.id, params: trash }),
-        ).resolves.toBeFalsy();
+        ).resolves.toMatchObject({ id: file.id, deletedAt: expect.any(Date) });
         const [archivedFile] = await tx
           .select({ deletedAt: File.deletedAt })
           .from(File)
@@ -388,7 +387,7 @@ it("updates access to past messages, attachments, previews and receipts across i
             id: file.id,
             deletedAt: archivedFile.deletedAt!.toISOString(),
           }),
-        ).rejects.toThrow("Not Found");
+        ).rejects.toThrow("Restore the owner");
         const archived = await social.chat.findById({
           id: chat.id,
           params: trash,
@@ -495,7 +494,7 @@ it("keeps messages and threads when an administrator removes a placement or a ch
         const row = await social.chat.delete({ id: chat.id });
         await expect(
           social.chatsToThreads.findById({ id: placement.id }),
-        ).resolves.toBeFalsy();
+        ).resolves.toMatchObject({ id: placement.id, deletedAt: null });
         await expect(
           social.thread.findById({ id: thread.id }),
         ).resolves.toMatchObject({ id: thread.id });
@@ -688,13 +687,13 @@ it("archives a shared message and cover without deleting the other chat or autho
         ).resolves.toMatchObject({ id: other.id });
         await expect(
           fileStorage.file.findById({ id: cover.id, params: trash }),
-        ).resolves.toBeFalsy();
+        ).resolves.toMatchObject({ id: cover.id, deletedAt: expect.any(Date) });
         await expect(
           subject.socialChatSettings.coverId(chat.id),
         ).resolves.toBeNull();
         await expect(
           social.profilesToChats.findById({ id: member.id }),
-        ).resolves.toBeFalsy();
+        ).resolves.toMatchObject({ id: member.id, deletedAt: null });
         await expect(
           social.thread.findById({ id: thread.id }),
         ).resolves.toBeFalsy();
@@ -753,7 +752,7 @@ it("archives a shared message and cover without deleting the other chat or autho
         ).resolves.toMatchObject({ id: shared.id });
         await expect(
           fileStorage.file.findById({ id: cover.id, params: trash }),
-        ).resolves.toBeFalsy();
+        ).resolves.toMatchObject({ id: cover.id, deletedAt: expect.any(Date) });
         throw rollback;
       }),
     ),

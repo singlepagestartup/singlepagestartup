@@ -26,7 +26,6 @@ function setup(...pages: unknown[][][]) {
     {
       visibility: async () => () => undefined,
       create: jest.fn(),
-      remove: jest.fn(),
     },
     assembly,
   );

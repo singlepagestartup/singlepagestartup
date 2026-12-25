@@ -87,25 +87,19 @@ export class ChatActivityQueries {
     const chatFilter = {
       and: [{ column: "chatId", method: "inArray" as const, value: chatIds }],
     };
-    const linksOnly = { endpoints: false } as const;
     await Promise.all([
       this.history.trackChatHistoryAccess(scope),
-      trackRepositoryRead(ChatThread, this.db, chatFilter, linksOnly),
-      trackRepositoryRead(ChatMessage, this.db, chatFilter, linksOnly),
-      trackRepositoryRead(ChatTask, this.db, chatFilter, linksOnly),
+      trackRepositoryRead(ChatThread, this.db, chatFilter),
+      trackRepositoryRead(ChatMessage, this.db, chatFilter),
+      trackRepositoryRead(ChatTask, this.db, chatFilter),
     ]);
     // History covers the caller, membership profiles and chats. Resolve only
     // the threads and tasks that can participate in this activity query.
     await Promise.all([
       threadIds
-        ? trackRepositoryRead(
-            SocialThread,
-            this.db,
-            {
-              and: [{ column: "id", method: "inArray", value: threadIds }],
-            },
-            linksOnly,
-          )
+        ? trackRepositoryRead(SocialThread, this.db, {
+            and: [{ column: "id", method: "inArray", value: threadIds }],
+          })
         : this.visibility.trackLinkedIds(
             ChatThread,
             ChatThread.threadId,
@@ -127,14 +121,9 @@ export class ChatActivityQueries {
     // number of link IDs, without filtering out hidden or unread messages.
     const source = threadIds ? ThreadMessage : ChatMessage;
     if (threadIds) {
-      await trackRepositoryRead(
-        ThreadMessage,
-        this.db,
-        {
-          and: [{ column: "threadId", method: "inArray", value: threadIds }],
-        },
-        linksOnly,
-      );
+      await trackRepositoryRead(ThreadMessage, this.db, {
+        and: [{ column: "threadId", method: "inArray", value: threadIds }],
+      });
     }
     const links = await this.db
       .select({ messageId: source.messageId })
@@ -159,18 +148,12 @@ export class ChatActivityQueries {
     };
     const messageFilter = byMessage("messageId");
     await Promise.all([
-      trackRepositoryRead(Message, this.db, byMessage("id"), linksOnly),
-      trackRepositoryRead(
-        ProfileMessage,
-        this.db,
-        messageFilter,
-        messageFilter ? linksOnly : undefined,
-      ),
+      trackRepositoryRead(Message, this.db, byMessage("id")),
+      trackRepositoryRead(ProfileMessage, this.db, messageFilter),
       trackRepositoryRead(
         threadIds ? MessageFile : ThreadMessage,
         this.db,
         messageFilter,
-        messageFilter ? linksOnly : undefined,
       ),
     ]);
     if (messageFilter && messageIds.length) {

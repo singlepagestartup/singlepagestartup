@@ -31,14 +31,9 @@ import {
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async hasBankPrice(id: string) {
-    await trackRepositoryRead(
-      OfferAttribute,
-      this.db,
-      {
-        and: [{ column: "storesToProductsId", method: "eq", value: id }],
-      },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(OfferAttribute, this.db, {
+      and: [{ column: "storesToProductsId", method: "eq", value: id }],
+    });
     const [price] = await this.db
       .select({ id: OfferAttribute.id })
       .from(OfferAttribute)

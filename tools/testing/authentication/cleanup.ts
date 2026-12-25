@@ -1,3 +1,4 @@
+import { purgePrivateFileFixture } from "../purge-fixture";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Article } from "@sps/blog/models/article/backend/repository/database";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
@@ -204,9 +205,8 @@ export async function cleanPrivateFiles(
 ) {
   if (!files.length) return;
   const paths = files.map((file) => protectedFileContentPath("me", file.id));
-  await subjects.repository.removeRecordPermissions(paths);
   for (const file of files) {
-    await subjects.modules.fileStorage.file.privateContent.delete(file);
+    await purgePrivateFileFixture(subjects.modules.fileStorage.file, file);
   }
   if (
     await getDrizzle({}).$count(Permission, inArray(Permission.path, paths))

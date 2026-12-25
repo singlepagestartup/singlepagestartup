@@ -35,7 +35,7 @@ import { Configuration as LinkConfiguration } from "@sps/blog/relations/articles
 import { Repository as LinkRepository } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/app/api/src/lib/repository";
 import { Table as Link } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import assert from "node:assert/strict";
-import { readFile, rename } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Table as Role } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as Grant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
@@ -167,6 +167,13 @@ try {
       .values(trash.map(({ id }) => ({ roleId: role.id, permissionId: id })))
       .returning();
     const image = await dump(directory);
+    const permissionJSON = JSON.parse(
+      await readFile(
+        join(directory, "rbac.model.permission", permission.id + ".json"),
+        "utf8",
+      ),
+    );
+    assert.deepEqual(permissionJSON, JSON.parse(JSON.stringify(permission)));
     const widgetJSON = JSON.parse(
       await readFile(
         join(directory, "website-builder.model.widget", widget.id + ".json"),
@@ -274,20 +281,6 @@ try {
         slug: slug + "-local",
       })
       .returning();
-    // A missing role assignment must not turn a restricted permission public.
-    const assignmentFile = join(
-      directory,
-      "rbac.relation.roles-to-permissions",
-      grant.id + ".json",
-    );
-    await rename(assignmentFile, assignmentFile + ".removed");
-    await assert.rejects(
-      withConsistencyTransaction(tx, () => applyRecords(directory)),
-      /permission audience changed/,
-    );
-    assert.deepEqual(await tx.select().from(Permission), []);
-    assert.deepEqual(await tx.select().from(Widget), [target]);
-    await rename(assignmentFile + ".removed", assignmentFile);
     for (let i = 0; i < 2; ++i) {
       const totals = await applyRecords(directory);
       assert.equal(totals.rows, 20);
@@ -333,13 +326,20 @@ try {
       .update(Widget)
       .set({ deletedAt: new Date() })
       .where(eq(Widget.id, target.id));
-    assert.equal(await external.count(), 1);
+    assert.equal(await external.count(), 2);
+    assert.equal(
+      (await external.findFirstByField("id", mapped.id))?.deletedAt,
+      null,
+    );
     assert.equal(
       (await external.findFirstByField("id", accountPlacement.id))
         ?.externalWidgetId,
       account.id,
     );
-    assert.equal(await external.findFirstByField("id", mapped.id), undefined);
+    assert.equal(
+      (await external.findFirstByField("id", mapped.id))?.externalWidgetId,
+      target.id,
+    );
     assert.equal(await external.count({ params: { deleted: "only" } }), 0);
     await tx
       .update(Widget)
@@ -387,7 +387,11 @@ try {
       accounts.destroy({ ...version, confirm: true }),
       /Conflict error.*dependent links/,
     );
-    assert.equal(await external.count(), 1);
+    assert.equal(await external.count(), 2);
+    assert.equal(
+      (await external.findFirstByField("id", accountPlacement.id))?.deletedAt,
+      null,
+    );
     await accounts.restore(version);
     assert.equal(await external.count(), 2);
     console.log(

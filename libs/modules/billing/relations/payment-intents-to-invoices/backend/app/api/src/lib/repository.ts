@@ -17,14 +17,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         "Conflict error. Releasing a checkout requires an owner transaction",
       );
     }
-    await trackRepositoryRead(
-      Table,
-      this.db,
-      {
-        and: [{ column: "invoiceId", method: "eq", value: invoiceId }],
-      },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "invoiceId", method: "eq", value: invoiceId }],
+    });
     return this.db
       .select()
       .from(Table)

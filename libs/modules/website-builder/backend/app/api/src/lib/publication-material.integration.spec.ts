@@ -36,7 +36,6 @@ it("lists every material record and relation for exact access and replaces only 
   configureRecordAccess(
     {
       create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,

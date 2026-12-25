@@ -56,7 +56,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
   private get visibleImage() {
     return this.publicationImageScope
       ? or(
-          // A deleted File makes its incoming placements invisible too.
           // Only the separately authorized deleted collection can reach it.
           isNotNull(Table.deletedAt),
           ne(Table.variant, publicPublicationImageVariant),
@@ -66,34 +65,19 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   protected override get readScope() {
-    return and(isNull(Table.privateDigest), this.visibleImage);
+    return and(
+      or(isNull(Table.privateDigest), isNotNull(Table.deletedAt)),
+      this.visibleImage,
+    );
   }
 
   protected override get lifecycleScope() {
     // Only the locked attachment can follow its parent. Reads and updates
     // keep their normal scope even inside a cascade.
     const id = currentCascadeMemberId(Table);
-    if (!id) return super.lifecycleScope;
+    if (!id) return { read: this.visibleImage, write: this.visibleImage };
     const attachment = eq(Table.id, id);
     return { read: attachment, write: attachment };
-  }
-
-  async lockPublicationImageForCleanup(id: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "id", method: "eq", value: id }],
-    });
-    const [image] = await this.db
-      .select()
-      .from(Table)
-      .where(
-        and(
-          eq(Table.id, id),
-          eq(Table.variant, publicPublicationImageVariant),
-          isNull(Table.privateDigest),
-        ),
-      )
-      .for("update");
-    return image;
   }
 
   commerceReceiptGuard?: TCommerceReceiptGuard;
@@ -185,18 +169,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return data;
   }
 
-  withFileLock<T>(id: string, operation: () => Promise<T>) {
+  withFileLock<T>(
+    id: string,
+    operation: (row: typeof Table.$inferSelect | undefined) => Promise<T>,
+  ) {
     const run = async () => {
       // Serialize all lifecycle operations, including a restore or a destroy.
       await trackRepositoryRead(Table, this.db, {
         and: [{ column: "id", method: "eq", value: id }],
       });
-      await this.db
-        .select({ id: Table.id })
+      const [row] = await this.db
+        .select()
         .from(Table)
         .where(eq(Table.id, id))
         .for("update");
-      return operation();
+      return operation(row);
     };
     if (consistencyContext.getStore()?.database) {
       return run();

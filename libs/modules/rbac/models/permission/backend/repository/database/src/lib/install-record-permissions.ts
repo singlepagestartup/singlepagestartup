@@ -30,7 +30,11 @@ try {
               OR ${tx(Table.path.name)} = trash_path
               OR starts_with(${tx(Table.path.name)}, trash_path || '/')
               OR ${tx(Table.path.name)} = cascade_path
-              OR starts_with(${tx(Table.path.name)}, cascade_path || '/'));
+              OR starts_with(${tx(Table.path.name)}, cascade_path || '/')
+              OR (TG_ARGV[0] = '/api/file-storage/files/' AND (
+                ${tx(Table.path.name)} ~ ('^/api/rbac/subjects/[^/]+/file-storage-module/files/' || record_id || '/content$')
+                OR ${tx(Table.path.name)} ~ ('^/api/rbac/subjects/[^/]+/ecommerce-module/orders/[^/]+/work/artifacts/' || record_id || '$')
+              )));
         RETURN NULL;
       END $fn$`;
     await tx`CREATE OR REPLACE FUNCTION public.sps_rc_bind_record_cleanup(

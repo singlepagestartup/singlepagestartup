@@ -77,12 +77,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       RecordSubjectRole,
       SubjectWallet,
     ]) {
-      await trackRepositoryRead(
-        link,
-        this.db,
-        { and: [{ column: "subjectId", method: "eq", value: id }] },
-        { endpoints: false },
-      );
+      await trackRepositoryRead(link, this.db, {
+        and: [{ column: "subjectId", method: "eq", value: id }],
+      });
       const [retained] = await this.db
         .select({ id: link.id })
         .from(link)
@@ -110,14 +107,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async hasStoredRoleAssignment(roleId: string) {
-    await trackRepositoryRead(
-      RecordSubjectRole,
-      this.db,
-      {
-        and: [{ column: "roleId", method: "eq", value: roleId }],
-      },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(RecordSubjectRole, this.db, {
+      and: [{ column: "roleId", method: "eq", value: roleId }],
+    });
     return Boolean(
       await this.db.$count(
         RecordSubjectRole,
@@ -141,6 +133,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .where(
           and(
             activeRecord(RecordSubjectRole),
+            activeRecord(RecordRole),
             eq(RecordSubjectRole.subjectId, subjectId),
             eq(RecordRole.variant, "personal"),
           ),

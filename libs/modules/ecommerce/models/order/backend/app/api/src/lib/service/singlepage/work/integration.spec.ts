@@ -1,3 +1,4 @@
+import { purgePrivateFileFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import type { IOrderWorkScope } from "@sps/ecommerce/models/order/sdk/model";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -25,7 +26,6 @@ function commerceFixture() {
   configureRecordAccess(
     {
       create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,
@@ -323,7 +323,9 @@ it.each(["paid", "late-payment", "abandoned"])(
           });
         } else {
           await order.work.releaseOrderFile(reference, grant);
-          expect(grantedFiles).toEqual(new Map([[draft.originalFileId, scope]]));
+          expect(grantedFiles).toEqual(
+            new Map([[draft.originalFileId, scope]]),
+          );
           await expect(order.work.read(scope)).resolves.toMatchObject({
             resultFileId: draft.originalFileId,
             files: [{ id: draft.id, releasedAt: expect.any(String) }],
@@ -354,7 +356,9 @@ it.each(["paid", "late-payment", "abandoned"])(
         }
         for (const file of files) {
           for (const id of [file.previewFileId, file.originalFileId]) {
-            await order.modules.fileStorage.file.privateContent.delete({ id });
+            await purgePrivateFileFixture(order.modules.fileStorage.file, {
+              id,
+            });
           }
         }
         throw rollback;

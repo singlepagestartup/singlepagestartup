@@ -21,12 +21,9 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async hasOrderTransactions(orderId: string) {
-    await trackRepositoryRead(
-      Table,
-      this.db,
-      { and: [{ column: "orderId", method: "eq", value: orderId }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "orderId", method: "eq", value: orderId }],
+    });
     const [record] = await this.db
       .select({ id: Table.id })
       .from(Table)

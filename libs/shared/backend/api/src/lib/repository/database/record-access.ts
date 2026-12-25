@@ -16,7 +16,6 @@ import { consistencyContext, publicReadAuthorized } from "./context";
 
 export interface IRecordAccess {
   create(route: string, record: Record<string, unknown>): Promise<void>;
-  remove(path: string): Promise<void>;
   lifecycle?(
     action: "delete" | "restore" | "destroy",
     route: string,

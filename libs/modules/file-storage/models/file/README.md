@@ -15,8 +15,8 @@ object after the attempt releases its lease or the lease expires.
 
 ## Delete, restore and destroy
 
-`DELETE /api/file-storage/files/:id` sets `deletedAt` and keeps the bytes and
-links. Normal lists, counts, detail requests and content delivery exclude the
+For both public and private files, `DELETE /api/file-storage/files/:id` sets
+`deletedAt` and keeps the bytes, links and permissions. Normal lists, counts, detail requests and content delivery exclude the
 record. A previously valid ETag or byte range grants no access. Knowledge
 invalidates derived text, and inline images need a visible publication placement.
 
@@ -28,8 +28,10 @@ the request body for either operation below. A stale value causes a conflict.
 - `POST /api/file-storage/files/trash/:id/restore` checks the stored object before
   restoring access. The existing grants still determine who can read the File.
 - `DELETE /api/file-storage/files/trash/:id` also requires `confirm: true`.
-  This permanently removes the record on this installation. Other installations
-  require their own explicit removal.
+  PostgreSQL removes the record's HTTP grants, including private download
+  and order artifact paths. The file service removes private bytes within the
+  transaction and restores them on rollback. Other installations require
+  their own explicit removal.
 
 The worker checks for remaining references, including deleted aliases, before
 removing an uploaded object. If the provider rejects deletion, the worker

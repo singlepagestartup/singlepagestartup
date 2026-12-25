@@ -35,12 +35,9 @@ import { Table as IntentCurrency } from "@sps/billing/relations/payment-intents-
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async hasOrderPayments(orderId: string, includeUnpaid = false) {
-    await trackRepositoryRead(
-      Table,
-      this.db,
-      { and: [{ column: "orderId", method: "eq", value: orderId }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "orderId", method: "eq", value: orderId }],
+    });
     const [record] = await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -60,20 +57,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async hasDepositWallet(id: string) {
-    await trackRepositoryRead(
-      DepositWallet,
-      this.db,
-      {
-        and: [
-          {
-            column: "orderPaymentAllocationId",
-            method: "eq",
-            value: id,
-          },
-        ],
-      },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(DepositWallet, this.db, {
+      and: [
+        {
+          column: "orderPaymentAllocationId",
+          method: "eq",
+          value: id,
+        },
+      ],
+    });
     const [wallet] = await this.db
       .select({ id: DepositWallet.id })
       .from(DepositWallet)

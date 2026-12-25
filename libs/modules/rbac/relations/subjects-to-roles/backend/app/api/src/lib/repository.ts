@@ -17,9 +17,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const roleFilter = {
       and: [{ column: "roleId", method: "eq", value: roleId }],
     };
-    await trackRepositoryRead(ProductRole, this.db, roleFilter, {
-      endpoints: false,
-    });
+    await trackRepositoryRead(ProductRole, this.db, roleFilter);
     const [entitlement] = await this.db
       .select({ id: ProductRole.id })
       .from(ProductRole)
@@ -33,7 +31,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Role)
       .where(eq(Role.id, roleId))
       .for("update");
-    await trackRepositoryRead(Table, this.db, roleFilter, { endpoints: false });
+    await trackRepositoryRead(Table, this.db, roleFilter);
     const [assigned] = await this.db
       .select({ id: Table.id })
       .from(Table)

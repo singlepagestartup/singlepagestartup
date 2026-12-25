@@ -1,4 +1,4 @@
-import { purgeFixture } from "./purge-fixture";
+import { purgeFixture, purgePrivateFileFixture } from "./purge-fixture";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
@@ -229,7 +229,7 @@ export async function cleanPurchase(subjects: SubjectService, buyerId: string) {
       ),
     );
     for (const receipt of receipts) {
-      await subjects.modules.fileStorage.file.privateContent.delete(receipt);
+      await purgePrivateFileFixture(subjects.modules.fileStorage.file, receipt);
     }
   }
   return orderIds;

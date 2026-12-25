@@ -217,7 +217,10 @@ it("inherits deletion and recovery through regeneration without extra migrations
             slug: "intro",
           },
         );
-        expect(await placements.service.count()).toBe(0);
+        expect(await placements.service.count()).toBe(1);
+        expect(
+          await placements.service.findById({ id: link.id }),
+        ).toMatchObject({ id: link.id, deletedAt: null });
         expect(await placements.service.count({ params })).toBe(0);
         await books.service.restore(deletedBook);
         expect(await books.service.find()).toMatchObject([

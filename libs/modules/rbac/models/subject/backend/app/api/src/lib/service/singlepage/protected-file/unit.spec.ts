@@ -52,7 +52,7 @@ function fixture(owner = false, variant = "protected") {
         resolveRootPermission: jest.fn(),
       },
       rolesToPermissions: { find: links, restrictedPermissionIds: jest.fn() },
-      subjectsToRoles: { find: roles },
+      subjectsToRoles: { assignmentsForAccess: roles },
     }),
     modules: {
       blog: {

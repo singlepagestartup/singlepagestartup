@@ -4,7 +4,10 @@
  * When: a guest or another account opens the article or a copied file URL.
  * Then: the current grants govern access to the private text and files, even after a cache hit.
  */
-import { purgeFixture } from "../../../../../../../tools/testing/purge-fixture";
+import {
+  purgeFixture,
+  purgePrivateFileFixture,
+} from "../../../../../../../tools/testing/purge-fixture";
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
@@ -194,10 +197,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       .from(FileRecord)
       .where(eq(FileRecord.adminTitle, name));
     for (const file of files) {
-      await subject.repository.removeRecordPermissions([
-        protectedFileContentPath("me", file.id),
-      ]);
-      await subject.modules.fileStorage.file.privateContent.delete(file);
+      await purgePrivateFileFixture(subject.modules.fileStorage.file, file);
     }
   });
   const workspace = await rbacModuleSubjectApi.publicationWorkspace(creator);

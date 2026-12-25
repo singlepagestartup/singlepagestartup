@@ -29,12 +29,9 @@ interface IProviderModel {
 }
 
 async function hasConnectionExecution(db: Repository["db"], id: string) {
-  await trackRepositoryRead(
-    Execution,
-    db,
-    { and: [{ column: "providerConnectionId", method: "eq", value: id }] },
-    { endpoints: false },
-  );
+  await trackRepositoryRead(Execution, db, {
+    and: [{ column: "providerConnectionId", method: "eq", value: id }],
+  });
   const [execution] = await db
     .select({ id: Execution.id })
     .from(Execution)

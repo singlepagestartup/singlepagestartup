@@ -53,7 +53,6 @@ const assembly = createAppAssembly();
 configureRecordAccess(
   {
     create: jest.fn(),
-    remove: jest.fn(),
     visibility: async () => () => undefined,
   },
   assembly,

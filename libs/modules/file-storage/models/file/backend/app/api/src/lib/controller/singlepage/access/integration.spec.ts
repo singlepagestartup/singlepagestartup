@@ -19,6 +19,7 @@ import { HTTPException } from "hono/http-exception";
 import {
   configureRecordAccess,
   withConsistencyDatabase,
+  withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
   getPostgresClient,
@@ -93,7 +94,6 @@ async function fixture() {
       if (record.variant === publicPublicationImageVariant)
         guest.add(String(record.id));
     },
-    remove: async () => {},
     visibility: async (c) => (resource, column) => {
       const granted =
         c?.req.header("Authorization") === "Bearer member" ? member : guest;
@@ -119,6 +119,12 @@ async function fixture() {
       [PUBLIC_ASSET_REVISION_CONTEXT_KEY]: () => number | undefined;
     };
   }>();
+  const api = new Hono<{ Variables: { [RBAC_PUBLIC_CONTEXT_KEY]: boolean } }>();
+  api.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, !c.req.header("Authorization"));
+    await next();
+  });
+  api.route(route, app.hono);
   const delivery: { revision?: number } = {};
   assetApp.use(async (c, next) => {
     if (!c.req.header("Authorization")) {
@@ -130,10 +136,13 @@ async function fixture() {
   const asset = new PublicAsset(service);
   assetApp.on(["GET", "HEAD"], "/public/:name{.+}", (c) => asset.execute(c));
   const read = (url: string, method = "GET", signedIn = true) =>
-    (url.startsWith("/public/") ? assetApp : app.hono).request(url, {
-      method,
-      headers: signedIn ? { Authorization: "Bearer member" } : {},
-    });
+    (url.startsWith("/public/") ? assetApp : api).request(
+      url.startsWith("/public/") ? url : route + url.replace(/^\/(?=\?|$)/, ""),
+      {
+        method,
+        headers: signedIn ? { Authorization: "Bearer member" } : {},
+      },
+    );
   return { member, guest, read, repository, service, delivery, assetApp };
 }
 
@@ -236,11 +245,24 @@ it("keeps private bytes and metadata hidden until restoration even with a valid 
       member.add(file.id);
       expect((await read("/" + file.id)).status).toBe(200);
       expect(await storage.count()).toBe(baseline + 1);
-      await repository.db
-        .update(Table)
-        .set({ deletedAt: new Date() })
-        .where(eq(Table.id, file.id))
-        .returning();
+      const remove = async () => {
+        const deleted = await service.delete({ id: file.id });
+        expect(deleted?.deletedAt).toBeInstanceOf(Date);
+        return { id: file.id, deletedAt: deleted!.deletedAt!.toISOString() };
+      };
+      const archived = await remove();
+      const trash = await read("/trash/" + file.id);
+      expect(trash.status).toBe(200);
+      const data = (await trash.json()).data;
+      expect(data).toMatchObject(archived);
+      expect(data).not.toHaveProperty("privateDigest");
+      expect(data).not.toHaveProperty("legacyOriginId");
+      expect(data.file).toBe("");
+      expect((await read("/trash/" + file.id, "GET", false)).status).toBe(403);
+      const directory = new PrivateDirectory();
+      expect(
+        await directory.read(file.id, privateDigest, bytes.length),
+      ).toEqual(bytes);
       const open = jest.spyOn(PrivateDirectory.prototype, "open");
       expect((await read("/" + file.id)).status).toBe(404);
       expect(await storage.count()).toBe(baseline);
@@ -256,15 +278,35 @@ it("keeps private bytes and metadata hidden until restoration even with a valid 
         );
       }
       expect(open).not.toHaveBeenCalled();
-      await repository.db
-        .update(Table)
-        .set({ deletedAt: null })
-        .where(eq(Table.id, file.id));
+      await directory.remove(file.id);
+      await expect(service.restore(archived)).rejects.toThrow();
+      expect((await read("/" + file.id)).status).toBe(404);
+      await directory.write(file.id, bytes, privateDigest);
+      await service.restore(archived);
       expect((await read("/" + file.id)).status).toBe(200);
       expect(await storage.count()).toBe(baseline + 1);
       expect((await storage.findById({ id: file.id }))?.bytes).toEqual(bytes);
       expect((await read("/" + file.id, "GET", false)).status).toBe(404);
       expect((await read("/" + file.id + "/content")).status).toBe(404);
+      const destroy = { ...(await remove()), confirm: true as const };
+      await expect(
+        withConsistencyTransaction(repository.db, async () => {
+          await service.destroy(destroy);
+          await expect(
+            directory.read(file.id, privateDigest, bytes.length),
+          ).rejects.toMatchObject({ code: "ENOENT" });
+          throw new Error("Undo file removal");
+        }),
+      ).rejects.toThrow("Undo file removal");
+      expect(
+        await directory.read(file.id, privateDigest, bytes.length),
+      ).toEqual(bytes);
+      expect((await read("/trash/" + file.id)).status).toBe(200);
+      await service.destroy(destroy);
+      expect(await repository.db.$count(Table, eq(Table.id, file.id))).toBe(0);
+      await expect(
+        directory.read(file.id, privateDigest, bytes.length),
+      ).rejects.toMatchObject({ code: "ENOENT" });
       member.clear();
       expect((await read("/" + file.id)).status).toBe(404);
     });

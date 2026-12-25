@@ -24,7 +24,12 @@ import { route as identityLinks } from "@sps/rbac/relations/subjects-to-identiti
 import { Table as IdentityLink } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
-import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
+import { route as files } from "@sps/file-storage/models/file/sdk/model";
+import {
+  route as subjectRoute,
+  orderArtifactPath,
+  protectedFileContentPath,
+} from "@sps/rbac/models/subject/sdk/model";
 import { route as roles } from "@sps/rbac/models/role/sdk/model";
 import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RoleGrant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
@@ -39,7 +44,6 @@ import {
   registerRecordRoute,
   resourceIdentity,
   type IRepository,
-  type ISeedResult,
   withRecordCreationScope,
   withRecordReadScope,
   withConsistencyTransaction,
@@ -108,7 +112,6 @@ it("keeps record creation, visibility and deletion with each assembly without st
   const other = createService(second).modules.blog.article;
   const provider = {
     create: jest.fn(),
-    remove: jest.fn(),
     visibility: jest.fn(async () => () => undefined),
   };
   configureRecordAccess(provider, second);
@@ -139,7 +142,8 @@ it("keeps record creation, visibility and deletion with each assembly without st
       expect(provider.visibility).toHaveBeenCalledTimes(1);
       await article.delete({ id: published.id });
       await other.delete({ id: hidden.id });
-      expect(provider.remove).not.toHaveBeenCalled();
+      expect(await article.findById({ id: published.id })).toBeFalsy();
+      expect(await other.findById({ id: hidden.id })).toBeFalsy();
       throw rollback;
     }),
   ).rejects.toBe(rollback);
@@ -437,6 +441,83 @@ it("keeps outbound connection metadata private until an exact read is granted an
   ).rejects.toBe(rollback);
 });
 
+it("retains file permissions through delete and restore and revokes only this file's routes on destroy", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const storage = subject.modules.fileStorage.file;
+  const rollback = new Error("Rollback file permissions");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const tx = consistencyContext.getStore()!.database!;
+      const { id } = await storage.privateContent.write({
+        name: "private.txt",
+        mimeType: "text/plain",
+        bytes: Buffer.from("protected"),
+      });
+      const owner = randomUUID();
+      const paths = [
+        files + "/" + id,
+        files + "/trash/" + id,
+        files + "/cascade/" + id,
+        protectedFileContentPath("me", id),
+        protectedFileContentPath(owner, id),
+        orderArtifactPath(owner, randomUUID(), id),
+      ];
+      const others = [
+        articles + "/" + id,
+        protectedFileContentPath(owner, randomUUID()),
+        protectedFileContentPath(owner, id) + "-preview",
+      ];
+      const grants = await tx
+        .insert(Permission)
+        .values(
+          [...paths, ...others].flatMap((path) =>
+            ["GET", "HEAD"].map((method) => ({ path, method, type: "HTTP" })),
+          ),
+        )
+        .returning();
+      const [role] = await tx
+        .insert(Role)
+        .values({ slug: owner, title: owner })
+        .returning();
+      await tx
+        .insert(RoleGrant)
+        .values(
+          grants.map((row) => ({ roleId: role.id, permissionId: row.id })),
+        );
+      const remaining = async () =>
+        (
+          await tx
+            .select({ path: Permission.path })
+            .from(Permission)
+            .where(
+              inArray(
+                Permission.id,
+                grants.map((row) => row.id),
+              ),
+            )
+        )
+          .map((row) => row.path)
+          .sort();
+      const all = grants.map((row) => row.path).sort();
+      const remove = async () => {
+        const row = await storage.delete({ id });
+        expect(row?.deletedAt).toBeInstanceOf(Date);
+        return { id, deletedAt: row!.deletedAt!.toISOString() };
+      };
+      const first = await remove();
+      expect(await remaining()).toEqual(all);
+      await storage.restore(first);
+      expect(await remaining()).toEqual(all);
+      await storage.destroy({ ...(await remove()), confirm: true });
+      expect(await remaining()).toEqual([...others, ...others].sort());
+      expect(await tx.$count(RoleGrant, eq(RoleGrant.roleId, role.id))).toBe(
+        others.length * 2,
+      );
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
 it("preserves explicit roles on a retry and removes every HTTP grant for cascaded records", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { blog, social } = subject.modules;
@@ -659,7 +740,7 @@ it("keeps a shared restriction intact and removes only the destroyed owner's gra
   ).rejects.toBe(rollback);
 });
 
-it("remaps the same owner in generated roles and protected paths and rejects an incomplete audience", async () => {
+it("remaps the same owner in generated roles and protected paths", async () => {
   const assembly = createAppAssembly();
   const subject = configureSubjectRecordAccess(assembly);
   const source = randomUUID();
@@ -675,9 +756,6 @@ it("remaps the same owner in generated roles and protected paths and rejects an 
     prepare(data: Record<string, unknown>) {
       return this.prepareSeedRecord(data);
     }
-    check(seeds: ISeedResult[]) {
-      return this.validateSeed(seeds);
-    }
   }
   class ImportedRole extends RoleRepository {
     protected override async seedLocalId(_table: PgTable, id: string) {
@@ -687,10 +765,6 @@ it("remaps the same owner in generated roles and protected paths and rejects an 
       return this.prepareSeedRecord(data);
     }
   }
-  PermissionRepository.configureRoleAudience(assembly, {
-    inspect: RoleRepository.permissionAudience,
-    validate: RoleRepository.validatePermissionAudience,
-  });
   const permissions = new ImportedPermission(
     new PermissionConfiguration(),
     assembly,
@@ -701,11 +775,11 @@ it("remaps the same owner in generated roles and protected paths and rejects an 
     type: "HTTP",
     method: "GET",
     path: "/api/rbac/subjects/" + source,
-    __audience: { roles: 1, currencies: 0 },
+    deletedAt: null,
   };
   const prepared = await permissions.prepare(grant);
   expect(prepared.path).toBe("/api/rbac/subjects/" + local);
-  expect(prepared).not.toHaveProperty("__audience");
+  expect(prepared.deletedAt).toBeNull();
   await expect(
     permissions.prepare({
       ...grant,
@@ -722,19 +796,9 @@ it("remaps the same owner in generated roles and protected paths and rejects an 
     slug: "subject-" + local,
     title: "subject-" + local,
   });
-  await expect(
-    permissions.check([
-      {
-        module: "rbac",
-        name: "permission",
-        type: "model",
-        seeds: [{ dump: grant, new: prepared }],
-      },
-    ]),
-  ).rejects.toThrow("Conflict error. Seed permission audience");
 });
 
-it("hides links to removed products, topics and payment intents and rejects new links until recovery", async () => {
+it("keeps existing links readable when a product, topic or payment intent is deleted and rejects new links until recovery", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const rollback = new Error("Rollback linked record fixtures");
   await expect(
@@ -792,11 +856,7 @@ it("hides links to removed products, topics and payment intents and rejects new 
         const visible = { ids: [id], count: 1, detail: id };
         await expect(read()).resolves.toEqual(visible);
         await setDeletedAt(new Date());
-        await expect(read()).resolves.toEqual({
-          ids: [],
-          count: 0,
-          detail: undefined,
-        });
+        await expect(read()).resolves.toEqual(visible);
         await expect(service.create({ data })).rejects.toThrow(
           "Conflict error. The linked record is unavailable",
         );

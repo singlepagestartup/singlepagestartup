@@ -125,60 +125,12 @@ function foreignKeys(table: PgTable): IEndpoint[] {
   return endpoints;
 }
 
-function condition(table: PgTable, path: Set<PgTable>, alias?: string): SQL {
-  const marker = getTableColumns(table)?.deletedAt;
-  if (!marker) {
-    return sql`true`;
-  }
-  const field = (column: PgColumn) =>
-    alias
-      ? sql`${sql.identifier(alias)}.${sql.identifier(column.name)}`
-      : sql`${column}`;
-  const clauses = [isNull(field(marker))];
-  if (!path.has(table)) {
-    const seen = new Set(path).add(table);
-    for (const endpoint of recordEndpoints(table)) {
-      const key = field(endpoint.column);
-      const name = "active_endpoint_" + seen.size;
-      const target = sql`${sql.identifier(name)}.${sql.identifier(endpoint.target.name)}`;
-      const match = sql`exists (select 1 from ${endpoint.table} as ${sql.identifier(name)}
-        where ${endpoint.discriminator ? sql`${target}::text` : target} = ${key}
-        and ${condition(endpoint.table, seen, name)})`;
-      if (endpoint.discriminator) {
-        const { column, value } = endpoint.discriminator;
-        clauses.push(sql`(${field(column)} <> ${value} or ${match})`);
-      } else if (endpoint.column.notNull) {
-        clauses.push(match);
-      } else {
-        clauses.push(sql`(${key} is null or ${match})`);
-      }
-    }
-  }
-  return sql.join(clauses, sql` and `);
-}
-
-/** Scope normal queries, including links whose endpoints are themselves links. */
-export function activeRecord(table: PgTable): SQL {
-  return condition(table, new Set());
-}
-
 export function recordState(table: PgTable, deleted?: "only") {
   const marker = getTableColumns(table)?.deletedAt;
-  if (deleted === "only") {
-    return marker ? isNotNull(marker) : sql`false`;
-  }
-  return marker ? activeRecord(table) : undefined;
+  if (!marker) return deleted === "only" ? sql`false` : undefined;
+  return deleted === "only" ? isNotNull(marker) : isNull(marker);
 }
 
-export function endpointTables(
-  table: PgTable,
-  seen = new Set<PgTable>(),
-): Set<PgTable> {
-  for (const endpoint of recordEndpoints(table)) {
-    if (!seen.has(endpoint.table)) {
-      seen.add(endpoint.table);
-      endpointTables(endpoint.table, seen);
-    }
-  }
-  return seen;
+export function activeRecord(table: PgTable): SQL {
+  return recordState(table) ?? sql`true`;
 }

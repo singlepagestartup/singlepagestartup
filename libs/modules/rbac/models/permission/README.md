@@ -151,19 +151,14 @@ Product subscriptions use the role ID. Renaming a role leaves membership intact.
 
 ## Transferring permissions
 
-The JSON dump includes every row of each enabled entity. Each permission file
-records how many role and currency links restrict it, including hidden links.
+The standard JSON dump includes every row of each enabled entity, including
+permissions with a deletion timestamp. Role and currency assignments use
+their own relation files and their own dump and seed settings.
 Seed resolves UUIDs in HTTP paths, generated
 role slugs, role titles and product links before matching records on the
 target installation. The existing ID map takes precedence. An owner
 outside the JSON dump, such as a Subject, must already have a confirmed
 local ID. Seed never enables an excluded entity to fill a missing link.
-
-The importer checks role assignments and billing requirements in the
-same transaction as the permissions. A missing participant, changed
-audience or missing restriction aborts the import. Reconcile the mapping
-and the transfer configuration before retrying. The import creates
-no default public grants.
 
 Load ordinary models, including RBAC Widgets, before the relations that
 reference them. Resolve HTTP permission paths after those relations have
@@ -171,22 +166,20 @@ their local IDs. Import role and currency assignments last. Verify a fresh
 import with a Host placement for an RBAC Widget and a permission on one
 of its links.
 
-Destroy removes the record's exact HTTP grants and subordinate paths.
-It can retire an empty generated role after its owner disappears. If the
-role still restricts another record or has other assignments, the whole
+On physical deletion, the PostgreSQL trigger removes HTTP grants for the
+record, its subordinate paths, trash and cascade routes. For files it also
+removes private download and order artifact grants. Soft deletion and
+restoration keep the grants.
+
+The owner service can retire an empty generated role when the owner is
+removed. If the role still restricts a record or has other assignments, the whole
 operation rolls back. Reassign that access explicitly and check the same
 users retain it before retrying. Removing the last role from an otherwise
 active permission could make it public.
 
-The RBAC app registers the Role repository’s assignment checks when it
-starts. If an isolated transfer runs without these checks, it stops with
-a configuration error. Use the standard API dump and seed commands to
-include the registered checks.
-
 The JSON can contain personal roles, deleted rows and paths with exact
-UUIDs. Restrict access to the repository and image. Older JSON without
-`deletedAt` predates the grant counts. Check the installed permissions
-and export all enabled entities before transferring a new deletion.
+UUIDs. Restrict access to the repository and image. Export the enabled
+entities again if the existing JSON lacks `deletedAt`.
 
 ## Deleted records
 

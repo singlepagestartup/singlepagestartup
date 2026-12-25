@@ -168,11 +168,14 @@ class Removal {
             "Configuration error. Cascade child service is missing",
           );
         }
-        await this.select(edge, link.id);
         const childKey = key(target.table, link.childId);
-        if (!this.selected.has(childKey)) {
-          await this.store.lock(target.table, link.childId);
-        }
+        // An earlier deletion owns this branch and its restoration.
+        if (
+          !this.selected.has(childKey) &&
+          !(await this.store.lock(target.table, link.childId))
+        )
+          continue;
+        await this.select(edge, link.id);
         const next = await this.select(target, link.childId);
         // All links inside this branch must be archived while their endpoints
         // are active, even when two different paths reach the same child.
@@ -184,7 +187,8 @@ class Removal {
   }
 
   private async plan(root: IResource, id: string) {
-    await this.store.lock(root.table, id);
+    if (!(await this.store.lock(root.table, id)))
+      throw new Error("Conflict error. Cascade target is unavailable");
     await this.select(root, id);
     const steps: IStep[] = [];
     const path = new Set<string>();

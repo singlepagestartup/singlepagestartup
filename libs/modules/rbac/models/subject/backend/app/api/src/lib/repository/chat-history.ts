@@ -1,3 +1,4 @@
+import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
@@ -302,6 +303,13 @@ export class ChatHistoryQueries {
                 eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
               ),
             )
+            .innerJoin(
+              RecordRole,
+              and(
+                eq(RecordRole.id, RecordSubjectRole.roleId),
+                activeRecord(RecordRole),
+              ),
+            )
             .where(
               and(
                 activeRecord(RecordPermission),
@@ -341,17 +349,10 @@ export class ChatHistoryQueries {
       and: [{ column: "subjectId", method: "eq" as const, value: subjectId }],
     };
     await Promise.all([
-      trackRepositoryRead(
-        ProfileChat,
-        this.db,
-        {
-          and: [{ column: "chatId", method: "inArray", value: chatIds }],
-        },
-        { endpoints: false },
-      ),
-      trackRepositoryRead(SubjectProfile, this.db, subjectFilter, {
-        endpoints: false,
+      trackRepositoryRead(ProfileChat, this.db, {
+        and: [{ column: "chatId", method: "inArray", value: chatIds }],
       }),
+      trackRepositoryRead(SubjectProfile, this.db, subjectFilter),
       trackRepositoryRead(Table, this.db, {
         and: [{ column: "id", method: "eq", value: subjectId }],
       }),

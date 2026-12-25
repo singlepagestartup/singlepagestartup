@@ -24,13 +24,14 @@ export class CascadeRepository {
       and: [{ column: "id", method: "eq", value: id }],
     });
     const [row] = await this.db
-      .select({ id: table.id })
+      .select({ deletedAt: table.deletedAt })
       .from(table)
-      .where(and(eq(table.id, id), activeRecord(table)))
+      .where(eq(table.id, id))
       .for("update");
     if (!row) {
       throw new Error("Conflict error. Cascade target is unavailable");
     }
+    return row.deletedAt === null;
   }
 
   async placements(table: Table, owner: string, child: string, id: string) {
@@ -53,12 +54,9 @@ export class CascadeRepository {
     ids: string[],
   ) {
     const columns = getTableColumns(table);
-    await trackRepositoryRead(
-      table,
-      this.db,
-      { and: [{ column: "id", method: "inArray", value: ids }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(table, this.db, {
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
     return this.db
       .select({
         id: table.id,

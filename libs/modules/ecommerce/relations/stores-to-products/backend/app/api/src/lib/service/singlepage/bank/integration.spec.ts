@@ -4,6 +4,7 @@
  * When: the buyer prepares, confirms or retries a payment.
  * Then: the accepted terms govern the receipt and failed attempts leave balances intact.
  */
+import { purgePrivateFileFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -42,7 +43,6 @@ const assembly = createAppAssembly();
 configureRecordAccess(
   {
     create: jest.fn(),
-    remove: jest.fn(),
     visibility: async () => () => undefined,
   },
   assembly,
@@ -730,7 +730,7 @@ it("charges once for a revised file and preserves consent when its publication i
       });
     } finally {
       for (const id of files) {
-        await commerce.order.modules.fileStorage.file.privateContent.delete({
+        await purgePrivateFileFixture(commerce.order.modules.fileStorage.file, {
           id,
         });
       }

@@ -51,7 +51,6 @@ class EffectiveRelationService extends FormsToRequestsService {
 }
 const recordAccess = {
   create: jest.fn(),
-  remove: jest.fn(),
   visibility: async () => () => undefined,
 };
 const formAssembly = createAppAssembly();

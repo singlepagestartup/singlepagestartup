@@ -214,10 +214,13 @@ export class Service {
     previous: ChatFile | undefined,
     image?: ICoverImage,
   ) {
-    const files = this.subject.modules.fileStorage.file.privateContent;
+    const files = this.subject.modules.fileStorage.file;
     let cover;
     if (image) {
-      cover = await files.write({ ...image, variant: "chat-cover" });
+      cover = await files.privateContent.write({
+        ...image,
+        variant: "chat-cover",
+      });
     }
     if (cover && previous) {
       await this.links.update({
@@ -243,7 +246,8 @@ export class Service {
         },
       });
       if (!remaining.length) {
-        await files.delete({ id, variant: "chat-cover" });
+        const [file] = await files.privateContent.metadataByIds([id]);
+        if (file?.variant === "chat-cover") await files.delete({ id });
       }
     }
     return cover?.id ?? null;

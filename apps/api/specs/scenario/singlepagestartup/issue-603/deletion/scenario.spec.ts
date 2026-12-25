@@ -227,7 +227,7 @@ it("propagates a deletion even when the recipient assigned a different ID", asyn
   }
 });
 
-it("hides links with hidden endpoints and keeps a separately deleted link hidden", async () => {
+it("reads a link by its own deletion state even when its category is in the trash", async () => {
   await getDrizzle({}).transaction(async (tx) => {
     const categories = await installation(tx, tmpdir());
     for (const table of [Article, Placement]) {
@@ -256,8 +256,9 @@ it("hides links with hidden endpoints and keeps a separately deleted link hidden
       "slug",
       category.slug,
     );
-    expect(await links.count()).toBe(0);
-    expect(await links.findById({ id })).toBeFalsy();
+    expect(await links.count()).toBe(1);
+    expect(await links.find()).toMatchObject([{ id, deletedAt: null }]);
+    expect(await links.findById({ id })).toMatchObject({ id, deletedAt: null });
     expect(await links.find({ params: { deleted: "only" } })).toHaveLength(0);
     await categories.restore({
       id: category.id,
@@ -266,6 +267,8 @@ it("hides links with hidden endpoints and keeps a separately deleted link hidden
     expect(await links.count()).toBe(1);
     await links.delete({ id });
     expect(await links.count()).toBe(0);
+    expect(await links.find()).toEqual([]);
+    expect(await links.findById({ id })).toBeFalsy();
     const [removed] = await links.find({ params: { deleted: "only" } });
     await links.restore({ id, deletedAt: removed.deletedAt!.toISOString() });
     expect(await links.findById({ id })).toMatchObject({ id, deletedAt: null });

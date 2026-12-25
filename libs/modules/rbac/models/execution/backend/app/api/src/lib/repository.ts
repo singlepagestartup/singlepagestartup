@@ -26,12 +26,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async deletionDependency(id: string) {
-    await trackRepositoryRead(
-      TransactionLink,
-      this.db,
-      { and: [{ column: "executionId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(TransactionLink, this.db, {
+      and: [{ column: "executionId", method: "eq", value: id }],
+    });
     const [payment] = await this.db
       .select({ id: TransactionLink.id })
       .from(TransactionLink)
@@ -40,12 +37,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (payment) {
       return "a billing transaction";
     }
-    await trackRepositoryRead(
-      TaskStageLink,
-      this.db,
-      { and: [{ column: "executionId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(TaskStageLink, this.db, {
+      and: [{ column: "executionId", method: "eq", value: id }],
+    });
     const [stage] = await this.db
       .select({ id: TaskStageLink.id })
       .from(TaskStageLink)
@@ -54,12 +48,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (stage) {
       return "a workflow stage";
     }
-    await trackRepositoryRead(
-      MessageLink,
-      this.db,
-      { and: [{ column: "executionId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(MessageLink, this.db, {
+      and: [{ column: "executionId", method: "eq", value: id }],
+    });
     const [message] = await this.db
       .select({ id: MessageLink.id })
       .from(MessageLink)

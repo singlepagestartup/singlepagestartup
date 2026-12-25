@@ -116,16 +116,9 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
         if (!channel) {
           throw new Error("Conflict error. Channel unavailable");
         }
-        await trackRepositoryRead(
-          ChannelMessage,
-          tx,
-          {
-            and: [
-              { column: "channelId", method: "eq", value: input.channelId },
-            ],
-          },
-          { endpoints: false },
-        );
+        await trackRepositoryRead(ChannelMessage, tx, {
+          and: [{ column: "channelId", method: "eq", value: input.channelId }],
+        });
         const existing = await tx
           .select({ id: ChannelMessage.id })
           .from(ChannelMessage)

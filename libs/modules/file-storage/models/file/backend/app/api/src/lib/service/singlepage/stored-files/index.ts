@@ -163,7 +163,7 @@ export class StoredFiles {
     await this.source(row);
   }
 
-  // Publication images and bundled assets may live outside the upload provider.
+  // Keep the bytes until the enclosing transaction commits.
   async removeLocal(record: Record<string, unknown>) {
     const rollback = consistencyContext.getStore()?.rollbackEffects;
     if (!rollback)
@@ -171,6 +171,13 @@ export class StoredFiles {
     const row = this.record(record);
     if (/^https?:\/\//i.test(row.file)) return;
     try {
+      if (row.privateDigest) {
+        const digest = row.privateDigest;
+        const bytes = await this.storage.read(row.id, digest, row.size!);
+        await this.storage.remove(row.id);
+        rollback.push(() => this.storage.write(row.id, bytes, digest));
+        return;
+      }
       const filename = await this.localPath(row);
       if (
         await this.service.repository.referencesPublicObject(

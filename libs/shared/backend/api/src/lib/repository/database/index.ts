@@ -746,9 +746,7 @@ export class Database<
 
   protected async hasLogicalReference(target: PgTable, id: string) {
     for (const { table, column, discriminator } of logicalReferences(target)) {
-      await trackRepositoryRead(table, this.db, undefined, {
-        endpoints: false,
-      });
+      await trackRepositoryRead(table, this.db);
       const [link] = await this.db
         .select({ id: column })
         .from(table)
@@ -801,10 +799,6 @@ export class Database<
       .delete(this.Table)
       .where(where)
       .returning({ id: this.Table.id });
-    const route = recordRouteFor(this.configuration.repository);
-    if (record?.id && route) {
-      await recordAccess(this.appAssembly).remove(route + "/" + record.id);
-    }
     return record;
   }
 
@@ -1055,12 +1049,6 @@ export class Database<
     return data;
   }
 
-  protected async prepareDumpRecords(rows: Record<string, any>[]) {
-    return rows;
-  }
-
-  protected async validateSeed(_seeds: ISeedResult[]): Promise<void> {}
-
   protected async seedLocalId(table: PgTable, sourceId: string) {
     return resolveSeedId(this.db, table, sourceId);
   }
@@ -1077,9 +1065,7 @@ export class Database<
       .select()
       .from(this.Table as PgTable)
       .orderBy(this.Table.id);
-    result.dumps = await this.prepareDumpRecords(
-      await includeCascade(this.db, this.Table, rows),
-    );
+    result.dumps = await includeCascade(this.db, this.Table, rows);
     await writeDump(dump.directory, result);
     return result;
   }
@@ -1112,7 +1098,6 @@ export class Database<
           : undefined,
       });
       scope.applied.push(result);
-      scope.validate.push((seeds) => this.validateSeed(seeds));
     };
     if (seedScope.getStore()) await apply();
     else await withConsistencyTransaction(this.db, () => seedRecords(apply));

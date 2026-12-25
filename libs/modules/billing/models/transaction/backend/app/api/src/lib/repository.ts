@@ -38,18 +38,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       endpoint === "currencyId"
         ? CurrencyLinks.currencyId
         : WalletLinks.walletId;
-    await trackRepositoryRead(
-      links,
-      db,
-      { and: [{ column: endpoint, method: "eq", value: id }] },
-      { endpoints: false },
-    );
-    await trackRepositoryRead(
-      Balance,
-      db,
-      { and: [{ column: endpoint, method: "eq", value: id }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(links, db, {
+      and: [{ column: endpoint, method: "eq", value: id }],
+    });
+    await trackRepositoryRead(Balance, db, {
+      and: [{ column: endpoint, method: "eq", value: id }],
+    });
     const [entry] = await db
       .select({ id: links.id })
       .from(links)

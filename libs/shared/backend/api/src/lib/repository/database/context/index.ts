@@ -1,4 +1,3 @@
-import { endpointTables } from "../visibility";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import type { Context } from "hono";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -427,19 +426,12 @@ export async function trackRepositoryRead(
   table: PgTable,
   database: any,
   filters?: Parameters<typeof readDependencyKeys>[1],
-  // Direct readers may register narrower endpoint dependencies themselves.
-  options?: { endpoints: false },
 ) {
   const context = consistencyContext.getStore();
   if (!context) {
     return;
   }
   await trackTableRead(table, database, context, filters);
-  if (options?.endpoints !== false && getTableColumns(table).deletedAt) {
-    for (const endpoint of endpointTables(table)) {
-      await trackTableRead(endpoint, database, context);
-    }
-  }
 }
 
 async function trackTableRead(

@@ -62,12 +62,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockPrivatePlacements(articleId: string, placementIds: string[]) {
-    await trackRepositoryRead(
-      Table,
-      this.db,
-      { and: [{ column: "id", method: "inArray", value: placementIds }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "inArray", value: placementIds }],
+    });
     return this.db
       .select({ id: Table.id, widgetId: Table.websiteBuilderModuleWidgetId })
       .from(Table)
@@ -113,20 +110,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
           context.complete = false;
           continue;
         }
-        await trackRepositoryRead(
-          placement,
-          this.db,
-          {
-            and: [
-              {
-                column: "websiteBuilderModuleWidgetId",
-                method: "eq",
-                value: widgetId,
-              },
-            ],
-          },
-          { endpoints: false },
-        );
+        await trackRepositoryRead(placement, this.db, {
+          and: [
+            {
+              column: "websiteBuilderModuleWidgetId",
+              method: "eq",
+              value: widgetId,
+            },
+          ],
+        });
       }
     }
     const checks = placements.map(

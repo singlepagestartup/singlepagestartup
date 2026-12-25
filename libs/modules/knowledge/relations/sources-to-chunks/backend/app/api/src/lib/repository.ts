@@ -13,12 +13,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async removeDerivedLinks(sourceIds: string[]) {
     if (!sourceIds.length) return [];
     // Reindexing supersedes even hidden links to the old version.
-    await trackRepositoryRead(
-      Table,
-      this.db,
-      { and: [{ column: "sourceId", method: "inArray", value: sourceIds }] },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "sourceId", method: "inArray", value: sourceIds }],
+    });
     const links = await this.db
       .select({ id: Table.id, chunkId: Table.chunkId })
       .from(Table)
@@ -31,14 +28,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async linked(id: string) {
     // Reindexing must preserve chunks held by a hidden source or placement.
-    await trackRepositoryRead(
-      Table,
-      this.db,
-      {
-        and: [{ column: "chunkId", method: "eq", value: id }],
-      },
-      { endpoints: false },
-    );
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "chunkId", method: "eq", value: id }],
+    });
     const [link] = await this.db
       .select({ id: Table.id })
       .from(Table)

@@ -300,6 +300,9 @@ it("publishes a validated photo in either article introduction, replays a save, 
       expect(replaced.visibility).toBe("private");
       expect(replaced.privateFiles).toEqual([]);
       expect(await storage.findById({ id: fileId })).toBeUndefined();
+      expect((await readFile(filePaths[0])).subarray(8, 12).toString()).toBe(
+        "WEBP",
+      );
       const placements =
         await subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
           [secondFileId],
@@ -326,11 +329,11 @@ it("publishes a validated photo in either article introduction, replays a save, 
       // The unplaced inline image is hidden, but a surviving Widget still owns a reference.
       expect(await storage.findById({ id: secondFileId })).toBeUndefined();
       expect(
-        await storage.repository.lockPublicationImageForCleanup(secondFileId),
-      ).toMatchObject({
-        id: secondFileId,
-        deletedAt: null,
-      });
+        await storage.findById({
+          id: secondFileId,
+          params: { deleted: "only" },
+        }),
+      ).toBeUndefined();
       expect(await widgetFiles.findById({ id: link.id })).toMatchObject({
         widgetId: widget.id,
         fileStorageModuleFileId: secondFileId,
@@ -1262,8 +1265,8 @@ it("grants both audiences access to an article's body and files and revokes each
         for (const { subjectId } of [author, buyerA]) {
           await expect(
             subject.isAuthorizedService.canReadRecord(subjectId, peerLink),
-          ).resolves.toBe(false);
-          expect((await get(peerLink, subjectId)).status).toBe(404);
+          ).resolves.toBe(true);
+          expect((await get(peerLink, subjectId)).status).toBe(200);
           await deny(peerPath, subjectId);
           expect((await get(peerPath, subjectId)).status).toBe(403);
           await expect(range(subjectId, peerFile.id)).rejects.toThrow(
@@ -1312,7 +1315,7 @@ it("grants both audiences access to an article's body and files and revokes each
         await publications.delete({ ...peerScope, cascade: true });
         expect(
           await articleFiles.findById({ id: otherAttachment.id }),
-        ).toBeFalsy();
+        ).toMatchObject({ id: otherAttachment.id, deletedAt: null });
         const attachmentInTrash = await articleFiles.findById({
           id: attachmentLink.id,
           params: { deleted: "only" },
@@ -1330,7 +1333,7 @@ it("grants both audiences access to an article's body and files and revokes each
             id: peerFile.id,
             params: { deleted: "only" },
           }),
-        ).toBeFalsy();
+        ).toMatchObject({ id: peerFile.id, deletedAt: expect.any(Date) });
         const archived = await blog.article.findById({
           id: peer.id,
           params: { deleted: "only" },
@@ -1761,7 +1764,7 @@ it("preserves shared material and restores private access only for the remaining
         sourceGrants,
       );
       expect((await get(privatePlacementPath, author.subjectId)).status).toBe(
-        404,
+        200,
       );
       for (const path of untouched) {
         expect((await get(path, author.subjectId)).status).toBe(403);
@@ -2221,7 +2224,9 @@ it("archives and restores all widget placements and their children only when the
       expect(
         await widgets.findById({ id: sharedId, params: trash }),
       ).toMatchObject({ id: sharedId });
-      expect(await placements.findById({ id: peerPlacement.id })).toBeFalsy();
+      expect(await placements.findById({ id: peerPlacement.id })).toMatchObject(
+        { id: peerPlacement.id, deletedAt: null },
+      );
       expect(
         await placements.findById({ id: peerPlacement.id, params: trash }),
       ).toBeFalsy();

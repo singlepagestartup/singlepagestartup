@@ -18,6 +18,9 @@ export const insertSchema = createInsertSchema(Table, {
   file: z.custom<File>((v) => v instanceof File).or(z.string()),
 }).omit({ deletedAt: true, privateDigest: true, legacyOriginId: true });
 export const selectSchema = createSelectSchema(Table, {
+  file: z
+    .string()
+    .transform((value) => (value.startsWith("private:") ? "" : value)),
   alt: localizedTextSchema.nullable(),
   title: localizedTextSchema.nullable(),
 })

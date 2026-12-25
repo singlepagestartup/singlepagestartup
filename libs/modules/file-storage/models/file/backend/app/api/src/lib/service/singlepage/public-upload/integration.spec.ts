@@ -25,7 +25,6 @@ function fileService() {
   configureRecordAccess(
     {
       create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,

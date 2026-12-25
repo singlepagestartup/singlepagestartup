@@ -1,3 +1,4 @@
+import { purgePrivateFileFixture } from "../../../../../../../tools/testing/purge-fixture";
 import { connectAgentProvider } from "../../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { v5 as uuidV5 } from "uuid";
@@ -2224,9 +2225,12 @@ it.each([
               expect(await work.confirmPayment(orderId)).toEqual(payment);
             } finally {
               for (const id of [draft.originalFileId, draft.previewFileId]) {
-                await subject.modules.fileStorage.file.privateContent.delete({
-                  id,
-                });
+                await purgePrivateFileFixture(
+                  subject.modules.fileStorage.file,
+                  {
+                    id,
+                  },
+                );
               }
             }
 
