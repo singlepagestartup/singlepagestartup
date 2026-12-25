@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { and, eq, sql } from "drizzle-orm";
+import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as SubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
@@ -24,7 +25,6 @@ import {
 import { ConsistencyStore } from "@sps/providers-db";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
-import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import {
@@ -148,17 +148,14 @@ it("updates access to past messages, attachments, previews and receipts across i
             `${messageRoute}/${earlier.id}`,
           ),
         ).resolves.toBe(false);
-        const [file] = await tx
-          .insert(File)
-          .values({
-            file: "private:" + randomUUID(),
-            slug: randomUUID(),
-            adminTitle: "history.txt",
-            variant: "chat-attachment",
-            privateDigest: "a".repeat(64),
-            mimeType: "text/plain",
-          })
-          .returning();
+        const storage = subject.modules.fileStorage.file;
+        const file = await storage.privateContent.write({
+          variant: "chat-attachment",
+          name: "history.txt",
+          mimeType: "text/plain",
+          bytes: new TextEncoder().encode("History attachment"),
+        });
+        await expect(storage.delete({ id: file.id })).resolves.toBeFalsy();
         const attachment = await social.messagesToFileStorageModuleFiles.create(
           {
             data: {
@@ -378,6 +375,20 @@ it("updates access to past messages, attachments, previews and receipts across i
             params: trash,
           }),
         ).resolves.toMatchObject({ fileStorageModuleFileId: file.id });
+        await expect(
+          storage.findById({ id: file.id, params: trash }),
+        ).resolves.toBeFalsy();
+        const [archivedFile] = await tx
+          .select({ deletedAt: File.deletedAt })
+          .from(File)
+          .where(eq(File.id, file.id));
+        expect(archivedFile.deletedAt).toBeInstanceOf(Date);
+        await expect(
+          storage.restore({
+            id: file.id,
+            deletedAt: archivedFile.deletedAt!.toISOString(),
+          }),
+        ).rejects.toThrow("Not Found");
         const archived = await social.chat.findById({
           id: chat.id,
           params: trash,
@@ -541,9 +552,9 @@ it("rolls back the entire chat deletion when a child refuses removal", async () 
 /**
  * Given two chats that share a message and a private cover.
  * When their owner deletes, restores and finally destroys one chat,
- * the other chat still has access and deleted contents stay in the trash.
+ * both chats lose access to the shared records until the operation is restored.
  */
-it("removes the chat without purging its contents, a shared message or the cover", async () => {
+it("archives a shared message and cover without deleting the other chat or author", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { social, fileStorage } = subject.modules;
   Object.values(social);
@@ -671,9 +682,13 @@ it("removes the chat without purging its contents, a shared message or the cover
         ).resolves.toMatchObject({ id: guest.id });
         await expect(
           subject.socialChatSettings.coverContent(other.id),
-        ).resolves.toMatchObject({
-          id: cover.id,
-        });
+        ).rejects.toThrow("Chat cover not found");
+        await expect(
+          social.chat.findById({ id: other.id }),
+        ).resolves.toMatchObject({ id: other.id });
+        await expect(
+          fileStorage.file.findById({ id: cover.id, params: trash }),
+        ).resolves.toBeFalsy();
         await expect(
           subject.socialChatSettings.coverId(chat.id),
         ).resolves.toBeNull();
@@ -686,11 +701,12 @@ it("removes the chat without purging its contents, a shared message or the cover
         await expect(
           social.action.findById({ id: action.id }),
         ).resolves.toBeFalsy();
-        await expect(social.message.find(filter)).resolves.toMatchObject([
-          { id: shared.id },
-        ]);
-        await expect(social.message.count(filter)).resolves.toBe(1);
+        await expect(social.message.find(filter)).resolves.toEqual([]);
+        await expect(social.message.count(filter)).resolves.toBe(0);
         await social.chat.restore(hidden);
+        await expect(
+          subject.socialChatSettings.coverContent(other.id),
+        ).resolves.toMatchObject({ id: cover.id });
         await expect(grant()).resolves.toBe(true);
         await expect(
           subject.socialChatSettings.coverContent(chat.id),
@@ -731,19 +747,13 @@ it("removes the chat without purging its contents, a shared message or the cover
         await expect(
           social.thread.findById({ id: thread.id, params: trash }),
         ).resolves.toMatchObject({ id: thread.id });
-        await expect(social.message.count(filter)).resolves.toBe(1);
+        await expect(social.message.count(filter)).resolves.toBe(0);
         await expect(
-          subject.socialChatSettings.coverContent(other.id),
-        ).resolves.toMatchObject({ id: cover.id });
-        await expect(social.message.find(filter)).resolves.toMatchObject([
-          { id: shared.id },
-        ]);
+          social.message.findById({ id: shared.id, params: trash }),
+        ).resolves.toMatchObject({ id: shared.id });
         await expect(
-          fileStorage.file.privateContent.findById({
-            id: cover.id,
-            variant: "chat-cover",
-          }),
-        ).resolves.toMatchObject({ id: cover.id });
+          fileStorage.file.findById({ id: cover.id, params: trash }),
+        ).resolves.toBeFalsy();
         throw rollback;
       }),
     ),

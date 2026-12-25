@@ -2,7 +2,7 @@
  * BDD Suite: opt-in removal of an owned tree.
  * Given an editor with nested entries of the same model and shared references,
  * when the editor deletes a branch and restores it from the trash,
- * then its ancestors, shared children and earlier deletions keep their state.
+ * then it archives each reachable record once, leaving parents and earlier deletions untouched.
  */
 import { randomUUID } from "node:crypto";
 import { cascadeDeletions } from "@sps/providers-db/schema";
@@ -90,13 +90,10 @@ function fixture() {
   const links = service(Placement, {
     owner: "parentId",
     child: "childId",
-    mode: "owned",
-    variants: ["child"],
   });
   const notes = service(PlacementNote, {
     owner: "placementId",
     child: "noteId",
-    mode: "owned",
   });
   return { entry, links, notes };
 }
@@ -128,18 +125,18 @@ async function example(
   ).rejects.toBe(rollback);
 }
 
-it("traverses only the right IDs, skips shared and previously hidden children and restores the original branch", async () => {
+it("follows every variant on the right, leaving parents and prior deletions untouched on restore", async () => {
   await example(async ({ entry, links }, db) => {
-    const [above, root, child, leaf, shared, old, unrelated] = Array.from(
+    const [above, root, child, leaf, shared, old, alternate] = Array.from(
       { length: 7 },
       () => randomUUID(),
     );
     await db.insert(Entry).values(
-      [above, root, child, leaf, shared, old, unrelated].map((id) => ({
+      [above, root, child, leaf, shared, old, alternate].map((id) => ({
         id,
       })),
     );
-    const [parent, first, second, sharedLink, other] = await db
+    const [parent, first, second, sharedLink, other, , alternateLink] = await db
       .insert(Placement)
       .values(
         [
@@ -149,7 +146,7 @@ it("traverses only the right IDs, skips shared and previously hidden children an
           { parentId: child, childId: shared },
           { parentId: above, childId: shared },
           { parentId: child, childId: old },
-          { parentId: root, childId: unrelated, variant: "reference" },
+          { parentId: root, childId: alternate, variant: "other" },
         ].map((row) => ({ ...row, id: randomUUID() })),
       )
       .returning();
@@ -166,9 +163,11 @@ it("traverses only the right IDs, skips shared and previously hidden children an
         .filter((r) => r.deletedAt)
         .map((r) => r.id)
         .sort();
-    expect(await hidden()).toEqual([root, child, leaf, old].sort());
+    expect(await hidden()).toEqual(
+      [root, child, leaf, shared, alternate, old].sort(),
+    );
     expect(await hiddenLinks()).toEqual(
-      [first.id, second.id, sharedLink.id, other.id].sort(),
+      [first.id, second.id, sharedLink.id, other.id, alternateLink.id].sort(),
     );
     await entry.restore({
       id: root,
@@ -285,7 +284,7 @@ it("follows a relation that owns another placement without walking up to its end
   });
 });
 
-it("removes a child referenced twice inside the branch and keeps a child referenced from outside", async () => {
+it("archives a shared child once and keeps the outside link unchanged for restoration", async () => {
   await example(async ({ entry }, db) => {
     const [root, group, nested, other, shared] = Array.from({ length: 5 }, () =>
       randomUUID(),
@@ -308,7 +307,11 @@ it("removes a child referenced twice inside the branch and keeps a child referen
         .filter((row) => !row.deletedAt)
         .map((row) => row.id)
         .sort();
-    expect(await live()).toEqual([other, shared].sort());
+    expect(await live()).toEqual([other]);
+    expect(await entry.findById({ id: shared })).toBeFalsy();
+    expect(
+      await entry.findById({ id: shared, params: { deleted: "only" } }),
+    ).toMatchObject({ id: shared });
     expect(
       (await db.select().from(Placement))
         .filter((row) => !row.deletedAt)

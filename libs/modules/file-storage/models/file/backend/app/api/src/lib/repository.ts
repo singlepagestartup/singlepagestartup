@@ -4,6 +4,7 @@ import {
   activeRecord,
   DatabaseRepository,
   consistencyContext,
+  currentCascadeMemberId,
   recordAccess,
   recordReadRequired,
   recordReadScope,
@@ -66,6 +67,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   protected override get readScope() {
     return and(isNull(Table.privateDigest), this.visibleImage);
+  }
+
+  protected override get lifecycleScope() {
+    // Only the locked attachment can follow its parent. Reads and updates
+    // keep their normal scope even inside a cascade.
+    const id = currentCascadeMemberId(Table);
+    if (!id) return super.lifecycleScope;
+    const attachment = eq(Table.id, id);
+    return { read: attachment, write: attachment };
   }
 
   async lockPublicationImageForCleanup(id: string) {

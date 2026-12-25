@@ -17,8 +17,6 @@ export class Configuration extends ParentConfiguration {
         cascade: {
           owner: "articleId",
           child: "websiteBuilderModuleWidgetId",
-          mode: "owned",
-          variants: ["private"],
         },
         recordRoute,
         Table: Table,

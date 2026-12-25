@@ -22,11 +22,6 @@ export class Configuration
         Table: Table,
         insertSchema,
         selectSchema,
-        cascade: {
-          owner: "<%= left_model_id_field_name %>",
-          child: "<%= right_model_id_field_name %>",
-          mode: "off",
-        },
         dump: {
           active: true,
           type: "json",

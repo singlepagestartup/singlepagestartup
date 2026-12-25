@@ -11,8 +11,9 @@ owns its public URL and sitemap policy separately from generic CRUD reads.
 
 `CRUDService.delete({ id })` archives one record. With `cascade: true`, the shared
 service resolves the services registered in the current app assembly. It follows
-only enabled relations from the left endpoint to the right. A missing policy or
-`mode: "off"` disables traversal. The generator leaves new relations off.
+only configured relations from the left endpoint to the right. Omit
+`repository.cascade` to leave a relation outside the operation. The generator
+omits this setting for new relations.
 
 For example, the Blog relation from articles to Website Builder widgets uses
 the following repository setting.
@@ -21,20 +22,20 @@ the following repository setting.
 cascade: {
   owner: "articleId",
   child: "websiteBuilderModuleWidgetId",
-  mode: "owned",
-  variants: ["private"],
 }
 ```
 
-- `owned` archives the placement and follows its right endpoint if every
-  placement using that record is part of this operation. A link in another
-  branch protects the record, even when that link is already in the trash.
-- `link` archives the placement alone. Attached files keep their own lifecycle.
-- `reference` records facts such as authorship or a read receipt. The cascade
-  skips this relation and its presence does not keep a message alive.
-  A relation without a policy still protects a referenced child.
-- `variants` selects placement variants. `childVariants` can additionally require
-  a matching child before deletion. Leave both unset to accept all variants.
+Every active placement on a configured relation and its right endpoint move
+to the trash, regardless of either variant. The service follows that endpoint's
+configured relations recursively. If several paths reach one record, the service
+archives it once. It never follows incoming links to other parents.
+
+Enable this operation only where the caller may archive the entire branch.
+For example, deleting an article this way archives its widgets and attached
+files even if another article uses them. The other article and its placements
+keep their own state, but those placements disappear from ordinary reads until
+their endpoints are active again. Editing a section only replaces its material
+and placements, so the editor can reuse an existing file.
 
 The service validates endpoint order against the table and identifies each
 record by table and ID. This allows parent and child to share a table. A cycle,
@@ -50,7 +51,7 @@ Ordinary reads check the row's own `deletedAt`. Relations also require active
 endpoints, including when an endpoint is itself a relation. Deleting a chat
 through ordinary CRUD hides its placements while leaving messages available
 under their own permissions. The Subject operation uses a cascade to archive
-the chat and its exclusive content. A Knowledge source can also be archived
+the chat, messages, threads, actions, covers and attachments. A Knowledge source can also be archived
 with its derived chunks.
 
 The generic REST endpoint requires [its own role permission](../../../modules/rbac/models/permission/README.md#deleted-records).

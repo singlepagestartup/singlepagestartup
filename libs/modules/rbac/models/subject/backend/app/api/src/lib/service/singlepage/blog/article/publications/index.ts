@@ -286,7 +286,7 @@ export class Service {
     };
   }
 
-  private async files(subjectId: string, articleId: string) {
+  private async files(subjectId: string, articleId: string, cascade = false) {
     const links =
       await this.blog.articlesToFileStorageModuleFiles.privatePlacements(
         articleId,
@@ -297,16 +297,21 @@ export class Service {
       this.subject.module.subjectsToFileStorageModuleFiles.find(
         filter({ fileStorageModuleFileId: fileIds }),
       ),
-      this.blog.articlesToFileStorageModuleFiles.placementsForFiles(fileIds),
+      // Editing assumes one placement per file. A cascade only requires the
+      // author's ownership and must not stop at another article's placement.
+      cascade
+        ? undefined
+        : this.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+            fileIds,
+          ),
       this.subject.modules.fileStorage.file.privateContent.metadataByIds(
         fileIds,
       ),
     ]);
     const ownership = groupBy(owners, (owner) => owner.fileStorageModuleFileId);
-    const placements = groupBy(
-      allPlacements,
-      (placement) => placement.fileStorageModuleFileId,
-    );
+    const placements =
+      allPlacements &&
+      groupBy(allPlacements, (placement) => placement.fileStorageModuleFileId);
     const metadata = new Map(files.map((file) => [file.id, file]));
     return links
       .map((link) => {
@@ -316,7 +321,8 @@ export class Service {
           entries?.length !== 1 ||
           entries[0].subjectId !== subjectId ||
           entries[0].variant !== publicationFileOwnerVariant ||
-          placements.get(link.fileStorageModuleFileId)?.length !== 1 ||
+          (placements &&
+            placements.get(link.fileStorageModuleFileId)?.length !== 1) ||
           !file?.privateDigest
         ) {
           throw new Error("Conflict error. Publication file ownership changed");
@@ -730,7 +736,7 @@ export class Service {
         this.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
           article.id,
         ),
-        this.files(scope.subjectId, article.id),
+        this.files(scope.subjectId, article.id, scope.cascade),
         this.accessProducts(article.id),
       ]);
       if (placements.length || files.length) {

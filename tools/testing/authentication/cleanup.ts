@@ -9,6 +9,7 @@ import {
 import { factory } from "@sps/shared-frontend-server-api";
 import { Table as SubjectFile } from "@sps/rbac/relations/subjects-to-file-storage-module-files/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import { Table as PublishedBy } from "@sps/social/relations/profiles-to-blog-module-articles/backend/repository/database";
@@ -197,8 +198,25 @@ export async function cleanAvatar(
   }
 }
 
-// A failed upload can leave the introduction published. Deleting a publication
-// revokes access but deliberately retains the original attachment.
+export async function cleanPrivateFiles(
+  subjects: ReturnType<typeof configureSubjectRecordAccess>,
+  files: Pick<typeof FileRecord.$inferSelect, "id" | "variant">[],
+) {
+  if (!files.length) return;
+  const paths = files.map((file) => protectedFileContentPath("me", file.id));
+  await subjects.repository.removeRecordPermissions(paths);
+  for (const file of files) {
+    await subjects.modules.fileStorage.file.privateContent.delete(file);
+  }
+  if (
+    await getDrizzle({}).$count(Permission, inArray(Permission.path, paths))
+  ) {
+    throw new Error("Browser cleanup left permissions on a test file");
+  }
+}
+
+// A failed upload can leave the introduction published. A successful cascade
+// archives the file, so cleanup must find the original bytes in either state.
 export async function cleanPublication(
   subjectId: string,
   title: string,
@@ -251,12 +269,7 @@ export async function cleanPublication(
         eq(FileRecord.variant, privatePublicationFileVariant),
       ),
     );
-  for (const file of files) {
-    await subjects.repository.removeRecordPermissions([
-      protectedFileContentPath("me", file.id),
-    ]);
-    await subjects.modules.fileStorage.file.privateContent.delete(file);
-  }
+  await cleanPrivateFiles(subjects, files);
   if (
     (await database.$count(Article, eq(Article.adminTitle, title))) ||
     (await database.$count(FileRecord, eq(FileRecord.adminTitle, name)))

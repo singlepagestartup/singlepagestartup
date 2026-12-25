@@ -16,7 +16,6 @@ export class Configuration extends ParentConfiguration {
         cascade: {
           owner: "chatId",
           child: "fileStorageModuleFileId",
-          mode: "link",
         },
         Table: Table,
         insertSchema,

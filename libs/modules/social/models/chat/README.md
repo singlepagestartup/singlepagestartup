@@ -32,10 +32,12 @@ attachment requests through that chat stop working until it is restored.
 Deleting a placement alone leaves the linked message, thread or action intact.
 
 The Subject command checks ownership and membership before deleting a chat.
-It moves the chat, its placements and its exclusive messages, threads and
-actions to the trash in one transaction. Other chats keep their shared records.
-Authorship and receipts stay attached to their records. Covers and attachments
-lose only their placements. Files and profiles remain intact.
+It archives the chat, threads, messages, actions, covers, attached files and
+the placements connecting them. All variants participate. Another chat can
+lose access to a shared message or file until the owner restores the branch.
+That chat, its own placements, profiles, authorship and receipts keep their state.
+References to catalog products, CRM stages and Knowledge sources are outside
+the configured branch.
 
 Restoring the chat restores the records moved by that operation. If a child
 service refuses removal, the whole transaction rolls back. Permanently

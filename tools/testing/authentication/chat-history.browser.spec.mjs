@@ -138,12 +138,13 @@ test("chat.history · Приглашённый участник получает
 
     await steps.deleteHistoryChat(owner.page);
     expect(await steps.readEmptyInbox(owner.page)).toBe(0);
-    // The owner retains the grant, but the file has no active chat placement.
+    // The owner still has the grant. The attached file itself is now in the trash.
     await expectNoFile(owner.page, url, 404);
     expect(await chat.archived()).toEqual({
       chat: true,
       thread: true,
       messages: 2,
+      attachments: 1,
     });
   } finally {
     await Promise.all([owner.page.close(), member.page.close()]).finally(

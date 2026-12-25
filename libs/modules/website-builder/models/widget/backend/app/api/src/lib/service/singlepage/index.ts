@@ -1,3 +1,4 @@
+import { createServices } from "@sps/website-builder/backend/app/api/src/lib/services";
 import { createModule } from "../module";
 import { createModules } from "@sps/website-builder/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -31,7 +32,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new PublicationMaterial(
       this.repository.publicationMaterials,
       this.modules.fileStorage.file,
-      (id) => this.deleteCascadeChildren(id),
+      this.appAssembly.getOrCreate(createServices),
     );
   }
 

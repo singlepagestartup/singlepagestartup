@@ -16,7 +16,8 @@ import { getDrizzle } from "@sps/shared-backend-database-config";
 import { Table as Action } from "@sps/social/models/action/backend/repository/database";
 import { Table as ChatAction } from "@sps/social/relations/chats-to-actions/backend/repository/database";
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
-import { and, eq, gte, inArray, like, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, like, or, sql } from "drizzle-orm";
+import { cleanPrivateFiles } from "./cleanup";
 import { purgeFixtureRecord } from "../browser-cleanup";
 
 export async function prepareHistoryChat(ownerId: string, memberId: string) {
@@ -26,6 +27,10 @@ export async function prepareHistoryChat(ownerId: string, memberId: string) {
   const slug = "history-" + randomUUID();
   const title = "Переписка " + slug.slice(-12);
   const filename = slug + ".txt";
+  const uploaded = and(
+    eq(Attachment.adminTitle, filename),
+    eq(Attachment.variant, "chat-attachment"),
+  );
   const { profile } = await subject.socialModuleProfileOwnershipEnsure({
     subjectId: memberId,
   });
@@ -101,7 +106,7 @@ export async function prepareHistoryChat(ownerId: string, memberId: string) {
       await purgeFixtureRecord(social.chat, chat.id);
     });
 
-    // Deleting a conversation retains notification history and stored files.
+    // The test also owns notification history and the bytes of its archived file.
     const notices = await db
       .delete(Notification)
       .where(
@@ -134,16 +139,11 @@ export async function prepareHistoryChat(ownerId: string, memberId: string) {
         ),
       );
     await db.delete(Delivery).where(inArray(Delivery.id, deliveries));
-    const uploaded = and(
-      eq(Attachment.adminTitle, filename),
-      eq(Attachment.variant, "chat-attachment"),
-    );
     const files = await db
       .select({ id: Attachment.id, variant: Attachment.variant })
       .from(Attachment)
       .where(uploaded);
-    for (const file of files)
-      await subject.modules.fileStorage.file.privateContent.delete(file);
+    await cleanPrivateFiles(subject, files);
 
     const counts = await Promise.all([
       db.$count(Permission, inArray(Permission.id, permissionIds)),
@@ -161,15 +161,18 @@ export async function prepareHistoryChat(ownerId: string, memberId: string) {
     const params = { deleted: "only" as const };
     const social = subject.modules.social;
     const links = await chatMessages();
-    const [conversation, discussion, ...entries] = await Promise.all([
-      social.chat.findById({ id: chat.id, params }),
-      social.thread.findById({ id: thread.id, params }),
-      ...links.map(({ id }) => social.message.findById({ id, params })),
-    ]);
+    const [conversation, discussion, attachments, ...entries] =
+      await Promise.all([
+        social.chat.findById({ id: chat.id, params }),
+        social.thread.findById({ id: thread.id, params }),
+        db.$count(Attachment, and(uploaded, isNotNull(Attachment.deletedAt))),
+        ...links.map(({ id }) => social.message.findById({ id, params })),
+      ]);
     return {
       chat: !!conversation,
       thread: !!discussion,
       messages: entries.filter(Boolean).length,
+      attachments,
     };
   }
   return { title, filename, recipient: profile.slug, archived, cleanup };

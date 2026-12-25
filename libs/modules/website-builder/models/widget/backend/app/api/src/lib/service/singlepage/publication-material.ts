@@ -2,6 +2,8 @@ import {
   publicationMaterialLimits as limits,
   publicationMaterialFileIds,
 } from "@sps/shared-utils";
+import type { PgTable } from "drizzle-orm/pg-core";
+import type { createServices } from "@sps/website-builder/backend/app/api/src/lib/services";
 import type { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service";
 import {
   type IPublicationMaterial,
@@ -119,7 +121,7 @@ export class PublicationMaterial {
   constructor(
     private readonly repository: PublicationMaterialRepository,
     private readonly files: FileService,
-    private readonly retire: (id: string) => Promise<void>,
+    private readonly services: ReturnType<typeof createServices>,
   ) {}
 
   private async links(edge: IRelation, parentIds: string[]): Promise<ILink[]> {
@@ -520,8 +522,24 @@ export class PublicationMaterial {
       await this.assertPrivateFiles([...publicationMaterialFileIds(material)]);
     }
     if (await this.find(widgetId)) {
-      // The material reader rejects invalid ownership before any retirement.
-      await this.retire(widgetId);
+      // An edit can reuse the same file in the replacement. Retire only the
+      // validated composition, with links first while both endpoints are visible.
+      const services = new Map<
+        PgTable,
+        { delete(input: { id: string }): Promise<unknown> }
+      >();
+      for (const service of Object.values(this.services)) {
+        const table = service.repository.configuration?.repository.Table;
+        if (table) services.set(table, service);
+      }
+      for (const [table, ids] of [...this.ownedLinks, ...this.ownedNodes]) {
+        if (!ids.length) continue;
+        const service = services.get(table);
+        if (!service) return unavailable();
+        for (const id of ids) {
+          if (!(await service.delete({ id }))) return unavailable();
+        }
+      }
     }
     if (material) {
       await this.insert(widgetId, material);

@@ -1,4 +1,3 @@
-import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 import { route as recordRoute } from "@sps/website-builder/relations/sliders-to-slides/sdk/model";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
@@ -18,9 +17,6 @@ export class Configuration extends ParentConfiguration {
         cascade: {
           owner: "sliderId",
           child: "slideId",
-          mode: "owned",
-          variants: [publicationPrivateMaterialVariant],
-          childVariants: [publicationPrivateMaterialVariant],
         },
         recordRoute,
         Table: Table,

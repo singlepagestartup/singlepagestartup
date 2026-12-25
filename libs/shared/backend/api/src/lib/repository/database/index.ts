@@ -272,6 +272,10 @@ export class Database<
     return this.readScope;
   }
 
+  protected get lifecycleScope() {
+    return { read: this.readScope, write: this.writeScope };
+  }
+
   private get queryColumns(): Record<string, PgColumn> {
     const columns = methods.getTableColumns(this.Table);
     if (!this.configuration.repository.sensitive) return columns;
@@ -609,9 +613,10 @@ export class Database<
       throw new Error("Validation error. Unknown deletion field");
     }
     return this.inTransaction(async () => {
+      const scope = this.lifecycleScope;
       const where = methods.and(
-        this.readScope,
-        this.writeScope,
+        scope.read,
+        scope.write,
         recordState(this.Table),
         methods.eq(this.Table[field], value),
       );
@@ -652,9 +657,10 @@ export class Database<
       );
     }
     const route = recordRouteFor(this.configuration.repository);
+    const scope = this.lifecycleScope;
     const where = methods.and(
       methods.eq(this.Table.id, input.id),
-      this.readScope,
+      scope.read,
       await recordReadScope(route, this.Table.id),
     );
     const [row] = await this.db
@@ -665,7 +671,7 @@ export class Database<
     if (!row) {
       throw new Error("Not Found error. Record not found");
     }
-    const writable = this.writeScope;
+    const writable = scope.write;
     if (
       writable &&
       !(

@@ -13,7 +13,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
-        cascade: { owner: "chatId", child: "messageId", mode: "owned" },
+        cascade: { owner: "chatId", child: "messageId" },
         Table: Table,
         insertSchema,
         selectSchema,

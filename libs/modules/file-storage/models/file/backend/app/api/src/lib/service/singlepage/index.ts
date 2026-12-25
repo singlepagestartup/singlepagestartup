@@ -74,6 +74,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
     if (action === "delete")
       await this.repository.invalidateAttachments?.(file.id);
+    // The locked row still has the digest that the public response omits.
+    if (action === "restore")
+      await new StoredFiles(this, this.publicUpload).verify(file);
   }
 
   declare repository: Repository;
@@ -918,11 +921,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   override async restore(
     props: Parameters<Repository["restore"]>[0],
   ): Promise<typeof Table.$inferSelect> {
-    return this.withFileLock(props.id, async () => {
-      const file = await super.restore(props);
-      await new StoredFiles(this, this.publicUpload).verify(file);
-      return file;
-    });
+    return this.withFileLock(props.id, () => super.restore(props));
   }
 
   override async destroy(props: Parameters<Repository["destroy"]>[0]) {

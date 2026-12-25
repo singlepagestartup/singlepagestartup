@@ -6,7 +6,6 @@ import { parentAppAssembly, type IAppAssembly } from "../app/bootstrap";
 import type { ICascadeConfiguration } from "../configuration";
 import {
   CascadeRepository,
-  type IReference,
   type Membership,
 } from "../repository/database/cascade";
 import { withConsistencyTransaction } from "../repository/database/context";
@@ -40,7 +39,13 @@ interface IStep extends IResource {
 }
 
 const rootScope = new AsyncLocalStorage<IRoot>();
-const restoring = new AsyncLocalStorage<Membership>();
+const memberScope = new AsyncLocalStorage<{ table: PgTable; id: string }>();
+
+/** Only the exact child being archived or restored by the current operation. */
+export function currentCascadeMemberId(table: PgTable) {
+  const member = memberScope.getStore();
+  return member?.table === table ? member.id : undefined;
+}
 
 export function currentCascadeRoot() {
   return rootScope.getStore();
@@ -83,7 +88,6 @@ function resources(assembly: IAppAssembly) {
 
 class Graph {
   readonly edges = new Map<PgTable, IEdge[]>();
-  readonly references = new Map<PgTable, IReference[]>();
   readonly byName = new Map<string, IResource>();
   readonly tables: Map<PgTable, IResource>;
 
@@ -92,50 +96,30 @@ class Graph {
     for (const resource of this.tables.values()) {
       const { table, policy } = resource;
       this.byName.set(getTableUniqueName(table), resource);
+      if (!policy) continue;
       const columns = getTableColumns(table);
       const ends = recordEndpoints(table);
-      const enabled = policy && policy.mode !== "off";
-      if (enabled) {
-        const owner = ends.find((e) => e.column === columns[policy.owner]);
-        const children = ends.filter((e) => e.column === columns[policy.child]);
-        const fields = Object.keys(columns).filter((k) =>
-          ends.some((e) => e.column === columns[k]),
+      const owner = ends.find((e) => e.column === columns[policy.owner]);
+      const children = ends.filter((e) => e.column === columns[policy.child]);
+      const fields = Object.keys(columns).filter((k) =>
+        ends.some((e) => e.column === columns[k]),
+      );
+      if (
+        !owner ||
+        owner.discriminator ||
+        children.length !== 1 ||
+        fields.length !== 2 ||
+        fields[0] !== policy.owner ||
+        fields[1] !== policy.child
+      ) {
+        throw new Error(
+          "Configuration error. Invalid left-to-right cascade for " +
+            getTableUniqueName(table),
         );
-        if (
-          !owner ||
-          owner.discriminator ||
-          children.length !== 1 ||
-          (policy.childVariants &&
-            (!policy.childVariants.length ||
-              !getTableColumns(children[0].table).variant)) ||
-          fields.length !== 2 ||
-          fields[0] !== policy.owner ||
-          fields[1] !== policy.child ||
-          (policy.variants && (!policy.variants.length || !columns.variant))
-        ) {
-          throw new Error(
-            "Configuration error. Invalid left-to-right cascade for " +
-              getTableUniqueName(table),
-          );
-        }
-        // Authorship and similar metadata do not own either endpoint.
-        if (policy.mode === "reference") continue;
-        const outgoing = this.edges.get(owner.table) ?? [];
-        outgoing.push({ ...resource, policy, target: children[0].table });
-        this.edges.set(owner.table, outgoing);
       }
-      for (const end of ends) {
-        if (enabled && end.column === columns[policy.owner]) {
-          continue;
-        }
-        const incoming = this.references.get(end.table) ?? [];
-        incoming.push({
-          table,
-          column: end.column,
-          discriminator: end.discriminator,
-        });
-        this.references.set(end.table, incoming);
-      }
+      const outgoing = this.edges.get(owner.table) ?? [];
+      outgoing.push({ ...resource, policy, target: children[0].table });
+      this.edges.set(owner.table, outgoing);
     }
   }
 }
@@ -157,67 +141,51 @@ function key(table: PgTable, id: string) {
  * Restore uses exactly the opposite order, with the root first. */
 class Removal {
   private readonly selected = new Map<string, IStep>();
-  private readonly pending = new Map<string, IStep>();
 
   constructor(
     private readonly graph: Graph,
     private readonly store: CascadeRepository,
   ) {}
 
-  private async select(step: IStep) {
-    const { table, id } = step;
+  private async select(resource: IResource, id: string): Promise<IStep> {
+    const { table } = resource;
     const identity = key(table, id);
-    if (this.selected.has(identity)) return;
+    const existing = this.selected.get(identity);
+    if (existing) return existing;
+    const step: IStep = { ...resource, id, before: [] };
     this.selected.set(identity, step);
     for (const edge of this.graph.edges.get(table) ?? []) {
-      const { owner, child, mode, variants, childVariants } = edge.policy;
+      const { owner, child } = edge.policy;
       for (const link of await this.store.placements(
         edge.table,
         owner,
         child,
         id,
-        variants,
       )) {
-        step.before.push(key(edge.table, link.id));
-        await this.select({ ...edge, id: link.id, before: [] });
-        if (mode === "link") continue;
         const target = this.graph.tables.get(edge.target);
-        if (!target)
+        if (!target) {
           throw new Error(
             "Configuration error. Cascade child service is missing",
           );
+        }
+        await this.select(edge, link.id);
         const childKey = key(target.table, link.childId);
+        if (!this.selected.has(childKey)) {
+          await this.store.lock(target.table, link.childId);
+        }
+        const next = await this.select(target, link.childId);
+        // All links inside this branch must be archived while their endpoints
+        // are active, even when two different paths reach the same child.
+        next.before.unshift(key(edge.table, link.id));
         step.before.push(childKey);
-        if (this.selected.has(childKey)) continue;
-        await this.store.lock(target.table, link.childId, childVariants);
-        if (this.pending.has(childKey)) continue;
-        const links = await this.store.incoming(
-          link.childId,
-          this.graph.references.get(target.table) ?? [],
-        );
-        this.pending.set(childKey, {
-          ...target,
-          id: link.childId,
-          before: links.map((row) => key(row.table, row.id)),
-        });
       }
     }
+    return step;
   }
 
   private async plan(root: IResource, id: string) {
     await this.store.lock(root.table, id);
-    await this.select({ ...root, id, before: [] });
-    // A message can belong to a chat and one of its threads. Only an
-    // incoming link outside the final branch should preserve the message.
-    let previousSize = 0;
-    while (this.selected.size !== previousSize) {
-      previousSize = this.selected.size;
-      for (const [identity, child] of this.pending) {
-        if (!child.before.every((link) => this.selected.has(link))) continue;
-        this.pending.delete(identity);
-        await this.select(child);
-      }
-    }
+    await this.select(root, id);
     const steps: IStep[] = [];
     const path = new Set<string>();
     const visit = (identity: string) => {
@@ -234,7 +202,11 @@ class Removal {
     return steps;
   }
 
-  async detach(table: Table, id: string) {
+  async execute<T extends Record<string, unknown>>(
+    table: Table,
+    id: string,
+    remove: () => Promise<T>,
+  ) {
     const root = this.graph.tables.get(table);
     if (!root || !this.graph.edges.has(table)) {
       throw new Error(
@@ -245,7 +217,10 @@ class Removal {
     const operation = randomUUID();
     const members: Membership[] = [];
     for (const step of steps.slice(0, -1)) {
-      const saved = await step.service.delete({ id: step.id });
+      const saved = await memberScope.run(
+        { table: step.table, id: step.id },
+        () => step.service.delete({ id: step.id }),
+      );
       if (!saved || !(saved.deletedAt instanceof Date)) {
         throw new Error("Conflict error. Cascade child was not removed");
       }
@@ -257,15 +232,6 @@ class Removal {
         deletedAt: saved.deletedAt,
       });
     }
-    return members;
-  }
-
-  async execute<T extends Record<string, unknown>>(
-    table: Table,
-    id: string,
-    remove: () => Promise<T>,
-  ) {
-    const members = await this.detach(table, id);
     const result = await remove();
     if (!result || !(result.deletedAt instanceof Date)) {
       throw new Error("Conflict error. Cascade owner was not removed");
@@ -274,7 +240,7 @@ class Removal {
       members.push({
         resource: getTableUniqueName(table),
         localId: id,
-        operation: members[0].operation,
+        operation,
         position: 0,
         deletedAt: result.deletedAt,
       });
@@ -282,22 +248,6 @@ class Removal {
     }
     return result;
   }
-}
-
-/** Replacing content retires only the previous children. The owner stays active. */
-export async function replaceCascadeChildren(
-  assembly: IAppAssembly,
-  repository: IRepository,
-  id: string,
-) {
-  const db = repository as Database<Table>;
-  await withConsistencyTransaction(db.db, async () => {
-    const operation = new Removal(
-      new Graph(assembly),
-      new CascadeRepository(db.db),
-    );
-    await operation.detach(db.Table, id);
-  });
 }
 
 export function deleteCascade<T extends Record<string, unknown>>(
@@ -348,13 +298,12 @@ async function validateRestoration(
         policy.owner,
         policy.child,
         ids,
-        policy.variants,
       )) {
         const parent = key(owner, row.ownerId);
         const child = key(edge.target, row.childId);
         const next = descendants.get(parent) ?? [];
         next.push(key(edge.table, row.id));
-        if (policy.mode === "owned" && members.has(child)) next.push(child);
+        if (members.has(child)) next.push(child);
         descendants.set(parent, next);
       }
     }
@@ -380,11 +329,7 @@ export async function restoreCascade<T>(
   if (!db.Table || !db.inTransaction || !resources(assembly).has(db.Table)) {
     return restore();
   }
-  const current = restoring.getStore();
-  if (
-    current?.localId === input.id &&
-    current.resource === getTableUniqueName(db.Table)
-  ) {
+  if (currentCascadeMemberId(db.Table) === input.id) {
     return restore();
   }
   return withConsistencyTransaction(db.db, async () => {
@@ -417,7 +362,7 @@ export async function restoreCascade<T>(
           "Conflict error. Cascade restoration service is missing",
         );
       }
-      await restoring.run(step, () =>
+      await memberScope.run({ table: resource.table, id: step.localId }, () =>
         resource.service.restore!({
           id: step.localId,
           deletedAt: step.deletedAt.toISOString(),

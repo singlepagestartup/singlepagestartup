@@ -23,7 +23,6 @@ import {
 import type { IDeleteRecord, IService } from "../interface";
 import {
   deleteCascade,
-  replaceCascadeChildren,
   registerCascadeService,
   restoreCascade,
   supportsCascade,
@@ -175,10 +174,6 @@ export class Service<
       insert: (data) => this.insert(data),
     });
     return action.execute(props);
-  }
-
-  protected async deleteCascadeChildren(id: string): Promise<void> {
-    await replaceCascadeChildren(this.appAssembly, this.repository, id);
   }
 
   supportsCascade(): boolean {

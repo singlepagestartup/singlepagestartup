@@ -16,7 +16,7 @@ export class Configuration extends ParentConfiguration {
         Table: Table,
         insertSchema,
         selectSchema,
-        cascade: { owner: "sourceId", child: "chunkId", mode: "owned" },
+        cascade: { owner: "sourceId", child: "chunkId" },
         dump: {
           active: false,
           type: "json",

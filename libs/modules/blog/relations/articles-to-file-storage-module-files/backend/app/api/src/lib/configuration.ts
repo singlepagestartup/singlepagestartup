@@ -17,8 +17,6 @@ export class Configuration extends ParentConfiguration {
         cascade: {
           owner: "articleId",
           child: "fileStorageModuleFileId",
-          mode: "link",
-          variants: ["private"],
         },
         recordRoute,
         Table: Table,

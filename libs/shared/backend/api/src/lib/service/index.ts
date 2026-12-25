@@ -1,6 +1,6 @@
 export { Service as CRUDService } from "./crud";
 export { type IService, type IDeleteRecord } from "./interface";
-export { currentCascadeRoot } from "./cascade";
+export { currentCascadeRoot, currentCascadeMemberId } from "./cascade";
 export { RelationTarget } from "./relation-target";
 export type {
   IContentChildRef,

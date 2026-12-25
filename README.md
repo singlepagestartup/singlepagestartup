@@ -495,7 +495,9 @@ visible again. A link deleted separately needs its own restore.
 Both admin versions delete a single record. For a configured resource,
 `api.delete({ id, cascade: true })` selects the separate cascade route.
 The article editor requests a cascade through Subject after confirming the
-author's choice. Restoring the article also restores its own archived branch.
+author's choice. Every configured relation includes all variants and the right
+endpoint, even if another parent uses it. Restoring the article restores the
+records archived in that operation.
 See [cascade configuration](libs/shared/backend/api/README.md#cascade-deletion).
 
 In Admin V2, open **Deleted** to restore a row or confirm permanent removal.

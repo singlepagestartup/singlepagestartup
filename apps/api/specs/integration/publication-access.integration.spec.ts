@@ -1302,7 +1302,17 @@ it("grants both audiences access to an article's body and files and revokes each
         await expectDenied(peerPlacement, buyerB.subjectId);
         const articleFiles = blog.articlesToFileStorageModuleFiles;
         const [attachmentLink] = await articleFiles.privatePlacements(peer.id);
+        const otherAttachment = await articleFiles.create({
+          data: {
+            articleId: first.id,
+            fileStorageModuleFileId: peerFile.id,
+            variant: "default",
+          },
+        });
         await publications.delete({ ...peerScope, cascade: true });
+        expect(
+          await articleFiles.findById({ id: otherAttachment.id }),
+        ).toBeFalsy();
         const attachmentInTrash = await articleFiles.findById({
           id: attachmentLink.id,
           params: { deleted: "only" },
@@ -1311,10 +1321,16 @@ it("grants both audiences access to an article's body and files and revokes each
         await expect(range(buyerA.subjectId, peerFile.id)).rejects.toThrow(
           "File not found",
         );
-        // The separate grant remains valid and the original bytes stay available.
+        // A separate grant cannot expose a file while it is in the trash.
+        await expect(range(unrelated.subjectId, peerFile.id)).rejects.toThrow(
+          "File not found",
+        );
         expect(
-          await (await range(unrelated.subjectId, peerFile.id)).text(),
-        ).toBe("anothe");
+          await privateFiles.findById({
+            id: peerFile.id,
+            params: { deleted: "only" },
+          }),
+        ).toBeFalsy();
         const archived = await blog.article.findById({
           id: peer.id,
           params: { deleted: "only" },
@@ -1326,6 +1342,15 @@ it("grants both audiences access to an article's body and files and revokes each
         expect(await (await range(buyerA.subjectId, peerFile.id)).text()).toBe(
           "anothe",
         );
+        expect(
+          await (await range(unrelated.subjectId, peerFile.id)).text(),
+        ).toBe("anothe");
+        expect(
+          await articleFiles.findById({ id: otherAttachment.id }),
+        ).toMatchObject({
+          articleId: first.id,
+          fileStorageModuleFileId: peerFile.id,
+        });
         await expectText(
           { ...peerPlacement, updatedAt: expect.any(Date) },
           buyerA.subjectId,
@@ -2010,7 +2035,7 @@ it("moves only the selected sections and their own widgets to the trash", async 
   ).toEqual([undefined, undefined]);
 }, 40_000);
 
-it("trashes and restores only the author's exclusive private sections when the Subject requests a cascade", async () => {
+it("archives and restores all widget placements and their children only when the author requests a cascade", async () => {
   const assembly = createAppAssembly();
   const subject = fixtures(assembly);
   const api = await publicationApi(assembly);
@@ -2084,8 +2109,7 @@ it("trashes and restores only the author's exclusive private sections when the S
         [peerRole],
         true,
       );
-      // This ordinary placement belongs to the same article. Hiding the
-      // article must revoke its grant too, without trashing the placement.
+      // Both variants lead to the same widget. The other article is outside the branch.
       const ordinary = await placements.create({
         data: {
           articleId: article.id,
@@ -2160,14 +2184,12 @@ it("trashes and restores only the author's exclusive private sections when the S
 
       await expect(remove(owner, true)).resolves.toEqual({ id: article.id });
       expect(await blog.article.findById({ id: article.id })).toBeUndefined();
-      for (const { id } of [exclusive, shared]) {
+      for (const { id } of [exclusive, shared, ordinary]) {
         expect(
           (await placements.findById({ id, params: trash }))?.deletedAt,
         ).toBeInstanceOf(Date);
       }
-      expect(
-        await placements.findById({ id: ordinary.id, params: trash }),
-      ).toBeUndefined();
+
       const hiddenWidget = await widgets.findById({
         id: exclusiveId,
         params: trash,
@@ -2195,10 +2217,17 @@ it("trashes and restores only the author's exclusive private sections when the S
       ).toMatchObject({
         deletedAt: expect.any(Date),
       });
-      expect((await widgets.findById({ id: sharedId }))?.id).toBe(sharedId);
-      expect((await placements.findById({ id: peerPlacement.id }))?.id).toBe(
-        peerPlacement.id,
-      );
+      expect(await widgets.findById({ id: sharedId })).toBeFalsy();
+      expect(
+        await widgets.findById({ id: sharedId, params: trash }),
+      ).toMatchObject({ id: sharedId });
+      expect(await placements.findById({ id: peerPlacement.id })).toBeFalsy();
+      expect(
+        await placements.findById({ id: peerPlacement.id, params: trash }),
+      ).toBeFalsy();
+      expect(await blog.article.findById({ id: other.id })).toMatchObject({
+        id: other.id,
+      });
       await expect(
         authorize(subject, sharedPath, peer.subjectId),
       ).resolves.toEqual({ ok: true, public: false });
@@ -2215,6 +2244,9 @@ it("trashes and restores only the author's exclusive private sections when the S
       expect((await placements.findById({ id: ordinary.id }))?.id).toBe(
         ordinary.id,
       );
+      expect(await placements.findById({ id: peerPlacement.id })).toMatchObject(
+        { id: peerPlacement.id },
+      );
       for (const path of [sharedPath, exclusivePath, ...materialPaths]) {
         await expect(
           authorize(subject, path, owner.subjectId),
@@ -2223,8 +2255,8 @@ it("trashes and restores only the author's exclusive private sections when the S
           "Permission error",
         );
       }
-      // A Host placement has no physical foreign key to Website Builder.
-      // Even if it is in the trash it must still be possible to restore it.
+      // A separately archived Host placement neither prevents deletion
+      // of the widget nor becomes part of the article's restore operation.
       const pages = createHostServices(assembly);
       const pageWidget = await pages.widget.create({
         data: { variant: "default" },
@@ -2238,10 +2270,14 @@ it("trashes and restores only the author's exclusive private sections when the S
       });
       await pages.widgetsToExternalWidgets.delete({ id: link.id });
       await expect(remove(owner, true)).resolves.toEqual({ id: article.id });
-      expect((await widgets.findById({ id: exclusiveId }))?.id).toBe(
-        exclusiveId,
-      );
+      expect(await widgets.findById({ id: exclusiveId })).toBeFalsy();
       await restoreArticle();
+      expect(
+        await pages.widgetsToExternalWidgets.findById({
+          id: link.id,
+          params: trash,
+        }),
+      ).toMatchObject({ id: link.id, deletedAt: expect.any(Date) });
       await placements.removePrivatePlacements(article.id, [exclusive.id]);
       expect((await widgets.findById({ id: exclusiveId }))?.id).toBe(
         exclusiveId,

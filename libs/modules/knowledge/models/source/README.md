@@ -18,7 +18,7 @@ Relations live in the owning modules:
 
 Admin CRUD stores the Source text and computes its hash without calling a model. Profile and chat operations check access through RBAC Subject and commit text and embeddings together. `POST /api/knowledge/sources/:id/reindex` rebuilds vectors from saved content. Direct file-relation CRUD invalidates the derived content of affected Sources.
 
-Ordinary deletion sets `deletedAt` on the Source alone. The Source and its contributions disappear from search. Operators with Chunk access can still read active chunks. The profile operation `deleteSourceWithDerivedData` requests `cascade: true`, which also moves active index links and their owned chunks to the trash. Restoring the Source restores only that operation's records. An earlier independent deletion stays in effect. Changing an attached File while the Source is hidden can invalidate its index.
+Ordinary deletion sets `deletedAt` on the Source alone. The Source and its contributions disappear from search. Operators with Chunk access can still read active chunks. The profile operation `deleteSourceWithDerivedData` requests `cascade: true`, which also moves active index links and their chunks to the trash, even if another Source uses them. Restoring the Source restores only that operation's records. An earlier independent deletion stays in effect. Changing an attached File while the Source is hidden can invalidate its index.
 
 A confirmed `destroy` removes the Source and its foreign-key links on this installation. Files and chunks retain their own lifecycle. Reindexing replaces obsolete chunks after checking all remaining links, including hidden ones.
 

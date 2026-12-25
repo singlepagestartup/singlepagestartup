@@ -1,4 +1,3 @@
-import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 import { route as recordRoute } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/sdk/model";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
@@ -18,8 +17,6 @@ export class Configuration extends ParentConfiguration {
         cascade: {
           owner: "logotypeId",
           child: "fileStorageModuleFileId",
-          mode: "link",
-          variants: [publicationPrivateMaterialVariant],
         },
         recordRoute,
         Table: Table,

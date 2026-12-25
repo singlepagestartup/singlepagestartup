@@ -249,7 +249,10 @@ it("inherits deletion and recovery through regeneration without extra migrations
           configuration,
           tree
             .read(configuration, "utf8")!
-            .replace('mode: "off"', 'mode: "owned"'),
+            .replace(
+              "repository: {",
+              'repository: { cascade: { owner: "bookId", child: "chapterId" },',
+            ),
         );
         await relationGenerator(tree, { ...relation, action: "create" });
         const customized = consumer(tree);
