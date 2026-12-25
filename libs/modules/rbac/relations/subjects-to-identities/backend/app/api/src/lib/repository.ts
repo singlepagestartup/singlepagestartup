@@ -28,6 +28,21 @@ interface IProviderModel {
   terms: unknown;
 }
 
+async function hasConnectionExecution(db: Repository["db"], id: string) {
+  await trackRepositoryRead(
+    Execution,
+    db,
+    { and: [{ column: "providerConnectionId", method: "eq", value: id }] },
+    { endpoints: false },
+  );
+  const [execution] = await db
+    .select({ id: Execution.id })
+    .from(Execution)
+    .where(eq(Execution.providerConnectionId, id))
+    .limit(1);
+  return Boolean(execution);
+}
+
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
@@ -75,7 +90,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async providerConnection(subjectId: string) {
-    await this.trackRead({
+    // The relation's endpoint dependencies include both Identity and Subject.
+    await trackRepositoryRead(Table, this.db, {
       and: [{ column: "subjectId", method: "eq", value: subjectId }],
     });
     const [row] = await this.db
@@ -115,6 +131,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async historicalProviderConnection(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [row] = await this.db
       .select({
         id: Table.id,
@@ -192,6 +211,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockProviderConnection(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [row] = await this.db
       .select({ id: Table.id, variant: Table.variant })
       .from(Table)
@@ -206,13 +228,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row;
   }
 
-  async hasConnectionExecution(id: string) {
-    const [execution] = await this.db
-      .select({ id: Execution.id })
-      .from(Execution)
-      .where(eq(Execution.providerConnectionId, id))
-      .limit(1);
-    return Boolean(execution);
+  hasConnectionExecution(id: string) {
+    return hasConnectionExecution(this.db, id);
   }
 }
 
@@ -233,17 +250,15 @@ export class RecordsRepository extends DatabaseRepository<typeof Table> {
     action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
   ) {
-    if (!record.variant.startsWith("provider-")) return;
+    if (!record.variant.startsWith("provider-")) {
+      return;
+    }
     if (action === "restore") {
       throw new Error(
         "Conflict error. Reconnect this provider through the Subject provider connection",
       );
     }
-    const [history] = await this.db
-      .select({ id: Execution.id })
-      .from(Execution)
-      .where(eq(Execution.providerConnectionId, record.id))
-      .limit(1);
+    const history = await hasConnectionExecution(this.db, record.id);
     if (history || record.variant === "provider-connection-history") {
       throw new Error(
         "Conflict error. The provider connection is retained for its history",

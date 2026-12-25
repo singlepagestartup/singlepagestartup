@@ -78,19 +78,20 @@ const Row = memo(function Row({
       </td>
       {deleted && (restore || destroy) && (
         <td className="md:p-4">
-          <div className="flex flex-wrap gap-2 md:justify-end">
+          <div className="grid grid-cols-1 gap-2 md:flex md:flex-wrap md:justify-end">
             {restore && (
               <Button
-                className="min-h-10 w-auto"
+                className="min-h-10 justify-start gap-2 whitespace-normal md:w-auto"
                 size="sm"
                 onClick={() => onAction("restore", record)}
               >
+                <SharedIcon variant="phosphor" name="arrow-left" />
                 Восстановить
               </Button>
             )}
             {destroy && (
               <Button
-                className="min-h-10 w-auto gap-1.5 text-destructive"
+                className="min-h-10 justify-start gap-2 whitespace-normal text-destructive hover:text-destructive md:w-auto"
                 variant="ghost"
                 size="sm"
                 onClick={() => onAction("destroy", record)}

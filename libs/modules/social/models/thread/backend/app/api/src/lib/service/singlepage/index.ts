@@ -10,6 +10,10 @@ import type { IThreadMetadataNamespaceUpdate } from "@sps/social/models/thread/s
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  destroyWithChat(id: string) {
+    return (this.repository as Repository).destroyOwned(id);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

@@ -135,7 +135,7 @@ function Actions({
   }
 
   return (
-    <article className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-sm @2xl:flex-row @2xl:items-center">
+    <article className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-sm @3xl:flex-row @3xl:items-center">
       <div className="min-w-0 flex-1 space-y-1">
         <h3 className="truncate font-medium" title={title}>
           {title}
@@ -156,26 +156,29 @@ function Actions({
           )}
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap gap-2">
+      <div className="grid min-w-0 grid-cols-1 gap-2 @lg:flex @lg:items-center">
         <Button
           type="button"
           size="sm"
           variant="outline"
+          className="min-h-10 justify-start gap-2 whitespace-normal @lg:w-10 @lg:justify-center @lg:px-0"
           aria-label={detailsLabel}
           title={detailsLabel}
           onClick={() => open("details")}
         >
-          <Eye className="h-4 w-4" />
+          <Eye className="size-4 shrink-0" aria-hidden="true" />
+          <span className="@lg:hidden">{detailsLabel}</span>
         </Button>
         {restore && (
           <Button
             type="button"
             size="sm"
             variant="outline"
+            className="min-h-10 justify-start gap-2 whitespace-normal @lg:w-auto"
             disabled={!valid || !!pending}
             onClick={() => open("restore")}
           >
-            <RotateCcw className="h-4 w-4" />
+            <RotateCcw className="size-4 shrink-0" aria-hidden="true" />
             {restoreLabel}
           </Button>
         )}
@@ -184,11 +187,11 @@ function Actions({
             type="button"
             size="sm"
             variant="outline"
-            className="text-destructive hover:text-destructive"
+            className="min-h-10 justify-start gap-2 whitespace-normal text-destructive hover:text-destructive @lg:w-auto"
             disabled={!valid || !!pending}
             onClick={() => open("destroy")}
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="size-4 shrink-0" aria-hidden="true" />
             {destroyLabel}
           </Button>
         )}

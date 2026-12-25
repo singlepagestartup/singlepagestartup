@@ -16,7 +16,6 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-  Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
@@ -37,6 +36,7 @@ import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { useTableContext } from "../table-controller/Context";
 import { RowFields } from "./Fields";
 import { DeletedRow } from "./DeletedRow";
+import { FormDialog } from "../../admin/form/FormDialog";
 
 function LinkedRecord({
   children,
@@ -270,7 +270,11 @@ export function Component<M extends { id: string }, V>(
               ) : null}
 
               {recordForm ? (
-                <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
+                <FormDialog
+                  sheet
+                  open={isEditOpen}
+                  onOpenChange={setIsEditOpen}
+                >
                   <Button
                     type="button"
                     variant="outline"
@@ -301,11 +305,12 @@ export function Component<M extends { id: string }, V>(
                         isServer: false,
                       })}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {props.leftModelAdminForm ? (
-                <Sheet
+                <FormDialog
+                  sheet
                   open={isLeftModelAdminFormOpen}
                   onOpenChange={setIsLeftModelAdminFormOpen}
                 >
@@ -349,11 +354,12 @@ export function Component<M extends { id: string }, V>(
                       </LinkedRecord>
                     )}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {props.rightModelAdminForm ? (
-                <Sheet
+                <FormDialog
+                  sheet
                   open={isRightModelAdminFormOpen}
                   onOpenChange={setIsRightModelAdminFormOpen}
                 >
@@ -397,7 +403,7 @@ export function Component<M extends { id: string }, V>(
                       </LinkedRecord>
                     )}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {canDelete && (

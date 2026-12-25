@@ -43,6 +43,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
         "Permission error. Wallet checkout payment links are server managed",
       );
     }
+    await trackRepositoryRead(
+      DepositWallet,
+      this.db,
+      {
+        and: [
+          {
+            column: "orderPaymentAllocationId",
+            method: "eq",
+            value: record.id,
+          },
+        ],
+      },
+      { endpoints: false },
+    );
     const [wallet] = await this.db
       .select({ id: DepositWallet.id })
       .from(DepositWallet)

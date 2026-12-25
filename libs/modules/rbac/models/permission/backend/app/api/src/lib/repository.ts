@@ -6,6 +6,7 @@ import {
   defaultAppAssembly,
   type IAppAssembly,
   recordTableForRoute,
+  trackRepositoryRead,
   type ISeedResult,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
@@ -45,11 +46,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
   protected override async snapshotRows(rows: Record<string, any>[]) {
     const roles = await roleAudience(this.appAssembly).inspect(this.db);
     const currencies = new Map<string, number>();
+    await trackRepositoryRead(BillingGrant, this.db, undefined, {
+      endpoints: false,
+    });
     const links = await this.db
       .select({ id: BillingGrant.permissionId })
       .from(BillingGrant);
-    for (const { id } of links)
+    for (const { id } of links) {
       currencies.set(id, (currencies.get(id) ?? 0) + 1);
+    }
     return rows.map((row) => ({
       ...row,
       __audience: {
@@ -135,6 +140,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       counts.set(permissionId, (counts.get(permissionId) ?? 0) + 1);
     }
     const managed = new Set(assignments.values());
+    await trackRepositoryRead(BillingGrant, this.db, undefined, {
+      endpoints: false,
+    });
     const current = await this.db
       .select({ id: BillingGrant.id, permissionId: BillingGrant.permissionId })
       .from(BillingGrant)
@@ -165,6 +173,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     db: Repository["db"],
     assembly?: IAppAssembly,
   ) {
+    await trackRepositoryRead(Table, db);
     const permissions = await db
       .select({ id: Table.id, type: Table.type, path: Table.path })
       .from(Table);
@@ -175,6 +184,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     for (const [id, restriction] of audience) {
       if (!restriction.portable) local.add(id);
     }
+    await trackRepositoryRead(BillingGrant, db, undefined, {
+      endpoints: false,
+    });
+    await trackRepositoryRead(Currency, db);
     const billing = await db
       .select({
         permissionId: BillingGrant.permissionId,

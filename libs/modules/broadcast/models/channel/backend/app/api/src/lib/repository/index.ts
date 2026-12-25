@@ -3,7 +3,10 @@ import { injectFromBase, injectable } from "inversify";
 import { and, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-orm";
 import { Table as Message } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as ChannelMessage } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import {
+  trackRepositoryRead,
+  DatabaseRepository,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/broadcast/models/channel/backend/repository/database";
 
 @injectable()
@@ -25,6 +28,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (action !== "destroy") {
       return;
     }
+    await trackRepositoryRead(ChannelMessage, this.db, undefined, {
+      endpoints: false,
+    });
+    await trackRepositoryRead(Message, this.db);
     const owned = this.db
       .select({ id: ChannelMessage.messageId })
       .from(ChannelMessage)

@@ -333,6 +333,9 @@ export class PrivateContent {
     if (effects) {
       // This is an owning cleanup operation, and its rollback must include
       // a hidden private object even though normal readers cannot see it.
+      await trackRepositoryRead(Table, this.repository.db, {
+        and: [{ column: "id", method: "eq", value: input.id }],
+      });
       const [file] = await this.repository.db
         .select({ size: Table.size, digest: Table.privateDigest })
         .from(Table)

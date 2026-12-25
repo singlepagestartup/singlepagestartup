@@ -60,6 +60,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   // A canceled order cannot be purged while any archived payment can refer to it.
   async hasFinancialHistory(id: string, includeUnpaid = false) {
     if (includeUnpaid) {
+      await trackRepositoryRead(Table, this.db, {
+        and: [{ column: "id", method: "eq", value: id }],
+      });
       const [eligible] = await this.db
         .select({ id: Table.id })
         .from(Table)
@@ -69,6 +72,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
         return true;
       }
     }
+    await trackRepositoryRead(
+      OrderTransaction,
+      this.db,
+      { and: [{ column: "orderId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const [receipt] = await this.db
       .select({ id: OrderTransaction.id })
       .from(OrderTransaction)
@@ -77,6 +86,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (receipt) {
       return true;
     }
+    await trackRepositoryRead(
+      OrderPayment,
+      this.db,
+      { and: [{ column: "orderId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const [payment] = await this.db
       .select({ id: OrderPayment.id })
       .from(OrderPayment)

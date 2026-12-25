@@ -5,7 +5,7 @@
  * Then: grants follow the record through commits, rollbacks and cascaded deletions.
  */
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { Repository as PermissionRepository } from "@sps/rbac/models/permission/backend/app/api/src/lib/repository";
 import { Configuration as PermissionConfiguration } from "@sps/rbac/models/permission/backend/app/api/src/lib/configuration";
@@ -436,7 +436,7 @@ it("keeps outbound connection metadata private until an exact read is granted an
   ).rejects.toBe(rollback);
 });
 
-it("preserves explicit roles on a retry and clears exact reads down a foreign-key cascade", async () => {
+it("preserves explicit roles on a retry and removes every HTTP grant for cascaded records", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { blog, social } = subject.modules;
   const { role } = subject.module;
@@ -456,6 +456,9 @@ it("preserves explicit roles on a retry and clears exact reads down a foreign-ke
       });
       const path = bylines + "/" + relation.id;
       const articlePath = articles + "/" + article.id;
+      // Another collection can use the same UUID as the cascaded byline.
+      const tx = consistencyContext.getStore()!.database!;
+      await tx.insert(Article).values({ id: relation.id, slug: randomUUID() });
       const sibling = articles + "/" + relation.id;
       const { repository } = subject;
       const { protectedContent } = subject;
@@ -484,7 +487,8 @@ it("preserves explicit roles on a retry and clears exact reads down a foreign-ke
 
       const linkPath = bindings + "/" + both.links[0].id;
       const exact = [articlePath, path, linkPath];
-      await repository.issueRecordPermissions([linkPath, sibling]);
+      await repository.issueRecordPermissions([linkPath]);
+      await repository.issueRecordPermissions([sibling], [writer.id]);
       for (const target of exact) {
         await permission.create({
           data: { type: "HTTP", method: "HEAD", path: target },
@@ -493,24 +497,38 @@ it("preserves explicit roles on a retry and clears exact reads down a foreign-ke
       await permission.create({
         data: { type: "HTTP", method: "PATCH", path },
       });
+      const restorePath = path + "/restore";
+      await permission.create({
+        data: { type: "HTTP", method: "POST", path: restorePath },
+      });
+      const [otherType, similarPrefix] = await tx
+        .insert(Permission)
+        .values([
+          { type: "RPC", method: "PATCH", path },
+          { type: "HTTP", method: "PATCH", path: path + "-copy" },
+        ])
+        .returning();
       expect(
         (await protectedContent.grants(exact, reads)).permissions,
       ).toHaveLength(6);
 
       // PostgreSQL deletes the byline, its grants and then the role links.
-      await consistencyContext
-        .getStore()!
-        .database!.delete(Article)
-        .where(eq(Article.id, article.id));
-      expect(
-        (await protectedContent.grants(exact, reads)).permissions,
-      ).toHaveLength(0);
-      expect(
-        (await protectedContent.grants([sibling], reads)).permissions,
-      ).toHaveLength(1);
-      expect(
-        (await protectedContent.grants([path], ["PATCH"])).permissions,
-      ).toHaveLength(1);
+      await tx.delete(Article).where(eq(Article.id, article.id));
+      const remaining = await tx
+        .select({ id: Permission.id })
+        .from(Permission)
+        .where(
+          inArray(Permission.path, [...exact, restorePath, similarPrefix.path]),
+        );
+      expect(remaining.map(({ id }) => id).sort()).toEqual(
+        [otherType.id, similarPrefix.id].sort(),
+      );
+      const retained = await protectedContent.grants([sibling], reads);
+      expect(retained.permissions).toHaveLength(1);
+      expect(retained.links.map(({ roleId }) => roleId)).toEqual([writer.id]);
+      await expect(
+        subject.isAuthorizedService.canReadRecord(undefined, sibling),
+      ).resolves.toBe(false);
       await repository.removeRecordPermissions(exact);
       await social.profile.delete({ id: profile.id });
       throw rollback;

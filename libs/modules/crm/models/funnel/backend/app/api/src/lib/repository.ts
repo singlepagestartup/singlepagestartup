@@ -46,6 +46,18 @@ type TFunnelRow = typeof Table.$inferSelect;
 export class Repository extends DatabaseRepository<typeof Table> {
   static async assertUnusedStage(db: Repository["db"], id: string) {
     // Deleting a stage must preserve historical assignments as well.
+    await trackRepositoryRead(
+      FunnelStage,
+      db,
+      { and: [{ column: "stageId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
+    await trackRepositoryRead(
+      TaskStage,
+      db,
+      { and: [{ column: "stageId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const [linked] = await db
       .select({ id: FunnelStage.id })
       .from(FunnelStage)
@@ -68,6 +80,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     record: typeof Table.$inferSelect,
   ) {
     if (action === "delete") {
+      await trackRepositoryRead(
+        FunnelTask,
+        this.db,
+        { and: [{ column: "funnelId", method: "eq", value: record.id }] },
+        { endpoints: false },
+      );
       const [assigned] = await this.db
         .select({ id: FunnelTask.id })
         .from(FunnelTask)

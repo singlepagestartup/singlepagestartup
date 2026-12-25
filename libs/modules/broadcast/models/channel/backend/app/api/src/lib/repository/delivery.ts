@@ -105,6 +105,9 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext('sps.broadcast.delivery'), hashtext(${input.channelId}))`,
         );
+        await trackRepositoryRead(Channel, tx, {
+          and: [{ column: "id", method: "eq", value: input.channelId }],
+        });
         const [channel] = await tx
           .select({ id: Channel.id })
           .from(Channel)
@@ -113,6 +116,16 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
         if (!channel) {
           throw new Error("Conflict error. Channel unavailable");
         }
+        await trackRepositoryRead(
+          ChannelMessage,
+          tx,
+          {
+            and: [
+              { column: "channelId", method: "eq", value: input.channelId },
+            ],
+          },
+          { endpoints: false },
+        );
         const existing = await tx
           .select({ id: ChannelMessage.id })
           .from(ChannelMessage)

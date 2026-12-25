@@ -13,6 +13,7 @@ import { UseFormReturn } from "react-hook-form";
 import { ReactNode } from "react";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { PublicReadCheckbox } from "./PublicReadCheckbox";
+import { useAdminFormSubmit } from "./useAdminFormSubmit";
 
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>> & {
@@ -26,6 +27,7 @@ export function Component<M extends { id: string }, V>(
     status?: "idle" | "pending" | "success" | "error";
   },
 ) {
+  const submit = useAdminFormSubmit(props);
   return (
     <div
       data-module={props.module}
@@ -56,7 +58,7 @@ export function Component<M extends { id: string }, V>(
             />
             <Button
               variant="primary"
-              onClick={props.form.handleSubmit(props.onSubmit)}
+              onClick={submit}
               disabled={props.status === "pending"}
               className={
                 props.status === "success"

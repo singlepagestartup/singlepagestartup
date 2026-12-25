@@ -31,6 +31,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async purgeUnlinked(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     await this.db
       .select({ id: Table.id })
       .from(Table)

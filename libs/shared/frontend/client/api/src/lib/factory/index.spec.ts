@@ -185,6 +185,32 @@ describe("factory mutation onSuccess merge", () => {
     );
   });
 
+  it.each(["update", "delete"] as const)(
+    "keeps both records intact when %s returns another ID",
+    async (operation) => {
+      const client = makeClient();
+      const items = [
+        { id: "1", name: "Alice" },
+        { id: "2", name: "Bob" },
+      ];
+      client.setQueryData([ROUTE], items);
+      for (const item of items)
+        client.setQueryData([ROUTE + "/" + item.id], item);
+      const onSuccess = jest.fn();
+      const mutation = makeApi(client)[operation]({
+        id: "1",
+        reactQueryOptions: { onSuccess },
+      }) as any;
+      const other = { id: "2", name: "Unexpected" };
+      await mutation.onSuccess(other, {}, undefined, { client });
+      expect(client.getQueryData([ROUTE])).toEqual(items);
+      for (const item of items)
+        expect(client.getQueryData([ROUTE + "/" + item.id])).toEqual(item);
+      expect(onSuccess).toHaveBeenCalledWith(other, {}, undefined, { client });
+      client.clear();
+    },
+  );
+
   /**
    * BDD Scenario: Delete removes item before user onSuccess.
    *

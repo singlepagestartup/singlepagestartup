@@ -109,27 +109,30 @@ function fixture() {
     module: "blog",
     name: "article",
   };
-  function Rows({ data }: { data: Array<{ id: string }> }) {
+  function Rows({ data }: { data: Array<{ id?: string }> }) {
     return (
       <>
-        {data.map((row) => (
-          <Hydrate
-            key={row.id}
-            {...props}
-            variant="admin-v2-table-row"
-            api={api as never}
-            data={row}
-            Component={({ data }: any) => (
-              <Row
+        {data.map(
+          ({ id }) =>
+            id && (
+              <Hydrate
+                key={id}
                 {...props}
-                data={data}
                 variant="admin-v2-table-row"
-                adminForm={form}
-                onDelete={remove}
+                api={api as never}
+                data={{ id }}
+                Component={({ data }: any) => (
+                  <Row
+                    {...props}
+                    data={data}
+                    variant="admin-v2-table-row"
+                    adminForm={form}
+                    onDelete={remove}
+                  />
+                )}
               />
-            )}
-          />
-        ))}
+            ),
+        )}
       </>
     );
   }

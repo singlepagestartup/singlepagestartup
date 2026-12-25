@@ -44,7 +44,9 @@ it("streams the supplied Skeleton before a delayed server SDK result", async () 
       onShellReady() {
         stream.pipe(output);
       },
-      onError: (error) => output.destroy(error as Error),
+      onError: (error) => {
+        output.destroy(error as Error);
+      },
     },
   );
   await firstChunk;

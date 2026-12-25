@@ -22,11 +22,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
     permissionId: string,
     removed: { roleId: string } | { grantId: string },
   ) {
+    await trackRepositoryRead(Permission, db, {
+      and: [{ column: "id", method: "eq", value: permissionId }],
+    });
     await db
       .select({ id: Permission.id })
       .from(Permission)
       .where(eq(Permission.id, permissionId))
       .for("update");
+    await trackRepositoryRead(
+      RoleGrant,
+      db,
+      { and: [{ column: "permissionId", method: "eq", value: permissionId }] },
+      { endpoints: false },
+    );
     const [remaining] = await db
       .select({ id: RoleGrant.id })
       .from(RoleGrant)
@@ -39,26 +48,36 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .limit(1);
-    if (!remaining)
+    if (!remaining) {
       throw new Error(
         "Conflict error. Destroy the restricted permission or assign a replacement role first",
       );
+    }
   }
 
   protected override async beforeLifecycleChange(
     action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
   ) {
-    if (action !== "destroy") return;
+    if (action !== "destroy") {
+      return;
+    }
+    await trackRepositoryRead(
+      RoleGrant,
+      this.db,
+      { and: [{ column: "roleId", method: "eq", value: record.id }] },
+      { endpoints: false },
+    );
     const grants = await this.db
       .selectDistinct({ id: RoleGrant.permissionId })
       .from(RoleGrant)
       .where(eq(RoleGrant.roleId, record.id))
       .orderBy(RoleGrant.permissionId);
-    for (const grant of grants)
+    for (const grant of grants) {
       await Repository.assertRestrictedAfterRemoval(this.db, grant.id, {
         roleId: record.id,
       });
+    }
   }
 
   async activeIds(resource: string, ids: string[]) {
@@ -111,6 +130,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
   /** Include revoked grants so a starter dump cannot silently make their targets public. */
   static async permissionAudience(db: Repository["db"]) {
     const audience = new Map<string, { count: number; portable: boolean }>();
+    await trackRepositoryRead(RoleGrant, db, undefined, { endpoints: false });
+    await trackRepositoryRead(Table, db);
     const bindings = await db
       .select({
         permissionId: RoleGrant.permissionId,
@@ -170,6 +191,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       counts.set(dump.permissionId, (counts.get(dump.permissionId) ?? 0) + 1);
     }
     const managed = new Set(assignments.values());
+    await trackRepositoryRead(RoleGrant, db, undefined, { endpoints: false });
     const current = await db
       .select({ id: RoleGrant.id, permissionId: RoleGrant.permissionId })
       .from(RoleGrant)
@@ -192,6 +214,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   static async installationRoleIds(db: Repository["db"]) {
+    await trackRepositoryRead(Table, db);
     const roles = await db
       .select({ id: Table.id, slug: Table.slug, variant: Table.variant })
       .from(Table);

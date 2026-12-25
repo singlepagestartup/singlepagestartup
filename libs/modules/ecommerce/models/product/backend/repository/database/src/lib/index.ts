@@ -7,10 +7,7 @@ import { Table } from "./schema";
 import { z } from "zod";
 
 const shortDescriptionSchema = z
-  .record(
-    z.string(),
-    z.string().transform((value) => richTextToPlainText(value)),
-  )
+  .record(z.string(), z.string().transform(richTextToPlainText).optional())
   .default({});
 
 export const insertSchema = createInsertSchema(Table, {

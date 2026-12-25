@@ -25,7 +25,7 @@ Both admin forms accept custom values.
   the Product SDK.
 - `slug`: URL-friendly unique identifier.
 - `title`: localized title.
-- `shortDescription`: localized short description.
+- `shortDescription`: short description, optional in every language.
 - `description`: localized long description.
 - `adminTitle`: title used in admin UI.
 

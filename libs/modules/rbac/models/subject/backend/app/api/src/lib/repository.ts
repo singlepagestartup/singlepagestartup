@@ -23,7 +23,6 @@ import {
   DatabaseRepository,
   consistencyContext,
   recordTableForRoute,
-  registerRecordOwner,
   trackRepositoryRead,
   withConsistencySnapshot,
   withConsistencyTransaction,
@@ -61,11 +60,6 @@ import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/ba
 import { Table as SocialChat } from "@sps/social/models/chat/backend/repository/database";
 import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { Table as ChatTask } from "@sps/social/relations/chats-to-crm-module-tasks/backend/repository/database";
-import { Table as SocialAction } from "@sps/social/models/action/backend/repository/database";
-import { Table as ThreadAction } from "@sps/social/relations/threads-to-actions/backend/repository/database";
-import { Table as ChatAction } from "@sps/social/relations/chats-to-actions/backend/repository/database";
-import { Table as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/backend/repository/database";
-import { route as chatFileRoute } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
 import {
   ORDER_SUPPORT_THREAD_VARIANT,
@@ -170,28 +164,6 @@ interface INotificationRead {
     assignmentRevision: number;
   };
 }
-
-registerRecordOwner(
-  Message,
-  ChatMessage,
-  ChatMessage.messageId,
-  SocialChat,
-  ChatMessage.chatId,
-);
-registerRecordOwner(
-  SocialThread,
-  ChatThread,
-  ChatThread.threadId,
-  SocialChat,
-  ChatThread.chatId,
-);
-registerRecordOwner(
-  SocialAction,
-  ChatAction,
-  ChatAction.actionId,
-  SocialChat,
-  ChatAction.chatId,
-);
 
 @injectable()
 @injectFromBase()
@@ -319,6 +291,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async purgeAnonymousSubject(id: string, updatedAt: Date) {
     return this.inTransaction(async () => {
+      await trackRepositoryRead(Table, this.db, {
+        and: [{ column: "id", method: "eq", value: id }],
+      });
       const [row] = await this.db
         .select({ id: Table.id })
         .from(Table)
@@ -346,6 +321,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
         RecordSubjectRole,
         SubjectWallet,
       ]) {
+        await trackRepositoryRead(
+          link,
+          this.db,
+          { and: [{ column: "subjectId", method: "eq", value: id }] },
+          { endpoints: false },
+        );
         const [retained] = await this.db
           .select({ id: link.id })
           .from(link)
@@ -358,19 +339,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  publicationImageScope(fileId: typeof StoredFile.id) {
-    return exists(
-      this.db
-        .select({ id: ArticleFile.id })
-        .from(ArticleFile)
-        .where(
-          and(
-            activeRecord(ArticleFile),
-            eq(ArticleFile.variant, publicationInlineImagePlacementVariant),
-            eq(ArticleFile.fileStorageModuleFileId, fileId),
+  publicationImageScope() {
+    return {
+      track: (db: Repository["db"]) => trackRepositoryRead(ArticleFile, db),
+      condition: exists(
+        this.db
+          .select({ id: ArticleFile.id })
+          .from(ArticleFile)
+          .where(
+            and(
+              activeRecord(ArticleFile),
+              eq(ArticleFile.variant, publicationInlineImagePlacementVariant),
+              eq(ArticleFile.fileStorageModuleFileId, StoredFile.id),
+            ),
           ),
-        ),
-    );
+      ),
+    };
   }
 
   /** A direct grant may outlive a publication. A role granted through its placement may not. */
@@ -442,6 +426,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async ownedPublicationImages(articleId: string) {
+    await trackRepositoryRead(StoredFile, this.db);
     return this.db
       .select({
         id: StoredFile.id,
@@ -461,6 +446,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   /** The parent has just been hidden. Retain active placement IDs for grant recalculation. */
   async publicationPlacements(articleId: string) {
+    await trackRepositoryRead(
+      ArticleWidget,
+      this.db,
+      { and: [{ column: "articleId", method: "eq", value: articleId }] },
+      { endpoints: false },
+    );
+    await trackRepositoryRead(
+      ArticleFile,
+      this.db,
+      { and: [{ column: "articleId", method: "eq", value: articleId }] },
+      { endpoints: false },
+    );
     const widgets = await this.db
       .select()
       .from(ArticleWidget)
@@ -571,6 +568,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         });
       // Replaying the creation default must preserve any existing role restrictions.
       if (!roles.length) return;
+      await trackRepositoryRead(RecordRole, this.db, {
+        and: [{ column: "id", method: "inArray", value: roles }],
+      });
       const activeRoles = await this.db
         .select({ id: RecordRole.id })
         .from(RecordRole)
@@ -579,6 +579,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .for("share");
       if (activeRoles.length !== roles.length)
         throw new Error("Conflict error. Cannot grant a removed role");
+      await trackRepositoryRead(RecordPermission, this.db, {
+        and: [{ column: "path", method: "inArray", value: distinct }],
+      });
       const rows = await this.db
         .select({ id: RecordPermission.id })
         .from(RecordPermission)
@@ -641,6 +644,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ),
         ),
       );
+    await trackRepositoryRead(RecordRole, this.db);
     const roles = await this.db
       .select({
         id: RecordRole.id,
@@ -654,6 +658,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
     for (const role of roles) {
       const owner = RoleRepository.generatedOwner(role.slug);
       if (owner?.route !== route || owner.id !== id) continue;
+      for (const link of [
+        RecordSubjectRole,
+        RecordRolePermission,
+        RecordRoleProduct,
+      ])
+        await trackRepositoryRead(
+          link,
+          this.db,
+          { and: [{ column: "roleId", method: "eq", value: role.id }] },
+          { endpoints: false },
+        );
       if (
         role.registration ||
         (await this.db.$count(
@@ -709,9 +724,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  private async trackPermissionAudience(subjectId?: string) {
+  private async trackRoleAssignments(subjectId?: string) {
     await Promise.all([
-      trackRepositoryRead(RecordPermission, this.db),
       // Historical bindings also keep permissions private. Only the caller's
       // own roles can turn these bindings into an effective grant.
       trackRepositoryRead(RecordRolePermission, this.db, undefined, {
@@ -746,7 +760,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async recordVisibility(subjectId?: string) {
-    await this.trackPermissionAudience(subjectId);
+    await Promise.all([
+      trackRepositoryRead(RecordPermission, this.db),
+      this.trackRoleAssignments(subjectId),
+    ]);
     const permission = alias(RecordPermission, "visible_permission");
     const roleGrant = alias(RecordRolePermission, "visible_role_grant");
     const subjectRole = alias(RecordSubjectRole, "visible_subject_role");
@@ -2643,7 +2660,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
     // Only invited members consult an exact history grant. Keep tracking
     // grants even when none match yet, including replacement on rejoin.
-    await this.trackPermissionAudience(subjectId);
+    await Promise.all([
+      trackRepositoryRead(RecordPermission, this.db),
+      this.trackRoleAssignments(subjectId),
+    ]);
   }
 
   async chatHistory(input: Omit<ISocialReadScope, "threadId" | "messageId">) {
@@ -2733,122 +2753,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  // The shared lifecycle has locked the deleted Chat. Include hidden placements
-  // here: another chat must be able to recover its contents on restore.
-  async chatContentsForDestroy(chatId: string) {
-    const owned = async (
-      placement: typeof ChatMessage | typeof ChatAction | typeof ChatThread,
-      key:
-        | typeof ChatMessage.messageId
-        | typeof ChatAction.actionId
-        | typeof ChatThread.threadId,
-      target: typeof Message | typeof SocialAction | typeof SocialThread,
-    ) => {
-      const links = await this.db
-        .select({ id: key })
-        .from(placement)
-        .where(eq(placement.chatId, chatId))
-        .for("update");
-      const ids = links.map(({ id }) => id);
-      if (!ids.length) return [];
-      // Lock each target before checking the other placements. A concurrent
-      // attach takes a conflicting key-share lock and must see the final state.
-      await this.db
-        .select({ id: target.id })
-        .from(target)
-        .where(inArray(target.id, ids))
-        .orderBy(target.id)
-        .for("update");
-      const shared = await this.db
-        .select({ id: key })
-        .from(placement)
-        .where(and(inArray(key, ids), ne(placement.chatId, chatId)));
-      const retained = new Set(shared.map(({ id }) => id));
-      return ids.filter((id) => !retained.has(id));
-    };
-    const threads = await owned(ChatThread, ChatThread.threadId, SocialThread);
-    const messages = await owned(ChatMessage, ChatMessage.messageId, Message);
-    const actions = await owned(ChatAction, ChatAction.actionId, SocialAction);
-    const outside = async (
-      placement: typeof ThreadMessage | typeof ThreadAction,
-      key: typeof ThreadMessage.messageId | typeof ThreadAction.actionId,
-      ids: string[],
-    ) => {
-      if (!ids.length) return;
-      const [other] = await this.db
-        .select({ id: placement.id })
-        .from(placement)
-        .where(and(inArray(key, ids), notInArray(placement.threadId, threads)))
-        .limit(1);
-      if (other)
-        throw new Error(
-          "Conflict error. Another thread still uses this chat's contents",
-        );
-    };
-    await outside(ThreadMessage, ThreadMessage.messageId, messages);
-    await outside(ThreadAction, ThreadAction.actionId, actions);
+  async removeChatMembershipAccess(chatId: string) {
+    await trackRepositoryRead(ProfileChat, this.db, {
+      and: [{ column: "chatId", method: "eq", value: chatId }],
+    });
     const memberships = await this.db
       .select({ id: ProfileChat.id })
       .from(ProfileChat)
       .where(eq(ProfileChat.chatId, chatId))
       .for("update");
-    // Detach the chat's files before checking remaining references. The FK
-    // would otherwise remove these links only after the cleanup hook.
-    const files = await this.db
-      .delete(ChatFile)
-      .where(eq(ChatFile.chatId, chatId))
-      .returning({
-        id: ChatFile.id,
-        fileId: ChatFile.fileStorageModuleFileId,
-        variant: ChatFile.variant,
-      });
-    await this.removeRecordPermissions([
-      ...memberships.map(({ id }) => membershipRoute + "/" + id),
-      ...files.map(({ id }) => chatFileRoute + "/" + id),
-    ]);
-    const attachments = messages.length
-      ? await this.db
-          .select({ fileId: MessageFile.fileStorageModuleFileId })
-          .from(MessageFile)
-          .where(
-            and(
-              inArray(MessageFile.messageId, messages),
-              eq(MessageFile.variant, "chat-attachment"),
-            ),
-          )
-          .for("update")
-      : [];
-    return {
-      threads,
-      messages: messages.length
-        ? await this.db
-            .select({
-              id: Message.id,
-              variant: Message.variant,
-              workReplyKey: Message.workReplyKey,
-            })
-            .from(Message)
-            .where(inArray(Message.id, messages))
-        : [],
-      actions: actions.length
-        ? await this.db
-            .select({
-              id: SocialAction.id,
-              variant: SocialAction.variant,
-            })
-            .from(SocialAction)
-            .where(inArray(SocialAction.id, actions))
-        : [],
-      privateFiles: [
-        ...files
-          .filter((row) => row.variant === "cover")
-          .map(({ fileId }) => ({ id: fileId, variant: "chat-cover" })),
-        ...attachments.map(({ fileId }) => ({
-          id: fileId,
-          variant: "chat-attachment",
-        })),
-      ],
-    };
+    await this.removeRecordPermissions(
+      memberships.map(({ id }) => membershipRoute + "/" + id),
+    );
   }
 
   // Call under withChatSettingsLock. now() is the start of the transaction,

@@ -13,17 +13,17 @@ try {
     // cleanup for direct SQL and cascades, inside the original transaction.
     await tx`CREATE OR REPLACE FUNCTION public.sps_rc_remove_record_permissions()
       RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $fn$
-      DECLARE record_id text;
+      DECLARE record_path text;
       BEGIN
         IF TG_ARGV[1] = 'id' THEN
-          record_id := OLD.id::text;
+          record_path := TG_ARGV[0] || OLD.id::text;
         ELSE
-          record_id := to_jsonb(OLD)->>TG_ARGV[1];
+          record_path := TG_ARGV[0] || (to_jsonb(OLD)->>TG_ARGV[1]);
         END IF;
         DELETE FROM ${tx(getTableUniqueName(Table))}
           WHERE ${tx(Table.type.name)} = 'HTTP'
-            AND ${tx(Table.method.name)} IN ('GET', 'HEAD')
-            AND ${tx(Table.path.name)} = TG_ARGV[0] || record_id;
+            AND (${tx(Table.path.name)} = record_path
+              OR starts_with(${tx(Table.path.name)}, record_path || '/'));
         RETURN NULL;
       END $fn$`;
     await tx`CREATE OR REPLACE FUNCTION public.sps_rc_bind_record_cleanup(

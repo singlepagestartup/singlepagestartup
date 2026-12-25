@@ -18,7 +18,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
     action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
   ) {
-    if (action !== "restore") return;
+    if (action !== "restore") {
+      return;
+    }
+    const roleFilter = {
+      and: [{ column: "roleId", method: "eq", value: record.roleId }],
+    };
+    await trackRepositoryRead(ProductRole, this.db, roleFilter, {
+      endpoints: false,
+    });
     const [entitlement] = await this.db
       .select({ id: ProductRole.id })
       .from(ProductRole)
@@ -29,19 +37,26 @@ export class Repository extends DatabaseRepository<typeof Table> {
         "Conflict error. A revoked product role must be granted by fulfillment",
       );
     }
+    await trackRepositoryRead(Role, this.db, {
+      and: [{ column: "id", method: "eq", value: record.roleId }],
+    });
     const [role] = await this.db
       .select({ variant: Role.variant })
       .from(Role)
       .where(eq(Role.id, record.roleId))
       .for("update");
     if (role?.variant === "personal") {
+      await trackRepositoryRead(Table, this.db, roleFilter, {
+        endpoints: false,
+      });
       const [assigned] = await this.db
         .select({ id: Table.id })
         .from(Table)
         .where(and(isNull(Table.deletedAt), eq(Table.roleId, record.roleId)))
         .limit(1);
-      if (assigned)
+      if (assigned) {
         throw new Error("Conflict error. Personal role already assigned");
+      }
     }
   }
 

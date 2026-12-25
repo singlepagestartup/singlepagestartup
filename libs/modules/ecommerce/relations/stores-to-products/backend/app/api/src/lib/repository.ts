@@ -34,6 +34,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
     _action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
   ) {
+    await trackRepositoryRead(
+      OfferAttribute,
+      this.db,
+      {
+        and: [{ column: "storesToProductsId", method: "eq", value: record.id }],
+      },
+      { endpoints: false },
+    );
     const [price] = await this.db
       .select({ id: OfferAttribute.id })
       .from(OfferAttribute)

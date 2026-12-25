@@ -1,6 +1,10 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository, type ISeedResult } from "@sps/shared-backend-api";
+import {
+  trackRepositoryRead,
+  DatabaseRepository,
+  type ISeedResult,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -59,6 +63,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return;
     }
     await this.inTransaction(async () => {
+      await trackRepositoryRead(
+        Table,
+        this.db,
+        { and: [{ column: "id", method: "inArray", value: placementIds }] },
+        { endpoints: false },
+      );
       const rows = await this.db
         .select({ id: Table.id })
         .from(Table)

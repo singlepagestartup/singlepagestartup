@@ -28,6 +28,7 @@ import { Table as File } from "@sps/file-storage/models/file/backend/repository/
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
+import { serviceBootstrap as threadBootstrap } from "@sps/social/models/thread/backend/app/api/src/lib/bootstrap";
 import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
 import { Table as ChatMember } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import {
@@ -401,6 +402,154 @@ it("updates access to past messages, attachments, previews and receipts across i
     ),
   ).rejects.toBe(rollback);
 });
+
+/**
+ * Given one message placed in two chats,
+ * when an administrator destroys one link and then deletes the last link,
+ * the message stays hidden until that last link and its owner are restored.
+ */
+it("keeps a hidden message out of ordinary reads when removing its last placement", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const { social } = subject.modules;
+  const rollback = new Error("Discard chat placement fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const first = await social.chat.create({
+          data: { slug: randomUUID() },
+        });
+        const second = await social.chat.create({
+          data: { slug: randomUUID() },
+        });
+        const message = await social.message.create({
+          data: { description: "Shared" },
+        });
+        const link = (chatId: string) =>
+          social.chatsToMessages.create({
+            data: { chatId, messageId: message.id },
+          });
+        const a = await link(first.id);
+        const b = await link(second.id);
+        const hide = async (id: string) => {
+          const row = await social.chatsToMessages.delete({ id });
+          return {
+            id,
+            deletedAt: row.deletedAt!.toISOString(),
+            confirm: true as const,
+          };
+        };
+        const filter = {
+          params: {
+            filters: {
+              and: [{ column: "id", method: "eq" as const, value: message.id }],
+            },
+          },
+        };
+        await social.chatsToMessages.destroy(await hide(a.id));
+        await expect(social.message.count(filter)).resolves.toBe(1);
+        const last = await hide(b.id);
+        await expect(social.message.count(filter)).resolves.toBe(0);
+        const chat = await social.chat.delete({ id: second.id });
+        await expect(social.chatsToMessages.destroy(last)).rejects.toThrow(
+          "Conflict error",
+        );
+        await expect(social.message.find(filter)).resolves.toEqual([]);
+        await expect(
+          social.message.findById({ id: message.id }),
+        ).resolves.toBeFalsy();
+        await expect(social.chatsToMessages.restore(last)).rejects.toThrow(
+          "Conflict error",
+        );
+        await social.chat.restore({
+          id: second.id,
+          deletedAt: chat.deletedAt!.toISOString(),
+        });
+        await expect(social.message.count(filter)).resolves.toBe(0);
+        await social.chatsToMessages.restore(last);
+        await expect(
+          social.message.findById({ id: message.id }),
+        ).resolves.toMatchObject({ id: message.id });
+        const hidden = await social.message.delete({ id: message.id });
+        await social.message.destroy({
+          id: message.id,
+          deletedAt: hidden.deletedAt!.toISOString(),
+          confirm: true,
+        });
+        await expect(social.message.count(filter)).resolves.toBe(0);
+        await expect(social.chatsToMessages.restore(last)).rejects.toThrow(
+          "Not Found error",
+        );
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+}, 60000);
+
+/**
+ * Given a project that retains its threads,
+ * when its effective thread service refuses permanent removal,
+ * the owner can still restore the chat with the original message and thread.
+ */
+it("rolls back earlier child removals when the project retains a thread", async () => {
+  const refusal = new Error(
+    "Conflict error. Project policy retains this thread",
+  );
+  const assembly = createAppAssembly(({ overrideServiceWith }) => {
+    overrideServiceWith(threadBootstrap, (scope) => {
+      const thread = threadBootstrap
+        .createService(createAppAssembly())
+        .withAppAssembly(scope);
+      thread.destroyWithChat = async () => {
+        throw refusal;
+      };
+      return thread;
+    });
+  });
+  const { social } = configureSubjectRecordAccess(assembly).modules;
+  registerRecordRoute(
+    chatRoute,
+    social.chat.repository.configuration?.repository,
+  );
+  const rollback = new Error("Discard project retention fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const chat = await social.chat.create({ data: { slug: randomUUID() } });
+        const message = await social.message.create({
+          data: { description: "Retained" },
+        });
+        const thread = await social.thread.create({
+          data: { slug: randomUUID() },
+        });
+        await social.chatsToMessages.create({
+          data: { chatId: chat.id, messageId: message.id },
+        });
+        await social.chatsToThreads.create({
+          data: { chatId: chat.id, threadId: thread.id },
+        });
+        const row = await social.chat.delete({ id: chat.id });
+        const version = {
+          id: chat.id,
+          deletedAt: row.deletedAt!.toISOString(),
+        };
+        await expect(
+          social.message.destroyWithChat(message.id),
+        ).rejects.toThrow("Conflict error");
+        await expect(
+          social.chat.destroy({ ...version, confirm: true }),
+        ).rejects.toBe(refusal);
+        await social.chat.restore(version);
+        await expect(
+          social.message.findById({ id: message.id }),
+        ).resolves.toMatchObject({ description: "Retained" });
+        await expect(
+          social.thread.findById({ id: thread.id }),
+        ).resolves.toMatchObject({ id: thread.id });
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+}, 60000);
 
 /**
  * Given two chats that share a message and a private cover.

@@ -62,6 +62,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new PrivateContent(this.repository);
   }
 
+  removeUnreferencedPrivateFile(id: string, variant: string) {
+    return this.repository.inTransaction(async () => {
+      if (!(await this.repository.lockUnreferencedPrivateFile(id, variant))) {
+        return false;
+      }
+      await this.privateContent.delete({ id, variant });
+      return true;
+    });
+  }
+
   exportSnapshotFiles(
     directory: string,
     records: readonly Record<string, unknown>[],
@@ -266,10 +276,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   configurePublicationImageScope(
     scope: NonNullable<Repository["publicationImageScope"]>,
-    track?: Repository["trackPublicationImageReads"],
   ) {
     this.repository.publicationImageScope = scope;
-    this.repository.trackPublicationImageReads = track;
   }
 
   configureAttachmentInvalidation(invalidate: (id: string) => Promise<void>) {

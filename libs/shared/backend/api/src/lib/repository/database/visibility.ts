@@ -13,6 +13,7 @@ interface IEndpoint {
 }
 
 interface IRecordOwner {
+  child: PgTable;
   placement: PgTable;
   childId: PgColumn;
   owner: PgTable;
@@ -20,6 +21,7 @@ interface IRecordOwner {
 }
 
 const owners = new WeakMap<PgTable, IRecordOwner>();
+const placements = new WeakMap<PgTable, IRecordOwner>();
 const references = new WeakMap<PgTable, IEndpoint[]>();
 
 const additional = new Map<PgTable, Map<PgColumn, PgTable>>();
@@ -49,7 +51,17 @@ export function registerRecordOwner(
   owner: PgTable,
   ownerId: PgColumn,
 ) {
-  owners.set(child, { placement, childId, owner, ownerId });
+  const link = { child, placement, childId, owner, ownerId };
+  owners.set(child, link);
+  placements.set(placement, link);
+}
+
+export function recordOwner(table: PgTable) {
+  return owners.get(table);
+}
+
+export function recordPlacement(table: PgTable) {
+  return placements.get(table);
 }
 
 export function registerEndpointModel(
@@ -198,6 +210,15 @@ function condition(table: PgTable, path: Set<PgTable>, alias?: string): SQL {
 /** Scope normal queries, including links whose endpoints are themselves links. */
 export function activeRecord(table: PgTable): SQL {
   return condition(table, new Set());
+}
+
+/** When restoring the existing placement, require both endpoints to be
+ * active, but do not require a second placement for the same child. */
+export function restorableEndpoint(table: PgTable, placement: PgTable): SQL {
+  if (owners.get(table)?.placement === placement) {
+    return condition(table, new Set([placement]));
+  }
+  return activeRecord(table);
 }
 
 export function recordState(table: PgTable, deleted?: "only") {

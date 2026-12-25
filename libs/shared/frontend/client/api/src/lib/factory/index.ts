@@ -660,23 +660,29 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
           })(mutationFunctionProps);
         },
         onSuccess: async (data, variables, onMutateResult, context) => {
-          // 1. Internal cache handling - patch list and findById caches.
-          if (data && typeof data === "object" && "id" in data) {
-            const item = data as T & { id: string };
+          // Keep the draft and the other record intact if the API returns another ID.
+          const id = variables?.id || props?.id;
+          if (
+            id &&
+            data &&
+            typeof data === "object" &&
+            "id" in data &&
+            data.id === id
+          ) {
             patchInListQueries(
               factoryProps.queryClient,
               factoryProps.route,
-              item.id,
-              item,
+              id,
+              { ...data, id },
             );
             // Also patch the findById cache (key prefix route/id).
             const findByIdQueries = factoryProps.queryClient
               .getQueryCache()
-              .findAll({ queryKey: [`${factoryProps.route}/${item.id}`] });
+              .findAll({ queryKey: [`${factoryProps.route}/${id}`] });
             for (const q of findByIdQueries) {
               factoryProps.queryClient.setQueryData<T>(q.queryKey, (old) => {
                 if (!old || typeof old !== "object") return old;
-                return { ...old, ...item };
+                return { ...old, ...data };
               });
             }
           }
@@ -725,8 +731,8 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
         onSuccess: async (data, variables, onMutateResult, context) => {
           // 1. Internal cache handling - remove from lists and findById cache.
           if (data && typeof data === "object" && "id" in data) {
-            const item = data as T & { id: string };
-            await finishChange(item.id);
+            const id = variables?.id || props?.id;
+            if (id && data.id === id) await finishChange(id);
           } else {
             // Fallback: no usable id in response - targeted list invalidation.
             void factoryProps.queryClient.invalidateQueries({

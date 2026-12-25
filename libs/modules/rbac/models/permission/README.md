@@ -125,10 +125,10 @@ its grants alone. To change the audience, edit the exact GET grant in
 
 The insert and its initial grant share a transaction. Repeating the grant
 preserves the existing permission and any role assignments. A soft deletion
-keeps those assignments for restoration. Physical deletion removes exact
-HTTP GET and HEAD grants for the UUID and for rows removed by a foreign key
-cascade. It succeeds if a grant is already absent. Other methods, routes and
-templates keep their permissions.
+keeps those assignments for restoration. Physical deletion removes all HTTP
+permissions for the record's exact path and its subroutes, including
+`/restore` and `/destroy`. The same rule applies to each row removed by a
+foreign key cascade. Other records and route templates keep their permissions.
 
 The mounted Subject controller checks current session state, permissions
 and role assignments for every protected HTTP request. Consistency tracks

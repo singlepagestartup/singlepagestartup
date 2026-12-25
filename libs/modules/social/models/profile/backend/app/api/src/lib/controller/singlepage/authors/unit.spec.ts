@@ -62,7 +62,12 @@ function fixture() {
   const repository = {
     find: jest.fn().mockResolvedValue([profile]),
     count: jest.fn().mockResolvedValue(1),
-    findFirstByField: jest.fn().mockResolvedValue(profile),
+    findFirstByField: jest.fn(
+      async (field: string, value: string, deleted?: "only") =>
+        field === "id" && value === profile.id && !deleted
+          ? profile
+          : undefined,
+    ),
   };
   const dependencies = {
     article: { find: jest.fn().mockResolvedValue([{ id: articleId }]) },
@@ -142,7 +147,6 @@ it("keeps standard Profile list/count/detail on the CRUD model contract", async 
   const detail = await app.request(`/${profileId}`);
   expect(detail.status).toBe(200);
   expect(await detail.json()).toEqual({ data: profile });
-  expect(repository.findFirstByField).toHaveBeenCalledWith("id", profileId);
   for (const dependency of Object.values(dependencies))
     expect(
       "find" in dependency ? dependency.find : dependency.findById,

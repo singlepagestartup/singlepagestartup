@@ -9,9 +9,7 @@ import {
 import type { IModel as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../../index";
 
-import { DatabaseRepository } from "@sps/shared-backend-api";
-import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model";
-import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
+import { route as chatFileRoute } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
 import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
@@ -218,41 +216,15 @@ export class Service {
   // deleted chat. Ordinary removal keeps membership grants and files intact.
   async beforeDestroy(chatId: string) {
     const { social, fileStorage } = this.subject.modules;
-    const records =
-      await this.subject.repository.chatContentsForDestroy(chatId);
-    if (
-      records.messages.some(
-        (row) =>
-          row.variant === "customer-work" ||
-          row.variant === PLACED_ORDER_SUPPORT_MESSAGE_VARIANT ||
-          row.workReplyKey,
-      ) ||
-      records.actions.some((row) => row.variant === CHAT_BUTTON_ACTION_VARIANT)
-    ) {
-      throw new Error(
-        "Conflict error. The conversation contains protected work records",
-      );
-    }
-    for (const [service, ids] of [
-      [social.message, records.messages.map(({ id }) => id)],
-      [social.action, records.actions.map(({ id }) => id)],
-      [social.thread, records.threads],
-    ] as const) {
-      if (!(service.repository instanceof DatabaseRepository)) {
-        throw new Error(
-          "Configuration error. Chat cleanup requires a database repository",
-        );
-      }
-      for (const id of ids) await service.repository.purgeForMaintenance(id);
-    }
-    for (const { id, variant } of records.privateFiles) {
-      if (
-        await fileStorage.file.repository.lockUnreferencedPrivateFile(
-          id,
-          variant,
-        )
-      ) {
-        await fileStorage.file.privateContent.delete({ id, variant });
+    const { placementIds, privateFiles } = await social.chat.destroyContents(
+      chatId,
+      () => this.subject.repository.removeChatMembershipAccess(chatId),
+    );
+    await this.subject.repository.removeRecordPermissions(
+      placementIds.map((id) => chatFileRoute + "/" + id),
+    );
+    for (const { id, variant } of privateFiles) {
+      if (await fileStorage.file.removeUnreferencedPrivateFile(id, variant)) {
         await this.subject.repository.removeRecordPermissions([
           fileRoute + "/" + id,
           protectedFileContentPath("me", id),

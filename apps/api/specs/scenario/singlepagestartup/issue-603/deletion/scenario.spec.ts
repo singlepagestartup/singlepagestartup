@@ -132,9 +132,13 @@ it("propagates a deletion even when the recipient assigned a different ID", asyn
             .set({ adminTitle: "Competing edit" })
             .where(eq(Table.id, id));
           await expect(publish()).rejects.toThrow("Divergent snapshot version");
+          // The last write preceded a backwards clock adjustment on the source.
           await first
             .update(Table)
-            .set({ adminTitle: "Published" })
+            .set({
+              adminTitle: "Published",
+              updatedAt: new Date(Date.now() + 60_000),
+            })
             .where(eq(Table.id, id));
           await source.delete({ id });
           await publish();
@@ -165,6 +169,34 @@ it("propagates a deletion even when the recipient assigned a different ID", asyn
             id: remoteId,
             deletedAt: null,
           });
+          // A normal edit and a conditional write must both advance the
+          // restored revision, even while the clock is behind it.
+          await source.update({ id, data: { adminTitle: "Revised" } });
+          await publish();
+          expect(await recipient.findById({ id: remoteId })).toMatchObject({
+            adminTitle: "Revised",
+          });
+          await source.repository.consumeFirstByField(
+            "id",
+            id,
+            { adminTitle: "Confirmed" },
+            { and: [{ column: "adminTitle", method: "eq", value: "Revised" }] },
+          );
+          await source.delete({ id });
+          await publish();
+          expect(await recipient.findById({ id: remoteId })).toBeFalsy();
+          const [again] = await recipient.find({ params: { deleted: "only" } });
+          expect(again).toMatchObject({
+            id: remoteId,
+            adminTitle: "Confirmed",
+          });
+          await source.restore({
+            id,
+            deletedAt: again.deletedAt!.toISOString(),
+          });
+          await publish();
+
+          // Permanent removal before publishing another deletion is local.
           await source.delete({ id });
           const [removed] = await first
             .select()

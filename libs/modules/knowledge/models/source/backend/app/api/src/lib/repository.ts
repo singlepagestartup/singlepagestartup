@@ -31,6 +31,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     track: (db) => trackRepositoryRead(SourceChunk, db),
     async linked(db, id) {
       // Hidden associations still own the text until permanent removal.
+      await trackRepositoryRead(
+        SourceChunk,
+        db,
+        { and: [{ column: "chunkId", method: "eq", value: id }] },
+        { endpoints: false },
+      );
       const [link] = await db
         .select({ id: SourceChunk.id })
         .from(SourceChunk)
@@ -42,11 +48,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   // Capture ownership under the Source lock before FK cascades remove the links.
   async retainedChildren(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     await this.db
       .select({ id: Table.id })
       .from(Table)
       .where(eq(Table.id, id))
       .for("update");
+    await trackRepositoryRead(
+      SourceFile,
+      this.db,
+      { and: [{ column: "sourceId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const links = await this.db
       .select({
         variant: SourceFile.variant,
@@ -56,6 +71,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(eq(SourceFile.sourceId, id))
       .orderBy(asc(SourceFile.fileStorageModuleFileId))
       .for("update");
+    await trackRepositoryRead(
+      SourceChunk,
+      this.db,
+      { and: [{ column: "sourceId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const chunks = await this.db
       .select({ id: SourceChunk.chunkId })
       .from(SourceChunk)
@@ -66,6 +87,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async attachedSources(fileId: string) {
     // Invalidation includes hidden owners. Otherwise restore can publish stale file content.
+    await trackRepositoryRead(
+      SourceFile,
+      this.db,
+      {
+        and: [
+          { column: "fileStorageModuleFileId", method: "eq", value: fileId },
+        ],
+      },
+      { endpoints: false },
+    );
+    await trackRepositoryRead(Table, this.db);
     return this.db
       .select()
       .from(Table)

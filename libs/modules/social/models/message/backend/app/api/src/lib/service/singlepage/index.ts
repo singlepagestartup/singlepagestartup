@@ -48,6 +48,16 @@ export class Service extends CRUDService<Message> {
     });
   }
 
+  destroyWithChat(id: string) {
+    return (this.repository as Repository).destroyOwned(id, (record) => {
+      if (this.isWorkMessage(record)) {
+        throw new Error(
+          "Conflict error. The conversation contains protected work records",
+        );
+      }
+    });
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -184,12 +194,16 @@ export class Service extends CRUDService<Message> {
     }
   }
 
-  private assertOrdinary(data: { variant?: unknown; workReplyKey?: unknown }) {
-    if (
+  private isWorkMessage(data: { variant?: unknown; workReplyKey?: unknown }) {
+    return (
       data.variant === "customer-work" ||
       data.variant === PLACED_ORDER_SUPPORT_MESSAGE_VARIANT ||
-      data.workReplyKey
-    ) {
+      Boolean(data.workReplyKey)
+    );
+  }
+
+  private assertOrdinary(data: { variant?: unknown; workReplyKey?: unknown }) {
+    if (this.isWorkMessage(data)) {
       throw new Error(
         "Forbidden error. Work conversation messages use the assigned workflow",
       );

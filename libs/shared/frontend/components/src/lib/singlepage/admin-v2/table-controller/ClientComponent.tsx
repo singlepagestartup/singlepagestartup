@@ -10,7 +10,6 @@ import {
   SelectContent,
   SelectItem,
   SelectValue,
-  Sheet,
   SheetTrigger,
   SheetContent,
   SheetTitle,
@@ -22,6 +21,12 @@ import { TableContext, type TableContextType } from "./Context";
 import { type IComponentProps } from "./interface";
 import { TablePagination } from "./Pagination";
 import { AdminRecordAccess, DeletedRecords, Permission } from "./Access";
+import {
+  DiscardChanges,
+  FormChanges,
+  FormDialog,
+  useFormChanges,
+} from "../../admin/form/FormDialog";
 
 const DEFAULT_SEARCHABLE_FIELDS = [
   "id",
@@ -63,7 +68,8 @@ function Controller<M extends { id?: string }>(
     allowed: boolean | undefined;
   },
 ) {
-  const [open, setOpen] = useState(false);
+  const { checks, checkChanges } = useFormChanges();
+  const [confirmLanguage, setConfirmLanguage] = useState<string>();
   const access = React.useContext(AdminRecordAccess);
   const lookaheadPagination = props.lookaheadPagination ?? props.readOnly;
   const baseSearchableFields =
@@ -83,7 +89,7 @@ function Controller<M extends { id?: string }>(
   });
 
   const setDeleted = useCallback((deleted: boolean) => {
-    setOpen(false);
+    setConfirmLanguage(undefined);
     setState((previous) =>
       Boolean(previous.deleted) === deleted
         ? previous
@@ -100,9 +106,19 @@ function Controller<M extends { id?: string }>(
           },
     );
   }, []);
+  const requestDeleted = useCallback(
+    (deleted: boolean) => {
+      // Only entering the deleted collection replaces editable forms.
+      // Losing permission must always clear the read-only collection.
+      const changed = deleted && !state.deleted && checkChanges();
+      if (changed) setConfirmLanguage(changed);
+      else setDeleted(deleted);
+    },
+    [checkChanges, setDeleted, state.deleted],
+  );
   useEffect(() => {
     const sync = () =>
-      setDeleted(
+      requestDeleted(
         props.allowed === true &&
           new URLSearchParams(window.location.search).get(props.parameter) ===
             "only",
@@ -110,16 +126,20 @@ function Controller<M extends { id?: string }>(
     sync();
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
-  }, [props.allowed, props.parameter, setDeleted]);
+  }, [props.allowed, props.parameter, requestDeleted]);
 
-  const toggleDeleted = (value: boolean | "indeterminate") => {
-    const deleted = value === true;
+  const writeMode = (deleted: boolean, resetPage: boolean) => {
     const url = new URL(window.location.href);
     if (deleted) url.searchParams.set(props.parameter, "only");
     else url.searchParams.delete(props.parameter);
-    if (props.parameter === "deleted") url.searchParams.delete("page");
+    if (resetPage && props.parameter === "deleted")
+      url.searchParams.delete("page");
     window.history.replaceState(window.history.state, "", url);
-    setDeleted(deleted);
+  };
+  const toggleDeleted = (value: boolean | "indeterminate") => {
+    const deleted = value === true;
+    writeMode(deleted, true);
+    requestDeleted(deleted);
   };
 
   const { limit } = state;
@@ -222,7 +242,7 @@ function Controller<M extends { id?: string }>(
     [state, props.allowed],
   );
 
-  return (
+  const table = (
     <DeletedRecords.Provider
       value={props.allowed && state.deleted ? (props.records ?? null) : null}
     >
@@ -302,7 +322,7 @@ function Controller<M extends { id?: string }>(
                 </label>
               )}
               {!state.deleted && !props.readOnly && props.adminForm ? (
-                <Sheet open={open} onOpenChange={setOpen}>
+                <FormDialog sheet>
                   <SheetTrigger asChild>
                     <Button
                       type="button"
@@ -325,7 +345,7 @@ function Controller<M extends { id?: string }>(
                       isServer: false,
                     })}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
             </div>
             {contextValue.deleted && (
@@ -386,5 +406,20 @@ function Controller<M extends { id?: string }>(
         </div>
       </TableContext.Provider>
     </DeletedRecords.Provider>
+  );
+  return (
+    <FormChanges.Provider value={checks}>
+      {table}
+      {confirmLanguage && props.allowed && (
+        <DiscardChanges
+          language={confirmLanguage}
+          onKeep={() => {
+            writeMode(false, false);
+            setConfirmLanguage(undefined);
+          }}
+          onDiscard={() => setDeleted(true)}
+        />
+      )}
+    </FormChanges.Provider>
   );
 }

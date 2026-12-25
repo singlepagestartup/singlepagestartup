@@ -1,9 +1,13 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import {
   activeRecord,
   logicalReferences,
   recordEndpoints,
+  recordOwner,
+  recordPlacement,
   recordState,
+  restorableEndpoint,
 } from "./visibility";
 import {
   hiddenSourceIds,
@@ -109,6 +113,31 @@ function parseOrderByColumn(column: unknown): string {
 
   return column;
 }
+
+// Compute the revision in the UPDATE so concurrent writers advance the
+// locked value. Snapshots compare milliseconds, even on higher precision columns.
+function nextWriteVersion(column: PgColumn) {
+  const zoned = "withTimezone" in column && column.withTimezone;
+  const now = zoned
+    ? methods.sql`statement_timestamp()`
+    : methods.sql`statement_timestamp() at time zone 'UTC'`;
+  const updatedAt = methods.sql`greatest(
+    date_trunc('milliseconds', ${now}),
+    date_trunc('milliseconds', ${column}) + interval '1 millisecond'
+  )`;
+  return {
+    updatedAt,
+    deletedAt: zoned ? updatedAt : methods.sql`${updatedAt} at time zone 'UTC'`,
+  };
+}
+
+// Only the parent's destroy hook can remove its exclusive children. Keep
+// this capability inside the transaction that locked the deleted parent.
+const destroying = new AsyncLocalStorage<{
+  table: PgTable;
+  id: string;
+  database: PostgresJsDatabase<any>;
+}>();
 
 @injectable()
 export class Database<
@@ -598,13 +627,9 @@ export class Database<
       .orderBy(id)
       .for("update");
     if (!rows.length) return;
-    const version = methods.sql`greatest(date_trunc('milliseconds', statement_timestamp() at time zone 'UTC'),date_trunc('milliseconds', ${updatedAt})+interval '1 millisecond')`;
     await db
       .update(table)
-      .set({
-        updatedAt: version,
-        deletedAt: methods.sql`${version} at time zone 'UTC'`,
-      })
+      .set(nextWriteVersion(updatedAt))
       .where(
         methods.and(
           where,
@@ -744,7 +769,7 @@ export class Database<
     try {
       return await this.inTransaction(async () => {
         const { row, where } = await this.lockedDeletedRecord(input);
-        await this.lockEndpoints(row);
+        await this.lockEndpoints(row, true);
         await this.beforeLifecycleChange("restore", row);
         const [saved] = await this.db
           .update(this.Table)
@@ -780,36 +805,100 @@ export class Database<
     // Roll back the whole operation even if the caller handles that error.
     return withConsistencyTransaction(this.db, async () => {
       const { row, where } = await this.lockedDeletedRecord(input);
-      for (const { table, column, discriminator } of logicalReferences(
-        this.Table,
-      )) {
-        const [link] = await this.db
-          .select({ id: column })
-          .from(table)
-          .where(
-            methods.and(
-              methods.eq(column, input.id),
-              discriminator &&
-                methods.eq(discriminator.column, discriminator.value),
-            ),
-          )
-          .limit(1);
-        if (link) {
-          throw new Error(
-            "Conflict error. Remove dependent links before permanently removing this record",
-          );
-        }
-      }
-      await this.beforeLifecycleChange("destroy", row);
-      const route = recordRouteFor(this.configuration.repository);
-      if (route) await beforeRecordDestroy(this.appAssembly, route, row);
-      const deleted = await this.deleteRow(where);
-      if (!deleted) {
-        throw new Error("Conflict error. Record changed during removal");
-      }
-      await this.notifyLifecycle("destroy", row);
+      await this.destroyLocked(row, where);
       return { id: input.id, destroyed: true };
     });
+  }
+
+  protected requireDestroying(id: string) {
+    const parent = destroying.getStore();
+    if (
+      parent?.table !== this.Table ||
+      parent.id !== id ||
+      parent.database !== this.db
+    ) {
+      throw new Error("Conflict error. The owner is not being destroyed");
+    }
+  }
+
+  /** Internal service operation, unavailable through public CRUD. */
+  async destroyOwned(id: string, validate?: (row: T["$inferSelect"]) => void) {
+    const parent = destroying.getStore();
+    const link = recordOwner(this.Table);
+    if (
+      !parent ||
+      parent.database !== this.db ||
+      link?.owner !== parent.table
+    ) {
+      throw new Error("Conflict error. The owner is not being destroyed");
+    }
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
+    const where = methods.and(methods.eq(this.Table.id, id), this.writeScope);
+    const [row] = await this.db
+      .select()
+      .from(this.Table as PgTable)
+      .where(where)
+      .for("update");
+    if (!row) {
+      throw new Error(
+        "Conflict error. The owned record is missing or protected",
+      );
+    }
+    // A hidden second placement can still be restored. Check after the
+    // child lock, which conflicts with an attachment's FOR KEY SHARE.
+    await trackRepositoryRead(link.placement, this.db);
+    const links = await this.db
+      .select({ ownerId: link.ownerId })
+      .from(link.placement)
+      .where(methods.eq(link.childId, id));
+    if (!links.length || links.some(({ ownerId }) => ownerId !== parent.id)) {
+      throw new Error(
+        "Conflict error. The owner does not have exclusive use of this record",
+      );
+    }
+    const child = row as T["$inferSelect"];
+    validate?.(child);
+    await this.destroyLocked(child, where);
+  }
+
+  private async destroyLocked(
+    row: T["$inferSelect"],
+    where: methods.SQL | undefined,
+  ) {
+    for (const { table, column, discriminator } of logicalReferences(
+      this.Table,
+    )) {
+      const [link] = await this.db
+        .select({ id: column })
+        .from(table)
+        .where(
+          methods.and(
+            methods.eq(column, row.id),
+            discriminator &&
+              methods.eq(discriminator.column, discriminator.value),
+          ),
+        )
+        .limit(1);
+      if (link) {
+        throw new Error(
+          "Conflict error. Remove dependent links before permanently removing this record",
+        );
+      }
+    }
+    await this.protectLastPlacement(row);
+    await this.beforeLifecycleChange("destroy", row);
+    const route = recordRouteFor(this.configuration.repository);
+    if (route) {
+      await destroying.run(
+        { table: this.Table, id: row.id, database: this.db },
+        () => beforeRecordDestroy(this.appAssembly, route, row),
+      );
+    }
+    const deleted = await this.deleteRow(where);
+    if (!deleted) {
+      throw new Error("Conflict error. Record changed during removal");
+    }
+    await this.notifyLifecycle("destroy", row);
   }
 
   /** For the owning retention job only. There is no REST or CRUD service route. */
@@ -817,6 +906,50 @@ export class Database<
     await this.inTransaction(async () => {
       await this.deleteRow(methods.eq(this.Table.id, id));
     });
+  }
+
+  private async protectLastPlacement(row: T["$inferSelect"]) {
+    const link = recordPlacement(this.Table);
+    if (!link) {
+      return;
+    }
+    const columns = methods.getTableColumns(this.Table);
+    const key = Object.keys(columns).find(
+      (name) => columns[name] === link.childId,
+    );
+    if (!key || !row[key]) {
+      throw new Error("Configuration error. Missing placement endpoint");
+    }
+    const childId = row[key];
+    const { id } = methods.getTableColumns(link.child);
+    await trackRepositoryRead(link.child, this.db, {
+      and: [{ column: "id", method: "eq", value: childId }],
+    });
+    // Serialize competing removals on the child, then read the surviving
+    // links in a fresh statement, including links to hidden owners.
+    await this.db
+      .select({ id })
+      .from(link.child)
+      .where(methods.eq(id, childId))
+      .for("update");
+    await this.trackRead({
+      and: [{ column: key, method: "eq", value: childId }],
+    });
+    const [other] = await this.db
+      .select({ id: this.Table.id })
+      .from(this.Table as PgTable)
+      .where(
+        methods.and(
+          methods.eq(link.childId, childId),
+          methods.ne(this.Table.id, row.id),
+        ),
+      )
+      .limit(1);
+    if (!other) {
+      throw new Error(
+        "Conflict error. Restore the last placement or remove its contents first",
+      );
+    }
   }
 
   private async deleteRow(where: methods.SQL | undefined) {
@@ -836,7 +969,7 @@ export class Database<
 
   /** Lifecycle transitions take FOR UPDATE. KEY SHARE conflicts with those
    * transitions and still allows payment work holding FOR NO KEY UPDATE. */
-  protected async lockEndpoints(data: Record<string, any>) {
+  protected async lockEndpoints(data: Record<string, any>, restoring = false) {
     const columns = methods.getTableColumns(this.Table);
     for (const { column, target, table, discriminator } of recordEndpoints(
       this.Table,
@@ -850,7 +983,14 @@ export class Database<
       const [row] = await this.db
         .select({ id: target })
         .from(table)
-        .where(methods.and(methods.eq(target, data[key]), activeRecord(table)))
+        .where(
+          methods.and(
+            methods.eq(target, data[key]),
+            restoring
+              ? restorableEndpoint(table, this.Table)
+              : activeRecord(table),
+          ),
+        )
         .for("key share");
       if (!row) {
         throw new Error("Conflict error. The linked record is unavailable");
@@ -1021,9 +1161,7 @@ export class Database<
     return order;
   }
 
-  private parseUpdate(
-    data: Partial<T["$inferInsert"]>,
-  ): Partial<T["$inferInsert"]> {
+  private parseUpdate(data: Partial<T["$inferInsert"]>) {
     const supplied = this.prepareWritableData({ ...data });
     delete supplied.deletedAt;
     const parsed: Partial<T["$inferInsert"]> = this.insertSchema
@@ -1034,6 +1172,14 @@ export class Database<
       if (!Object.hasOwn(supplied, key) || supplied[key] === undefined) {
         delete parsed[key];
       }
+    }
+    // The CRUD action strips client revisions. Public seed carries its own
+    // source timestamp, and verified snapshots write their version directly.
+    if (this.Table.updatedAt && !data.updatedAt) {
+      return {
+        ...parsed,
+        updatedAt: nextWriteVersion(this.Table.updatedAt).updatedAt,
+      };
     }
     return parsed;
   }

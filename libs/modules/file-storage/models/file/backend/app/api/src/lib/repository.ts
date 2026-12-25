@@ -40,14 +40,16 @@ export type TCommerceReceiptGuard = (
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  publicationImageScope?: (fileId: typeof Table.id) => SQL;
-  trackPublicationImageReads?: (db: Repository["db"]) => Promise<void>;
+  publicationImageScope?: {
+    condition: SQL;
+    track: (db: Repository["db"]) => Promise<void>;
+  };
 
   protected override async trackRead(
     filters?: Parameters<typeof trackRepositoryRead>[2],
   ) {
     await super.trackRead(filters);
-    await this.trackPublicationImageReads?.(this.db);
+    await this.publicationImageScope?.track(this.db);
   }
 
   private get visibleImage() {
@@ -57,7 +59,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           // Only the separately authorized deleted collection can reach it.
           isNotNull(Table.deletedAt),
           ne(Table.variant, publicPublicationImageVariant),
-          this.publicationImageScope(Table.id),
+          this.publicationImageScope.condition,
         )
       : undefined;
   }
@@ -67,6 +69,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockPublicationImageForCleanup(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [image] = await this.db
       .select()
       .from(Table)
@@ -107,6 +112,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockUnreferencedPrivateFile(id: string, variant: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [row] = await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -128,6 +136,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }) {
     // Both private and inline object paths encode the File ID. Mapping such a
     // row to another local UUID would leave it pointing at a different object.
+    await trackRepositoryRead(Table, this.db);
     const matches = await this.db
       .select({ id: Table.id, file: Table.file })
       .from(Table)
@@ -203,6 +212,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   withFileLock<T>(id: string, operation: () => Promise<T>) {
     const run = async () => {
       // Serialize all lifecycle operations, including a restore or a destroy.
+      await trackRepositoryRead(Table, this.db, {
+        and: [{ column: "id", method: "eq", value: id }],
+      });
       await this.db
         .select({ id: Table.id })
         .from(Table)
