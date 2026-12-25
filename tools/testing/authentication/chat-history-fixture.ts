@@ -8,20 +8,21 @@ import { Table as Permission } from "@sps/rbac/models/permission/backend/reposit
 import { Table as RolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import {
+  consistencyContext,
   createAppAssembly,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
-import { Table as Message } from "@sps/social/models/message/backend/repository/database";
-import { Table as Thread } from "@sps/social/models/thread/backend/repository/database";
+import { Table as Action } from "@sps/social/models/action/backend/repository/database";
+import { Table as ChatAction } from "@sps/social/relations/chats-to-actions/backend/repository/database";
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
-import { and, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, like, or, sql } from "drizzle-orm";
 import { purgeFixtureRecord } from "../browser-cleanup";
 
 export async function prepareHistoryChat(ownerId: string, memberId: string) {
   const subject = configureSubjectRecordAccess(createAppAssembly());
-  const db = getDrizzle({});
+  const db: ReturnType<typeof getDrizzle> =
+    consistencyContext.getStore()?.database ?? getDrizzle({});
   const slug = "history-" + randomUUID();
   const title = "Переписка " + slug.slice(-12);
   const filename = slug + ".txt";
@@ -81,10 +82,23 @@ export async function prepareHistoryChat(ownerId: string, memberId: string) {
     await withConsistencyTransaction(db, async () => {
       for (const id of permissionIds)
         await purgeFixtureRecord(subject.module.role.module.permission, id);
-      const { chat: chats, thread: threads, message } = subject.modules.social;
-      for (const id of messageIds) await purgeFixtureRecord(message, id);
-      await purgeFixtureRecord(threads, thread.id);
-      await purgeFixtureRecord(chats, chat.id);
+      const social = subject.modules.social;
+      // Include expired typing indicators already in the trash.
+      const typing = await db
+        .select({ id: Action.id })
+        .from(ChatAction)
+        .innerJoin(Action, eq(Action.id, ChatAction.actionId))
+        .where(
+          and(
+            eq(ChatAction.chatId, chat.id),
+            eq(Action.variant, "typing"),
+            gte(Action.createdAt, chat.createdAt),
+          ),
+        );
+      for (const { id } of typing) await purgeFixtureRecord(social.action, id);
+      for (const id of messageIds) await purgeFixtureRecord(social.message, id);
+      await purgeFixtureRecord(social.thread, thread.id);
+      await purgeFixtureRecord(social.chat, chat.id);
     });
 
     // Deleting a conversation retains notification history and stored files.
@@ -137,9 +151,6 @@ export async function prepareHistoryChat(ownerId: string, memberId: string) {
         RolePermission,
         inArray(RolePermission.permissionId, permissionIds),
       ),
-      db.$count(Chat, eq(Chat.id, chat.id)),
-      db.$count(Thread, eq(Thread.id, thread.id)),
-      db.$count(Message, inArray(Message.id, messageIds)),
       db.$count(Attachment, uploaded),
     ]);
     if (counts.some(Boolean))
