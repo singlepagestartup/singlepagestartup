@@ -4,6 +4,7 @@
  * When the buyer retries checkout or the provider confirms payment again.
  * Then the buyer sees the right cart, charges and access for that purchase.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Table as AssignmentCurrency } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database";
 import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { api as billingModulePaymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
@@ -165,7 +166,7 @@ function track(service: any, onCreate?: (id: string) => void) {
     if (entity?.id) {
       onCreate?.(entity.id);
       cleanup.push(async () => {
-        await service.repository.purgeForMaintenance(entity.id);
+        await purgeFixture(service.repository, entity.id);
       });
     }
     return entity;
@@ -274,7 +275,7 @@ async function fixture(
       const next = await createNextPeriodCart(props);
       trackOrder(next.id);
       cleanup.push(async () => {
-        await order.repository.purgeForMaintenance(next.id);
+        await purgeFixture(order.repository, next.id);
       });
       return next;
     });
@@ -3991,7 +3992,7 @@ it.each(["first", "each"] as const)(
     });
     const nextId = next.orderIds[0];
     cleanup.push(async () => {
-      await f.order.repository.purgeForMaintenance(nextId);
+      await purgeFixture(f.order.repository, nextId);
     });
     const created = await f.graph(nextId);
     expect(created.products.filter((line) => line.parentLineId)).toHaveLength(

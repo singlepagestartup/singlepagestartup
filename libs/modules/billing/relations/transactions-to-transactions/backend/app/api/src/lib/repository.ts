@@ -5,10 +5,4 @@ import { Table } from "@sps/billing/relations/transactions-to-transactions/backe
 
 @injectable()
 @injectFromBase()
-export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange() {
-    throw new Error(
-      "Conflict error. Financial ledger entries cannot be removed or restored",
-    );
-  }
-}
+export class Repository extends DatabaseRepository<typeof Table> {}

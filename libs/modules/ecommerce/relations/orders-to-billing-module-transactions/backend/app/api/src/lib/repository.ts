@@ -20,15 +20,19 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (record.variant === bankQuoteConfirmationVariant) {
-      throw new Error(
-        "Conflict error. A confirmed bank quote belongs to the payment history",
-      );
-    }
+  async hasOrderTransactions(orderId: string) {
+    await trackRepositoryRead(
+      Table,
+      this.db,
+      { and: [{ column: "orderId", method: "eq", value: orderId }] },
+      { endpoints: false },
+    );
+    const [record] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(eq(Table.orderId, orderId))
+      .limit(1);
+    return Boolean(record);
   }
 
   async acceptedBankQuotes(receiptIds: string[]) {

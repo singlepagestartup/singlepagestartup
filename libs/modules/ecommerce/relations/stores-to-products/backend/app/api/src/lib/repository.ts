@@ -30,15 +30,12 @@ import {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
+  async hasBankPrice(id: string) {
     await trackRepositoryRead(
       OfferAttribute,
       this.db,
       {
-        and: [{ column: "storesToProductsId", method: "eq", value: record.id }],
+        and: [{ column: "storesToProductsId", method: "eq", value: id }],
       },
       { endpoints: false },
     );
@@ -47,21 +44,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(OfferAttribute)
       .where(
         and(
-          eq(OfferAttribute.storesToProductsId, record.id),
+          eq(OfferAttribute.storesToProductsId, id),
           eq(OfferAttribute.variant, "bank-price"),
         ),
       )
       .limit(1);
-    if (price) {
-      throw new Error(
-        "Conflict error. A published bank offer has a price history",
-      );
-    }
-    if (await this.hasAcceptedPayment(record.id)) {
-      throw new Error(
-        "Conflict error. An offer used in an accepted payment must keep its store and product",
-      );
-    }
+    return Boolean(price);
   }
 
   atomic<T>(run: () => Promise<T>): Promise<T> {

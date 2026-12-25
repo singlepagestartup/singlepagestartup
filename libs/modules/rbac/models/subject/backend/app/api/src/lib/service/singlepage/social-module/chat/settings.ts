@@ -9,9 +9,6 @@ import {
 import type { IModel as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../../index";
 
-import { route as chatFileRoute } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
-import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
-import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
 import type { IModel as Profile } from "@sps/social/models/profile/sdk/model";
 
@@ -210,27 +207,6 @@ export class Service {
     return this.subject.repository.withChatSettingsLock(chatId, () =>
       this.subject.modules.social.chat.delete({ id: chatId }),
     );
-  }
-
-  // Invoked only after the shared repository has checked and locked the
-  // deleted chat. Ordinary removal keeps membership grants and files intact.
-  async beforeDestroy(chatId: string) {
-    const { social, fileStorage } = this.subject.modules;
-    const { placementIds, privateFiles } = await social.chat.destroyContents(
-      chatId,
-      () => this.subject.repository.removeChatMembershipAccess(chatId),
-    );
-    await this.subject.repository.removeRecordPermissions(
-      placementIds.map((id) => chatFileRoute + "/" + id),
-    );
-    for (const { id, variant } of privateFiles) {
-      if (await fileStorage.file.removeUnreferencedPrivateFile(id, variant)) {
-        await this.subject.repository.removeRecordPermissions([
-          fileRoute + "/" + id,
-          protectedFileContentPath("me", id),
-        ]);
-      }
-    }
   }
 
   private async replaceCover(

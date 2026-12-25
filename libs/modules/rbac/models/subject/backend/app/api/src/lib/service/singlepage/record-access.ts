@@ -4,9 +4,7 @@ import {
   RBAC_PRIVILEGED_CONTEXT_KEY,
   publicationPrivateMaterialVariant,
 } from "@sps/shared-utils";
-import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
-import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { route as articleRoute } from "@sps/blog/models/article/sdk/model";
 import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
@@ -16,7 +14,6 @@ import {
 import {
   route as fileRoute,
   privatePublicationFileVariant,
-  publicPublicationImagePath,
 } from "@sps/file-storage/models/file/sdk/model";
 import type { Context } from "hono";
 import type { SubjectServiceDependencies } from "./index";
@@ -24,10 +21,7 @@ import type { SubjectServiceDependencies } from "./index";
 export class Service implements IRecordAccess {
   constructor(
     protected readonly subject: SubjectServiceDependencies<
-      | "repository"
-      | "isAuthorizedService"
-      | "publicationGrants"
-      | "socialChatSettings"
+      "repository" | "isAuthorizedService" | "publicationGrants"
     >,
   ) {}
 
@@ -40,7 +34,6 @@ export class Service implements IRecordAccess {
     return (
       !row.privateDigest &&
       row.variant !== privateArticleWidgetPlacementVariant &&
-      row.variant !== protectedTextWidgetVariant &&
       row.variant !== publicationPrivateMaterialVariant &&
       row.variant !== privatePublicationFileVariant
     );
@@ -62,38 +55,20 @@ export class Service implements IRecordAccess {
     return this.subject.repository.removeRecordPermissions([path]);
   }
 
-  async beforeDestroy(route: string, row: Record<string, any>) {
-    if (route === chatRoute) {
-      await this.subject.socialChatSettings.beforeDestroy(row.id);
-    }
-  }
-
   async lifecycle(
     action: "delete" | "restore" | "destroy",
     route: string,
     row: Record<string, any>,
   ) {
     if (action === "destroy") {
-      await this.subject.repository.removeDestroyedRecordAccess(route, row.id);
+      // The database trigger revokes grants for the row and its FK cascades.
+      await this.subject.module.role.removeOwnerRoles(route, row.id, (roleId) =>
+        this.subject.repository.hasStoredRoleAssignment(roleId),
+      );
       if (route === fileRoute) {
         await this.subject.repository.removeRecordPermissions([
           protectedFileContentPath("me", row.id),
         ]);
-      }
-      if (route === articleRoute) {
-        const files = await this.subject.repository.ownedPublicationImages(
-          row.id,
-        );
-        for (const file of files) {
-          if (
-            file.file ===
-            publicPublicationImagePath(file.id).slice("/public".length)
-          ) {
-            await this.subject.modules.fileStorage.file.removePublicationImage(
-              file,
-            );
-          }
-        }
       }
       return;
     }
@@ -148,6 +123,10 @@ export class Service implements IRecordAccess {
     }
     const visibility =
       await this.subject.repository.recordVisibility(subjectId);
+    const path = c?.req.path.replace(/\/$/, "");
+    const trash = route + "/trash";
+    const archived = path === trash || path?.startsWith(trash + "/");
+    const resource = archived ? trash : route;
     let pendingFallback:
       | ReturnType<
           typeof this.subject.module.role.module.permission.resolveCollectionReadFallback
@@ -159,12 +138,13 @@ export class Service implements IRecordAccess {
       }
       pendingFallback ??=
         this.subject.module.role.module.permission.resolveCollectionReadFallback(
-          route,
+          resource,
         );
       const permission = await pendingFallback;
-      return visibility(collection, id, {
+      return visibility(resource, id, {
+        privateGrant: archived,
         fallback: permission && {
-          collection: route,
+          collection: resource,
           permissionId: permission.id,
           permissionPath: permission.path,
         },

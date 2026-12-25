@@ -13,7 +13,6 @@ import {
 import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/server";
 import { Component as BlogModulePlacement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/server";
-import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import Client from "./client";
 import type { IComponentProps } from "./interface";
@@ -45,7 +44,6 @@ async function section(id: string, articleId: string, language: string) {
     widget.variant === "hidden"
   )
     return null;
-  if (widget.variant === protectedTextWidgetVariant) return undefined;
   return (
     <BlogModulePlacement
       key={id}

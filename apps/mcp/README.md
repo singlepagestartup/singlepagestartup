@@ -153,7 +153,8 @@ The module directory lists `restore` and `destroy` once under
 Each entity schema lists its complete set of operations.
 
 By default, `find`, `get` and `count` read active records. Set `deleted` to
-`"only"` to read deleted records with the caller's private grant. The
+`"only"` to use the collection's `/trash`, `/trash/:id` and `/trash/count`
+routes. Access follows the caller's role grants for those paths. The
 [deletion and recovery procedure](USAGE.md#delete-restore-and-destroy)
 covers the separate confirmation steps for deletion and permanent removal.
 

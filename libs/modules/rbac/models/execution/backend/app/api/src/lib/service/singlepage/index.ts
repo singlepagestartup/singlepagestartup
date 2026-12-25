@@ -40,7 +40,10 @@ import { consistencyContext, CRUDService, DI } from "@sps/shared-backend-api";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { createService as createStageLinks } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { type IModel } from "@sps/rbac/models/execution/sdk/model";
+import {
+  type IModel,
+  isTerminalExecution,
+} from "@sps/rbac/models/execution/sdk/model";
 import {
   estimateImageWork,
   estimateWorkWithFiles,
@@ -248,10 +251,22 @@ export class Service extends CRUDService<IModel> {
     );
   }
 
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (!isTerminalExecution(record))
+      throw new Error("Conflict error. The execution is still in progress");
+    if (action === "restore") return;
+    const dependency = await this.repository.deletionDependency(record.id);
+    if (dependency)
+      throw new Error(
+        "Conflict error. The execution is linked to " + dependency,
+      );
+  }
+
   latestProviderOperationsForTask(input: IProviderOperationsForTaskScope) {
-    return this.modules.rbac.subject.repository.latestProviderOperationsForTask(
-      input,
-    );
+    return this.modules.rbac.subject.latestProviderOperationsForTask(input);
   }
 
   async findForTask({

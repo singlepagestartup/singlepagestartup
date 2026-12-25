@@ -1,9 +1,8 @@
 import {
   clearHttpResponseCache,
-  defaultAppAssembly,
   consistencyContext,
   withConsistencyTransaction,
-  importRecordSnapshot,
+  seedRecords,
   type ISeedResult,
   type IDefaultApp,
 } from "@sps/shared-backend-api";
@@ -29,51 +28,46 @@ import { MIDDLEWARE_HTTP_CACHE, RBAC_SECRET_KEY } from "@sps/shared-utils";
 
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import { sql } from "drizzle-orm";
-import { createService as createFileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/bootstrap";
 
-export async function applyRecords(full: boolean) {
-  const seeds: ISeedResult[] = [];
-  const models: Pick<IDefaultApp, "seed">[] = [
-    agentApp,
-    broadcastApp,
-    hostApp,
-    websiteBuilderApp,
-    crmApp,
-    blogApp,
-    notificationApp,
-    billingApp,
-    ecommerceApp,
-    socialApp,
-    knowledgeApp,
-    fileStorageApp,
-    startupApp,
-    analyticApp,
-  ];
-  const relations: Pick<IDefaultApp, "seed">[] = [
-    agentApp,
-    hostApp,
-    broadcastApp,
-    websiteBuilderApp,
-    notificationApp,
-    blogApp,
-    crmApp,
-    billingApp,
-    ecommerceApp,
-    knowledgeApp,
-    socialApp,
-    fileStorageApp,
-    startupApp,
-    analyticApp,
-  ];
-  if (!full) {
-    models.splice(11, 0, rbacApp);
-    relations.splice(11, 0, rbacApp);
-  }
-  const batches = [
-    { type: "model" as const, apps: models },
-    { type: "relation" as const, apps: relations },
-  ];
-  if (full) {
+export async function applyRecords(directory?: string) {
+  return seedRecords(async () => {
+    const seeds: ISeedResult[] = [];
+    const models: Pick<IDefaultApp, "seed">[] = [
+      agentApp,
+      broadcastApp,
+      hostApp,
+      websiteBuilderApp,
+      crmApp,
+      blogApp,
+      notificationApp,
+      billingApp,
+      ecommerceApp,
+      socialApp,
+      knowledgeApp,
+      fileStorageApp,
+      startupApp,
+      analyticApp,
+    ];
+    const relations: Pick<IDefaultApp, "seed">[] = [
+      agentApp,
+      hostApp,
+      broadcastApp,
+      websiteBuilderApp,
+      notificationApp,
+      blogApp,
+      crmApp,
+      billingApp,
+      ecommerceApp,
+      knowledgeApp,
+      socialApp,
+      fileStorageApp,
+      startupApp,
+      analyticApp,
+    ];
+    const batches = [
+      { type: "model" as const, apps: models },
+      { type: "relation" as const, apps: relations },
+    ];
     // Host placements need RBAC Widgets before the first relation batch.
     // HTTP permissions can point at those same placements by their local ID.
     const permissions: typeof models = [];
@@ -95,56 +89,36 @@ export async function applyRecords(full: boolean) {
       { type: "model", apps: permissions },
       { type: "relation", apps: grants },
     );
-  }
-  for (const { type, apps } of batches) {
-    for (const app of apps) {
-      const imported = await app.seed({ type, seeds });
-      seeds.push(...(Array.isArray(imported) ? imported : [imported]));
+    for (const { type, apps } of batches) {
+      for (const app of apps) {
+        const imported = await app.seed({ type, seeds });
+        seeds.push(...(Array.isArray(imported) ? imported : [imported]));
+      }
     }
-  }
+  }, directory);
 }
 
 if (import.meta.main)
   (async () => {
     rbacApp.configureRecordAccess();
-    const directory = process.env.SEED_SNAPSHOT_DIR;
-    const release = process.env.SEED_SNAPSHOT_RELEASE;
     const verifyOnly = process.argv.includes("--verify-only");
-    if (directory || release || verifyOnly) {
-      if (!directory || !release) {
-        throw new Error(
-          "Both SEED_SNAPSHOT_DIR and SEED_SNAPSHOT_RELEASE are required",
-        );
-      }
-      const files = createFileService(defaultAppAssembly);
-      const verified = new Error("Roll back snapshot verification");
-      let summary: Awaited<ReturnType<typeof importRecordSnapshot>> | undefined;
-      await withConsistencyTransaction(getDrizzle({}), async () => {
-        const tx = consistencyContext.getStore()!.database;
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtext('snapshot-import'))`,
-        );
-        summary = await importRecordSnapshot({
-          directory,
-          release,
-          files: files.repository.configuration.repository.seed.active
-            ? (dir, rows) => files.importSnapshotFiles(dir, rows)
-            : undefined,
-          seed: () => applyRecords(true),
-        });
-        if (verifyOnly) throw verified;
-      }).catch((error) => {
-        if (error !== verified) throw error;
-      });
-      logger.info({
-        event: verifyOnly ? "api.seed.verified" : "api.seed.complete",
-        release,
-        summary,
-      });
-      if (verifyOnly) return;
-    } else {
-      await applyRecords(false);
-    }
+    const verified = new Error("Roll back seed verification");
+    let summary: Awaited<ReturnType<typeof applyRecords>> | undefined;
+    await withConsistencyTransaction(getDrizzle({}), async () => {
+      const tx = consistencyContext.getStore()!.database;
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('repository-seed'))`,
+      );
+      summary = await applyRecords();
+      if (verifyOnly) throw verified;
+    }).catch((error) => {
+      if (error !== verified) throw error;
+    });
+    logger.info({
+      event: verifyOnly ? "api.seed.verified" : "api.seed.complete",
+      summary,
+    });
+    if (verifyOnly) return;
 
     if (MIDDLEWARE_HTTP_CACHE === "true") {
       try {

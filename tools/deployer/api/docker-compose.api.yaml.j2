@@ -8,9 +8,6 @@ services:
     volumes:
       - /home/code/api_data:/usr/src/app/apps/api/public/file-storage/dynamic
       - /home/code/api_private:/var/lib/sps/private-files
-{% if SEED_SNAPSHOT_RELEASE | default('') | length > 0 %}
-      - {{ snapshot_root }}/{{ SEED_SNAPSHOT_RELEASE }}:/run/sps/seed-snapshot:ro
-{% endif %}
     env_file:
       - ./{{ SERVICE_NAME }}.env
     command: "sh -c './start.sh api'"

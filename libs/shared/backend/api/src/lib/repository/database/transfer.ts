@@ -9,16 +9,19 @@ import {
 import type { PgTable, PgTableWithColumns } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { importedRecords } from "@sps/providers-db/schema";
-import { snapshotScope } from "../../seeder/snapshot";
+import { seedScope } from "../../seeder/seed-records";
+import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import type {
   ISeedResult,
   IRepositoryConfiguration,
 } from "../../configuration";
 import { recordEndpoints } from "./visibility";
 
+const source = "repository";
 type Row = Record<string, any>;
 type Db = PostgresJsDatabase<any>;
 interface ITransfer {
+  validate?: (row: Row) => Promise<void>;
   db: Db;
   table: PgTableWithColumns<any>;
   config: IRepositoryConfiguration;
@@ -45,7 +48,7 @@ function fingerprint(value: Row) {
 function version(value: unknown) {
   const time = typeof value === "string" ? Date.parse(value) : NaN;
   if (!Number.isFinite(time)) {
-    throw new Error("Validation error. Snapshot version is missing or invalid");
+    throw new Error("Validation error. JSON version is missing or invalid");
   }
   return new Date(time);
 }
@@ -53,8 +56,8 @@ function version(value: unknown) {
 // Enabled endpoints normally resolve from the preceding model batch. Load
 // any installation-local participants together, including disabled models.
 async function preloadEndpoints(db: Db, table: PgTable, sourceIds: string[]) {
-  const scope = snapshotScope.getStore();
-  if (!scope || scope.mode !== "seed") {
+  const scope = seedScope.getStore();
+  if (!scope) {
     throw new Error("Configuration error. No import in progress");
   }
   const resource = getTableUniqueName(table);
@@ -74,7 +77,7 @@ async function preloadEndpoints(db: Db, table: PgTable, sourceIds: string[]) {
       .from(importedRecords)
       .where(
         and(
-          eq(importedRecords.source, scope.source),
+          eq(importedRecords.source, source),
           eq(importedRecords.resource, resource),
           inArray(importedRecords.sourceId, batch),
         ),
@@ -100,41 +103,12 @@ async function preloadEndpoints(db: Db, table: PgTable, sourceIds: string[]) {
   return scope.ids;
 }
 
-export async function resolveSnapshotId(
-  db: Db,
-  table: PgTable,
-  sourceId: string,
-) {
+export async function resolveSeedId(db: Db, table: PgTable, sourceId: string) {
   const key = getTableUniqueName(table) + ":" + sourceId;
-  const cached = snapshotScope.getStore()?.ids.get(key);
+  const cached = seedScope.getStore()?.ids.get(key);
   if (cached) return cached;
   const ids = await preloadEndpoints(db, table, [sourceId]);
   return ids.get(key);
-}
-
-// Legacy public JSON has no installation identifier. Never recreate a
-// hidden local target from an older public slug after an ID remap.
-export async function hiddenSourceIds(db: Db, table: PgTable, hidden: Row[]) {
-  const ids = new Set(hidden.map((row) => row.id));
-  const result = new Map<string, string>();
-  if (!ids.size) return result;
-  const bindings = await db
-    .select({
-      sourceId: importedRecords.sourceId,
-      localId: importedRecords.localId,
-    })
-    .from(importedRecords)
-    .where(eq(importedRecords.resource, getTableUniqueName(table)));
-  for (const { sourceId, localId } of bindings) {
-    if (!ids.has(localId)) continue;
-    if (result.has(sourceId) && result.get(sourceId) !== localId) {
-      throw new Error(
-        "Conflict error. Ambiguous import identity in public data",
-      );
-    }
-    result.set(sourceId, localId);
-  }
-  return result;
 }
 
 function decode(table: PgTable, input: Row) {
@@ -150,8 +124,7 @@ function decode(table: PgTable, input: Row) {
   return row;
 }
 
-/** Never infer deletion from a missing row. Only a complete, verified snapshot
- * may write the lifecycle columns, and never through a public insert schema. */
+/** A missing JSON row never deletes a recipient's record. */
 export async function transferRecords({
   db,
   table,
@@ -160,13 +133,23 @@ export async function transferRecords({
   seeds,
   prepare,
   before,
+  validate,
 }: ITransfer) {
-  const scope = snapshotScope.getStore()!;
+  const scope = seedScope.getStore()!;
   const resource = getTableUniqueName(table);
-  const source = scope.source;
   const result: ISeedResult["seeds"] = [];
   if (!rows.length) {
     return result;
+  }
+  if (
+    new Set(rows.map((row) => row.id)).size !== rows.length ||
+    rows.some(
+      (row) => typeof row.id !== "string" || !UUID_VALUE_REGEX.test(row.id),
+    )
+  ) {
+    throw new Error(
+      "Validation error. Invalid or duplicate JSON IDs for " + resource,
+    );
   }
   const bindings = await db
     .select()
@@ -195,6 +178,24 @@ export async function transferRecords({
       (key) => columns[key].name === endpoint.column.name,
     )!,
   }));
+  // Configured transformers cover project-specific references and individual
+  // repository calls with previously imported seed results.
+  for (const row of rows) {
+    for (const { field, transform } of config.seed.transformers ?? []) {
+      const target = keys.find(({ key }) => key === field)?.endpoint;
+      if (!target || row[field] == null) continue;
+      const key = getTableUniqueName(target.table) + ":" + row[field];
+      if (
+        scope.ids.has(key) ||
+        !seeds.some((result) =>
+          result.seeds.some((entry) => entry.dump.id === row[field]),
+        )
+      )
+        continue;
+      const local = transform({ seeds, entity: { dump: row } });
+      if (local && local !== row[field]) scope.ids.set(key, local);
+    }
+  }
   for (const { endpoint, key } of keys) {
     const selector = endpoint.discriminator;
     const ids = rows
@@ -219,10 +220,18 @@ export async function transferRecords({
     const sourceId = dump.id;
     const binding = bySource.get(sourceId);
     const incoming = await prepare({ ...dump }, seeds);
+    for (const { field, transform } of config.seed.transformers ?? []) {
+      if (keys.some((key) => key.key === field)) continue;
+      const local = transform({ seeds, entity: { dump } });
+      if (local != null) incoming[field] = local;
+    }
     const updatedAt = version(incoming.updatedAt);
+    const lifecycle = Object.hasOwn(dump, "deletedAt");
     const hash = fingerprint(
       Object.fromEntries(
-        Object.entries(dump).filter(([key]) => Object.hasOwn(columns, key)),
+        Object.entries({ deletedAt: null, ...dump }).filter(([key]) =>
+          Object.hasOwn(columns, key),
+        ),
       ),
     );
     const values = decode(table, incoming);
@@ -232,7 +241,7 @@ export async function transferRecords({
       if (values[key] == null) {
         continue;
       }
-      const local = await resolveSnapshotId(db, endpoint.table, values[key]);
+      const local = await resolveSeedId(db, endpoint.table, values[key]);
       if (!local) {
         throw new Error(
           "Conflict error. Missing endpoint " + resource + "." + key,
@@ -265,6 +274,7 @@ export async function transferRecords({
       if (
         matches.length > 1 ||
         (matches.length &&
+          lifecycle &&
           (incoming.deletedAt !== null || matches[0].deletedAt !== null))
       ) {
         throw new Error(
@@ -285,10 +295,19 @@ export async function transferRecords({
       : -Infinity;
     const time = updatedAt.getTime();
     const seen = binding?.version.getTime() ?? -Infinity;
-    if (time === seen && hash !== binding?.fingerprint) {
-      throw new Error(
-        "Conflict error. Divergent snapshot version for " + resource,
-      );
+    // JSON written before deletedAt existed is an ordinary content edit.
+    // It may map an ID, but can never reopen a deleted local record.
+    if (!lifecycle && old?.deletedAt) {
+      scope.ids.set(resource + ":" + sourceId, localId);
+      result.push({ dump, new: old, old });
+      continue;
+    }
+    const sameLocalVersion =
+      old &&
+      localTime === time &&
+      fingerprint(old) === fingerprint({ ...values, id: localId });
+    if (time === seen && hash !== binding?.fingerprint && !sameLocalVersion) {
+      throw new Error("Conflict error. Divergent JSON version for " + resource);
     }
     let saved = old;
     if (time > seen) {
@@ -302,15 +321,13 @@ export async function transferRecords({
           "Conflict error. Local deletion state changed for " + resource,
         );
       }
-      if (
-        old &&
-        localTime === time &&
-        fingerprint({ ...old, id: localId }) !==
-          fingerprint({ ...values, id: localId })
-      ) {
+      if (old && lifecycle && localTime === time && !sameLocalVersion) {
         throw new Error(
           "Conflict error. Divergent local version for " + resource,
         );
+      }
+      if ((!old || time > localTime) && !values.deletedAt) {
+        await validate?.({ ...old, ...values, id: localId });
       }
       if (!old) {
         [saved] = await db.insert(table).values(values).returning();

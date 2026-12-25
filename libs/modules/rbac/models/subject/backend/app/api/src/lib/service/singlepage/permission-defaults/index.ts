@@ -87,7 +87,7 @@ export class Service {
       const key = routeKey(row);
       if (
         row.deletedAt ||
-        /\/(?:deleted|:uuid\/(?:restore|destroy))\/?$/.test(key) ||
+        /\/trash(?:\/|$)/.test(key) ||
         row.type !== "HTTP" ||
         !row.path.startsWith("/api/") ||
         !["GET", "HEAD", "POST", "PATCH", "PUT", "DELETE"].includes(

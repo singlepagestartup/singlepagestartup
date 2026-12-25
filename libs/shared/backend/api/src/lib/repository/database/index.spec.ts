@@ -8,11 +8,7 @@
  */
 
 import { Container } from "inversify";
-import {
-  Configuration,
-  IConfiguration,
-  ISeedResult,
-} from "../../configuration";
+import { Configuration, IConfiguration } from "../../configuration";
 import { DI } from "../../di/constants";
 import { Database } from ".";
 import { IRepository } from "../interface";
@@ -810,383 +806,56 @@ describe("Database", () => {
     });
   });
 
-  describe("dump", () => {
-    it("writes a new module's first snapshot when its data directory does not exist", async () => {
-      const root = await fs.mkdtemp(join(tmpdir(), "sps-dump-"));
-      try {
-        const directory = join(root, "new-module", "data");
-        const configuration = new Configuration({
-          repository: {
-            ...baseConfiguration,
-            dump: { ...baseConfiguration.dump, directory },
-          },
-        });
-        const container = new Container();
-        container
-          .bind<IConfiguration>(DI.IConfiguration)
-          .toConstantValue(configuration);
-        container.bind<IRepository>(DI.IRepository).to(Database);
-        const repository = container.get<IRepository>(DI.IRepository);
-        repository.find = jest.fn().mockResolvedValue([{ id: "new-record" }]);
-        await repository.dump();
-        expect(
-          JSON.parse(
-            await fs.readFile(join(directory, "new-record.json"), "utf8"),
-          ),
-        ).toEqual({ id: "new-record" });
-      } finally {
-        await fs.rm(root, { recursive: true, force: true });
-      }
-    });
-
-    it("should create files in config.repository.directory", async () => {
-      const configuration = new Configuration({
-        repository: baseConfiguration,
-      });
-      const container = new Container();
-      container
-        .bind<IConfiguration>(DI.IConfiguration)
-        .toConstantValue(configuration);
-      container.bind<IRepository>(DI.IRepository).to(Database);
-
-      const repository = container.get<IRepository>(DI.IRepository);
-
-      const spys = [
-        jest.spyOn(fs, "mkdir").mockResolvedValueOnce(undefined),
-        jest.spyOn(fs, "readdir").mockResolvedValueOnce(["1.json"] as any),
-        jest.spyOn(fs, "unlink").mockResolvedValueOnce(undefined as any),
-        jest.spyOn(fs, "writeFile").mockResolvedValueOnce(undefined as any),
-      ];
-
-      const repositoryEntity = {
-        id: 2,
-      };
-
-      repository.find = jest.fn().mockReturnValueOnce([repositoryEntity]);
-
-      const dumpResult = await repository.dump();
-
-      expect(fs.unlink).toHaveBeenCalledWith("test/1.json");
-      expect(fs.writeFile).toHaveBeenCalledWith(
-        "test/2.json",
-        JSON.stringify(repositoryEntity, null, 2),
-      );
-      expect(dumpResult).toEqual({
-        dumps: [repositoryEntity],
-        module: "website-builder",
-        name: "widget",
-        type: "model",
-      });
-      spys.forEach((spy) => spy.mockClear());
-    });
-    it("should not create files in config.repository.directory if passed seed=false", async () => {
+  it("replaces only the JSON files of an enabled repository, including deleted rows", async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), "sps-dump-"));
+    try {
+      const directory = join(root, "new-module", "data");
       const configuration = new Configuration({
         repository: {
           ...baseConfiguration,
-          dump: {
-            ...baseConfiguration.dump,
-            active: false,
-          },
+          dump: { ...baseConfiguration.dump, directory },
         },
       });
-
-      const container = new Container();
-      container
-        .bind<IConfiguration>(DI.IConfiguration)
-        .toConstantValue(configuration);
-      container.bind<IRepository>(DI.IRepository).to(Database);
-
-      const repository = container.get<IRepository>(DI.IRepository);
-
-      const spys = [
-        jest.spyOn(fs, "mkdir").mockResolvedValueOnce(undefined),
-        jest.spyOn(fs, "readdir").mockResolvedValueOnce(["1.json"] as any),
-        jest.spyOn(fs, "unlink").mockResolvedValueOnce(undefined as any),
-        jest.spyOn(fs, "writeFile").mockResolvedValueOnce(undefined as any),
+      const rows = [
+        { id: "visible", deletedAt: null },
+        { id: "removed", deletedAt: new Date() },
       ];
-
-      const repositoryEntity = {
-        id: 2,
-      };
-
-      repository.find = jest.fn().mockReturnValueOnce([repositoryEntity]);
-
-      const dumpResult = await repository.dump();
-
-      expect(fs.unlink).not.toHaveBeenCalled();
-      expect(fs.mkdir).not.toHaveBeenCalled();
-      expect(fs.writeFile).not.toHaveBeenCalled();
-      expect(dumpResult).toEqual({
-        dumps: [],
-        module: "website-builder",
-        name: "widget",
-        type: "model",
-      });
-      spys.forEach((spy) => spy.mockClear());
-    });
+      const repository = new Database(configuration);
+      repository.db = {
+        select: () => ({ from: () => ({ orderBy: () => rows }) }),
+      } as never;
+      await repository.dump();
+      expect(
+        JSON.parse(await fs.readFile(join(directory, "visible.json"), "utf8")),
+      ).toEqual({ id: "visible", deletedAt: null });
+      expect(
+        JSON.parse(await fs.readFile(join(directory, "removed.json"), "utf8")),
+      ).toEqual({ id: "removed", deletedAt: rows[1].deletedAt!.toISOString() });
+      await fs.writeFile(join(directory, ".gitkeep"), "");
+      rows.pop();
+      configuration.repository.dump.active = false;
+      await repository.dump();
+      expect(await fs.readdir(directory)).toContain("removed.json");
+      configuration.repository.dump.active = true;
+      await repository.dump();
+      expect((await fs.readdir(directory)).sort()).toEqual([
+        ".gitkeep",
+        "visible.json",
+      ]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 
-  describe("seed", () => {
-    /**
-     * BDD Scenario: inactive runtime repositories are excluded from seeding.
-     *
-     * Given: a repository whose seed configuration is inactive.
-     * When: the generic seed operation is invoked.
-     * Then: it neither reads snapshot files nor announces an active seed operation.
-     */
-    it("should not create entities from files in config.repository.directory if passed active=false", async () => {
-      const configuration = new Configuration({
-        repository: {
-          ...baseConfiguration,
-          seed: {
-            ...baseConfiguration.seed,
-            active: false,
-          },
-        },
-      });
-
-      const container = new Container();
-      container
-        .bind<IConfiguration>(DI.IConfiguration)
-        .toConstantValue(configuration);
-      container.bind<IRepository>(DI.IRepository).to(Database);
-
-      const repository = container.get<IRepository>(DI.IRepository);
-
-      const spys = [
-        jest.spyOn(console, "log").mockImplementation(() => undefined),
-        jest.spyOn(fs, "readdir"),
-        jest.spyOn(fs, "readFile"),
-        jest.spyOn(repository, "find").mockResolvedValueOnce([]),
-        jest.spyOn(repository, "find").mockResolvedValueOnce([]),
-        jest.spyOn(repository, "insert"),
-        jest.spyOn(repository, "deleteFirstByField"),
-      ];
-
-      const expectedResult = {
-        module: "website-builder",
-        name: "widget",
-        type: "model",
-        seeds: [],
-      };
-
-      const seedResult = await repository.seed();
-      expect(seedResult).toEqual(expectedResult);
-      expect(fs.readdir).not.toHaveBeenCalled();
-      expect(fs.readFile).not.toHaveBeenCalled();
-      expect(console.log).not.toHaveBeenCalled();
-
-      spys.forEach((spy) => spy.mockRestore());
+  it("ignores an unavailable data directory when seeding is disabled", async () => {
+    const configuration = new Configuration({
+      repository: {
+        ...baseConfiguration,
+        seed: { ...baseConfiguration.seed, active: false },
+        dump: { ...baseConfiguration.dump, directory: "absent-data-directory" },
+      },
     });
-
-    it("seeding model should create entities from files in config.repository.directory", async () => {
-      const configuration = new Configuration({
-        repository: {
-          ...baseConfiguration,
-        },
-      });
-      const container = new Container();
-      container
-        .bind<IConfiguration>(DI.IConfiguration)
-        .toConstantValue(configuration);
-      container.bind<IRepository>(DI.IRepository).to(Database);
-
-      const repository = container.get<IRepository>(DI.IRepository);
-
-      const dumpEntity = { id: 2 };
-
-      const spys = [
-        jest.spyOn(fs, "readdir").mockResolvedValueOnce(["2.json"] as any),
-        jest
-          .spyOn(fs, "readFile")
-          .mockResolvedValueOnce(JSON.stringify(dumpEntity)),
-        jest.spyOn(repository, "find").mockResolvedValueOnce([]),
-        jest.spyOn(repository, "find").mockResolvedValueOnce([]),
-        jest.spyOn(repository, "insert").mockResolvedValueOnce(dumpEntity),
-        jest
-          .spyOn(repository, "deleteFirstByField")
-          .mockResolvedValueOnce(undefined),
-      ];
-
-      const expectedResult = {
-        module: "website-builder",
-        name: "widget",
-        type: "model",
-        seeds: [
-          {
-            new: dumpEntity,
-            dump: dumpEntity,
-          },
-        ],
-      };
-
-      const seedResult = await repository.seed();
-      expect(seedResult).toEqual(expectedResult);
-
-      spys.forEach((spy) => spy.mockClear());
-    });
-
-    it("seeding model should updates db entities with data from files in config.repository.directory", async () => {
-      const dumpEntity = { id: 2, title: "Like in database entity" };
-      const databaseEntity = { id: 1, title: "Like in database entity" };
-
-      const configuration = new Configuration({
-        repository: {
-          ...baseConfiguration,
-          seed: {
-            ...baseConfiguration.seed,
-            filters: [
-              {
-                column: "title",
-                method: "eq",
-                value: (data) => {
-                  return data.entity.dump.title;
-                },
-              },
-            ],
-          },
-        },
-      });
-      const container = new Container();
-      container
-        .bind<IConfiguration>(DI.IConfiguration)
-        .toConstantValue(configuration);
-      container.bind<IRepository>(DI.IRepository).to(Database);
-
-      const repository = container.get<IRepository>(DI.IRepository);
-
-      const spys = [
-        jest.spyOn(fs, "readdir").mockResolvedValueOnce(["2.json"] as any),
-        jest
-          .spyOn(fs, "readFile")
-          .mockResolvedValueOnce(JSON.stringify(dumpEntity)),
-        jest
-          .spyOn(repository, "find")
-          .mockReturnValueOnce([databaseEntity] as any)
-          .mockReturnValueOnce([databaseEntity] as any),
-        jest.spyOn(repository, "insert").mockResolvedValueOnce(dumpEntity),
-        jest.spyOn(repository, "deleteFirstByField"),
-        jest
-          .spyOn(repository, "updateFirstByField")
-          .mockResolvedValueOnce({ ...dumpEntity, id: databaseEntity.id }),
-      ];
-
-      const expectedResult = {
-        module: "website-builder",
-        name: "widget",
-        type: "model",
-        seeds: [
-          {
-            dump: dumpEntity,
-            new: databaseEntity,
-            old: databaseEntity,
-          },
-        ],
-      };
-
-      const seedResult = await repository.seed({ seeds: [] });
-
-      expect(seedResult).toEqual(expectedResult);
-      expect(repository.deleteFirstByField).not.toHaveBeenCalled();
-
-      spys.forEach((spy) => spy.mockClear());
-    });
-
-    it("seeding relation should create entities from files in config.repository.directory if passed transform parameter", async () => {
-      const dumpEntity = { id: 4, widgetId: 4 };
-      const configuration = new Configuration({
-        repository: {
-          ...baseConfiguration,
-          seed: {
-            ...baseConfiguration.seed,
-            name: "widgets-to-widgets",
-            module: "website-builder",
-            type: "relation",
-            transformers: [
-              {
-                field: "widgetId",
-                transform: (data) => {
-                  const relationEntites = data.seeds
-                    .find(
-                      (seed) =>
-                        seed.name === "widget" &&
-                        seed.type === "model" &&
-                        seed.module === "website-builder",
-                    )
-                    ?.seeds?.filter(
-                      (seed) => seed.dump.id === data.entity.dump.widgetId,
-                    );
-                  return relationEntites?.[0].new.id;
-                },
-              },
-            ],
-          },
-        },
-      });
-      const container = new Container();
-      container
-        .bind<IConfiguration>(DI.IConfiguration)
-        .toConstantValue(configuration);
-      container.bind<IRepository>(DI.IRepository).to(Database);
-
-      const repository = container.get<IRepository>(DI.IRepository);
-
-      const spys = [
-        jest.spyOn(fs, "readdir").mockResolvedValueOnce(["4.json"] as any),
-        jest
-          .spyOn(fs, "readFile")
-          .mockResolvedValueOnce(JSON.stringify(dumpEntity)),
-        jest.spyOn(repository, "find").mockReturnValueOnce([
-          {
-            id: 1,
-            widgetId: 2,
-          },
-        ] as any),
-        jest
-          .spyOn(repository, "insert")
-          .mockResolvedValueOnce({ ...dumpEntity, widgetId: 5 }),
-        jest
-          .spyOn(repository, "deleteFirstByField")
-          .mockReturnValueOnce(undefined as any),
-        jest
-          .spyOn(repository, "updateFirstByField")
-          .mockResolvedValueOnce({ ...dumpEntity, widgetId: 5 }),
-      ];
-
-      const seedResults: ISeedResult[] = [
-        {
-          module: "website-builder",
-          name: "widget",
-          type: "model",
-          seeds: [
-            {
-              dump: {
-                id: 4,
-              },
-              new: {
-                id: 5,
-              },
-              old: {
-                id: 2,
-              },
-            },
-          ],
-        },
-      ];
-      const expectedResult = {
-        module: "website-builder",
-        name: "widgets-to-widgets",
-        type: "relation",
-        seeds: [
-          {
-            dump: dumpEntity,
-            new: { ...dumpEntity, widgetId: 5 },
-          },
-        ],
-      };
-      const seedResult = await repository.seed({ seeds: seedResults });
-      expect(seedResult).toEqual(expectedResult);
-      spys.forEach((spy) => spy.mockClear());
-    });
+    const result = await new Database(configuration).seed();
+    expect(result.seeds).toEqual([]);
   });
 });

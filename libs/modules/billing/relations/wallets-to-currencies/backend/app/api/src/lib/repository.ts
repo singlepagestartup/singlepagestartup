@@ -10,17 +10,6 @@ import { Table as Currency } from "@sps/billing/models/currency/backend/reposito
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (Number(record.amount) !== 0) {
-      throw new Error(
-        "Conflict error. A wallet balance must be zero before removal",
-      );
-    }
-  }
-
   async lockWallets(ids: string[]) {
     const wallets = await this.db
       .select()

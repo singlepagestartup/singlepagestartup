@@ -34,7 +34,7 @@ async function removeFixture(id: string, deleted?: Response) {
   expect(result.status).toBe(200);
   const { data } = await result.json();
   const destroyed = await fetch(
-    `${API_SERVICE_URL}/api/file-storage/files/${id}/destroy`,
+    `${API_SERVICE_URL}/api/file-storage/files/trash/${id}`,
     {
       method: "DELETE",
       headers: { ...operatorHeaders(), "Content-Type": "application/json" },

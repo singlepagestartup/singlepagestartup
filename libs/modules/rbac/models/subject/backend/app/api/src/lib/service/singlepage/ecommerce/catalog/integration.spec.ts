@@ -1,3 +1,4 @@
+import { purgeFixture } from "../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Hono } from "hono";
@@ -79,7 +80,7 @@ async function fixture() {
       slug: `issue414-${name}-${suffix}`,
     });
     people[name] = person;
-    cleanup.push(() => repository.purgeForMaintenance(person.id));
+    cleanup.push(() => purgeFixture(repository, person.id));
   }
   const entities: Record<string, any> = {};
   const repositories: Record<string, any> = {};
@@ -97,7 +98,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const record = await create(props);
       cleanup.push(async () => {
-        await repo.purgeForMaintenance(record.id);
+        await purgeFixture(repo, record.id);
       });
       return record;
     };

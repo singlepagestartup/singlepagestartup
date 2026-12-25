@@ -7,14 +7,6 @@ import { Table } from "@sps/social/relations/profiles-to-messages/backend/reposi
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    row: typeof Table.$inferSelect,
-  ) {
-    if (row.variant === "read" || row.isRead)
-      throw new Error("Forbidden error. Use the chat read operation");
-  }
-
   async markRead(input: { profileId: string; messageId: string }) {
     return this.inTransaction(async () => {
       await this.lockEndpoints(input);

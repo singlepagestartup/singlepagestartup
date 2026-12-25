@@ -5,6 +5,25 @@ import { Repository } from "../../repository";
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (
+      [
+        "sender",
+        "recipient",
+        "advance-recipient",
+        "provider",
+        "payer",
+      ].includes(record.variant)
+    ) {
+      throw new Error(
+        "Conflict error. Wallet parties belong to the financial ledger",
+      );
+    }
+  }
+
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {

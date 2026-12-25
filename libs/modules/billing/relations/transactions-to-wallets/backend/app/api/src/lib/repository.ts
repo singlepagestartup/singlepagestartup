@@ -40,25 +40,6 @@ export const walletParties = new QueryBuilder()
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (
-      [
-        "sender",
-        "recipient",
-        "advance-recipient",
-        "provider",
-        "payer",
-      ].includes(record.variant)
-    ) {
-      throw new Error(
-        "Conflict error. Wallet parties belong to the financial ledger",
-      );
-    }
-  }
-
   async participants(transactionId: string) {
     await this.trackRead({
       and: [{ column: "transactionId", method: "eq", value: transactionId }],

@@ -4,6 +4,7 @@
  * When: duplicate callbacks race, payment details disagree or a write fails.
  * Then: one settlement commits, mismatches write nothing and failure is retryable without partial payment state.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
@@ -67,7 +68,7 @@ async function removeInvoice(
       links.map((row) => row.transactionId),
     ),
   );
-  await invoices.repository.purgeForMaintenance(invoiceId);
+  await purgeFixture(invoices.repository, invoiceId);
 }
 
 async function fixture(provider = "paykeeper", amount = 100) {
@@ -87,7 +88,7 @@ async function fixture(provider = "paykeeper", amount = 100) {
     },
   });
   const intent = await service.create({ data: { amount } as any });
-  removals.push(() => service.repository.purgeForMaintenance(intent.id));
+  removals.push(() => purgeFixture(service.repository, intent.id));
   await service.module.paymentIntentsToCurrencies.create({
     data: { paymentIntentId: intent.id, currencyId: currency.id },
   });
@@ -103,7 +104,7 @@ async function fixture(provider = "paykeeper", amount = 100) {
   const link = await relations.create({
     data: { paymentIntentId: intent.id, invoiceId: invoice.id } as any,
   });
-  removals.push(() => relations.repository.purgeForMaintenance(link.id));
+  removals.push(() => purgeFixture(relations.repository, link.id));
   const props: IExecuteProps = {
     event: {
       id: "301",
@@ -444,7 +445,7 @@ it("keeps the intent payable until its last open invoice expires", async () => {
     data: { paymentIntentId: f.intent.id, invoiceId: second.id },
   });
   const relationStore = createInvoiceLinks(createAppAssembly());
-  removals.push(() => relationStore.repository.purgeForMaintenance(link.id));
+  removals.push(() => purgeFixture(relationStore.repository, link.id));
 
   const expiresBefore = new Date(Date.now() + 1000);
   await f.service.expireInvoice({
@@ -530,7 +531,7 @@ it("creates one paid invoice when a free checkout is submitted twice", async () 
     });
     for (const link of relations) {
       if (link.invoiceId !== f.invoice.id) {
-        await links.repository.purgeForMaintenance(link.id);
+        await purgeFixture(links.repository, link.id);
         await removeInvoice(f.invoices, link.invoiceId);
       }
     }
@@ -547,7 +548,7 @@ it("settles overlapping invoices sharing an intent without deadlocks or duplicat
   const link = await relation.create({
     data: { paymentIntentId: f.intent.id, invoiceId: secondInvoice.id } as any,
   });
-  removals.push(() => relation.repository.purgeForMaintenance(link.id));
+  removals.push(() => purgeFixture(relation.repository, link.id));
   await Promise.all(
     [f.invoice.id, secondInvoice.id].map((invoiceId) =>
       f.service.settlePayment({ invoiceId, provider: "dummy", amount: 100 }),
@@ -574,9 +575,7 @@ it("settles overlapping invoices sharing an intent without deadlocks or duplicat
 it("does not reuse an already allocated invoice amount on a retry", async () => {
   const f = await fixture("dummy");
   const secondIntent = await f.service.create({ data: { amount: 100 } as any });
-  removals.push(() =>
-    f.service.repository.purgeForMaintenance(secondIntent.id),
-  );
+  removals.push(() => purgeFixture(f.service.repository, secondIntent.id));
   await f.service.settlePayment({
     invoiceId: f.invoice.id,
     provider: "dummy",
@@ -586,7 +585,7 @@ it("does not reuse an already allocated invoice amount on a retry", async () => 
   const link = await relations.create({
     data: { paymentIntentId: secondIntent.id, invoiceId: f.invoice.id } as any,
   });
-  removals.push(() => relations.repository.purgeForMaintenance(link.id));
+  removals.push(() => purgeFixture(relations.repository, link.id));
   await expect(
     f.service.settlePayment({
       invoiceId: f.invoice.id,
@@ -648,12 +647,12 @@ it("settles one invoice covering multiple intents in a stable lock order", async
   await f.service.module.paymentIntentsToCurrencies.create({
     data: { paymentIntentId: other.id, currencyId: f.currencyId },
   });
-  removals.push(() => f.service.repository.purgeForMaintenance(other.id));
+  removals.push(() => purgeFixture(f.service.repository, other.id));
   const relations = createInvoiceLinks(createAppAssembly());
   const link = await relations.create({
     data: { paymentIntentId: other.id, invoiceId: f.invoice.id } as any,
   });
-  removals.push(() => relations.repository.purgeForMaintenance(link.id));
+  removals.push(() => purgeFixture(relations.repository, link.id));
   const input = { invoiceId: f.invoice.id, provider: "dummy", amount: 100 };
   await Promise.all([
     f.service.settlePayment(input),
@@ -884,7 +883,7 @@ it("creates and settles the initial Stripe subscription invoice once across conc
         },
       });
       for (const link of links)
-        await relation.repository.purgeForMaintenance(link.id);
+        await purgeFixture(relation.repository, link.id);
       await removeInvoice(f.invoices, row.id);
     }
   }
@@ -899,7 +898,7 @@ it("adopts a prepared renewal invoice atomically and serializes duplicate provid
   await f.service.module.paymentIntentsToCurrencies.create({
     data: { paymentIntentId: next.id, currencyId: f.currencyId },
   });
-  removals.push(() => f.service.repository.purgeForMaintenance(next.id));
+  removals.push(() => purgeFixture(f.service.repository, next.id));
   const draft = await f.invoices.create({
     data: { amount: 100, status: "draft", provider: "stripe" } as any,
   });
@@ -908,7 +907,7 @@ it("adopts a prepared renewal invoice atomically and serializes duplicate provid
   const link = await relation.create({
     data: { paymentIntentId: next.id, invoiceId: draft.id } as any,
   });
-  removals.push(() => relation.repository.purgeForMaintenance(link.id));
+  removals.push(() => purgeFixture(relation.repository, link.id));
   const providerId = "in_period_" + randomUUID();
   const event = {
     action: "webhook",
@@ -1025,7 +1024,7 @@ it("keeps an unknown payment open through cleanup and records one late confirmat
     },
   });
   const intent = await f.service.create({ data: { amount: 100 } });
-  removals.push(() => f.service.repository.purgeForMaintenance(intent.id));
+  removals.push(() => purgeFixture(f.service.repository, intent.id));
   await withConsistencyTransaction(getDrizzle({}), () =>
     f.service.prepareCheckoutDispatch({
       id: intent.id,
@@ -1056,7 +1055,7 @@ it("keeps an unknown payment open through cleanup and records one late confirmat
   const link = await links.create({
     data: { paymentIntentId: intent.id, invoiceId: invoice.id },
   });
-  removals.push(() => links.repository.purgeForMaintenance(link.id));
+  removals.push(() => purgeFixture(links.repository, link.id));
   await f.service.module.paymentIntentsToCurrencies.create({
     data: { paymentIntentId: intent.id, currencyId: currency.id },
   });

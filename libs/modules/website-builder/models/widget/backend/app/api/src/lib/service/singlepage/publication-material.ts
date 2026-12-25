@@ -1,3 +1,4 @@
+import type { createModule } from "../module";
 import {
   publicationMaterialLimits as limits,
   publicationMaterialFileIds,
@@ -119,6 +120,7 @@ export class PublicationMaterial {
   constructor(
     private readonly repository: PublicationMaterialRepository,
     private readonly files: FileService,
+    private readonly module: ReturnType<typeof createModule>,
   ) {}
 
   private async links(edge: IRelation, parentIds: string[]): Promise<ILink[]> {
@@ -513,13 +515,54 @@ export class PublicationMaterial {
     }
   }
 
+  /** Only the explicit publication edit command retires the graph it created.
+   * File endpoints are reusable. Remove their placements, never the files. */
+  private async removeOwned() {
+    const { slider, buttonsArray, feature, logotype } = this.module;
+    const { slide } = slider.module;
+    const { button } = buttonsArray.module;
+    const services = new Map<
+      TMaterialTable,
+      { delete(input: { id: string }): Promise<unknown> }
+    >([
+      [Button, button],
+      [ButtonsArray, buttonsArray],
+      [Slide, slide],
+      [Slider, slider],
+      [Feature, feature],
+      [Logotype, logotype],
+      [widgetSliders.table, this.module.widgetsToSliders],
+      [widgetFeatures.table, this.module.widgetsToFeatures],
+      [widgetButtons.table, this.module.widgetsToButtonsArrays],
+      [widgetFiles.table, this.module.widgetsToFileStorageModuleFiles],
+      [widgetLogotypes.table, this.module.widgetsToLogotypes],
+      [sliderSlides.table, slider.module.slidersToSlides],
+      [slideButtons.table, slide.module.slidesToButtonsArrays],
+      [slideFiles.table, slide.module.slidesToFileStorageModuleFiles],
+      [featureButtons.table, feature.module.featuresToButtonsArrays],
+      [featureFiles.table, feature.module.featuresToFileStorageModuleFiles],
+      [arrayButtons.table, buttonsArray.module.buttonsArraysToButtons],
+      [buttonFiles.table, button.module.buttonsToFileStorageModuleFiles],
+      [logotypeFiles.table, logotype.module.logotypesToFileStorageModuleFiles],
+    ]);
+    // Delete links while both endpoints are still visible.
+    for (const [table, ids] of [
+      ...this.ownedNodes,
+      ...this.ownedLinks,
+    ].reverse()) {
+      const service = services.get(table);
+      if (!service) return unavailable();
+      for (const id of ids) await service.delete({ id });
+    }
+  }
+
   async replace(widgetId: string, material: IPublicationMaterial | null) {
     if (material) {
       this.assertMaterial(material);
       await this.assertPrivateFiles([...publicationMaterialFileIds(material)]);
     }
     await this.find(widgetId);
-    await this.repository.deleteOwned(widgetId, this.ownedNodes);
+    await this.removeOwned();
     if (material) {
       await this.insert(widgetId, material);
     }

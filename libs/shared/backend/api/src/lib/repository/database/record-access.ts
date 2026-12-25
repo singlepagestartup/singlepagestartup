@@ -11,13 +11,12 @@ import {
   parentAppAssembly,
   type IAppAssembly,
 } from "../../app/bootstrap";
-import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import { RBAC_PUBLIC_CONTEXT_KEY, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { consistencyContext, publicReadAuthorized } from "./context";
 
 export interface IRecordAccess {
   create(route: string, record: Record<string, unknown>): Promise<void>;
   remove(path: string): Promise<void>;
-  beforeDestroy?(route: string, row: Record<string, any>): Promise<void>;
   lifecycle?(
     action: "delete" | "restore" | "destroy",
     route: string,
@@ -106,21 +105,27 @@ export function recordCreationRouteFor(config?: IRepositoryConfiguration) {
   return choice.publicRead ? choice.route : undefined;
 }
 
-/** Only the authorization middleware can select the deleted collection. */
+/** Only a private grant on the actual trash resource can expose archived rows. */
 export function deletedRecordRead(c: Context, route?: string): boolean {
-  const grant = c.get?.("deletedRecordRoute");
-  if (grant && grant === route) {
-    return true;
-  }
   if (
-    grant ||
-    (typeof c.req?.query === "function" && c.req.query("deleted") !== undefined)
+    typeof c.req?.query === "function" &&
+    c.req.query("deleted") !== undefined
   ) {
     throw new Error(
-      "Permission error. Missing permission to read deleted records",
+      "Permission error. Read deleted records through the trash resource",
     );
   }
-  return false;
+  const path = c.req?.path?.replace(/\/$/, "");
+  const trash = route && route + "/trash";
+  if (!trash || (path !== trash && !path?.startsWith(trash + "/")))
+    return false;
+  if (c.get(RBAC_PUBLIC_CONTEXT_KEY) !== false) {
+    throw new Error("Permission error. Missing private record grant");
+  }
+  c.header("Cache-Control", "private, no-store");
+  const context = consistencyContext.getStore();
+  if (context) context.queryTag = undefined;
+  return true;
 }
 
 export function recordCollectionQuery(
@@ -167,16 +172,6 @@ export function optionalRecordAccess(
 
 // Only after authorization and the successful write. Grant maintenance must
 // see every assignment, even when the actor cannot list the RBAC tables.
-export function beforeRecordDestroy(
-  assembly: IAppAssembly | undefined,
-  route: string,
-  row: Record<string, unknown>,
-) {
-  return scope.exit(() =>
-    optionalRecordAccess(assembly)?.beforeDestroy?.(route, row),
-  );
-}
-
 export function notifyRecordLifecycle(
   assembly: IAppAssembly | undefined,
   action: "delete" | "restore" | "destroy",

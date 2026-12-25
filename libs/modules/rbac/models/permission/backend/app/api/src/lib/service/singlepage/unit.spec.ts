@@ -318,25 +318,34 @@ it("keeps a revoked concrete permission closed under an active public template",
   expect((await resolve(base + "/" + otherId)).permission?.id).toBe("template");
 });
 it.each([
-  ["POST", "restore"],
-  ["DELETE", "destroy"],
-])("requires an explicit %s action grant for %s", async (method, action) => {
-  const base = "/api/blog/categories";
-  const permissions = [
-    grant("wildcard", "*", method),
-    grant("ordinary", base + "/:uuid", method),
-  ];
-  const { service } = setup(permissions);
-  const resolve = () =>
-    service.resolveByRoute({
-      permission: {
-        type: "HTTP",
-        route: base + "/" + recordId + "/" + action,
-        method,
-      },
-      deletedRecord: true,
-    });
-  expect((await resolve()).permission).toBeUndefined();
-  permissions.push(grant("action", base + "/:uuid/" + action, method));
-  expect((await resolve()).permission?.id).toBe("action");
+  ["GET", "/trash"],
+  ["GET", "/trash/count"],
+  ["GET", "/trash/:uuid"],
+  ["POST", "/trash/:uuid/restore"],
+  ["DELETE", "/trash/:uuid"],
+])(
+  "resolves %s %s independently of the active collection",
+  async (method, path) => {
+    const base = "/api/blog/categories";
+    const permissions = [
+      grant("active", base, method),
+      grant("activeById", base + "/:uuid", method),
+      grant("method", "*", method),
+      grant("rest", base + "/[...path]", method),
+    ];
+    const { resolve } = setup(permissions);
+    const target = base + path.replace(":uuid", recordId);
+    expect((await resolve(target, method)).permission).toBeUndefined();
+    permissions.push(grant("trash", base + path, method));
+    expect((await resolve(target, method)).permission?.id).toBe("trash");
+  },
+);
+
+it("limits a concrete trash permission to one record and method", async () => {
+  const path = "/api/blog/categories/trash/";
+  const { resolve } = setup([grant("one", path + recordId)]);
+  expect((await resolve(path + recordId)).permission?.id).toBe("one");
+  expect((await resolve(path + otherId)).permission).toBeUndefined();
+  expect((await resolve(path + recordId, "DELETE")).permission).toBeUndefined();
+  expect((await resolve(path)).permission).toBeUndefined();
 });

@@ -15,7 +15,6 @@ export type IResolveByRouteProps = {
   };
   includeBillingRequirements?: boolean;
   exactOnly?: boolean;
-  deletedRecord?: boolean;
 };
 
 export type IResolveByRouteResult = {
@@ -117,6 +116,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     type: string;
     matchesTemplate: (path: string) => boolean;
     uuidPath?: string;
+    trashCollection?: string;
   }) {
     const { method, type, matchesTemplate, uuidPath } = props;
     const permissions = await this.getTemplatePermissions({ method, type });
@@ -125,6 +125,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         permission.type === type &&
         permission.method.toUpperCase() === method.toUpperCase() &&
         permission.path.includes("[") &&
+        (!props.trashCollection ||
+          permission.path.startsWith(props.trashCollection + "/")) &&
         matchesTemplate(permission.path),
     );
     if (template) {
@@ -140,6 +142,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         return uuid;
       }
     }
+    // A broad method grant predating the trash resource cannot authorize
+    // permanent removal. Root permissions are resolved independently.
+    if (props.trashCollection) return undefined;
     return this.findExactPermission({ path: "*", method, type });
   }
 
@@ -155,6 +160,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         );
       },
       uuidPath: `${collection}/:uuid`,
+      trashCollection: collection.endsWith("/trash") ? collection : undefined,
     });
   }
 
@@ -213,6 +219,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       method,
       type,
       matchesTemplate: (path) => this.matchTemplate(path, route),
+      trashCollection: route.match(/^(.+\/trash)(?:\/|$)/)?.[1],
       uuidPath: uuidPath === route ? undefined : uuidPath,
     });
   }
@@ -246,17 +253,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         type,
         deleted: "only",
       });
-      if (!revoked && props.deletedRecord) {
-        const parts = path.split("/");
-        if (UUID_VALUE_REGEX.test(parts.at(-2) ?? "")) {
-          parts[parts.length - 2] = ":uuid";
-          matchedPermission = await this.findExactPermission({
-            path: parts.join("/"),
-            method,
-            type,
-          });
-        }
-      } else if (!revoked) {
+      if (!revoked) {
         matchedPermission = await this.findRoutePermission({
           route: path,
           method,

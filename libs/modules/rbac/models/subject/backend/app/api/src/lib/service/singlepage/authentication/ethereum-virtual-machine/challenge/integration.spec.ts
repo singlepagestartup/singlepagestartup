@@ -3,6 +3,7 @@
  * When two requests submit the same signed text, or the owner or chain changes.
  * Then the original challenge can be accepted only once for the intended owner.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { createAppAssembly } from "@sps/shared-backend-api";
@@ -27,7 +28,7 @@ const written: string[] = [];
 afterAll(async () => {
   try {
     for (const id of written) {
-      await action.repository.purgeForMaintenance(id);
+      await purgeFixture(action.repository, id);
       expect(await action.findById({ id })).toBeFalsy();
     }
   } finally {

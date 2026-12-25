@@ -1,8 +1,10 @@
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, or } from "drizzle-orm";
 import {
   consistencyContext,
+  createAppAssembly,
   defaultAppAssembly,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -11,6 +13,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
+import { serviceBootstrap } from "../../../bootstrap";
+import { Service as TransactionService } from "../../index";
 import { createServices } from "@sps/billing/backend/app/api/src/lib/services";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
@@ -148,6 +152,47 @@ afterEach(async () => {
 afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
+});
+
+it("uses the current project's ledger restrictions when removing an unused wallet or currency", async () => {
+  const currencyId = await currency(2);
+  const walletId = await wallet([currencyId]);
+  class ReservedAccounts extends TransactionService {
+    override async assertUnusedAccount(
+      endpoint: "currencyId" | "walletId",
+      id: string,
+    ) {
+      if (
+        (endpoint === "walletId" && id === walletId) ||
+        (endpoint === "currencyId" && id === currencyId)
+      ) {
+        throw new Error("Conflict error. Account reserved for payouts");
+      }
+      return super.assertUnusedAccount(endpoint, id);
+    }
+  }
+  const project = createServices(
+    createAppAssembly(({ overrideService }) => {
+      overrideService(
+        serviceBootstrap,
+        new ReservedAccounts(billing.transaction.repository),
+      );
+    }),
+  );
+  for (const [service, ordinary, id] of [
+    [project.wallet, billing.wallet, walletId],
+    [project.currency, billing.currency, currencyId],
+  ] as const) {
+    await expect(service.delete({ id })).rejects.toThrow(
+      "reserved for payouts",
+    );
+    await expect(service.findById({ id })).resolves.toMatchObject({
+      id,
+      deletedAt: null,
+    });
+    await ordinary.delete({ id });
+    expect(await ordinary.findById({ id })).toBeFalsy();
+  }
 });
 
 it("excludes archived balances and wallets from totals while protecting recoverable funds", async () => {
@@ -467,7 +512,7 @@ it("requires the full transfer and fee, then posts both exactly once", async () 
     await expect(billing.invoicesToTransactions.delete({ id })).rejects.toThrow(
       "Financial ledger",
     );
-    await billing.invoicesToTransactions.repository.purgeForMaintenance(id);
+    await purgeFixture(billing.invoicesToTransactions.repository, id);
   }
   expect(await documents(receipt.id)).toEqual([]);
   const recovered = await billing.transaction.postWalletOperation(input);

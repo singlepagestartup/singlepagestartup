@@ -30,7 +30,16 @@ export interface ITransferable {
   seed: (props?: { seeds: ISeedResult[] }) => Promise<ISeedResult>;
 }
 
+// Shared between the owning service and its repository only.
+export const maintenanceDelete = Symbol("maintenanceDelete");
+export const lifecyclePolicy = Symbol("lifecyclePolicy");
+
 interface IDefaultRepository extends ITransferable {
+  [maintenanceDelete]?(id: string): Promise<void>;
+  [lifecyclePolicy]?(
+    action: "delete" | "restore" | "destroy",
+    record: Record<string, unknown>,
+  ): Promise<void>;
   appAssembly?: IAppAssembly;
   describe?: () => IResourceDescription;
   publicSlugIds?(slug: string, limit: number): Promise<string[]>;

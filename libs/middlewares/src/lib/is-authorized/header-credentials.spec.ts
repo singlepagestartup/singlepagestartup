@@ -33,7 +33,6 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => {
 });
 
 import { Hono } from "hono";
-import { registerRecordRoute } from "@sps/shared-backend-api";
 import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
 import { Middleware } from "./index";
 
@@ -90,24 +89,6 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(mockAuthenticationIsAuthorized).toHaveBeenCalledTimes(1);
     expect(forwardedHeaders()["X-RBAC-SECRET-KEY"]).toBe(CONFIGURED_SECRET);
-  });
-
-  it("forwards the operator key and authorizes only the requested deleted collection", async () => {
-    const route = "/api/test/secret-reads";
-    registerRecordRoute(route);
-    mockAuthenticationIsAuthorized.mockResolvedValue({
-      ok: true,
-      public: false,
-    });
-    const app = new Hono<{ Variables: { deletedRecordRoute: string } }>();
-    app.use(new Middleware().init());
-    app.get(route, (c) => c.json({ collection: c.get("deletedRecordRoute") }));
-    const response = await app.request(route + "?deleted=only", {
-      headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET },
-    });
-    expect(await response.json()).toEqual({ collection: route });
-    expect(forwardedHeaders()["X-RBAC-SECRET-KEY"]).toBe(CONFIGURED_SECRET);
-    expect(response.headers.get("Cache-Control")).toContain("no-store");
   });
 
   it("does not bypass a denied authorization decision even with a verified operator key", async () => {

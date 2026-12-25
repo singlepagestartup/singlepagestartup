@@ -53,9 +53,13 @@ function Permission({
   route: path,
   children,
 }: IAdminPermissionProps) {
-  const read = method === "GET" && path === route + "/deleted";
-  const restore = method === "POST" && path === route + "/old/restore";
-  const destroy = method === "DELETE" && path === route + "/old/destroy";
+  const read =
+    method === "GET" &&
+    (path === route + "/trash" ||
+      (subjectId !== "list-only" && path === route + "/trash/count") ||
+      path === route + "/trash/old");
+  const restore = method === "POST" && path === route + "/trash/old/restore";
+  const destroy = method === "DELETE" && path === route + "/trash/old";
   return children(
     subjectId !== "guest" &&
       (read || restore || (subjectId === "owner" && destroy)),
@@ -207,6 +211,16 @@ it("preserves the parent filter and search but resets page and selection, includ
   expect(button("Restore")).toBeFalsy();
   expect(harness.container.textContent).not.toContain(hidden.adminTitle);
   expect(harness.container.textContent).not.toContain("Deleted");
+});
+
+it("keeps the active list usable when the operator cannot count archived rows", () => {
+  const { show } = fixture();
+  show("list-only");
+  expect(
+    harness.container.querySelector("label input[type=checkbox]"),
+  ).toBeNull();
+  expect(harness.container.textContent).toContain(current.adminTitle);
+  expect(harness.container.textContent).not.toContain(hidden.adminTitle);
 });
 
 it("opens a safe read-only card and sends only a confirmed permanent action with its version", async () => {

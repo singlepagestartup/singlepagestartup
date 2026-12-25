@@ -1761,7 +1761,7 @@ it("preserves shared material and restores private access only for the remaining
   ).rejects.toBe(rollback);
 }, 40_000);
 
-it("removes only matching private placements and preserves protection after unlinking", async () => {
+it("moves only the selected sections and their own widgets to the trash", async () => {
   const subject = fixtures();
   const blog = subject.modules.blog;
   const placements = blog.articlesToWebsiteBuilderModuleWidgets;
@@ -1847,8 +1847,9 @@ it("removes only matching private placements and preserves protection after unli
       expect(placementIndex.data).toHaveLength(2);
       expect(JSON.stringify(placementIndex)).not.toContain(article.id);
       expect(JSON.stringify(placementIndex)).not.toContain(firstWidgetId);
+      // Choosing this renderer alone must not change the default public grant.
       const ordinaryWidget = await widgets.create({
-        data: { variant: "default" },
+        data: { variant: protectedTextWidgetVariant },
       });
       const ordinary = await placements.create({
         data: {
@@ -1875,6 +1876,29 @@ it("removes only matching private placements and preserves protection after unli
           widgets.repository.appAssembly,
         ),
       ).toBe(1);
+      const alias = await placements.create({
+        data: {
+          articleId: peer.id,
+          websiteBuilderModuleWidgetId: secondWidgetId,
+        },
+      });
+      const hiddenAlias = await placements.delete({ id: alias.id });
+      await expect(
+        publications.widget(scope, {
+          ...section,
+          placementId: secondPlacement.id,
+          orderIndex: 1,
+          title: { en: "Must not change a shared widget" },
+        }),
+      ).rejects.toThrow("Article Widget is shared");
+      expect((await widgets.findById({ id: secondWidgetId }))?.title).toEqual(
+        section.title,
+      );
+      await placements.destroy({
+        id: alias.id,
+        deletedAt: hiddenAlias.deletedAt!.toISOString(),
+        confirm: true,
+      });
       const edit = {
         ...input,
         title: { en: "Updated publication" },
@@ -1905,7 +1929,7 @@ it("removes only matching private placements and preserves protection after unli
       expect(
         (await publications.workspace(scope)).article?.privateWidgets,
       ).toEqual(second.privateWidgets);
-      const [afterRollback] = await widgets.findProtectedByIds([firstWidgetId]);
+      const afterRollback = await widgets.findById({ id: firstWidgetId });
       expect(afterRollback?.variant).toBe(protectedTextWidgetVariant);
 
       const updated = await publications.update(scope, edit);
@@ -1920,15 +1944,13 @@ it("removes only matching private placements and preserves protection after unli
       expect(
         (await placements.privatePlacements(peer.id)).map(({ id }) => id),
       ).toEqual([foreign.privateWidgets[0].placementId]);
-      const protectedWidgets = await widgets.findProtectedByIds([
-        firstWidgetId,
-        secondWidgetId,
-      ]);
-      expect(protectedWidgets).toHaveLength(2);
-      expect(protectedWidgets.map(({ variant }) => variant)).toEqual([
-        protectedTextWidgetVariant,
-        protectedTextWidgetVariant,
-      ]);
+      expect(await widgets.find(byIds(privateIds))).toEqual([]);
+      const deletedWidgets = await widgets.find({
+        params: { ...byIds(privateIds).params, deleted: "only" },
+      });
+      expect(deletedWidgets.map(({ id }) => id).sort()).toEqual(
+        [...privateIds].sort(),
+      );
       expect(
         await placements.findById({ id: firstPlacement.id }),
       ).toBeUndefined();

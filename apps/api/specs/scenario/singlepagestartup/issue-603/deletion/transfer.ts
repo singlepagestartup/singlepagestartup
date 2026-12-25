@@ -4,13 +4,13 @@ import { applyRecords } from "../../../../../src/db/seed";
 import {
   consistencyContext,
   withConsistencyTransaction,
-  importRecordSnapshot,
 } from "@sps/shared-backend-api";
 import {
   getDrizzle,
   getPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { sql, getTableName, eq } from "drizzle-orm";
+import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
 import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
 import { Table as HostWidget } from "@sps/host/models/widget/backend/repository/database";
 import { Table as RbacWidget } from "@sps/rbac/models/widget/backend/repository/database";
@@ -35,13 +35,14 @@ import { Configuration as LinkConfiguration } from "@sps/blog/relations/articles
 import { Repository as LinkRepository } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/app/api/src/lib/repository";
 import { Table as Link } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import assert from "node:assert/strict";
+import { readFile, rename } from "node:fs/promises";
+import { join } from "node:path";
+import { Table as Role } from "@sps/rbac/models/role/backend/repository/database";
+import { Table as Grant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { randomUUID } from "node:crypto";
 
 const directory = process.argv[2];
 assert.ok(directory && process.env.NODE_ENV === "test");
-process.env.DUMP_SNAPSHOT_DIR = directory;
-process.env.SNAPSHOT_SOURCE = "scenario-" + randomUUID();
-process.env.DUMP_PUBLIC = "false";
 const db = getDrizzle({});
 const rollback = new Error("Rollback isolated import");
 try {
@@ -67,6 +68,8 @@ try {
       RbacWidget,
       RbacPlacement,
       Permission,
+      Role,
+      Grant,
       External,
       Subject,
       Author,
@@ -140,7 +143,40 @@ try {
       })
       .returning();
     const external = new ExternalRepository(new ExternalConfiguration());
-    const image = await dump();
+    const [role] = await tx
+      .insert(Role)
+      .values({ slug, title: slug })
+      .returning();
+    const [grant] = await tx
+      .insert(Grant)
+      .values({ roleId: role.id, permissionId: permission.id })
+      .returning();
+    const trash = await tx
+      .insert(Permission)
+      .values([
+        { method: "GET", path: widgetRoute + "/trash/" + widget.id },
+        { method: "DELETE", path: widgetRoute + "/trash/" + widget.id },
+        {
+          method: "POST",
+          path: widgetRoute + "/trash/" + widget.id + "/restore",
+        },
+      ])
+      .returning();
+    const trashGrants = await tx
+      .insert(Grant)
+      .values(trash.map(({ id }) => ({ roleId: role.id, permissionId: id })))
+      .returning();
+    const image = await dump(directory);
+    const widgetJSON = JSON.parse(
+      await readFile(
+        join(directory, "website-builder.model.widget", widget.id + ".json"),
+        "utf8",
+      ),
+    );
+    assert.equal(widgetJSON.variant, widget.variant);
+    assert.deepEqual(widgetJSON.description, widget.description);
+    assert.equal(widgetJSON.deletedAt, null);
+
     assert.ok(Object.keys(image.entities).length > 0);
     assert.equal(Object.hasOwn(image.entities, "rbac.model.subject"), false);
     assert.equal(
@@ -167,8 +203,7 @@ try {
     const hiddenAssignment = await assignments.delete({ id: assignment.id });
     const hiddenCategory = await categories.delete({ id: category.id });
     const hidden = await links.delete({ id: link.id });
-    process.env.DUMP_SNAPSHOT_DIR = directory + "-hidden";
-    const removed = await dump();
+    await dump(directory + "-hidden");
     await categories.restore({
       id: category.id,
       deletedAt: hiddenCategory.deletedAt.toISOString(),
@@ -181,8 +216,7 @@ try {
       id: link.id,
       deletedAt: hidden.deletedAt.toISOString(),
     });
-    process.env.DUMP_SNAPSHOT_DIR = directory + "-restored";
-    const restored = await dump();
+    await dump(directory + "-restored");
     await tx
       .delete(CategoryArticle)
       .where(eq(CategoryArticle.id, assignment.id));
@@ -191,6 +225,12 @@ try {
     await tx.delete(Subject).where(eq(Subject.id, subject.id));
     await tx.delete(External).where(eq(External.id, placement.id));
     await tx.delete(External).where(eq(External.id, accountPlacement.id));
+    for (const entry of trashGrants)
+      await tx.delete(Grant).where(eq(Grant.id, entry.id));
+    for (const entry of trash)
+      await tx.delete(Permission).where(eq(Permission.id, entry.id));
+    await tx.delete(Grant).where(eq(Grant.id, grant.id));
+    await tx.delete(Role).where(eq(Role.id, role.id));
     await tx.delete(Permission).where(eq(Permission.id, permission.id));
     await tx.delete(RbacPlacement).where(eq(RbacPlacement.id, content.id));
     await tx.delete(RbacWidget).where(eq(RbacWidget.id, account.id));
@@ -206,13 +246,7 @@ try {
     // The enabled authorship link requires a local Subject. A failed transfer
     // must not import that disabled model or leave earlier writes in place.
     await assert.rejects(
-      withConsistencyTransaction(tx, () =>
-        importRecordSnapshot({
-          directory,
-          release: image.release,
-          seed: () => applyRecords(true),
-        }),
-      ),
+      withConsistencyTransaction(tx, () => applyRecords(directory)),
       /Missing endpoint .*subjectId/,
     );
     assert.deepEqual(await tx.select().from(Widget), [target]);
@@ -225,6 +259,8 @@ try {
       RbacWidget,
       RbacPlacement,
       Permission,
+      Role,
+      Grant,
       External,
       Subject,
       Author,
@@ -238,14 +274,37 @@ try {
         slug: slug + "-local",
       })
       .returning();
+    // A missing role assignment must not turn a restricted permission public.
+    const assignmentFile = join(
+      directory,
+      "rbac.relation.roles-to-permissions",
+      grant.id + ".json",
+    );
+    await rename(assignmentFile, assignmentFile + ".removed");
+    await assert.rejects(
+      withConsistencyTransaction(tx, () => applyRecords(directory)),
+      /permission audience changed/,
+    );
+    assert.deepEqual(await tx.select().from(Permission), []);
+    assert.deepEqual(await tx.select().from(Widget), [target]);
+    await rename(assignmentFile + ".removed", assignmentFile);
     for (let i = 0; i < 2; ++i) {
-      const totals = await importRecordSnapshot({
-        directory,
-        release: image.release,
-        seed: () => applyRecords(true),
-      });
-      assert.equal(totals.rows, 12);
-      assert.deepEqual(await tx.select().from(Permission), [permission]);
+      const totals = await applyRecords(directory);
+      assert.equal(totals.rows, 20);
+      assert.deepEqual(
+        new Set(await tx.select().from(Grant)),
+        new Set([grant, ...trashGrants]),
+      );
+      assert.deepEqual(
+        new Set(await tx.select().from(Permission)),
+        new Set([
+          permission,
+          ...trash.map((entry) => ({
+            ...entry,
+            path: entry.path.replace(widget.id, target.id),
+          })),
+        ]),
+      );
       assert.deepEqual(await tx.select().from(RbacPlacement), [
         { ...content, websiteBuilderModuleWidgetId: target.id },
       ]);
@@ -288,16 +347,12 @@ try {
       .where(eq(Widget.id, target.id));
     assert.equal(await external.count(), 2);
     // An older retry must never reopen a link. The newer restore may do so.
-    for (const [suffix, manifest, expected] of [
-      ["-hidden", removed, 0],
-      ["", image, 0],
-      ["-restored", restored, 1],
+    for (const [suffix, expected] of [
+      ["-hidden", 0],
+      ["", 0],
+      ["-restored", 1],
     ] as const) {
-      const summary = await importRecordSnapshot({
-        directory: directory + suffix,
-        release: manifest.release,
-        seed: () => applyRecords(true),
-      });
+      const summary = await applyRecords(directory + suffix);
       assert.equal(summary.deleted, 3 * (1 - expected));
       for (const [repository, id] of [
         [links, link.id],
@@ -319,7 +374,7 @@ try {
       }
     }
     // The Host link has no SQL foreign key. Destroy must not leave the
-    // next complete snapshot pointing to a missing widget.
+    // next JSON dump pointing to a missing widget.
     const accountConfig = new RbacWidgetConfiguration();
     delete accountConfig.repository.recordRoute;
     const accounts = new RbacWidgetRepository(accountConfig);

@@ -113,7 +113,12 @@ async function fixture() {
     {} as never,
   );
   await app.init();
-  const assetApp = new Hono();
+  const assetApp = new Hono<{
+    Variables: {
+      [RBAC_PUBLIC_CONTEXT_KEY]: boolean;
+      [PUBLIC_ASSET_REVISION_CONTEXT_KEY]: () => number | undefined;
+    };
+  }>();
   const delivery: { revision?: number } = {};
   assetApp.use(async (c, next) => {
     if (!c.req.header("Authorization")) {
@@ -129,7 +134,7 @@ async function fixture() {
       method,
       headers: signedIn ? { Authorization: "Bearer member" } : {},
     });
-  return { member, guest, read, repository, delivery, assetApp };
+  return { member, guest, read, repository, service, delivery, assetApp };
 }
 
 async function withFiles(
@@ -206,10 +211,9 @@ it.each(["protected", "publication-protected", "default"])(
   },
 );
 
-it("keeps transferred private bytes and metadata hidden until restoration even with a valid grant", async () => {
+it("keeps private bytes and metadata hidden until restoration even with a valid grant", async () => {
   const prior = process.env.FILE_STORAGE_PRIVATE_DIRECTORY;
   const root = await fs.mkdtemp(path.join(tmpdir(), "sps-private-transfer-"));
-  const directory = path.join(root, "snapshot");
   process.env.FILE_STORAGE_PRIVATE_DIRECTORY = path.join(root, "origin");
   try {
     await withFiles(async ({ member, repository, read }) => {
@@ -217,7 +221,7 @@ it("keeps transferred private bytes and metadata hidden until restoration even w
       const storage = service.privateContent;
       const file = fileRecord();
       const legacyOriginId = randomUUID();
-      const bytes = Buffer.from("private snapshot bytes");
+      const bytes = Buffer.from("private file bytes");
       const privateDigest = createHash("sha256").update(bytes).digest("hex");
       await new PrivateDirectory().write(file.id, bytes, privateDigest);
       const baseline = await storage.count();
@@ -232,21 +236,11 @@ it("keeps transferred private bytes and metadata hidden until restoration even w
       member.add(file.id);
       expect((await read("/" + file.id)).status).toBe(200);
       expect(await storage.count()).toBe(baseline + 1);
-      const [hidden] = await repository.db
+      await repository.db
         .update(Table)
         .set({ deletedAt: new Date() })
         .where(eq(Table.id, file.id))
         .returning();
-      await service.exportSnapshotFiles(directory, [hidden]);
-      process.env.FILE_STORAGE_PRIVATE_DIRECTORY = path.join(
-        root,
-        "destination",
-      );
-      await service.importSnapshotFiles(directory, [hidden]);
-      await service.importSnapshotFiles(directory, [hidden]);
-      expect(
-        await new PrivateDirectory().read(file.id, privateDigest, bytes.length),
-      ).toEqual(bytes);
       const open = jest.spyOn(PrivateDirectory.prototype, "open");
       expect((await read("/" + file.id)).status).toBe(404);
       expect(await storage.count()).toBe(baseline);
@@ -476,7 +470,7 @@ it("serves an inline publication image at its preallocated URL until its grant i
       },
       configurable: true,
     });
-    await withFiles(async ({ repository, read, guest }) => {
+    await withFiles(async ({ repository, read, guest, service }) => {
       expect((await read(url)).status).toBe(404);
       const inserted = await repository.insertPublicationImage({
         ...file,
@@ -490,9 +484,13 @@ it("serves an inline publication image at its preallocated URL until its grant i
       const visible = await read(url, "GET", false);
       expect(visible.status).toBe(200);
       expect(Buffer.from(await visible.arrayBuffer())).toEqual(image);
-      const service = new Service(repository);
       let published = false;
-      service.configurePublicationImageScope(() => sql`${published}`);
+      service.configurePublicationImageScope({
+        get condition() {
+          return sql`${published}`;
+        },
+        track: async () => {},
+      });
       expect((await read(url, "GET", false)).status).toBe(404);
       expect((await read("/" + file.id)).status).toBe(404);
       published = true;
@@ -535,7 +533,7 @@ it("rejects a protected File that would be remapped to a different local UUID", 
       file: "private:" + local.id,
     });
     await expect(
-      repository.requireSnapshotIdentity({
+      repository.requireSeedIdentity({
         id: imported,
         slug: local.slug,
         file: "private:" + imported,

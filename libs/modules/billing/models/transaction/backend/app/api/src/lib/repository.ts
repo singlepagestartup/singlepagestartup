@@ -31,11 +31,8 @@ import { Table } from "@sps/billing/models/transaction/backend/repository/databa
 export class Repository extends DatabaseRepository<typeof Table> {
   // Archived entries still belong to the ledger. Use the caller's locked
   // transaction so the references and balance cannot change before removal.
-  static async assertUnusedAccount(
-    db: Repository["db"],
-    endpoint: "currencyId" | "walletId",
-    id: string,
-  ) {
+  async hasAccountHistory(endpoint: "currencyId" | "walletId", id: string) {
+    const db = this.db;
     const links = endpoint === "currencyId" ? CurrencyLinks : WalletLinks;
     const column =
       endpoint === "currencyId"
@@ -63,17 +60,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Balance)
       .where(and(eq(Balance[endpoint], id), ne(Balance.amount, "0")))
       .limit(1);
-    if (entry || funded) {
-      throw new Error(
-        "Conflict error. Existing ledger entries or balances prevent removal",
-      );
-    }
-  }
-
-  protected override async beforeLifecycleChange() {
-    throw new Error(
-      "Conflict error. Financial ledger entries cannot be removed or restored",
-    );
+    return Boolean(entry || funded);
   }
 
   atomic<T>(run: () => Promise<T>) {

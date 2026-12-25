@@ -467,20 +467,22 @@ WebSocket path reconciles other subscribed clients and derived changes.
 
 ### Standard Operations
 
-| Operation                  | Description                                                                 |
-| -------------------------- | --------------------------------------------------------------------------- |
-| GET /model                 | Fetch a list of entities (FindHandler)                                      |
-| GET /model/count           | Count entities (CountHandler)                                               |
-| GET /model/:id             | Fetch an entity by ID (FindByIdHandler)                                     |
-| POST /model                | Create a new entity (CreateHandler)                                         |
-| PATCH /model/:id           | Update an entity by ID (UpdateHandler)                                      |
-| DELETE /model/:id          | Hide a record and keep its ID, variant and deletion time                    |
-| POST /model/:id/restore    | Restore the deleted version identified by `deletedAt`                       |
-| DELETE /model/:id/destroy  | Permanently remove that version on this installation with `confirm: true`   |
-| GET /model/dump            | Dump data of the model (DumpHandler); requires the X-RBAC-SECRET-KEY header |
-| POST /model/find-or-create | Find or create an entity (FindOrCreateHandler)                              |
-| POST /model/bulk           | Bulk create entities (BulkCreateHandler)                                    |
-| PATCH /model/bulk          | Bulk update entities (BulkUpdateHandler)                                    |
+| Operation                     | Description                                                               |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| GET /model                    | Fetch a list of entities (FindHandler)                                    |
+| GET /model/count              | Count entities (CountHandler)                                             |
+| GET /model/:id                | Fetch an entity by ID (FindByIdHandler)                                   |
+| POST /model                   | Create a new entity (CreateHandler)                                       |
+| PATCH /model/:id              | Update an entity by ID (UpdateHandler)                                    |
+| DELETE /model/:id             | Hide a record and keep its ID, variant and deletion time                  |
+| GET /model/trash              | List deleted records visible to the caller                                |
+| GET /model/trash/count        | Count the same records before pagination                                  |
+| GET /model/trash/:id          | Inspect one deleted record                                                |
+| POST /model/trash/:id/restore | Restore the deleted version identified by `deletedAt`                     |
+| DELETE /model/trash/:id       | Permanently remove that version on this installation with `confirm: true` |
+| POST /model/find-or-create    | Find or create an entity (FindOrCreateHandler)                            |
+| POST /model/bulk              | Bulk create entities (BulkCreateHandler)                                  |
+| PATCH /model/bulk             | Bulk update entities (BulkUpdateHandler)                                  |
 
 ### Deleted records
 
@@ -491,9 +493,10 @@ visible again. A link deleted separately needs its own restore.
 
 In Admin V2, open **Deleted** to restore a row or confirm permanent removal.
 The SDK accepts `params: { deleted: "only" }` on `find`, `count` and `findById`.
-HTTP clients append `?deleted=only`. Grant the private permission
-`GET /model/deleted` and access to the relevant records. Grant restore and
-destroy separately. The permission key itself has no HTTP handler.
+The SDK sends those calls to the corresponding `/trash` routes. Ordinary HTTP
+reads reject `?deleted=only`. Assign the [trash permissions](libs/modules/rbac/models/permission/README.md)
+to the roles that need them. Restore and permanent removal each require
+a separate grant and read access to the archived record.
 
 Send the row's exact ISO timestamp in the JSON body of both operations.
 For example, use `{"deletedAt":"2026-01-10T12:15:00.000Z","confirm":true}` for
@@ -760,7 +763,10 @@ test. Set `SPS_HEADED=1` to watch Chromium.
 - `npm run test:browser:administration` checks guest and member restrictions,
   administrator sign-in and logout, links from the original dashboard to
   billing records, mobile and desktop navigation, and model and widget
-  selection in Admin V2. It also checks Store grants, Order attachments,
+  selection in Admin V2. An administrator discards a draft, creates a Product
+  without a short description, edits it, deletes it, restores it and finally
+  removes it permanently. A guest checks access to the same Product by ID.
+  The suite also checks Store grants, Order attachments,
   protected receipts and navigation between related records. Each case
   uses its own temporary administrator. See the [required data and Startup
   steps](tools/testing/authentication/README.md#администрирование).

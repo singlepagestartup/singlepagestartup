@@ -1,3 +1,4 @@
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import type { Repository as GrantsRepository } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/repository";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@sps/providers-db";
@@ -202,28 +203,26 @@ describe("paid order atomic fulfillment", () => {
     );
     const suffix = randomUUID();
     const subject = await subjects.insert({ slug: `issue-376-${suffix}` });
-    cleanup.push(() => subjects.purgeForMaintenance(subject.id));
+    cleanup.push(() => purgeFixture(subjects, subject.id));
     const role = await roles.insert({
       slug: `issue-376-${suffix}`,
       title: `Issue 376 ${suffix}`,
     });
-    cleanup.push(() => roles.purgeForMaintenance(role.id));
+    cleanup.push(() => purgeFixture(roles, role.id));
     const adminSubject = await subjects.insert({
       slug: `issue-376-admin-${suffix}`,
     });
-    cleanup.push(() => subjects.purgeForMaintenance(adminSubject.id));
+    cleanup.push(() => purgeFixture(subjects, adminSubject.id));
     const adminRole = await roles.insert({
       slug: `issue-376-admin-${suffix}`,
       title: `Issue 376 admin ${suffix}`,
     });
-    cleanup.push(() => roles.purgeForMaintenance(adminRole.id));
+    cleanup.push(() => purgeFixture(roles, adminRole.id));
     const adminGrant = await grants.create({
       data: { subjectId: adminSubject.id, roleId: adminRole.id },
     });
     cleanup.push(() =>
-      (grants.repository as GrantsRepository).purgeForMaintenance(
-        adminGrant.id,
-      ),
+      purgeFixture(grants.repository as GrantsRepository, adminGrant.id),
     );
     const recipients = [
       { subjectId: adminSubject.id, email: `admin-${suffix}@example.test` },
@@ -234,15 +233,14 @@ describe("paid order atomic fulfillment", () => {
         data: { email },
       });
       cleanup.push(() =>
-        subjectService.module.identity.repository.purgeForMaintenance(
-          identity.id,
-        ),
+        purgeFixture(subjectService.module.identity.repository, identity.id),
       );
       const link = await subjectService.module.subjectsToIdentities.create({
         data: { subjectId, identityId: identity.id },
       });
       cleanup.push(() =>
-        subjectService.module.subjectsToIdentities.repository.purgeForMaintenance(
+        purgeFixture(
+          subjectService.module.subjectsToIdentities.repository,
           link.id,
         ),
       );
@@ -288,7 +286,7 @@ describe("paid order atomic fulfillment", () => {
         saved.map(({ id }) => id),
       );
       for (const { id } of saved)
-        await notification.repository.purgeForMaintenance(id);
+        await purgeFixture(notification.repository, id);
     });
     const expectQueuedNotifications = async (orderIds: string[]) => {
       const saved = await messages();
@@ -322,24 +320,24 @@ describe("paid order atomic fulfillment", () => {
       symbol: "$",
       minorUnitDigits: 8,
     });
-    cleanup.push(() => currencies.purgeForMaintenance(currency.id));
+    cleanup.push(() => purgeFixture(currencies, currency.id));
     const paymentCurrency = await currencies.insert({
       slug: `issue-376-pay-${suffix}`,
       title: "Synthetic payment currency",
       symbol: "$",
     });
-    cleanup.push(() => currencies.purgeForMaintenance(paymentCurrency.id));
+    cleanup.push(() => purgeFixture(currencies, paymentCurrency.id));
     const account = await wallet.create({
       data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
     });
-    cleanup.push(() => wallet.repository.purgeForMaintenance(account.id));
+    cleanup.push(() => purgeFixture(wallet.repository, account.id));
     const owner = await owners.create({
       data: {
         subjectId: subject.id,
         billingModuleWalletId: account.id,
       },
     });
-    cleanup.push(() => owners.repository.purgeForMaintenance(owner.id));
+    cleanup.push(() => purgeFixture(owners.repository, owner.id));
     await walletsToCurrencies.applyDelta(account.id, currency.id, "37.125");
     const [balance] = await walletsToCurrencies.find({
       params: {
@@ -349,7 +347,7 @@ describe("paid order atomic fulfillment", () => {
       },
     });
     cleanup.push(() =>
-      walletsToCurrencies.repository.purgeForMaintenance(balance.id),
+      purgeFixture(walletsToCurrencies.repository, balance.id),
     );
     let checkoutCurrency = currency;
     let checkoutAmount = 0;
@@ -358,14 +356,14 @@ describe("paid order atomic fulfillment", () => {
       status: "paid",
       comment: "issue-376-atomic-fulfillment",
     });
-    cleanup.push(() => orders.purgeForMaintenance(order.id));
+    cleanup.push(() => purgeFixture(orders, order.id));
     queuedOrders.push(order.id);
     const invoice = await invoices.insert({
       status: "paid",
       amount: 0,
       provider: "dummy",
     });
-    cleanup.push(() => invoices.purgeForMaintenance(invoice.id));
+    cleanup.push(() => purgeFixture(invoices, invoice.id));
     let activeOrderId = order.id;
     let activeInvoices = [invoice.id];
     let productType = "subscription";
@@ -542,7 +540,7 @@ describe("paid order atomic fulfillment", () => {
       amount: 0,
       provider: "dummy",
     });
-    cleanup.push(() => invoices.purgeForMaintenance(renewal.id));
+    cleanup.push(() => purgeFixture(invoices, renewal.id));
     activeInvoices.push(renewal.id);
     const freshProps = async () => ({
       order: await readExtended(),
@@ -572,14 +570,14 @@ describe("paid order atomic fulfillment", () => {
       type: "history",
       status: "paid",
     });
-    cleanup.push(() => orders.purgeForMaintenance(secondOrder.id));
+    cleanup.push(() => purgeFixture(orders, secondOrder.id));
     queuedOrders.push(secondOrder.id);
     const secondInvoice = await invoices.insert({
       status: "paid",
       amount: 0,
       provider: "dummy",
     });
-    cleanup.push(() => invoices.purgeForMaintenance(secondInvoice.id));
+    cleanup.push(() => purgeFixture(invoices, secondInvoice.id));
     activeOrderId = secondOrder.id;
     activeInvoices = [secondInvoice.id];
     await service.fromPaidStatus(await freshProps());
@@ -593,7 +591,7 @@ describe("paid order atomic fulfillment", () => {
     await expectQueuedNotifications([order.id, secondOrder.id]);
 
     const packOrder = await orders.insert({ type: "history", status: "paid" });
-    cleanup.push(() => orders.purgeForMaintenance(packOrder.id));
+    cleanup.push(() => purgeFixture(orders, packOrder.id));
     queuedOrders.push(packOrder.id);
     checkoutCurrency = paymentCurrency;
     checkoutAmount = 20;
@@ -602,7 +600,7 @@ describe("paid order atomic fulfillment", () => {
       amount: checkoutAmount,
       provider: "dummy",
     });
-    cleanup.push(() => invoices.purgeForMaintenance(packInvoice.id));
+    cleanup.push(() => purgeFixture(invoices, packInvoice.id));
     activeOrderId = packOrder.id;
     activeInvoices = [packInvoice.id];
     productType = "one_off";

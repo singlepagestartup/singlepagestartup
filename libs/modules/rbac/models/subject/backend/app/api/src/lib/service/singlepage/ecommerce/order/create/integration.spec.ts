@@ -5,6 +5,7 @@
  * When: independent service instances add the same Product concurrently or a graph write fails.
  * Then: one open cart survives, failures roll back, and history and other Subjects remain independent.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { createAppAssembly, CRUDService } from "@sps/shared-backend-api";
 import {
@@ -69,7 +70,7 @@ async function fixture() {
   const subjects = new SubjectRepository(new SubjectConfiguration(), assembly);
   const subject = await subjects.insert({ slug: `pr264-${suffix}` });
   if (!subject.id) throw new Error("Fixture Subject has no ID");
-  cleanup.push(() => subjects.purgeForMaintenance(subject.id));
+  cleanup.push(() => purgeFixture(subjects, subject.id));
   const services: Record<string, any> = {};
   for (const [key, path] of Object.entries(paths)) {
     let service: any;
@@ -93,7 +94,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const entity = await create(props);
       cleanup.push(async () => {
-        await repository.purgeForMaintenance(entity.id);
+        await purgeFixture(repository, entity.id);
       });
       return entity;
     };
@@ -566,6 +567,6 @@ it("allows a repeat purchase after history transition and an independent Subject
     slug: `pr264-other-${randomUUID()}`,
   });
   if (!other.id) throw new Error("Fixture Subject has no ID");
-  cleanup.push(() => f.subjects.purgeForMaintenance(other.id));
+  cleanup.push(() => purgeFixture(f.subjects, other.id));
   await f.otherInstance.execute({ ...f.props, subjectId: other.id });
 });

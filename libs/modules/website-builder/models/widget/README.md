@@ -27,10 +27,10 @@ for the Widget ID. Administrators use the regular Widget list and editor.
 Removing the last placement revokes its managed grants.
 
 Deleting a Widget retains its original variant and hides it at every
-placement. Deleting a placement hides only that occurrence. The complete
-[deployment snapshot](../../../../tools/runtime/README.md#transferring-deletions)
-includes protected and deleted Widgets when export is enabled. Keep the
-snapshot outside Git and the image. Public JSON omits protected sections.
+placement. Deleting a placement hides only that occurrence. The
+[repository JSON](../../../../tools/runtime/README.md#transferring-deletions)
+includes all Widgets when export is enabled, regardless of variant or
+deletion time. Restrict access to Git and the API image accordingly.
 
 ### Nested publication materials
 

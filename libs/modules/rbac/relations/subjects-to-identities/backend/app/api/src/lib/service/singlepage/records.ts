@@ -45,12 +45,12 @@ export class Records extends CRUDService<IModel> {
 
   override async restore(props: Parameters<CRUDService<IModel>["restore"]>[0]) {
     const records = await this.collectionRepository();
-    return records.restore(props);
+    return this.owner.withRepository(records).restore(props);
   }
 
   override async destroy(props: Parameters<CRUDService<IModel>["destroy"]>[0]) {
     const records = await this.collectionRepository();
-    return records.destroy(props);
+    return this.owner.withRepository(records).destroy(props);
   }
 
   override create(props: Parameters<Service["create"]>[0]) {
@@ -94,15 +94,7 @@ export class Records extends CRUDService<IModel> {
         if (!row) {
           throw new Error("Not found. Provider identity relation");
         }
-        if (
-          row.variant === "provider-connection-history" ||
-          (await this.repository.hasConnectionExecution(row.id))
-        ) {
-          throw new Error(
-            "Conflict error. The provider connection is retained for its history",
-          );
-        }
-        const records = new CRUDService<IModel>(
+        const records = this.owner.withRepository(
           new RecordsRepository(this.repository),
         );
         return records.delete(props);

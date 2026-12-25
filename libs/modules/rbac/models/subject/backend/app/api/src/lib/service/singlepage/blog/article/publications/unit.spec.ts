@@ -533,6 +533,36 @@ it("checks all previous grants before removing a section and an unlisted product
   });
 });
 
+it("rejects edits and removals when the author owns the placement but lacks a grant on the widget", async () => {
+  const f = fixture();
+  const article = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: article.id };
+  const input = {
+    orderIndex: 0,
+    title: { en: "Other owner" },
+    description: body,
+  };
+  const saved = await f.service.widget(scope, input);
+  const [{ placementId }] = saved.privateWidgets;
+  const [, widget] = widgetPaths(placementId);
+  await f.setRole(widget, ["GET"], "personal-owner", false);
+  await expect(
+    f.service.widget(scope, {
+      ...input,
+      placementId,
+      title: { en: "Must not replace the original" },
+    }),
+  ).rejects.toThrow("Publication is unavailable");
+  await expect(
+    f.service.update(scope, {
+      ...initial,
+      removedPlacementIds: [placementId],
+    }),
+  ).rejects.toThrow("Publication is unavailable");
+  await f.setRole(widget, ["GET"], "personal-owner", true);
+  expect((await f.service.workspace(scope)).article).toEqual(saved);
+});
+
 it("keeps the existing audience, files and other sections when removing a private continuation", async () => {
   const f = fixture();
   const saved = await f.service.create(owner, {

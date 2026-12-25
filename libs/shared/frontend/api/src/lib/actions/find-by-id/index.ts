@@ -32,10 +32,13 @@ export async function action<T>(
 ): Promise<IResult<T>> {
   const { id, params, route, options, host } = props;
 
-  const stringifiedQuery = QueryString.stringify(params, {
+  const { deleted, ...query } = params ?? {};
+  const path = route + (deleted === "only" ? "/trash/" : "/") + id;
+  const stringifiedQuery = QueryString.stringify(query, {
     encodeValuesOnly: true,
   });
 
+  const url = `${host}${path}?${stringifiedQuery}`;
   const headers = new Headers(options?.headers);
   if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD)
     headers.set("Cache-Control", "no-store");
@@ -46,7 +49,7 @@ export async function action<T>(
     ...(!read ? { cache: "no-store" as const } : {}),
     headers,
     next: {
-      tags: read ? [] : [[route, id].join("/")],
+      tags: read ? [] : [path],
       ...options?.next,
       ...(props.revalidate !== undefined
         ? { revalidate: props.revalidate }
@@ -59,11 +62,8 @@ export async function action<T>(
     requestOptions.cache = "no-store";
   }
   const res = await (read ?? fetch)(
-    `${host}${route}/${id}?${stringifiedQuery}`,
-    await consistencyRequestOptions(
-      `${host}${route}/${id}?${stringifiedQuery}`,
-      requestOptions,
-    ),
+    url,
+    await consistencyRequestOptions(url, requestOptions),
   );
 
   const json = await responsePipe<{ data: IResult<T> }>({

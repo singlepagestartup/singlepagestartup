@@ -34,6 +34,24 @@ const previewRoutes = new WeakMap<IOfferQuote, QuoteRoutes>();
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  declare repository: Repository;
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (await this.repository.hasBankPrice(record.id)) {
+      throw new Error(
+        "Conflict error. A published bank offer has a price history",
+      );
+    }
+    if (await this.repository.hasAcceptedPayment(record.id)) {
+      throw new Error(
+        "Conflict error. An offer used in an accepted payment must keep its store and product",
+      );
+    }
+  }
+
   get bank() {
     return new BankOffers(this);
   }
@@ -47,7 +65,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   constructor(
-    @inject(DI.IRepository) readonly repository: Repository,
+    @inject(DI.IRepository) repository: Repository,
     @inject(OfferDI.ICatalogService)
     readonly catalog: Pick<Catalog, "catalog" | "addressSuggestionsOffer">,
     @inject(OfferDI.IReservationsService)

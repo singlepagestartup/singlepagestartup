@@ -39,12 +39,37 @@ interface IWritablePurchaseSnapshot extends IAcceptedPurchaseTerms {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  declare repository: Repository;
+
+  hasOrderPayments(orderId: string, includeUnpaid = false) {
+    return this.repository.hasOrderPayments(orderId, includeUnpaid);
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (record.variant === walletCheckoutVariant) {
+      throw new Error(
+        "Permission error. Wallet checkout payment links are server managed",
+      );
+    }
+    if (
+      (await this.repository.hasDepositWallet(record.id)) ||
+      record.depositCreditedAt
+    ) {
+      throw new Error(
+        "Permission error. The accepted wallet deposit cannot be deleted",
+      );
+    }
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
 
   constructor(
-    @inject(DI.IRepository) readonly repository: Repository,
+    @inject(DI.IRepository) repository: Repository,
     @inject(OrdersToBillingModulePaymentIntentsDI.IAttributeService)
     readonly attribute: Pick<AttributeService, "update">,
   ) {

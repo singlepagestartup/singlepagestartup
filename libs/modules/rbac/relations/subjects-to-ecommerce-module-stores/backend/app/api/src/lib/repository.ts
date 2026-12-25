@@ -13,17 +13,6 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (record.variant === "assistant") {
-      throw new Error(
-        "Forbidden error. Store assistants are managed by customer work",
-      );
-    }
-  }
-
   async humanOwner(storeId: string) {
     await this.trackRead({
       and: [{ column: "ecommerceModuleStoreId", method: "eq", value: storeId }],

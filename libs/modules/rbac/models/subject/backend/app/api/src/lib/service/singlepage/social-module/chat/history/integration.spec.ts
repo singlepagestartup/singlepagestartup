@@ -27,10 +27,6 @@ import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
-import { Table as Message } from "@sps/social/models/message/backend/repository/database";
-import { serviceBootstrap as threadBootstrap } from "@sps/social/models/thread/backend/app/api/src/lib/bootstrap";
-import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
-import { Table as ChatMember } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import {
   configureSubjectRecordAccess,
   createService,
@@ -486,26 +482,12 @@ it("keeps a hidden message out of ordinary reads when removing its last placemen
 }, 60000);
 
 /**
- * Given a project that retains its threads,
- * when its effective thread service refuses permanent removal,
- * the owner can still restore the chat with the original message and thread.
+ * Given a chat with a message and a thread that have no other placement,
+ * when an administrator attempts to destroy the chat,
+ * its contents stay hidden and the administrator can still restore the chat.
  */
-it("rolls back earlier child removals when the project retains a thread", async () => {
-  const refusal = new Error(
-    "Conflict error. Project policy retains this thread",
-  );
-  const assembly = createAppAssembly(({ overrideServiceWith }) => {
-    overrideServiceWith(threadBootstrap, (scope) => {
-      const thread = threadBootstrap
-        .createService(createAppAssembly())
-        .withAppAssembly(scope);
-      thread.destroyWithChat = async () => {
-        throw refusal;
-      };
-      return thread;
-    });
-  });
-  const { social } = configureSubjectRecordAccess(assembly).modules;
+it("refuses to make hidden chat contents standalone on permanent removal", async () => {
+  const { social } = configureSubjectRecordAccess(createAppAssembly()).modules;
   registerRecordRoute(
     chatRoute,
     social.chat.repository.configuration?.repository,
@@ -533,11 +515,14 @@ it("rolls back earlier child removals when the project retains a thread", async 
           deletedAt: row.deletedAt!.toISOString(),
         };
         await expect(
-          social.message.destroyWithChat(message.id),
+          social.chat.destroy({ ...version, confirm: true }),
         ).rejects.toThrow("Conflict error");
         await expect(
-          social.chat.destroy({ ...version, confirm: true }),
-        ).rejects.toBe(refusal);
+          social.message.findById({ id: message.id }),
+        ).resolves.toBeFalsy();
+        await expect(
+          social.thread.findById({ id: thread.id }),
+        ).resolves.toBeFalsy();
         await social.chat.restore(version);
         await expect(
           social.message.findById({ id: message.id }),
@@ -554,9 +539,9 @@ it("rolls back earlier child removals when the project retains a thread", async 
 /**
  * Given two chats that share a message and a private cover.
  * When their owner deletes, restores and finally destroys one chat,
- * its own rows disappear and the other chat keeps its copies.
+ * the other chat still has access and deleted contents stay in the trash.
  */
-it("keeps a second placement readable and removes only exclusive chat content on destroy", async () => {
+it("removes the chat without purging its contents, a shared message or the cover", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { social, fileStorage } = subject.modules;
   registerRecordRoute(
@@ -684,21 +669,28 @@ it("keeps a second placement readable and removes only exclusive chat content on
         await expect(
           social.action.findById({ id: action.id }),
         ).resolves.toMatchObject({ id: action.id });
+        await social.thread.delete({ id: thread.id });
+        await social.action.delete({ id: action.id });
+        await social.message.delete({ id: exclusive.id });
         const otherHidden = await remove(other.id);
         await social.chat.destroy(await remove(chat.id));
         await expect(grant()).resolves.toBe(false);
-        expect(
-          await tx.select().from(Chat).where(eq(Chat.id, chat.id)),
-        ).toHaveLength(0);
-        expect(
-          await tx
-            .select()
-            .from(ChatMember)
-            .where(eq(ChatMember.id, member.id)),
-        ).toHaveLength(0);
-        expect(
-          await tx.select().from(Message).where(eq(Message.id, exclusive.id)),
-        ).toHaveLength(0);
+        const trash = { deleted: "only" as const };
+        await expect(
+          social.chat.findById({ id: chat.id, params: trash }),
+        ).resolves.toBeFalsy();
+        await expect(
+          social.profilesToChats.findById({ id: member.id }),
+        ).resolves.toBeFalsy();
+        await expect(
+          social.message.findById({ id: exclusive.id, params: trash }),
+        ).resolves.toMatchObject({ description: "Private chat" });
+        await expect(
+          social.action.findById({ id: action.id, params: trash }),
+        ).resolves.toMatchObject({ id: action.id });
+        await expect(
+          social.thread.findById({ id: thread.id, params: trash }),
+        ).resolves.toMatchObject({ id: thread.id });
         await expect(social.message.count(filter)).resolves.toBe(0);
         await social.chat.restore(otherHidden);
         await expect(
@@ -707,13 +699,17 @@ it("keeps a second placement readable and removes only exclusive chat content on
         await expect(social.message.find(filter)).resolves.toMatchObject([
           { id: shared.id },
         ]);
+        await social.message.delete({ id: shared.id });
         await social.chat.destroy(await remove(other.id));
-        expect(
-          await tx.select().from(File).where(eq(File.id, cover.id)),
-        ).toHaveLength(0);
-        expect(
-          await tx.select().from(Message).where(eq(Message.id, shared.id)),
-        ).toHaveLength(0);
+        await expect(
+          fileStorage.file.privateContent.findById({
+            id: cover.id,
+            variant: "chat-cover",
+          }),
+        ).resolves.toMatchObject({ id: cover.id });
+        await expect(
+          social.message.findById({ id: shared.id, params: trash }),
+        ).resolves.toMatchObject({ description: "Second placement" });
         throw rollback;
       }),
     ),

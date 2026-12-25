@@ -33,7 +33,7 @@ async function change<T>(
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");
   const res = await fetch(
-    `${props.host}${props.route}/${props.id}/${operation}`,
+    `${props.host}${props.route}/trash/${props.id}${operation === "restore" ? "/restore" : ""}`,
     {
       credentials: "include",
       ...options,

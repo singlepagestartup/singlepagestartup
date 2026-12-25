@@ -8,7 +8,7 @@ import {
   trackRepositoryRead,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import {
   Table,
   walletCheckoutVariant,
@@ -34,15 +34,32 @@ import { Table as IntentCurrency } from "@sps/billing/relations/payment-intents-
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (record.variant === walletCheckoutVariant) {
-      throw new Error(
-        "Permission error. Wallet checkout payment links are server managed",
-      );
-    }
+  async hasOrderPayments(orderId: string, includeUnpaid = false) {
+    await trackRepositoryRead(
+      Table,
+      this.db,
+      { and: [{ column: "orderId", method: "eq", value: orderId }] },
+      { endpoints: false },
+    );
+    const [record] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.orderId, orderId),
+          includeUnpaid
+            ? undefined
+            : or(
+                isNotNull(Table.walletPurchaseTerms),
+                isNotNull(Table.depositCreditedAt),
+              ),
+        ),
+      )
+      .limit(1);
+    return Boolean(record);
+  }
+
+  async hasDepositWallet(id: string) {
     await trackRepositoryRead(
       DepositWallet,
       this.db,
@@ -51,7 +68,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           {
             column: "orderPaymentAllocationId",
             method: "eq",
-            value: record.id,
+            value: id,
           },
         ],
       },
@@ -63,15 +80,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           eq(DepositWallet.variant, "deposit"),
-          eq(DepositWallet.orderPaymentAllocationId, record.id),
+          eq(DepositWallet.orderPaymentAllocationId, id),
         ),
       )
       .limit(1);
-    if (wallet || record.depositCreditedAt) {
-      throw new Error(
-        "Permission error. The accepted wallet deposit cannot be deleted",
-      );
-    }
+    return Boolean(wallet);
   }
 
   private checkPublicQuery(

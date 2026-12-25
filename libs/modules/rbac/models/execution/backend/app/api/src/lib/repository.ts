@@ -1,4 +1,3 @@
-import { isTerminalExecution } from "@sps/rbac/models/execution/sdk/model";
 import "reflect-metadata";
 import { injectable, injectFromBase } from "inversify";
 import { and, eq, inArray, like, ne, or, sql } from "drizzle-orm";
@@ -17,20 +16,6 @@ import { Table as TransactionLink } from "@sps/rbac/relations/executions-to-bill
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (!isTerminalExecution(record))
-      throw new Error("Conflict error. The execution is still in progress");
-    if (action === "restore") return;
-    const dependency = await this.deletionDependency(record.id);
-    if (dependency)
-      throw new Error(
-        "Conflict error. The execution is linked to " + dependency,
-      );
-  }
-
   async lockById(id: string) {
     const [record] = await this.db
       .select()
@@ -41,6 +26,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async deletionDependency(id: string) {
+    await trackRepositoryRead(
+      TransactionLink,
+      this.db,
+      { and: [{ column: "executionId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const [payment] = await this.db
       .select({ id: TransactionLink.id })
       .from(TransactionLink)
@@ -49,6 +40,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (payment) {
       return "a billing transaction";
     }
+    await trackRepositoryRead(
+      TaskStageLink,
+      this.db,
+      { and: [{ column: "executionId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const [stage] = await this.db
       .select({ id: TaskStageLink.id })
       .from(TaskStageLink)
@@ -57,6 +54,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (stage) {
       return "a workflow stage";
     }
+    await trackRepositoryRead(
+      MessageLink,
+      this.db,
+      { and: [{ column: "executionId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
     const [message] = await this.db
       .select({ id: MessageLink.id })
       .from(MessageLink)

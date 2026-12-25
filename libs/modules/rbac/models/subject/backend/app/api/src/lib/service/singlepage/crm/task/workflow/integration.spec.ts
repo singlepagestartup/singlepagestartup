@@ -1,3 +1,4 @@
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Hono } from "hono";
 import { route as taskRoute } from "@sps/crm/models/task/sdk/model";
 import {
@@ -1982,9 +1983,9 @@ it("reads the intake form from the request's submission link", async () => {
     expect(persisted.detail).not.toHaveProperty("formId");
   } finally {
     if (requestId) {
-      await workflow.request.repository.purgeForMaintenance(requestId);
+      await purgeFixture(workflow.request.repository, requestId);
     }
-    await workflow.form.repository.purgeForMaintenance(form.id);
+    await purgeFixture(workflow.form.repository, form.id);
   }
 });
 
@@ -2064,7 +2065,7 @@ it("closes a consultation using the order task links and stores only the outcome
       converted.revision,
     );
   } finally {
-    await ecommerce.order.repository.purgeForMaintenance(order.id);
+    await purgeFixture(ecommerce.order.repository, order.id);
   }
 });
 
@@ -2543,7 +2544,7 @@ it.each(["new", "paid", "delivering", "completed"] as const)(
         applied: false,
       });
     } finally {
-      await ecommerce.order.repository.purgeForMaintenance(order.id);
+      await purgeFixture(ecommerce.order.repository, order.id);
     }
   },
 );

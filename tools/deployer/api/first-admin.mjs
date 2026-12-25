@@ -150,7 +150,6 @@ export async function provisionFirstAdministrator({
   image,
   email,
   password,
-  snapshotRelease = "",
   dockerCommand = docker,
   waitTimeout = 30 * 60 * 1000,
   cleanupTimeout = 60 * 1000,
@@ -159,12 +158,6 @@ export async function provisionFirstAdministrator({
   const enabled = validateInput({ environment, run, email, password });
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(service)) {
     throw new Error("Invalid API service name.");
-  }
-  if (
-    snapshotRelease &&
-    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(snapshotRelease)
-  ) {
-    throw new Error("Invalid seed snapshot release.");
   }
 
   const scope = [
@@ -250,12 +243,6 @@ export async function provisionFirstAdministrator({
       "type=bind,source=/home/code/api_data,target=/usr/src/app/apps/api/public/file-storage/dynamic",
       "--mount",
       "type=bind,source=/home/code/api_private,target=/var/lib/sps/private-files",
-      ...(snapshotRelease
-        ? [
-            "--mount",
-            `type=bind,source=/var/lib/sps/snapshots/${service}/${snapshotRelease},target=/run/sps/seed-snapshot,readonly`,
-          ]
-        : []),
       "--secret",
       secret(`${name}-email`, emailKey),
       "--secret",
@@ -389,7 +376,6 @@ if (
         image,
         email: pair?.email,
         password: pair?.password,
-        snapshotRelease: pair?.snapshotRelease,
       });
       console.log(JSON.stringify(result));
     } else if (command === "ready") {

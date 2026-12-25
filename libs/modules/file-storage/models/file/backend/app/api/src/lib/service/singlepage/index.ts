@@ -5,7 +5,7 @@ import {
   type IPrivateContentRequest,
 } from "../startup/private-content";
 import { PublicUpload } from "../startup/public-upload";
-import { SnapshotFiles } from "../startup/snapshot-files";
+import { StoredFiles } from "../startup/stored-files";
 import { injectFromBase, injectable } from "inversify";
 import {
   consistencyContext,
@@ -56,6 +56,26 @@ interface IBulkFileRecord {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    file: typeof Table.$inferSelect,
+  ) {
+    if (await this.isProtectedPublicReceipt(file)) {
+      throw new Error("Not Found error. File not found");
+    }
+    if (
+      action === "destroy" &&
+      file.variant === publicPublicationImageVariant &&
+      (await this.repository.hasFileReferences(file.id))
+    ) {
+      throw new Error(
+        "Conflict error. The publication image is still referenced",
+      );
+    }
+    if (action === "delete")
+      await this.repository.invalidateAttachments?.(file.id);
+  }
+
   declare repository: Repository;
 
   get privateContent() {
@@ -70,26 +90,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       await this.privateContent.delete({ id, variant });
       return true;
     });
-  }
-
-  exportSnapshotFiles(
-    directory: string,
-    records: readonly Record<string, unknown>[],
-  ): Promise<void> {
-    return new SnapshotFiles(this, this.publicUpload).export(
-      directory,
-      records,
-    );
-  }
-
-  importSnapshotFiles(
-    directory: string,
-    records: readonly Record<string, unknown>[],
-  ): Promise<void> {
-    return new SnapshotFiles(this, this.publicUpload).import(
-      directory,
-      records,
-    );
   }
 
   private assertPublicMetadata(data?: Record<string, unknown>) {
@@ -221,7 +221,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             await this.withFileLock(id, async () => {
               const file = await this.findById({ id });
               if (!file) return;
-              await this.repository.purgeForMaintenance(id);
+              await this.purgeForMaintenance(id);
               await this.publicUpload.scheduleCleanup(file.file);
             });
             retained = retained.filter((createdId) => createdId !== id);
@@ -921,8 +921,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (await this.repository.hasFileReferences(file.id)) {
       return;
     }
-    await this.repository.purgeForMaintenance(file.id);
-    await new SnapshotFiles(this, this.publicUpload).removeLocal(previous);
+    await this.purgeForMaintenance(file.id);
+    await new StoredFiles(this, this.publicUpload).removeLocal(previous);
   }
 
   override async restore(
@@ -930,7 +930,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   ): Promise<typeof Table.$inferSelect> {
     return this.withFileLock(props.id, async () => {
       const file = await super.restore(props);
-      await new SnapshotFiles(this, this.publicUpload).verify(file);
+      await new StoredFiles(this, this.publicUpload).verify(file);
       return file;
     });
   }
@@ -946,7 +946,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       if (this.publicUpload.storedObject(file.file)) {
         await this.publicUpload.scheduleCleanup(file.file);
       } else {
-        await new SnapshotFiles(this, this.publicUpload).removeLocal(file);
+        await new StoredFiles(this, this.publicUpload).removeLocal(file);
       }
       return result;
     });

@@ -4,6 +4,7 @@
  * When: a guest or another account opens the article or a copied file URL.
  * Then: the current grants govern access to the private text and files, even after a cache hit.
  */
+import { purgeFixture } from "../../../../../../../tools/testing/purge-fixture";
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
@@ -42,7 +43,7 @@ useScenarioSubject((service) => {
 async function author() {
   const slug = "issue-502-" + randomUUID();
   const user = await subject.create({ data: { slug, variant: "default" } });
-  cleanup.push(() => subject.repository.purgeForMaintenance(user.id));
+  cleanup.push(() => purgeFixture(subject.repository, user.id));
   cleanup.push(async () => {
     const [personal] = await subject.module.role.find({
       params: {
@@ -52,15 +53,16 @@ async function author() {
       },
     });
     if (!personal || personal.variant !== "personal") return;
-    await (
-      subject.module.role.repository as RoleRepository
-    ).purgeForMaintenance(personal.id);
+    await purgeFixture(
+      subject.module.role.repository as RoleRepository,
+      personal.id,
+    );
   });
   const identity = await subject.module.identity.create({
     data: { email: slug + "@example.test" },
   });
   cleanup.push(() =>
-    subject.module.identity.repository.purgeForMaintenance(identity.id),
+    purgeFixture(subject.module.identity.repository, identity.id),
   );
   await subject.module.subjectsToIdentities.create({
     data: { subjectId: user.id, identityId: identity.id },
@@ -73,7 +75,7 @@ async function author() {
     },
   });
   cleanup.push(() =>
-    subject.modules.social.profile.repository.purgeForMaintenance(profile.id),
+    purgeFixture(subject.modules.social.profile.repository, profile.id),
   );
   await subject.module.subjectsToSocialModuleProfiles.create({
     data: {
@@ -182,13 +184,11 @@ it("isolates managed publication reads, edits and private bytes across accounts 
         .select({ id: Placement.websiteBuilderModuleWidgetId })
         .from(Placement)
         .where(eq(Placement.articleId, row.id));
-      await subject.modules.blog.article.repository.purgeForMaintenance(row.id);
+      await purgeFixture(subject.modules.blog.article.repository, row.id);
       for (const link of links) detachedWidgetIds.add(link.id);
     }
     for (const id of detachedWidgetIds)
-      await subject.modules.websiteBuilder.widget.repository.purgeForMaintenance(
-        id,
-      );
+      await purgeFixture(subject.modules.websiteBuilder.widget.repository, id);
     const files = await db
       .select({ id: FileRecord.id })
       .from(FileRecord)
@@ -500,9 +500,7 @@ it("provisions a personal author profile on local account registration without a
           const links = await rolesToPermissions.find(
             by("roleId", personal.id),
           );
-          await (role.repository as RoleRepository).purgeForMaintenance(
-            personal.id,
-          );
+          await purgeFixture(role.repository as RoleRepository, personal.id);
           for (const grant of links) {
             const row = await permission.findById({ id: grant.permissionId });
             if (
@@ -510,20 +508,22 @@ it("provisions a personal author profile on local account registration without a
               !(await rolesToPermissions.find(by("permissionId", row.id)))
                 .length
             )
-              await (
-                permission.repository as PermissionRepository
-              ).purgeForMaintenance(row.id);
+              await purgeFixture(
+                permission.repository as PermissionRepository,
+                row.id,
+              );
           }
         }
         for (const profile of await subject.modules.social.profile.find(
           by("slug", "subject-" + id),
         ))
-          await subject.modules.social.profile.repository.purgeForMaintenance(
+          await purgeFixture(
+            subject.modules.social.profile.repository,
             profile.id,
           );
-        await subject.repository.purgeForMaintenance(id);
+        await purgeFixture(subject.repository, id);
       }
-      await identity.repository.purgeForMaintenance(address.id);
+      await purgeFixture(identity.repository, address.id);
     }
   });
   const { jwt } = await registerLocalAccount({
@@ -564,7 +564,7 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
     options: guestOptions,
   });
   if (!guestSubject?.id) throw new Error("Missing guest session");
-  cleanup.push(() => subject.repository.purgeForMaintenance(guestSubject.id));
+  cleanup.push(() => purgeFixture(subject.repository, guestSubject.id));
   expect(guestSubject.authenticated).toBe(false);
 
   const key = "access-" + randomUUID();
@@ -577,7 +577,7 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
       variant: "content-rich",
     },
   });
-  cleanup.push(() => widget.repository.purgeForMaintenance(row.id));
+  cleanup.push(() => purgeFixture(widget.repository, row.id));
   const path = "/api/website-builder/widgets/" + row.id;
   const { role, subjectsToRoles } = subject.module;
   const { permission, rolesToPermissions } = role.module;
@@ -622,9 +622,7 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
   const subscription = await role.create({ data: { slug: key, title: key } });
   cleanup.push(async () => {
     await subject.repository.removeRecordPermissions([path]);
-    await (role.repository as RoleRepository).purgeForMaintenance(
-      subscription.id,
-    );
+    await purgeFixture(role.repository as RoleRepository, subscription.id);
   });
   const binding = await rolesToPermissions.create({
     data: { roleId: subscription.id, permissionId: grant.id },

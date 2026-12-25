@@ -38,24 +38,36 @@ export const DeletedRow = memo(function DeletedRow({
   if (!api || !data.deletedAt) return null;
   // A new deletion of the same ID must invalidate the previous confirmation.
   const version = new Date(data.deletedAt).getTime();
-  if (readOnly)
-    return <Actions key={version} language={language} data={data} />;
-  const path = api.route + "/" + encodeURIComponent(data.id);
+  const path = api.route + "/trash/" + encodeURIComponent(data.id);
   return (
-    <Permission method="POST" route={path + "/restore"}>
-      {(restore) => (
-        <Permission method="DELETE" route={path + "/destroy"}>
-          {(destroy) => (
-            <Actions
-              key={version}
-              language={language}
-              data={data}
-              restore={restore}
-              destroy={destroy}
-            />
-          )}
-        </Permission>
-      )}
+    <Permission method="GET" route={path}>
+      {(details) =>
+        readOnly ? (
+          <Actions
+            key={version}
+            language={language}
+            data={data}
+            details={details}
+          />
+        ) : (
+          <Permission method="POST" route={path + "/restore"}>
+            {(restore) => (
+              <Permission method="DELETE" route={path}>
+                {(destroy) => (
+                  <Actions
+                    key={version}
+                    language={language}
+                    data={data}
+                    details={details}
+                    restore={restore}
+                    destroy={destroy}
+                  />
+                )}
+              </Permission>
+            )}
+          </Permission>
+        )
+      }
     </Permission>
   );
 });
@@ -63,9 +75,14 @@ export const DeletedRow = memo(function DeletedRow({
 function Actions({
   language,
   data,
+  details,
   restore,
   destroy,
-}: IDeletedRowProps & { restore?: boolean; destroy?: boolean }) {
+}: IDeletedRowProps & {
+  details?: boolean;
+  restore?: boolean;
+  destroy?: boolean;
+}) {
   const api = useContext(DeletedRecords)!;
   const { setState } = useTableContext() ?? {};
   const restoreRecord = api.restore();
@@ -157,18 +174,20 @@ function Actions({
         </div>
       </div>
       <div className="grid min-w-0 grid-cols-1 gap-2 @lg:flex @lg:items-center">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="min-h-10 justify-start gap-2 whitespace-normal @lg:w-10 @lg:justify-center @lg:px-0"
-          aria-label={detailsLabel}
-          title={detailsLabel}
-          onClick={() => open("details")}
-        >
-          <Eye className="size-4 shrink-0" aria-hidden="true" />
-          <span className="@lg:hidden">{detailsLabel}</span>
-        </Button>
+        {details && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-10 justify-start gap-2 whitespace-normal @lg:w-10 @lg:justify-center @lg:px-0"
+            aria-label={detailsLabel}
+            title={detailsLabel}
+            onClick={() => open("details")}
+          >
+            <Eye className="size-4 shrink-0" aria-hidden="true" />
+            <span className="@lg:hidden">{detailsLabel}</span>
+          </Button>
+        )}
         {restore && (
           <Button
             type="button"

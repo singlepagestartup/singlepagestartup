@@ -51,12 +51,21 @@ export function Component<M extends { id?: string }>(
   const parameter = nested
     ? ["deleted", props.module, props.name].join(".")
     : "deleted";
-  if (!props.records?.route)
+  const route = props.records?.route;
+  if (!route)
     return <Controller {...props} parameter={parameter} allowed={false} />;
   return (
-    <Permission route={props.records.route + "/deleted"} method="GET">
-      {(allowed) => (
-        <Controller {...props} parameter={parameter} allowed={allowed} />
+    <Permission route={route + "/trash"} method="GET">
+      {(list) => (
+        <Permission route={route + "/trash/count"} method="GET">
+          {(count) => (
+            <Controller
+              {...props}
+              parameter={parameter}
+              allowed={list && count}
+            />
+          )}
+        </Permission>
       )}
     </Permission>
   );

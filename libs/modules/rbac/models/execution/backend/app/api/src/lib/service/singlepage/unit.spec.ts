@@ -19,12 +19,7 @@ import {
 } from "@sps/shared-third-parties";
 import { serviceStageContext } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
 import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
-import {
-  Operations,
-  workStepDigest,
-  type IWorkStep,
-  type IWorkPlan,
-} from "./operations";
+import { Operations, workStepDigest, type IWorkPlan } from "./operations";
 import { McpWork, type IMcpAdvice } from "./mcp";
 
 it("rejects a provider projection when the execution has lost its pinned connection", async () => {
@@ -2007,11 +2002,9 @@ async function prepareStageWork(
     },
     rbac: {
       subject: {
-        repository: {
-          latestProviderOperationsForTask: jest
-            .fn()
-            .mockResolvedValue(conversation?.providerOperations ?? []),
-        },
+        latestProviderOperationsForTask: jest
+          .fn()
+          .mockResolvedValue(conversation?.providerOperations ?? []),
         module: {
           subjectsToIdentities: {
             historicalProviderConnection: jest.fn().mockResolvedValue({
@@ -2242,7 +2235,7 @@ it("keeps recorded model operations separate from the model selected for the rep
   );
 
   expect(
-    service.modules.rbac.subject.repository.latestProviderOperationsForTask,
+    service.modules.rbac.subject.latestProviderOperationsForTask,
   ).toHaveBeenCalledWith({
     taskId: input.taskId,
     executorSubjectId: input.assigneeId,
@@ -2335,7 +2328,7 @@ it("keeps private stage instructions, tools and memory out of the paid public-se
     { role: "user", content: "Check the official image model documentation" },
   ]);
   expect(
-    service.modules.rbac.subject.repository.latestProviderOperationsForTask,
+    service.modules.rbac.subject.latestProviderOperationsForTask,
   ).toHaveBeenCalledWith({
     taskId: input.taskId,
     executorSubjectId: input.assigneeId,

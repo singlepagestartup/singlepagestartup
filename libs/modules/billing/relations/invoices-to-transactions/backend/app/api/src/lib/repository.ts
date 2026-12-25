@@ -13,12 +13,6 @@ import { Table as Transaction } from "@sps/billing/models/transaction/backend/re
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange() {
-    throw new Error(
-      "Conflict error. Financial ledger entries cannot be removed or restored",
-    );
-  }
-
   async creditedAmount(invoiceId: string): Promise<string> {
     await this.trackRead({
       and: [{ column: "invoiceId", method: "eq", value: invoiceId }],

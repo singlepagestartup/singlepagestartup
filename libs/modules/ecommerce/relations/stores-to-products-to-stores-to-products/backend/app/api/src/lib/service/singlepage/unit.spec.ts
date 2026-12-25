@@ -174,45 +174,22 @@ it("validates find-or-create misses through the owning insert hook", async () =>
   expect(repository.insert).not.toHaveBeenCalled();
 });
 
-it("validates seed inserts and updates inside the same lock paths while retaining dump timestamps", async () => {
-  const { service, source, target, repository, execute } = fixture();
+it("rejects a conflicting service definition in a JSON import", async () => {
+  const { service, source, target, repository } = fixture({ kind: "physical" });
   const data = {
     id: "link",
     sourceStoresToProductsId: source.id,
     targetStoresToProductsId: target.id,
     variant: "delivery",
     recurrence: "first",
-    updatedAt: new Date("2026-01-01T00:00:00Z"),
   };
-  const update = jest.fn(
-    async (_field: string, _id: string, fields: unknown) => fields,
+  Object.assign(repository, {
+    seed: (_props: unknown, validate: (value: typeof data) => Promise<void>) =>
+      validate(data),
+  });
+  await expect(service.seed({ seeds: [] })).rejects.toThrow(
+    "Invalid source offer or service",
   );
-  const lockById = jest.fn(async () => data);
-  const seed = jest.fn(
-    async (
-      _props: unknown,
-      writes: {
-        insert: (data: unknown) => Promise<unknown>;
-        update: (id: string, data: unknown) => Promise<unknown>;
-      },
-    ) => {
-      await writes.insert({ ...data });
-      await writes.update(data.id, { ...data });
-      return {
-        module: "ecommerce",
-        name: "stores-to-products-to-stores-to-products",
-        type: "relation",
-        seeds: [],
-      };
-    },
-  );
-  Object.assign(repository, { seed, lockById, updateFirstByField: update });
-  await service.seed({ seeds: [] });
-  expect(repository.withWriteLock).toHaveBeenCalledTimes(2);
-  expect(execute).toHaveBeenCalledTimes(2);
-  expect(lockById).toHaveBeenCalledWith(data.id);
-  expect(update).toHaveBeenCalledWith("id", data.id, data);
-  expect(update.mock.calls[0][2]).toHaveProperty("updatedAt", data.updatedAt);
 });
 
 it("does not update a link whose merged definition is invalid", async () => {

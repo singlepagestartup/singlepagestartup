@@ -1,3 +1,9 @@
+import {
+  changeDeletedRow,
+  deletedRowActions,
+  resultCount,
+  showDeletedRows,
+} from "./table.mjs";
 import { button } from "../authentication/session.mjs";
 
 const widget = '[data-module="website-builder"][data-model="widget"]';
@@ -62,62 +68,24 @@ export function websiteBuilderWidgetRow(page, id) {
   return tables(page).locator(`${widgetRow}[data-id="${id}"]`);
 }
 
-export async function showDeletedWidgets(page, deleted) {
-  const toggle = tables(page).getByRole("checkbox", {
-    name: "Удалённые",
-    exact: true,
-  });
-  await toggle.setChecked(deleted);
-  return new URL(page.url()).searchParams.get("deleted");
+export function showDeletedWidgets(page, deleted) {
+  return showDeletedRows(page, tables(page), deleted);
 }
 
-export async function widgetResultCount(page, count) {
-  const body = page.getByTestId("admin-v2-body");
-  await body
-    .getByText(`Page 1 of 1 (${count} total)`, { exact: true })
-    .waitFor();
-  if (count === 0) await rows(page).first().waitFor({ state: "detached" });
-  else
-    await rows(page)
-      .nth(count - 1)
-      .waitFor();
-  return rows(page).count();
+export function widgetResultCount(page, count) {
+  return resultCount(page, rows(page), count);
 }
 
-export async function deletedWidgetActions(page, id) {
-  const row = websiteBuilderWidgetRow(page, id);
-  await button(row, "Восстановить").waitFor();
-  await button(row, "Удалить навсегда").waitFor();
-  return {
-    editable: await button(row, "Edit").isVisible(),
-    selectable: await row.getByRole("checkbox").isVisible(),
-    title: await row.getByRole("heading").innerText(),
-  };
+export function deletedWidgetActions(page, id) {
+  return deletedRowActions(websiteBuilderWidgetRow(page, id));
 }
 
-export async function changeDeletedWidget(page, collection, id, action) {
-  const restoring = action === "restore";
-  const label = restoring ? "Восстановить" : "Удалить навсегда";
-  const row = websiteBuilderWidgetRow(page, id);
-  await button(row, label).click();
-  const dialog = page.getByRole("dialog", { name: label, exact: true });
-  await dialog.getByText(id, { exact: true }).waitFor();
-  if (action === "cancel") {
-    await button(dialog, "Отмена").click();
-    await dialog.waitFor({ state: "detached" });
-    return;
-  }
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (result) =>
-        result.request().method() === (restoring ? "POST" : "DELETE") &&
-        new URL(result.url()).pathname === `${collection}/${id}/${action}`,
-    ),
-    button(dialog, label).click(),
-  ]);
-  if (response.ok()) {
-    await dialog.waitFor({ state: "detached" });
-    await row.waitFor({ state: "detached" });
-  }
-  return response;
+export function changeDeletedWidget(page, collection, id, action) {
+  return changeDeletedRow(
+    page,
+    websiteBuilderWidgetRow(page, id),
+    collection,
+    id,
+    action,
+  );
 }

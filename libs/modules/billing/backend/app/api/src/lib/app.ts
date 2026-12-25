@@ -7,7 +7,7 @@ import {
 } from "@sps/shared-backend-api";
 import { inject, injectable } from "inversify";
 import { Apps } from "./apps";
-import { configureCurrency, configureWallet } from "./services";
+import { configureCurrency } from "./services";
 import { configureTransaction } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/bootstrap";
 
 @injectable()
@@ -21,6 +21,5 @@ export class App extends ModuleApp<Apps> {
   protected override configureApps() {
     this.assembly.getOrCreate(configureTransaction);
     this.assembly.getOrCreate(configureCurrency);
-    this.assembly.getOrCreate(configureWallet);
   }
 }

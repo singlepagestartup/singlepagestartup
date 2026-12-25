@@ -246,24 +246,8 @@ export class RecordsRepository extends DatabaseRepository<typeof Table> {
     this.db = owner.db;
   }
 
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (!record.variant.startsWith("provider-")) {
-      return;
-    }
-    if (action === "restore") {
-      throw new Error(
-        "Conflict error. Reconnect this provider through the Subject provider connection",
-      );
-    }
-    const history = await hasConnectionExecution(this.db, record.id);
-    if (history || record.variant === "provider-connection-history") {
-      throw new Error(
-        "Conflict error. The provider connection is retained for its history",
-      );
-    }
+  hasConnectionExecution(id: string) {
+    return hasConnectionExecution(this.db, id);
   }
 
   protected override get readScope() {

@@ -7,18 +7,13 @@ import {
 } from "@sps/shared-backend-api";
 import { inject, injectable } from "inversify";
 import { Apps } from "./apps";
-import { configureStage } from "./services";
 
 @injectable()
 export class App extends ModuleApp<Apps> {
   constructor(
     @inject(DI.IExceptionFilter) exceptionFilter: IExceptionFilter,
-    @inject(DI.IAppAssembly) private readonly assembly: IAppAssembly,
+    @inject(DI.IAppAssembly) assembly: IAppAssembly,
   ) {
     super(exceptionFilter, () => new Apps(assembly));
-  }
-
-  protected override configureApps() {
-    this.assembly.getOrCreate(configureStage);
   }
 }

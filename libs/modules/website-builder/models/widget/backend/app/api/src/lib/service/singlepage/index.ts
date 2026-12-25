@@ -10,6 +10,7 @@ import {
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
 import {
   route,
+  protectedTextWidgetVariant,
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { Repository } from "../../repository";
@@ -20,14 +21,17 @@ import { PublicationMaterial } from "../startup/publication-material";
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
-  findProtectedByIds(ids: string[]) {
-    return this.repository.findProtectedByIds(ids);
+  async lockForPublication(widgetId: string) {
+    const widget = await this.repository.lockById(widgetId);
+    if (!widget) throw new Error("Not Found error. Widget not found");
+    return widget;
   }
 
   protected get publicationComposition() {
     return new PublicationMaterial(
       this.repository.publicationMaterials,
       this.modules.fileStorage.file,
+      this.module,
     );
   }
 
@@ -35,7 +39,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     widgetId: string,
   ): Promise<IPublicationMaterial | undefined> {
     return withConsistencySnapshot(async () => {
-      const [widget] = await this.findProtectedByIds([widgetId]);
+      const widget = await this.findById({ id: widgetId });
       if (!widget) {
         return undefined;
       }
@@ -48,10 +52,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     material: IPublicationMaterial | null,
   ): Promise<void> {
     return this.repository.inTransaction(async () => {
-      const widget = await this.repository.lockProtectedText(widgetId);
-      if (!widget) {
-        throw new Error("Not Found error. Protected Widget not found");
-      }
+      const widget = await this.lockForPublication(widgetId);
       await this.publicationComposition.replace(widget.id, material);
     });
   }
@@ -62,19 +63,27 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  createProtectedText(
-    data: Pick<typeof Table.$inferInsert, "title" | "description">,
-  ) {
+  createPublicationWidget({
+    title,
+    description,
+  }: Pick<typeof Table.$inferInsert, "title" | "description">) {
     return withRecordCreationScope(route, false, () =>
-      this.repository.createProtectedText(data),
+      this.create({
+        data: {
+          title,
+          description,
+          adminTitle: title?.ru || title?.en || undefined,
+          variant: protectedTextWidgetVariant,
+        },
+      }),
     );
   }
 
-  updateProtectedText(
-    id: string,
-    data: Pick<typeof Table.$inferInsert, "title" | "description">,
-  ) {
-    return this.repository.updateProtectedText(id, data);
+  async removePublicationWidget(id: string) {
+    return this.repository.inTransaction(async () => {
+      await this.replacePublicationMaterial(id, null);
+      await this.delete({ id });
+    });
   }
 
   get modules() {

@@ -13,18 +13,6 @@ import { Table } from "@sps/rbac/relations/subjects-to-billing-module-wallets/ba
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (
-      action !== "restore" &&
-      (await this.walletHasPostings(record.billingModuleWalletId))
-    ) {
-      throw new Error("Conflict error. A posted wallet must retain its owner");
-    }
-  }
-
   async accessible(subjectId: string) {
     await this.trackRead({
       and: [{ column: "subjectId", method: "eq", value: subjectId }],

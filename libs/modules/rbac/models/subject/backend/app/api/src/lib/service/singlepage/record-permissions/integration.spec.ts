@@ -4,6 +4,7 @@
  * When: an administrator creates, edits, retries or deletes it.
  * Then: grants follow the record through commits, rollbacks and cascaded deletions.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -157,7 +158,7 @@ it("rolls back a managed insert when its own assembly has no provider", async ()
   } finally {
     configureSubjectRecordAccess(assembly);
     const row = await article.repository.findFirstByField("slug", slug);
-    if (row) await article.repository.purgeForMaintenance(row.id);
+    if (row) await purgeFixture(article.repository, row.id);
   }
 });
 
@@ -497,7 +498,7 @@ it("preserves explicit roles on a retry and removes every HTTP grant for cascade
       await permission.create({
         data: { type: "HTTP", method: "PATCH", path },
       });
-      const restorePath = path + "/restore";
+      const restorePath = bylines + "/trash/" + relation.id + "/restore";
       await permission.create({
         data: { type: "HTTP", method: "POST", path: restorePath },
       });
@@ -668,22 +669,22 @@ it("remaps the same owner in generated roles and protected paths and rejects an 
     subject.repository.configuration.repository,
   );
   class ImportedPermission extends PermissionRepository {
-    protected override async snapshotLocalId(_table: PgTable, id: string) {
+    protected override async seedLocalId(_table: PgTable, id: string) {
       return id === source ? local : undefined;
     }
     prepare(data: Record<string, unknown>) {
-      return this.prepareSnapshotRecord(data);
+      return this.prepareSeedRecord(data);
     }
     check(seeds: ISeedResult[]) {
-      return this.validateSnapshot(seeds);
+      return this.validateSeed(seeds);
     }
   }
   class ImportedRole extends RoleRepository {
-    protected override async snapshotLocalId(_table: PgTable, id: string) {
+    protected override async seedLocalId(_table: PgTable, id: string) {
       return id === source ? local : undefined;
     }
     prepare(data: Record<string, unknown>) {
-      return this.prepareSnapshotRecord(data);
+      return this.prepareSeedRecord(data);
     }
   }
   PermissionRepository.configureRoleAudience(assembly, {
@@ -730,7 +731,7 @@ it("remaps the same owner in generated roles and protected paths and rejects an 
         seeds: [{ dump: grant, new: prepared }],
       },
     ]),
-  ).rejects.toThrow("Conflict error. Snapshot permission audience");
+  ).rejects.toThrow("Conflict error. Seed permission audience");
 });
 
 it("hides links to removed products, topics and payment intents and rejects new links until recovery", async () => {

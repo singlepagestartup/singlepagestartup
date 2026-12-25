@@ -11,26 +11,18 @@ import { Table } from "@sps/ecommerce/models/store/backend/repository/database";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (action !== "delete") return;
-    // The association retains the funnel even before the first task exists.
+  async hasFunnel(id: string) {
     await trackRepositoryRead(
       StoreFunnel,
       this.db,
-      { and: [{ column: "storeId", method: "eq", value: record.id }] },
+      { and: [{ column: "storeId", method: "eq", value: id }] },
       { endpoints: false },
     );
     const [linked] = await this.db
       .select({ id: StoreFunnel.id })
       .from(StoreFunnel)
-      .where(eq(StoreFunnel.storeId, record.id))
+      .where(eq(StoreFunnel.storeId, id))
       .limit(1);
-    if (linked)
-      throw new Error(
-        "Conflict error. A store with a retained funnel cannot be deleted",
-      );
+    return Boolean(linked);
   }
 }

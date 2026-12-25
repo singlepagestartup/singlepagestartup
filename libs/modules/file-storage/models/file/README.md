@@ -20,14 +20,14 @@ links. Normal lists, counts, detail requests and content delivery exclude the
 record. A previously valid ETag or byte range grants no access. Knowledge
 invalidates derived text, and inline images need a visible publication placement.
 
-An operator with the separate deleted-record permission can pass
-`?deleted=only` to the collection, count or detail route. Private storage and
+Use `GET /api/file-storage/files/trash`, `/trash/count` and `/trash/:id`
+under the File collection with the corresponding role grants. Private storage and
 receipt restrictions still apply. Use the original ISO value of `deletedAt` in
 the request body for either operation below. A stale value causes a conflict.
 
-- `POST /api/file-storage/files/:id/restore` checks the stored object before
+- `POST /api/file-storage/files/trash/:id/restore` checks the stored object before
   restoring access. The existing grants still determine who can read the File.
-- `DELETE /api/file-storage/files/:id/destroy` also requires `confirm: true`.
+- `DELETE /api/file-storage/files/trash/:id` also requires `confirm: true`.
   This permanently removes the record on this installation. Other installations
   require their own explicit removal.
 
@@ -37,15 +37,13 @@ retries after the lease expires. The Agent's Broadcast expiration run drains
 pending cleanup. Local publication images outside the upload folder use
 transactional cleanup after the last placement is gone.
 
-## Protected snapshots
+## File transfer
 
-When File transfer is enabled, the protected snapshot carries active and
-deleted records and their owned objects. Each object uses `<file-id>.bin` in
-the private snapshot directory. External URLs remain references and trigger
-no network request. Import verifies the manifest and compares local bytes.
-Private files also require the stored size and SHA-256 digest. A private object
-or inline image whose path encodes a different local UUID stops the import.
-Retries reuse identical objects. Rollback removes only newly written objects.
+When enabled, the repository exports JSON metadata for every File, including
+deleted and private records. Keep the JSON and API image private. Deliver
+the matching private directory and uploaded objects through the configured
+storage. Seed checks identity for objects whose path encodes the File UUID.
+Moving JSON alone does not copy the bytes.
 
 Internal callers can pass an optional `requestId` to `createUpload` or
 `storePublicImage` after checking access to the owning operation. Include that

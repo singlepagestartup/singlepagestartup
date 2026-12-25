@@ -53,11 +53,41 @@ type TDeliverOrderWork = (event: {
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.bankQuote) {
+      throw new Error("Conflict error. No editable Order matches this request");
+    }
+    if (await this.deletionBlocked?.(record.id)) {
+      throw new Error("Conflict error. Order has a recorded purchase attempt");
+    }
+    if (await this.hasFinancialHistory(record.id)) {
+      throw new Error("Conflict error. Order belongs to the payment history");
+    }
+  }
+
+  // Archived payments still reference the order. The retention job must
+  // preserve even unpaid attempts when it removes a canceled order for good.
+  protected async hasFinancialHistory(orderId: string, includeUnpaid = false) {
+    return (
+      (await this.module.ordersToBillingModuleTransactions.hasOrderTransactions(
+        orderId,
+      )) ||
+      (await this.ordersToBillingModulePaymentIntents.hasOrderPayments(
+        orderId,
+        includeUnpaid,
+      ))
+    );
+  }
+
+  private deletionBlocked?: (orderId: string) => Promise<boolean>;
   private deliverOrderWork?: TDeliverOrderWork;
   private deliverStatus?: TStatusDelivery;
 
   configureDeletionGuard(blocked: (orderId: string) => Promise<boolean>) {
-    this.repository.deletionBlocked = blocked;
+    this.deletionBlocked = blocked;
   }
 
   configureStatusDelivery(deliver: TStatusDelivery) {
@@ -449,7 +479,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         order.status !== "canceled" ||
         order.paymentFailureCanceledAt ||
         new Date(order.createdAt) >= props.createdBefore ||
-        (await this.repository.deletionBlocked?.(props.id))
+        (await this.deletionBlocked?.(props.id))
       ) {
         return undefined;
       }
@@ -460,10 +490,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       ) {
         return undefined;
       }
-      if (await this.repository.hasFinancialHistory(order.id, true)) {
+      if (
+        !(await this.repository.isEditable(order.id)) ||
+        (await this.hasFinancialHistory(order.id, true))
+      ) {
         return undefined;
       }
-      await this.repository.purgeForMaintenance(order.id);
+      await this.purgeForMaintenance(order.id);
       return order;
     });
   }

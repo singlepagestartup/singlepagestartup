@@ -44,7 +44,7 @@ import { Table as ChunkTable } from "@sps/knowledge/models/chunk/backend/reposit
 import { Table as FileTable } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as SourceFileTable } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
 import { Table as SourceChunkTable } from "@sps/knowledge/relations/sources-to-chunks/backend/repository/database";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { assembleContent, hashContent } from "../service/utils";
 import { randomUUID } from "node:crypto";
 import { PublicUpload } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/startup/public-upload";
@@ -65,7 +65,7 @@ function createKnowledgeServices(props?: IKnowledgeCompositionProps) {
 const repository = createKnowledgeServices({
   processing: false,
 }).source;
-const readStoredBytes = jest
+jest
   .spyOn(FileStorageFileService.prototype, "readBytes")
   .mockResolvedValue(Buffer.from("Fixture text"));
 const db = getDrizzle({ SourceTable, ChunkTable, FileTable, SourceFileTable });
@@ -95,15 +95,12 @@ function chunk(text: string) {
 
 afterAll(async () => {
   for (const id of new Set(sourceIds)) {
-    const removed =
-      (await repository.deleteSourceWithDerivedData(id)) ??
-      (await repository.findById({ id, params: { deleted: "only" } }));
-    if (removed?.deletedAt)
-      await repository.destroy({
-        id,
-        deletedAt: removed.deletedAt.toISOString(),
-        confirm: true,
-      });
+    const linked = db
+      .select({ id: SourceChunkTable.chunkId })
+      .from(SourceChunkTable)
+      .where(eq(SourceChunkTable.sourceId, id));
+    await db.delete(ChunkTable).where(inArray(ChunkTable.id, linked));
+    await db.delete(SourceTable).where(eq(SourceTable.id, id));
   }
   for (const id of fileIds)
     await db.delete(FileTable).where(eq(FileTable.id, id));
@@ -1380,7 +1377,7 @@ describe("Knowledge Source transactions", () => {
     );
   });
 
-  it("restores a hidden index and destroys only the selected Source's chunks", async () => {
+  it("keeps hidden chunks private when a source is destroyed and leaves other indexes searchable", async () => {
     const first = await source("Copy A");
     const second = await source("Copy B");
     // Each chunk has one owner. Two Sources can index the same text independently.
@@ -1422,17 +1419,35 @@ describe("Knowledge Source transactions", () => {
     expect(await repository.searchChunks(query)).toEqual([owned]);
     expect(await count()).toBe(2);
     const removed = await repository.delete({ id: first.id });
-    await repository.destroy({
+    await expect(
+      repository.destroy({
+        id: first.id,
+        deletedAt: removed.deletedAt!.toISOString(),
+        confirm: true,
+      }),
+    ).rejects.toThrow("Conflict error");
+    expect(await count()).toBe(1);
+    expect(await repository.searchChunks(query)).toEqual([]);
+    await repository.restore({
       id: first.id,
       deletedAt: removed.deletedAt!.toISOString(),
+    });
+    const trashed = await chunks.delete({ id: owned.id });
+    const ready = await repository.delete({ id: first.id });
+    await repository.destroy({
+      id: first.id,
+      deletedAt: ready.deletedAt!.toISOString(),
       confirm: true,
     });
+    expect(await chunks.findById({ id: owned.id })).toBeFalsy();
     expect(
-      await db
-        .select({ id: ChunkTable.id })
-        .from(ChunkTable)
-        .where(eq(ChunkTable.id, owned.id)),
-    ).toEqual([]);
+      await chunks.findById({ id: owned.id, params: { deleted: "only" } }),
+    ).toMatchObject({ id: owned.id });
+    await chunks.destroy({
+      id: owned.id,
+      deletedAt: trashed.deletedAt!.toISOString(),
+      confirm: true,
+    });
     expect(await chunks.findById({ id: independent.id })).toMatchObject({
       id: independent.id,
     });

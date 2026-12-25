@@ -18,12 +18,6 @@ export interface IProductScope {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange() {
-    throw new Error(
-      "Forbidden error. Product funnel assignments are managed by the store",
-    );
-  }
-
   async offers(scope: IProductScope) {
     await trackRepositoryRead(Offer, this.db, {
       and: [

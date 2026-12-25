@@ -3,10 +3,14 @@ import { randomUUID } from "node:crypto";
 import { createModules } from "@sps/knowledge/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { consistencyContext, CRUDService } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  CRUDService,
+  wouldExposeContents,
+} from "@sps/shared-backend-api";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
-import type {
-  ISelectSchema,
+import {
+  type ISelectSchema,
   Table,
 } from "@sps/knowledge/models/source/backend/repository/database";
 import {
@@ -468,20 +472,20 @@ export class Service extends CRUDService<Source> {
     });
   }
 
-  override async destroy(props: Parameters<Repository["destroy"]>[0]) {
-    return this.withTransaction(async (scope) => {
-      const { links, chunkIds } = await scope
-        .owner()
-        .retainedChildren(props.id);
-      const result = await scope.owner().destroy(props);
-      await scope.module.chunk.removeIds(chunkIds);
-      for (const link of links)
-        await scope.module.sourcesToFileStorageModuleFiles.removeUnreferencedMaterial(
-          link,
-        );
-      return result;
-    });
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    source: Source,
+  ) {
+    if (
+      action === "destroy" &&
+      (await wouldExposeContents(this.owner().db, Table, source.id))
+    ) {
+      throw new Error(
+        "Conflict error. Restore the source and clear its remaining chunks first",
+      );
+    }
   }
+
   private async clearSourceChunks(sourceIds: string[]) {
     const ids = await this.module.sourcesToChunks.unlinkSources(sourceIds);
     await this.module.chunk.removeIds(ids);

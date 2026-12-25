@@ -1,3 +1,4 @@
+import { purgeFixture } from "./purge-fixture";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
@@ -54,7 +55,7 @@ export async function purgeFixtureRecord(
   if (!db || !(repository instanceof DatabaseRepository)) {
     throw new Error("Browser fixture cleanup requires a database transaction");
   }
-  await repository.purgeForMaintenance(id);
+  await purgeFixture(repository, id);
   if (await db.$count(repository.Table, eq(repository.Table.id, id)))
     throw new Error(`Test record ${id} remains`);
 }

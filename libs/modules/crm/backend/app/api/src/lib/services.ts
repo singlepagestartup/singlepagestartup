@@ -4,7 +4,6 @@ import { createService as createTasksToTasksService } from "@sps/crm/relations/t
 import { createService as createFunnelsToTasksService } from "@sps/crm/relations/funnels-to-tasks/backend/app/api/src/lib/bootstrap";
 import { createService as createFunnelsToStagesService } from "@sps/crm/relations/funnels-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createTasksToStagesService } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { Repository as FunnelRepository } from "@sps/crm/models/funnel/backend/app/api/src/lib/repository";
 import { createService as createStageService } from "@sps/crm/models/stage/backend/app/api/src/lib/bootstrap";
 import type { IAppAssembly } from "@sps/shared-backend-api";
 import { createService as createFormService } from "@sps/crm/models/form/backend/app/api/src/lib/bootstrap";
@@ -22,12 +21,6 @@ import { createService as createWidgetsToFormsService } from "@sps/crm/relations
 import { createService as createWidgetsToWebsiteBuilderModuleWidgetsService } from "@sps/crm/relations/widgets-to-website-builder-module-widgets/backend/app/api/src/lib/bootstrap";
 import { createService as createFunnelService } from "@sps/crm/models/funnel/backend/app/api/src/lib/bootstrap";
 import { createService as createTaskService } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
-
-export function configureStage(assembly: IAppAssembly) {
-  const stage = createStageService(assembly);
-  stage.repository.guardRemoval = FunnelRepository.assertUnusedStage;
-  return stage;
-}
 
 export function createServices(assembly: IAppAssembly) {
   return {
@@ -47,7 +40,7 @@ export function createServices(assembly: IAppAssembly) {
       return createTasksToStagesService(assembly);
     },
     get stage() {
-      return assembly.getOrCreate(configureStage);
+      return createStageService(assembly);
     },
     get form() {
       return createFormService(assembly);

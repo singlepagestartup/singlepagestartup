@@ -1,5 +1,4 @@
 import "reflect-metadata";
-import { Table as OrderPayment } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
@@ -40,74 +39,16 @@ function storedWork(row: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (record.bankQuote) {
-      throw new Error("Conflict error. No editable Order matches this request");
-    }
-    if (await this.deletionBlocked?.(record.id)) {
-      throw new Error("Conflict error. Order has a recorded purchase attempt");
-    }
-    if (await this.hasFinancialHistory(record.id)) {
-      throw new Error("Conflict error. Order belongs to the payment history");
-    }
-  }
-
-  deletionBlocked?: (orderId: string) => Promise<boolean>;
-
-  // A canceled order cannot be purged while any archived payment can refer to it.
-  async hasFinancialHistory(id: string, includeUnpaid = false) {
-    if (includeUnpaid) {
-      await trackRepositoryRead(Table, this.db, {
-        and: [{ column: "id", method: "eq", value: id }],
-      });
-      const [eligible] = await this.db
-        .select({ id: Table.id })
-        .from(Table)
-        .where(and(eq(Table.id, id), activeRecord(Table), this.writeScope))
-        .limit(1);
-      if (!eligible) {
-        return true;
-      }
-    }
-    await trackRepositoryRead(
-      OrderTransaction,
-      this.db,
-      { and: [{ column: "orderId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
-    const [receipt] = await this.db
-      .select({ id: OrderTransaction.id })
-      .from(OrderTransaction)
-      .where(eq(OrderTransaction.orderId, id))
+  async isEditable(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
+    const [eligible] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(and(eq(Table.id, id), activeRecord(Table), this.writeScope))
       .limit(1);
-    if (receipt) {
-      return true;
-    }
-    await trackRepositoryRead(
-      OrderPayment,
-      this.db,
-      { and: [{ column: "orderId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
-    const [payment] = await this.db
-      .select({ id: OrderPayment.id })
-      .from(OrderPayment)
-      .where(
-        and(
-          eq(OrderPayment.orderId, id),
-          includeUnpaid
-            ? undefined
-            : or(
-                isNotNull(OrderPayment.walletPurchaseTerms),
-                isNotNull(OrderPayment.depositCreditedAt),
-              ),
-        ),
-      )
-      .limit(1);
-    return Boolean(payment);
+    return Boolean(eligible);
   }
 
   protected override get writeScope() {

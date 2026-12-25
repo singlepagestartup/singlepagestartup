@@ -25,11 +25,7 @@ export class Handler<T extends Record<string, unknown>> {
       const id = c.req.param("uuid");
       const repository = this.service.repository;
       const route = recordRouteFor(repository?.configuration?.repository);
-      if (
-        !route ||
-        c.get("deletedRecordAction") !== this.operation ||
-        c.get(RBAC_PUBLIC_CONTEXT_KEY) !== false
-      ) {
+      if (!route || c.get(RBAC_PUBLIC_CONTEXT_KEY) !== false) {
         throw new Error("Permission error. Missing deleted record grant");
       }
       const payload = await c.req.json().catch(() => undefined);

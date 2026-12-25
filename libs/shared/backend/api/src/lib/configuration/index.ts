@@ -55,7 +55,7 @@ export interface IRepositoryConfiguration {
   Table: PgTableWithColumns<any>;
   insertSchema: ZodObject<any>;
   selectSchema: ZodObject<any>;
-  /** Issue initial GET grants for newly published records and restrict public exports. */
+  /** Issue initial GET grants for newly published records. */
   recordRoute?: string;
   /** Applies a model-specific projection to responses. */
   outputSchema?: ZodObject<any>;
@@ -65,14 +65,12 @@ export interface IRepositoryConfiguration {
     active: boolean;
     type: "json";
     directory: string;
-    include?: (entity: Record<string, any>) => boolean;
   };
   seed: {
     active: boolean;
     module: string;
     name: string;
     type: "model" | "relation";
-    include?: (entity: Record<string, any>) => boolean;
     transformers?: ITransform[];
     filters?: IFilter[];
   };

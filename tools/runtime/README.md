@@ -140,24 +140,11 @@ placement through a generic update. Create protected sections in the Article
 editor or through the Subject SDK. The Article operation saves a protected
 Widget and its private placement together.
 
-Before starting the updated API on an existing installation, run this
-read-only check against the active database. Adjust the table names if the
-project overrides them.
-
-```sql
-SELECT p.id, p.we_br_me_wt_id
-FROM sps_blog_as_to_we_br_me_wt_v5b AS p
-LEFT JOIN sps_w_b_widgets AS w ON w.id = p.we_br_me_wt_id
-WHERE p.variant = 'private'
-  AND w.variant IS DISTINCT FROM 'content-protected-rich';
-```
-
-Proceed only if the query returns zero rows. Otherwise keep the previous
-version in service, review the affected placements and give each private
-section its own protected Widget. Check for shared public placements before
-changing any Widget. Repeat the check and regenerate public snapshots with
-the standard dump. Remove stale copies of both records from older public
-seed sets and invalidate previously cached public responses.
+Check the permissions for the Article placement and Widget before deployment.
+A purchase grants the product's roles to the buyer. Those roles determine who
+can read each record, regardless of its display variant. Verify the same links
+as a guest and as the buyer. Review the [exported JSON](#transferring-deletions)
+before sharing it.
 
 Legacy period freeze uses only the operator Subject SDK
 `ecommerceModuleOrderFreezeSubscriptionPeriod` with expectedUpdatedAt. It runs
@@ -421,35 +408,28 @@ readers and writers before allowing the first deletion. An earlier build
 can still display rows with a deletion time. Back up PostgreSQL and file
 storage together and test recovery before changing the release.
 
-1. Choose a stable, unique `SNAPSHOT_SOURCE` for the publishing installation.
-   The default is its database name. Keep the same source across upgrades
-   and renames. Never share it between unrelated installations.
-2. Run `npx nx run api:db:dump` with an absolute `DUMP_SNAPSHOT_DIR` outside
-   the repository. The default is `~/.local/state/sps/<database>/snapshot`.
-   Use an empty directory on the first run. The complete snapshot includes
-   all rows of entities with `repository.dump.active`, including private
-   content, eligible file objects and deletion times. Set `DUMP_PUBLIC=false`
-   to skip refreshing the separate public JSON files.
-3. Copy the complete directory over a trusted private channel. Restrict its
-   permissions to the deployment account. Do not commit it, place it in a
-   public bucket or add it to the Docker build context. Verify the release
-   UUID against the publisher. Checksums detect damaged files and do not
-   authenticate the sender.
-4. Set `SEED_SNAPSHOT_DIR` to the mounted absolute directory and
-   `SEED_SNAPSHOT_RELEASE` to that UUID. Run `npx nx run api:db:seed` or use
-   normal release startup. Set both variables or neither. Without them the
-   API seeds the legacy public JSON. That path cannot transfer deletions.
-   A missing or damaged configured snapshot stops the import. Only entities
-   with `repository.seed.active` participate. An enabled row that needs a
-   missing endpoint must be reconciled before retrying.
-   To rehearse the import with the same environment, run
-   `bun run src/db/seed.ts --verify-only` from `apps/api` on a test
-   installation. This exercises the full import and rolls back database
-   changes and newly copied objects. It requires a complete snapshot.
-5. Compare active and deleted counts, inspect a protected page as a reader
-   and a guest, and repeat the import. Verify record IDs, links and file
-   access before admitting traffic. Inspect the Consistency coverage with
-   `npx nx run @sps/providers-db:consistency-check`.
+1. Check the owning configurations. `repository.dump.active` enables export
+   of all rows for that entity. `repository.seed.active` enables import.
+   A disabled model may still have enabled links. Their endpoints must
+   already exist at the destination.
+2. Run `npx nx run api:db:dump` from the repository root. Each enabled
+   repository receives one `data/<id>.json` per row. The `deletedAt` field
+   contains either the deletion time or `null`. Older JSON without this
+   field cannot restore a deleted row.
+3. Review the JSON before sharing it or building an image. Treat Git, CI
+   logs, build caches and registries as private whenever enabled records
+   contain restricted content, personal data or file metadata. Permissions
+   apply to API clients only. Keep the matching file objects available in
+   the configured storage. File JSON does not contain binary data.
+4. To rehearse the import, run `bun run src/db/seed.ts --verify-only`
+   from `apps/api` on the recipient. This checks IDs, dependencies and
+   permission bindings in a transaction and rolls it back. A missing
+   permission binding can otherwise turn a restricted record public.
+   Resolve conflicts at the source and retry.
+5. Run `npx nx run api:db:seed` or start the release. Repeat the import.
+   Check active and deleted counts, links, access as a guest and as a paying
+   reader, and file readability before admitting traffic. Inspect Consistency
+   coverage with `npx nx run @sps/providers-db:consistency-check`.
 
 The first import can pair an active row by its configured key. Later ones
 use the source ID and saved local ID, even after a slug change. Establish
@@ -460,11 +440,14 @@ the conflict at the owner and export a new version. Never clear mappings to
 force a retry.
 
 A missing row means no change. To hide a record remotely, run **Delete**,
-transfer the complete snapshot and verify the remote result. **Destroy**
+transfer the JSON and verify the remote result. **Destroy**
 physically removes a row only where it runs. If the source was destroyed
 first, remove the remote copy manually. Check every installation, old
 exports, object storage, logs and backups against the applicable retention
-policy. Importing an old copy after destruction can recreate data.
+policy. If the recipient already destroyed a mapped row that still appears
+in the source JSON, seed stops instead of recreating that row. Confirm the
+source is current before retrying. An old dump with no prior local mapping
+can recreate a physically deleted record.
 
 Some links, including Host placements that select a Widget by module,
 have no foreign key in PostgreSQL. Destroy checks these links even when
@@ -475,7 +458,7 @@ against empty enabled tables as well as an existing installation. Existing
 rows can hide an error in the order of imports.
 
 To roll back after a deletion, isolate the deployment, restore the matched
-database and object backup, remove the release mount and its variables,
+database and object backup, restore the matching JSON,
 and invalidate HTTP and Host caches before restarting the compatible build.
 Do not start old readers against the new deletion state.
 

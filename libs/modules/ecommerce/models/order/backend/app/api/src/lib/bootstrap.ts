@@ -15,6 +15,7 @@ import { Service } from "./service";
 import { App } from "./app";
 import { OrderDI } from "./di";
 import type { Service as OrdersToBillingModulePaymentIntentsService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api";
+import { configureTransaction } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/bootstrap";
 import { Repository as PaymentIntentRepository } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/repository";
 import { Configuration as PaymentIntentConfiguration } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/configuration";
 import { Service as OrderPayment } from "./service/startup/payment";
@@ -100,6 +101,9 @@ export function createOrderBootstrap(
           return paymentIntent;
         }
 
+        // The order owns its Payment Intent subclass and bypasses the Billing
+        // bootstrap. Bind the same settlement service before the first receipt.
+        assembly.getOrCreate(configureTransaction);
         const payment = new OrderPayment(
           new PaymentIntentRepository(new PaymentIntentConfiguration()),
           get<OrdersToBillingModulePaymentIntentsService>(

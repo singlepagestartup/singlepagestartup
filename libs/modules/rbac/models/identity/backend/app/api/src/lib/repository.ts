@@ -33,17 +33,8 @@ type TEmailEvidenceUpdate = Pick<
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (action === "delete" && record.code) {
-      // A verification code is single-use, even if its owner is restored.
-      await this.db
-        .update(Table)
-        .set({ code: null })
-        .where(eq(Table.id, record.id));
-    }
+  async clearCode(id: string) {
+    await this.db.update(Table).set({ code: null }).where(eq(Table.id, id));
   }
 
   protected override get readScope() {

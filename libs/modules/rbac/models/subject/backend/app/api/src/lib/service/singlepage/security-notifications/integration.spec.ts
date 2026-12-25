@@ -1,13 +1,21 @@
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Repository as MessageRepository } from "@sps/broadcast/models/message/backend/app/api/src/lib/repository";
 import { Service as TopicService } from "@sps/notification/models/topic/backend/app/api/src/lib/service";
 import { serviceBootstrap as notificationOwner } from "@sps/notification/models/notification/backend/app/api/src/lib/bootstrap";
-import { createAppAssembly } from "@sps/shared-backend-api";
+import {
+  createAppAssembly,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
+import { Table as Message } from "@sps/broadcast/models/message/backend/repository/database";
+import { Table as Channel } from "@sps/broadcast/models/channel/backend/repository/database";
+import { Table as Delivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import { Repository as TopicRepository } from "@sps/notification/models/topic/backend/app/api/src/lib/repository";
 import { Configuration as TopicConfiguration } from "@sps/notification/models/topic/backend/app/api/src/lib/configuration";
 import { DeliveryRepository } from "@sps/broadcast/models/channel/backend/app/api/src/lib/repository/delivery";
 import { Service as DeliveryQueue } from "@sps/broadcast/models/channel/backend/app/api/src/lib/service/startup/delivery-queue";
 import type { IModel as ITemplate } from "@sps/notification/models/template/sdk/model";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Provider as RedisProvider } from "../../../../../../../../../../../../providers/kv/src/lib/redis";
@@ -16,7 +24,10 @@ import {
   SecurityEvents,
   type IAtomicStore,
 } from "@sps/backend-utils";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import {
+  getPostgresClient,
+  getDrizzle,
+} from "@sps/shared-backend-database-config";
 import { Configuration as MessageConfiguration } from "@sps/broadcast/models/message/backend/app/api/src/lib/configuration";
 import { Repository as ChannelRepository } from "@sps/broadcast/models/channel/backend/app/api/src/lib/repository";
 import { Configuration as ChannelConfiguration } from "@sps/broadcast/models/channel/backend/app/api/src/lib/configuration";
@@ -192,7 +203,7 @@ describe("Security summaries and password limits with real storage", () => {
   afterAll(async () => {
     jest.restoreAllMocks();
     for (const id of savedNotifications) {
-      await notificationRepository.purgeForMaintenance(id);
+      await purgeFixture(notificationRepository, id);
     }
     await sql`delete from sps_nn_template where id in (${telegramTemplateId}, ${emailTemplateId})`;
     await sql`delete from sps_nn_topic where id=${topicId}`;
@@ -207,15 +218,54 @@ describe("Security summaries and password limits with real storage", () => {
       });
     }
     for (const { me_id } of deliveries) {
-      expect(
-        await sql`select 1 from sps_bt_message where id=${me_id}`,
-      ).toHaveLength(0);
+      await sql`delete from sps_bt_message where id=${me_id}`;
     }
     if (redisKeys.size) {
       await redis.client.del(...redisKeys);
     }
     await redis.client.quit();
     await sql.end();
+  });
+
+  it("preserves a delivery message when only its channel is destroyed", async () => {
+    const id = randomUUID();
+    const messageId = randomUUID();
+    const payload = randomUUID();
+    const rollback = new Error("Discard channel fixtures");
+    await expect(
+      withConsistencyTransaction(getDrizzle({}), async () => {
+        const connection = channelRepository.db;
+        await connection
+          .insert(Channel)
+          .values({ id, slug: id, title: id, adminTitle: id });
+        await connection
+          .insert(Message)
+          .values({ id: messageId, payload, expiresAt: null });
+        await connection.insert(Delivery).values({
+          channelId: id,
+          messageId,
+          deliveryKey: id,
+          feedVisible: false,
+        });
+        const hidden = await channelRepository.delete({ id });
+        await channelRepository.destroy({
+          id,
+          deletedAt: hidden.deletedAt.toISOString(),
+          confirm: true,
+        });
+        const messages = new MessageRepository(new MessageConfiguration());
+        await expect(
+          messages.findFirstByField("id", messageId),
+        ).resolves.toBeFalsy();
+        expect(
+          await connection
+            .select({ payload: Message.payload })
+            .from(Message)
+            .where(eq(Message.id, messageId)),
+        ).toEqual([{ payload }]);
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
   });
 
   async function expireMinute(account: string) {
@@ -228,7 +278,7 @@ describe("Security summaries and password limits with real storage", () => {
   it("atomically caps parallel checks at ten and retains only fifty failures per hour", async () => {
     const attempts = new AuthenticationAttempts(store, 10, 50);
     const account = randomUUID();
-    for (const batch of [1, 2, 3, 4, 5]) {
+    for (let batch = 0; batch < 5; batch++) {
       const reservations = await Promise.all(
         Array.from({ length: 40 }, () => attempts.reserve(account)),
       );
@@ -251,7 +301,7 @@ describe("Security summaries and password limits with real storage", () => {
   it("releases successful and failed-server checks, and ignores duplicate completion", async () => {
     const attempts = new AuthenticationAttempts(store, 10, 50);
     const account = randomUUID();
-    for (const item of Array.from({ length: 60 })) {
+    for (let item = 0; item < 60; item++) {
       const reservation = await attempts.reserve(account);
       expect(reservation.allowed).toBe(true);
       await attempts.finish(account, reservation.receipt, false);
@@ -443,7 +493,7 @@ describe("Security summaries and password limits with real storage", () => {
       });
     });
     const notificationCallsBefore = deliver.mock.calls.length;
-    for (const retry of [1, 2, 3, 4, 5]) {
+    for (let retry = 0; retry < 5; retry++) {
       await sql`update sps_bt_message set payload=jsonb_set(payload::jsonb, '{nextAt}', '0')::text where id=${rows[0].me_id}`;
       await createWorker().execute();
     }

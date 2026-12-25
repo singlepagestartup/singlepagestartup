@@ -33,11 +33,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async privateWidgets(placements: Array<typeof Table.$inferSelect>) {
-    const widgets = await this.modules.websiteBuilder.widget.findProtectedByIds(
-      placements.map(
-        ({ websiteBuilderModuleWidgetId }) => websiteBuilderModuleWidgetId,
-      ),
+    if (!placements.length) return [];
+    const ids = placements.map(
+      (placement) => placement.websiteBuilderModuleWidgetId,
     );
+    const widgets = await this.modules.websiteBuilder.widget.find({
+      params: {
+        filters: {
+          and: [{ column: "id", method: "inArray", value: ids }],
+        },
+      },
+    });
     const byId = new Map(widgets.map((widget) => [widget.id, widget]));
     return placements.flatMap((placement) => {
       const widget = byId.get(placement.websiteBuilderModuleWidgetId);
@@ -53,7 +59,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }: IPrivateTextWidget) {
     return this.repository.inTransaction(async () => {
       const widget =
-        await this.modules.websiteBuilder.widget.createProtectedText({
+        await this.modules.websiteBuilder.widget.createPublicationWidget({
           title,
           description,
         });
@@ -85,6 +91,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       if (!placement) {
         throw new Error("Not Found error. Article Widget not found");
       }
+      const widgets = this.modules.websiteBuilder.widget;
+      await widgets.lockForPublication(placement.websiteBuilderModuleWidgetId);
       if (
         exclusive &&
         !(await this.repository.isExclusivePlacement(
@@ -93,11 +101,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       ) {
         throw new Error("Conflict error. Article Widget is shared");
       }
-      const widget =
-        await this.modules.websiteBuilder.widget.updateProtectedText(
-          placement.websiteBuilderModuleWidgetId,
-          { title, description },
-        );
+      const widget = await widgets.update({
+        id: placement.websiteBuilderModuleWidgetId,
+        data: {
+          title,
+          description,
+          adminTitle: title?.ru || title?.en || undefined,
+        },
+      });
       if (!widget) {
         throw new Error("Not Found error. Article Widget not found");
       }
@@ -105,9 +116,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  removePrivatePlacements(articleId: string, placementIds: string[]) {
-    return this.repository.inTransaction(() =>
-      this.repository.deletePrivatePlacements(articleId, placementIds),
-    );
+  async removePrivatePlacements(articleId: string, placementIds: string[]) {
+    if (!placementIds.length) return;
+    return this.repository.inTransaction(async () => {
+      const placements = await this.repository.lockPrivatePlacements(
+        articleId,
+        placementIds,
+      );
+      const widgets = this.modules.websiteBuilder.widget;
+      for (const { id, widgetId } of placements) {
+        await widgets.lockForPublication(widgetId);
+        const exclusive = await this.repository.isExclusivePlacement(widgetId);
+        await this.delete({ id });
+        if (exclusive) await widgets.removePublicationWidget(widgetId);
+      }
+    });
   }
 }

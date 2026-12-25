@@ -13,20 +13,6 @@ import { Table } from "@sps/crm/relations/funnels-to-tasks/backend/repository/da
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (record.variant === "primary") {
-      throw new Error(
-        "Conflict error. The executing funnel must remain attached",
-      );
-    }
-    if (action === "restore" && !(await this.primary(record.taskId))) {
-      throw new Error("Conflict error. Each task has one executing funnel");
-    }
-  }
-
   transaction<T>(operation: () => Promise<T>) {
     return withConsistencyTransaction(this.db, operation);
   }

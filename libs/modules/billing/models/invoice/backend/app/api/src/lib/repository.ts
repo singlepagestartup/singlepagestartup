@@ -12,22 +12,6 @@ import { Table } from "@sps/billing/models/invoice/backend/repository/database";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (record.provider === "wallet" || record.variant === "service-result") {
-      throw new Error(
-        "Permission error. Wallet checkout invoices are server managed",
-      );
-    }
-    if (record.status === "paid") {
-      throw new Error(
-        "Conflict error. Paid invoices belong to the payment history",
-      );
-    }
-  }
-
   async walletAmount(id: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: id }],

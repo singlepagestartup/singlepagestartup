@@ -4,6 +4,7 @@
  * When: registration or linking consumes a mailbox challenge.
  * Then: only the intended Subject can gain the new login method.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { createAppAssembly } from "@sps/shared-backend-api";
 import {
@@ -49,7 +50,7 @@ beforeEach(() => {
 afterEach(async () => {
   jest.restoreAllMocks();
   for (const id of written) {
-    await action.repository.purgeForMaintenance(id);
+    await purgeFixture(action.repository, id);
   }
   written.clear();
 });
@@ -131,9 +132,9 @@ async function withVisitor(run: (id: string, email: string) => Promise<void>) {
   try {
     await run(id, email);
   } finally {
-    await subject.repository.purgeForMaintenance(id);
+    await purgeFixture(subject.repository, id);
     for (const row of await identity.emailIdentities({ email })) {
-      await identity.repository.purgeForMaintenance(row.id);
+      await purgeFixture(identity.repository, row.id);
     }
   }
 }
@@ -212,7 +213,7 @@ it("keeps verification across email case changes but clears it when the Google a
       emailVerifiedAt: null,
     });
   } finally {
-    await identity.repository.purgeForMaintenance(id);
+    await purgeFixture(identity.repository, id);
   }
 });
 
@@ -251,7 +252,7 @@ it("keeps a verified guest separate from an existing Google owner and does not t
         (await action.findById({ id: proof.challengeId }))?.consumedAt,
       ).toBeInstanceOf(Date);
     } finally {
-      await subject.repository.purgeForMaintenance(owner.id);
+      await purgeFixture(subject.repository, owner.id);
     }
   });
 });
@@ -298,7 +299,7 @@ it("keeps an existing password and owner when a visitor confirms the same email"
       });
       expect(owners.map((link) => link.subjectId)).toEqual([owner.id]);
     } finally {
-      await subject.repository.purgeForMaintenance(owner.id);
+      await purgeFixture(subject.repository, owner.id);
     }
   });
 });

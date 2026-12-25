@@ -357,6 +357,17 @@ it("retains a published FX price, atomically links the exchange order, and honor
       ["bank-base-currency", f.base.id],
       ["bank-quote-currency", f.target.id],
     ]);
+    await expect(commerce.attribute.delete({ id: first.id })).rejects.toThrow(
+      "Publish a new bank price",
+    );
+    for (const { id } of values) {
+      await expect(
+        commerce.attributesToBillingModuleCurrencies.delete({ id }),
+      ).rejects.toThrow("immutable");
+    }
+    await expect(
+      commerce.storesToProducts.delete({ id: first.offerId }),
+    ).rejects.toThrow("price history");
     const safeOrder = await commerce.order.findById({ id: quote.id });
     expect(safeOrder).not.toHaveProperty("bankQuote");
     await expect(
@@ -2338,15 +2349,20 @@ it("preserves published prices when a catalog parent or a quoted currency is del
       fees: [],
       quoteSeconds: 60,
     });
-    for (const remove of [
-      () => commerce.store.delete({ id: store.id }),
-      () => commerce.product.delete({ id: product.id }),
-      () => billing.currency.delete({ id: base.id }),
-      () => billing.currency.delete({ id: quote.id }),
-    ]) {
+    for (const [service, id] of [
+      [commerce.store, store.id],
+      [commerce.product, product.id],
+      [billing.currency, base.id],
+      [billing.currency, quote.id],
+    ] as const) {
+      const removed = await service.delete({ id });
+      expect(await service.findById({ id })).toBeFalsy();
+      const version = { id, deletedAt: removed.deletedAt!.toISOString() };
       const tx = consistencyContext.getStore()!.database!;
       await tx.execute(sql`SAVEPOINT before_catalog_delete`);
-      await expect(remove()).rejects.toMatchObject({
+      await expect(
+        service.destroy({ ...version, confirm: true }),
+      ).rejects.toMatchObject({
         cause: {
           code: "23503",
           message:
@@ -2355,6 +2371,11 @@ it("preserves published prices when a catalog parent or a quoted currency is del
       });
       await tx.execute(sql`ROLLBACK TO SAVEPOINT before_catalog_delete`);
       await tx.execute(sql`RELEASE SAVEPOINT before_catalog_delete`);
+      await service.restore(version);
+      expect(await service.findById({ id })).toMatchObject({
+        id,
+        deletedAt: null,
+      });
       expect(
         await commerce.storesToProducts.bank.history(filter),
       ).toMatchObject([

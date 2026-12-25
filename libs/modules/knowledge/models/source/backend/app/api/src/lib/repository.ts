@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
+  registerRecordOwner,
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
@@ -11,6 +12,16 @@ import { Table } from "@sps/knowledge/models/source/backend/repository/database"
 import { Table as SourceFile } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
 import { Table as SourceChunk } from "@sps/knowledge/relations/sources-to-chunks/backend/repository/database";
 import { and, asc, eq, inArray, isNull, isNotNull, ne, sql } from "drizzle-orm";
+
+import { Table as Chunk } from "@sps/knowledge/models/chunk/backend/repository/database";
+
+registerRecordOwner(
+  Chunk,
+  SourceChunk,
+  SourceChunk.chunkId,
+  Table,
+  SourceChunk.sourceId,
+);
 
 type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
 
@@ -45,45 +56,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return Boolean(link);
     },
   };
-
-  // Capture ownership under the Source lock before FK cascades remove the links.
-  async retainedChildren(id: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "id", method: "eq", value: id }],
-    });
-    await this.db
-      .select({ id: Table.id })
-      .from(Table)
-      .where(eq(Table.id, id))
-      .for("update");
-    await trackRepositoryRead(
-      SourceFile,
-      this.db,
-      { and: [{ column: "sourceId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
-    const links = await this.db
-      .select({
-        variant: SourceFile.variant,
-        fileStorageModuleFileId: SourceFile.fileStorageModuleFileId,
-      })
-      .from(SourceFile)
-      .where(eq(SourceFile.sourceId, id))
-      .orderBy(asc(SourceFile.fileStorageModuleFileId))
-      .for("update");
-    await trackRepositoryRead(
-      SourceChunk,
-      this.db,
-      { and: [{ column: "sourceId", method: "eq", value: id }] },
-      { endpoints: false },
-    );
-    const chunks = await this.db
-      .select({ id: SourceChunk.chunkId })
-      .from(SourceChunk)
-      .where(eq(SourceChunk.sourceId, id))
-      .for("update");
-    return { links, chunkIds: chunks.map(({ id }) => id) };
-  }
 
   async attachedSources(fileId: string) {
     // Invalidation includes hidden owners. Otherwise restore can publish stale file content.

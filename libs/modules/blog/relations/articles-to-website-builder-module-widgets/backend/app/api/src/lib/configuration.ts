@@ -5,10 +5,7 @@ import {
   selectSchema,
   dataDirectory,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import {
-  route as recordRoute,
-  privateArticleWidgetPlacementVariant,
-} from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { route as recordRoute } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { injectable } from "inversify";
 
 @injectable()
@@ -25,8 +22,6 @@ export class Configuration extends ParentConfiguration {
           active: true,
           type: "json",
           directory: dataDirectory,
-          include: (placement) =>
-            placement.variant !== privateArticleWidgetPlacementVariant,
         },
         seed: {
           active: true,

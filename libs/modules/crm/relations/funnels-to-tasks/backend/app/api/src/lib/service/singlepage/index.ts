@@ -7,6 +7,23 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.variant === "primary") {
+      throw new Error(
+        "Conflict error. The executing funnel must remain attached",
+      );
+    }
+    if (
+      action === "restore" &&
+      !(await (this.repository as Repository).primary(record.taskId))
+    ) {
+      throw new Error("Conflict error. Each task has one executing funnel");
+    }
+  }
+
   records() {
     return new CRUDService<typeof Table.$inferSelect>(
       this.repository,

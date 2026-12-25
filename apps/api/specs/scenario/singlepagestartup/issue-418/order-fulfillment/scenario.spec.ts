@@ -6,7 +6,7 @@ import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backen
 import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/order/id/work";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { eq, getTableName, inArray, sql as query } from "drizzle-orm";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { createScenarioAssembly } from "../../../test-utils/assembly";
 import { signJwt } from "@sps/backend-utils";
@@ -149,6 +149,9 @@ async function physicalFixture() {
         where stage.task_id = any(${taskIds}::uuid[])
       )`;
       await sql`delete from sps_cm_tasks_to_stages where task_id=any(${taskIds}::uuid[])`;
+      await sql`delete from sps_cm_tasks_to_offers where task_id=any(${taskIds}::uuid[])`;
+      await sql`delete from sps_cm_tasks_to_orders where task_id=any(${taskIds}::uuid[])`;
+      await sql`delete from sps_cm_funnels_to_offers where funnel_id=any(${funnelIds}::uuid[])`;
       await sql`delete from sps_cm_funnels_to_tasks where funnel_id=any(${funnelIds}::uuid[])`;
       await sql`delete from sps_cm_task where id=any(${taskIds}::uuid[])`;
       await sql`delete from sps_cm_stage where id=any(${stages.map((row) => row.stage_id)}::uuid[])`;
@@ -1263,10 +1266,27 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sps-order-dump-"));
   try {
     dump.directory = temporaryDirectory;
-    const result = await file.dump();
-    expect(result.dumps.length).toBeGreaterThan(0);
-    expect(result.dumps.map(({ id }) => id)).not.toContain(source.id);
-    expect(result.dumps.map(({ id }) => id)).not.toContain(alias.id);
+    // Export only this fixture. Receipt metadata belongs in the JSON even
+    // though neither alias may be downloaded through the public API.
+    await f.db.transaction(async (tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const table = query.identifier(getTableName(PublicFile));
+        await tx.execute(
+          query`CREATE TEMP TABLE ${table} ON COMMIT DROP AS SELECT * FROM public.${table} WHERE id IN (${source.id},${alias.id})`,
+        );
+        await file.dump();
+        for (const row of [source, alias]) {
+          const record = JSON.parse(
+            await readFile(join(temporaryDirectory, row.id + ".json"), "utf8"),
+          );
+          expect(record).toMatchObject({
+            id: row.id,
+            file: row.file,
+            deletedAt: null,
+          });
+        }
+      }),
+    );
   } finally {
     dump.directory = seedDirectory;
     await rm(temporaryDirectory, { recursive: true, force: true });

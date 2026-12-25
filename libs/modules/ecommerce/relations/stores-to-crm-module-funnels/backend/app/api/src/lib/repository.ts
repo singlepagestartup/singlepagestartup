@@ -34,12 +34,6 @@ import type { IListFunnels } from "@sps/ecommerce/relations/stores-to-crm-module
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange() {
-    throw new Error(
-      "Forbidden error. Funnel records are retained for linked tasks",
-    );
-  }
-
   transaction<T>(operation: () => Promise<T>) {
     return withConsistencyTransaction(this.db, operation);
   }

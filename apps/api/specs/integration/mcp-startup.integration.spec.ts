@@ -168,6 +168,7 @@ configureRecordAccess({
   remove: unexpectedRepositoryCall,
 });
 
+const trashTargets = targets.map((path) => path.replace(/\/([^/]+)$/, "/trash/$1"));
 const authorizationChecks: unknown[] = [];
 const http = new Hono();
 http.onError(articleApp.exceptionFilter.catch.bind(articleApp.exceptionFilter));
@@ -183,13 +184,13 @@ http.use(new IsAuthorizedMiddleware({
     };
     authorizationChecks.push([token, permission.method, permission.route, permission.type]);
     const read = permission.method === "GET" &&
-      (targets.includes(permission.route) || permission.route === createdPath ||
-        collections.some((route) => permission.route === route + "/deleted" ||
+      (targets.includes(permission.route) || trashTargets.includes(permission.route) || permission.route === createdPath ||
+        collections.some((route) => permission.route === route + "/trash" || permission.route === route + "/trash/count" ||
           permission.route === route || permission.route === route + "/count"));
     const lifecycle = targets.some((route) =>
-      (permission.method === "DELETE" && permission.route === route) ||
+      permission.method === "DELETE" && permission.route === route) || trashTargets.some((route) =>
       (permission.method === "POST" && permission.route === route + "/restore") ||
-      (permission.method === "DELETE" && permission.route === route + "/destroy" && allowDestroy));
+      (permission.method === "DELETE" && permission.route === route && allowDestroy));
     const create = permission.method === "POST" && permission.route === articleRoute;
     if (token === allowed && permission.type === "HTTP" && (read || create || lifecycle)) {
       return Response.json({ data: { ok: true, public: false } });
@@ -208,11 +209,13 @@ globalThis.fetch = async (input, init) => {
   assert.equal(url.origin, origin);
   assert(url.pathname === createdPath ||
     collections.some((route) => url.pathname === route || url.pathname === route + "/count") ||
-    targets.some((route) => [route, route + "/restore", route + "/destroy"].includes(url.pathname)));
+    targets.includes(url.pathname) ||
+    collections.some((route) => [route + "/trash", route + "/trash/count"].includes(url.pathname)) ||
+    trashTargets.some((route) => [route, route + "/restore"].includes(url.pathname)));
   assert(!request.headers.has("x-rbac-secret-key"));
   const response = await http.request(request);
-  if (url.searchParams.has("deleted")) {
-    assert.equal(url.searchParams.get("deleted"), "only");
+  assert(!url.searchParams.has("deleted"));
+  if (url.pathname.includes("/trash") && response.ok) {
     assert.equal(response.headers.get("cache-control"), "private, no-store");
   }
   requests.push([request.method, url.pathname, request.headers.get("authorization"), response.status]);
@@ -314,7 +317,7 @@ try {
     assert.deepEqual(archived.data.map((record) => record.id), [recordId]);
     const deletedAt = archived.data[0].deletedAt;
     assert.equal(deletedAt, records.get(recordId).deletedAt.toISOString());
-    assert.deepEqual(authorizationChecks.at(-1), [allowed, "GET", route + "/deleted", "HTTP"]);
+    assert.deepEqual(authorizationChecks.at(-1), [allowed, "GET", route + "/trash/" + recordId, "HTTP"]);
     const restored = await invoke("restore", { ...target, deletedAt });
     assert.equal(restored.ok, true, JSON.stringify(restored));
     assert.equal((await invoke("get", target)).data.id, recordId);
@@ -327,7 +330,7 @@ try {
     assert.equal((await invoke("destroy-apply", { ...apply, confirmationToken: softToken })).ok, false);
     allowDestroy = false;
     assert.equal((await invoke("destroy-apply", apply)).ok, false);
-    assert.deepEqual(requests.at(-1), ["DELETE", route + "/" + recordId + "/destroy", "Bearer " + allowed, 403]);
+    assert.deepEqual(requests.at(-1), ["DELETE", route + "/trash/" + recordId, "Bearer " + allowed, 403]);
     assert(records.has(recordId));
     allowDestroy = true;
     const destroyed = await invoke("destroy-apply", apply);

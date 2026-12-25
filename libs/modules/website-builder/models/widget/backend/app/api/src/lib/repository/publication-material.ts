@@ -2,11 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import {
-  activeRecord,
-  DatabaseRepository,
-  trackRepositoryRead,
-} from "@sps/shared-backend-api";
+import { activeRecord, trackRepositoryRead } from "@sps/shared-backend-api";
 import { publicationPrivateMaterialVariant as variant } from "@sps/shared-utils";
 import { Table as Button } from "@sps/website-builder/models/button/backend/repository/database";
 import { Table as ButtonsArray } from "@sps/website-builder/models/buttons-array/backend/repository/database";
@@ -260,27 +256,5 @@ export class PublicationMaterialRepository {
         orderIndex,
       })),
     );
-  }
-
-  async deleteOwned(
-    widgetId: string,
-    ownedNodes: Map<TMaterialTable, string[]>,
-  ) {
-    await DatabaseRepository.hideOwnedRows(
-      this.db,
-      widgetFiles.table,
-      and(
-        eq(widgetFiles.table.variant, variant),
-        eq(widgetFiles.parent, widgetId),
-      )!,
-    );
-    // Keep links intact. A hidden endpoint takes every owned link out of reads.
-    for (const [table, ids] of [...ownedNodes.entries()].reverse()) {
-      await DatabaseRepository.hideOwnedRows(
-        this.db,
-        table,
-        and(eq(table.variant, variant), inArray(table.id, ids))!,
-      );
-    }
   }
 }

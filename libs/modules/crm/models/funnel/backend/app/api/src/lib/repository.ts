@@ -44,7 +44,8 @@ type TFunnelRow = typeof Table.$inferSelect;
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  static async assertUnusedStage(db: Repository["db"], id: string) {
+  async hasStageAssignments(id: string) {
+    const db = this.db;
     // Deleting a stage must preserve historical assignments as well.
     await trackRepositoryRead(
       FunnelStage,
@@ -68,46 +69,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(TaskStage)
       .where(eq(TaskStage.stageId, id))
       .limit(1);
-    if (linked || used) {
-      throw new Error(
-        "Conflict error. This stage belongs to a funnel or task history",
-      );
-    }
+    return Boolean(linked || used);
   }
 
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (action === "delete") {
-      await trackRepositoryRead(
-        FunnelTask,
-        this.db,
-        { and: [{ column: "funnelId", method: "eq", value: record.id }] },
-        { endpoints: false },
-      );
-      const [assigned] = await this.db
-        .select({ id: FunnelTask.id })
-        .from(FunnelTask)
-        .where(
-          and(
-            eq(FunnelTask.funnelId, record.id),
-            eq(FunnelTask.variant, "primary"),
-          ),
-        )
-        .limit(1);
-      if (assigned) {
-        throw new Error(
-          "Conflict error. The executing funnel must remain attached",
-        );
-      }
-    }
-    if (action === "destroy") {
-      // These links belong to the funnel. Stages can be shared by other funnels.
-      await this.db
-        .delete(FunnelStage)
-        .where(eq(FunnelStage.funnelId, record.id));
-    }
+  async hasPrimaryTask(id: string) {
+    await trackRepositoryRead(
+      FunnelTask,
+      this.db,
+      { and: [{ column: "funnelId", method: "eq", value: id }] },
+      { endpoints: false },
+    );
+    const [assigned] = await this.db
+      .select({ id: FunnelTask.id })
+      .from(FunnelTask)
+      .where(
+        and(eq(FunnelTask.funnelId, id), eq(FunnelTask.variant, "primary")),
+      )
+      .limit(1);
+    return Boolean(assigned);
   }
 
   async funnelIds(stageId: string) {

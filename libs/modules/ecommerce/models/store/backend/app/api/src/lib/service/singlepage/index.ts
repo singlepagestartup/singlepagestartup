@@ -6,6 +6,7 @@ import {
 } from "@sps/ecommerce/models/store/sdk/model";
 import { selectStoreOfferForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import "reflect-metadata";
+import type { Repository } from "../../repository";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/store/backend/repository/database";
@@ -13,6 +14,20 @@ import { Table } from "@sps/ecommerce/models/store/backend/repository/database";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  declare repository: Repository;
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (action !== "delete") return;
+    // The association retains the funnel even before the first task exists.
+    if (await this.repository.hasFunnel(record.id))
+      throw new Error(
+        "Conflict error. A store with a retained funnel cannot be deleted",
+      );
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

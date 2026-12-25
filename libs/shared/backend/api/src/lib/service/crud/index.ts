@@ -13,6 +13,8 @@ import {
 } from "./actions";
 import { DI } from "../../di/constants";
 import {
+  maintenanceDelete,
+  lifecyclePolicy,
   type IRepository,
   type IRestoreRecord,
   type IDestroyRecord,
@@ -38,7 +40,37 @@ export class Service<
   private [serviceAppAssembly]?: IAppAssembly;
 
   constructor(@inject(DI.IRepository) repository: IRepository) {
-    this.repository = repository;
+    this.repository = this.bindPolicy(repository);
+  }
+
+  protected async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    _record: DTO,
+  ): Promise<void> {}
+
+  // Validate the locked row in the same transaction, including during seed.
+  private bindPolicy(repository: IRepository): IRepository {
+    if (
+      this.beforeLifecycleChange === Service.prototype.beforeLifecycleChange
+    ) {
+      return repository;
+    }
+    const scoped: IRepository = repository[lifecyclePolicy]
+      ? Object.assign(
+          Object.create(Object.getPrototypeOf(repository)),
+          repository,
+        )
+      : repository;
+    scoped[lifecyclePolicy] = (action, record) =>
+      this.beforeLifecycleChange(action, record as DTO);
+    return scoped;
+  }
+
+  protected async purgeForMaintenance(id: string): Promise<void> {
+    const remove = this.repository[maintenanceDelete];
+    if (!remove)
+      throw new Error("Configuration error. Maintenance removal unavailable");
+    await remove.call(this.repository, id);
   }
 
   protected get appAssembly(): IAppAssembly {
@@ -70,6 +102,7 @@ export class Service<
       },
     );
     scoped[serviceAppAssembly] = assembly;
+    scoped.repository = scoped.bindPolicy(scoped.repository);
     return scoped;
   }
 

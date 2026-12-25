@@ -6,4 +6,4 @@ export type {
   IProviderIdentification,
   IProviderPayment,
   IWalletCheckout,
-} from "./singlepage";
+} from "./startup";

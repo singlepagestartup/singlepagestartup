@@ -115,12 +115,14 @@ async function loadRecords<T>(
 }
 
 export async function readCollection(
-  { host, params, options, revalidate }: IProps,
-  path: string,
+  { host, route, params, options, revalidate }: IProps,
+  suffix: "" | "/count",
   noCache: boolean,
   read?: ReadRequest,
 ) {
-  const url = `${host}${path}?${QueryString.stringify(params, { encodeValuesOnly: true })}`;
+  const { deleted, ...query } = params ?? {};
+  const path = route + (deleted === "only" ? "/trash" : "") + suffix;
+  const url = `${host}${path}?${QueryString.stringify(query, { encodeValuesOnly: true })}`;
   const headers = new Headers(options?.headers);
   if (noCache || params?.deleted === "only") {
     headers.set("Cache-Control", "no-store");
@@ -155,12 +157,7 @@ export async function action<T>(
   const noCache =
     productionBuild ||
     (!read && (props.metadataOnly === true || privateCollectionQuery(props)));
-  const { res, signal } = await readCollection(
-    props,
-    props.route,
-    noCache,
-    read,
-  );
+  const { res, signal } = await readCollection(props, "", noCache, read);
   const json = await responsePipe<{ data: IResult<T>; metadataOnly?: boolean }>(
     {
       res,

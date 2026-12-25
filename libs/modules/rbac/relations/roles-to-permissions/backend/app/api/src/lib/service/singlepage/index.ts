@@ -9,10 +9,62 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  declare repository: Repository;
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    grant: typeof Table.$inferSelect,
+  ) {
+    if (action === "destroy") {
+      await this.assertRestrictedAfterRemoval(grant.permissionId, {
+        grantId: grant.id,
+      });
+    }
+  }
+
+  async assertRoleRemoval(roleId: string) {
+    const ids = await this.repository.storedPermissionIds(roleId);
+    for (const id of ids)
+      await this.assertRestrictedAfterRemoval(id, { roleId });
+  }
+
+  private async assertRestrictedAfterRemoval(
+    permissionId: string,
+    removed: { roleId: string } | { grantId: string },
+  ) {
+    if (!(await this.repository.hasOtherGrant(permissionId, removed))) {
+      throw new Error(
+        "Conflict error. Destroy the restricted permission or assign a replacement role first",
+      );
+    }
+  }
+
+  // An inactive role or link cannot turn a restricted permission into a public one.
+  async resolveActivePermission(
+    props: Parameters<
+      ReturnType<typeof createModule>["permission"]["resolveByRoute"]
+    >[0],
+  ) {
+    const result = await this.module.permission.resolveByRoute(props);
+    if (!result.permission) return result;
+    const { id, path } = result.permission;
+    const privateRoute = /\/trash(?:\/|$)/.test(path);
+    if (!privateRoute && !(await this.restrictedPermissionIds([id])).has(id)) {
+      return result;
+    }
+    const active = await this.find({
+      params: {
+        filters: {
+          and: [{ column: "permissionId", method: "eq", value: id }],
+        },
+        limit: 1,
+      },
+    });
+    return active.length ? result : { ...result, permission: undefined };
+  }
+
   restrictedPermissionIds(permissionIds: string[]) {
-    return (this.repository as Repository).restrictedPermissionIds(
-      permissionIds,
-    );
+    return this.repository.restrictedPermissionIds(permissionIds);
   }
 
   get modules() {

@@ -237,13 +237,13 @@ it("keeps the restricted view through hydration without sharing a Next cache ent
     expect(options.cache).toBe("no-store");
     expect(options).toHaveProperty("next", { revalidate: 0 });
     expect(new Headers(options.headers).get("Cache-Control")).toBe("no-store");
-    if (url === host + route + "?deleted=only&limit=1") {
+    if (url === host + route + "/trash?limit=1") {
       return Response.json({ metadataOnly: true, data: [{ id: first }] });
     }
-    if (url === host + route + "/count?deleted=only&limit=1") {
+    if (url === host + route + "/trash/count?limit=1") {
       return Response.json({ data: 1 });
     }
-    expect(url).toBe(host + route + "/" + first + "?deleted=only");
+    expect(url).toBe(host + route + "/trash/" + first + "?");
     return Response.json({
       data: { id: first, deletedAt: "2026-01-02T03:04:05.000Z" },
     });

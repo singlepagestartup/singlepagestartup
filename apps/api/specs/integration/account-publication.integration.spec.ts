@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 
 it("persists one owned author/article atomically and enforces Profile permissions before enabled caches", () => {
   const script = String.raw`
+import { purgeFixture } from "./tools/testing/purge-fixture";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {getTableName,sql} from "drizzle-orm";
@@ -298,9 +299,9 @@ try{
     const grant=await service("rbac/permissions").findById({id:link.permissionId});
     if(!grant)continue;
     assert(ownedIds.has(grant.path.split("/").at(-1)),"Refusing to delete a non-fixture Permission");
-    await service("rbac/permissions").repository.purgeForMaintenance(grant.id);
+    await purgeFixture(service("rbac/permissions").repository, grant.id);
    }
-   await service("rbac/roles").repository.purgeForMaintenance(role.id);
+   await purgeFixture(service("rbac/roles").repository, role.id);
   }catch(error){cleanupErrors.push(error);}
   const recordPaths=created.flatMap(({table,id})=>recordRoutes.has(table)?[recordRoutes.get(table)+"/"+id]:[]);
   try{await subjectService.repository.removeRecordPermissions(recordPaths);}catch(error){cleanupErrors.push(error);}

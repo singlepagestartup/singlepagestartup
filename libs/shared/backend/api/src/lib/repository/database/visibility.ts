@@ -22,6 +22,7 @@ interface IRecordOwner {
 
 const owners = new WeakMap<PgTable, IRecordOwner>();
 const placements = new WeakMap<PgTable, IRecordOwner>();
+const contents = new WeakMap<PgTable, Map<PgTable, IRecordOwner>>();
 const references = new WeakMap<PgTable, IEndpoint[]>();
 
 const additional = new Map<PgTable, Map<PgColumn, PgTable>>();
@@ -54,6 +55,13 @@ export function registerRecordOwner(
   const link = { child, placement, childId, owner, ownerId };
   owners.set(child, link);
   placements.set(placement, link);
+  const links = contents.get(owner) ?? new Map<PgTable, IRecordOwner>();
+  links.set(child, link);
+  contents.set(owner, links);
+}
+
+export function recordContents(table: PgTable) {
+  return contents.get(table)?.values() ?? [];
 }
 
 export function recordOwner(table: PgTable) {

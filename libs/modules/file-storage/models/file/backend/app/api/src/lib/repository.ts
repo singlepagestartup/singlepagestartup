@@ -11,7 +11,7 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
-  isLegacyOrderReceipt,
+  publicationImageDirectory,
   publicPublicationImageVariant,
   route,
 } from "@sps/file-storage/models/file/sdk/model";
@@ -89,28 +89,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
   commerceReceiptGuard?: TCommerceReceiptGuard;
   invalidateAttachments?: (id: string) => Promise<void>;
 
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    file: typeof Table.$inferSelect,
-  ) {
-    if (
-      isLegacyOrderReceipt(file) ||
-      (await this.commerceReceiptGuard?.([file]))?.has(file.id)
-    ) {
-      throw new Error("Not Found error. File not found");
-    }
-    if (
-      action === "destroy" &&
-      file.variant === publicPublicationImageVariant &&
-      (await this.hasFileReferences(file.id))
-    ) {
-      throw new Error(
-        "Conflict error. The publication image is still referenced",
-      );
-    }
-    if (action === "delete") await this.invalidateAttachments?.(file.id);
-  }
-
   async lockUnreferencedPrivateFile(id: string, variant: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: id }],
@@ -129,11 +107,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row && !(await this.hasFileReferences(row.id));
   }
 
-  async requireSnapshotIdentity(row: {
-    id: string;
-    file: string;
-    slug?: string;
-  }) {
+  async requireSeedIdentity(row: { id: string; file: string; slug?: string }) {
     // Both private and inline object paths encode the File ID. Mapping such a
     // row to another local UUID would leave it pointing at a different object.
     await trackRepositoryRead(Table, this.db);
@@ -153,7 +127,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       matches.some((local) => local.id !== row.id || local.file !== row.file)
     ) {
       throw new Error(
-        "Conflict error. Snapshot object and local File identities disagree",
+        "Conflict error. JSON and local File identities disagree",
       );
     }
   }
@@ -205,8 +179,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return records;
   }
 
-  protected override selectDumpRecords(records: (typeof Table.$inferSelect)[]) {
-    return this.withoutCommerceReceipts(records);
+  protected override async prepareSeedRecord(data: Record<string, any>) {
+    if (
+      data.privateDigest ||
+      data.file?.includes(publicationImageDirectory + "/")
+    ) {
+      await this.requireSeedIdentity({
+        id: data.id,
+        file: data.file,
+        slug: data.slug,
+      });
+    }
+    return data;
   }
 
   withFileLock<T>(id: string, operation: () => Promise<T>) {

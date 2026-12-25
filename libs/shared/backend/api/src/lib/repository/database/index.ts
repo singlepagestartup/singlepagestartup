@@ -1,20 +1,15 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import {
   activeRecord,
   logicalReferences,
   recordEndpoints,
-  recordOwner,
   recordPlacement,
   recordState,
   restorableEndpoint,
 } from "./visibility";
-import {
-  hiddenSourceIds,
-  resolveSnapshotId,
-  transferRecords,
-} from "./transfer";
-import { snapshotScope } from "../../seeder/snapshot";
+import { resolveSeedId, transferRecords } from "./transfer";
+import { seedScope, seedRecords } from "../../seeder/seed-records";
+import { writeDump } from "../../dumper/write-dump";
 import { readDump } from "../../seeder/read-dump";
 import {
   getHttpErrorType,
@@ -30,7 +25,7 @@ import {
   PgTableWithColumns,
 } from "drizzle-orm/pg-core";
 import { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import fs from "fs/promises";
+import { join } from "node:path";
 import { inject, injectable, optional } from "inversify";
 import type { IAppAssembly } from "../../app/bootstrap";
 import "reflect-metadata";
@@ -45,6 +40,8 @@ import { queryBuilder } from "../../query-builder";
 import { type IFilter } from "../../query-builder/filters";
 import { FindServiceProps } from "../../services/interfaces";
 import {
+  maintenanceDelete,
+  lifecyclePolicy,
   type IRepository,
   type IResourceDescription,
   type IRestoreRecord,
@@ -56,7 +53,6 @@ import {
   recordCreationRouteFor,
   recordRouteFor,
   recordAccess,
-  beforeRecordDestroy,
   notifyRecordLifecycle,
   recordReadRequired,
   recordReadScope,
@@ -130,14 +126,6 @@ function nextWriteVersion(column: PgColumn) {
     deletedAt: zoned ? updatedAt : methods.sql`${updatedAt} at time zone 'UTC'`,
   };
 }
-
-// Only the parent's destroy hook can remove its exclusive children. Keep
-// this capability inside the transaction that locked the deleted parent.
-const destroying = new AsyncLocalStorage<{
-  table: PgTable;
-  id: string;
-  database: PostgresJsDatabase<any>;
-}>();
 
 @injectable()
 export class Database<
@@ -528,30 +516,13 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
-    return this.insertRecord(data, false);
-  }
-
-  /** Opt-in seed inserts retain a snapshot's identity and use the normal record access lifecycle. */
-  protected insertSeedRecord(
-    data: T["$inferInsert"],
-  ): Promise<T["$inferSelect"]> {
-    if (typeof data.id !== "string" || !UUID_VALUE_REGEX.test(data.id)) {
-      throw new Error("Validation error. Seed record must have a valid ID");
-    }
-    return this.insertRecord(data, true);
-  }
-
-  private async insertRecord(
-    data: any,
-    preserveId: boolean,
-  ): Promise<T["$inferSelect"]> {
     const route = recordCreationRouteFor(this.configuration?.repository);
     if (!route && !this.Table.deletedAt) {
-      return this.insertRow(data, preserveId);
+      return this.insertRow(data);
     }
     return this.inTransaction(async () => {
       await this.lockEndpoints(data);
-      const row = await this.insertRow(data, preserveId);
+      const row = await this.insertRow(data);
       if (route) {
         await recordAccess(this.appAssembly).create(route, row);
       }
@@ -559,18 +530,13 @@ export class Database<
     });
   }
 
-  private async insertRow(
-    data: any,
-    preserveId: boolean,
-  ): Promise<T["$inferSelect"]> {
+  private async insertRow(data: any): Promise<T["$inferSelect"]> {
     try {
       const shape = this.insertSchema.shape;
 
       data = { ...data };
       delete data.deletedAt;
-      if (!preserveId) {
-        delete data.id;
-      }
+      delete data.id;
 
       Object.entries(shape).forEach(([key, value]) => {
         if (isDateSchema(value) && typeof data[key] === "string") {
@@ -608,53 +574,17 @@ export class Database<
     }
   }
 
-  /** For aggregate replacements that already hold the owner's lock and grants. */
-  static async hideOwnedRows(
-    db: PostgresJsDatabase<any>,
-    table: PgTable,
-    ownership: methods.SQL,
-  ) {
-    const { id, deletedAt, updatedAt } = methods.getTableColumns(table);
-    if (!id || !deletedAt || !updatedAt) {
-      throw new Error("Configuration error. Missing lifecycle columns");
-    }
-    const where = methods.and(methods.isNull(deletedAt), ownership);
-    // Take the same lock as deleteFirstByField before changing visibility.
-    const rows = await db
-      .select({ id })
-      .from(table)
-      .where(where)
-      .orderBy(id)
-      .for("update");
-    if (!rows.length) return;
-    await db
-      .update(table)
-      .set(nextWriteVersion(updatedAt))
-      .where(
-        methods.and(
-          where,
-          methods.inArray(
-            id,
-            rows.map((row) => row.id),
-          ),
-        ),
-      );
-  }
-
   async delete({ id }: { id: string }) {
     return this.deleteFirstByField("id", id);
   }
 
-  protected async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    _record: T["$inferSelect"],
-  ): Promise<void> {}
+  [lifecyclePolicy]?: IRepository[typeof lifecyclePolicy];
 
-  protected async beforeSnapshotChange(
-    action: "delete" | "restore",
+  protected async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
     record: T["$inferSelect"],
-  ) {
-    await this.beforeLifecycleChange(action, record);
+  ): Promise<void> {
+    await this[lifecyclePolicy]?.(action, record);
   }
 
   private nextVersion(row: Record<string, unknown>) {
@@ -810,57 +740,6 @@ export class Database<
     });
   }
 
-  protected requireDestroying(id: string) {
-    const parent = destroying.getStore();
-    if (
-      parent?.table !== this.Table ||
-      parent.id !== id ||
-      parent.database !== this.db
-    ) {
-      throw new Error("Conflict error. The owner is not being destroyed");
-    }
-  }
-
-  /** Internal service operation, unavailable through public CRUD. */
-  async destroyOwned(id: string, validate?: (row: T["$inferSelect"]) => void) {
-    const parent = destroying.getStore();
-    const link = recordOwner(this.Table);
-    if (
-      !parent ||
-      parent.database !== this.db ||
-      link?.owner !== parent.table
-    ) {
-      throw new Error("Conflict error. The owner is not being destroyed");
-    }
-    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
-    const where = methods.and(methods.eq(this.Table.id, id), this.writeScope);
-    const [row] = await this.db
-      .select()
-      .from(this.Table as PgTable)
-      .where(where)
-      .for("update");
-    if (!row) {
-      throw new Error(
-        "Conflict error. The owned record is missing or protected",
-      );
-    }
-    // A hidden second placement can still be restored. Check after the
-    // child lock, which conflicts with an attachment's FOR KEY SHARE.
-    await trackRepositoryRead(link.placement, this.db);
-    const links = await this.db
-      .select({ ownerId: link.ownerId })
-      .from(link.placement)
-      .where(methods.eq(link.childId, id));
-    if (!links.length || links.some(({ ownerId }) => ownerId !== parent.id)) {
-      throw new Error(
-        "Conflict error. The owner does not have exclusive use of this record",
-      );
-    }
-    const child = row as T["$inferSelect"];
-    validate?.(child);
-    await this.destroyLocked(child, where);
-  }
-
   private async destroyLocked(
     row: T["$inferSelect"],
     where: methods.SQL | undefined,
@@ -887,13 +766,6 @@ export class Database<
     }
     await this.protectLastPlacement(row);
     await this.beforeLifecycleChange("destroy", row);
-    const route = recordRouteFor(this.configuration.repository);
-    if (route) {
-      await destroying.run(
-        { table: this.Table, id: row.id, database: this.db },
-        () => beforeRecordDestroy(this.appAssembly, route, row),
-      );
-    }
     const deleted = await this.deleteRow(where);
     if (!deleted) {
       throw new Error("Conflict error. Record changed during removal");
@@ -902,7 +774,11 @@ export class Database<
   }
 
   /** For the owning retention job only. There is no REST or CRUD service route. */
-  async purgeForMaintenance(id: string): Promise<void> {
+  protected async purgeForMaintenance(id: string): Promise<void> {
+    return this[maintenanceDelete](id);
+  }
+
+  async [maintenanceDelete](id: string): Promise<void> {
     await this.inTransaction(async () => {
       await this.deleteRow(methods.eq(this.Table.id, id));
     });
@@ -1214,309 +1090,72 @@ export class Database<
     return data;
   }
 
-  protected async prepareSnapshotRecord(
+  protected async prepareSeedRecord(
     data: Record<string, any>,
     _seeds: ISeedResult[],
   ) {
     return data;
   }
 
-  protected async snapshotRows(rows: Record<string, any>[]) {
+  protected async prepareDumpRecords(rows: Record<string, any>[]) {
     return rows;
   }
 
-  protected async validateSnapshot(_seeds: ISeedResult[]): Promise<void> {}
+  protected async validateSeed(_seeds: ISeedResult[]): Promise<void> {}
 
-  protected async snapshotLocalId(table: PgTable, sourceId: string) {
-    return resolveSnapshotId(this.db, table, sourceId);
-  }
-
-  private reportTransferFlags() {
-    const { dump, seed } = this.configuration.repository;
-    if (snapshotScope.getStore() && dump.active !== seed.active) {
-      logger.warn({
-        event: "snapshot.flags.differ",
-        resource: this.snapshotKey,
-        dump: dump.active,
-        seed: seed.active,
-      });
-    }
-  }
-
-  private get snapshotKey() {
-    const { module, type, name } = this.configuration.repository.seed;
-    return [module, type, name].join(".");
-  }
-
-  protected selectDumpRecords(records: T["$inferSelect"][]) {
-    return Promise.resolve(records);
+  protected async seedLocalId(table: PgTable, sourceId: string) {
+    return resolveSeedId(this.db, table, sourceId);
   }
 
   async dump(): Promise<IDumpResult> {
-    const result: IDumpResult = {
-      module: this.configuration.repository.seed.module,
-      name: this.configuration.repository.seed.name,
-      type: this.configuration.repository.seed.type as "model" | "relation",
-      dumps: [],
-    };
-
-    this.reportTransferFlags();
-    if (!this.configuration.repository.dump.active) {
-      return result;
-    }
-
-    const scope = snapshotScope.getStore();
-    if (scope?.mode === "dump") {
-      if (scope.records.has(this.snapshotKey)) {
-        throw new Error("Duplicate dump configuration for " + this.snapshotKey);
-      }
-      const rows = await this.db
-        .select()
-        .from(this.Table as PgTable)
-        .orderBy(this.Table.id);
-      scope.records.set(this.snapshotKey, await this.snapshotRows(rows));
-      if (!scope.publicProjection) {
-        return result;
-      }
-    }
-    const { include, directory } = this.configuration.repository.dump;
-    const route = this.configuration.repository.recordRoute;
-    const records = route
-      ? await withRecordReadScope(
-          route,
-          undefined,
-          () => this.find(),
-          true,
-          this.appAssembly,
-        )
-      : await this.find();
-    const entities = await this.selectDumpRecords(
-      include ? records.filter(include) : records,
-    );
-
-    if (scope?.mode === "dump") {
-      scope.publicFiles.set(
-        directory,
-        entities.map((row) => {
-          const { deletedAt, ...record } = row;
-          return record;
-        }),
-      );
-      result.dumps = entities;
-      return result;
-    }
-    await fs.mkdir(directory, { recursive: true });
-    const seedFiles = await fs.readdir(directory);
-
-    const sanitizedFiles = seedFiles.filter((file) => file.endsWith(".json"));
-
-    for (const sanitizedFile of sanitizedFiles) {
-      await fs.unlink(`${directory}/${sanitizedFile}`);
-    }
-
-    for (const entity of entities) {
-      const fileContent = JSON.stringify(entity, null, 2);
-
-      await fs.writeFile(`${directory}/${entity.id}.json`, fileContent);
-    }
-
-    result.dumps = entities;
-
+    const {
+      dump,
+      seed: { module, type, name },
+    } = this.configuration.repository;
+    const result: IDumpResult = { module, type, name, dumps: [] };
+    if (!dump.active) return result;
+    // A transfer includes hidden rows and links, independently of API visibility.
+    const rows = await this.db
+      .select()
+      .from(this.Table as PgTable)
+      .orderBy(this.Table.id);
+    result.dumps = await this.prepareDumpRecords(rows);
+    await writeDump(dump.directory, result);
     return result;
   }
 
   async seed(
     props?: { seeds: ISeedResult[] },
-    writes = {
-      insert: (data: T["$inferInsert"]) => this.insert(data),
-      update: (id: string, data: T["$inferInsert"]) =>
-        this.updateFirstByField("id", id, data),
-    },
+    validate?: (row: T["$inferSelect"]) => Promise<void>,
   ): Promise<ISeedResult> {
-    const result: ISeedResult = {
-      module: this.configuration.repository.seed.module,
-      name: this.configuration.repository.seed.name,
-      type: this.configuration.repository.seed.type as "model" | "relation",
-      seeds: [],
-    };
-
-    this.reportTransferFlags();
-    if (!this.configuration.repository.seed.active) {
-      return result;
-    }
-
-    const scope = snapshotScope.getStore();
-    if (scope?.mode === "seed") {
-      const rows = scope.records.get(this.snapshotKey);
-      if (!rows) {
-        throw new Error(
-          "Missing enabled entity in snapshot: " + this.snapshotKey,
-        );
-      }
+    const config = this.configuration.repository;
+    const { active, module, type, name } = config.seed;
+    const result: ISeedResult = { module, type, name, seeds: [] };
+    if (!active) return result;
+    const apply = async () => {
+      const scope = seedScope.getStore()!;
+      const directory = scope.directory
+        ? join(scope.directory, [module, type, name].join("."))
+        : config.dump.directory;
+      const rows = await readDump<T["$inferSelect"]>(directory);
       result.seeds = await transferRecords({
         db: this.db,
         table: this.Table,
-        config: this.configuration.repository,
+        config,
         rows,
         seeds: props?.seeds ?? [],
         before: (action, row) =>
-          this.beforeSnapshotChange(action, row as T["$inferSelect"]),
-        prepare: (row, seeds) => this.prepareSnapshotRecord(row, seeds),
+          this.beforeLifecycleChange(action, row as T["$inferSelect"]),
+        prepare: (row, seeds) => this.prepareSeedRecord(row, seeds),
+        validate: validate
+          ? (row) => validate(row as T["$inferSelect"])
+          : undefined,
       });
       scope.applied.push(result);
-      scope.validate.push((seeds) => this.validateSnapshot(seeds));
-      return result;
-    }
-
-    console.log(
-      "Seeding. Module:",
-      this.configuration.repository.seed.module,
-      "Name:",
-      this.configuration.repository.seed.name,
-    );
-
-    const directory = this.configuration.repository.dump.directory;
-
-    const dumpEntities = await readDump<T["$inferSelect"]>(directory);
-    const dbEntities = await this.find();
-    // Public JSON predates lifecycle metadata. A stale public export must not
-    // recreate or modify an existing tombstone or a hidden relation.
-    const unavailable = this.Table.deletedAt
-      ? await this.db
-          .select(this.queryColumns)
-          .from(this.Table as PgTable)
-          .where(methods.not(activeRecord(this.Table)))
-      : [];
-
-    const hiddenIds = await hiddenSourceIds(this.db, this.Table, unavailable);
-    const insertedEntities: ISeedResult["seeds"] = [];
-
-    for (const dumpEntity of dumpEntities) {
-      if (this.configuration.repository.seed.include?.(dumpEntity) === false) {
-        continue;
-      }
-      const transformers = this.configuration.repository.seed.transformers;
-
-      let transformedEntity: T["$inferInsert"] = { ...dumpEntity };
-
-      if (transformers) {
-        for (const transformer of transformers) {
-          const { field, transform } = transformer;
-
-          if (!props?.seeds) {
-            throw new Error("You need to pass seeds to compare");
-          }
-
-          const transformedValue = transform({
-            seeds: props.seeds,
-            entity: {
-              dump: dumpEntity,
-            },
-          });
-
-          if (transformedValue) {
-            transformedEntity = {
-              ...transformedEntity,
-              [field]: transformedValue,
-            };
-          }
-        }
-      }
-
-      const filledFilters = this.configuration.repository.seed.filters?.map(
-        (filter) => {
-          return {
-            column: filter.column,
-            method: filter.method,
-            value: filter.value({
-              seeds: props?.seeds || [],
-              entity: {
-                dump: dumpEntity,
-                db: dbEntities,
-              },
-            }),
-          };
-        },
-      );
-
-      const hidden = unavailable.find(
-        (row) =>
-          row.id === dumpEntity.id ||
-          row.id === hiddenIds.get(dumpEntity.id) ||
-          (filledFilters?.length &&
-            filledFilters.every(
-              (f) =>
-                f.method === "eq" &&
-                f.value != null &&
-                row[f.column] === f.value,
-            )),
-      );
-      if (hidden) {
-        insertedEntities.push({ new: hidden, old: hidden, dump: dumpEntity });
-        continue;
-      }
-      if (filledFilters && filledFilters.every((f) => f.value)) {
-        const filteredEntities = await this.find({
-          params: {
-            filters: {
-              and: filledFilters,
-            },
-          },
-        });
-
-        if (filteredEntities.length) {
-          for (const filteredEntity of filteredEntities) {
-            if (
-              filteredEntity.updatedAt &&
-              new Date(filteredEntity.updatedAt) >
-                new Date(transformedEntity.updatedAt)
-            ) {
-              const seedResult = {
-                new: filteredEntity,
-                old: filteredEntity,
-                dump: dumpEntity,
-              };
-
-              insertedEntities.push(seedResult);
-
-              continue;
-            }
-
-            delete transformedEntity.id;
-
-            const updatedEntity = await writes.update(
-              filteredEntity.id,
-              transformedEntity,
-            );
-
-            const seedResult = {
-              new: updatedEntity,
-              old: filteredEntity,
-              dump: dumpEntity,
-            };
-
-            insertedEntities.push(seedResult);
-          }
-        } else {
-          const insertedEntity = await writes.insert(transformedEntity);
-          const seedResult = {
-            new: insertedEntity,
-            dump: dumpEntity,
-          };
-          insertedEntities.push(seedResult);
-        }
-      } else {
-        const insertedEntity = await writes.insert(transformedEntity);
-        const seedResult = {
-          new: insertedEntity,
-          dump: dumpEntity,
-        };
-        insertedEntities.push(seedResult);
-      }
-    }
-
-    result.seeds = insertedEntities;
-
+      scope.validate.push((seeds) => this.validateSeed(seeds));
+    };
+    if (seedScope.getStore()) await apply();
+    else await withConsistencyTransaction(this.db, () => seedRecords(apply));
     return result;
   }
 }

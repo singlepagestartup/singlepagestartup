@@ -36,22 +36,6 @@ interface IFindOperations {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (
-      action === "restore" &&
-      (record.consumedAt ||
-        (record.expiresAt && record.expiresAt.getTime() <= Date.now()) ||
-        record.payload?.state === "pending")
-    ) {
-      throw new Error(
-        "Conflict error. This one-time action cannot be reactivated",
-      );
-    }
-  }
-
   protected override get readScope() {
     return ne(this.Table.variant, operationVariant);
   }

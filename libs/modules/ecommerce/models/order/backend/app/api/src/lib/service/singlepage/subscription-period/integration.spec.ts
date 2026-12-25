@@ -1,3 +1,4 @@
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Service } from "../../startup/subscription-period";
 import { Repository as OrderRepository } from "../../../repository";
@@ -19,8 +20,8 @@ describe("subscription period PostgreSQL write boundary", () => {
   const orderIds: string[] = [];
   const invoiceIds: string[] = [];
   afterAll(async () => {
-    for (const id of orderIds) await orders.purgeForMaintenance(id);
-    for (const id of invoiceIds) await invoices.purgeForMaintenance(id);
+    for (const id of orderIds) await purgeFixture(orders, id);
+    for (const id of invoiceIds) await purgeFixture(invoices, id);
     await getPostgresClient().end();
   });
 

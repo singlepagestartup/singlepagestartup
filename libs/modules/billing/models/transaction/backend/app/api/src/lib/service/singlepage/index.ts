@@ -107,6 +107,20 @@ interface IFinancialRecord {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  protected override async beforeLifecycleChange() {
+    throw new Error(
+      "Conflict error. Financial ledger entries cannot be removed or restored",
+    );
+  }
+
+  async assertUnusedAccount(endpoint: "currencyId" | "walletId", id: string) {
+    if (await this.repository.hasAccountHistory(endpoint, id)) {
+      throw new Error(
+        "Conflict error. Existing ledger entries or balances prevent removal",
+      );
+    }
+  }
+
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {

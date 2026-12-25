@@ -2,16 +2,12 @@
  * BDD Scenario: a publisher removes a category on one installation.
  * Given two sessions with independent copies of the same Blog table,
  * when a publisher creates, edits, deletes and then restores a category,
- * then the next snapshot controls visibility on the recipient. Removing the
+ * then the next JSON dump controls visibility on the recipient. Removing the
  * source permanently must leave the recipient's last state untouched.
  */
-import {
-  exportRecordSnapshot,
-  importRecordSnapshot,
-} from "@sps/shared-backend-api";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, appendFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, getTableName, sql, inArray } from "drizzle-orm";
@@ -85,22 +81,8 @@ it("propagates a deletion even when the recipient assigned a different ID", asyn
           const remoteId = remote.id;
           expect(remoteId).not.toBe(id);
           const publish = async () => {
-            const snapshot = join(directory, "snapshot");
-            const { release } = await exportRecordSnapshot({
-              directory: snapshot,
-              source: slug,
-              publishPublic: false,
-              dump: async () => {
-                await source.dump();
-              },
-            });
-            await importRecordSnapshot({
-              directory: snapshot,
-              release,
-              seed: async () => {
-                await recipient.seed({ seeds: [] });
-              },
-            });
+            await source.dump();
+            await recipient.seed({ seeds: [] });
           };
           // A first import may pair active records by slug. It must not restore
           // an unrelated local tombstone just because the incoming row is newer.
@@ -131,7 +113,7 @@ it("propagates a deletion even when the recipient assigned a different ID", asyn
             .update(Table)
             .set({ adminTitle: "Competing edit" })
             .where(eq(Table.id, id));
-          await expect(publish()).rejects.toThrow("Divergent snapshot version");
+          await expect(publish()).rejects.toThrow("Divergent JSON version");
           // The last write preceded a backwards clock adjustment on the source.
           await first
             .update(Table)
@@ -156,7 +138,18 @@ it("propagates a deletion even when the recipient assigned a different ID", asyn
             .from(Table)
             .where(eq(Table.id, remoteId));
           expect(copy.deletedAt).toEqual(deleted[0].deletedAt);
-          await writeFile(join(directory, id + ".json"), JSON.stringify(local));
+          const file = join(directory, id + ".json");
+          expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({
+            deletedAt: copy.deletedAt!.toISOString(),
+          });
+          await writeFile(
+            file,
+            JSON.stringify({
+              ...local,
+              deletedAt: undefined,
+              updatedAt: new Date(Date.now() + 300000),
+            }),
+          );
           await recipient.seed({ seeds: [] });
           expect(await recipient.findById({ id: remoteId })).toBeFalsy();
           expect(await second.select().from(Table)).toHaveLength(2);
@@ -213,23 +206,9 @@ it("propagates a deletion even when the recipient assigned a different ID", asyn
             id: remoteId,
             deletedAt: null,
           });
-          const seed = jest.fn();
-          const snapshot = join(directory, "snapshot");
-          await expect(
-            importRecordSnapshot({
-              directory: snapshot,
-              release: randomUUID(),
-              seed,
-            }),
-          ).rejects.toThrow("release mismatch");
-          await appendFile(
-            join(snapshot, "records", "blog.model.category.json"),
-            " ",
-          );
-          await expect(
-            importRecordSnapshot({ directory: snapshot, seed }),
-          ).rejects.toThrow("corrupt snapshot");
-          expect(seed).not.toHaveBeenCalled();
+          await expect(readFile(file)).rejects.toMatchObject({
+            code: "ENOENT",
+          });
           throw rollback;
         });
       })
@@ -366,10 +345,21 @@ it("limits after filtering, authorizes the deleted list and rejects stale perman
       }),
     ).toMatchObject([{ id }]);
     expect((await fetch(url + "/" + id, { headers })).status).toBe(404);
+    // A public GET permission never grants access to the trash.
+    expect((await fetch(url + "?limit=1")).status).toBe(200);
     for (const path of ["", "/count", "/" + id]) {
-      const response = await fetch(url + path + "?deleted=only");
-      expect([401, 403]).toContain(response.status);
+      expect((await fetch(url + path + "?deleted=only")).status).toBe(403);
+      expect([401, 403]).toContain((await fetch(url + "/trash" + path)).status);
     }
+    const denied = await fetch(url + "/trash/" + id, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        deletedAt: new Date().toISOString(),
+        confirm: true,
+      }),
+    });
+    expect([401, 403]).toContain(denied.status);
     expect(
       await blogModuleCategoryApi.count({ params: deleted, options }),
     ).toBe(1);
@@ -382,7 +372,7 @@ it("limits after filtering, authorizes the deleted list and rejects stale perman
       options,
     });
     expect(detail?.deletedAt).toEqual(deletedAt);
-    const unconfirmed = await fetch(url + "/" + id + "/destroy", {
+    const unconfirmed = await fetch(url + "/trash/" + id, {
       method: "DELETE",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ deletedAt }),
@@ -438,8 +428,8 @@ it("transfers protected material across the configured module catalog twice", as
       "bun",
       [
         "--no-env-file",
-        join(__dirname, "snapshot.ts"),
-        join(directory, "complete"),
+        join(__dirname, "transfer.ts"),
+        join(directory, "data"),
       ],
       {
         cwd: join(__dirname, "../../../../.."),

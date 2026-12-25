@@ -64,8 +64,13 @@ const bindings = new ContainerModule(({ bind }) => {
         createModule,
       );
       return new IsAuthorizedService(get<Repository>(DI.IRepository), {
-        get permission() {
-          return module.role.module.permission;
+        permission: {
+          resolveByRoute: (props) =>
+            module.role.module.rolesToPermissions.resolveActivePermission(
+              props,
+            ),
+          resolveRootPermission: (type) =>
+            module.role.module.permission.resolveRootPermission(type),
         },
         get rolesToPermissions() {
           return module.role.module.rolesToPermissions;

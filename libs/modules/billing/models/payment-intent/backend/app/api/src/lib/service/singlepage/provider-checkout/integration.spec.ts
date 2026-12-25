@@ -1,5 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
+import { Table as InvoiceLink } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
 import {
+  consistencyContext,
   createAppAssembly,
   configureRecordAccess,
   withConsistencyTransaction,
@@ -127,18 +131,26 @@ it("retries PayKeeper token failure on the same payment intent before creating a
           checkoutDispatchStartedAt: null,
           type: "one_off",
         });
+        const tx = consistencyContext.getStore()!.database!;
+        const invoiceLinks = () =>
+          tx
+            .select()
+            .from(InvoiceLink)
+            .where(eq(InvoiceLink.paymentIntentId, id));
+        let rejectedId: string | undefined;
         network
           .mockResolvedValueOnce(Response.json({ token: "fixture" }))
-          .mockResolvedValueOnce(new Response("", { status: 401 }));
+          .mockImplementationOnce(async () => {
+            const [link] = await invoiceLinks();
+            rejectedId = link.invoiceId;
+            return new Response("", { status: 401 });
+          });
         await expect(checkout()).rejects.toThrow("HTTP 401");
-        const links = await service.module.paymentIntentsToInvoices.find({
-          params: {
-            filters: {
-              and: [{ column: "paymentIntentId", method: "eq", value: id }],
-            },
-          },
-        });
-        expect(links).toEqual([]);
+        expect(await invoiceLinks()).toEqual([]);
+        expect(rejectedId).toBeDefined();
+        expect(
+          await tx.select().from(Invoice).where(eq(Invoice.id, rejectedId!)),
+        ).toEqual([]);
         network
           .mockResolvedValueOnce(Response.json({ token: "fixture" }))
           .mockResolvedValueOnce(
@@ -147,9 +159,26 @@ it("retries PayKeeper token failure on the same payment intent before creating a
               invoice_url: "https://paykeeper.fixture.invalid/pay",
             }),
           );
-        await expect(checkout()).resolves.toMatchObject({
+        const exposed = await checkout();
+        expect(exposed).toMatchObject({
           providerId: "fixture",
           paymentUrl: "https://paykeeper.fixture.invalid/pay",
+        });
+        // A late rejection must leave the provider's payable invoice connected.
+        await expect(
+          service.module.paymentIntentsToInvoices.releaseUnpaidCheckout(
+            id,
+            exposed.id,
+            "paykeeper",
+          ),
+        ).rejects.toThrow("not a rejected checkout");
+        expect(await invoiceLinks()).toMatchObject([
+          { invoiceId: exposed.id, deletedAt: null },
+        ]);
+        expect(
+          await service.module.invoice.findById({ id: exposed.id }),
+        ).toMatchObject({
+          providerId: "fixture",
         });
         expect(
           network.mock.calls.map(([url]) => new URL(String(url)).pathname),

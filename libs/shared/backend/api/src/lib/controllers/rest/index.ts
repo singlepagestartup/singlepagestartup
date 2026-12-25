@@ -143,27 +143,39 @@ export class Controller<
   protected bindHttpRoutes(routes: IController<DTO>["httpRoutes"]) {
     this.httpRoutes = [];
 
-    // Custom CRUD controllers rebuild their route list. Preserve explicit
-    // handlers and never add write operations to read-only resources.
-    const all = [...routes];
-    const remove = routes.find(
-      (item) => item.method === "DELETE" && item.path === "/:uuid",
-    );
-    if (remove) {
-      const lifecycle: IController<DTO>["httpRoutes"] = [
-        { method: "POST", path: "/:uuid/restore", handler: this.restore },
-        { method: "DELETE", path: "/:uuid/destroy", handler: this.destroy },
-      ];
-      for (const item of lifecycle) {
-        if (
-          !routes.some(
-            (route) => route.method === item.method && route.path === item.path,
-          )
-        ) {
-          all.push({ ...item, middlewares: remove.middlewares });
-        }
-      }
-    }
+    // Reuse each resource's handlers and middleware, including private file
+    // projections. Register static paths before /:uuid and never widen the
+    // operations exposed by a custom or read-only controller.
+    const all: IController<DTO>["httpRoutes"] = [];
+    const add = (
+      source: "/" | "/count" | "/:uuid",
+      method: "GET" | "POST" | "DELETE",
+      path: string,
+      handler?: typeof this.restore,
+    ) => {
+      const original = routes.find(
+        (item) =>
+          item.path === source &&
+          item.method === (method === "GET" ? "GET" : "DELETE"),
+      );
+      if (
+        !original ||
+        routes.some((item) => item.method === method && item.path === path)
+      )
+        return;
+      all.push({
+        ...original,
+        method,
+        path,
+        handler: handler ?? original.handler,
+      });
+    };
+    add("/", "GET", "/trash");
+    add("/count", "GET", "/trash/count");
+    add("/:uuid", "GET", "/trash/:uuid");
+    add("/:uuid", "POST", "/trash/:uuid/restore", this.restore);
+    add("/:uuid", "DELETE", "/trash/:uuid", this.destroy);
+    all.push(...routes);
     for (const route of all) {
       const handler = route.handler.bind(this);
 

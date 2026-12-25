@@ -117,17 +117,17 @@ can still apply.
 Both admin forms send `publicRead=true` or `publicRead=false` on a collection POST.
 The middleware requires a signed-in Subject whose role grants `HTTP * *`, or
 an operator credential, before applying the choice to that collection. A checked box requests a grant even for an
-opt-in resource. Clearing it suppresses the initial grant. Protected text,
-private placements and private files keep their publication rules.
-Editing a record leaves
+opt-in resource. Clearing it suppresses the initial grant. A Widget's display variant
+does not determine its audience. The Article editor assigns permissions for
+private placements and files through Subject. Editing a record leaves
 its grants alone. To change the audience, edit the exact GET grant in
 **RBAC → Permissions**.
 
 The insert and its initial grant share a transaction. Repeating the grant
 preserves the existing permission and any role assignments. A soft deletion
 keeps those assignments for restoration. Physical deletion removes all HTTP
-permissions for the record's exact path and its subroutes, including
-`/restore` and `/destroy`. The same rule applies to each row removed by a
+permissions for the record's active and trash paths, including the
+restore subroute. The same rule applies to each row removed by a
 foreign key cascade. Other records and route templates keep their permissions.
 
 The mounted Subject controller checks current session state, permissions
@@ -151,18 +151,18 @@ Product subscriptions use the role ID. Renaming a role leaves membership intact.
 
 ## Transferring permissions
 
-The full dump includes every row of each enabled entity. The snapshot
-records how many role and currency links belong to each permission,
-including hidden links. Seed resolves UUIDs in HTTP paths, generated
+The JSON dump includes every row of each enabled entity. Each permission file
+records how many role and currency links restrict it, including hidden links.
+Seed resolves UUIDs in HTTP paths, generated
 role slugs, role titles and product links before matching records on the
 target installation. The existing ID map takes precedence. An owner
-outside the snapshot, such as a Subject, must already have a confirmed
+outside the JSON dump, such as a Subject, must already have a confirmed
 local ID. Seed never enables an excluded entity to fill a missing link.
 
 The importer checks role assignments and billing requirements in the
 same transaction as the permissions. A missing participant, changed
 audience or missing restriction aborts the import. Reconcile the mapping
-and the transfer configuration before retrying. The full import creates
+and the transfer configuration before retrying. The import creates
 no default public grants.
 
 Load ordinary models, including RBAC Widgets, before the relations that
@@ -183,10 +183,10 @@ starts. If an isolated transfer runs without these checks, it stops with
 a configuration error. Use the standard API dump and seed commands to
 include the registered checks.
 
-The public starter snapshot omits deleted rows, installation-specific
-roles, exact UUID paths and permissions for deleted records. It also
-omits permissions whose restrictions cannot travel with them. Use the
-protected snapshot for transfers between installations.
+The JSON can contain personal roles, deleted rows and paths with exact
+UUIDs. Restrict access to the repository and image. Older JSON without
+`deletedAt` predates the grant counts. Check the installed permissions
+and export all enabled entities before transferring a new deletion.
 
 ## Deleted records
 
@@ -194,29 +194,25 @@ Configure each model and relation separately. For a collection such as
 `/api/blog/categories`, assign the following HTTP permissions to the roles
 that need them.
 
-| Permission                                  | What it allows                                                                                  |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `DELETE /api/blog/categories/:uuid`         | Mark an active category as deleted.                                                             |
-| `GET /api/blog/categories/deleted`          | Inspect deleted categories with `?deleted=only` on the collection, `/count` or a category UUID. |
-| `POST /api/blog/categories/:uuid/restore`   | Restore a deleted category if the current dependencies, permissions and unique keys allow it.   |
-| `DELETE /api/blog/categories/:uuid/destroy` | Permanently remove a deleted category on this installation after explicit confirmation.         |
+| HTTP permission                                 | Access                                                         |
+| ----------------------------------------------- | -------------------------------------------------------------- |
+| `DELETE /api/blog/categories/:uuid`             | Move an active category to the trash.                          |
+| `GET /api/blog/categories/trash`                | List archived categories the caller can inspect.               |
+| `GET /api/blog/categories/trash/count`          | Count the same categories.                                     |
+| `GET /api/blog/categories/trash/:uuid`          | Inspect an archived category.                                  |
+| `POST /api/blog/categories/trash/:uuid/restore` | Restore the inspected version.                                 |
+| `DELETE /api/blog/categories/trash/:uuid`       | Permanently remove the inspected version on this installation. |
 
-`GET /api/blog/categories/deleted` is a permission key. To list deleted
-categories, request `GET /api/blog/categories?deleted=only`. Use the same
-parameter when fetching each result by ID. The API checks the operator's
-grant and the resource's access restrictions before returning metadata,
-counts or content. Ordinary GET and DELETE grants confer none of these
-additional rights. These operations require an active role assignment to
-the exact grant, the matching action mask or the root `HTTP * *` permission.
-A verified operator secret also qualifies. Role-less permissions and
-ordinary method wildcards cannot authorize these operations. The
-middleware checks the permission before public cache lookup and sends
-`Cache-Control: private, no-store`.
+Admin V2 shows **Deleted** when the role can list and count archived records.
+Grant the detail route for the records that role can inspect. Use a concrete
+UUID to restrict the grant to one record. This check also filters lists and
+counts before pagination. Each write requires its own permission and access to
+the archived record. Grants on ordinary records give no access to the trash.
 
-Send `deleted=only` once, at the top level. Other values, repeated or nested
-parameters and unsupported routes return 400. The option applies only to
-the requested collection. Ordinary reads hide deleted rows and links to
-deleted endpoints. An authorized ordinary read of a deleted UUID returns 404.
+Assign these permissions to roles. Public requests cannot read or change the
+trash. Audit any wildcard grants before deployment. An operator with root
+access can manage the full collection. The API sends `Cache-Control: private, no-store`.
+An authorized GET of the original path returns 404 until restoration.
 
 Restore and destroy require the deletion timestamp the operator inspected.
 A changed version returns 409. Restoring a record preserves any independent
@@ -239,7 +235,7 @@ Check writes to ownership links as well as reads. Remove unintended grants
 or bind them to roles. An exact DELETE on a single record is narrower than
 a DELETE template that can remove any link by ID.
 
-For existing Blog publications, run the [private placement check](../../../../../tools/runtime/README.md#framework-presentation-and-order-maintenance)
+For existing Blog publications, review [placement and Widget permissions](../../../../../tools/runtime/README.md#framework-presentation-and-order-maintenance)
 before starting the updated API. Follow the
 [deployment upgrade checks](../../../../../tools/deployer/README.md#upgrade-an-existing-deployment)
 for the full schema upgrade. The permission migration target

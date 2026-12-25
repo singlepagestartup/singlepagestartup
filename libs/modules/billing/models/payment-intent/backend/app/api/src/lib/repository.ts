@@ -12,25 +12,6 @@ import { Table } from "@sps/billing/models/payment-intent/backend/repository/dat
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  protected override async beforeLifecycleChange(
-    _action: "delete" | "restore" | "destroy",
-    record: typeof Table.$inferSelect,
-  ) {
-    if (record.checkoutProvider === "wallet") {
-      throw new Error(
-        "Permission error. Wallet Payment Intents are server managed",
-      );
-    }
-    if (
-      record.status === "succeeded" ||
-      record.checkoutDispatchState === "dispatching"
-    ) {
-      throw new Error(
-        "Conflict error. A settled or pending payment cannot be removed",
-      );
-    }
-  }
-
   async walletAmount(id: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: id }],

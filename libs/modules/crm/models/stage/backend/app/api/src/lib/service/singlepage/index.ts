@@ -10,6 +10,20 @@ import { createService as createFunnel } from "@sps/crm/models/funnel/backend/ap
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (
+      action !== "restore" &&
+      (await createFunnel(this.appAssembly).hasStageAssignments(record.id))
+    ) {
+      throw new Error(
+        "Conflict error. This stage belongs to a funnel or task history",
+      );
+    }
+  }
+
   declare repository: Repository;
 
   protected override insert(data: Partial<typeof Table.$inferInsert>) {

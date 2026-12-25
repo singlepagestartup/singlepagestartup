@@ -53,7 +53,7 @@ replace it, choose a supported module and then a widget.
 
 The API stores `externalModule` and `externalWidgetId` as text. For registered
 Widget modules, the shared repository checks the target before linking it
-and hides the placement while the target is deleted. A full snapshot resolves
+and hides the placement while the target is deleted. Seed resolves
 the target ID in the selected module on the receiving installation.
 
 ## Fields

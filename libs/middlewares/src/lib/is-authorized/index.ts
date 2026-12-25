@@ -1,4 +1,4 @@
-import { RequestDeletedRecord } from "@sps/rbac/models/subject/backend/app/middlewares";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import {
   IRouteRule,
@@ -47,9 +47,9 @@ export class Middleware {
   }
 
   init(): MiddlewareHandler<any, any, {}> {
-    return new RequestDeletedRecord().init(async (c, next, permissionPath) => {
+    return createMiddleware(async (c, next) => {
       const reqMethod = c.req.method.toUpperCase();
-      const reqPath = permissionPath ?? c.req.path.toLowerCase();
+      const reqPath = c.req.path.toLowerCase();
       const secretKey = readRbacSecret(c);
 
       if (rbacSecretMatches(secretKey)) {
@@ -57,10 +57,7 @@ export class Middleware {
         c.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
       }
 
-      if (
-        !permissionPath &&
-        this.allowedRoutesMatcher.matches(reqPath, reqMethod)
-      ) {
+      if (this.allowedRoutesMatcher.matches(reqPath, reqMethod)) {
         return next();
       }
 
@@ -71,7 +68,7 @@ export class Middleware {
         );
         const revision = readRevision?.();
         const key =
-          !permissionPath && revision !== undefined && reqPath.length <= 2048
+          revision !== undefined && reqPath.length <= 2048
             ? `${reqMethod} ${reqPath}`
             : undefined;
         if (key && this.publicAssets.peek<number>(key) === revision) {

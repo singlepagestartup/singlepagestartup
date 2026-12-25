@@ -429,6 +429,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
+
+  latestProviderOperationsForTask(
+    input: Parameters<Repository["latestProviderOperationsForTask"]>[0],
+  ) {
+    return this.repository.latestProviderOperationsForTask(input);
+  }
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    // Restoring a subject must not reactivate tokens issued before deletion.
+    if (action !== "destroy") await this.repository.revokeTokens(record.id);
+  }
+
   constructor(
     @inject(DI.IRepository) repository: Repository,
     @inject(SubjectDI.ISecurityNotificationsService)
@@ -897,7 +912,22 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new DeleteAnonymousSubjects({
       find: (findProps) => this.find(findProps),
       delete: ({ id }, candidate) =>
-        this.repository.purgeAnonymousSubject(id, candidate.updatedAt),
+        this.repository.inTransaction(async () => {
+          if (
+            !(await this.repository.lockAnonymousSubject(
+              id,
+              candidate.updatedAt,
+            ))
+          ) {
+            throw new Error(
+              "Conflict error. Anonymous subject changed during cleanup",
+            );
+          }
+          if (await this.repository.hasRetainedSubjectLinks(id)) {
+            throw new Error("Conflict error. Subject has retained records");
+          }
+          await this.purgeForMaintenance(id);
+        }),
       blockers: this.anonymousSubjectRetentionBlockers(),
     }).execute(props);
   }

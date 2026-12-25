@@ -86,9 +86,9 @@ describe("public permission defaults", () => {
       "*",
       "/api/demo/*",
       "/demo/legacy",
-      "/api/demo/deleted",
-      "/api/demo/:uuid/restore",
-      "/api/demo/:uuid/destroy",
+      "/api/demo/trash",
+      "/api/demo/trash/:uuid/restore",
+      "/api/demo/trash/:uuid",
     ];
     for (const [id, path] of routes.entries()) {
       await write("permissions", String(id), {

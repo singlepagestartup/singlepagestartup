@@ -45,9 +45,9 @@ Subject variants also pass that node as `skeleton` for JWT/session loading.
 
 The API excludes records with `deletedAt` from ordinary reads and counts.
 Host supplies the signed-in subject and permission checks to the shared table.
-With permission to read the deleted collection, the operator can select
+With grants to list and count deleted records, the operator can select
 **Deleted**. The table keeps the search and parent filters, clears the page
-and selection, and requests `deleted=only` for the list, count and details.
+and selection, and reads the list, count and details through the SDK’s `/trash` routes.
 Leaving this mode or changing accounts disposes of the scoped queries.
 
 Deleted rows have a read-only card. The table checks restore and permanent

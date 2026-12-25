@@ -100,6 +100,25 @@ interface IValidateCheckoutProviderProps {
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.checkoutProvider === "wallet") {
+      throw new Error(
+        "Permission error. Wallet Payment Intents are server managed",
+      );
+    }
+    if (
+      record.status === "succeeded" ||
+      record.checkoutDispatchState === "dispatching"
+    ) {
+      throw new Error(
+        "Conflict error. A settled or pending payment cannot be removed",
+      );
+    }
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -481,20 +500,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               props.receiptId,
             );
         if (release && updated) {
-          const links = await this.module.paymentIntentsToInvoices.find({
-            params: {
-              filters: {
-                and: [
-                  { column: "paymentIntentId", method: "eq", value: intent.id },
-                  { column: "invoiceId", method: "eq", value: invoice.id },
-                ],
-              },
-            },
-          });
-          for (const link of links)
-            await this.module.paymentIntentsToInvoices.repository.purgeForMaintenance(
-              link.id,
-            );
+          await this.module.paymentIntentsToInvoices.releaseUnpaidCheckout(
+            intent.id,
+            invoice.id,
+          );
         }
         if (!updated) {
           throw new Error(

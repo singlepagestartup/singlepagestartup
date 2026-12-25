@@ -14,10 +14,8 @@ export {
   recordCollectionMetadata,
 } from "./lib/output-schema";
 
-export {
-  exportRecordSnapshot,
-  importRecordSnapshot,
-} from "./lib/seeder/snapshot";
+export { dumpRecords } from "./lib/dumper/write-dump";
+export { seedRecords } from "./lib/seeder/seed-records";
 export { readDump } from "./lib/seeder/read-dump";
 export { Seeder } from "./lib/seeder/Seeder";
 export { Dumper } from "./lib/dumper/Dumper";

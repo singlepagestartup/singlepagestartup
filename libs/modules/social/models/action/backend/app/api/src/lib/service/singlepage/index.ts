@@ -60,12 +60,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error("Forbidden error. Use the conversation button");
   }
 
-  destroyWithChat(id: string) {
-    return (this.repository as Repository).destroyOwned(id, (record) =>
-      this.assertOrdinary(record),
-    );
-  }
-
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

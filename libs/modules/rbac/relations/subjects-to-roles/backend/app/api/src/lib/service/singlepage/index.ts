@@ -18,6 +18,26 @@ export interface IRevocationDependencies {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<IGrant> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (action !== "restore") {
+      return;
+    }
+    const state = await (this.repository as Repository).roleAssignmentState(
+      record.roleId,
+    );
+    if (state.entitlement) {
+      throw new Error(
+        "Conflict error. A revoked product role must be granted by fulfillment",
+      );
+    }
+    if (state.variant === "personal" && state.assigned) {
+      throw new Error("Conflict error. Personal role already assigned");
+    }
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

@@ -8,6 +8,17 @@ import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/b
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.variant === "assistant") {
+      throw new Error(
+        "Forbidden error. Store assistants are managed by customer work",
+      );
+    }
+  }
+
   declare repository: Repository;
   private get customers() {
     return createCustomers(this.appAssembly);

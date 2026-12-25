@@ -100,11 +100,11 @@ export async function apiReader(page, origin, response) {
       assert.equal(result.status(), 200);
       return (await result.json()).data;
     },
-    async read(collection, id) {
-      const result = await page.request.get(
-        `${origin}${collection}/${id}`,
-        options,
-      );
+    async read(collection, id, params) {
+      const result = await page.request.get(`${origin}${collection}/${id}`, {
+        ...options,
+        params,
+      });
       return { status: result.status(), data: (await result.json()).data };
     },
     async delete(collection, id) {
@@ -113,8 +113,8 @@ export async function apiReader(page, origin, response) {
   };
 }
 
-export async function assertRemoved(api, collection, id) {
-  const result = await api.read(collection, id);
+export async function assertRemoved(api, collection, id, params) {
+  const result = await api.read(collection, id, params);
   assert.ok(result.status === 404 || (result.status === 200 && !result.data));
 }
 

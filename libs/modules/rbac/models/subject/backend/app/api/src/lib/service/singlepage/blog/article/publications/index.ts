@@ -336,6 +336,30 @@ export class Service {
     }
   }
 
+  // Article ownership alone cannot authorize changing a widget attached by
+  // someone else. The author's personal role must cover both records.
+  private async assertOwnedWidgets(
+    subjectId: string,
+    placements: readonly IPlacement[],
+  ) {
+    const access = this.subject.protectedContent;
+    const owner = await access.existingPersonalRoleId(subjectId);
+    const paths = placements.flatMap(({ id, websiteBuilderModuleWidgetId }) => [
+      `${placementRoute}/${id}`,
+      `${widgetRoute}/${websiteBuilderModuleWidgetId}`,
+    ]);
+    const { permissions, links } = await access.grants(paths, ["GET"]);
+    const granted = new Set(
+      links
+        .filter((link) => link.roleId === owner)
+        .map((link) => link.permissionId),
+    );
+    const owned = new Set(
+      permissions.filter(({ id }) => granted.has(id)).map(({ path }) => path),
+    );
+    if (paths.some((path) => !owned.has(path))) return articleUnavailable();
+  }
+
   private async detail(
     subjectId: string,
     article: IArticle,
@@ -779,6 +803,7 @@ export class Service {
           files.map(({ placement }) => placement.id),
         );
         if (removedPlacements.length) {
+          await this.assertOwnedWidgets(scope.subjectId, removedPlacements);
           await widgetGrants.revokePlacementGrants(removedPlacements, roleIds);
           await widgetService.removePrivatePlacements(
             article.id,
@@ -900,6 +925,7 @@ export class Service {
       if (input.placementId && !previous) {
         throw new Error("Not Found error. Article Widget not found");
       }
+      if (previous) await this.assertOwnedWidgets(scope.subjectId, [previous]);
       const previousMaterial = previous
         ? await widgetService.publicationMaterial(
             previous.websiteBuilderModuleWidgetId,

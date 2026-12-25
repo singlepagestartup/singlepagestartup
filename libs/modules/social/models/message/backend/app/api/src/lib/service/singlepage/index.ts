@@ -48,16 +48,6 @@ export class Service extends CRUDService<Message> {
     });
   }
 
-  destroyWithChat(id: string) {
-    return (this.repository as Repository).destroyOwned(id, (record) => {
-      if (this.isWorkMessage(record)) {
-        throw new Error(
-          "Conflict error. The conversation contains protected work records",
-        );
-      }
-    });
-  }
-
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
