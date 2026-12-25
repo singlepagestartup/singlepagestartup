@@ -140,14 +140,16 @@ describe("Security summaries and password limits with real storage", () => {
         }
         return "<html><body>" + body.template.content + "</body></html>";
       });
-    jest.spyOn(notificationModuleTemplateApi, "render").mockImplementation(async (props) => {
-      const type = props.id === emailTemplateId ? "email" : "telegram";
-      return templateService.render({
-        id: props.id,
-        type,
-        payload: props.data,
+    jest
+      .spyOn(notificationModuleTemplateApi, "render")
+      .mockImplementation(async (props) => {
+        const type = props.id === emailTemplateId ? "email" : "telegram";
+        return templateService.render({
+          id: props.id,
+          type,
+          payload: props.data,
+        });
       });
-    });
     jest
       .spyOn(notificationModuleTopicsToNotificationsApi, "find")
       .mockImplementation(async (props: any) => {
@@ -190,11 +192,25 @@ describe("Security summaries and password limits with real storage", () => {
   afterAll(async () => {
     jest.restoreAllMocks();
     for (const id of savedNotifications) {
-      await notificationRepository.deleteFirstByField("id", id);
+      await notificationRepository.purgeForMaintenance(id);
     }
     await sql`delete from sps_nn_template where id in (${telegramTemplateId}, ${emailTemplateId})`;
     await sql`delete from sps_nn_topic where id=${topicId}`;
-    await channelRepository.deleteFirstByField("id", channelId);
+    const deliveries =
+      await sql`select me_id from sps_bt_cs_to_ms_34z where cl_id=${channelId}`;
+    const channel = await channelRepository.delete({ id: channelId });
+    if (channel) {
+      await channelRepository.destroy({
+        id: channelId,
+        deletedAt: channel.deletedAt.toISOString(),
+        confirm: true,
+      });
+    }
+    for (const { me_id } of deliveries) {
+      expect(
+        await sql`select 1 from sps_bt_message where id=${me_id}`,
+      ).toHaveLength(0);
+    }
     if (redisKeys.size) {
       await redis.client.del(...redisKeys);
     }

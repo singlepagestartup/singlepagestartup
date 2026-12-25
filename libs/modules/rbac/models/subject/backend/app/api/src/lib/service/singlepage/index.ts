@@ -896,7 +896,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async deleteAnonymousSubjects(props?: IDeleteAnonymousSubjectsExecuteProps) {
     return new DeleteAnonymousSubjects({
       find: (findProps) => this.find(findProps),
-      delete: ({ id }) => this.delete({ id }),
+      delete: ({ id }, candidate) =>
+        this.repository.purgeAnonymousSubject(id, candidate.updatedAt),
       blockers: this.anonymousSubjectRetentionBlockers(),
     }).execute(props);
   }

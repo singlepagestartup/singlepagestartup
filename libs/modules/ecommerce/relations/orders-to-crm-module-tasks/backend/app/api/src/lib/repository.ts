@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -36,7 +37,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       this.db
         .select()
         .from(TaskOrder)
-        .where(inArray(TaskOrder.taskId, taskIds))
+        .where(and(activeRecord(TaskOrder), inArray(TaskOrder.taskId, taskIds)))
         .orderBy(asc(TaskOrder.createdAt), asc(TaskOrder.id)),
       this.db
         .select({
@@ -46,7 +47,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         })
         .from(TaskOffer)
         .innerJoin(Offer, eq(Offer.id, TaskOffer.offerId))
-        .where(inArray(TaskOffer.taskId, taskIds))
+        .where(and(activeRecord(TaskOffer), inArray(TaskOffer.taskId, taskIds)))
         .orderBy(asc(TaskOffer.createdAt), asc(TaskOffer.id)),
       this.db
         .select({
@@ -58,6 +59,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .from(TaskStage)
         .where(
           and(
+            activeRecord(TaskStage),
             inArray(TaskStage.taskId, taskIds),
             inArray(TaskStage.kind, [
               "opened",
@@ -80,7 +82,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return this.db
         .select({ taskId: TaskOrder.taskId })
         .from(TaskOrder)
-        .where(inArray(TaskOrder.orderId, values));
+        .where(
+          and(activeRecord(TaskOrder), inArray(TaskOrder.orderId, values)),
+        );
     }
     await Promise.all([
       trackRepositoryRead(TaskOffer, this.db),
@@ -91,7 +95,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(TaskOffer)
       .innerJoin(Offer, eq(Offer.id, TaskOffer.offerId))
       .where(
-        inArray(column === "productId" ? Offer.productId : Offer.id, values),
+        and(
+          activeRecord(TaskOffer),
+          inArray(column === "productId" ? Offer.productId : Offer.id, values),
+        ),
       );
   }
 
@@ -107,9 +114,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [link] = await this.db
       .select({ id: TaskLink.id })
       .from(TaskLink)
-      .innerJoin(TaskOrder, eq(TaskOrder.taskId, TaskLink.taskId))
+      .innerJoin(
+        TaskOrder,
+        and(activeRecord(TaskOrder), eq(TaskOrder.taskId, TaskLink.taskId)),
+      )
       .where(
         and(
+          activeRecord(TaskLink),
           eq(TaskLink.taskId, orderTaskId),
           eq(TaskLink.relatedTaskId, consultationTaskId),
           eq(TaskLink.variant, "consultation"),

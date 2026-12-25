@@ -12,7 +12,12 @@ import {
   FindOrCreateAction,
 } from "./actions";
 import { DI } from "../../di/constants";
-import { type IRepository } from "../../repository/interface";
+import {
+  type IRepository,
+  type IRestoreRecord,
+  type IDestroyRecord,
+  type IDestroyResult,
+} from "../../repository/interface";
 import { IService } from "../interface";
 import { FindServiceProps } from "../../services/interfaces";
 import { IDumpResult, ISeedResult } from "../../configuration";
@@ -104,7 +109,10 @@ export class Service<
     return action.execute(props);
   }
 
-  async findById(props: { id: string }): Promise<DTO | null> {
+  async findById(props: {
+    id: string;
+    params?: { deleted?: "only" };
+  }): Promise<DTO | null> {
     const action = new FindByIdAction(this.repository);
     return action.execute(props);
   }
@@ -131,6 +139,14 @@ export class Service<
   async delete(props: { id: string }): Promise<DTO> {
     const action = new DeleteAction(this.repository);
     return action.execute(props);
+  }
+
+  async restore(props: IRestoreRecord): Promise<DTO> {
+    return this.repository.restore(props);
+  }
+
+  async destroy(props: IDestroyRecord): Promise<IDestroyResult> {
+    return this.repository.destroy(props);
   }
 
   async update(props: { id: string; data: Partial<DTO> }): Promise<DTO | null> {

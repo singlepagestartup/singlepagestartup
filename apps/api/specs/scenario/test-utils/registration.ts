@@ -87,6 +87,6 @@ export async function registerLocalAccount({
       },
     );
   } finally {
-    await subject.module.action.delete({ id: challengeId });
+    await subject.module.action.repository.purgeForMaintenance(challengeId);
   }
 }

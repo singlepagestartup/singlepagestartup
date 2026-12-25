@@ -9,7 +9,7 @@ import { createService as createStoreGrants } from "@sps/rbac/relations/subjects
 import { createTaskEvents } from "../../../startup/crm/task/stages";
 import { createServices as createSocialServices } from "@sps/social/backend/app/api/src/lib/services";
 import { createServices as createCrmServices } from "@sps/crm/backend/app/api/src/lib/services";
-import { Table } from "@sps/crm/models/task/backend/repository/database";
+import type { ISelectSchema as TRawTask } from "@sps/crm/models/task/backend/repository/database";
 import {
   serviceFunnelAssignee,
   type TActorKind,
@@ -77,7 +77,6 @@ import {
 } from "./utils";
 
 type TTask = { [K in keyof ITaskWorkflow]: ITaskWorkflow[K] };
-type TRawTask = typeof Table.$inferSelect;
 type TTaskPatch = Partial<TTask>;
 type TServiceManagerCheck = (
   actorId: string,

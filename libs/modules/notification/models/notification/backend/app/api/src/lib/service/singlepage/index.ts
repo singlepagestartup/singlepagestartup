@@ -1324,7 +1324,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   protected async deleteBestEffort(params: { id: string }) {
     try {
-      await this.delete({ id: params.id });
+      await this.repository.purgeForMaintenance(params.id);
     } catch {
       return;
     }
@@ -1548,7 +1548,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
     await Promise.allSettled(
       expiredNotifications.map((notification) =>
-        this.delete({ id: notification.id }).catch((error) => {
+        this.repository.purgeForMaintenance(notification.id).catch((error) => {
           //
         }),
       ),

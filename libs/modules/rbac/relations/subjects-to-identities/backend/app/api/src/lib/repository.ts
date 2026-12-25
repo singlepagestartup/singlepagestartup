@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   Configuration,
   trackRepositoryRead,
@@ -44,9 +45,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [identity] = await this.db
       .select({ email: Identity.email })
       .from(Table)
-      .innerJoin(Identity, eq(Table.identityId, Identity.id))
+      .innerJoin(
+        Identity,
+        and(activeRecord(Identity), eq(Table.identityId, Identity.id)),
+      )
       .where(
         and(
+          activeRecord(Table),
           eq(Table.subjectId, subjectId),
           eq(Table.variant, "default"),
           eq(Identity.usage, "inbound"),
@@ -85,9 +90,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
         models: Table.terms,
       })
       .from(Table)
-      .innerJoin(Identity, eq(Identity.id, Table.identityId))
+      .innerJoin(
+        Identity,
+        and(activeRecord(Identity), eq(Identity.id, Table.identityId)),
+      )
       .where(
         and(
+          activeRecord(Table),
           eq(Table.subjectId, subjectId),
           eq(Table.variant, "provider-connection"),
           eq(Identity.usage, "outbound_api"),
@@ -115,6 +124,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           inArray(Table.variant, providerIdentityRelationVariants),
         ),
@@ -145,7 +155,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             variant: "provider-connection-history",
             updatedAt: new Date(),
           })
-          .where(eq(Table.id, current.id));
+          .where(and(activeRecord(Table), eq(Table.id, current.id)));
       }
       const [row] = await this.db
         .insert(Table)
@@ -171,6 +181,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ ...connection, terms: models, updatedAt: new Date() })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.subjectId, subjectId),
           eq(Table.variant, "provider-connection"),
@@ -186,6 +197,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           inArray(Table.variant, providerIdentityRelationVariants),
         ),
@@ -215,6 +227,28 @@ export class RecordsRepository extends DatabaseRepository<typeof Table> {
       owner.appAssembly,
     );
     this.db = owner.db;
+  }
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (!record.variant.startsWith("provider-")) return;
+    if (action === "restore") {
+      throw new Error(
+        "Conflict error. Reconnect this provider through the Subject provider connection",
+      );
+    }
+    const [history] = await this.db
+      .select({ id: Execution.id })
+      .from(Execution)
+      .where(eq(Execution.providerConnectionId, record.id))
+      .limit(1);
+    if (history || record.variant === "provider-connection-history") {
+      throw new Error(
+        "Conflict error. The provider connection is retained for its history",
+      );
+    }
   }
 
   protected override get readScope() {

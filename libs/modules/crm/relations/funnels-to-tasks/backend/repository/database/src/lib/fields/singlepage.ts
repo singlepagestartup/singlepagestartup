@@ -20,4 +20,8 @@ export const fields = {
     .uuid("task_id")
     .notNull()
     .references(() => Task.id, { onDelete: "restrict" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

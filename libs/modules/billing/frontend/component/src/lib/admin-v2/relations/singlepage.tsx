@@ -16,7 +16,6 @@ import { Component as TransactionsToCurrencies } from "@sps/billing/relations/tr
 import { Component as TransactionsToTransactions } from "@sps/billing/relations/transactions-to-transactions/frontend/component";
 import { Component as TransactionsToWallets } from "@sps/billing/relations/transactions-to-wallets/frontend/component";
 import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
-import { Component as WalletForm } from "@sps/billing/models/wallet/frontend/component";
 import { Component as WalletsToCurrencies } from "@sps/billing/relations/wallets-to-currencies/frontend/component";
 import { Component as WidgetForm } from "@sps/billing/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
 import { relationOptions } from "./options";
@@ -26,7 +25,7 @@ export const modelForms = {
   invoice: modelForm(InvoiceForm),
   "payment-intent": modelForm(PaymentIntentForm),
   transaction: modelForm(TransactionForm),
-  wallet: modelForm(WalletForm),
+  wallet: modelForm(Wallet),
   widget: modelForm(WidgetForm),
 };
 

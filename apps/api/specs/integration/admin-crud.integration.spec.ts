@@ -36,6 +36,7 @@ import { api as sources } from "@sps/knowledge/models/source/sdk/server";
 import { api as chunks } from "@sps/knowledge/models/chunk/sdk/server";
 import { api as files } from "@sps/file-storage/models/file/sdk/server";
 import { app, apiModules } from "./apps/api/app";
+import { removeFixtureWalletPayments } from "./tools/testing/wallet-payment-fixture";
 
 const subject = createSubject(defaultAppAssembly);
 const rbac = subject.module;
@@ -49,7 +50,7 @@ const cleanup = [];
 const defer = (action) => cleanup.push(action);
 const record = async (service, data) => {
   const row = await service.create({ data });
-  defer(async () => { if (await service.findById({id: row.id})) await service.delete({id: row.id}); });
+  defer(() => service.repository.purgeForMaintenance(row.id));
   return row;
 };
 const token = (subjectId) => signJwt({ subjectId, type: "access", lifetimeInSeconds: 300 }, RBAC_JWT_SECRET);
@@ -103,9 +104,10 @@ try {
   });
   assert.equal(receipt.state, "posted");
   defer(async () => {
-    await billing.transaction.delete({ id: receipt.id });
+    await removeFixtureWalletPayments(getDrizzle({}), [receipt.id], [currency.id]);
+    await billing.transaction.repository.purgeForMaintenance(receipt.id);
     for (const balance of await billing.walletsToCurrencies.find({ params: filter("walletId", wallet.id) })) {
-      await billing.walletsToCurrencies.delete({ id: balance.id });
+      await billing.walletsToCurrencies.repository.purgeForMaintenance(balance.id);
     }
   });
   const path = "/api/billing/transactions-to-wallets";
@@ -123,13 +125,13 @@ try {
   assert.equal((await request(detail, "PATCH", { walletId: correctedWallet.id }, guestOptions.headers)).status, 403);
   assert.equal((await request(path, "POST", { transactionId: receipt.id, walletId: correctedWallet.id }, {})).status, 403);
   const publicLink = await walletLinks.create({ data:{transactionId:receipt.id,walletId:correctedWallet.id,variant:"public-test"}, params:{publicRead:true}, options });
-  defer(async () => { if (await billing.transactionsToWallets.findById({id: publicLink.id})) await billing.transactionsToWallets.delete({id:publicLink.id}); });
+  defer(() => billing.transactionsToWallets.repository.purgeForMaintenance(publicLink.id));
   assert.equal((await assertStatus(await request(path + "/" + publicLink.id, "GET", undefined, {}), 200)).id, publicLink.id);
   await walletLinks.delete({ id:publicLink.id, options });
 
   const created = await walletLinks.create({ data: { transactionId: receipt.id, walletId: correctedWallet.id, variant: "admin-test" }, params:{publicRead:false}, options });
   defer(async () => {
-    if (await billing.transactionsToWallets.findById({id: created.id})) await billing.transactionsToWallets.delete({id: created.id});
+    await billing.transactionsToWallets.repository.purgeForMaintenance(created.id);
   });
   const rows = await walletLinks.find({ params: filter("transactionId", receipt.id), options });
   assert.equal(rows.length, 2);
@@ -240,14 +242,14 @@ try {
 
   const stagePath = "/api/crm/stages";
   const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, params: { publicRead:false }, options });
-  defer(async () => { if (await crm.stage.findById({id: stage.id})) await crm.stage.delete({ id: stage.id }); });
+  defer(() => crm.stage.repository.purgeForMaintenance(stage.id));
   const stageDetail = stagePath + "/" + stage.id;
   const missingDetail = await subject.protectedContent.grants([stageDetail], ["GET"]);
   assert.equal(missingDetail.permissions.length, 0);
   assert.equal((await request(stageDetail, "GET", undefined, {})).status, 403);
   assert.equal((await stages.findById({ id: stage.id, options })).name, "Draft");
   const templateStage = await stages.create({data:{key:marker+"-template",name:"Draft",configuration:{actions:[]}},params:{publicRead:false},options});
-  defer(async () => { if (await crm.stage.findById({id:templateStage.id})) await crm.stage.delete({id:templateStage.id}); });
+  defer(() => crm.stage.repository.purgeForMaintenance(templateStage.id));
 
   // Use the real Stage RESTController on a process-local route. A temporary
   // collection grant must never publish this installation's live Stage list.
@@ -411,26 +413,27 @@ try {
   assert.equal((await request(mePath,"GET",undefined,guestOptions.headers)).status,401);
 
   const firstStage = await stages.create({ data: { key: marker + "-first", name: "First", configuration: { actions: [] } }, options });
-  defer(async () => { if (await crm.stage.findById({id: firstStage.id})) await crm.stage.delete({ id: firstStage.id }); });
+  defer(() => crm.stage.repository.purgeForMaintenance(firstStage.id));
   const funnel = await funnels.create({ data: {
     name: marker + "-funnel", kind: "consultation", bindings: { formIds: [] },
     definition: { initialStageId: marker + "-first" },
   }, options });
-  defer(async () => { if (await crm.funnel.findById({id: funnel.id})) await funnels.delete({id: funnel.id, options}); });
+  defer(() => crm.funnel.repository.purgeForMaintenance(funnel.id));
   assert.deepEqual((await funnels.findById({id: funnel.id, options})).definition, { initialStageId: marker + "-first" });
   const retryFunnel = await funnels.findOrCreate({ data: {
     name: " " + marker + "-funnel ", kind: "consultation", bindings: { formIds: [] },
     definition: { initialStageId: marker + "-first" },
   }, options });
-  defer(async () => { if (await crm.funnel.findById({id:retryFunnel.id})) await funnels.delete({id:retryFunnel.id,options}); });
+  defer(() => crm.funnel.repository.purgeForMaintenance(retryFunnel.id));
   assert.equal(retryFunnel.id, funnel.id);
   assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages.length, 0);
   const firstLink = await funnelStages.create({ data: { funnelId: funnel.id, stageId: firstStage.id, position: 0 }, options });
+  defer(() => crm.funnelsToStages.repository.purgeForMaintenance(firstLink.id));
   assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages[0].id, firstStage.key);
   const secondStage = await stages.create({ data: { key: marker + "-second", name: "Second", configuration: { actions: [] } }, options });
-  defer(async () => { if (await crm.stage.findById({id: secondStage.id})) await crm.stage.delete({ id: secondStage.id }); });
+  defer(() => crm.stage.repository.purgeForMaintenance(secondStage.id));
   const association = await funnelStages.create({ data: { funnelId: funnel.id, stageId: secondStage.id, position: 1 }, options });
-  defer(async () => { if (await crm.funnelsToStages.findById({id: association.id})) await crm.funnelsToStages.delete({id: association.id}); });
+  defer(() => crm.funnelsToStages.repository.purgeForMaintenance(association.id));
   assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages.length, 2);
   await funnelStages.update({ id: association.id, data: { position: 2 }, options });
   assert.equal((await funnelStages.findById({ id: association.id, options })).position, 2);
@@ -440,18 +443,25 @@ try {
   assert.equal((await funnels.findById({id: funnel.id, options})).name, marker + "-corrected");
   assert.deepEqual((await funnels.findById({id: funnel.id, options})).definition, { initialStageId: marker + "-first" });
   await funnels.delete({ id: funnel.id, options });
+  assert(!await crm.funnelsToStages.findById({id:firstLink.id}));
+  await assert.rejects(() => crm.stage.delete({ id: firstStage.id }), /stage belongs to a funnel/);
+  const hiddenFunnel = await crm.funnel.findById({ id: funnel.id, params: { deleted: "only" } });
+  assert(hiddenFunnel?.deletedAt);
+  await crm.funnel.restore({ id: funnel.id, deletedAt: new Date(hiddenFunnel.deletedAt).toISOString() });
+  const restoredFunnel = await crm.funnel.findByIdConfiguration({id: funnel.id});
+  assert.deepEqual(restoredFunnel.definition.stages.map((entry) => entry.id), [firstStage.key]);
 
   const task = await tasks.create({data:{openingKey:marker, openingDigest:randomUUID(), status:"closed", stageId:"fixture"}, options});
-  defer(async () => { if (await taskRecords.findById({id: task.id})) await taskRecords.delete({id:task.id}); });
+  defer(() => taskRecords.repository.purgeForMaintenance(task.id));
   const otherTask = await tasks.create({data:{openingKey:marker+"-other", openingDigest:randomUUID(), status:"closed", stageId:"fixture"}, options});
-  defer(async () => { if (await taskRecords.findById({id:otherTask.id})) await taskRecords.delete({id:otherTask.id}); });
+  defer(() => taskRecords.repository.purgeForMaintenance(otherTask.id));
   const rawTask = await tasks.findById({id: task.id, options});
   assert.equal(rawTask.stageId,"fixture");
   for (const field of ["funnelId","customerId","publicationId","storeId","orderIds"]) assert(!(field in rawTask));
   await tasks.update({id: task.id, data:{stageId:"corrected"}, options});
   assert.equal((await tasks.findById({id: task.id, options})).stageId,"corrected");
   const event = await tasksToStages.create({data:{taskId:task.id, stageId:firstStage.id, status:"closed", revision:1, assignmentRevision:0, kind:"opened", operationKey:marker, operationDigest:randomUUID(), externalCause:marker, detail:{}},options});
-  defer(async () => { if (await crm.tasksToStages.findById({id:event.id})) await tasksToStages.delete({id:event.id,options}); });
+  defer(() => crm.tasksToStages.repository.purgeForMaintenance(event.id));
   const editedEvent = await tasksToStages.update({id:event.id,data:{taskId:otherTask.id,stageId:secondStage.id},options});
   assert.equal(editedEvent.taskId,otherTask.id);
   assert.equal(editedEvent.stageId,secondStage.id);
@@ -466,18 +476,18 @@ try {
   await tasks.delete({id:otherTask.id, options});
 
   const [step] = await steps.bulkCreate({data:[{data:{slug: marker + "-step", adminTitle:"Admin batch"}}], options});
-  defer(async () => { if (await crm.step.findById({id: step.id})) await crm.step.delete({id: step.id}); });
+  defer(() => crm.step.repository.purgeForMaintenance(step.id));
   assert.equal((await steps.findById({id:step.id, options})).adminTitle,"Admin batch");
   const stepMetadata = await steps.find({ metadataOnly:true, params:filter("id",step.id), options });
   assert.equal(stepMetadata[0].slug,marker+"-step");
   assert.equal(stepMetadata[0].adminTitle,undefined);
   const source = await sources.create({ data: { title: "Admin source", slug: marker + "-source", content: "initial" }, options });
-  defer(async () => { if (await knowledge.source.findById({id: source.id})) await knowledge.source.delete({id: source.id}); });
+  defer(() => knowledge.source.repository.purgeForMaintenance(source.id));
   const updated = await sources.update({ id: source.id, data: { content: "corrected" }, options });
   assert.notEqual(updated.contentHash, source.contentHash);
   assert.equal((await sources.findById({ id: source.id, options })).content, "corrected");
   const chunk = await chunks.create({data:{slug:marker + "-chunk", text:"Fixture", chunkIndex:0, contentHash:"fixture", embedding:Array(768).fill(0.01)}, options});
-  defer(async () => { if (await knowledge.chunk.findById({id:chunk.id})) await knowledge.chunk.delete({id:chunk.id}); });
+  defer(() => knowledge.chunk.repository.purgeForMaintenance(chunk.id));
   await chunks.update({id:chunk.id, data:{text:"Updated fixture"}, options});
   assert.equal((await chunks.findById({id:chunk.id, options})).text, "Updated fixture");
   await chunks.delete({id:chunk.id, options});
@@ -515,9 +525,12 @@ try {
     }
   });
   const upload = (text) => new File([text], "fixture.txt", {type:"text/plain"});
-  const rememberFile = (file) => defer(async () => {
+  const removeFile = async (file) => {
     if (await storage.findById({id:file.id})) await storage.delete({id:file.id});
-  });
+    const hidden = await storage.findById({id:file.id, params:{deleted:"only"}});
+    if (hidden) await storage.destroy({id:file.id,deletedAt:new Date(hidden.deletedAt).toISOString(),confirm:true});
+  };
+  const rememberFile = (file) => defer(() => removeFile(file));
   const fileSlug = marker + "-file";
   const [file, repeated] = await Promise.all([
     files.findOrCreate({data:{ slug:fileSlug, file:upload("first bytes") }, options}),
@@ -559,6 +572,7 @@ try {
   ],options}), (error) => String(error.message).includes(saved[0].id));
   assert.equal((await files.findById({id:saved[0].id, options})).adminTitle,"Recoverable update");
   await files.delete({id:file.id, options});
+  await removeFile(file);
   const recreated = await files.findOrCreate({data:{slug:fileSlug,file:upload("new bytes")},options});
   rememberFile(recreated);
   assert.notEqual(recreated.id,file.id);

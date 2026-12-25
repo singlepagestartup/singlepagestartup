@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, eq, inArray } from "drizzle-orm";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -26,9 +27,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [file] = await this.db
       .select({ id: OrderFile.id })
       .from(OrderFile)
-      .innerJoin(TaskOrder, eq(TaskOrder.orderId, OrderFile.orderId))
+      .innerJoin(
+        TaskOrder,
+        and(activeRecord(TaskOrder), eq(TaskOrder.orderId, OrderFile.orderId)),
+      )
       .where(
         and(
+          activeRecord(OrderFile),
           eq(TaskOrder.taskId, input.taskId),
           eq(OrderFile.fileStorageModuleFileId, input.fileId),
           eq(OrderFile.variant, input.variant),
@@ -54,6 +59,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(Table)
       .innerJoin(OrderFile, eq(OrderFile.id, Table.orderFileId))
-      .where(inArray(Table.taskStageId, eventIds));
+      .where(and(activeRecord(Table), inArray(Table.taskStageId, eventIds)));
   }
 }

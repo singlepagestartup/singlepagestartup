@@ -34,11 +34,23 @@ export class Records extends CRUDService<IModel> {
     return repository.count(props);
   }
 
-  override async findById(props: { id: string }) {
+  override async findById(
+    props: Parameters<CRUDService<IModel>["findById"]>[0],
+  ) {
     const records = new CRUDService<IModel>(
       new RecordsRepository(this.repository),
     );
     return records.findById(props);
+  }
+
+  override async restore(props: Parameters<CRUDService<IModel>["restore"]>[0]) {
+    const records = await this.collectionRepository();
+    return records.restore(props);
+  }
+
+  override async destroy(props: Parameters<CRUDService<IModel>["destroy"]>[0]) {
+    const records = await this.collectionRepository();
+    return records.destroy(props);
   }
 
   override create(props: Parameters<Service["create"]>[0]) {

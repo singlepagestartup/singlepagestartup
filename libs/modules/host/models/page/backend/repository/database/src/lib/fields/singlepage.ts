@@ -26,4 +26,8 @@ export const fields = {
     .text("admin_title")
     .notNull()
     .$defaultFn(() => randomWordsGenerator({ type: "title" })),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

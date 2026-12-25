@@ -25,7 +25,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { JwtTokenExpired } from "hono/utils/jwt/types";
-import { ParseQueryMiddleware } from "@sps/shared-backend-api";
+import {
+  ParseQueryMiddleware,
+  registerRecordRoute,
+} from "@sps/shared-backend-api";
 import { verify } from "hono/jwt";
 import { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import { dataDirectory as roleDataDirectory } from "@sps/rbac/models/role/backend/repository/database";
@@ -79,10 +82,51 @@ beforeEach(() => {
 });
 
 describe("Given: injected RBAC services", () => {
+  it.each([
+    ["GET", "/deleted"],
+    ["POST", "/11111111-1111-4111-8111-111111111111/restore"],
+    ["DELETE", "/11111111-1111-4111-8111-111111111111/destroy"],
+  ])(
+    "requires a live role for %s %s even with a roleless permission",
+    async (method, suffix) => {
+      const collection = "/api/test/restricted";
+      registerRecordRoute(collection);
+      const permission = createPermissionService({
+        permission: { id: "private" },
+      });
+      const links = {
+        find: jest.fn().mockResolvedValue([]),
+        restrictedPermissionIds: jest.fn(),
+      };
+      const service = new Service(
+        createSubjectRepository({ tokensValidAfter: null }) as any,
+        {
+          permission,
+          rolesToPermissions: links,
+          subjectsToRoles: {
+            find: jest.fn().mockResolvedValue([{ roleId: "admin" }]),
+          },
+        },
+      );
+      const read = (value?: string) =>
+        service.execute({
+          permission: { type: "HTTP", route: collection + suffix, method },
+          authorization: { value },
+        });
+      await expect(read()).rejects.toThrow("Permission error");
+      await expect(read("jwt")).rejects.toThrow("Permission error");
+      links.find.mockResolvedValue([{ roleId: "admin" }]);
+      await expect(read("jwt")).resolves.toEqual({ ok: true, public: false });
+    },
+  );
+
   it("observes permission creation, role assignment, subject assignment and removal on the next request", async () => {
     const path = "/api/rbac/subjects/1bd9d29b-038c-47dd-9c4a-9b18f1737098";
     const permission = createPermissionService({});
-    const bindings = { find: jest.fn().mockResolvedValue([]) };
+    const bindings = {
+      restrictedPermissionIds: jest.fn().mockResolvedValue(new Set()),
+      find: jest.fn().mockResolvedValue([]),
+    };
     const memberships = { find: jest.fn().mockResolvedValue([]) };
     const service = new Service(
       createSubjectRepository({ tokensValidAfter: null }) as any,
@@ -117,6 +161,10 @@ describe("Given: injected RBAC services", () => {
     memberships.find.mockResolvedValue([]);
     await expect(read("jwt")).rejects.toThrow("Permission error");
     bindings.find.mockResolvedValue([]);
+    bindings.restrictedPermissionIds.mockResolvedValue(new Set(["record"]));
+    await expect(read()).rejects.toThrow("Permission error");
+    await expect(read("jwt")).rejects.toThrow("Permission error");
+    bindings.restrictedPermissionIds.mockResolvedValue(new Set());
     await expect(read()).resolves.toEqual({ ok: true, public: true });
     jest
       .mocked(permission.resolveByRoute)
@@ -138,6 +186,7 @@ describe("Given: injected RBAC services", () => {
     };
     const permissionService = createPermissionService({ permission });
     const rolesToPermissionsService = {
+      restrictedPermissionIds: jest.fn().mockResolvedValue(new Set()),
       find: jest.fn().mockResolvedValue([]),
     };
     const service = new Service(createSubjectRepository() as any, {
@@ -177,6 +226,7 @@ describe("Given: injected RBAC services", () => {
    */
   it("When: the subject owns the permission role Then: authorizes through services", async () => {
     const rolesToPermissionsService = {
+      restrictedPermissionIds: jest.fn().mockResolvedValue(new Set()),
       find: jest
         .fn()
         .mockResolvedValue([
@@ -651,6 +701,8 @@ describe.each(relationAdministrativeControllers)(
           ["GET", "/:uuid"],
           ["PATCH", "/:uuid"],
           ["DELETE", "/:uuid"],
+          ["POST", "/:uuid/restore"],
+          ["DELETE", "/:uuid/destroy"],
         ]),
       );
 
@@ -719,6 +771,8 @@ describe.each(administrativeControllers)(
           ["GET", "/:uuid"],
           ["PATCH", "/:uuid"],
           ["DELETE", "/:uuid"],
+          ["POST", "/:uuid/restore"],
+          ["DELETE", "/:uuid/destroy"],
         ]),
       );
     });
@@ -750,7 +804,10 @@ describe.each([
       iat: issuedAt,
     });
     const repository = createSubjectRepository({ tokensValidAfter: null });
-    const roleLinks = { find: jest.fn().mockResolvedValue([]) };
+    const roleLinks = {
+      restrictedPermissionIds: jest.fn().mockResolvedValue(new Set()),
+      find: jest.fn().mockResolvedValue([]),
+    };
     const memberships = { find: jest.fn().mockResolvedValue([]) };
     const permission = createPermissionService({});
     const service = new Service(repository as any, {

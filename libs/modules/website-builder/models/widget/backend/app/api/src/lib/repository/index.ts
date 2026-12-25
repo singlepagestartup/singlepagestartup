@@ -1,6 +1,10 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository, type ISeedResult } from "@sps/shared-backend-api";
+import {
+  activeRecord,
+  DatabaseRepository,
+  type ISeedResult,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
 import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 import { and, eq } from "drizzle-orm";
@@ -41,6 +45,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, widgetId),
           eq(Table.variant, protectedTextWidgetVariant),
         ),

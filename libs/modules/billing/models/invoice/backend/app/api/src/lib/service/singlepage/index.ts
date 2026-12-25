@@ -80,19 +80,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  override async delete(props: { id: string }) {
-    const invoice = await this.findById({ id: props.id });
-    if (
-      invoice?.provider === "wallet" ||
-      invoice?.variant === "service-result"
-    ) {
-      throw new Error(
-        "Permission error. Wallet checkout invoices are server managed",
-      );
-    }
-    return super.delete(props);
-  }
-
   issueServiceInvoice(amount: string) {
     if (!consistencyContext.getStore()?.database)
       throw new Error(

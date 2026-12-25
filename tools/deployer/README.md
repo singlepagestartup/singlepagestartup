@@ -466,6 +466,52 @@ from stdin. Their arguments contain no credential values. Use a trusted
 controller account: root, Docker administrators and processes running as that
 account can still access deployment credentials.
 
+### Deploy a full seed snapshot
+
+Run `npx nx run api:db:dump` from the repository root on the source machine.
+The full snapshot contains private records, deletion timestamps and file
+objects. Keep it outside the checkout, Docker build context and public file
+storage. Each entity's `repository.dump.active` and `repository.seed.active`
+settings control export and import independently.
+
+On the deployment controller, `./api.sh up` and `./up.sh` look for
+`~/.local/state/sps/<DATABASE_NAME>/snapshot`. They use the full snapshot
+when the manifest source matches `SNAPSHOT_SOURCE`, which defaults to
+`DATABASE_NAME`. To deploy a snapshot from another source, provide its
+absolute path and the source name from its manifest. Set
+`SEED_SNAPSHOT_RELEASE` to the UUID printed by the dump command to pin
+a specific release.
+
+```bash
+cd tools/deployer
+DUMP_SNAPSHOT_DIR="$HOME/.local/state/sps/catalog/snapshot" \
+SNAPSHOT_SOURCE=catalog \
+SEED_SNAPSHOT_RELEASE=542f1f74-c7a9-4906-8adc-f1bc25c9237d \
+./api.sh up
+```
+
+The controller reads these settings from the shell or `tools/deployer/.env`.
+An absent default directory with no snapshot settings selects the image's
+public seed. An explicit selection requires a complete snapshot. A missing
+file, unexpected source, checksum failure or release mismatch stops deployment.
+On a CI runner, provide the directory through a private transfer before
+running Ansible. Never commit the snapshot or publish it as a build artifact.
+
+Ansible checks the archive on each manager and publishes it under
+`/var/lib/sps/snapshots/<API_SERVICE_NAME>/<release>`. The API and first
+administrator job mount only that release at `/run/sps/seed-snapshot` in
+read-only mode. Both receive `SEED_SNAPSHOT_DIR` and
+`SEED_SNAPSHOT_RELEASE` through the API environment. The importer uses
+one source per run. It stops on conflicting versions or unresolved references.
+Resolve the conflict on the source or receiver before retrying.
+
+An ordinary deletion reaches other installations in the next full snapshot.
+Older public JSON without `deletedAt` cannot restore a deleted record.
+`destroy` removes data only on the installation where it runs. Perform any
+required permanent deletion separately on each installation. Retain the
+mounted release while a service or rollback needs it. Include old snapshot
+directories and backups in your data retention and removal procedures.
+
 ### Local database dump
 
 Run `./apps/db/dump.sh` from the repository root to back up this checkout's

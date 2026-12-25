@@ -141,6 +141,8 @@ function assertConsistentTableAvailability(availability: ITableAvailability) {
 function inspectionQuery(tables: INaturalKeyRepairTableNames) {
   const quoted = getQuotedTables(tables);
 
+  // Repair runs on legacy schemas too. A missing deleted_at JSON key and
+  // a NULL marker both identify an active row.
   return `
     WITH permission_canonical AS (
       SELECT
@@ -149,11 +151,13 @@ function inspectionQuery(tables: INaturalKeyRepairTableNames) {
           PARTITION BY type, method, path
           ORDER BY created_at ASC, id ASC
         ) AS canonical_id
-      FROM ${quoted.permission}
+      FROM ${quoted.permission} permission
+      WHERE to_jsonb(permission)->>'deleted_at' IS NULL
     ),
     permission_duplicate_groups AS (
       SELECT COUNT(*)::bigint AS row_count
-      FROM ${quoted.permission}
+      FROM ${quoted.permission} permission
+      WHERE to_jsonb(permission)->>'deleted_at' IS NULL
       GROUP BY type, method, path
       HAVING COUNT(*) > 1
     ),
@@ -166,6 +170,7 @@ function inspectionQuery(tables: INaturalKeyRepairTableNames) {
       FROM ${quoted.rolesToPermissions} relation
       INNER JOIN permission_canonical
         ON permission_canonical.id = relation.pn_id
+      WHERE to_jsonb(relation)->>'deleted_at' IS NULL
     ),
     role_permission_duplicate_groups AS (
       SELECT COUNT(*)::bigint AS row_count
@@ -181,7 +186,8 @@ function inspectionQuery(tables: INaturalKeyRepairTableNames) {
     ),
     subject_role_duplicate_groups AS (
       SELECT COUNT(*)::bigint AS row_count
-      FROM ${quoted.subjectsToRoles}
+      FROM ${quoted.subjectsToRoles} relation
+      WHERE to_jsonb(relation)->>'deleted_at' IS NULL
       GROUP BY st_id, re_id
       HAVING COUNT(*) > 1
     )
@@ -264,7 +270,8 @@ async function applyRepair(
           PARTITION BY type, method, path
           ORDER BY created_at ASC, id ASC
         ) AS canonical_id
-      FROM ${quoted.permission}
+      FROM ${quoted.permission} permission
+      WHERE to_jsonb(permission)->>'deleted_at' IS NULL
     ),
     ranked AS (
       SELECT
@@ -276,6 +283,7 @@ async function applyRepair(
       FROM ${quoted.rolesToPermissions} relation
       INNER JOIN permission_canonical
         ON permission_canonical.id = relation.pn_id
+      WHERE to_jsonb(relation)->>'deleted_at' IS NULL
     )
     DELETE FROM ${quoted.rolesToPermissions} relation
     USING ranked
@@ -292,7 +300,8 @@ async function applyRepair(
           PARTITION BY type, method, path
           ORDER BY created_at ASC, id ASC
         ) AS canonical_id
-      FROM ${quoted.permission}
+      FROM ${quoted.permission} permission
+      WHERE to_jsonb(permission)->>'deleted_at' IS NULL
     )
     UPDATE ${quoted.rolesToPermissions} relation
     SET
@@ -300,6 +309,7 @@ async function applyRepair(
       updated_at = NOW()
     FROM permission_canonical
     WHERE relation.pn_id = permission_canonical.id
+      AND to_jsonb(relation)->>'deleted_at' IS NULL
       AND permission_canonical.id <> permission_canonical.canonical_id
     RETURNING relation.id
   `);
@@ -312,7 +322,8 @@ async function applyRepair(
           PARTITION BY type, method, path
           ORDER BY created_at ASC, id ASC
         ) AS row_number
-      FROM ${quoted.permission}
+      FROM ${quoted.permission} permission
+      WHERE to_jsonb(permission)->>'deleted_at' IS NULL
     )
     DELETE FROM ${quoted.permission} permission
     USING ranked
@@ -329,7 +340,8 @@ async function applyRepair(
           PARTITION BY st_id, re_id
           ORDER BY created_at ASC, id ASC
         ) AS row_number
-      FROM ${quoted.subjectsToRoles}
+      FROM ${quoted.subjectsToRoles} relation
+      WHERE to_jsonb(relation)->>'deleted_at' IS NULL
     )
     DELETE FROM ${quoted.subjectsToRoles} relation
     USING ranked

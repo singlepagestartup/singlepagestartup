@@ -18,4 +18,8 @@ export const fields = {
     .uuid("ke_me_se_id")
     .notNull()
     .references(() => Source.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

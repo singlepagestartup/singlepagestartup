@@ -6,6 +6,7 @@
  */
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import {
   copyFileSync,
   mkdirSync,
@@ -13,6 +14,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -414,6 +416,7 @@ test("first installation gives only the isolated Swarm job the secret files and 
     ({ args }) => args.slice(0, 2).join(" ") === "service create",
   )!;
   expect(created.args).toContain(firstAdminImage);
+  expect(created.args.join(" ")).not.toContain("/run/sps/seed-snapshot");
   expect(created.args).toContain("replicated-job");
   expect(created.args).toContain("traefik.enable=false");
   expect(created.args).toContain(
@@ -431,6 +434,103 @@ test("first installation gives only the isolated Swarm job the secret files and 
   ).not.toContain(firstAdminPassword);
   expect(fixture.services.size).toBe(0);
   expect(fixture.secrets.size).toBe(0);
+});
+
+test("the API deployment delivers the selected private release to the isolated first administrator job", async () => {
+  const home = mkdtempSync(path.join(scratch, "snapshot-"));
+  const directory = path.join(home, ".local/state/sps/fixture/snapshot");
+  const script = path.join(deployer, "api/snapshot.mjs");
+  const archive = path.join(home, "archive");
+  const pack = (settings = {}) =>
+    spawnSync("node", [script, "pack", archive], {
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        DATABASE_NAME: "fixture",
+        HOME: home,
+        ...settings,
+      },
+    });
+  const empty = pack();
+  expect(empty.status).toBe(0);
+  expect(empty.stdout.trim()).toBe("");
+  expect(pack({ DUMP_SNAPSHOT_DIR: directory }).status).not.toBe(0);
+
+  const release = randomUUID();
+  const resource = "website-builder.model.widget";
+  const data = JSON.stringify([
+    { id: randomUUID(), deletedAt: null, text: marker },
+  ]);
+  const digest = (content: string) =>
+    createHash("sha256").update(content).digest("hex");
+  mkdirSync(path.join(directory, "records"), { recursive: true });
+  mkdirSync(path.join(directory, "objects"));
+  const object = path.join(directory, "objects/private");
+  writeFileSync(object, marker);
+  writeFileSync(path.join(directory, `records/${resource}.json`), data);
+  writeFileSync(
+    path.join(directory, "manifest.json"),
+    JSON.stringify({
+      version: 1,
+      source: "fixture",
+      release,
+      entities: { [resource]: 1 },
+      files: {
+        [`records/${resource}.json`]: digest(data),
+        "objects/private": digest(marker),
+      },
+    }),
+  );
+  expect(pack({ SEED_SNAPSHOT_RELEASE: randomUUID() }).status).not.toBe(0);
+  expect(pack({ SNAPSHOT_SOURCE: "other" }).status).not.toBe(0);
+  const manifestPath = path.join(directory, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({ ...manifest, entities: { [resource]: 2 } }),
+  );
+  expect(pack().status).not.toBe(0);
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const result = pack();
+  expect(result.status).toBe(0);
+  expect(result.stdout.trim()).toBe(release);
+  expect(result.stderr).toBe("");
+  const publish = () => {
+    const stage = mkdtempSync(path.join(home, "stage-"));
+    expect(spawnSync("tar", ["-xzf", archive, "-C", stage]).status).toBe(0);
+    return spawnSync("node", [script, "publish", stage, release], {
+      encoding: "utf8",
+    });
+  };
+  expect(publish().status).toBe(0);
+  expect(publish().status).toBe(0);
+  const installed = path.join(home, release, "objects/private");
+  expect(readFileSync(installed, "utf8")).toBe(marker);
+  writeFileSync(installed, "unexpected");
+  expect(publish().status).not.toBe(0);
+  expect(readFileSync(installed, "utf8")).toBe("unexpected");
+
+  const fixture = new SwarmFixture();
+  await provision(fixture, { snapshotRelease: release });
+  const created = fixture.commands.find(
+    ({ args }) => args.slice(0, 2).join(" ") === "service create",
+  )!;
+  expect(created.args).toContain(
+    `type=bind,source=/var/lib/sps/snapshots/api/${release},target=/run/sps/seed-snapshot,readonly`,
+  );
+  await expect(
+    provision(fixture, { snapshotRelease: "../wrong" }),
+  ).rejects.toThrow("Invalid seed snapshot");
+
+  writeFileSync(object, "changed");
+  expect(pack().status).not.toBe(0);
+  rmSync(object);
+  expect(pack().status).not.toBe(0);
+  symlinkSync(installed, object);
+  const invalid = pack();
+  expect(invalid.status).not.toBe(0);
+  expect(invalid.stdout + invalid.stderr).not.toContain(marker);
+  expect(invalid.stdout + invalid.stderr).not.toContain(directory);
 });
 
 test("a failed first administrator task stops deployment and cleans up its own resources", async () => {

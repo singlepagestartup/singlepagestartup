@@ -115,6 +115,9 @@ describe("MCP content-management registration", () => {
         "model-record-update",
         "model-record-delete-preview",
         "model-record-delete-apply",
+        "model-record-restore",
+        "model-record-destroy-preview",
+        "model-record-destroy-apply",
         "relation-record-count",
         "relation-record-find",
         "relation-record-get",
@@ -122,6 +125,9 @@ describe("MCP content-management registration", () => {
         "relation-record-update",
         "relation-record-delete-preview",
         "relation-record-delete-apply",
+        "relation-record-restore",
+        "relation-record-destroy-preview",
+        "relation-record-destroy-apply",
         "page-preview",
       ]),
     );
@@ -197,9 +203,13 @@ describe("MCP content-management registration", () => {
       "model-record-create",
       "model-record-update",
       "model-record-delete-apply",
+      "model-record-restore",
+      "model-record-destroy-apply",
       "relation-record-create",
       "relation-record-update",
       "relation-record-delete-apply",
+      "relation-record-restore",
+      "relation-record-destroy-apply",
     ];
 
     for (const writeToolName of writeToolNames) {
@@ -233,6 +243,7 @@ describe("MCP content-management registration", () => {
         ok: true,
         type: "module-list",
         data: {
+          additionalOperations: ["restore", "destroy"],
           modules: expect.arrayContaining([
             expect.objectContaining({
               id: "blog",

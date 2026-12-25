@@ -15,6 +15,13 @@
       "when": 1784666073226,
       "tag": "0001_demonic_the_captain",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151246516,
+      "tag": "0002_hesitant_valkyrie",
+      "breakpoints": true
     }
   ]
 }

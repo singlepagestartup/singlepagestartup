@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_execution_task_stage" ADD COLUMN "deleted_at" timestamp (3) with time zone;

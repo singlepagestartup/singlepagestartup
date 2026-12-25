@@ -18,4 +18,8 @@ export const fields = {
     .uuid("lt_id")
     .notNull()
     .references(() => Layout.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

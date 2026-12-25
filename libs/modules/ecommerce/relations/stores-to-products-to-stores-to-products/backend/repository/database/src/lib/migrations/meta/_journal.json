@@ -15,6 +15,13 @@
       "when": 1796769794486,
       "tag": "0001_cute_sleepwalker",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151216856,
+      "tag": "0002_red_blacklash",
+      "breakpoints": true
     }
   ]
 }

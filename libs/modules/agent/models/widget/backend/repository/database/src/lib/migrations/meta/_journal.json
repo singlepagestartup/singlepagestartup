@@ -15,6 +15,13 @@
       "when": 1746274066042,
       "tag": "0001_chief_sister_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151257342,
+      "tag": "0002_volatile_randall",
+      "breakpoints": true
     }
   ]
 }

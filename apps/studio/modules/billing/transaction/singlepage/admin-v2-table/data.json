@@ -116,6 +116,12 @@
         "label": "Provider Confirmation",
         "kind": "text",
         "nullable": true
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -138,7 +144,8 @@
       "providerInvoicePaymentId": null,
       "providerChargeId": null,
       "providerBalanceTransactionId": null,
-      "providerConfirmation": null
+      "providerConfirmation": null,
+      "deletedAt": null
     },
     {
       "id": "92e973b4-6eac-4ad3-af44-15488714c7ef",
@@ -158,7 +165,8 @@
       "providerInvoicePaymentId": null,
       "providerChargeId": null,
       "providerBalanceTransactionId": null,
-      "providerConfirmation": null
+      "providerConfirmation": null,
+      "deletedAt": null
     },
     {
       "id": "27169004-62f4-4a7f-aa6a-a01fd3cc98cb",
@@ -178,7 +186,8 @@
       "providerInvoicePaymentId": null,
       "providerChargeId": null,
       "providerBalanceTransactionId": null,
-      "providerConfirmation": null
+      "providerConfirmation": null,
+      "deletedAt": null
     }
   ]
 }

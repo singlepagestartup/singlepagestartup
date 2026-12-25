@@ -1,7 +1,8 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { asc, inArray } from "drizzle-orm";
+import { and, asc, inArray } from "drizzle-orm";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -20,7 +21,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const submissions = await this.db
       .select({ requestId: FormRequest.requestId, formId: FormRequest.formId })
       .from(FormRequest)
-      .where(inArray(FormRequest.requestId, requestIds))
+      .where(
+        and(
+          activeRecord(FormRequest),
+          inArray(FormRequest.requestId, requestIds),
+        ),
+      )
       .orderBy(asc(FormRequest.createdAt), asc(FormRequest.id));
     for (const { requestId, formId } of submissions) {
       if (!forms.has(requestId)) {

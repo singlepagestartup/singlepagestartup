@@ -12,7 +12,7 @@ export class Action<SCHEMA extends Record<string, unknown>> {
   }
 
   async execute(props: { id: string }) {
-    const result = await this.repository.deleteFirstByField("id", props.id);
+    const result = await this.repository.delete(props);
 
     return result;
   }

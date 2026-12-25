@@ -4,6 +4,7 @@ import { PublicUpload } from "./public-upload";
 
 jest.mock("@sps/providers-file-storage", () => ({
   Provider: jest.fn(),
+  PrivateDirectory: jest.fn(),
 }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -21,50 +22,41 @@ describe("File Storage service", () => {
     jest.mocked(Provider).mockImplementation(() => ({ deleteFile }) as any);
   });
 
-  it("removes the File record before scheduling asynchronous object cleanup", async () => {
+  it("keeps the object on delete and schedules cleanup only after confirmed destruction", async () => {
+    const deletedAt = new Date();
+    const deleted = { ...file, deletedAt };
     const repository = {
-      findFirstByField: jest.fn().mockResolvedValue(file),
-      deleteFirstByField: jest.fn().mockResolvedValue(file),
+      findFirstByField: jest.fn().mockResolvedValue(deleted),
+      delete: jest.fn().mockResolvedValue(deleted),
+      destroy: jest.fn().mockResolvedValue({ id: file.id, destroyed: true }),
       withFileLock: (_id: string, operation: () => Promise<unknown>) =>
         operation(),
     };
-    const service = new Service(repository as any);
+    const service = new Service(repository as never);
     const cleanup = jest
       .spyOn(PublicUpload.prototype, "scheduleCleanup")
       .mockResolvedValue(undefined);
-
     try {
-      await expect(service.delete({ id: file.id })).resolves.toBe(file);
-      expect(repository.deleteFirstByField).toHaveBeenCalledWith("id", file.id);
-      expect(cleanup).toHaveBeenCalledWith(file.file);
-      expect(
-        repository.deleteFirstByField.mock.invocationCallOrder[0],
-      ).toBeLessThan(cleanup.mock.invocationCallOrder[0]);
-      expect(deleteFile).not.toHaveBeenCalled();
-    } finally {
-      cleanup.mockRestore();
-    }
-  });
-
-  it("keeps the provider bytes when record deletion fails", async () => {
-    const repository = {
-      findFirstByField: jest.fn().mockResolvedValue(file),
-      deleteFirstByField: jest
-        .fn()
-        .mockRejectedValue(new Error("delete failed")),
-      withFileLock: (_id: string, operation: () => Promise<unknown>) =>
-        operation(),
-    };
-    const service = new Service(repository as any);
-    const cleanup = jest
-      .spyOn(PublicUpload.prototype, "scheduleCleanup")
-      .mockResolvedValue(undefined);
-
-    try {
-      await expect(service.delete({ id: file.id })).rejects.toThrow(
-        "delete failed",
+      await expect(service.delete({ id: file.id })).resolves.toBe(deleted);
+      expect(cleanup).not.toHaveBeenCalled();
+      const confirmation = {
+        id: file.id,
+        confirm: true as const,
+        deletedAt: deletedAt.toISOString(),
+      };
+      repository.destroy.mockRejectedValueOnce(new Error("Conflict error"));
+      await expect(service.destroy(confirmation)).rejects.toThrow(
+        "Conflict error",
       );
       expect(cleanup).not.toHaveBeenCalled();
+      await expect(service.destroy(confirmation)).resolves.toEqual({
+        id: file.id,
+        destroyed: true,
+      });
+      expect(cleanup).toHaveBeenCalledWith(file.file);
+      expect(repository.destroy.mock.invocationCallOrder[1]).toBeLessThan(
+        cleanup.mock.invocationCallOrder[0],
+      );
       expect(deleteFile).not.toHaveBeenCalled();
     } finally {
       cleanup.mockRestore();

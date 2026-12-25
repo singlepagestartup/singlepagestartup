@@ -33,7 +33,13 @@ interface ITableRowSelectionProps {
   confirmationDescription?: string;
 }
 
-export function TableRowSelection({
+export function TableRowSelection(props: ITableRowSelectionProps) {
+  const ctx = useTableContext();
+  if (ctx?.deleted) return null;
+  return <ActiveSelection {...props} />;
+}
+
+function ActiveSelection({
   rowIds,
   onDelete,
   getDeleteBatches,

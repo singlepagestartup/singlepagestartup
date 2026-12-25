@@ -13,4 +13,5 @@ export const fields = {
   executionId: pg.uuid("execution_id").notNull(),
   socialModuleMessageId: pg.uuid("social_module_message_id").notNull(),
   variant: pg.text("variant").notNull().default("default"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

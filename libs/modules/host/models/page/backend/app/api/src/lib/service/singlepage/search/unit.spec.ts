@@ -1,5 +1,16 @@
+/**
+ * BDD Suite: public Page search.
+ * Given a guest and ranked paths from an older index,
+ * When the guest searches before and after the next scan,
+ * Then results and snippets reflect the current guest publication.
+ */
 import { api } from "@sps/host/models/page/sdk/server";
 import { pageSearchTerms } from "@sps/host/models/page/sdk/model";
+import {
+  ContentDocument,
+  createContentPolicy,
+  defaultContentLimits,
+} from "@sps/shared-frontend-api/markdown";
 import { Service as RoutingService } from "../routing";
 import { Service } from "./index";
 import { pathSteps } from "./paths";
@@ -112,6 +123,83 @@ it("rechecks ranked hits and excludes revoked, stale, and mismatched locale cont
       },
     ],
   });
+});
+
+it("hides a deleted publication before the next scan and reindexes only its restored content", async () => {
+  const { repository, page, search } = fixture();
+  const pathname = "/en/guide";
+  const policy = createContentPolicy({
+    site: {
+      models: {
+        page: {
+          variants: {
+            default: { fields: { title: 1, paragraphs: ["description"] } },
+          },
+        },
+      },
+      relations: {},
+    },
+  });
+  const article = {
+    id: "10000000-0000-4000-8000-000000000001",
+    variant: "default",
+    title: "Guide",
+    description: "Original inventory",
+  };
+  let deletedAt: string | null = null;
+  // Only the SDK transport and stored candidate set are simulated.
+  read.mockImplementation(async ({ url }) => {
+    if (url !== pathname) return undefined;
+    const document = new ContentDocument(
+      policy,
+      defaultContentLimits,
+      url,
+      "en",
+    );
+    const content = await document.blocks("site/models/page", {
+      ...article,
+      deletedAt,
+    });
+    return content && { ...content, language: "en" };
+  });
+  repository.claim.mockResolvedValue({ cursor: null });
+  page.mockResolvedValue({ id: "page", url: "/guide", variant: "default" });
+  repository.candidates.mockResolvedValue({
+    candidates: [{ pathname, language: "en" }],
+    partial: false,
+  });
+  const find = async () => (await search.query("inventory", signal)).hits;
+  expect(await find()).toEqual([
+    { pathname, title: "Guide", snippet: "Original inventory" },
+  ]);
+
+  deletedAt = "2026-04-04T00:00:00.123Z";
+  expect(await find()).toEqual([]);
+  await search.refresh();
+  expect(repository.applyBatch).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      documents: [],
+      revoked: expect.arrayContaining([pathname]),
+      failed: false,
+    }),
+  );
+
+  deletedAt = null;
+  article.description = "Updated inventory";
+  await search.refresh();
+  expect(repository.applyBatch).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      documents: [
+        expect.objectContaining({
+          pathname,
+          bodyTerms: ["guide", "updated", "inventory"],
+        }),
+      ],
+    }),
+  );
+  expect(await find()).toEqual([
+    { pathname, title: "Guide", snippet: "Updated inventory" },
+  ]);
 });
 
 it("indexes and excerpts a match near the end of a long public paragraph", async () => {

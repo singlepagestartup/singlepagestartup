@@ -413,3 +413,74 @@ Keep the manifest outside Git. Before reopening writers, verify one Page per
 URL, both locales' HTML/SEO, default-language routing, masks, covers, sitemap,
 hidden/noindex, and both admin editors. The retained language column is legacy
 storage and does not select Page records or create language query parameters.
+
+## Transferring deletions
+
+Run migrations on every installation before the first transfer. Stop old
+readers and writers before allowing the first deletion. An earlier build
+can still display rows with a deletion time. Back up PostgreSQL and file
+storage together and test recovery before changing the release.
+
+1. Choose a stable, unique `SNAPSHOT_SOURCE` for the publishing installation.
+   The default is its database name. Keep the same source across upgrades
+   and renames. Never share it between unrelated installations.
+2. Run `npx nx run api:db:dump` with an absolute `DUMP_SNAPSHOT_DIR` outside
+   the repository. The default is `~/.local/state/sps/<database>/snapshot`.
+   Use an empty directory on the first run. The complete snapshot includes
+   all rows of entities with `repository.dump.active`, including private
+   content, eligible file objects and deletion times. Set `DUMP_PUBLIC=false`
+   to skip refreshing the separate public JSON files.
+3. Copy the complete directory over a trusted private channel. Restrict its
+   permissions to the deployment account. Do not commit it, place it in a
+   public bucket or add it to the Docker build context. Verify the release
+   UUID against the publisher. Checksums detect damaged files and do not
+   authenticate the sender.
+4. Set `SEED_SNAPSHOT_DIR` to the mounted absolute directory and
+   `SEED_SNAPSHOT_RELEASE` to that UUID. Run `npx nx run api:db:seed` or use
+   normal release startup. Set both variables or neither. Without them the
+   API seeds the legacy public JSON. That path cannot transfer deletions.
+   A missing or damaged configured snapshot stops the import. Only entities
+   with `repository.seed.active` participate. An enabled row that needs a
+   missing endpoint must be reconciled before retrying.
+   To rehearse the import with the same environment, run
+   `bun run src/db/seed.ts --verify-only` from `apps/api` on a test
+   installation. This exercises the full import and rolls back database
+   changes and newly copied objects. It requires a complete snapshot.
+5. Compare active and deleted counts, inspect a protected page as a reader
+   and a guest, and repeat the import. Verify record IDs, links and file
+   access before admitting traffic. Inspect the Consistency coverage with
+   `npx nx run @sps/providers-db:consistency-check`.
+
+The first import can pair an active row by its configured key. Later ones
+use the source ID and saved local ID, even after a slug change. Establish
+that mapping before deleting records with different IDs. If a key has
+several candidates, the first match is already deleted, or versions with
+the same timestamp disagree, compare the two rows and their grants. Resolve
+the conflict at the owner and export a new version. Never clear mappings to
+force a retry.
+
+A missing row means no change. To hide a record remotely, run **Delete**,
+transfer the complete snapshot and verify the remote result. **Destroy**
+physically removes a row only where it runs. If the source was destroyed
+first, remove the remote copy manually. Check every installation, old
+exports, object storage, logs and backups against the applicable retention
+policy. Importing an old copy after destruction can recreate data.
+
+Some links, including Host placements that select a Widget by module,
+have no foreign key in PostgreSQL. Destroy checks these links even when
+they are hidden. If a link blocks removal, inspect its owner and the other
+endpoint. Remove the link first if it is obsolete. Restore the endpoint
+temporarily if necessary to reach the link. Verify the next full import
+against empty enabled tables as well as an existing installation. Existing
+rows can hide an error in the order of imports.
+
+To roll back after a deletion, isolate the deployment, restore the matched
+database and object backup, remove the release mount and its variables,
+and invalidate HTTP and Host caches before restarting the compatible build.
+Do not start old readers against the new deletion state.
+
+For downstream projects, regenerate every inherited table and migration,
+check local fields in a round trip, and inspect custom SQL, overrides of
+deletion methods, SDK wrappers and generated templates. Exercise a model
+and a link with different IDs on each side. Verify that disabled entities
+remain unchanged, including when legacy JSON files still exist.

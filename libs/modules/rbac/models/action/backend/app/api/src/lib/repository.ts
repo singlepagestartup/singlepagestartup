@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   recordAccess,
   recordRouteFor,
@@ -35,6 +36,22 @@ interface IFindOperations {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (
+      action === "restore" &&
+      (record.consumedAt ||
+        (record.expiresAt && record.expiresAt.getTime() <= Date.now()) ||
+        record.payload?.state === "pending")
+    ) {
+      throw new Error(
+        "Conflict error. This one-time action cannot be reactivated",
+      );
+    }
+  }
+
   protected override get readScope() {
     return ne(this.Table.variant, operationVariant);
   }
@@ -78,6 +95,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(this.Table)
       .where(
         and(
+          activeRecord(this.Table),
           this.operationScope({ ...payload, type }),
           id !== undefined ? eq(this.Table.id, id) : undefined,
           activeOnly
@@ -115,6 +133,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .where(
         and(
+          activeRecord(this.Table),
           eq(this.Table.id, input.id),
           this.operationScope({ type: input.type }),
           isNull(this.Table.expiresAt),

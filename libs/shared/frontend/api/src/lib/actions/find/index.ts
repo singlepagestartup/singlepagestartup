@@ -31,6 +31,9 @@ export type IResult<T> = T[] | undefined;
 
 /** A predicate or sort on detail data makes even a guest list depend on grants. */
 export function privateCollectionQuery({ route, params }: IProps) {
+  if (params?.deleted === "only") {
+    return true;
+  }
   const publicFields = ["id", "createdAt", "updatedAt", "slug"];
   if (route.includes("-to-")) publicFields.push("orderIndex");
   return [params?.filters?.and, params?.filters?.or, params?.orderBy?.and].some(
@@ -73,6 +76,9 @@ async function loadRecords<T>(
               host: props.host,
               route: props.route,
               options: props.options,
+              ...(props.params?.deleted === "only"
+                ? { params: { deleted: "only" } }
+                : {}),
               revalidate: props.revalidate,
             },
             read,
@@ -116,12 +122,14 @@ export async function readCollection(
 ) {
   const url = `${host}${path}?${QueryString.stringify(params, { encodeValuesOnly: true })}`;
   const headers = new Headers(options?.headers);
-  if (noCache) headers.set("Cache-Control", "no-store");
+  if (noCache || params?.deleted === "only") {
+    headers.set("Cache-Control", "no-store");
+  }
 
   const requestOptions: NextRequestOptions = {
     credentials: "include",
     ...options,
-    ...(noCache ? { cache: "no-store" } : {}),
+    ...(noCache || params?.deleted === "only" ? { cache: "no-store" } : {}),
     headers,
     next: {
       tags: read ? [] : [path],

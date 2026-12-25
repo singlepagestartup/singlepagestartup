@@ -15,6 +15,13 @@
       "when": 1766095517477,
       "tag": "0001_melted_thaddeus_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151241959,
+      "tag": "0002_marvelous_black_knight",
+      "breakpoints": true
     }
   ]
 }

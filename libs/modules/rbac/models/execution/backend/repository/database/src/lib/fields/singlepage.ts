@@ -100,4 +100,5 @@ export const fields = {
   state: pg.text("state").$type<TExecutionState>().notNull(),
   result: pg.jsonb("result").$type<IWorkResult>(),
   providerRequestId: pg.text("provider_request_id"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

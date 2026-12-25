@@ -33,7 +33,7 @@ export const moduleListTool = defineTool(
   {
     title: "List SinglePageStartup modules",
     description:
-      "After reading project-guide, list modules with nested models and relations available through compact SinglePageStartup MCP tools.",
+      "After reading project-guide, list models and relations by module. The additionalOperations array applies to all listed entities.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

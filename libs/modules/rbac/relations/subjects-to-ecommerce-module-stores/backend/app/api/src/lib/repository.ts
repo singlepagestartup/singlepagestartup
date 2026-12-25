@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, eq, sql } from "drizzle-orm";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -12,6 +13,17 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.variant === "assistant") {
+      throw new Error(
+        "Forbidden error. Store assistants are managed by customer work",
+      );
+    }
+  }
+
   async humanOwner(storeId: string) {
     await this.trackRead({
       and: [{ column: "ecommerceModuleStoreId", method: "eq", value: storeId }],
@@ -19,9 +31,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [owner] = await this.db
       .select({ subjectId: Table.subjectId, variant: Subject.variant })
       .from(Table)
-      .innerJoin(Subject, eq(Subject.id, Table.subjectId))
+      .innerJoin(
+        Subject,
+        and(activeRecord(Subject), eq(Subject.id, Table.subjectId)),
+      )
       .where(
         and(
+          activeRecord(Table),
           eq(Table.ecommerceModuleStoreId, storeId),
           eq(Table.variant, "owner"),
         ),

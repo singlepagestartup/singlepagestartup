@@ -11,7 +11,8 @@ function fixture() {
   };
   const repository = {
     findFirstByField: jest.fn(async () => current),
-    deleteFirstByField: jest.fn(async () => {
+    delete: jest.fn(async ({ id }: { id: string }) => {
+      if (current?.id !== id) return null;
       const previous = current;
       current = null;
       return previous;
@@ -38,7 +39,7 @@ it("fails closed when a new service instance is not configured for revocation", 
   await expect(
     service.update({ id: "grant", data: { roleId: "other" } as never }),
   ).rejects.toThrow("not configured");
-  expect(repository.deleteFirstByField).not.toHaveBeenCalled();
+  expect(repository.delete).not.toHaveBeenCalled();
   expect(repository.updateFirstByField).not.toHaveBeenCalled();
 });
 it("marks matching orders before deleting a grant inside the owning transaction", async () => {
@@ -53,7 +54,7 @@ it("marks matching orders before deleting a grant inside the owning transaction"
     expect.objectContaining({ subjectId: "subject", roleId: "role" }),
   );
   expect(dependencies.revoke.mock.invocationCallOrder[0]).toBeLessThan(
-    repository.deleteFirstByField.mock.invocationCallOrder[0],
+    repository.delete.mock.invocationCallOrder[0],
   );
 });
 it("uses the relation's Startup revocation before HTTP and a Subject Startup override in the same service assembly", async () => {
@@ -75,7 +76,7 @@ it("uses the relation's Startup revocation before HTTP and a Subject Startup ove
       "Project relation refused revocation",
     );
     expect(relationRevoke).toHaveBeenCalledTimes(1);
-    expect(direct.repository.deleteFirstByField).not.toHaveBeenCalled();
+    expect(direct.repository.delete).not.toHaveBeenCalled();
     expect(createService()).not.toBe(scoped);
 
     // Install a distinct project method. A second spyOn would reuse the
@@ -91,7 +92,8 @@ it("uses the relation's Startup revocation before HTTP and a Subject Startup ove
     expect(response.status).toBe(200);
     expect(subjectRevoke).toHaveBeenCalledTimes(1);
     expect(relationRevoke).toHaveBeenCalledTimes(1);
-    expect(http.repository.deleteFirstByField).toHaveBeenCalledTimes(1);
+    expect(http.repository.delete).toHaveBeenCalledTimes(1);
+    expect(http.repository.delete).toHaveBeenCalledWith({ id: "grant" });
   } finally {
     if (priorOverride) {
       Object.defineProperty(
@@ -112,7 +114,7 @@ it("does not delete or reassign the grant when marking revocation fails", async 
   await expect(service.delete({ id: "grant" })).rejects.toThrow(
     "order write failed",
   );
-  expect(repository.deleteFirstByField).not.toHaveBeenCalled();
+  expect(repository.delete).not.toHaveBeenCalled();
   await expect(
     service.update({ id: "grant", data: { subjectId: "other" } as never }),
   ).rejects.toThrow();
@@ -129,7 +131,7 @@ it("allows only verified internal fulfillment cleanup without stamping revocatio
       orderId: "order",
     }),
   ).rejects.toThrow("scope");
-  expect(repository.deleteFirstByField).not.toHaveBeenCalled();
+  expect(repository.delete).not.toHaveBeenCalled();
   dependencies.canFulfill.mockResolvedValue(true);
   await service.deleteForOrderFulfillment({
     id: "grant",
@@ -137,5 +139,5 @@ it("allows only verified internal fulfillment cleanup without stamping revocatio
     orderId: "order",
   });
   expect(dependencies.revoke).not.toHaveBeenCalled();
-  expect(repository.deleteFirstByField).toHaveBeenCalled();
+  expect(repository.delete).toHaveBeenCalled();
 });

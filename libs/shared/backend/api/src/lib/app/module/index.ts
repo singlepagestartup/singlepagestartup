@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { snapshotScope } from "../../seeder/snapshot";
 import { Hono, type Env } from "hono";
 import { inject, injectable, unmanaged } from "inversify";
 import { registerRecordRoute } from "../../repository/database/record-access";
@@ -183,7 +184,10 @@ export class App<
   }): Promise<ISeedResult[]> {
     const seeds: ISeedResult[] = [];
     const entries = this.apps.apps.filter(({ type }) => type === props?.type);
-    if (props?.type === "relation") {
+    if (
+      props &&
+      (props.type === "relation" || snapshotScope.getStore()?.mode === "seed")
+    ) {
       // A relation may refer to another seeded relation, e.g. linked store offers.
       // Its transformers require the IDs produced earlier in registration order.
       for (const { app } of entries) {

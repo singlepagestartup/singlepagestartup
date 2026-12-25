@@ -178,14 +178,23 @@ export class PublicUpload {
         if (payload.storage !== this.storageKey()) {
           continue;
         }
-        if (
-          !(await this.service.repository.referencesPublicObject(payload.name))
-        ) {
-          await this.provider().deleteFile({
-            name: payload.name,
-            ...(payload.expectedUrl && { expectedUrl: payload.expectedUrl }),
-          });
-        }
+        await this.service.repository.withPublicObjectLock(
+          payload.name,
+          async () => {
+            if (
+              !(await this.service.repository.referencesPublicObject(
+                payload.name,
+              ))
+            ) {
+              await this.provider().deleteFile({
+                name: payload.name,
+                ...(payload.expectedUrl && {
+                  expectedUrl: payload.expectedUrl,
+                }),
+              });
+            }
+          },
+        );
         await queue.acknowledge(job, job.payload);
       } catch (error) {
         logger.error("Failed to remove a detached File Storage object", error);

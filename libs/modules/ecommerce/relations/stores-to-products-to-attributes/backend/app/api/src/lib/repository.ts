@@ -5,4 +5,19 @@ import { Table } from "@sps/ecommerce/relations/stores-to-products-to-attributes
 
 @injectable()
 @injectFromBase()
-export class Repository extends DatabaseRepository<typeof Table> {}
+export class Repository extends DatabaseRepository<typeof Table> {
+  static assertWritable(variant?: unknown) {
+    if (variant === "bank-price") {
+      throw new Error(
+        "Conflict error. Currency and offer links of a published bank price are immutable",
+      );
+    }
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    Repository.assertWritable(record.variant);
+  }
+}

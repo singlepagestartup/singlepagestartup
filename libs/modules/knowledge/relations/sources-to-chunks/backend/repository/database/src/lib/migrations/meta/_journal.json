@@ -15,6 +15,13 @@
       "when": 1791373352446,
       "tag": "0001_supreme_warlock",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151191589,
+      "tag": "0002_ambitious_starbolt",
+      "breakpoints": true
     }
   ]
 }

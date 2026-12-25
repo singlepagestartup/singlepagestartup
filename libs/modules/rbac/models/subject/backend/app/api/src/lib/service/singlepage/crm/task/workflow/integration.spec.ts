@@ -1982,9 +1982,9 @@ it("reads the intake form from the request's submission link", async () => {
     expect(persisted.detail).not.toHaveProperty("formId");
   } finally {
     if (requestId) {
-      await workflow.request.delete({ id: requestId });
+      await workflow.request.repository.purgeForMaintenance(requestId);
     }
-    await workflow.form.delete({ id: form.id });
+    await workflow.form.repository.purgeForMaintenance(form.id);
   }
 });
 
@@ -2064,7 +2064,7 @@ it("closes a consultation using the order task links and stores only the outcome
       converted.revision,
     );
   } finally {
-    await ecommerce.order.delete({ id: order.id });
+    await ecommerce.order.repository.purgeForMaintenance(order.id);
   }
 });
 
@@ -2543,7 +2543,7 @@ it.each(["new", "paid", "delivering", "completed"] as const)(
         applied: false,
       });
     } finally {
-      await ecommerce.order.delete({ id: order.id });
+      await ecommerce.order.repository.purgeForMaintenance(order.id);
     }
   },
 );

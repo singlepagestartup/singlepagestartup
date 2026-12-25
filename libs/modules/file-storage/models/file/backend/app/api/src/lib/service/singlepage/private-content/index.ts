@@ -14,6 +14,7 @@ import {
 } from "@sps/backend-utils";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
 import {
+  activeRecord,
   consistencyContext,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -152,7 +153,13 @@ export class PrivateContent {
     const query = this.repository.db
       .select()
       .from(Table)
-      .where(and(inArray(Table.id, ids), isNotNull(Table.privateDigest)));
+      .where(
+        and(
+          activeRecord(Table),
+          inArray(Table.id, ids),
+          isNotNull(Table.privateDigest),
+        ),
+      );
     if (options?.lock) {
       return query.orderBy(asc(Table.id)).for("key share");
     }
@@ -164,7 +171,7 @@ export class PrivateContent {
     const [result] = await this.repository.db
       .select({ count: count() })
       .from(Table)
-      .where(isNotNull(Table.privateDigest));
+      .where(and(activeRecord(Table), isNotNull(Table.privateDigest)));
     return result.count;
   }
 
@@ -177,6 +184,7 @@ export class PrivateContent {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, input.id),
           isNotNull(Table.privateDigest),
           input.digest !== undefined
@@ -305,7 +313,11 @@ export class PrivateContent {
       .select({ id: Table.id })
       .from(Table)
       .where(
-        and(eq(Table.legacyOriginId, origin), isNotNull(Table.privateDigest)),
+        and(
+          activeRecord(Table),
+          eq(Table.legacyOriginId, origin),
+          isNotNull(Table.privateDigest),
+        ),
       );
     return file ? this.findById(file) : null;
   }
@@ -313,18 +325,31 @@ export class PrivateContent {
   async delete(input: { id: string; variant?: string }) {
     const effects = consistencyContext.getStore()?.rollbackEffects;
     let backup;
+    const where = and(
+      eq(Table.id, input.id),
+      isNotNull(Table.privateDigest),
+      input.variant ? eq(Table.variant, input.variant) : undefined,
+    );
     if (effects) {
-      backup = await this.findById(input);
+      // This is an owning cleanup operation, and its rollback must include
+      // a hidden private object even though normal readers cannot see it.
+      const [file] = await this.repository.db
+        .select({ size: Table.size, digest: Table.privateDigest })
+        .from(Table)
+        .where(where)
+        .for("update");
+      if (file) {
+        if (!file.digest || file.size === null)
+          throw new Error("Conflict error. Missing protected File metadata");
+        backup = {
+          digest: file.digest,
+          bytes: await this.directory.read(input.id, file.digest, file.size),
+        };
+      }
     }
     const [row] = await this.repository.db
       .delete(Table)
-      .where(
-        and(
-          eq(Table.id, input.id),
-          isNotNull(Table.privateDigest),
-          input.variant ? eq(Table.variant, input.variant) : undefined,
-        ),
-      )
+      .where(where)
       .returning({ id: Table.id });
     if (row) {
       await this.directory.remove(row.id);

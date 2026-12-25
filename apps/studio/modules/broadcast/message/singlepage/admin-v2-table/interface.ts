@@ -8,6 +8,7 @@ export interface IRecord {
   variant: string;
   expiresAt: string | null;
   payload: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

@@ -470,8 +470,16 @@ try {
     const retired = await watch(tx, path);
     assert.notDeepEqual(retired, present, "The old path must lose its grant");
     assert.notDeepEqual(moved, destination, "The new path must lose its cached denial");
+    await tx.update(Table).set({deletedAt:new Date()}).where(eq(Table.id,row.id));
+    const hidden=await watch(tx,nextPath);
+    assert.notDeepEqual(hidden,moved,"Removing a grant must invalidate that path");
+    assert.deepEqual(await watch(tx,path),retired);
+    await tx.update(Table).set({deletedAt:null}).where(eq(Table.id,row.id));
+    const restored=await watch(tx,nextPath);
+    assert.notDeepEqual(restored,hidden,"Restoring a grant must invalidate a cached denial");
+    assert.deepEqual(await watch(tx,path),retired);
     await tx.delete(Table).where(eq(Table.id, row.id));
-    assert.notDeepEqual(await watch(tx, nextPath), moved);
+    assert.notDeepEqual(await watch(tx, nextPath), restored);
     assert.deepEqual(await watch(tx, path), retired);
     throw rollback;
   }), (error) => error === rollback);

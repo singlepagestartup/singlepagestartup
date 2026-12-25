@@ -102,7 +102,9 @@ function makeTree(directory: string) {
     "backend/app/api/src/lib/apps.ts",
     "backend/app/api/src/lib/bootstrap.ts",
     "frontend/component/src/lib/admin/Component.tsx",
+    "frontend/component/src/lib/admin/ClientComponent.tsx",
     "frontend/component/src/lib/admin/widget/Component.tsx",
+    "frontend/component/src/lib/admin/widget/ClientComponent.tsx",
     "models/widget/frontend/component/src/lib/singlepage/admin/form/interface.ts",
     "models/widget/frontend/component/src/lib/singlepage/admin/form/ClientComponent.tsx",
   ]) {

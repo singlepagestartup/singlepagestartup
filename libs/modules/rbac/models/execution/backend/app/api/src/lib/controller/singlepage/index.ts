@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
-import { Table } from "@sps/rbac/models/execution/backend/repository/database";
+import type { ISelectSchema } from "@sps/rbac/models/execution/backend/repository/database";
 import { RequestSignedInSubject } from "@sps/rbac/models/subject/backend/app/middlewares";
 import { getHttpErrorType } from "@sps/backend-utils";
 import type { Context } from "hono";
@@ -12,7 +12,7 @@ import { CronTick } from "../../../../../middlewares";
 import { knowledgeIndexInputSchema } from "@sps/rbac/models/execution/sdk/model";
 
 @injectable()
-export class Controller extends RESTController<typeof Table.$inferSelect> {
+export class Controller extends RESTController<ISelectSchema> {
   constructor(@inject(DI.IService) private readonly work: Service) {
     super(work);
     const rbac = work.modules.rbac.subject;

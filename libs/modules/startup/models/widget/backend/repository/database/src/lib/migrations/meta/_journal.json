@@ -15,6 +15,13 @@
       "when": 1746275126636,
       "tag": "0001_bouncy_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151263095,
+      "tag": "0002_nifty_zaran",
+      "breakpoints": true
     }
   ]
 }

@@ -24,4 +24,8 @@ export const fields = {
     .uuid("me_id")
     .notNull()
     .references(() => Message.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

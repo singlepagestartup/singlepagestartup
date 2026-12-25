@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
-import { eq } from "drizzle-orm";
+import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
+import { and, eq } from "drizzle-orm";
 import { Table } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 
 @injectable()
@@ -11,7 +11,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .for("update");
   }
 }

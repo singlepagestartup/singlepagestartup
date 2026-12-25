@@ -114,6 +114,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -138,7 +144,8 @@
       "size": null,
       "extension": null,
       "mimeType": null,
-      "slug": "file-example-1"
+      "slug": "file-example-1",
+      "deletedAt": null
     },
     {
       "privateDigest": null,
@@ -160,7 +167,8 @@
       "size": null,
       "extension": null,
       "mimeType": null,
-      "slug": "file-example-2"
+      "slug": "file-example-2",
+      "deletedAt": null
     },
     {
       "privateDigest": null,
@@ -182,7 +190,8 @@
       "size": null,
       "extension": null,
       "mimeType": null,
-      "slug": "file-example-3"
+      "slug": "file-example-3",
+      "deletedAt": null
     }
   ]
 }

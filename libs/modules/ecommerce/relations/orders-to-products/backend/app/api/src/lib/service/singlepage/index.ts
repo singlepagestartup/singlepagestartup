@@ -204,10 +204,11 @@ export class Service extends CRUDService<IModel> {
           }
         }
       }
+      const deleted = await super.delete({ id: row.id });
       for (const id of removed) {
-        await super.delete({ id });
+        if (id !== row.id) await super.delete({ id });
       }
-      return row;
+      return deleted;
     });
   }
 

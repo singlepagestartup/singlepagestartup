@@ -2,7 +2,7 @@ import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import type { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
 import type { Repository } from "../../../repository";
 import type { Service as PaymentIntentService } from "../index";
-import type { IProviderApplication } from "@sps/billing/models/transaction/backend/app/api/src/lib/service/singlepage/provider-payments";
+import type { IProviderApplication } from "@sps/billing/models/transaction/backend/app/api/src/lib/service";
 import Decimal from "decimal.js";
 
 type IPaymentIntent = typeof Table.$inferSelect;

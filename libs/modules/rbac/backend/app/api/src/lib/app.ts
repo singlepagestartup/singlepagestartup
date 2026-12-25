@@ -16,6 +16,8 @@ import {
 import type { Service as RecordPermissionsMigration } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/record-permissions-migration";
 import { RequestRecordCreation } from "@sps/rbac/models/subject/backend/app/middlewares";
 import { Apps } from "./apps";
+import { Repository as PermissionRepository } from "@sps/rbac/models/permission/backend/app/api/src/lib/repository";
+import { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
 import { createService as createExecution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/startup/provider-connections";
 import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/message-notification";
@@ -37,6 +39,10 @@ export class App extends ModuleApp<Apps> implements IApp {
   }
 
   protected override configureApps() {
+    PermissionRepository.configureRoleAudience(this.assembly, {
+      inspect: RoleRepository.permissionAudience,
+      validate: RoleRepository.validatePermissionAudience,
+    });
     const work = createExecution(this.assembly);
     const subject = work.modules.rbac.subject;
     const chatNotifications = new MessageNotification(subject);

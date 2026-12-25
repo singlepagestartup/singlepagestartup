@@ -12,6 +12,7 @@ interface IGrant {
   path: string;
   method: string;
   type: string;
+  deletedAt?: Date;
 }
 
 const recordId = "00000000-0000-4000-8000-000000000448";
@@ -25,14 +26,16 @@ function setup(permissions: IGrant[]) {
   const service = new Service({} as never);
   service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
     const filters = params?.filters?.and ?? [];
-    const rows = permissions.filter((permission) =>
-      filters.every(({ column, method, value }) => {
-        const field = Reflect.get(permission, column);
-        if (method === "like") {
-          return typeof field === "string" && field.includes(String(value));
-        }
-        return field === value;
-      }),
+    const rows = permissions.filter(
+      (permission) =>
+        Boolean(permission.deletedAt) === (params?.deleted === "only") &&
+        filters.every(({ column, method, value }) => {
+          const field = Reflect.get(permission, column);
+          if (method === "like") {
+            return typeof field === "string" && field.includes(String(value));
+          }
+          return field === value;
+        }),
     );
     if (
       params?.orderBy?.and?.some(
@@ -301,4 +304,39 @@ it.each([
   await expect(resolve("/public/file.txt")).resolves.toMatchObject({
     permission: undefined,
   });
+});
+
+it("keeps a revoked concrete permission closed under an active public template", async () => {
+  const base = "/api/blog/categories";
+  const route = base + "/" + recordId;
+  const { resolve } = setup([
+    { ...grant("revoked", route), deletedAt: new Date() },
+    grant("template", base + "/:uuid"),
+    grant("wide", "*"),
+  ]);
+  expect((await resolve(route)).permission).toBeUndefined();
+  expect((await resolve(base + "/" + otherId)).permission?.id).toBe("template");
+});
+it.each([
+  ["POST", "restore"],
+  ["DELETE", "destroy"],
+])("requires an explicit %s action grant for %s", async (method, action) => {
+  const base = "/api/blog/categories";
+  const permissions = [
+    grant("wildcard", "*", method),
+    grant("ordinary", base + "/:uuid", method),
+  ];
+  const { service } = setup(permissions);
+  const resolve = () =>
+    service.resolveByRoute({
+      permission: {
+        type: "HTTP",
+        route: base + "/" + recordId + "/" + action,
+        method,
+      },
+      deletedRecord: true,
+    });
+  expect((await resolve()).permission).toBeUndefined();
+  permissions.push(grant("action", base + "/:uuid/" + action, method));
+  expect((await resolve()).permission?.id).toBe("action");
 });

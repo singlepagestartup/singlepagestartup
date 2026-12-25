@@ -13,4 +13,8 @@ export const fields = {
     .notNull()
     .references(() => Role.id, { onDelete: "cascade" }),
   ecommerceModuleProductId: pgCore.uuid("ee_me_pt_id").notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

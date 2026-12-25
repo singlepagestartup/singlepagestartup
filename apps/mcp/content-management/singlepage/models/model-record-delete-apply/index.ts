@@ -12,7 +12,7 @@ export const modelRecordDeleteApplyTool = defineTool(
   "model-record-delete-apply",
   {
     title: "Apply SinglePageStartup model delete",
-    description: `Delete a model record only after model-record-delete-preview returned a matching confirmation token.${DELETE_SAFETY_DESCRIPTION}`,
+    description: `Mark a model record as deleted only after model-record-delete-preview returned a matching confirmation token.${DELETE_SAFETY_DESCRIPTION}`,
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,

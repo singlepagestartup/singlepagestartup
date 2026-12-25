@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -56,7 +57,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: taskId }],
     });
-    const query = this.db.select().from(Table).where(eq(Table.id, taskId));
+    const query = this.db
+      .select()
+      .from(Table)
+      .where(and(activeRecord(Table), eq(Table.id, taskId)));
     if (lock) {
       const [row] = await query.for("update");
       return row;
@@ -121,7 +125,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .select()
       .from(Table)
-      .where(and(...predicates))
+      .where(and(activeRecord(Table), ...predicates))
       .orderBy(desc(Table.updatedAt), desc(Table.id))
       .limit(limit + 1);
     return updatedPage(rows, limit);
@@ -134,6 +138,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           inArray(Table.id, ids),
           eq(Table.status, "waiting"),
           lte(Table.nextActionAt, now),
@@ -148,7 +153,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(and(eq(Table.status, "waiting"), lte(Table.nextActionAt, now)))
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.status, "waiting"),
+          lte(Table.nextActionAt, now),
+        ),
+      )
       .orderBy(asc(Table.nextActionAt), asc(Table.id))
       .limit(limit);
   }
@@ -162,7 +173,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [task] = await this.db
       .update(Table)
       .set(data)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .returning();
     return task;
   }

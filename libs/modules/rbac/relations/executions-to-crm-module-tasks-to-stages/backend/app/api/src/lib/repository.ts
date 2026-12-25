@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
+  activeRecord,
   consistencyContext,
   DatabaseRepository,
   trackRepositoryRead,
@@ -43,6 +44,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           .from(destination)
           .where(
             and(
+              activeRecord(destination),
               eq(destination.executionId, Execution.id),
               eq(destination.variant, "stage"),
               isNull(destination.appliedRevision),
@@ -65,6 +67,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Execution)
       .where(
         and(
+          activeRecord(Execution),
           inArray(Execution.id, executionsForMessage(messageId)),
           or(
             inArray(Execution.state, ["stale", "failed"]),
@@ -105,6 +108,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(MessageLink)
       .where(
         and(
+          activeRecord(MessageLink),
           eq(MessageLink.executionId, Execution.id),
           eq(MessageLink.variant, "output"),
         ),
@@ -115,14 +119,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(
         Table,
         and(
+          activeRecord(Table),
           eq(Table.executionId, Execution.id),
           eq(Table.variant, "origin-stage"),
         ),
       )
-      .innerJoin(TaskStage, eq(TaskStage.id, Table.crmModuleTaskStageId))
+      .innerJoin(
+        TaskStage,
+        and(
+          activeRecord(TaskStage),
+          eq(TaskStage.id, Table.crmModuleTaskStageId),
+        ),
+      )
       .innerJoin(
         Participant,
         and(
+          activeRecord(Participant),
           eq(Participant.executionId, Execution.id),
           eq(Participant.variant, "executor"),
           eq(Participant.origin, true),
@@ -130,11 +142,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .innerJoin(
         SubjectProfile,
-        eq(SubjectProfile.subjectId, Participant.subjectId),
+        and(
+          activeRecord(SubjectProfile),
+          eq(SubjectProfile.subjectId, Participant.subjectId),
+        ),
       )
       .innerJoin(
         Read,
         and(
+          activeRecord(Read),
           eq(Read.profileId, SubjectProfile.socialModuleProfileId),
           eq(Read.messageId, messageId),
           eq(Read.variant, "read"),
@@ -142,6 +158,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .where(
         and(
+          activeRecord(Execution),
           eq(TaskStage.taskId, taskId),
           inArray(Execution.id, executionsForMessage(messageId)),
           eq(Execution.state, "delivered"),
@@ -183,9 +200,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const origin = this.db
       .select({ id: Table.id })
       .from(Table)
-      .innerJoin(TaskStage, eq(TaskStage.id, Table.crmModuleTaskStageId))
+      .innerJoin(
+        TaskStage,
+        and(
+          activeRecord(TaskStage),
+          eq(TaskStage.id, Table.crmModuleTaskStageId),
+        ),
+      )
       .where(
         and(
+          activeRecord(Table),
           eq(Table.executionId, Execution.id),
           eq(Table.variant, "event"),
           eq(TaskStage.id, input.eventId),
@@ -198,12 +222,28 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [accepted] = await this.db
       .select({ id: Execution.id })
       .from(Execution)
-      .innerJoin(stage, eq(stage.executionId, Execution.id))
-      .innerJoin(TaskStage, eq(TaskStage.id, stage.crmModuleTaskStageId))
-      .innerJoin(requester, eq(requester.executionId, Execution.id))
-      .innerJoin(executor, eq(executor.executionId, Execution.id))
+      .innerJoin(
+        stage,
+        and(activeRecord(stage), eq(stage.executionId, Execution.id)),
+      )
+      .innerJoin(
+        TaskStage,
+        and(
+          activeRecord(TaskStage),
+          eq(TaskStage.id, stage.crmModuleTaskStageId),
+        ),
+      )
+      .innerJoin(
+        requester,
+        and(activeRecord(requester), eq(requester.executionId, Execution.id)),
+      )
+      .innerJoin(
+        executor,
+        and(activeRecord(executor), eq(executor.executionId, Execution.id)),
+      )
       .where(
         and(
+          activeRecord(Execution),
           eq(TaskStage.taskId, input.taskId),
           input.eventKind === "customer-message"
             ? inArray(Execution.id, executionsForMessage(input.messageId!))
@@ -266,11 +306,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
         taskId: TaskStage.taskId,
       })
       .from(Table)
-      .innerJoin(TaskStage, eq(TaskStage.id, Table.crmModuleTaskStageId))
-      .innerJoin(Execution, eq(Execution.id, Table.executionId))
+      .innerJoin(
+        TaskStage,
+        and(
+          activeRecord(TaskStage),
+          eq(TaskStage.id, Table.crmModuleTaskStageId),
+        ),
+      )
+      .innerJoin(
+        Execution,
+        and(activeRecord(Execution), eq(Execution.id, Table.executionId)),
+      )
       .innerJoin(
         Participant,
         and(
+          activeRecord(Participant),
           eq(Participant.executionId, Execution.id),
           eq(Participant.variant, "executor"),
           eq(Participant.origin, true),
@@ -279,6 +329,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         originLink,
         and(
+          activeRecord(originLink),
           eq(originLink.executionId, Execution.id),
           eq(originLink.variant, "event"),
         ),
@@ -286,12 +337,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         origin,
         and(
+          activeRecord(origin),
           eq(origin.id, originLink.crmModuleTaskStageId),
           eq(origin.taskId, TaskStage.taskId),
         ),
       )
       .where(
         and(
+          activeRecord(Table),
           eq(Table.variant, "stage"),
           eq(TaskStage.variant, "current"),
           eq(Table.appliedRevision, TaskStage.revision),
@@ -324,10 +377,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
       this.db
         .select({ id: Table.id })
         .from(Table)
-        .innerJoin(TaskStage, eq(TaskStage.id, Table.crmModuleTaskStageId))
-        .innerJoin(approval, eq(approval.taskId, TaskStage.taskId))
+        .innerJoin(
+          TaskStage,
+          and(
+            activeRecord(TaskStage),
+            eq(TaskStage.id, Table.crmModuleTaskStageId),
+          ),
+        )
+        .innerJoin(
+          approval,
+          and(activeRecord(approval), eq(approval.taskId, TaskStage.taskId)),
+        )
         .where(
           and(
+            activeRecord(Table),
             eq(Table.executionId, Execution.id),
             eq(Table.variant, "origin-stage"),
             eq(approval.id, approvalId),
@@ -345,6 +408,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Execution)
       .where(
         and(
+          activeRecord(Execution),
           inArray(Execution.id, executionIds),
           sameTask ? exists(sameTask) : undefined,
           eq(Execution.state, "delivered"),
@@ -382,7 +446,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         revision: TaskStage.revision,
       })
       .from(TaskStage)
-      .where(inArray(TaskStage.id, ids));
+      .where(and(activeRecord(TaskStage), inArray(TaskStage.id, ids)));
     const stage = rows.find(({ id }) => id === stageId);
     if (!stage || stage.variant === "history") {
       throw new Error(

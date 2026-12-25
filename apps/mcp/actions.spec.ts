@@ -70,6 +70,9 @@ describe("MCP project guidance delivery", () => {
         "model-record-update",
         "model-record-delete-preview",
         "model-record-delete-apply",
+        "model-record-restore",
+        "model-record-destroy-preview",
+        "model-record-destroy-apply",
         "relation-record-count",
         "relation-record-find",
         "relation-record-get",
@@ -77,6 +80,9 @@ describe("MCP project guidance delivery", () => {
         "relation-record-update",
         "relation-record-delete-preview",
         "relation-record-delete-apply",
+        "relation-record-restore",
+        "relation-record-destroy-preview",
+        "relation-record-destroy-apply",
         "page-preview",
       ]);
       expect(resources.resources.map(({ name, uri }) => [name, uri])).toEqual([
@@ -102,15 +108,44 @@ describe("MCP project guidance delivery", () => {
       ).toMatchObject({
         dryRun: { default: true },
       });
+      for (const kind of ["model", "relation"]) {
+        const tool = (operation: string) =>
+          tools.tools.find(
+            (entry) => entry.name === `${kind}-record-${operation}`,
+          )!;
+        for (const operation of ["find", "get", "count"]) {
+          expect(tool(operation).inputSchema.properties?.deleted).toMatchObject(
+            { const: "only" },
+          );
+        }
+        expect(tool("destroy-preview").annotations?.readOnlyHint).toBe(true);
+        expect(tool("restore").inputSchema.required).toEqual(
+          expect.arrayContaining(["module", kind, "id", "deletedAt"]),
+        );
+        expect(tool("destroy-apply").inputSchema.required).toEqual(
+          expect.arrayContaining([
+            "module",
+            kind,
+            "id",
+            "deletedAt",
+            "confirmationToken",
+            "confirm",
+          ]),
+        );
+      }
       const mutations = new Set([
         "ecommerce-offer-create",
         "ecommerce-catalogue-attribute-set",
         "model-record-create",
         "model-record-update",
         "model-record-delete-apply",
+        "model-record-restore",
+        "model-record-destroy-apply",
         "relation-record-create",
         "relation-record-update",
         "relation-record-delete-apply",
+        "relation-record-restore",
+        "relation-record-destroy-apply",
       ]);
       for (const { name, annotations } of tools.tools) {
         expect(annotations).toEqual({

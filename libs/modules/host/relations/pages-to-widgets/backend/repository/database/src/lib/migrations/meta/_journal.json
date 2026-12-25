@@ -8,6 +8,13 @@
       "when": 1737754272291,
       "tag": "0000_supreme_kulan_gath",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151267970,
+      "tag": "0001_outstanding_iron_fist",
+      "breakpoints": true
     }
   ]
 }

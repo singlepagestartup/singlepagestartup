@@ -15,4 +15,8 @@ export const fields = {
    * conditional update can claim the row in one write.
    */
   consumedAt: pgCore.timestamp("consumed_at", { mode: "date" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

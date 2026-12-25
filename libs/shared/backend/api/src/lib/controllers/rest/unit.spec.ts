@@ -306,6 +306,34 @@ describe("REST Controller", () => {
     expect(findRoute(controller, "/")?.middlewares).toEqual([own]);
   });
 
+  it("retains lifecycle operations and guards on a custom writable collection only", () => {
+    const guard = jest.fn();
+    const explicit = jest.fn();
+    const custom = new CustomController(createService(), [
+      {
+        method: "DELETE",
+        path: "/:uuid",
+        handler: jest.fn(),
+        middlewares: [guard],
+      },
+      { method: "POST", path: "/:uuid/restore", handler: explicit },
+    ]);
+    const restore = custom.httpRoutes.filter(
+      (row) => row.path === "/:uuid/restore",
+    );
+    expect(restore).toHaveLength(1);
+    expect(
+      custom.httpRoutes.find((row) => row.path === "/:uuid/destroy"),
+    ).toMatchObject({
+      method: "DELETE",
+      middlewares: [guard],
+    });
+    const readOnly = new CustomController(createService(), [
+      { method: "GET", path: "/", handler: jest.fn() },
+    ]);
+    expect(readOnly.httpRoutes).toHaveLength(1);
+  });
+
   it("binds Telegram functions to the controller and preserves middleware objects", async () => {
     class TelegramController extends Controller<Record<string, unknown>> {
       constructor(

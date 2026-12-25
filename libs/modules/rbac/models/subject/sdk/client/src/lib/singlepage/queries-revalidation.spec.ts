@@ -1,3 +1,5 @@
+/** @jest-environment jsdom */
+
 const effects: Array<() => () => void> = [];
 let subscribers: Array<(state: unknown) => void> = [];
 jest.mock("react", () => ({
@@ -6,7 +8,7 @@ jest.mock("react", () => ({
 }));
 jest.mock("@tanstack/react-query", () => ({
   ...jest.requireActual("@tanstack/react-query"),
-  useQuery: (options: unknown) => options,
+  useQuery: jest.fn((options: unknown) => options),
 }));
 jest.mock("@sps/shared-frontend-client-store", () => ({
   globalActionsStore: {
@@ -26,6 +28,7 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
 }));
 jest.mock("@paralleldrive/cuid2", () => ({ createId: () => "request" }));
 
+import { QueryObserver, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@sps/shared-frontend-client-api";
 import { action as profiles } from "./social-module/profile/find";
 import { action as avatar } from "./social-module/profile/find-by-id/avatar/find";
@@ -46,7 +49,14 @@ const readers = [
   ["me", me, { subjectId: "owner" }, "rbac.subjects"],
 ] as const;
 
+function setSubject(id: string) {
+  const claims = btoa(JSON.stringify({ subject: { id } })).replace(/=+$/, "");
+  document.cookie = `rbac.subject.jwt=header.${claims}.test; path=/`;
+}
+
 beforeEach(() => {
+  setSubject("owner");
+  jest.mocked(useQuery).mockClear();
   effects.length = 0;
   queryClient.clear();
   jest.useFakeTimers();
@@ -97,10 +107,28 @@ it.each(readers)(
         meta: { topics: ["project.custom"], screen: "custom" },
       },
     });
-    expect(options.enabled).toBe(false);
+    const observer = new QueryObserver(queryClient, options);
+    expect(observer.getCurrentResult().isEnabled).toBe(false);
     expect(options.meta).toEqual({
       topics: ["project.custom"],
       screen: "custom",
     });
   },
 );
+
+it("stops a previously enabled me reader when the current subject changes", () => {
+  const enabled = jest.fn(() => true);
+  me({ subjectId: "owner", reactQueryOptions: { enabled } });
+  const [options] = jest.mocked(useQuery).mock.calls[0];
+  const observer = new QueryObserver(queryClient, options);
+  expect(observer.getCurrentResult().isEnabled).toBe(true);
+
+  enabled.mockReturnValue(false);
+  observer.setOptions(options);
+  expect(observer.getCurrentResult().isEnabled).toBe(false);
+
+  enabled.mockReturnValue(true);
+  setSubject("other");
+  observer.setOptions(options);
+  expect(observer.getCurrentResult().isEnabled).toBe(false);
+});

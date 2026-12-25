@@ -11,6 +11,8 @@ import { Table as SubjectFile } from "@sps/rbac/relations/subjects-to-file-stora
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
+import { Table as PublishedBy } from "@sps/social/relations/profiles-to-blog-module-articles/backend/repository/database";
+import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
@@ -24,7 +26,7 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { cleanAccount, cleanPurchase, cleanWallet } from "../browser-cleanup";
 
 import { cleanConsultations } from "./consultation-cleanup";
@@ -34,6 +36,7 @@ interface IRun {
   started: Date;
   guests: Set<string>;
   emails: Set<string>;
+  registrationIds: Set<string>;
 }
 
 // Only new guests observed in the test contexts are eligible, including after logout.
@@ -42,6 +45,7 @@ export async function cleanVisitors({
   started,
   guests,
   emails,
+  registrationIds,
   consultations,
 }: IRun) {
   const database = getDrizzle({});
@@ -80,16 +84,31 @@ export async function cleanVisitors({
       for (const wallet of wallets) await cleanWallet(wallet.id);
       await cleanAccount(subjects, { id, identityId: identities[0]?.id });
     }
+    // Consumed codes retain only a rate key, so match the exact challenges
+    // issued to this run's generated accounts instead of searching by email.
+    await db
+      .delete(Action)
+      .where(
+        and(
+          inArray(Action.id, [...registrationIds]),
+          gte(Action.createdAt, started),
+          eq(
+            sql<string>`${Action.payload}->>'type'`,
+            "password-registration-code",
+          ),
+        ),
+      );
   });
   const leftovers = await Promise.all([
     database.$count(Subject, inArray(Subject.id, [...guests])),
     database.$count(Identity, inArray(Identity.email, [...emails])),
     database.$count(Order, inArray(Order.id, orders)),
     database.$count(Wallet, inArray(Wallet.id, accounts)),
+    database.$count(Action, inArray(Action.id, [...registrationIds])),
   ]);
   if (leftovers.some((count) => count > 0)) {
     throw new Error(
-      "Browser run left visitors, identities, orders or wallets in the database",
+      "Browser run left visitors, registration codes, identities, orders or wallets in the database",
     );
   }
 }
@@ -132,7 +151,7 @@ export async function cleanAvatar(
     );
   for (const { id } of profiles) {
     const files = await database
-      .select({ id: FileRecord.id })
+      .select({ id: FileRecord.id, deletedAt: FileRecord.deletedAt })
       .from(FileRecord)
       .where(
         and(
@@ -140,7 +159,16 @@ export async function cleanAvatar(
           uploaded,
         ),
       );
-    for (const file of files) await fileStorageModuleFileApi.delete(file);
+    for (const { id, deletedAt } of files) {
+      const version =
+        deletedAt ?? (await fileStorageModuleFileApi.delete({ id })).deletedAt;
+      if (!version) throw new Error("Avatar cleanup requires a deleted File");
+      await fileStorageModuleFileApi.destroy({
+        id,
+        deletedAt: version,
+        confirm: true,
+      });
+    }
     await database
       .delete(Action)
       .where(
@@ -174,6 +202,26 @@ export async function cleanPublication(
         await publications.delete({ ...scope, articleId: article.id });
       }
     }
+    // The author may already have removed the publication through the UI.
+    // The workspace hides it, but ownership survives until physical cleanup.
+    const removed = await database
+      .select({ id: Article.id, deletedAt: Article.deletedAt })
+      .from(PublishedBy)
+      .innerJoin(Article, eq(PublishedBy.blogModuleArticleId, Article.id))
+      .where(
+        and(
+          eq(PublishedBy.profileId, profileId),
+          eq(Article.adminTitle, title),
+        ),
+      );
+    for (const article of removed) {
+      if (!article.deletedAt) throw new Error("Missing deleted publication");
+      await subjects.modules.blog.article.destroy({
+        id: article.id,
+        deletedAt: article.deletedAt.toISOString(),
+        confirm: true,
+      });
+    }
   }
   const files = await database
     .select({ id: FileRecord.id, variant: FileRecord.variant })
@@ -189,8 +237,12 @@ export async function cleanPublication(
         eq(FileRecord.variant, privatePublicationFileVariant),
       ),
     );
-  for (const file of files)
+  for (const file of files) {
+    await subjects.repository.removeRecordPermissions([
+      protectedFileContentPath("me", file.id),
+    ]);
     await subjects.modules.fileStorage.file.privateContent.delete(file);
+  }
   if (
     (await database.$count(Article, eq(Article.adminTitle, title))) ||
     (await database.$count(FileRecord, eq(FileRecord.adminTitle, name)))

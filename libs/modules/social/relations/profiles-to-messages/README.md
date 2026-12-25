@@ -4,8 +4,12 @@
 
 The `default` relation identifies the author of a message. The `read` relation
 records when a Profile viewed or processed that message. Each Profile can have
-one read receipt per Message. `createdAt` on a receipt is the time of its
-first recorded read. Web clients record a read from the visible message row.
+one active read receipt per Message. Its `createdAt` records the first read.
+Repeated reads keep the same receipt. If an archived system receipt exists,
+the next read creates a new active receipt. Only the chat read operation
+can record a read. Standard CRUD cannot change a receipt, including through
+restore or permanent deletion.
+Web clients record a read from the visible message row.
 Agents record a read as part of their successful processing transaction.
 
 ## Fields
@@ -13,6 +17,7 @@ Agents record a read as part of their successful processing transaction.
 - `id`: unique identifier (UUID).
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
+- `deletedAt`: time of deletion, or `null` for an active link.
 - `variant`: relationship to the message.
 - `orderIndex`: ordering index for display.
 - `className`: optional CSS class name.

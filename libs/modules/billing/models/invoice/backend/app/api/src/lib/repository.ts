@@ -1,16 +1,33 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Table } from "@sps/billing/models/invoice/backend/repository/database";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.provider === "wallet" || record.variant === "service-result") {
+      throw new Error(
+        "Permission error. Wallet checkout invoices are server managed",
+      );
+    }
+    if (record.status === "paid") {
+      throw new Error(
+        "Conflict error. Paid invoices belong to the payment history",
+      );
+    }
+  }
+
   async walletAmount(id: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: id }],
@@ -18,7 +35,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ amount: sql<string>`${Table.amount}::text` })
       .from(Table)
-      .where(eq(Table.id, id));
+      .where(and(activeRecord(Table), eq(Table.id, id)));
     return row?.amount;
   }
 
@@ -44,7 +61,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .for("update");
   }
 }

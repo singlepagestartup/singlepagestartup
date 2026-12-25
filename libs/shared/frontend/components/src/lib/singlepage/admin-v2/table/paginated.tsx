@@ -4,6 +4,10 @@ import { useContext, useEffect } from "react";
 import { AdminRelationTabTitle } from "../form/relations";
 import { Component as TableController } from "../table-controller/client";
 import { useTableContext } from "../table-controller/Context";
+import {
+  DeletedRecords,
+  type IAdminRecordsApi,
+} from "../table-controller/Access";
 import { Component as Skeleton } from "./Skeleton";
 import type {
   IPaginatedTableProps,
@@ -16,6 +20,24 @@ const defaultSearchableFields = [
 ] satisfies IReadOnlyTableSearchField[];
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function DeletedCount({
+  api,
+  filters,
+}: {
+  api: IAdminRecordsApi;
+  filters: IReadOnlyTableQueryProps["params"]["filters"];
+}) {
+  const { setState } = useTableContext() ?? {};
+  const { data, isError } = api.count({ params: { filters, deleted: "only" } });
+  useEffect(() => {
+    if (typeof data === "number")
+      setState?.((previous) =>
+        previous.total === data ? previous : { ...previous, total: data },
+      );
+  }, [data, setState]);
+  return isError ? <p role="alert">Couldn’t load the count.</p> : null;
+}
 
 interface IRecordsProps<M extends { id: string }> extends Pick<
   IPaginatedTableProps<M>,
@@ -36,8 +58,11 @@ function Records<M extends { id: string }>({
     setState,
   } = useTableContext() ?? {};
 
+  const deleted = useContext(DeletedRecords);
+  const { deleted: _ignored, ...base } = apiProps?.params ?? {};
   const params: IReadOnlyTableQueryProps["params"] = {
-    ...apiProps?.params,
+    ...base,
+    ...(deleted && { deleted: "only" }),
     offset,
     limit: limit + 1,
   };
@@ -60,7 +85,13 @@ function Records<M extends { id: string }>({
   }
 
   const query = useRecords({ params, options: apiProps?.options });
-  const rows = query.status === "success" ? (query.data ?? []) : [];
+  const rows =
+    query.status === "success"
+      ? (query.data ?? []).filter(
+          (row) =>
+            Boolean("deletedAt" in row && row.deletedAt) === Boolean(deleted),
+        )
+      : [];
   const hasNextPage = rows.length > limit;
   const emptyPage = query.status === "success" && rows.length === 0;
 
@@ -95,7 +126,12 @@ function Records<M extends { id: string }>({
     return <p role="alert">Couldn’t load records.</p>;
   }
 
-  return renderRows(rows.slice(0, limit));
+  return (
+    <>
+      {deleted && <DeletedCount api={deleted} filters={params.filters} />}
+      {renderRows(rows.slice(0, limit))}
+    </>
+  );
 }
 
 export function PaginatedTable<M extends { id: string }>({
@@ -112,6 +148,7 @@ export function PaginatedTable<M extends { id: string }>({
         <h2 className="text-lg font-semibold">{props.title}</h2>
       )}
       <TableController
+        records={props.records ?? props.useRecords.adminRecords}
         module={props.module}
         name={props.name}
         type={props.type}

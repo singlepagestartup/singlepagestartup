@@ -10,4 +10,8 @@ export const fields = {
     .timestamp("expires_at", { mode: "date" })
     .default(sql`NOW() + INTERVAL '1 hour'`),
   payload: pgCore.text("payload").notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

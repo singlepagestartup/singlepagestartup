@@ -1,15 +1,46 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/knowledge/models/chunk/backend/repository/database";
-import { sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
+
+export interface IChunkOwnership {
+  visible(id: typeof Table.id, includeUnlinked: boolean): SQL;
+  track(db: Repository["db"]): Promise<void>;
+  linked(db: Repository["db"], id: string): Promise<boolean>;
+}
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  ownership?: IChunkOwnership;
+
+  protected override async trackRead(
+    filters?: Parameters<typeof trackRepositoryRead>[2],
+  ) {
+    await super.trackRead(filters);
+    await this.ownership?.track(this.db);
+  }
+
+  protected override get readScope() {
+    return this.ownership?.visible(Table.id, true) ?? sql`false`;
+  }
+
+  async purgeUnlinked(id: string) {
+    await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(eq(Table.id, id))
+      .for("update");
+    if (!this.ownership) throw new Error("Missing Knowledge chunk ownership");
+    if (!(await this.ownership.linked(this.db, id)))
+      await this.purgeForMaintenance(id);
+  }
+
   async hasEmbeddingIndex(ids: string[], embeddingIndex?: string) {
     if (!ids.length) {
       return false;
@@ -24,7 +55,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ id: Table.id })
       .from(Table)
       .where(
-        sql`${Table.id} = ANY(${sql.param(ids)}::uuid[]) AND ${matchesIndex}`,
+        and(
+          activeRecord(Table),
+          sql`${Table.id} = ANY(${sql.param(ids)}::uuid[])`,
+          matchesIndex,
+        ),
       )
       .limit(1);
     return Boolean(row);
@@ -55,9 +90,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const indexScope = props.embeddingIndex
       ? sql`${byId} AND ${Table.metadata}->>'embeddingIndex' = ${props.embeddingIndex}`
       : sql`${byId} AND ${Table.metadata}->>'embeddingIndex' IS NULL`;
-    const scope = props.excludeIds?.length
-      ? sql`${indexScope} AND NOT (${Table.id} = ANY(${sql.param(props.excludeIds)}::uuid[]))`
-      : indexScope;
+    // Scoped IDs already come from visible links in this read snapshot.
+    // In a global search, reject orphaned candidates before ranking their text.
+    if (!props.ids) {
+      await this.ownership?.track(this.db);
+    }
+    const scope = and(
+      activeRecord(Table),
+      indexScope,
+      props.ids
+        ? undefined
+        : (this.ownership?.visible(Table.id, false) ?? sql`false`),
+      props.excludeIds?.length
+        ? sql`NOT (${Table.id} = ANY(${sql.param(props.excludeIds)}::uuid[]))`
+        : undefined,
+    );
     if (props.materialized) {
       const rows = await this.db.execute(sql`WITH candidates AS MATERIALIZED (
         SELECT id, text, chunk_index AS "chunkIndex", metadata, embedding FROM ${Table}

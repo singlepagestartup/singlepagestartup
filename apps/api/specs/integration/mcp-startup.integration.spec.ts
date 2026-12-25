@@ -1,7 +1,7 @@
 /**
  * BDD Suite: inherited MCP operations and a scoped Startup Article service.
  * Given the generic MCP tools and a project Article service in an API assembly
- * When an MCP client reads or creates an Article through the public SDK
+ * When an MCP client edits an Article and its category link through the public SDK
  * Then the mounted controller calls the project service under the caller's access,
  * and a local preview makes no API request.
  */
@@ -16,12 +16,16 @@ import { Hono } from "hono";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
-import { createAppAssembly, registerRecordRoute, type IRepository } from "@sps/shared-backend-api";
+import { createAppAssembly, configureRecordAccess, registerRecordRoute, type IRepository } from "@sps/shared-backend-api";
 import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import { route as articleRoute, type IModel } from "@sps/blog/models/article/sdk/model";
 import { serviceBootstrap } from "@sps/blog/models/article/backend/app/api/src/lib/bootstrap";
 import { Configuration } from "@sps/blog/models/article/backend/app/api/src/lib/configuration";
 import { Service as StartupArticleService } from "@sps/blog/models/article/backend/app/api/src/lib/service";
+import { route as linkRoute } from "@sps/blog/relations/categories-to-articles/sdk/model";
+import { serviceBootstrap as linkBootstrap } from "@sps/blog/relations/categories-to-articles/backend/app/api/src/lib/bootstrap";
+import { Configuration as LinkConfiguration } from "@sps/blog/relations/categories-to-articles/backend/app/api/src/lib/configuration";
+import { Service as LinkService } from "@sps/blog/relations/categories-to-articles/backend/app/api/src/lib/service";
 import { createMcpServer } from "./apps/mcp/actions";
 import { composeMcpCatalog } from "./apps/mcp/content-management/registrations";
 import { singlepage } from "./apps/mcp/content-management/singlepage";
@@ -32,25 +36,60 @@ const id = "10000000-0000-4000-8000-000000000001";
 const createdId = "10000000-0000-4000-8000-000000000002";
 const path = articleRoute + "/" + id;
 const createdPath = articleRoute + "/" + createdId;
+const linkId = "10000000-0000-4000-8000-000000000003";
+const linkPath = linkRoute + "/" + linkId;
+const targets = [path, linkPath];
+const collections = [articleRoute, linkRoute];
+let allowDestroy = false;
 const allowed = "mcp-fixture-reader";
 const denied = "mcp-fixture-visitor";
 const configuration = new Configuration().getConfiguration();
 const unexpectedRepositoryCall = async () => {
   throw new Error("This computed Article fixture does not use a database repository");
 };
-const repository: IRepository = {
-  configuration,
-  find: unexpectedRepositoryCall,
-  count: unexpectedRepositoryCall,
-  findByField: unexpectedRepositoryCall,
-  findFirstByField: unexpectedRepositoryCall,
-  insert: unexpectedRepositoryCall,
-  deleteFirstByField: unexpectedRepositoryCall,
-  updateFirstByField: unexpectedRepositoryCall,
-  consumeFirstByField: unexpectedRepositoryCall,
-  dump: unexpectedRepositoryCall,
-  seed: unexpectedRepositoryCall,
-};
+// Keep the real inherited CRUD methods, request middleware and handlers.
+function lifecycleRepository(configuration, records): IRepository {
+  const visible = (record, deleted) => record && Boolean(record.deletedAt) === (deleted === "only");
+  const rows = (props) => Array.from(records.values()).filter((row) => visible(row, props?.params?.deleted));
+  let revision = 0;
+  return {
+    configuration,
+    find: async (props) => rows(props),
+    count: async (props) => rows(props).length,
+    findByField: unexpectedRepositoryCall,
+    findFirstByField: async (field, id, deleted) => {
+      assert.equal(field, "id");
+      const record = records.get(id);
+      return visible(record, deleted) ? record : null;
+    },
+    delete: async ({ id }) => {
+      const current = records.get(id);
+      assert(visible(current));
+      const deleted = { ...current, deletedAt: new Date(date.getTime() + ++revision) };
+      records.set(id, deleted);
+      return deleted;
+    },
+    restore: async ({ id, deletedAt }) => {
+      const current = records.get(id);
+      assert.equal(current.deletedAt.toISOString(), deletedAt);
+      const restored = { ...current, deletedAt: null };
+      records.set(id, restored);
+      return restored;
+    },
+    destroy: async ({ id, deletedAt, confirm }) => {
+      assert.equal(records.get(id).deletedAt.toISOString(), deletedAt);
+      assert.equal(confirm, true);
+      assert(records.delete(id));
+      return { id, destroyed: true };
+    },
+    insert: unexpectedRepositoryCall,
+    deleteFirstByField: unexpectedRepositoryCall,
+    updateFirstByField: unexpectedRepositoryCall,
+    consumeFirstByField: unexpectedRepositoryCall,
+    dump: unexpectedRepositoryCall,
+    seed: unexpectedRepositoryCall,
+  };
+}
 const date = new Date("2026-01-01T00:00:00.000Z");
 const article: IModel = {
   id,
@@ -66,18 +105,35 @@ const article: IModel = {
   description: {},
 };
 const articles = new Map([[id, article]]);
+const repository = {
+  ...lifecycleRepository(configuration, articles),
+  // The fixture is single-threaded. Article wraps deletion in its write lock.
+  inTransaction: async (operation) => operation(),
+  lockForWrite: async (articleId) => assert(articles.has(articleId)),
+};
+const links = new Map([[linkId, {
+  id: linkId,
+  createdAt: date,
+  updatedAt: date,
+  variant: "default",
+  orderIndex: 0,
+  className: null,
+  categoryId: "10000000-0000-4000-8000-000000000004",
+  articleId: id,
+}]]);
+const linkConfiguration = new LinkConfiguration().getConfiguration();
+const linkRepository = lifecycleRepository(linkConfiguration, links);
 const operations: string[] = [];
 
 function projectArticle(record: IModel): IModel {
   return { ...record, title: { en: "Project: " + record.title?.en } };
 }
 
-// Override only this Article service for the mounted application. Its state is
-// an in-process fixture, so this scenario neither needs nor changes the database.
+// Project-specific presentation wraps the inherited Article lookup.
 class ProjectArticleService extends StartupArticleService {
-  override async findById(props: { id: string }) {
+  override async findById(props: { id: string; params?: { deleted?: "only" } }) {
     operations.push("read");
-    const record = articles.get(props.id);
+    const record = await super.findById(props);
     return record ? projectArticle(record) : null;
   }
 
@@ -98,11 +154,19 @@ class ProjectArticleService extends StartupArticleService {
 
 const assembly = createAppAssembly(({ overrideServiceWith }) => {
   overrideServiceWith(serviceBootstrap, () => new ProjectArticleService(repository));
+  overrideServiceWith(linkBootstrap, () => new LinkService(linkRepository));
 });
 const { app: articleApp, service } = await serviceBootstrap.bootstrap(assembly);
 assert(service instanceof ProjectArticleService);
 assert.equal(articleApp.controller.service, service);
 registerRecordRoute(articleRoute, configuration.repository);
+const { app: linkApp } = await linkBootstrap.bootstrap(assembly);
+registerRecordRoute(linkRoute, linkConfiguration.repository);
+configureRecordAccess({
+  visibility: async () => () => undefined,
+  create: unexpectedRepositoryCall,
+  remove: unexpectedRepositoryCall,
+});
 
 const authorizationChecks: unknown[] = [];
 const http = new Hono();
@@ -119,15 +183,22 @@ http.use(new IsAuthorizedMiddleware({
     };
     authorizationChecks.push([token, permission.method, permission.route, permission.type]);
     const read = permission.method === "GET" &&
-      (permission.route === path || permission.route === createdPath);
+      (targets.includes(permission.route) || permission.route === createdPath ||
+        collections.some((route) => permission.route === route + "/deleted" ||
+          permission.route === route || permission.route === route + "/count"));
+    const lifecycle = targets.some((route) =>
+      (permission.method === "DELETE" && permission.route === route) ||
+      (permission.method === "POST" && permission.route === route + "/restore") ||
+      (permission.method === "DELETE" && permission.route === route + "/destroy" && allowDestroy));
     const create = permission.method === "POST" && permission.route === articleRoute;
-    if (token === allowed && permission.type === "HTTP" && (read || create)) {
+    if (token === allowed && permission.type === "HTTP" && (read || create || lifecycle)) {
       return Response.json({ data: { ok: true, public: false } });
     }
     return Response.json({ error: "Permission error. Fixture caller is denied" }, { status: 403 });
   },
 }).init());
 http.route(articleRoute, articleApp.hono);
+http.route(linkRoute, linkApp.hono);
 
 const originalFetch = globalThis.fetch;
 const requests: unknown[] = [];
@@ -135,9 +206,15 @@ globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
   assert.equal(url.origin, origin);
-  assert([path, createdPath, articleRoute].includes(url.pathname));
+  assert(url.pathname === createdPath ||
+    collections.some((route) => url.pathname === route || url.pathname === route + "/count") ||
+    targets.some((route) => [route, route + "/restore", route + "/destroy"].includes(url.pathname)));
   assert(!request.headers.has("x-rbac-secret-key"));
   const response = await http.request(request);
+  if (url.searchParams.has("deleted")) {
+    assert.equal(url.searchParams.get("deleted"), "only");
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
   requests.push([request.method, url.pathname, request.headers.get("authorization"), response.status]);
   return response;
 };
@@ -206,6 +283,58 @@ try {
     [denied, "POST", articleRoute, "HTTP"],
     [allowed, "GET", createdPath, "HTTP"],
   ]);
+
+  // Both tools use the server SDK. Revoke destroy after preview to ensure
+  // the final request always consults RBAC and retains the deleted record.
+  for (const [kind, name, recordId, records, route] of [
+    ["relation", "categories-to-articles", linkId, links, linkRoute],
+    ["model", "article", id, articles, articleRoute],
+  ]) {
+    const entity = { module: "blog", [kind]: name };
+    const target = { ...entity, id: recordId };
+    const deleted = { ...target, deleted: "only" };
+    const invoke = (op, args, token = allowed) => call(kind + "-record-" + op, args, token);
+    async function softDelete() {
+      const preview = await invoke("delete-preview", target);
+      assert.equal(preview.ok, true, JSON.stringify(preview));
+      const confirmationToken = preview.data.confirmationToken;
+      const result = await invoke("delete-apply", { ...target, confirmationToken, confirm: true });
+      assert.equal(result.ok, true, JSON.stringify(result));
+      return confirmationToken;
+    }
+    const before = await invoke("count", entity);
+    assert.equal(before.ok, true, JSON.stringify(before));
+    await softDelete();
+    assert.equal((await invoke("get", target)).ok, false);
+    assert.equal((await invoke("count", entity)).data, before.data - 1);
+    assert.equal((await invoke("count", { ...entity, deleted: "only" })).data, 1);
+    assert.equal((await invoke("get", deleted, denied)).ok, false);
+    const archived = await invoke("find", { ...entity, deleted: "only" });
+    assert.equal(archived.ok, true, JSON.stringify(archived));
+    assert.deepEqual(archived.data.map((record) => record.id), [recordId]);
+    const deletedAt = archived.data[0].deletedAt;
+    assert.equal(deletedAt, records.get(recordId).deletedAt.toISOString());
+    assert.deepEqual(authorizationChecks.at(-1), [allowed, "GET", route + "/deleted", "HTTP"]);
+    const restored = await invoke("restore", { ...target, deletedAt });
+    assert.equal(restored.ok, true, JSON.stringify(restored));
+    assert.equal((await invoke("get", target)).data.id, recordId);
+    const softToken = await softDelete();
+    allowDestroy = true;
+    const preview = await invoke("destroy-preview", target);
+    assert.equal(preview.ok, true, JSON.stringify(preview));
+    assert.notEqual(preview.data.deletedAt, deletedAt);
+    const apply = { ...target, confirm: true, deletedAt: preview.data.deletedAt, confirmationToken: preview.data.confirmationToken };
+    assert.equal((await invoke("destroy-apply", { ...apply, confirmationToken: softToken })).ok, false);
+    allowDestroy = false;
+    assert.equal((await invoke("destroy-apply", apply)).ok, false);
+    assert.deepEqual(requests.at(-1), ["DELETE", route + "/" + recordId + "/destroy", "Bearer " + allowed, 403]);
+    assert(records.has(recordId));
+    allowDestroy = true;
+    const destroyed = await invoke("destroy-apply", apply);
+    assert.deepEqual(destroyed.data, { id: recordId, destroyed: true }, JSON.stringify(destroyed));
+    assert(!records.has(recordId));
+    assert.equal((await invoke("get", deleted)).ok, false);
+  }
 } finally {
   await client.close();
   await server.close();

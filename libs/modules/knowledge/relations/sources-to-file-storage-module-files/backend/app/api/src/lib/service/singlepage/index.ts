@@ -1,13 +1,17 @@
 import { createModules } from "@sps/knowledge/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
 import type { Repository } from "../../repository";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
 type Relation = typeof Table.$inferSelect;
 export interface IFileRelationMutation {
-  action: "create" | "update" | "delete";
+  action: "create" | "update" | "delete" | "restore";
+  deletedAt?: string;
   id?: string;
   data?: Partial<typeof Table.$inferInsert>;
 }
@@ -56,6 +60,49 @@ export class Service extends CRUDService<Relation> {
     const relation = await this.services.mutate({ action: "delete", ...props });
 
     return relation!;
+  }
+  override async restore(
+    props: Parameters<Repository["restore"]>[0],
+  ): Promise<Relation> {
+    if (!this.services)
+      throw new Error(
+        "Configuration error. Knowledge file relation services are not configured.",
+      );
+    if (this.services.inTransaction) return super.restore(props);
+    const relation = await this.services.mutate({
+      action: "restore",
+      ...props,
+    });
+    return relation!;
+  }
+
+  override async destroy(props: Parameters<Repository["destroy"]>[0]) {
+    const owner = this.repository as Repository;
+    return withConsistencyTransaction(owner.db, async () => {
+      const link = await this.findById({
+        id: props.id,
+        params: { deleted: "only" },
+      });
+      const result = await super.destroy(props);
+      if (link) await this.removeUnreferencedMaterial(link);
+      return result;
+    });
+  }
+
+  async removeUnreferencedMaterial(
+    link: Pick<Relation, "variant" | "fileStorageModuleFileId">,
+  ) {
+    if (link.variant !== "private-material") return;
+    const file = this.modules.fileStorage.file;
+    const id = link.fileStorageModuleFileId;
+    if (
+      await file.repository.lockUnreferencedPrivateFile(
+        id,
+        "knowledge-material",
+      )
+    ) {
+      await file.privateContent.delete({ id, variant: "knowledge-material" });
+    }
   }
   async findOrCreate(props: { data: any }) {
     const existing = await this.find({

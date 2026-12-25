@@ -1,13 +1,29 @@
+import { Table as ArticleWidget } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
+import { Table as ArticleFile } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
+import { Table as StoredFile } from "@sps/file-storage/models/file/backend/repository/database";
+import { publicPublicationImageVariant } from "@sps/file-storage/models/file/sdk/model";
+import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import {
+  publicationInlineImagePlacementVariant,
+  route as filePlacementRoute,
+} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { Table as SubjectIdentity } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { Table as SubjectWallet } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 import "reflect-metadata";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
+import { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
+import { Table as RecordRoleProduct } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/repository/database";
 import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
+  recordTableForRoute,
+  registerRecordOwner,
   trackRepositoryRead,
   withConsistencySnapshot,
   withConsistencyTransaction,
@@ -28,6 +44,10 @@ import { Table as IntentInvoice } from "@sps/billing/relations/payment-intents-t
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as SubjectOrder } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/repository/database";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
+import { Table as CrmTaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
+import { Table as SubjectExecution } from "@sps/rbac/relations/subjects-to-executions/backend/repository/database";
+import { Table as TaskStageLink } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/repository/database";
 import { Table as CrmTask } from "@sps/crm/models/task/backend/repository/database";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
@@ -41,13 +61,20 @@ import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/ba
 import { Table as SocialChat } from "@sps/social/models/chat/backend/repository/database";
 import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { Table as ChatTask } from "@sps/social/relations/chats-to-crm-module-tasks/backend/repository/database";
+import { Table as SocialAction } from "@sps/social/models/action/backend/repository/database";
+import { Table as ThreadAction } from "@sps/social/relations/threads-to-actions/backend/repository/database";
+import { Table as ChatAction } from "@sps/social/relations/chats-to-actions/backend/repository/database";
+import { Table as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/backend/repository/database";
+import { route as chatFileRoute } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+import {
+  ORDER_SUPPORT_THREAD_VARIANT,
+  route as chatThreadRoute,
+} from "@sps/social/relations/chats-to-threads/sdk/model";
 import { Table as SocialThread } from "@sps/social/models/thread/backend/repository/database";
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
 import { route as chatMessageRoute } from "@sps/social/relations/chats-to-messages/sdk/model";
 import { route as threadMessageRoute } from "@sps/social/relations/threads-to-messages/sdk/model";
-import { route as chatThreadRoute } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { route as threadRoute } from "@sps/social/models/thread/sdk/model";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messages/backend/repository/database";
@@ -87,7 +114,9 @@ import {
   gt,
   exists,
   inArray,
+  isNotNull,
   isNull,
+  lt,
   like,
   lte,
   ne,
@@ -101,6 +130,12 @@ import {
   sql,
   sum,
 } from "drizzle-orm";
+
+export interface IProviderOperationsForTaskScope {
+  taskId: string;
+  executorSubjectId: string;
+  before: Date;
+}
 
 interface IStoreCatalogPage {
   storeId: string;
@@ -136,9 +171,319 @@ interface INotificationRead {
   };
 }
 
+registerRecordOwner(
+  Message,
+  ChatMessage,
+  ChatMessage.messageId,
+  SocialChat,
+  ChatMessage.chatId,
+);
+registerRecordOwner(
+  SocialThread,
+  ChatThread,
+  ChatThread.threadId,
+  SocialChat,
+  ChatThread.chatId,
+);
+registerRecordOwner(
+  SocialAction,
+  ChatAction,
+  ChatAction.actionId,
+  SocialChat,
+  ChatAction.chatId,
+);
+
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    // A restore must not reactivate a token issued before removal.
+    if (action !== "destroy") {
+      await this.db
+        .update(Table)
+        .set({
+          tokensValidAfter: sql`greatest(${Table.tokensValidAfter},clock_timestamp() at time zone 'UTC')`,
+        })
+        .where(eq(Table.id, record.id));
+    }
+  }
+
+  async latestProviderOperationsForTask(
+    input: IProviderOperationsForTaskScope,
+  ) {
+    await trackRepositoryRead(CrmTaskStage, this.db, {
+      and: [{ column: "taskId", method: "eq", value: input.taskId }],
+    });
+    await trackRepositoryRead(TaskStageLink, this.db);
+    await trackRepositoryRead(SubjectExecution, this.db, {
+      and: [
+        { column: "subjectId", method: "eq", value: input.executorSubjectId },
+      ],
+    });
+    await trackRepositoryRead(Execution, this.db);
+    await trackRepositoryRead(StoredFile, this.db);
+    const operation = sql<string>`regexp_replace(
+      regexp_replace(${Execution.stepKey}, '^stage-entry:[0-9]+:', ''),
+      '^mcp-tools-[0-9]+$', 'mcp-tools'
+    )`;
+    const originalFileId = sql<string>`case
+      when (${Execution.result} #>> '{artifact,originalFileId}') ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+      then (${Execution.result} #>> '{artifact,originalFileId}')::uuid
+    end`;
+    const artifactMediaType = sql<string | null>`case
+      when lower(${StoredFile.mimeType}) ~ '^[a-z0-9.+-]{1,63}/[a-z0-9.+-]{1,63}$'
+      then lower(${StoredFile.mimeType})
+    end`;
+    const latest = this.db
+      .selectDistinctOn([Execution.capability, operation, artifactMediaType], {
+        capability: Execution.capability,
+        operation: operation.as("operation"),
+        artifactMediaType: artifactMediaType.as("artifact_media_type"),
+        provider: Execution.provider,
+        model: Execution.model,
+        state: Execution.state,
+        createdAt: Execution.createdAt,
+        id: Execution.id,
+      })
+      .from(Execution)
+      .innerJoin(
+        TaskStageLink,
+        and(
+          activeRecord(TaskStageLink),
+          eq(TaskStageLink.executionId, Execution.id),
+        ),
+      )
+      .innerJoin(
+        CrmTaskStage,
+        and(
+          activeRecord(CrmTaskStage),
+          eq(CrmTaskStage.id, TaskStageLink.crmModuleTaskStageId),
+        ),
+      )
+      .innerJoin(
+        SubjectExecution,
+        and(
+          activeRecord(SubjectExecution),
+          eq(SubjectExecution.executionId, Execution.id),
+        ),
+      )
+      .leftJoin(
+        StoredFile,
+        and(activeRecord(StoredFile), eq(StoredFile.id, originalFileId)),
+      )
+      .where(
+        and(
+          activeRecord(Execution),
+          eq(CrmTaskStage.taskId, input.taskId),
+          ne(CrmTaskStage.variant, "history"),
+          eq(TaskStageLink.variant, "origin-stage"),
+          eq(SubjectExecution.subjectId, input.executorSubjectId),
+          eq(SubjectExecution.variant, "executor"),
+          eq(SubjectExecution.origin, true),
+          isNotNull(Execution.providerRequestId),
+          lt(Execution.createdAt, input.before),
+          sql`${operation} ~ '^[a-z][a-z0-9-]{0,63}$'`,
+          sql`${Execution.model} ~ '^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}$'`,
+        ),
+      )
+      .orderBy(
+        Execution.capability,
+        operation,
+        artifactMediaType,
+        desc(Execution.createdAt),
+        desc(Execution.id),
+      )
+      .as("latest_provider_operations");
+    // Keep a representative record for each capability and output before
+    // filling the remaining prompt budget with newer named operations.
+    const capabilityRank = sql`row_number() over (
+      partition by ${latest.capability}, ${latest.artifactMediaType}
+      order by ${latest.createdAt} desc, ${latest.id} desc
+    )`;
+    return this.db
+      .select({
+        capability: latest.capability,
+        operation: latest.operation,
+        artifactMediaType: latest.artifactMediaType,
+        provider: latest.provider,
+        model: latest.model,
+        state: latest.state,
+      })
+      .from(latest)
+      .orderBy(capabilityRank, desc(latest.createdAt), desc(latest.id))
+      .limit(24);
+  }
+
+  async purgeAnonymousSubject(id: string, updatedAt: Date) {
+    return this.inTransaction(async () => {
+      const [row] = await this.db
+        .select({ id: Table.id })
+        .from(Table)
+        .where(
+          and(
+            activeRecord(Table),
+            eq(Table.id, id),
+            eq(Table.variant, "default"),
+            eq(
+              sql`date_trunc('milliseconds', ${Table.updatedAt})`,
+              new Date(updatedAt).toISOString(),
+            ),
+          ),
+        )
+        .for("update");
+      if (!row)
+        throw new Error(
+          "Conflict error. Anonymous subject changed during cleanup",
+        );
+      // A soft-deleted owner or participant still needs its links for restoration.
+      for (const link of [
+        SubjectIdentity,
+        SubjectOrder,
+        SubjectProfile,
+        RecordSubjectRole,
+        SubjectWallet,
+      ]) {
+        const [retained] = await this.db
+          .select({ id: link.id })
+          .from(link)
+          .where(eq(link.subjectId, id))
+          .limit(1);
+        if (retained)
+          throw new Error("Conflict error. Subject has retained records");
+      }
+      await this.purgeForMaintenance(id);
+    });
+  }
+
+  publicationImageScope(fileId: typeof StoredFile.id) {
+    return exists(
+      this.db
+        .select({ id: ArticleFile.id })
+        .from(ArticleFile)
+        .where(
+          and(
+            activeRecord(ArticleFile),
+            eq(ArticleFile.variant, publicationInlineImagePlacementVariant),
+            eq(ArticleFile.fileStorageModuleFileId, fileId),
+          ),
+        ),
+    );
+  }
+
+  /** A direct grant may outlive a publication. A role granted through its placement may not. */
+  async hasIndependentFileGrant(
+    subjectId: string,
+    fileId: string,
+    path: string,
+    method: string,
+  ) {
+    await Promise.all([
+      trackRepositoryRead(RecordPermission, this.db),
+      trackRepositoryRead(RecordRolePermission, this.db),
+      trackRepositoryRead(RecordSubjectRole, this.db, {
+        and: [{ column: "subjectId", method: "eq", value: subjectId }],
+      }),
+      trackRepositoryRead(ArticleFile, this.db, {
+        and: [
+          { column: "fileStorageModuleFileId", method: "eq", value: fileId },
+        ],
+      }),
+    ]);
+    const placement = alias(RecordPermission, "placement_permission");
+    const inherited = alias(RecordRolePermission, "placement_role");
+    // Include historical grants, even when the placement or its article is hidden.
+    const fromPlacement = this.db
+      .select({ id: inherited.id })
+      .from(ArticleFile)
+      .innerJoin(
+        placement,
+        eq(
+          placement.path,
+          sql`${filePlacementRoute + "/"}::text || ${ArticleFile.id}::text`,
+        ),
+      )
+      .innerJoin(inherited, eq(inherited.permissionId, placement.id))
+      .where(
+        and(
+          eq(ArticleFile.fileStorageModuleFileId, fileId),
+          eq(ArticleFile.variant, "private"),
+          eq(placement.type, "HTTP"),
+          eq(placement.method, "GET"),
+          eq(inherited.roleId, RecordRolePermission.roleId),
+        ),
+      );
+    const [grant] = await this.db
+      .select({ id: RecordRolePermission.id })
+      .from(RecordRolePermission)
+      .innerJoin(
+        RecordPermission,
+        eq(RecordPermission.id, RecordRolePermission.permissionId),
+      )
+      .innerJoin(
+        RecordSubjectRole,
+        eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
+      )
+      .where(
+        and(
+          activeRecord(RecordRolePermission),
+          activeRecord(RecordSubjectRole),
+          eq(RecordSubjectRole.subjectId, subjectId),
+          eq(RecordPermission.type, "HTTP"),
+          eq(RecordPermission.method, method),
+          eq(RecordPermission.path, path),
+          notExists(fromPlacement),
+        ),
+      )
+      .limit(1);
+    return Boolean(grant);
+  }
+
+  async ownedPublicationImages(articleId: string) {
+    return this.db
+      .select({
+        id: StoredFile.id,
+        slug: StoredFile.slug,
+        file: StoredFile.file,
+      })
+      .from(StoredFile)
+      .where(
+        and(
+          eq(StoredFile.variant, publicPublicationImageVariant),
+          sql`${StoredFile.slug} like ${"publication-image-" + articleId + "-%"}`,
+        ),
+      )
+      .orderBy(StoredFile.id)
+      .for("update");
+  }
+
+  /** The parent has just been hidden. Retain active placement IDs for grant recalculation. */
+  async publicationPlacements(articleId: string) {
+    const widgets = await this.db
+      .select()
+      .from(ArticleWidget)
+      .where(
+        and(
+          eq(ArticleWidget.articleId, articleId),
+          isNull(ArticleWidget.deletedAt),
+          eq(ArticleWidget.variant, privateArticleWidgetPlacementVariant),
+        ),
+      );
+    const files = await this.db
+      .select()
+      .from(ArticleFile)
+      .where(
+        and(
+          eq(ArticleFile.articleId, articleId),
+          isNull(ArticleFile.deletedAt),
+          eq(ArticleFile.variant, "private"),
+        ),
+      );
+    return { widgets, files };
+  }
+
   async personalRoleId(subjectId: string, create = true) {
     return this.withScopedLocks("rbac.personal-role", [subjectId], async () => {
       const current = await this.db
@@ -153,6 +498,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         )
         .where(
           and(
+            activeRecord(RecordSubjectRole),
             eq(RecordSubjectRole.subjectId, subjectId),
             eq(RecordRole.variant, "personal"),
           ),
@@ -169,6 +515,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           .from(RecordSubjectRole)
           .where(
             and(
+              activeRecord(RecordSubjectRole),
               eq(RecordSubjectRole.roleId, current[0].id),
               ne(RecordSubjectRole.subjectId, subjectId),
             ),
@@ -220,21 +567,31 @@ export class Repository extends DatabaseRepository<typeof Table> {
             RecordPermission.method,
             RecordPermission.path,
           ],
+          where: isNull(RecordPermission.deletedAt),
         });
       // Replaying the creation default must preserve any existing role restrictions.
       if (!roles.length) return;
+      const activeRoles = await this.db
+        .select({ id: RecordRole.id })
+        .from(RecordRole)
+        .where(and(activeRecord(RecordRole), inArray(RecordRole.id, roles)))
+        .orderBy(RecordRole.id)
+        .for("share");
+      if (activeRoles.length !== roles.length)
+        throw new Error("Conflict error. Cannot grant a removed role");
       const rows = await this.db
         .select({ id: RecordPermission.id })
         .from(RecordPermission)
         .where(
           and(
+            activeRecord(RecordPermission),
             eq(RecordPermission.type, "HTTP"),
             eq(RecordPermission.method, "GET"),
             inArray(RecordPermission.path, distinct),
           ),
         )
         .orderBy(RecordPermission.path)
-        .for("key share");
+        .for("share");
       if (rows.length !== distinct.length)
         throw new Error(
           "Conflict error. Record permission was removed during grant",
@@ -251,6 +608,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             RecordRolePermission.roleId,
             RecordRolePermission.permissionId,
           ],
+          where: isNull(RecordRolePermission.deletedAt),
         });
     });
   }
@@ -268,22 +626,132 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
   }
 
-  async recordVisibility(subjectId?: string) {
+  /** After physical removal, no method or subroute of that ID can remain a
+   * valid grant. Do not remove a generated role still restricting other data. */
+  async removeDestroyedRecordAccess(route: string, id: string) {
+    const path = route + "/" + id;
+    await this.db
+      .delete(RecordPermission)
+      .where(
+        and(
+          eq(RecordPermission.type, "HTTP"),
+          or(
+            eq(RecordPermission.path, path),
+            sql`starts_with(${RecordPermission.path}, ${path + "/"})`,
+          ),
+        ),
+      );
+    const roles = await this.db
+      .select({
+        id: RecordRole.id,
+        slug: RecordRole.slug,
+        registration: RecordRole.availableOnRegistration,
+      })
+      .from(RecordRole)
+      .where(like(RecordRole.slug, "%" + id + "%"))
+      .orderBy(RecordRole.id)
+      .for("update");
+    for (const role of roles) {
+      const owner = RoleRepository.generatedOwner(role.slug);
+      if (owner?.route !== route || owner.id !== id) continue;
+      if (
+        role.registration ||
+        (await this.db.$count(
+          RecordSubjectRole,
+          eq(RecordSubjectRole.roleId, role.id),
+        )) ||
+        (await this.db.$count(
+          RecordRolePermission,
+          eq(RecordRolePermission.roleId, role.id),
+        )) ||
+        (await this.db.$count(
+          RecordRoleProduct,
+          eq(RecordRoleProduct.roleId, role.id),
+        ))
+      ) {
+        throw new Error(
+          "Conflict error. Reassign the generated role's remaining access before permanent removal",
+        );
+      }
+      await this.db.delete(RecordRole).where(eq(RecordRole.id, role.id));
+    }
+  }
+
+  // The caller tracks changes to the links separately. Include endpoint IDs even
+  // if the endpoint is hidden now, so restoring it invalidates a cached absence.
+  private async trackLinkedIds(
+    source: PgTable,
+    key: PgColumn,
+    where: SQL | undefined,
+    target: PgTable,
+  ) {
+    if (!consistencyContext.getStore()?.complete) return;
+    const ids = await this.db
+      .selectDistinct({ id: key })
+      .from(source)
+      .where(where)
+      .limit(CONSISTENCY_MAX_DEPENDENCIES);
+    await trackRepositoryRead(
+      target,
+      this.db,
+      ids.length === CONSISTENCY_MAX_DEPENDENCIES
+        ? undefined
+        : {
+            and: [
+              {
+                column: "id",
+                method: "inArray",
+                value: ids.map(({ id }) => String(id)),
+              },
+            ],
+          },
+      target === SocialThread ? { endpoints: false } : undefined,
+    );
+  }
+
+  private async trackPermissionAudience(subjectId?: string) {
     await Promise.all([
       trackRepositoryRead(RecordPermission, this.db),
-      trackRepositoryRead(RecordRolePermission, this.db),
+      // Historical bindings also keep permissions private. Only the caller's
+      // own roles can turn these bindings into an effective grant.
+      trackRepositoryRead(RecordRolePermission, this.db, undefined, {
+        endpoints: false,
+      }),
       ...(subjectId
         ? [
-            trackRepositoryRead(RecordSubjectRole, this.db, {
-              and: [{ column: "subjectId", method: "eq", value: subjectId }],
+            trackRepositoryRead(
+              RecordSubjectRole,
+              this.db,
+              {
+                and: [{ column: "subjectId", method: "eq", value: subjectId }],
+              },
+              { endpoints: false },
+            ),
+            trackRepositoryRead(Table, this.db, {
+              and: [{ column: "id", method: "eq", value: subjectId }],
             }),
           ]
         : []),
     ]);
+    if (subjectId)
+      await this.trackLinkedIds(
+        RecordSubjectRole,
+        RecordSubjectRole.roleId,
+        and(
+          isNull(RecordSubjectRole.deletedAt),
+          eq(RecordSubjectRole.subjectId, subjectId),
+        ),
+        RecordRole,
+      );
+  }
+
+  async recordVisibility(subjectId?: string) {
+    await this.trackPermissionAudience(subjectId);
     const permission = alias(RecordPermission, "visible_permission");
     const roleGrant = alias(RecordRolePermission, "visible_role_grant");
     const subjectRole = alias(RecordSubjectRole, "visible_subject_role");
     const exactPermission = alias(RecordPermission, "exact_permission");
+    // Historical restrictions still prevent a private permission becoming public.
     const attached = this.db
       .select({ id: roleGrant.id })
       .from(roleGrant)
@@ -296,6 +764,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
             .innerJoin(subjectRole, eq(subjectRole.roleId, roleGrant.roleId))
             .where(
               and(
+                activeRecord(roleGrant),
+                activeRecord(subjectRole),
                 eq(roleGrant.permissionId, permission.id),
                 eq(subjectRole.subjectId, subjectId),
               ),
@@ -356,6 +826,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           .from(permission)
           .where(
             and(
+              activeRecord(permission),
               eq(permission.type, "HTTP"),
               or(
                 and(exact, readable),
@@ -383,7 +854,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       this.db
         .select({ id: ChatTask.id })
         .from(ChatTask)
-        .where(eq(ChatTask.chatId, ChatThread.chatId)),
+        .where(
+          and(activeRecord(ChatTask), eq(ChatTask.chatId, ChatThread.chatId)),
+        ),
     );
     const specialChat = exists(
       this.db
@@ -391,6 +864,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .from(SocialChat)
         .where(
           and(
+            activeRecord(SocialChat),
             eq(SocialChat.id, ChatThread.chatId),
             inArray(SocialChat.variant, [
               "customer-work",
@@ -437,6 +911,39 @@ export class Repository extends DatabaseRepository<typeof Table> {
       ...new Set(records.map(({ collection }) => collection)),
     ];
     const visibility = await this.recordVisibility(subjectId);
+    const currentPaths: (SQL | undefined)[] = [];
+    for (const collection of collections) {
+      const target = recordTableForRoute(collection);
+      let active;
+      if (target) {
+        await trackRepositoryRead(target, this.db, {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: records
+                .filter((row) => row.collection === collection)
+                .map((row) => row.id),
+            },
+          ],
+        });
+        active = exists(
+          this.db
+            .select({ id: target.id })
+            .from(target)
+            .where(
+              and(eq(target.id, sql`candidate.id::uuid`), activeRecord(target)),
+            ),
+        );
+      }
+      currentPaths.push(
+        and(
+          eq(sql`candidate.collection`, collection),
+          visibility(collection, sql`candidate.id`),
+          active,
+        ),
+      );
+    }
     const rows = await this.db
       .select({
         path: sql<string>`candidate.collection || '/' || candidate.id`,
@@ -449,16 +956,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           sql`, `,
         )}) as candidate(collection, id)`,
       )
-      .where(
-        or(
-          ...collections.map((collection) =>
-            and(
-              eq(sql`candidate.collection`, collection),
-              visibility(collection, sql`candidate.id`),
-            ),
-          ),
-        ),
-      );
+      .where(or(...currentPaths));
     return new Set(rows.map(({ path }) => path));
   }
 
@@ -474,7 +972,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ id: SocialChat.id })
       .from(SocialChat)
       .where(
-        and(inArray(SocialChat.id, ids), visibility(chatRoute, SocialChat.id)),
+        and(
+          activeRecord(SocialChat),
+          inArray(SocialChat.id, ids),
+          visibility(chatRoute, SocialChat.id),
+        ),
       );
     return new Set(rows.map(({ id }) => id));
   }
@@ -497,6 +999,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       }),
       ...(scope.threadId
         ? [
+            trackRepositoryRead(ChatThread, this.db, {
+              and: [{ column: "chatId", method: "eq", value: scope.chatId }],
+            }),
             trackRepositoryRead(ThreadMessage, this.db, {
               and: [
                 { column: "threadId", method: "eq", value: scope.threadId },
@@ -512,10 +1017,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
             .from(ThreadMessage)
             .innerJoin(
               ChatThread,
-              eq(ChatThread.threadId, ThreadMessage.threadId),
+              and(
+                activeRecord(ChatThread),
+                eq(ChatThread.threadId, ThreadMessage.threadId),
+              ),
             )
             .where(
               and(
+                activeRecord(ThreadMessage),
+                ne(ThreadMessage.variant, "hidden"),
+                ne(ChatThread.variant, "hidden"),
                 eq(ThreadMessage.threadId, scope.threadId),
                 eq(ThreadMessage.messageId, Message.id),
                 eq(ChatThread.chatId, scope.chatId),
@@ -529,9 +1040,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .select({ id: Message.id })
       .from(Message)
-      .innerJoin(ChatMessage, eq(ChatMessage.messageId, Message.id))
+      .innerJoin(
+        ChatMessage,
+        and(activeRecord(ChatMessage), eq(ChatMessage.messageId, Message.id)),
+      )
       .where(
         and(
+          activeRecord(Message),
+          ne(Message.variant, "hidden"),
+          ne(ChatMessage.variant, "hidden"),
           eq(ChatMessage.chatId, scope.chatId),
           inArray(Message.id, ids),
           after &&
@@ -561,9 +1078,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const assigned = this.db
       .select({ id: SubjectTask.crmModuleTaskId })
       .from(SubjectTask)
-      .innerJoin(CrmTask, eq(CrmTask.id, SubjectTask.crmModuleTaskId))
+      .innerJoin(
+        CrmTask,
+        and(activeRecord(CrmTask), eq(CrmTask.id, SubjectTask.crmModuleTaskId)),
+      )
       .where(
         and(
+          activeRecord(SubjectTask),
           eq(SubjectTask.subjectId, subjectId),
           eq(SubjectTask.variant, "active"),
           eq(CrmTask.assigneeKind, "human"),
@@ -574,11 +1095,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(SubjectProfile)
       .innerJoin(
         ProfileChat,
-        eq(ProfileChat.profileId, SubjectProfile.socialModuleProfileId),
+        and(
+          activeRecord(ProfileChat),
+          eq(ProfileChat.profileId, SubjectProfile.socialModuleProfileId),
+        ),
       )
-      .innerJoin(ChatTask, eq(ChatTask.chatId, ProfileChat.chatId))
+      .innerJoin(
+        ChatTask,
+        and(activeRecord(ChatTask), eq(ChatTask.chatId, ProfileChat.chatId)),
+      )
       .where(
         and(
+          activeRecord(SubjectProfile),
           eq(SubjectProfile.subjectId, subjectId),
           eq(SubjectProfile.variant, "default"),
           eq(ProfileChat.variant, "participant"),
@@ -598,6 +1126,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(SubjectTask)
       .where(
         and(
+          activeRecord(SubjectTask),
           eq(SubjectTask.crmModuleTaskId, taskId),
           eq(SubjectTask.subjectId, subjectId),
           eq(SubjectTask.variant, "active"),
@@ -620,11 +1149,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .selectDistinct({ id: Message.id })
       .from(ChatTask)
-      .innerJoin(ChatMessage, eq(ChatMessage.chatId, ChatTask.chatId))
-      .innerJoin(Message, eq(Message.id, ChatMessage.messageId))
+      .innerJoin(
+        ChatMessage,
+        and(activeRecord(ChatMessage), eq(ChatMessage.chatId, ChatTask.chatId)),
+      )
+      .innerJoin(
+        Message,
+        and(activeRecord(Message), eq(Message.id, ChatMessage.messageId)),
+      )
       .innerJoin(
         ProfileMessage,
         and(
+          activeRecord(ProfileMessage),
           eq(ProfileMessage.messageId, Message.id),
           eq(ProfileMessage.variant, "default"),
         ),
@@ -632,15 +1168,29 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(
         SubjectProfile,
         and(
+          activeRecord(SubjectProfile),
           eq(SubjectProfile.socialModuleProfileId, ProfileMessage.profileId),
           eq(SubjectProfile.subjectId, customerId),
           inArray(SubjectProfile.variant, ["default", "telegram"]),
         ),
       )
-      .innerJoin(Delivery, sql`${Delivery.deliveryKey} = ${Message.id}::text`)
-      .innerJoin(BroadcastChannel, eq(BroadcastChannel.id, Delivery.channelId))
+      .innerJoin(
+        Delivery,
+        and(
+          activeRecord(Delivery),
+          sql`${Delivery.deliveryKey} = ${Message.id}::text`,
+        ),
+      )
+      .innerJoin(
+        BroadcastChannel,
+        and(
+          activeRecord(BroadcastChannel),
+          eq(BroadcastChannel.id, Delivery.channelId),
+        ),
+      )
       .where(
         and(
+          activeRecord(ChatTask),
           eq(ChatTask.crmModuleTaskId, taskId),
           eq(Message.variant, "customer-work"),
           isNull(Message.workReplyKey),
@@ -661,11 +1211,27 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select({ id: Message.id })
       .from(ThreadMessage)
-      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
-      .innerJoin(Delivery, sql`${Delivery.deliveryKey} = ${Message.id}::text`)
-      .innerJoin(BroadcastChannel, eq(BroadcastChannel.id, Delivery.channelId))
+      .innerJoin(
+        Message,
+        and(activeRecord(Message), eq(Message.id, ThreadMessage.messageId)),
+      )
+      .innerJoin(
+        Delivery,
+        and(
+          activeRecord(Delivery),
+          sql`${Delivery.deliveryKey} = ${Message.id}::text`,
+        ),
+      )
+      .innerJoin(
+        BroadcastChannel,
+        and(
+          activeRecord(BroadcastChannel),
+          eq(BroadcastChannel.id, Delivery.channelId),
+        ),
+      )
       .where(
         and(
+          activeRecord(ThreadMessage),
           eq(ThreadMessage.threadId, threadId),
           eq(Message.variant, "customer-work"),
           isNull(Message.workReplyKey),
@@ -673,7 +1239,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           isNull(Delivery.finishedAt),
           sql`(${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}) < (
           SELECT ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}
-          FROM ${ThreadMessage} WHERE ${ThreadMessage.threadId} = ${threadId} AND ${ThreadMessage.messageId} = ${messageId}
+          FROM ${ThreadMessage} WHERE ${activeRecord(ThreadMessage)} AND ${ThreadMessage.threadId} = ${threadId} AND ${ThreadMessage.messageId} = ${messageId}
           ORDER BY ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id} LIMIT 1)`,
           notExists(
             this.db
@@ -681,6 +1247,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
               .from(ProfileMessage)
               .where(
                 and(
+                  activeRecord(ProfileMessage),
                   eq(ProfileMessage.messageId, Message.id),
                   eq(ProfileMessage.profileId, profileId),
                   eq(ProfileMessage.variant, "read"),
@@ -706,15 +1273,31 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .selectDistinct({ id: Message.id, createdAt: Message.createdAt })
       .from(ChatTask)
-      .innerJoin(ChatMessage, eq(ChatMessage.chatId, ChatTask.chatId))
-      .innerJoin(Message, eq(Message.id, ChatMessage.messageId))
-      .innerJoin(ProfileMessage, eq(ProfileMessage.messageId, Message.id))
+      .innerJoin(
+        ChatMessage,
+        and(activeRecord(ChatMessage), eq(ChatMessage.chatId, ChatTask.chatId)),
+      )
+      .innerJoin(
+        Message,
+        and(activeRecord(Message), eq(Message.id, ChatMessage.messageId)),
+      )
+      .innerJoin(
+        ProfileMessage,
+        and(
+          activeRecord(ProfileMessage),
+          eq(ProfileMessage.messageId, Message.id),
+        ),
+      )
       .innerJoin(
         SubjectProfile,
-        eq(SubjectProfile.socialModuleProfileId, ProfileMessage.profileId),
+        and(
+          activeRecord(SubjectProfile),
+          eq(SubjectProfile.socialModuleProfileId, ProfileMessage.profileId),
+        ),
       )
       .where(
         and(
+          activeRecord(ChatTask),
           inArray(ChatTask.crmModuleTaskId, taskIds),
           eq(Message.variant, "customer-work"),
           isNull(Message.workReplyKey),
@@ -751,7 +1334,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const boundary = messageId
       ? sql`(${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}) <= (
           SELECT ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}
-          FROM ${ThreadMessage} WHERE ${ThreadMessage.threadId} = ${threadId}
+          FROM ${ThreadMessage} WHERE ${activeRecord(ThreadMessage)} AND ${ThreadMessage.threadId} = ${threadId}
             AND ${ThreadMessage.messageId} = ${messageId}
           ORDER BY ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id} LIMIT 1)`
       : sql`${ThreadMessage.createdAt} <= ${through!.toISOString()}::timestamptz`;
@@ -761,13 +1344,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
         linkedAt: ThreadMessage.createdAt,
         profileId: sql<string | null>`(
           SELECT min(${ProfileMessage.profileId}::text) FROM ${ProfileMessage}
-          WHERE ${ProfileMessage.messageId} = ${Message.id} AND ${ProfileMessage.variant} = 'default'
+          WHERE ${activeRecord(ProfileMessage)} AND ${ProfileMessage.messageId} = ${Message.id} AND ${ProfileMessage.variant} = 'default'
           HAVING count(DISTINCT ${ProfileMessage.profileId}) = 1)`,
       })
       .from(ThreadMessage)
-      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
+      .innerJoin(
+        Message,
+        and(activeRecord(Message), eq(Message.id, ThreadMessage.messageId)),
+      )
       .where(
         and(
+          activeRecord(ThreadMessage),
           eq(ThreadMessage.threadId, threadId),
           eq(Message.variant, "customer-work"),
           boundary,
@@ -777,6 +1364,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
               .from(ChatMessage)
               .where(
                 and(
+                  activeRecord(ChatMessage),
                   eq(ChatMessage.chatId, chatId),
                   eq(ChatMessage.messageId, Message.id),
                 ),
@@ -817,10 +1405,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
         profileId: ProfileMessage.profileId,
       })
       .from(ThreadMessage)
-      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
+      .innerJoin(
+        Message,
+        and(activeRecord(Message), eq(Message.id, ThreadMessage.messageId)),
+      )
       .innerJoin(
         ChatMessage,
         and(
+          activeRecord(ChatMessage),
           eq(ChatMessage.messageId, Message.id),
           eq(ChatMessage.chatId, chatId),
         ),
@@ -828,12 +1420,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(
         ProfileMessage,
         and(
+          activeRecord(ProfileMessage),
           eq(ProfileMessage.messageId, Message.id),
           eq(ProfileMessage.variant, "default"),
         ),
       )
       .where(
         and(
+          activeRecord(ThreadMessage),
           eq(ThreadMessage.threadId, threadId),
           eq(Message.variant, variant),
           or(
@@ -861,10 +1455,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(EcommerceOffer)
       .innerJoin(
         EcommerceProduct,
-        eq(EcommerceProduct.id, EcommerceOffer.productId),
+        and(
+          activeRecord(EcommerceProduct),
+          eq(EcommerceProduct.id, EcommerceOffer.productId),
+        ),
       )
       .where(
         and(
+          activeRecord(EcommerceOffer),
           inArray(EcommerceOffer.storeId, storeIds),
           or(
             inArray(EcommerceOffer.variant, storeProductOfferVariants(false)),
@@ -909,6 +1507,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(StoreGrant)
       .where(
         and(
+          activeRecord(StoreGrant),
           inArray(StoreGrant.ecommerceModuleStoreId, storeIds),
           inArray(StoreGrant.variant, employeeVariants),
         ),
@@ -921,6 +1520,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(StoreGrant)
       .where(
         and(
+          activeRecord(StoreGrant),
           eq(StoreGrant.subjectId, Table.id),
           eq(StoreGrant.variant, "assistant"),
         ),
@@ -935,9 +1535,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
         matches: sql<number>`count(*) over ()`.as("matches"),
       })
       .from(SubjectProfile)
-      .innerJoin(Profile, eq(Profile.id, SubjectProfile.socialModuleProfileId))
+      .innerJoin(
+        Profile,
+        and(
+          activeRecord(Profile),
+          eq(Profile.id, SubjectProfile.socialModuleProfileId),
+        ),
+      )
       .where(
         and(
+          activeRecord(SubjectProfile),
           eq(SubjectProfile.subjectId, Table.id),
           eq(SubjectProfile.variant, "default"),
           sql`(${Profile.variant} = 'artificial-intelligence') = ${staff.agent}`,
@@ -961,7 +1568,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         profileVariant: profile.variant,
       })
       .from(staff)
-      .innerJoin(Table, eq(Table.id, staff.subjectId))
+      .innerJoin(Table, and(activeRecord(Table), eq(Table.id, staff.subjectId)))
       .leftJoinLateral(
         profile,
         or(eq(staff.agent, false), eq(profile.matches, 1)),
@@ -1065,7 +1672,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [record] = await this.db
       .select({ updatedAt: table.updatedAt })
       .from(table)
-      .where(eq(table.id, id))
+      .where(and(activeRecord(table), eq(table.id, id)))
       .for("update");
     return record?.updatedAt.toISOString();
   }
@@ -1138,11 +1745,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
             ...(kind === "attribute-keys" && { field: AttributeKey.field }),
           })
           .from(table)
-          .where(visible)
+          .where(and(activeRecord(table), visible))
           .orderBy(table.adminTitle, table.id)
           .limit(limit)
           .offset(offset),
-        this.db.select({ total: count() }).from(table).where(visible),
+        this.db
+          .select({ total: count() })
+          .from(table)
+          .where(and(activeRecord(table), visible)),
       ]);
       return { items, total: row.total };
     }
@@ -1171,6 +1781,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(StoreAttribute)
       .where(
         and(
+          activeRecord(StoreAttribute),
           eq(StoreAttribute.attributeId, Attribute.id),
           eq(StoreAttribute.storeId, storeId),
         ),
@@ -1180,25 +1791,53 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(ProductAttribute)
       .innerJoin(
         EcommerceOffer,
-        eq(EcommerceOffer.productId, ProductAttribute.productId),
+        and(
+          activeRecord(EcommerceOffer),
+          eq(EcommerceOffer.productId, ProductAttribute.productId),
+        ),
       )
-      .where(and(eq(ProductAttribute.attributeId, Attribute.id), visibleOffer));
+      .where(
+        and(
+          activeRecord(ProductAttribute),
+          eq(ProductAttribute.attributeId, Attribute.id),
+          visibleOffer,
+        ),
+      );
     const inOffer = this.db
       .select({ id: OfferAttribute.id })
       .from(OfferAttribute)
       .innerJoin(
         EcommerceOffer,
-        eq(EcommerceOffer.id, OfferAttribute.storesToProductsId),
+        and(
+          activeRecord(EcommerceOffer),
+          eq(EcommerceOffer.id, OfferAttribute.storesToProductsId),
+        ),
       )
-      .where(and(eq(OfferAttribute.attributeId, Attribute.id), visibleOffer));
+      .where(
+        and(
+          activeRecord(OfferAttribute),
+          eq(OfferAttribute.attributeId, Attribute.id),
+          visibleOffer,
+        ),
+      );
     const keyCount = this.db
       .select({ total: count() })
       .from(KeyAttribute)
-      .where(eq(KeyAttribute.attributeId, Attribute.id));
+      .where(
+        and(
+          activeRecord(KeyAttribute),
+          eq(KeyAttribute.attributeId, Attribute.id),
+        ),
+      );
     const currency = this.db
       .select({ id: AttributeCurrency.id })
       .from(AttributeCurrency)
-      .where(eq(AttributeCurrency.attributeId, Attribute.id));
+      .where(
+        and(
+          activeRecord(AttributeCurrency),
+          eq(AttributeCurrency.attributeId, Attribute.id),
+        ),
+      );
     const visible = and(
       eq(Attribute.variant, "default"),
       this.catalogKeyFilter(),
@@ -1236,9 +1875,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
         keyTranslations: AttributeKey.title,
       })
       .from(Attribute)
-      .innerJoin(KeyAttribute, eq(KeyAttribute.attributeId, Attribute.id))
-      .innerJoin(AttributeKey, eq(AttributeKey.id, KeyAttribute.attributeKeyId))
-      .where(visible)
+      .innerJoin(
+        KeyAttribute,
+        and(
+          activeRecord(KeyAttribute),
+          eq(KeyAttribute.attributeId, Attribute.id),
+        ),
+      )
+      .innerJoin(
+        AttributeKey,
+        and(
+          activeRecord(AttributeKey),
+          eq(AttributeKey.id, KeyAttribute.attributeKeyId),
+        ),
+      )
+      .where(and(activeRecord(Attribute), visible))
       .as("directory_attributes");
     const [rows, [row]] = await Promise.all([
       this.db
@@ -1265,7 +1916,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       this.db
         .select()
         .from(EcommerceProduct)
-        .where(visible)
+        .where(and(activeRecord(EcommerceProduct), visible))
         .orderBy(EcommerceProduct.id)
         .limit(input.limit)
         .offset(input.offset),
@@ -1287,6 +1938,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(EcommerceOffer)
       .where(
         and(
+          activeRecord(EcommerceOffer),
           eq(EcommerceOffer.productId, EcommerceProduct.id),
           eq(EcommerceOffer.storeId, storeId),
           inArray(EcommerceOffer.variant, offerVariants),
@@ -1305,7 +1957,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const visible = and(exists(belongsToStore), matches);
     const [items, [row]] = await Promise.all([
       readPage(visible),
-      this.db.select({ total: count() }).from(EcommerceProduct).where(visible),
+      this.db
+        .select({ total: count() })
+        .from(EcommerceProduct)
+        .where(and(activeRecord(EcommerceProduct), visible)),
     ]);
     return { items, total: row.total };
   }
@@ -1316,6 +1971,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(EcommerceStoreOrder)
       .where(
         and(
+          activeRecord(EcommerceStoreOrder),
           eq(EcommerceStoreOrder.storeId, storeId),
           eq(EcommerceStoreOrder.orderId, EcommerceOrder.id),
         ),
@@ -1323,10 +1979,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const storeWork = this.db
       .select({ id: CrmTaskOrder.taskId })
       .from(CrmTaskOrder)
-      .innerJoin(CrmTaskOffer, eq(CrmTaskOffer.taskId, CrmTaskOrder.taskId))
-      .innerJoin(EcommerceOffer, eq(EcommerceOffer.id, CrmTaskOffer.offerId))
+      .innerJoin(
+        CrmTaskOffer,
+        and(
+          activeRecord(CrmTaskOffer),
+          eq(CrmTaskOffer.taskId, CrmTaskOrder.taskId),
+        ),
+      )
+      .innerJoin(
+        EcommerceOffer,
+        and(
+          activeRecord(EcommerceOffer),
+          eq(EcommerceOffer.id, CrmTaskOffer.offerId),
+        ),
+      )
       .where(
         and(
+          activeRecord(CrmTaskOrder),
           eq(EcommerceOffer.storeId, storeId),
           productId ? eq(EcommerceOffer.productId, productId) : undefined,
           eq(CrmTaskOrder.orderId, EcommerceOrder.id),
@@ -1366,11 +2035,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select({ subjectId: SubjectTask.subjectId, taskId: CrmTask.id })
       .from(SubjectTask)
-      .innerJoin(CrmTask, eq(CrmTask.id, SubjectTask.crmModuleTaskId))
-      .innerJoin(FunnelTask, eq(FunnelTask.taskId, CrmTask.id))
-      .innerJoin(StoreFunnel, eq(StoreFunnel.funnelId, FunnelTask.funnelId))
+      .innerJoin(
+        CrmTask,
+        and(activeRecord(CrmTask), eq(CrmTask.id, SubjectTask.crmModuleTaskId)),
+      )
+      .innerJoin(
+        FunnelTask,
+        and(activeRecord(FunnelTask), eq(FunnelTask.taskId, CrmTask.id)),
+      )
+      .innerJoin(
+        StoreFunnel,
+        and(
+          activeRecord(StoreFunnel),
+          eq(StoreFunnel.funnelId, FunnelTask.funnelId),
+        ),
+      )
       .where(
         and(
+          activeRecord(SubjectTask),
           eq(SubjectTask.variant, "customer"),
           eq(FunnelTask.variant, "primary"),
           eq(StoreFunnel.storeId, storeId),
@@ -1390,18 +2072,35 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(SubjectOrder)
       .innerJoin(
         EcommerceOrder,
-        eq(EcommerceOrder.id, SubjectOrder.ecommerceModuleOrderId),
+        and(
+          activeRecord(EcommerceOrder),
+          eq(EcommerceOrder.id, SubjectOrder.ecommerceModuleOrderId),
+        ),
       )
-      .where(this.placedOrderInStore(storeId));
+      .where(and(activeRecord(SubjectOrder), this.placedOrderInStore(storeId)));
     const hasOwner = this.db
       .select({ id: SubjectOrder.id })
       .from(SubjectOrder)
-      .where(eq(SubjectOrder.ecommerceModuleOrderId, EcommerceOrder.id));
+      .where(
+        and(
+          activeRecord(SubjectOrder),
+          eq(SubjectOrder.ecommerceModuleOrderId, EcommerceOrder.id),
+        ),
+      );
     const taskBuyers = this.db
       .select({ subjectId: tasks.subjectId, orderId: EcommerceOrder.id })
       .from(tasks)
-      .innerJoin(CrmTaskOrder, eq(CrmTaskOrder.taskId, tasks.taskId))
-      .innerJoin(EcommerceOrder, eq(EcommerceOrder.id, CrmTaskOrder.orderId))
+      .innerJoin(
+        CrmTaskOrder,
+        and(activeRecord(CrmTaskOrder), eq(CrmTaskOrder.taskId, tasks.taskId)),
+      )
+      .innerJoin(
+        EcommerceOrder,
+        and(
+          activeRecord(EcommerceOrder),
+          eq(EcommerceOrder.id, CrmTaskOrder.orderId),
+        ),
+      )
       .where(and(this.placedOrderInStore(storeId), notExists(hasOwner)));
     return owners.union(taskBuyers).as("customer_orders");
   }
@@ -1434,9 +2133,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
         slug: Profile.slug,
       })
       .from(SubjectProfile)
-      .innerJoin(Profile, eq(Profile.id, SubjectProfile.socialModuleProfileId))
+      .innerJoin(
+        Profile,
+        and(
+          activeRecord(Profile),
+          eq(Profile.id, SubjectProfile.socialModuleProfileId),
+        ),
+      )
       .where(
         and(
+          activeRecord(SubjectProfile),
           eq(SubjectProfile.subjectId, Table.id),
           inArray(SubjectProfile.variant, ["default", "telegram"]),
         ),
@@ -1464,7 +2170,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         subtitle: profile.subtitle,
       })
       .from(ids)
-      .innerJoin(Table, eq(Table.id, ids.id))
+      .innerJoin(Table, and(activeRecord(Table), eq(Table.id, ids.id)))
       .leftJoinLateral(profile, sql`true`)
       .where(and(customerId ? eq(Table.id, customerId) : undefined, matches))
       .as("store_buyers");
@@ -1500,7 +2206,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ count: count() })
       .from(EcommerceOrder)
-      .where(this.placedOrderInStore(storeId));
+      .where(
+        and(activeRecord(EcommerceOrder), this.placedOrderInStore(storeId)),
+      );
     return row.count;
   }
 
@@ -1514,7 +2222,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(EcommerceOrder)
       .where(
-        and(eq(EcommerceOrder.id, orderId), this.placedOrderInStore(storeId)),
+        and(
+          activeRecord(EcommerceOrder),
+          eq(EcommerceOrder.id, orderId),
+          this.placedOrderInStore(storeId),
+        ),
       );
     return order;
   }
@@ -1556,11 +2268,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
           createdAt: EcommerceOrder.createdAt,
         })
         .from(EcommerceOrder)
-        .where(visible)
+        .where(and(activeRecord(EcommerceOrder), visible))
         .orderBy(desc(EcommerceOrder.createdAt), desc(EcommerceOrder.id))
         .limit(limit)
         .offset(offset),
-      this.db.select({ total: count() }).from(EcommerceOrder).where(visible),
+      this.db
+        .select({ total: count() })
+        .from(EcommerceOrder)
+        .where(and(activeRecord(EcommerceOrder), visible)),
     ]);
     return { items, total: row.total };
   }
@@ -1591,6 +2306,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(EcommerceStoreOrder)
       .where(
         and(
+          activeRecord(EcommerceStoreOrder),
           ne(EcommerceStoreOrder.storeId, storeId),
           eq(EcommerceStoreOrder.orderId, EcommerceOrder.id),
         ),
@@ -1601,7 +2317,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
         offerId: OrderLineOffer.offerId,
       })
       .from(OrderLineOffer)
-      .where(eq(OrderLineOffer.variant, "selected"))
+      .where(
+        and(
+          activeRecord(OrderLineOffer),
+          eq(OrderLineOffer.variant, "selected"),
+        ),
+      )
       .as("selected_offers");
     const orders = await this.db
       .select({
@@ -1614,15 +2335,25 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(EcommerceOrder)
       .innerJoin(
         EcommerceOrderLine,
-        eq(EcommerceOrderLine.orderId, EcommerceOrder.id),
+        and(
+          activeRecord(EcommerceOrderLine),
+          eq(EcommerceOrderLine.orderId, EcommerceOrder.id),
+        ),
       )
       .leftJoin(
         selectedOffers,
         eq(selectedOffers.lineId, EcommerceOrderLine.id),
       )
-      .leftJoin(EcommerceOffer, eq(EcommerceOffer.id, selectedOffers.offerId))
+      .leftJoin(
+        EcommerceOffer,
+        and(
+          activeRecord(EcommerceOffer),
+          eq(EcommerceOffer.id, selectedOffers.offerId),
+        ),
+      )
       .where(
         and(
+          activeRecord(EcommerceOrder),
           this.placedOrderInStore(storeId, productId),
           eq(EcommerceOrderLine.productId, productId),
           or(
@@ -1644,6 +2375,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(SubjectTask)
       .where(
         and(
+          activeRecord(SubjectTask),
           eq(SubjectTask.crmModuleTaskId, CrmTask.id),
           eq(SubjectTask.subjectId, subjectId),
           eq(SubjectTask.variant, "customer"),
@@ -1652,10 +2384,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const storeOwner = this.db
       .select({ id: StoreGrant.id })
       .from(FunnelTask)
-      .innerJoin(StoreFunnel, eq(StoreFunnel.funnelId, FunnelTask.funnelId))
+      .innerJoin(
+        StoreFunnel,
+        and(
+          activeRecord(StoreFunnel),
+          eq(StoreFunnel.funnelId, FunnelTask.funnelId),
+        ),
+      )
       .innerJoin(
         StoreGrant,
         and(
+          activeRecord(StoreGrant),
           eq(StoreGrant.ecommerceModuleStoreId, StoreFunnel.storeId),
           eq(StoreGrant.variant, "owner"),
           eq(StoreGrant.subjectId, subjectId),
@@ -1663,6 +2402,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .where(
         and(
+          activeRecord(FunnelTask),
           eq(FunnelTask.taskId, CrmTask.id),
           eq(FunnelTask.variant, "primary"),
         ),
@@ -1671,16 +2411,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
       this.db
         .select({ id: SocialThread.id })
         .from(SocialThread)
-        .innerJoin(ChatTask, eq(ChatTask.chatId, ChatThread.chatId))
+        .innerJoin(
+          ChatTask,
+          and(activeRecord(ChatTask), eq(ChatTask.chatId, ChatThread.chatId)),
+        )
         .innerJoin(
           CrmTask,
           and(
+            activeRecord(CrmTask),
             eq(CrmTask.id, ChatTask.crmModuleTaskId),
             sql`${CrmTask.id}::text = ${SocialThread.metadata}->>'orderSupportTaskId'`,
           ),
         )
         .where(
           and(
+            activeRecord(SocialThread),
             eq(SocialThread.id, ChatThread.threadId),
             eq(CrmTask.status, "closed"),
             eq(CrmTask.outcome, "completed"),
@@ -1710,17 +2455,42 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .selectDistinct({ subjectId: Table.id, profileId: Profile.id })
       .from(ChatThread)
-      .innerJoin(SocialChat, eq(SocialChat.id, ChatThread.chatId))
-      .innerJoin(SocialThread, eq(SocialThread.id, ChatThread.threadId))
-      .innerJoin(ProfileChat, eq(ProfileChat.chatId, ChatThread.chatId))
-      .innerJoin(Profile, eq(Profile.id, ProfileChat.profileId))
+      .innerJoin(
+        SocialChat,
+        and(activeRecord(SocialChat), eq(SocialChat.id, ChatThread.chatId)),
+      )
+      .innerJoin(
+        SocialThread,
+        and(
+          activeRecord(SocialThread),
+          eq(SocialThread.id, ChatThread.threadId),
+        ),
+      )
+      .innerJoin(
+        ProfileChat,
+        and(
+          activeRecord(ProfileChat),
+          eq(ProfileChat.chatId, ChatThread.chatId),
+        ),
+      )
+      .innerJoin(
+        Profile,
+        and(activeRecord(Profile), eq(Profile.id, ProfileChat.profileId)),
+      )
       .innerJoin(
         SubjectProfile,
-        eq(SubjectProfile.socialModuleProfileId, Profile.id),
+        and(
+          activeRecord(SubjectProfile),
+          eq(SubjectProfile.socialModuleProfileId, Profile.id),
+        ),
       )
-      .innerJoin(Table, eq(Table.id, SubjectProfile.subjectId))
+      .innerJoin(
+        Table,
+        and(activeRecord(Table), eq(Table.id, SubjectProfile.subjectId)),
+      )
       .where(
         and(
+          activeRecord(ChatThread),
           eq(ChatThread.chatId, input.chatId),
           eq(ChatThread.threadId, input.threadId),
           ne(SocialChat.variant, "hidden"),
@@ -1762,14 +2532,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
             .from(RecordPermission)
             .innerJoin(
               RecordRolePermission,
-              eq(RecordRolePermission.permissionId, RecordPermission.id),
+              and(
+                activeRecord(RecordRolePermission),
+                eq(RecordRolePermission.permissionId, RecordPermission.id),
+              ),
             )
             .innerJoin(
               RecordSubjectRole,
-              eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
+              and(
+                activeRecord(RecordSubjectRole),
+                eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
+              ),
             )
             .where(
               and(
+                activeRecord(RecordPermission),
                 eq(RecordSubjectRole.subjectId, SubjectProfile.subjectId),
                 eq(RecordPermission.type, "HTTP"),
                 eq(RecordPermission.method, "GET"),
@@ -1806,10 +2583,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
       and: [{ column: "subjectId", method: "eq" as const, value: subjectId }],
     };
     await Promise.all([
-      trackRepositoryRead(ProfileChat, this.db, {
-        and: [{ column: "chatId", method: "inArray", value: chatIds }],
+      trackRepositoryRead(
+        ProfileChat,
+        this.db,
+        {
+          and: [{ column: "chatId", method: "inArray", value: chatIds }],
+        },
+        { endpoints: false },
+      ),
+      trackRepositoryRead(SubjectProfile, this.db, subjectFilter, {
+        endpoints: false,
       }),
-      trackRepositoryRead(SubjectProfile, this.db, subjectFilter),
+      trackRepositoryRead(Table, this.db, {
+        and: [{ column: "id", method: "eq", value: subjectId }],
+      }),
       trackRepositoryRead(SocialChat, this.db, {
         and: [{ column: "id", method: "inArray", value: chatIds }],
       }),
@@ -1825,10 +2612,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(ProfileChat)
       .innerJoin(
         SubjectProfile,
-        eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+        and(
+          isNull(SubjectProfile.deletedAt),
+          eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+        ),
       )
       .where(
         and(
+          isNull(ProfileChat.deletedAt),
           eq(SubjectProfile.subjectId, subjectId),
           inArray(ProfileChat.chatId, chatIds),
           profileId ? eq(ProfileChat.profileId, profileId) : undefined,
@@ -1852,11 +2643,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
     // Only invited members consult an exact history grant. Keep tracking
     // grants even when none match yet, including replacement on rejoin.
-    await Promise.all([
-      trackRepositoryRead(RecordSubjectRole, this.db, subjectFilter),
-      trackRepositoryRead(RecordRolePermission, this.db),
-      trackRepositoryRead(RecordPermission, this.db),
-    ]);
+    await this.trackPermissionAudience(subjectId);
   }
 
   async chatHistory(input: Omit<ISocialReadScope, "threadId" | "messageId">) {
@@ -1877,13 +2664,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
         full: sql<boolean>`${this.includesChatHistory()}`,
       })
       .from(ProfileChat)
-      .innerJoin(Profile, eq(Profile.id, ProfileChat.profileId))
+      .innerJoin(
+        Profile,
+        and(activeRecord(Profile), eq(Profile.id, ProfileChat.profileId)),
+      )
       .innerJoin(
         SubjectProfile,
-        eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+        and(
+          activeRecord(SubjectProfile),
+          eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+        ),
       )
       .where(
         and(
+          activeRecord(ProfileChat),
           eq(ProfileChat.chatId, input.chatId),
           this.chatHistoryMembers(input.subjectId, input.profileId),
         ),
@@ -1903,6 +2697,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           .from(SocialChat)
           .where(
             and(
+              activeRecord(SocialChat),
               eq(SocialChat.id, ChatMessage.chatId),
               notInArray(SocialChat.variant, ["default", "hidden"]),
             ),
@@ -1912,13 +2707,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
         this.db
           .select({ id: ProfileChat.id })
           .from(ProfileChat)
-          .innerJoin(Profile, eq(Profile.id, ProfileChat.profileId))
+          .innerJoin(
+            Profile,
+            and(activeRecord(Profile), eq(Profile.id, ProfileChat.profileId)),
+          )
           .innerJoin(
             SubjectProfile,
-            eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+            and(
+              activeRecord(SubjectProfile),
+              eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+            ),
           )
           .where(
             and(
+              activeRecord(ProfileChat),
               eq(ProfileChat.chatId, ChatMessage.chatId),
               this.chatHistoryMembers(subjectId, profileId),
               or(
@@ -1929,6 +2731,124 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ),
       ),
     );
+  }
+
+  // The shared lifecycle has locked the deleted Chat. Include hidden placements
+  // here: another chat must be able to recover its contents on restore.
+  async chatContentsForDestroy(chatId: string) {
+    const owned = async (
+      placement: typeof ChatMessage | typeof ChatAction | typeof ChatThread,
+      key:
+        | typeof ChatMessage.messageId
+        | typeof ChatAction.actionId
+        | typeof ChatThread.threadId,
+      target: typeof Message | typeof SocialAction | typeof SocialThread,
+    ) => {
+      const links = await this.db
+        .select({ id: key })
+        .from(placement)
+        .where(eq(placement.chatId, chatId))
+        .for("update");
+      const ids = links.map(({ id }) => id);
+      if (!ids.length) return [];
+      // Lock each target before checking the other placements. A concurrent
+      // attach takes a conflicting key-share lock and must see the final state.
+      await this.db
+        .select({ id: target.id })
+        .from(target)
+        .where(inArray(target.id, ids))
+        .orderBy(target.id)
+        .for("update");
+      const shared = await this.db
+        .select({ id: key })
+        .from(placement)
+        .where(and(inArray(key, ids), ne(placement.chatId, chatId)));
+      const retained = new Set(shared.map(({ id }) => id));
+      return ids.filter((id) => !retained.has(id));
+    };
+    const threads = await owned(ChatThread, ChatThread.threadId, SocialThread);
+    const messages = await owned(ChatMessage, ChatMessage.messageId, Message);
+    const actions = await owned(ChatAction, ChatAction.actionId, SocialAction);
+    const outside = async (
+      placement: typeof ThreadMessage | typeof ThreadAction,
+      key: typeof ThreadMessage.messageId | typeof ThreadAction.actionId,
+      ids: string[],
+    ) => {
+      if (!ids.length) return;
+      const [other] = await this.db
+        .select({ id: placement.id })
+        .from(placement)
+        .where(and(inArray(key, ids), notInArray(placement.threadId, threads)))
+        .limit(1);
+      if (other)
+        throw new Error(
+          "Conflict error. Another thread still uses this chat's contents",
+        );
+    };
+    await outside(ThreadMessage, ThreadMessage.messageId, messages);
+    await outside(ThreadAction, ThreadAction.actionId, actions);
+    const memberships = await this.db
+      .select({ id: ProfileChat.id })
+      .from(ProfileChat)
+      .where(eq(ProfileChat.chatId, chatId))
+      .for("update");
+    // Detach the chat's files before checking remaining references. The FK
+    // would otherwise remove these links only after the cleanup hook.
+    const files = await this.db
+      .delete(ChatFile)
+      .where(eq(ChatFile.chatId, chatId))
+      .returning({
+        id: ChatFile.id,
+        fileId: ChatFile.fileStorageModuleFileId,
+        variant: ChatFile.variant,
+      });
+    await this.removeRecordPermissions([
+      ...memberships.map(({ id }) => membershipRoute + "/" + id),
+      ...files.map(({ id }) => chatFileRoute + "/" + id),
+    ]);
+    const attachments = messages.length
+      ? await this.db
+          .select({ fileId: MessageFile.fileStorageModuleFileId })
+          .from(MessageFile)
+          .where(
+            and(
+              inArray(MessageFile.messageId, messages),
+              eq(MessageFile.variant, "chat-attachment"),
+            ),
+          )
+          .for("update")
+      : [];
+    return {
+      threads,
+      messages: messages.length
+        ? await this.db
+            .select({
+              id: Message.id,
+              variant: Message.variant,
+              workReplyKey: Message.workReplyKey,
+            })
+            .from(Message)
+            .where(inArray(Message.id, messages))
+        : [],
+      actions: actions.length
+        ? await this.db
+            .select({
+              id: SocialAction.id,
+              variant: SocialAction.variant,
+            })
+            .from(SocialAction)
+            .where(inArray(SocialAction.id, actions))
+        : [],
+      privateFiles: [
+        ...files
+          .filter((row) => row.variant === "cover")
+          .map(({ fileId }) => ({ id: fileId, variant: "chat-cover" })),
+        ...attachments.map(({ fileId }) => ({
+          id: fileId,
+          variant: "chat-attachment",
+        })),
+      ],
+    };
   }
 
   // Call under withChatSettingsLock. now() is the start of the transaction,
@@ -1943,7 +2863,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )) * 1000)`,
       })
       .from(other)
-      .where(eq(other.chatId, chatId));
+      .where(and(activeRecord(other), eq(other.chatId, chatId)));
     return new Date(Number(row.time));
   }
 
@@ -1963,31 +2883,65 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const chatFilter = {
       and: [{ column: "chatId", method: "inArray" as const, value: chatIds }],
     };
+    const linksOnly = { endpoints: false } as const;
     await Promise.all([
       this.trackChatHistoryAccess(scope),
-      trackRepositoryRead(Table, this.db, {
-        and: [{ column: "id", method: "eq", value: subjectId }],
-      }),
-      trackRepositoryRead(ChatThread, this.db, chatFilter),
-      trackRepositoryRead(ChatMessage, this.db, chatFilter),
-      trackRepositoryRead(ChatTask, this.db, chatFilter),
+      trackRepositoryRead(ChatThread, this.db, chatFilter, linksOnly),
+      trackRepositoryRead(ChatMessage, this.db, chatFilter, linksOnly),
+      trackRepositoryRead(ChatTask, this.db, chatFilter, linksOnly),
+    ]);
+    // History covers the caller, membership profiles and chats. Resolve only
+    // the threads and tasks that can participate in this activity query.
+    await Promise.all([
+      threadIds
+        ? trackRepositoryRead(
+            SocialThread,
+            this.db,
+            {
+              and: [{ column: "id", method: "inArray", value: threadIds }],
+            },
+            linksOnly,
+          )
+        : this.trackLinkedIds(
+            ChatThread,
+            ChatThread.threadId,
+            and(
+              isNull(ChatThread.deletedAt),
+              inArray(ChatThread.chatId, chatIds),
+            ),
+            SocialThread,
+          ),
+      this.trackLinkedIds(
+        ChatTask,
+        ChatTask.crmModuleTaskId,
+        and(isNull(ChatTask.deletedAt), inArray(ChatTask.chatId, chatIds)),
+        CrmTask,
+      ),
     ]);
 
     // Track the parent first, including empty threads. Read only a bounded
     // number of link IDs, without filtering out hidden or unread messages.
     const source = threadIds ? ThreadMessage : ChatMessage;
     if (threadIds) {
-      await trackRepositoryRead(ThreadMessage, this.db, {
-        and: [{ column: "threadId", method: "inArray", value: threadIds }],
-      });
+      await trackRepositoryRead(
+        ThreadMessage,
+        this.db,
+        {
+          and: [{ column: "threadId", method: "inArray", value: threadIds }],
+        },
+        linksOnly,
+      );
     }
     const links = await this.db
       .select({ messageId: source.messageId })
       .from(source)
       .where(
-        threadIds
-          ? inArray(ThreadMessage.threadId, threadIds)
-          : inArray(ChatMessage.chatId, chatIds),
+        and(
+          isNull(source.deletedAt),
+          threadIds
+            ? inArray(ThreadMessage.threadId, threadIds)
+            : inArray(ChatMessage.chatId, chatIds),
+        ),
       )
       .limit(CONSISTENCY_MAX_DEPENDENCIES);
     const messageIds = links.map((link) => link.messageId);
@@ -2001,14 +2955,42 @@ export class Repository extends DatabaseRepository<typeof Table> {
     };
     const messageFilter = byMessage("messageId");
     await Promise.all([
-      trackRepositoryRead(Message, this.db, byMessage("id")),
-      trackRepositoryRead(ProfileMessage, this.db, messageFilter),
+      trackRepositoryRead(Message, this.db, byMessage("id"), linksOnly),
+      trackRepositoryRead(
+        ProfileMessage,
+        this.db,
+        messageFilter,
+        messageFilter ? linksOnly : undefined,
+      ),
       trackRepositoryRead(
         threadIds ? MessageFile : ThreadMessage,
         this.db,
         messageFilter,
+        messageFilter ? linksOnly : undefined,
       ),
     ]);
+    if (messageFilter && messageIds.length) {
+      // Author profiles and file presence can change independently of the link.
+      await this.trackLinkedIds(
+        ProfileMessage,
+        ProfileMessage.profileId,
+        and(
+          isNull(ProfileMessage.deletedAt),
+          inArray(ProfileMessage.messageId, messageIds),
+        ),
+        Profile,
+      );
+      if (threadIds)
+        await this.trackLinkedIds(
+          MessageFile,
+          MessageFile.fileStorageModuleFileId,
+          and(
+            isNull(MessageFile.deletedAt),
+            inArray(MessageFile.messageId, messageIds),
+          ),
+          StoredFile,
+        );
+    }
 
     // The additional authorization graph only participates in the support
     // branch of visibleChatThread. ChatThread covers a change of variant.
@@ -2017,6 +2999,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(ChatThread)
       .where(
         and(
+          activeRecord(ChatThread),
           inArray(ChatThread.chatId, chatIds),
           threadIds ? inArray(ChatThread.threadId, threadIds) : undefined,
           eq(ChatThread.variant, ORDER_SUPPORT_THREAD_VARIANT),
@@ -2027,13 +3010,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return;
     }
     await Promise.all([
-      trackRepositoryRead(
-        SocialThread,
-        this.db,
-        threadIds
-          ? { and: [{ column: "id", method: "inArray", value: threadIds }] }
-          : undefined,
-      ),
       trackRepositoryRead(CrmTask, this.db),
       trackRepositoryRead(SubjectTask, this.db, {
         and: [{ column: "subjectId", method: "eq", value: subjectId }],
@@ -2052,13 +3028,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const visibility = await this.recordVisibility(subjectId);
     const unread = sql`EXISTS (
       SELECT 1 FROM ${SubjectProfile}
-      JOIN ${ProfileChat} ON ${ProfileChat.profileId} = ${SubjectProfile.socialModuleProfileId}
+      JOIN ${Profile} ON ${activeRecord(Profile)} AND ${Profile.id} = ${SubjectProfile.socialModuleProfileId}
+        AND ${Profile.variant} <> 'hidden'
+      JOIN ${ProfileChat} ON ${activeRecord(ProfileChat)} AND ${ProfileChat.profileId} = ${SubjectProfile.socialModuleProfileId}
         AND ${ProfileChat.chatId} = ${ChatThread.chatId} AND ${ProfileChat.variant} <> 'hidden'
-      WHERE ${SubjectProfile.subjectId} = ${subjectId} AND ${SubjectProfile.variant} = 'default'
+      WHERE ${activeRecord(SubjectProfile)} AND ${SubjectProfile.subjectId} = ${subjectId} AND ${SubjectProfile.variant} = 'default'
         ${profileId ? sql`AND ${SubjectProfile.socialModuleProfileId} = ${profileId}` : sql``}
         AND NOT EXISTS (
           SELECT 1 FROM ${ProfileMessage}
-          WHERE ${ProfileMessage.messageId} = ${Message.id}
+          WHERE ${activeRecord(ProfileMessage)} AND ${ProfileMessage.messageId} = ${Message.id}
             AND ${ProfileMessage.profileId} = ${SubjectProfile.socialModuleProfileId}
             AND ${ProfileMessage.variant} IN ('default', 'read')
         )
@@ -2074,31 +3052,60 @@ export class Repository extends DatabaseRepository<typeof Table> {
           >`left(${Message.description}, 240)`,
           lastMessageAuthorId: sql<string | null>`(
             SELECT ${ProfileMessage.profileId} FROM ${ProfileMessage}
-            JOIN ${ProfileChat} ON ${ProfileChat.profileId} = ${ProfileMessage.profileId}
-              AND ${ProfileChat.chatId} = ${ChatThread.chatId}
-            WHERE ${ProfileMessage.messageId} = ${Message.id} AND ${ProfileMessage.variant} = 'default'
+            JOIN ${Profile} ON ${activeRecord(Profile)} AND ${Profile.id} = ${ProfileMessage.profileId}
+              AND ${Profile.variant} <> 'hidden'
+            JOIN ${ProfileChat} ON ${activeRecord(ProfileChat)} AND ${ProfileChat.profileId} = ${ProfileMessage.profileId}
+              AND ${ProfileChat.chatId} = ${ChatThread.chatId} AND ${ProfileChat.variant} <> 'hidden'
+            WHERE ${activeRecord(ProfileMessage)} AND ${ProfileMessage.messageId} = ${Message.id} AND ${ProfileMessage.variant} = 'default'
             ORDER BY ${ProfileMessage.createdAt}, ${ProfileMessage.id} LIMIT 1
           )`,
           lastMessageHasFiles: sql<boolean>`CASE WHEN ${Message.variant} = 'customer-work' THEN
             coalesce(${Message.metadata}->'customerWorkAttachments'->0, ${Message.metadata}->'customerWorkMedia') IS NOT NULL
-            ELSE EXISTS (SELECT 1 FROM ${MessageFile} WHERE ${MessageFile.messageId} = ${Message.id}) END`,
+            ELSE EXISTS (SELECT 1 FROM ${MessageFile} WHERE ${activeRecord(MessageFile)} AND ${MessageFile.messageId} = ${Message.id}) END`,
         }),
         unreadCount: sql<number>`(count(*) FILTER (WHERE ${unread}
           AND ${Message.createdAt} > ${Table.socialThreadReadsSince}) OVER (PARTITION BY ${ChatThread.chatId}, ${ChatThread.threadId}))::integer`,
       })
       .from(ChatThread)
-      .innerJoin(ThreadMessage, eq(ThreadMessage.threadId, ChatThread.threadId))
-      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
+      .innerJoin(
+        SocialChat,
+        and(
+          activeRecord(SocialChat),
+          eq(SocialChat.id, ChatThread.chatId),
+          ne(SocialChat.variant, "hidden"),
+        ),
+      )
+      .innerJoin(
+        SocialThread,
+        and(
+          activeRecord(SocialThread),
+          eq(SocialThread.id, ChatThread.threadId),
+          ne(SocialThread.variant, "hidden"),
+        ),
+      )
+      .innerJoin(
+        ThreadMessage,
+        and(
+          activeRecord(ThreadMessage),
+          eq(ThreadMessage.threadId, ChatThread.threadId),
+        ),
+      )
+      .innerJoin(
+        Message,
+        and(activeRecord(Message), eq(Message.id, ThreadMessage.messageId)),
+      )
       .innerJoin(
         ChatMessage,
         and(
+          activeRecord(ChatMessage),
           eq(ChatMessage.chatId, ChatThread.chatId),
           eq(ChatMessage.messageId, Message.id),
         ),
       )
-      .innerJoin(Table, eq(Table.id, subjectId))
+      .innerJoin(Table, and(activeRecord(Table), eq(Table.id, subjectId)))
       .where(
         and(
+          activeRecord(ChatThread),
           inArray(ChatThread.chatId, chatIds),
           this.visibleChatHistory(subjectId, profileId),
           this.chatMessageVisibility(subjectId, visibility),
@@ -2127,16 +3134,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
       this.db
         .select({ id: SubjectTask.id })
         .from(SubjectTask)
-        .innerJoin(CrmTask, eq(CrmTask.id, SubjectTask.crmModuleTaskId))
+        .innerJoin(
+          CrmTask,
+          and(
+            activeRecord(CrmTask),
+            eq(CrmTask.id, SubjectTask.crmModuleTaskId),
+          ),
+        )
         .innerJoin(
           ChatTask,
           and(
+            activeRecord(ChatTask),
             eq(ChatTask.crmModuleTaskId, CrmTask.id),
             eq(ChatTask.chatId, ProfileChat.chatId),
           ),
         )
         .where(
           and(
+            activeRecord(SubjectTask),
             eq(CrmTask.id, authorizedTask.id),
             eq(SubjectTask.subjectId, subjectId),
             eq(SubjectTask.variant, authorizedTask.role),
@@ -2174,22 +3189,53 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ profileId: ProfileChat.profileId, messageId: Message.id })
       .from(ProfileChat)
       .innerJoin(
-        SubjectProfile,
-        eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+        Profile,
+        and(
+          activeRecord(Profile),
+          eq(Profile.id, ProfileChat.profileId),
+          ne(Profile.variant, "hidden"),
+        ),
       )
-      .innerJoin(Table, eq(Table.id, SubjectProfile.subjectId))
-      .innerJoin(ChatThread, eq(ChatThread.chatId, ProfileChat.chatId))
-      .innerJoin(ThreadMessage, eq(ThreadMessage.threadId, ChatThread.threadId))
-      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
+      .innerJoin(
+        SubjectProfile,
+        and(
+          activeRecord(SubjectProfile),
+          eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+        ),
+      )
+      .innerJoin(
+        Table,
+        and(activeRecord(Table), eq(Table.id, SubjectProfile.subjectId)),
+      )
+      .innerJoin(
+        ChatThread,
+        and(
+          activeRecord(ChatThread),
+          eq(ChatThread.chatId, ProfileChat.chatId),
+        ),
+      )
+      .innerJoin(
+        ThreadMessage,
+        and(
+          activeRecord(ThreadMessage),
+          eq(ThreadMessage.threadId, ChatThread.threadId),
+        ),
+      )
+      .innerJoin(
+        Message,
+        and(activeRecord(Message), eq(Message.id, ThreadMessage.messageId)),
+      )
       .innerJoin(
         ChatMessage,
         and(
+          activeRecord(ChatMessage),
           eq(ChatMessage.chatId, ProfileChat.chatId),
           eq(ChatMessage.messageId, Message.id),
         ),
       )
       .where(
         and(
+          activeRecord(ProfileChat),
           eq(Table.id, subjectId),
           this.chatMessageVisibility(subjectId, visibility),
           notification
@@ -2213,6 +3259,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
                     .from(ProfileMessage)
                     .where(
                       and(
+                        activeRecord(ProfileMessage),
                         eq(ProfileMessage.messageId, Message.id),
                         eq(ProfileMessage.profileId, ProfileChat.profileId),
                         eq(ProfileMessage.variant, "default"),
@@ -2231,6 +3278,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
               .from(SocialChat)
               .where(
                 and(
+                  activeRecord(SocialChat),
                   eq(SocialChat.id, ProfileChat.chatId),
                   ne(SocialChat.variant, "hidden"),
                 ),
@@ -2242,6 +3290,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
               .from(SocialThread)
               .where(
                 and(
+                  activeRecord(SocialThread),
                   eq(SocialThread.id, ChatThread.threadId),
                   ne(SocialThread.variant, "hidden"),
                 ),
@@ -2251,21 +3300,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           notification &&
             and(
               notInArray(Table.variant, ["agent", "hidden"]),
-              exists(
-                this.db
-                  .select({ id: Profile.id })
-                  .from(Profile)
-                  .where(
-                    and(
-                      eq(Profile.id, ProfileChat.profileId),
-                      notInArray(Profile.variant, [
-                        "artificial-intelligence",
-                        "agent",
-                        "hidden",
-                      ]),
-                    ),
-                  ),
-              ),
+              notInArray(Profile.variant, ["artificial-intelligence", "agent"]),
               sql`${ProfileChat.createdAt} <= ${notification.cutoff}::timestamp`,
               sql`${SubjectProfile.createdAt} <= ${notification.cutoff}::timestamp`,
               sql`${Message.createdAt} > ${Table.socialThreadReadsSince}`,
@@ -2275,6 +3310,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
                   .from(ProfileMessage)
                   .where(
                     and(
+                      activeRecord(ProfileMessage),
                       eq(ProfileMessage.messageId, Message.id),
                       inArray(ProfileMessage.profileId, notification.profiles),
                       inArray(ProfileMessage.variant, ["default", "read"]),
@@ -2344,7 +3380,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [subject] = await this.db
       .select({ selections: Table.agentServicesSelections })
       .from(Table)
-      .where(eq(Table.id, subjectId));
+      .where(and(activeRecord(Table), eq(Table.id, subjectId)));
     return subject?.selections[`${storeId}/${channel}`];
   }
 
@@ -2362,7 +3398,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .update(Table)
       .set({ agentServicesSelections: next })
-      .where(eq(Table.id, subjectId));
+      .where(and(activeRecord(Table), eq(Table.id, subjectId)));
   }
 
   withArticleFileLock<T>(
@@ -2410,6 +3446,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .from(ThreadMessage)
         .where(
           and(
+            activeRecord(ThreadMessage),
             eq(ThreadMessage.messageId, Message.id),
             eq(ThreadMessage.threadId, threadId),
           ),
@@ -2418,9 +3455,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [existing] = await this.db
       .select({ id: Message.id, inThread: sql<boolean>`${inThread}` })
       .from(Message)
-      .innerJoin(ChatMessage, eq(ChatMessage.messageId, Message.id))
+      .innerJoin(
+        ChatMessage,
+        and(activeRecord(ChatMessage), eq(ChatMessage.messageId, Message.id)),
+      )
       .where(
         and(
+          activeRecord(Message),
           eq(ChatMessage.chatId, chatId),
           eq(Message.sourceSystemId, sourceId),
         ),
@@ -2592,7 +3633,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         tokensValidAfter: Table.tokensValidAfter,
       })
       .from(Table)
-      .where(eq(Table.id, subjectId))
+      .where(and(activeRecord(Table), eq(Table.id, subjectId)))
       .for("update");
     return guest;
   }

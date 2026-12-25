@@ -17,4 +17,8 @@ export const fields = {
     .uuid("fm_id")
     .notNull()
     .references(() => Form.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

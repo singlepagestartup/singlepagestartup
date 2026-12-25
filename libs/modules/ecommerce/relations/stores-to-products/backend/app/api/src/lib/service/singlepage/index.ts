@@ -84,18 +84,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
   }
 
-  override async delete(props: { id: string }) {
-    return this.repository.atomic(async () => {
-      await this.repository.lockOffer(props.id);
-      if ((await this.repository.bankOfferIds([props.id])).length) {
-        throw new Error(
-          "Conflict error. A published bank offer has a price history",
-        );
-      }
-      return super.delete(props);
-    });
-  }
-
   protected resolveDeliveryRouting(): IDeliveryRouting {
     return deliveryRouting();
   }

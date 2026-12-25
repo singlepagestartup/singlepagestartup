@@ -1851,9 +1851,6 @@ async function prepareStageWork(
   const service = new Service({
     atomic: async (_key: string, operation: () => Promise<unknown>) =>
       operation(),
-    latestProviderOperationsForTask: jest
-      .fn()
-      .mockResolvedValue(conversation?.providerOperations ?? []),
   } as never);
   const selectImageOptions = jest.spyOn(service as never, "executeStep");
   if (conversation?.imageOptions) {
@@ -2010,6 +2007,11 @@ async function prepareStageWork(
     },
     rbac: {
       subject: {
+        repository: {
+          latestProviderOperationsForTask: jest
+            .fn()
+            .mockResolvedValue(conversation?.providerOperations ?? []),
+        },
         module: {
           subjectsToIdentities: {
             historicalProviderConnection: jest.fn().mockResolvedValue({
@@ -2240,7 +2242,7 @@ it("keeps recorded model operations separate from the model selected for the rep
   );
 
   expect(
-    service.repository.latestProviderOperationsForTask,
+    service.modules.rbac.subject.repository.latestProviderOperationsForTask,
   ).toHaveBeenCalledWith({
     taskId: input.taskId,
     executorSubjectId: input.assigneeId,
@@ -2333,7 +2335,7 @@ it("keeps private stage instructions, tools and memory out of the paid public-se
     { role: "user", content: "Check the official image model documentation" },
   ]);
   expect(
-    service.repository.latestProviderOperationsForTask,
+    service.modules.rbac.subject.repository.latestProviderOperationsForTask,
   ).toHaveBeenCalledWith({
     taskId: input.taskId,
     executorSubjectId: input.assigneeId,

@@ -9,13 +9,16 @@ export function recordCollectionMetadata(
 ) {
   return {
     metadataOnly: true,
-    data: rows.map(({ id, createdAt, updatedAt, slug, orderIndex }) => ({
-      id,
-      createdAt,
-      updatedAt,
-      slug,
-      ...(relation ? { orderIndex } : {}),
-    })),
+    data: rows.map(
+      ({ id, createdAt, updatedAt, slug, orderIndex, deletedAt }) => ({
+        id,
+        createdAt,
+        updatedAt,
+        slug,
+        ...(relation ? { orderIndex } : {}),
+        ...(deletedAt ? { deletedAt } : {}),
+      }),
+    ),
   };
 }
 

@@ -1,5 +1,6 @@
 import { Table as WorkWallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import {
+  activeRecord,
   withConsistencyTransaction,
   consistencyContext,
   DatabaseRepository,
@@ -12,6 +13,18 @@ import { Table } from "@sps/rbac/relations/subjects-to-billing-module-wallets/ba
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (
+      action !== "restore" &&
+      (await this.walletHasPostings(record.billingModuleWalletId))
+    ) {
+      throw new Error("Conflict error. A posted wallet must retain its owner");
+    }
+  }
+
   async accessible(subjectId: string) {
     await this.trackRead({
       and: [{ column: "subjectId", method: "eq", value: subjectId }],
@@ -19,7 +32,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(eq(Table.subjectId, subjectId))
+      .where(and(activeRecord(Table), eq(Table.subjectId, subjectId)))
       .orderBy(asc(Table.createdAt), asc(Table.id));
   }
 
@@ -30,7 +43,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select()
       .from(Table)
-      .where(eq(Table.billingModuleWalletId, walletId))
+      .where(
+        and(activeRecord(Table), eq(Table.billingModuleWalletId, walletId)),
+      )
       .limit(1);
     return row;
   }
@@ -43,7 +58,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       const [row] = await this.db
         .select()
         .from(Table)
-        .where(eq(Table.id, id))
+        .where(and(activeRecord(Table), eq(Table.id, id)))
         .for("update");
       return operation(row);
     };
@@ -66,7 +81,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [owner] = await this.db
       .select()
       .from(Table)
-      .where(and(eq(Table.subjectId, subjectId), eq(Table.variant, "default")));
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.subjectId, subjectId),
+          eq(Table.variant, "default"),
+        ),
+      );
     return owner?.billingModuleWalletId;
   }
 

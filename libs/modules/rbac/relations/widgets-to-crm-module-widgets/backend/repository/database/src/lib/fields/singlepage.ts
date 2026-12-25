@@ -17,4 +17,8 @@ export const fields = {
     .uuid("cm_me_wt_id")
     .notNull()
     .references(() => CrmModuleWidget.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

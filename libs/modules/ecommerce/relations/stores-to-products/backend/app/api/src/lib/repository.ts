@@ -1,9 +1,11 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   withConsistencyTransaction,
   consistencyContext,
+  trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { Table as Attribute } from "@sps/ecommerce/models/attribute/backend/repository/database";
@@ -28,6 +30,32 @@ import {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    const [price] = await this.db
+      .select({ id: OfferAttribute.id })
+      .from(OfferAttribute)
+      .where(
+        and(
+          eq(OfferAttribute.storesToProductsId, record.id),
+          eq(OfferAttribute.variant, "bank-price"),
+        ),
+      )
+      .limit(1);
+    if (price) {
+      throw new Error(
+        "Conflict error. A published bank offer has a price history",
+      );
+    }
+    if (await this.hasAcceptedPayment(record.id)) {
+      throw new Error(
+        "Conflict error. An offer used in an accepted payment must keep its store and product",
+      );
+    }
+  }
+
   atomic<T>(run: () => Promise<T>): Promise<T> {
     if (consistencyContext.getStore()?.database) {
       return run();
@@ -41,11 +69,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.trackRead({
       and: [{ column: "id", method: "inArray", value: offerIds }],
     });
+    await trackRepositoryRead(OfferAttribute, this.db, {
+      and: [
+        { column: "storesToProductsId", method: "inArray", value: offerIds },
+      ],
+    });
     const rows = await this.db
       .selectDistinct({ id: OfferAttribute.storesToProductsId })
       .from(OfferAttribute)
       .where(
         and(
+          activeRecord(OfferAttribute),
           eq(OfferAttribute.variant, "bank-price"),
           inArray(OfferAttribute.storesToProductsId, offerIds),
         ),
@@ -53,6 +87,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return rows.map(({ id }) => id);
   }
 
+  // Archived purchase snapshots still protect the original offer from edits.
   async hasAcceptedPayment(offerId: string) {
     const [payment] = await this.db
       .select({ id: AcceptedOffer.id })
@@ -84,7 +119,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [offer] = await this.db
       .select()
       .from(Table)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .for("update");
     return offer;
   }
@@ -132,6 +167,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ? { and: [{ column: "storeId", method: "eq", value: filter.storeId }] }
         : undefined,
     );
+    await trackRepositoryRead(OfferAttribute, this.db);
+    await trackRepositoryRead(CurrencyLink, this.db);
     const base = alias(CurrencyLink, "bank_base");
     const quote = alias(CurrencyLink, "bank_quote_currency");
     const versions = this.db
@@ -175,6 +212,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(
         base,
         and(
+          activeRecord(base),
           eq(base.attributeId, Attribute.id),
           eq(base.variant, "bank-base-currency"),
         ),
@@ -182,12 +220,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         quote,
         and(
+          activeRecord(quote),
           eq(quote.attributeId, Attribute.id),
           eq(quote.variant, "bank-quote-currency"),
         ),
       )
       .where(
         and(
+          activeRecord(OfferAttribute),
           filter.storeId ? eq(Table.storeId, filter.storeId) : undefined,
           filter.offerId ? eq(Table.id, filter.offerId) : undefined,
         ),

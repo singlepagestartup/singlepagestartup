@@ -8,6 +8,7 @@ import {
   CreateHandler,
   UpdateHandler,
   DeleteHandler,
+  DeletedRecordHandler,
   FindOrCreateHandler,
   BulkCreateHandler,
   BulkUpdateHandler,
@@ -131,10 +132,39 @@ export class Controller<
     return handler.execute(c, next);
   }
 
+  public async restore(c: Context): Promise<Response> {
+    return new DeletedRecordHandler(this.recordService, "restore").execute(c);
+  }
+
+  public async destroy(c: Context): Promise<Response> {
+    return new DeletedRecordHandler(this.recordService, "destroy").execute(c);
+  }
+
   protected bindHttpRoutes(routes: IController<DTO>["httpRoutes"]) {
     this.httpRoutes = [];
 
-    for (const route of routes) {
+    // Custom CRUD controllers rebuild their route list. Preserve explicit
+    // handlers and never add write operations to read-only resources.
+    const all = [...routes];
+    const remove = routes.find(
+      (item) => item.method === "DELETE" && item.path === "/:uuid",
+    );
+    if (remove) {
+      const lifecycle: IController<DTO>["httpRoutes"] = [
+        { method: "POST", path: "/:uuid/restore", handler: this.restore },
+        { method: "DELETE", path: "/:uuid/destroy", handler: this.destroy },
+      ];
+      for (const item of lifecycle) {
+        if (
+          !routes.some(
+            (route) => route.method === item.method && route.path === item.path,
+          )
+        ) {
+          all.push({ ...item, middlewares: remove.middlewares });
+        }
+      }
+    }
+    for (const route of all) {
       const handler = route.handler.bind(this);
 
       this.httpRoutes.push({

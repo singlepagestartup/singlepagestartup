@@ -15,7 +15,9 @@ import { Configuration as RbacCrmConfiguration } from "../../../../libs/modules/
 import { Configuration as RbacEcommerceConfiguration } from "../../../../libs/modules/rbac/relations/widgets-to-ecommerce-module-widgets/backend/app/api/src/lib/configuration";
 
 jest.mock("@sps/shared-backend-database-config", () => ({
-  getDrizzle: jest.fn(() => ({})),
+  getDrizzle: jest.fn(() => ({
+    select: () => ({ from: () => ({ where: async () => [] }) }),
+  })),
 }));
 
 describe("Widget relation seed replay", () => {

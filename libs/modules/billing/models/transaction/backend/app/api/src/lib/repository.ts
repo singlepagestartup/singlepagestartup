@@ -5,8 +5,8 @@ import {
   desc,
   eq,
   exists,
-  getTableColumns,
   inArray,
+  ne,
   notExists,
   notInArray,
   or,
@@ -14,10 +14,12 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as WalletLinks } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import { Table as CurrencyLinks } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import {
+  activeRecord,
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
@@ -27,6 +29,41 @@ import { Table } from "@sps/billing/models/transaction/backend/repository/databa
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  // Archived entries still belong to the ledger. Use the caller's locked
+  // transaction so the references and balance cannot change before removal.
+  static async assertUnusedAccount(
+    db: Repository["db"],
+    endpoint: "currencyId" | "walletId",
+    id: string,
+  ) {
+    const links = endpoint === "currencyId" ? CurrencyLinks : WalletLinks;
+    const column =
+      endpoint === "currencyId"
+        ? CurrencyLinks.currencyId
+        : WalletLinks.walletId;
+    const [entry] = await db
+      .select({ id: links.id })
+      .from(links)
+      .where(eq(column, id))
+      .limit(1);
+    const [funded] = await db
+      .select({ id: Balance.id })
+      .from(Balance)
+      .where(and(eq(Balance[endpoint], id), ne(Balance.amount, "0")))
+      .limit(1);
+    if (entry || funded) {
+      throw new Error(
+        "Conflict error. Existing ledger entries or balances prevent removal",
+      );
+    }
+  }
+
+  protected override async beforeLifecycleChange() {
+    throw new Error(
+      "Conflict error. Financial ledger entries cannot be removed or restored",
+    );
+  }
+
   atomic<T>(run: () => Promise<T>) {
     return withConsistencyTransaction(this.db, run);
   }
@@ -49,7 +86,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.trackRead();
     await trackRepositoryRead(WalletLinks, this.db);
     const [record] = await this.db
-      .select(getTableColumns(Table))
+      // An archived posting must still reserve its idempotency key.
+      .select({ transaction: Table, active: activeRecord(WalletLinks) })
       .from(Table)
       .innerJoin(
         WalletLinks,
@@ -66,7 +104,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .limit(1);
-    return record;
+    if (record && !record.active) {
+      throw new Error(
+        "Conflict error. Wallet operation is no longer available",
+      );
+    }
+    return record?.transaction;
   }
 
   async walletOperationRows(
@@ -83,6 +126,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .from(WalletLinks)
         .where(
           and(
+            activeRecord(WalletLinks),
             eq(WalletLinks.transactionId, transactionId),
             inArray(WalletLinks.variant, [
               "sender",
@@ -97,10 +141,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .from(TransactionLinks)
         .innerJoin(
           WalletLinks,
-          eq(WalletLinks.transactionId, TransactionLinks.targetTransactionId),
+          and(
+            activeRecord(WalletLinks),
+            eq(WalletLinks.transactionId, TransactionLinks.targetTransactionId),
+          ),
         )
         .where(
           and(
+            activeRecord(TransactionLinks),
             eq(TransactionLinks.sourceTransactionId, transactionId),
             inArray(TransactionLinks.variant, ["movement", "charge-movement"]),
             inArray(WalletLinks.variant, ["sender", "recipient", "payer"]),
@@ -116,6 +164,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           .from(cursor)
           .where(
             and(
+              activeRecord(cursor),
               eq(cursor.id, before),
               notInArray(cursor.kind, ["movement", "charge"]),
               walletScope(cursor.id),
@@ -127,6 +176,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           notInArray(Table.kind, ["movement", "charge"]),
           walletScope(Table.id),
           earlier,
@@ -148,6 +198,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(WalletLinks)
       .where(
         and(
+          activeRecord(WalletLinks),
           eq(WalletLinks.transactionId, Table.id),
           inArray(WalletLinks.variant, [
             "sender",
@@ -163,6 +214,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(CurrencyLinks)
       .where(
         and(
+          activeRecord(CurrencyLinks),
           eq(CurrencyLinks.transactionId, Table.id),
           eq(CurrencyLinks.variant, "denomination"),
         ),
@@ -173,6 +225,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           .from(CurrencyLinks)
           .where(
             and(
+              activeRecord(CurrencyLinks),
               eq(CurrencyLinks.transactionId, Table.id),
               eq(CurrencyLinks.variant, "denomination"),
               eq(CurrencyLinks.currencyId, currencyId),
@@ -184,6 +237,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.state, "held"),
           walletId ? exists(walletLinks) : undefined,
           matchesCurrency

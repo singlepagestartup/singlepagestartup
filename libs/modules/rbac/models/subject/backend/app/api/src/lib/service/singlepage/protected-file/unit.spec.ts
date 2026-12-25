@@ -21,7 +21,11 @@ function fixture(owner = false, variant = "protected") {
     )?.value;
     return owner && variant === "owner" ? [{ id: "owner-link" }] : [];
   });
-  const placementsForFiles = jest.fn().mockResolvedValue([]);
+  const placementsForFiles = jest
+    .fn()
+    .mockResolvedValue(
+      variant === "publication-protected" ? [{ variant: "private" }] : [],
+    );
   const articleOwners = jest.fn().mockResolvedValue([]);
   const permission = jest.fn().mockImplementation(({ permission }) => ({
     permission: {
@@ -38,14 +42,16 @@ function fixture(owner = false, variant = "protected") {
     .mockResolvedValue([{ permissionId: "permission", roleId: "reader" }]);
   const identities = jest.fn().mockResolvedValue([{ id: "identity" }]);
   const me = jest.fn().mockResolvedValue({ id: "subject", variant: "default" });
+  const hasIndependentFileGrant = jest.fn().mockResolvedValue(false);
   const subject = {
     me,
+    repository: { hasIndependentFileGrant },
     isAuthorizedService: new IsAuthorized({} as never, {
       permission: {
         resolveByRoute: permission,
         resolveRootPermission: jest.fn(),
       },
-      rolesToPermissions: { find: links },
+      rolesToPermissions: { find: links, restrictedPermissionIds: jest.fn() },
       subjectsToRoles: { find: roles },
     }),
     modules: {
@@ -83,6 +89,7 @@ function fixture(owner = false, variant = "protected") {
   return {
     service,
     access,
+    hasIndependentFileGrant,
     read,
     stream,
     metadataByIds,
@@ -108,10 +115,13 @@ it("opens only the protected bytes matching the current file digest for its owne
   f.roles.mockResolvedValue([{ roleId: "reader" }]);
   const bytes = new Uint8Array([0x00, 0x80, 0xff]);
   const contents = new Map([["protected/file/digest", bytes]]);
-  f.stream.mockImplementation(async ({ id, variant, digest, request }) =>
-    new Response(
-      request.method === "HEAD" ? null : contents.get(`${variant}/${id}/${digest}`),
-    ),
+  f.stream.mockImplementation(
+    async ({ id, variant, digest, request }) =>
+      new Response(
+        request.method === "HEAD"
+          ? null
+          : contents.get(`${variant}/${id}/${digest}`),
+      ),
   );
 
   const response = await f.read("owner");
@@ -292,5 +302,27 @@ it("checks live membership for a chat file even for an owner with a role", async
   await expect(f.read("member", "GET")).rejects.toThrow("Not Found");
   expect(canRead).toHaveBeenCalledWith("member", "file");
   expect(f.permission).toHaveBeenCalled();
+  expect(f.stream).toHaveBeenCalledTimes(1);
+});
+
+it("refuses a copied protected URL when the publication no longer has a visible placement", async () => {
+  const f = fixture(false, "publication-protected");
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  await f.read("reader", "GET", true);
+  f.placementsForFiles.mockResolvedValue([]);
+  await expect(f.read("reader", "GET", true)).rejects.toThrow("Not Found");
+  await expect(f.read("reader", "HEAD", true)).rejects.toThrow("Not Found");
+  expect(f.stream).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a file's independent grant scoped to the requested method when its article is hidden", async () => {
+  const f = fixture(false, "publication-protected");
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  f.placementsForFiles.mockResolvedValue([]);
+  f.hasIndependentFileGrant.mockImplementation(
+    async (_subject, _file, _path, method) => method === "GET",
+  );
+  await f.read("reader", "GET", true);
+  await expect(f.read("reader", "HEAD", true)).rejects.toThrow("Not Found");
   expect(f.stream).toHaveBeenCalledTimes(1);
 });

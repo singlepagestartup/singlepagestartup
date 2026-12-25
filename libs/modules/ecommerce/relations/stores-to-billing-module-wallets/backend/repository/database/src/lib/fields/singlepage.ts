@@ -22,4 +22,5 @@ export const fields = {
     .defaultNow()
     .notNull(),
   endsAt: pg.timestamp("ends_at", { withTimezone: true }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

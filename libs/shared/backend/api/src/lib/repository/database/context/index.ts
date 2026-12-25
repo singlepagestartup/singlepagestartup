@@ -1,3 +1,4 @@
+import { endpointTables } from "../visibility";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import type { Context } from "hono";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -302,8 +303,7 @@ function capturedTextIndexes(table: PgTable, database: any) {
     pending = (async () => {
       if (
         !getTableConfig(table).indexes.some(
-          ({ config }) =>
-            config.unique && config.columns.length > 1 && !config.where,
+          ({ config }) => config.unique && config.columns.length > 1,
         )
       )
         return [];
@@ -427,9 +427,27 @@ export async function trackRepositoryRead(
   table: PgTable,
   database: any,
   filters?: Parameters<typeof readDependencyKeys>[1],
+  // Direct readers may register narrower endpoint dependencies themselves.
+  options?: { endpoints: false },
 ) {
   const context = consistencyContext.getStore();
-  if (!context) return;
+  if (!context) {
+    return;
+  }
+  await trackTableRead(table, database, context, filters);
+  if (options?.endpoints !== false && getTableColumns(table).deletedAt) {
+    for (const endpoint of endpointTables(table)) {
+      await trackTableRead(endpoint, database, context);
+    }
+  }
+}
+
+async function trackTableRead(
+  table: PgTable,
+  database: any,
+  context: IConsistencyReadContext,
+  filters?: Parameters<typeof readDependencyKeys>[1],
+) {
   const indexes =
     filters?.and && filters.and.length > 1
       ? await capturedTextIndexes(table, database)

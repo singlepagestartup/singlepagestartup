@@ -3,6 +3,7 @@ import * as pgCore from "drizzle-orm/pg-core";
 
 export interface IConstraintColumns {
   variant: pgCore.PgColumn;
+  deletedAt: pgCore.PgColumn;
   subjectId: pgCore.PgColumn;
   label: pgCore.PgColumn;
   externalAccount: pgCore.PgColumn;
@@ -19,7 +20,9 @@ export function constraints(
     pgCore
       .uniqueIndex("sps_rc_subject_current_provider_connection")
       .on(table.subjectId)
-      .where(sql`${table.variant} = 'provider-connection'`),
+      .where(
+        sql`${table.variant} = 'provider-connection' AND ${table.deletedAt} IS NULL`,
+      ),
     pgCore.check(
       "sps_rc_identity_connection_fields",
       sql`${table.variant} <> 'provider-connection' OR

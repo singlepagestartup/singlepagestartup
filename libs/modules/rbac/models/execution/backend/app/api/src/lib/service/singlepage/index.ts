@@ -65,10 +65,8 @@ import {
   type IImageWorkSource,
   type IWorkInputFile,
 } from "@sps/shared-third-parties";
-import {
-  Repository,
-  type IProviderOperationsForTaskScope,
-} from "../../repository";
+import { Repository } from "../../repository";
+import type { IProviderOperationsForTaskScope } from "@sps/rbac/models/subject/backend/app/api/src/lib/repository";
 import { Maintenance } from "../startup/maintenance";
 import { Records } from "../startup/records";
 import { StageDecisions } from "../startup/stage-decisions";
@@ -251,7 +249,9 @@ export class Service extends CRUDService<IModel> {
   }
 
   latestProviderOperationsForTask(input: IProviderOperationsForTaskScope) {
-    return this.repository.latestProviderOperationsForTask(input);
+    return this.modules.rbac.subject.repository.latestProviderOperationsForTask(
+      input,
+    );
   }
 
   async findForTask({

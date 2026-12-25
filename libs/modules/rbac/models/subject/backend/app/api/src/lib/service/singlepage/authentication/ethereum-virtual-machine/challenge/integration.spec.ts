@@ -27,7 +27,7 @@ const written: string[] = [];
 afterAll(async () => {
   try {
     for (const id of written) {
-      await action.delete({ id });
+      await action.repository.purgeForMaintenance(id);
       expect(await action.findById({ id })).toBeFalsy();
     }
   } finally {

@@ -5,20 +5,17 @@ import { createService as createExecutionService } from "@sps/rbac/models/execut
 import { createService as createExecutionMessagesService } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import {
   createAppAssembly,
+  type IRepository,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { cleanAccount } from "./browser-cleanup";
-
-interface IRecordService {
-  findById(props: { id: string }): Promise<unknown>;
-  delete(props: { id: string }): Promise<unknown>;
-}
+import { cleanAccount, purgeFixtureRecord } from "./browser-cleanup";
+import { eq } from "drizzle-orm";
 
 /** These are disposable model and association records, without real work or money movement. */
 export async function createAdminRelationsFixture(
   apiOrigin: string,
-  purpose: "grants" | "files" | "references",
+  purpose: "grants" | "files" | "references" | "widget",
 ) {
   if (
     !["127.0.0.1", "localhost"].includes(new URL(apiOrigin).hostname) ||
@@ -44,17 +41,10 @@ export async function createAdminRelationsFixture(
   const removals: (() => Promise<void>)[] = [];
   const verify: (() => Promise<void>)[] = [];
   function own<T extends { id: string }>(
-    service: IRecordService,
+    service: { repository: IRepository },
     record: T,
   ): T {
-    removals.unshift(async () => {
-      if (await service.findById({ id: record.id })) {
-        await service.delete({ id: record.id });
-      }
-      if (await service.findById({ id: record.id })) {
-        throw new Error(`Test record ${record.id} remains`);
-      }
-    });
+    removals.unshift(() => purgeFixtureRecord(service, record.id));
     return record;
   }
   async function cleanup() {
@@ -93,6 +83,26 @@ export async function createAdminRelationsFixture(
     );
   }
   const records = await withConsistencyTransaction(database, async () => {
+    if (purpose === "widget") {
+      const service = subjects.modules.websiteBuilder.widget;
+      const widget = own(
+        service,
+        await service.create({
+          data: { adminTitle: suffix, slug: suffix, variant: "default" },
+        }),
+      );
+      const { Table } = service.repository;
+      return {
+        widget,
+        async storedWidget() {
+          const [row] = await database
+            .select({ id: Table.id, deletedAt: Table.deletedAt })
+            .from(Table)
+            .where(eq(Table.id, widget.id));
+          return row;
+        },
+      };
+    }
     if (purpose === "grants") {
       const subject = await createSubject(suffix);
       const customer = await createSubject(`${suffix}-customer`);

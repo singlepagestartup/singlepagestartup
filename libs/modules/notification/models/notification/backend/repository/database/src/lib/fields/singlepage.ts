@@ -21,4 +21,8 @@ export const fields = {
     .default([]),
   sendAfter: pgCore.timestamp("send_after").notNull().defaultNow(),
   sourceSystemId: pgCore.text("source_system_id"),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

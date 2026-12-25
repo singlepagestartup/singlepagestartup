@@ -63,7 +63,7 @@ export class Service extends CRUDService<IGrant> {
   }
   override async update(props: {
     id: string;
-    data: IGrant;
+    data: Partial<IGrant>;
   }): Promise<IGrant | null> {
     const { subjectId, roleId } = props.data;
     if (subjectId === undefined && roleId === undefined) {

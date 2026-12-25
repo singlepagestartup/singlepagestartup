@@ -15,6 +15,7 @@ export type IResolveByRouteProps = {
   };
   includeBillingRequirements?: boolean;
   exactOnly?: boolean;
+  deletedRecord?: boolean;
 };
 
 export type IResolveByRouteResult = {
@@ -161,9 +162,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     path: string;
     method: string;
     type: string;
+    deleted?: "only";
   }) {
     const permissions = await this.find({
       params: {
+        deleted: props.deleted,
         filters: {
           and: [
             { column: "type", method: "eq", value: props.type },
@@ -236,11 +239,30 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
     }
     if (!literalMask && !matchedPermission && !props.exactOnly) {
-      matchedPermission = await this.findRoutePermission({
-        route: path,
+      // A revoked exact grant must still mask a wider public template.
+      const revoked = await this.findExactPermission({
+        path,
         method,
         type,
+        deleted: "only",
       });
+      if (!revoked && props.deletedRecord) {
+        const parts = path.split("/");
+        if (UUID_VALUE_REGEX.test(parts.at(-2) ?? "")) {
+          parts[parts.length - 2] = ":uuid";
+          matchedPermission = await this.findExactPermission({
+            path: parts.join("/"),
+            method,
+            type,
+          });
+        }
+      } else if (!revoked) {
+        matchedPermission = await this.findRoutePermission({
+          route: path,
+          method,
+          type,
+        });
+      }
     }
     const rootPermission = await this.resolveRootPermission(type);
 

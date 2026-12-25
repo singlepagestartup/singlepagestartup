@@ -25,14 +25,14 @@ export class Configuration extends ParentConfiguration {
           active: true,
           type: "json",
           directory: dataDirectory,
+          include: (placement) =>
+            placement.variant !== privateArticleWidgetPlacementVariant,
         },
         seed: {
           active: true,
           module: "blog",
           name: "articles-to-website-builder-module-widgets",
           type: "relation",
-          include: (placement) =>
-            placement.variant !== privateArticleWidgetPlacementVariant,
           filters: [
             {
               column: "variant",

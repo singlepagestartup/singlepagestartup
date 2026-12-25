@@ -27,7 +27,13 @@ import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
-import { createService } from "../../../../../bootstrap";
+import { Table as Message } from "@sps/social/models/message/backend/repository/database";
+import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
+import { Table as ChatMember } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
+import {
+  configureSubjectRecordAccess,
+  createService,
+} from "../../../../../bootstrap";
 import { Handler } from "../../../../../controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/find";
 import { Service as Activity } from "../../../../startup/social-module/chat/activity";
 import { Service as Attachments } from "../../../../startup/social-module/chat/attachments";
@@ -173,7 +179,9 @@ it("updates access to past messages, attachments, previews and receipts across i
           },
         );
         const requestPage = (suffix = "/" + thread.id) =>
-          api.request("/" + reader.id + "/" + guest.id + "/" + chat.id + suffix);
+          api.request(
+            "/" + reader.id + "/" + guest.id + "/" + chat.id + suffix,
+          );
         const page = async (suffix = "/" + thread.id) => {
           const response = await requestPage(suffix);
           expect(response.status).toBe(200);
@@ -228,6 +236,21 @@ it("updates access to past messages, attachments, previews and receipts across i
           .update(Profile)
           .set({ variant: guest.variant })
           .where(eq(Profile.id, guest.id));
+        const joined = await observeAccess(scope);
+        await tx
+          .update(Profile)
+          .set({ deletedAt: new Date() })
+          .where(eq(Profile.id, guest.id));
+        await expect(joined.stale()).resolves.toBe(true);
+        await expect(ordinary.stale()).resolves.toBe(false);
+        const inactive = await observeAccess(scope);
+        expect(inactive.access).toBeNull();
+        await expect(history.start(scope)).rejects.toThrow("unavailable");
+        await tx
+          .update(Profile)
+          .set({ deletedAt: null })
+          .where(eq(Profile.id, guest.id));
+        await expect(inactive.stale()).resolves.toBe(true);
         await expect(history.start(authorScope)).resolves.toBeUndefined();
         await expect(history.start(scope)).resolves.toEqual(first.createdAt);
         await expect(page()).resolves.toEqual([]);
@@ -275,8 +298,18 @@ it("updates access to past messages, attachments, previews and receipts across i
         const limited = await observeAccess(scope);
         await remove();
         await expect(limited.stale()).resolves.toBe(true);
-        await expect(subject.isAuthorizedService.canReadRecord(reader.id, `${chatRoute}/${chat.id}`)).resolves.toBe(false);
-        await expect(subject.isAuthorizedService.canReadRecord(reader.id, `${messageRoute}/${next.id}`)).resolves.toBe(false);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${chatRoute}/${chat.id}`,
+          ),
+        ).resolves.toBe(false);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${next.id}`,
+          ),
+        ).resolves.toBe(false);
         const removed = await observeAccess(scope);
         expect(removed.access).toBeNull();
         await expect(history.start(scope)).rejects.toThrow("unavailable");
@@ -292,8 +325,24 @@ it("updates access to past messages, attachments, previews and receipts across i
           { id: earlier.id, privateAttachments: [{ id: file.id }] },
         ]);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
-        const roleId = await subject.protectedContent.existingPersonalRoleId(reader.id);
+        const roleId = await subject.protectedContent.existingPersonalRoleId(
+          reader.id,
+        );
         const path = membershipRoute + "/" + second.id;
+        const archived = await subject.socialChatSettings.deleteChat(chat.id);
+        const hidden = await requestPage();
+        expect([401, 403, 404]).toContain(hidden.status);
+        expect(await hidden.text()).not.toContain("Previous secret");
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
+        await expect(
+          social.message.findById({ id: earlier.id }),
+        ).resolves.toBeFalsy();
+        await social.chat.restore({
+          id: chat.id,
+          deletedAt: archived.deletedAt!.toISOString(),
+        });
+        await expect(page()).resolves.toMatchObject([{ id: earlier.id }]);
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
         // A permission on its own cannot unlock history for a former role holder.
         const member = await observeAccess(scope);
         const [grant] = await tx
@@ -310,7 +359,9 @@ it("updates access to past messages, attachments, previews and receipts across i
           "/" + thread.id + "?populate=attachment-index",
         );
         expect(deniedDirectory.status).toBe(404);
-        await expect(files.canRead(reader.id, file.id)).rejects.toThrow("unavailable");
+        await expect(files.canRead(reader.id, file.id)).rejects.toThrow(
+          "unavailable",
+        );
         await tx.insert(SubjectRole).values(grant);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
         const full = await observeAccess(scope);
@@ -326,7 +377,12 @@ it("updates access to past messages, attachments, previews and receipts across i
         await expect(denied.stale()).resolves.toBe(true);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
         await membership.revokeHistory(owner.id, chat.id, second.id);
-        await expect(subject.isAuthorizedService.canReadRecord(reader.id, `${messageRoute}/${earlier.id}`)).resolves.toBe(false);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${earlier.id}`,
+          ),
+        ).resolves.toBe(false);
         await remove();
         await expect(
           subject.protectedContent.hasGrant(reader.id, path, "GET"),
@@ -345,3 +401,172 @@ it("updates access to past messages, attachments, previews and receipts across i
     ),
   ).rejects.toBe(rollback);
 });
+
+/**
+ * Given two chats that share a message and a private cover.
+ * When their owner deletes, restores and finally destroys one chat,
+ * its own rows disappear and the other chat keeps its copies.
+ */
+it("keeps a second placement readable and removes only exclusive chat content on destroy", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const { social, fileStorage } = subject.modules;
+  registerRecordRoute(
+    chatRoute,
+    social.chat.repository.configuration?.repository,
+  );
+  const rollback = new Error("Discard chat lifecycle fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const owner = await subject.create({ data: {} });
+        const reader = await subject.create({ data: {} });
+        const guest = await social.profile.create({
+          data: { slug: randomUUID() },
+        });
+        await subject.module.subjectsToSocialModuleProfiles.create({
+          data: { subjectId: reader.id, socialModuleProfileId: guest.id },
+        });
+        const chat = await subject.chatOwnership.create(owner.id, {
+          slug: randomUUID(),
+        });
+        const other = await subject.chatOwnership.create(owner.id, {
+          slug: randomUUID(),
+        });
+        const member = await new Membership(subject).invite({
+          subjectId: owner.id,
+          profileId: guest.id,
+          chatId: chat.id,
+          history: "all",
+        });
+        const path = membershipRoute + "/" + member.id;
+        const grant = () =>
+          subject.protectedContent.hasGrant(reader.id, path, "GET");
+        await expect(grant()).resolves.toBe(true);
+        const cover = await fileStorage.file.privateContent.write({
+          variant: "chat-cover",
+          name: "shared.png",
+          mimeType: "image/png",
+          bytes: new Uint8Array([1, 2, 3]),
+        });
+        const exclusive = await social.message.create({
+          data: { description: "Private chat" },
+        });
+        const shared = await social.message.create({
+          data: { description: "Second placement" },
+        });
+        const thread = await social.thread.create({
+          data: { slug: randomUUID() },
+        });
+        const action = await social.action.create({
+          data: { variant: "typing" },
+        });
+        await social.chatsToThreads.create({
+          data: { chatId: chat.id, threadId: thread.id },
+        });
+        await social.chatsToActions.create({
+          data: { chatId: chat.id, actionId: action.id },
+        });
+        await social.chatsToMessages.create({
+          data: { chatId: chat.id, messageId: exclusive.id },
+        });
+        for (const chatId of [chat.id, other.id]) {
+          await social.chatsToFileStorageModuleFiles.create({
+            data: {
+              chatId,
+              fileStorageModuleFileId: cover.id,
+              variant: "cover",
+            },
+          });
+          await social.chatsToMessages.create({
+            data: { chatId, messageId: shared.id },
+          });
+        }
+        const filter = {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "id",
+                  method: "inArray" as const,
+                  value: [exclusive.id, shared.id],
+                },
+              ],
+            },
+          },
+        };
+        await expect(social.message.count(filter)).resolves.toBe(2);
+        const remove = async (id: string) => {
+          const row = await subject.socialChatSettings.deleteChat(id);
+          return {
+            id,
+            deletedAt: row.deletedAt!.toISOString(),
+            confirm: true as const,
+          };
+        };
+        const hidden = await remove(chat.id);
+        await expect(
+          subject.socialChatSettings.coverId(chat.id),
+        ).resolves.toBeNull();
+        await expect(
+          social.profilesToChats.findById({ id: member.id }),
+        ).resolves.toBeFalsy();
+        await expect(
+          social.thread.findById({ id: thread.id }),
+        ).resolves.toBeFalsy();
+        await expect(
+          social.action.findById({ id: action.id }),
+        ).resolves.toBeFalsy();
+        await expect(social.message.find(filter)).resolves.toMatchObject([
+          { id: shared.id },
+        ]);
+        await expect(social.message.count(filter)).resolves.toBe(1);
+        await social.chat.restore(hidden);
+        await expect(grant()).resolves.toBe(true);
+        await expect(
+          subject.socialChatSettings.coverContent(chat.id),
+        ).resolves.toMatchObject({ id: cover.id });
+        await expect(
+          social.profilesToChats.findById({ id: member.id }),
+        ).resolves.toMatchObject({ id: member.id });
+        await expect(social.message.count(filter)).resolves.toBe(2);
+        await expect(
+          social.thread.findById({ id: thread.id }),
+        ).resolves.toMatchObject({ id: thread.id });
+        await expect(
+          social.action.findById({ id: action.id }),
+        ).resolves.toMatchObject({ id: action.id });
+        const otherHidden = await remove(other.id);
+        await social.chat.destroy(await remove(chat.id));
+        await expect(grant()).resolves.toBe(false);
+        expect(
+          await tx.select().from(Chat).where(eq(Chat.id, chat.id)),
+        ).toHaveLength(0);
+        expect(
+          await tx
+            .select()
+            .from(ChatMember)
+            .where(eq(ChatMember.id, member.id)),
+        ).toHaveLength(0);
+        expect(
+          await tx.select().from(Message).where(eq(Message.id, exclusive.id)),
+        ).toHaveLength(0);
+        await expect(social.message.count(filter)).resolves.toBe(0);
+        await social.chat.restore(otherHidden);
+        await expect(
+          subject.socialChatSettings.coverContent(other.id),
+        ).resolves.toMatchObject({ id: cover.id });
+        await expect(social.message.find(filter)).resolves.toMatchObject([
+          { id: shared.id },
+        ]);
+        await social.chat.destroy(await remove(other.id));
+        expect(
+          await tx.select().from(File).where(eq(File.id, cover.id)),
+        ).toHaveLength(0);
+        expect(
+          await tx.select().from(Message).where(eq(Message.id, shared.id)),
+        ).toHaveLength(0);
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+}, 60000);

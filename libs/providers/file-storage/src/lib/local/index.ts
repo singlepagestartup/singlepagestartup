@@ -2,6 +2,35 @@ import * as path from "path";
 import * as fs from "fs";
 import type { IProvider } from "../interface";
 
+// Register cleanup at publication time, before any subsequent fsync can fail.
+// An identical EEXIST retry must never acquire ownership of the original file.
+export async function linkStoredFile(
+  temporary: string,
+  destination: string,
+  onCreate?: (undo: () => Promise<void>) => void,
+) {
+  const identity = onCreate
+    ? await fs.promises.lstat(temporary, { bigint: true })
+    : undefined;
+  await fs.promises.link(temporary, destination);
+  if (!identity || !onCreate) return;
+  onCreate(async () => {
+    try {
+      const current = await fs.promises.lstat(destination, { bigint: true });
+      // A replacement or an in-place edit after publication belongs to a later writer.
+      if (
+        current.dev === identity.dev &&
+        current.ino === identity.ino &&
+        current.size === identity.size &&
+        current.mtimeNs === identity.mtimeNs
+      )
+        await fs.promises.unlink(destination);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  });
+}
+
 export class Provider implements IProvider {
   folder: string;
   filesPath: string;

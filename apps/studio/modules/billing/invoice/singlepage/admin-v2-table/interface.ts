@@ -13,6 +13,7 @@ export interface IRecord {
   amount: number | string;
   providerId: string | null;
   provider: string | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

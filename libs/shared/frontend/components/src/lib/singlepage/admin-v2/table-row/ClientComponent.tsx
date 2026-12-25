@@ -36,6 +36,7 @@ import { AdminRecordPath } from "../form/relations";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { useTableContext } from "../table-controller/Context";
 import { RowFields } from "./Fields";
+import { DeletedRow } from "./DeletedRow";
 
 function LinkedRecord({
   children,
@@ -127,6 +128,26 @@ export function Component<M extends { id: string }, V>(
     variant?: string;
   };
   const rowId = payload.id;
+  if (ctx?.deleted) {
+    return (
+      <div
+        data-module={props.module}
+        data-id={rowId}
+        data-variant={props.variant}
+        className={cn("@container w-full min-w-0", props.className)}
+        {...(isRelation
+          ? { "data-relation": props.name }
+          : { "data-model": props.name })}
+      >
+        <DeletedRow
+          data={props.data}
+          language={props.language}
+          readOnly={props.readOnly}
+        />
+      </div>
+    );
+  }
+  if ("deletedAt" in props.data && props.data.deletedAt) return null;
   const isSelected =
     typeof rowId === "string" && ctx?.selectedRowIds.includes(rowId) === true;
 

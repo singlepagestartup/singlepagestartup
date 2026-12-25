@@ -1,18 +1,105 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
+import type { IChunkOwnership } from "@sps/knowledge/models/chunk/backend/app/api/src/lib/repository";
 import { Table } from "@sps/knowledge/models/source/backend/repository/database";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { Table as SourceFile } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
+import { Table as SourceChunk } from "@sps/knowledge/relations/sources-to-chunks/backend/repository/database";
+import { and, asc, eq, inArray, isNull, isNotNull, ne, sql } from "drizzle-orm";
 
 type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  static readonly chunkOwnership: IChunkOwnership = {
+    visible(id, includeUnlinked) {
+      // Creation precedes the first link. Search always requires a live source.
+      const linked = sql`exists (
+        select 1 from ${SourceChunk} join ${Table} on ${Table.id} = ${SourceChunk.sourceId}
+        where ${SourceChunk.chunkId} = ${id} and ${SourceChunk.deletedAt} is null and ${activeRecord(Table)}
+      )`;
+      return includeUnlinked
+        ? sql`(not exists (select 1 from ${SourceChunk} where ${SourceChunk.chunkId} = ${id}) or ${linked})`
+        : linked;
+    },
+    track: (db) => trackRepositoryRead(SourceChunk, db),
+    async linked(db, id) {
+      // Hidden associations still own the text until permanent removal.
+      const [link] = await db
+        .select({ id: SourceChunk.id })
+        .from(SourceChunk)
+        .where(eq(SourceChunk.chunkId, id))
+        .limit(1);
+      return Boolean(link);
+    },
+  };
+
+  // Capture ownership under the Source lock before FK cascades remove the links.
+  async retainedChildren(id: string) {
+    await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(eq(Table.id, id))
+      .for("update");
+    const links = await this.db
+      .select({
+        variant: SourceFile.variant,
+        fileStorageModuleFileId: SourceFile.fileStorageModuleFileId,
+      })
+      .from(SourceFile)
+      .where(eq(SourceFile.sourceId, id))
+      .orderBy(asc(SourceFile.fileStorageModuleFileId))
+      .for("update");
+    const chunks = await this.db
+      .select({ id: SourceChunk.chunkId })
+      .from(SourceChunk)
+      .where(eq(SourceChunk.sourceId, id))
+      .for("update");
+    return { links, chunkIds: chunks.map(({ id }) => id) };
+  }
+
+  async attachedSources(fileId: string) {
+    // Invalidation includes hidden owners. Otherwise restore can publish stale file content.
+    return this.db
+      .select()
+      .from(Table)
+      .where(
+        inArray(
+          Table.id,
+          this.db
+            .select({ id: SourceFile.sourceId })
+            .from(SourceFile)
+            .where(
+              and(
+                eq(SourceFile.fileStorageModuleFileId, fileId),
+                isNull(SourceFile.deletedAt),
+              ),
+            ),
+        ),
+      )
+      .orderBy(asc(Table.id))
+      .for("update");
+  }
+
+  async clearHiddenIndex(id: string, content: string, contentHash: string) {
+    await this.db
+      .update(Table)
+      .set({
+        content,
+        contentHash,
+        description: null,
+        indexedContentHash: null,
+        lastIndexedAt: null,
+      })
+      .where(and(eq(Table.id, id), isNotNull(Table.deletedAt)));
+  }
+
   private checkIndexAttemptQuery(
     props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
   ) {
@@ -58,7 +145,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ attempts: Table.indexAttempts })
       .from(Table)
-      .where(eq(Table.id, sourceId));
+      .where(and(activeRecord(Table), eq(Table.id, sourceId)));
     return row?.attempts ?? {};
   }
 
@@ -66,7 +153,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .update(Table)
       .set({ indexAttempts: attempts })
-      .where(eq(Table.id, sourceId));
+      .where(and(activeRecord(Table), eq(Table.id, sourceId)));
   }
 
   transaction<T>(operation: (tx: typeof this.db) => Promise<T>) {
@@ -87,7 +174,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(inArray(Table.id, [...new Set(ids)]))
+      .where(and(activeRecord(Table), inArray(Table.id, [...new Set(ids)])))
       .orderBy(asc(Table.id))
       .for("update");
   }
@@ -110,6 +197,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           sql`${Table.id} = ANY(${sql.param(ids)}::uuid[]) AND ${Table.indexedContentHash} = ${Table.contentHash}`,
           includeCustomerMemory
             ? undefined
@@ -125,7 +213,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(sql`${Table.variant} = ${"customer-memory"}`);
+      .where(and(activeRecord(Table), eq(Table.variant, "customer-memory")));
     return rows.map(({ id }) => id);
   }
 }

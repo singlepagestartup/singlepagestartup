@@ -1,10 +1,16 @@
-import { inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
 import { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import {
+  activeRecord,
+  DatabaseRepository,
+  registerRecordEndpoint,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/repository/database";
+
+registerRecordEndpoint(Table, Table.ecommerceModuleProductId, Product);
 
 @injectable()
 @injectFromBase()
@@ -21,7 +27,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const products = await this.db
       .select({ id: Product.id })
       .from(Product)
-      .where(inArray(Product.id, [...ids]));
+      .where(and(activeRecord(Product), inArray(Product.id, [...ids])));
     const existing = new Set(products.map((row) => row.id));
     return rows.filter(
       (row) =>

@@ -123,6 +123,7 @@ function sourceFixture() {
     id: "source-link",
     createdAt: new Date(),
     updatedAt: new Date(),
+    deletedAt: null,
     variant: "default",
     orderIndex: 0,
     className: null,

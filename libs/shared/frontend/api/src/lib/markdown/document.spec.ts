@@ -1,7 +1,14 @@
+/**
+ * BDD Suite: public Markdown.
+ * Given a guest and a page with saved cards and placements,
+ * When the guest opens the page or a named card route,
+ * Then only public, active records and placements reach the document.
+ */
 import {
   defineMarkdownModel,
   defineMarkdownRelation,
   renderMarkdownDefault,
+  type IContentRecord,
   type IContentRenderer,
   type IContentSdk,
   type IContentRelationVariant,
@@ -35,24 +42,23 @@ function fixture(
   placementReader?: IContentSdk["find"],
   optionalGuestAccess?: true,
 ) {
-  const rows = [
+  const rows: IContentRecord[] = [
     { id: firstId, variant: "default", title: "First", adminTitle: "Private" },
     { id: secondId, variant: "default", title: "Second" },
     { id: hiddenId, variant: "hidden", title: "Hidden" },
   ];
   const find = jest.fn(async (_props) => rows);
   const findById = jest.fn(async ({ id }) => rows.find((row) => row.id === id));
-  const findPlacements = jest.fn(async (_props) =>
-    rows.map((row, orderIndex) => ({
-      id: row.id,
-      variant: "default",
-      pageId,
-      entryId: row.id,
-      orderIndex,
-      label: "Placement",
-      credential: "Secret",
-    })),
-  );
+  const placements: IContentRecord[] = rows.map((row, orderIndex) => ({
+    id: row.id,
+    variant: "default",
+    pageId,
+    entryId: row.id,
+    orderIndex,
+    label: "Placement",
+    credential: "Secret",
+  }));
+  const findPlacements = jest.fn(async (_props) => placements);
   const renderPlacement: IContentRenderer = ({ children, project, data }) => {
     expect(data.credential).toBeUndefined();
     return [
@@ -110,7 +116,7 @@ function fixture(
     "en",
   );
   const page = { id: pageId, variant: "default", title: "Page" };
-  return { document, page, find, findById, findPlacements };
+  return { document, page, find, findById, findPlacements, rows, placements };
 }
 
 it("composes published cards in Startup order through a relation renderer", async () => {
@@ -222,6 +228,20 @@ it("requires the named route's blocks to survive final body composition", async 
       options: expect.objectContaining({ credentials: "omit" }),
     }),
   );
+});
+
+it("omits a deleted card and a deleted placement returned by guest readers", async () => {
+  const { document, page, rows, placements } = fixture();
+  rows[0].deletedAt = new Date("2026-04-04T00:00:00.123Z");
+  placements[1].deletedAt = "2026-04-05T00:00:00.456Z";
+
+  await expect(
+    document.resolveParams({ "site.entries.id": firstId }),
+  ).resolves.toBe(false);
+  await expect(document.blocks(pageSource, page)).resolves.toEqual({
+    blocks: [{ type: "heading", level: 1, text: "Page" }],
+  });
+  expect(document.publicRecordIds(entrySource)).toEqual([]);
 });
 
 it("omits a denied relation without running its card renderer", async () => {

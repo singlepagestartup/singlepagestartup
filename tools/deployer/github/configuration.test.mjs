@@ -765,7 +765,7 @@ test("manual preview never falls back to the production log source", (t) => {
 });
 
 test(
-  "Host and API share their revalidation secret and only production can send IndexNow updates",
+  "rendered services select their seed snapshot, shared revalidation secret and IndexNow settings",
   { skip: Boolean(spawnSync("ansible-playbook", ["--version"]).error) },
   (t) => {
     const directory = temporary(t);
@@ -825,9 +825,14 @@ test(
       "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n" +
         "HOST_SERVICE_REVALIDATION_SECRET=shared-fixture\nDIAGNOSTICS_SOURCE=logs-ansible-up\nPREVIEW_DIAGNOSTICS_SOURCE=logs-ansible-up-preview\n",
     );
-    for (const [branch, key, enabled] of [
-      ["ansible-up", "live-123456", "true"],
-      ["ansible-up-preview", "test-654321", "false"],
+    for (const [branch, key, enabled, release] of [
+      [
+        "ansible-up",
+        "live-123456",
+        "true",
+        "542f1f74-c7a9-4906-8adc-f1bc25c9237d",
+      ],
+      ["ansible-up-preview", "test-654321", "false", ""],
     ]) {
       const result = spawnSync(
         "bash",
@@ -839,7 +844,7 @@ test(
             "load_indexnow_key ./up.sh",
             "load_host_revalidation_secret ./up.sh",
             "DIAGNOSTICS_SOURCE=$(get_diagnostics_source ./api.sh)",
-            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED DIAGNOSTICS_SOURCE HOST_SERVICE_REVALIDATION_SECRET",
+            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED DIAGNOSTICS_SOURCE HOST_SERVICE_REVALIDATION_SECRET SEED_SNAPSHOT_RELEASE",
           ].join(" && "),
           "fixture",
           deployer,
@@ -847,7 +852,12 @@ test(
         {
           cwd: directory,
           encoding: "utf8",
-          env: { ...process.env, BRANCH_NAME: branch, ENVIRONMENT_TYPE: "" },
+          env: {
+            ...process.env,
+            BRANCH_NAME: branch,
+            ENVIRONMENT_TYPE: "",
+            SEED_SNAPSHOT_RELEASE: release,
+          },
         },
       );
       assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -867,6 +877,26 @@ test(
       assert.ok(api.includes("INDEXNOW_ENABLED=" + enabled));
       const { services } = YAML.parse(
         readFileSync(path.join(directory, "compose.env"), "utf8"),
+      );
+      const mounts = (service) =>
+        service.volumes.filter((volume) =>
+          volume.includes("/run/sps/seed-snapshot"),
+        );
+      assert.deepEqual(mounts(services.diagnostics), []);
+      assert.deepEqual(
+        mounts(services.api),
+        release
+          ? [`/var/lib/sps/snapshots/api/${release}:/run/sps/seed-snapshot:ro`]
+          : [],
+      );
+      assert.deepEqual(
+        api.filter((entry) => entry.startsWith("SEED_SNAPSHOT_")),
+        release
+          ? [
+              "SEED_SNAPSHOT_DIR=/run/sps/seed-snapshot",
+              "SEED_SNAPSHOT_RELEASE=" + release,
+            ]
+          : [],
       );
       const source = services.diagnostics.environment.DIAGNOSTICS_SOURCE;
       assert.equal(source, "logs-" + branch);

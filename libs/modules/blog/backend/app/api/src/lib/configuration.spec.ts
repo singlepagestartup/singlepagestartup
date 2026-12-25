@@ -13,18 +13,17 @@ import type { ISelectSchema as IWidget } from "@sps/website-builder/models/widge
 import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 
 describe("article widget snapshots", () => {
-  it("includes public records and skips protected variants during seed", () => {
-    const placement = new PlacementConfiguration().repository.seed;
-    const widget = new WidgetConfiguration().repository.seed;
-
-    expect(placement.include?.({ variant: "default" })).toBe(true);
-    expect(
-      placement.include?.({ variant: privateArticleWidgetPlacementVariant }),
-    ).toBe(false);
-    expect(widget.include?.({ variant: "content-rich" })).toBe(true);
-    expect(widget.include?.({ variant: protectedTextWidgetVariant })).toBe(
-      false,
-    );
+  it("imports private material without publishing it in the public projection", () => {
+    const placement = new PlacementConfiguration().repository;
+    const widget = new WidgetConfiguration().repository;
+    const closed = { variant: privateArticleWidgetPlacementVariant };
+    const protectedText = { variant: protectedTextWidgetVariant };
+    expect(placement.seed.include?.(closed) ?? true).toBe(true);
+    expect(widget.seed.include?.(protectedText) ?? true).toBe(true);
+    expect(placement.dump.include?.(closed)).toBe(false);
+    expect(widget.dump.include?.(protectedText)).toBe(false);
+    expect(placement.dump.include?.({ variant: "default" })).toBe(true);
+    expect(widget.dump.include?.({ variant: "content-rich" })).toBe(true);
   });
 
   it("keeps Article Widget snapshots public and their Widget endpoints present", async () => {

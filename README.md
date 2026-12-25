@@ -474,11 +474,33 @@ WebSocket path reconciles other subscribed clients and derived changes.
 | GET /model/:id             | Fetch an entity by ID (FindByIdHandler)                                     |
 | POST /model                | Create a new entity (CreateHandler)                                         |
 | PATCH /model/:id           | Update an entity by ID (UpdateHandler)                                      |
-| DELETE /model/:id          | Delete an entity by ID (DeleteHandler)                                      |
+| DELETE /model/:id          | Hide a record and keep its ID, variant and deletion time                    |
+| POST /model/:id/restore    | Restore the deleted version identified by `deletedAt`                       |
+| DELETE /model/:id/destroy  | Permanently remove that version on this installation with `confirm: true`   |
 | GET /model/dump            | Dump data of the model (DumpHandler); requires the X-RBAC-SECRET-KEY header |
 | POST /model/find-or-create | Find or create an entity (FindOrCreateHandler)                              |
 | POST /model/bulk           | Bulk create entities (BulkCreateHandler)                                    |
 | PATCH /model/bulk          | Bulk update entities (BulkUpdateHandler)                                    |
+
+### Deleted records
+
+The shared `DatabaseRepository` excludes deleted rows before filtering,
+ordering, pagination and counting. A link drops out of normal queries while
+either endpoint is hidden. Restoring an endpoint makes its active links
+visible again. A link deleted separately needs its own restore.
+
+In Admin V2, open **Deleted** to restore a row or confirm permanent removal.
+The SDK accepts `params: { deleted: "only" }` on `find`, `count` and `findById`.
+HTTP clients append `?deleted=only`. Grant the private permission
+`GET /model/deleted` and access to the relevant records. Grant restore and
+destroy separately. The permission key itself has no HTTP handler.
+
+Send the row's exact ISO timestamp in the JSON body of both operations.
+For example, use `{"deletedAt":"2026-01-10T12:15:00.000Z","confirm":true}` for
+destroy. Omit `confirm` for restore. On conflict, refresh the list and review
+the current version before trying again. An ordinary PATCH cannot change
+`deletedAt`. See [transferring deletions](tools/runtime/README.md#transferring-deletions)
+before removing data permanently.
 
 ### Middlewares
 

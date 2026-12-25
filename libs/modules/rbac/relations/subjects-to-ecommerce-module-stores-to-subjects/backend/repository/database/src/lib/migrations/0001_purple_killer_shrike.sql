@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_store_assistant_customer" ADD COLUMN "deleted_at" timestamp (3) with time zone;

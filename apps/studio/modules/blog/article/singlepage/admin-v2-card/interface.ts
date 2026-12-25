@@ -7,6 +7,7 @@ export interface IProps {
   id?: string;
   data?: IRecord;
   className?: string;
+  deleted?: boolean;
 }
 
 type IVariantInputs = NonNullable<IProps>;

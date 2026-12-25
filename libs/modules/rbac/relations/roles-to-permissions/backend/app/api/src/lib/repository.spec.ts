@@ -8,6 +8,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
+import { createAppAssembly, type ISeedResult } from "@sps/shared-backend-api";
+import { Table as RoleGrant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
+import { Table as BillingGrant } from "@sps/rbac/relations/permissions-to-billing-module-currencies/backend/repository/database";
 import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Repository as Permissions } from "@sps/rbac/models/permission/backend/app/api/src/lib/repository";
 import { Repository as Roles } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
@@ -19,6 +22,9 @@ import { Repository as Grants } from "./repository";
 const id = "abcd1234-0000-4000-8000-0123456789ab";
 const subject = "/api/rbac/subjects/" + id;
 const local = [
+  { id: "removed", method: "GET", path: "/api/blog/articles/deleted" },
+  { id: "restore", method: "POST", path: "/api/blog/articles/:uuid/restore" },
+  { id: "destroy", method: "DELETE", path: "/api/blog/articles/:uuid/destroy" },
   { id: "identity", method: "PATCH", path: subject + "/identities/" + id },
   {
     id: "avatar",
@@ -88,28 +94,56 @@ const roles = [
   },
   ...portableRoles,
 ];
-const db = {
-  select: () => ({
-    from: (table: unknown) => {
-      if (table === Product) {
-        return { where: () => [{ id }] };
-      }
-      return table === Permission ? permissions : roles;
-    },
-  }),
-};
+interface IRestriction {
+  roles?: {
+    permissionId: string;
+    slug: string;
+    variant: string;
+    deletedAt?: Date;
+    roleDeletedAt?: Date;
+  }[];
+  prices?: {
+    permissionId: string;
+    deletedAt?: Date;
+    currencyDeletedAt?: Date;
+  }[];
+}
+
+function database(restrictions: IRestriction) {
+  return {
+    select: () => ({
+      from: (table: unknown) => {
+        if (table === Product) {
+          return { where: () => [{ id }] };
+        }
+        if (table === RoleGrant)
+          return { innerJoin: () => restrictions.roles ?? [] };
+        if (table === BillingGrant)
+          return { innerJoin: () => restrictions.prices ?? [] };
+        return table === Permission ? permissions : roles;
+      },
+    }),
+  };
+}
 
 async function dump(
   repository: { prototype: Pick<Permissions, "dump"> },
   rows: { id: string }[],
+  restrictions: IRestriction = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "rbac-dump-"));
   try {
+    const appAssembly = createAppAssembly();
+    Permissions.configureRoleAudience(appAssembly, {
+      inspect: Roles.permissionAudience,
+      validate: Roles.validatePermissionAudience,
+    });
     const instance = Object.assign(Object.create(repository.prototype), {
       configuration: {
         repository: { seed: {}, dump: { active: true, directory } },
       },
-      db,
+      db: database(restrictions),
+      appAssembly,
       find: async () => rows,
     });
     const result = await instance.dump();
@@ -173,10 +207,82 @@ it("keeps a subscriber's product assignment only while its product exists", asyn
   expect(await dump(Products, [valid, removed])).toEqual([valid]);
 });
 
+it("omits a private permission and all of its grants when the public projection cannot preserve the audience", async () => {
+  const role = portableRoles[0];
+  const restrictions = {
+    roles: [
+      { ...role, permissionId: "template", deletedAt: new Date() },
+      { ...role, permissionId: "wildcard", roleDeletedAt: new Date() },
+      { ...roles[0], permissionId: "slug" },
+    ],
+    prices: [{ permissionId: "event", currencyDeletedAt: new Date() }],
+  };
+  const links = portable.map(({ id }) => ({
+    id,
+    permissionId: id,
+    roleId: role.id,
+  }));
+  expect(await dump(Permissions, permissions, restrictions)).toEqual([]);
+  expect(await dump(Grants, links, restrictions)).toEqual([]);
+  expect(await dump(Prices, links, restrictions)).toEqual([]);
+});
+
 it("stops export when a portable permission would lose its last role and become public", async () => {
   const assignments = [
     { id: "private", permissionId: "slug", roleId: "personal" },
     { id: "unrelated", permissionId: "template", roleId: "member" },
   ];
   await expect(dump(Grants, assignments)).rejects.toBeInstanceOf(Error);
+});
+
+it("checks mapped role assignments before committing a full permission import", async () => {
+  const grant = {
+    id: "local-link",
+    roleId: "local-role",
+    permissionId: "local-permission",
+  };
+  const current = [grant];
+  const db = {
+    select: () => ({ from: () => ({ where: () => current }) }),
+  } as unknown as Roles["db"];
+  const seeds: ISeedResult[] = [
+    {
+      module: "rbac",
+      name: "role",
+      type: "model",
+      seeds: [{ dump: { id: "role" }, new: { id: grant.roleId } }],
+    },
+    {
+      module: "rbac",
+      name: "permission",
+      type: "model",
+      seeds: [
+        {
+          dump: { id: "permission", __audience: { roles: 1 } },
+          new: { id: grant.permissionId },
+        },
+      ],
+    },
+    {
+      module: "rbac",
+      name: "roles-to-permissions",
+      type: "relation",
+      seeds: [
+        {
+          dump: { id: "link", roleId: "role", permissionId: "permission" },
+          new: grant,
+        },
+      ],
+    },
+  ];
+  await expect(
+    Roles.validatePermissionAudience(db, seeds),
+  ).resolves.toBeUndefined();
+  await expect(
+    Roles.validatePermissionAudience(db, seeds.slice(0, 2)),
+  ).rejects.toThrow("Conflict error");
+  current.push({ ...grant, id: "extra-link", roleId: "another-role" });
+  await expect(Roles.validatePermissionAudience(db, seeds)).rejects.toThrow(
+    "Conflict error",
+  );
 });

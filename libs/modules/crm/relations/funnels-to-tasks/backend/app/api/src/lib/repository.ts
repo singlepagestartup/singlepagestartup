@@ -3,6 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import { and, eq } from "drizzle-orm";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -12,6 +13,20 @@ import { Table } from "@sps/crm/relations/funnels-to-tasks/backend/repository/da
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.variant === "primary") {
+      throw new Error(
+        "Conflict error. The executing funnel must remain attached",
+      );
+    }
+    if (action === "restore" && !(await this.primary(record.taskId))) {
+      throw new Error("Conflict error. Each task has one executing funnel");
+    }
+  }
+
   transaction<T>(operation: () => Promise<T>) {
     return withConsistencyTransaction(this.db, operation);
   }
@@ -20,20 +35,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [task] = await this.db
       .select({ id: Task.id })
       .from(Task)
-      .where(eq(Task.id, taskId))
+      .where(and(activeRecord(Task), eq(Task.id, taskId)))
       .for("update");
     if (!task) {
       throw new Error("Not Found error. Task does not exist");
     }
-  }
-
-  async lockLink(id: string) {
-    const [link] = await this.db
-      .select({ variant: Table.variant })
-      .from(Table)
-      .where(eq(Table.id, id))
-      .for("update");
-    return link;
   }
 
   async primary(taskId: string) {
@@ -43,7 +49,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ id: Table.funnelId })
       .from(Table)
-      .where(and(eq(Table.taskId, taskId), eq(Table.variant, "primary")));
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.taskId, taskId),
+          eq(Table.variant, "primary"),
+        ),
+      );
     return row;
   }
 }

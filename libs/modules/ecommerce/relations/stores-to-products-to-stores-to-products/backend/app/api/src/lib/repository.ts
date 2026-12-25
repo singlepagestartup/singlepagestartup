@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   withConsistencyDatabase,
@@ -8,7 +9,7 @@ import {
 import { Table } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/backend/repository/database";
 import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 @injectable()
 @injectFromBase()
@@ -32,7 +33,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ id: Offer.id })
       .from(Offer)
       .innerJoin(Product, eq(Product.id, Offer.productId))
-      .where(inArray(Offer.id, offerIds))
+      .where(and(activeRecord(Offer), inArray(Offer.id, offerIds)))
       .orderBy(asc(Offer.id))
       .for("share");
   }
@@ -41,7 +42,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [record] = await this.db
       .select()
       .from(Table)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .for("update");
     return record;
   }

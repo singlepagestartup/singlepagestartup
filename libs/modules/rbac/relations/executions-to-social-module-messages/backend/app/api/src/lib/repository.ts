@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, eq, exists, inArray, notExists, or, sql } from "drizzle-orm";
 import {
+  activeRecord,
   consistencyContext,
   DatabaseRepository,
   trackRepositoryRead,
@@ -25,6 +26,7 @@ export function executionsForMessage(messageId: string) {
     .from(input)
     .where(
       and(
+        activeRecord(input),
         eq(input.socialModuleMessageId, messageId),
         or(
           eq(input.variant, "origin-input"),
@@ -36,6 +38,7 @@ export function executionsForMessage(messageId: string) {
                 .from(original)
                 .where(
                   and(
+                    activeRecord(original),
                     eq(original.executionId, input.executionId),
                     eq(original.variant, "origin-input"),
                   ),
@@ -49,6 +52,7 @@ export function executionsForMessage(messageId: string) {
             .from(event)
             .where(
               and(
+                activeRecord(event),
                 eq(event.executionId, input.executionId),
                 eq(event.variant, "event"),
               ),
@@ -79,9 +83,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
       this.db
         .select({ id: stage.id })
         .from(stage)
-        .innerJoin(TaskStage, eq(TaskStage.id, stage.crmModuleTaskStageId))
+        .innerJoin(
+          TaskStage,
+          and(
+            activeRecord(TaskStage),
+            eq(TaskStage.id, stage.crmModuleTaskStageId),
+          ),
+        )
         .where(
           and(
+            activeRecord(stage),
             eq(stage.executionId, Table.executionId),
             eq(stage.variant, "origin-stage"),
             eq(TaskStage.taskId, taskId),
@@ -98,12 +109,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         Origin,
         and(
+          activeRecord(Origin),
           eq(Origin.executionId, Table.executionId),
           eq(Origin.variant, "event"),
         ),
       )
       .where(
         and(
+          activeRecord(Table),
           or(
             eq(Origin.crmModuleTaskStageId, eventId),
             inArray(Table.executionId, executionsForMessage(eventId)),

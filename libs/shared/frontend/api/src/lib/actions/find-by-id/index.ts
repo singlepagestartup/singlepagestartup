@@ -54,6 +54,10 @@ export async function action<T>(
     },
   };
 
+  if (params?.deleted === "only") {
+    headers.set("Cache-Control", "no-store");
+    requestOptions.cache = "no-store";
+  }
   const res = await (read ?? fetch)(
     `${host}${route}/${id}?${stringifiedQuery}`,
     await consistencyRequestOptions(

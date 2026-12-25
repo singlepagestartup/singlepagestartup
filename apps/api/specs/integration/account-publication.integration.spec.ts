@@ -69,6 +69,7 @@ const recordRoutes=new Map(Object.entries(services).map(([resource,owner])=>[get
 // Only observe successful real inserts; no repository/transaction is replaced.
 CRUDService.prototype.create=async function(props){const row=await nativeCreate.call(this,props);if(row?.id)created.push({table:getTableName(this.repository.Table),id:row.id});return row;};
 let publication;
+let fixtureMessageId;
 let scenarioError;
 try{
  const registered=async name=>{
@@ -226,6 +227,7 @@ try{
  });
  await membership.invite({subjectId:a.id,chatId:chat.id,profileId:privateProfile.id,history:"all"});
  const message=await create("social/messages",{description:"Historical fixture message"});
+ fixtureMessageId=message.id;
  await create("social/chats-to-messages",{chatId:chat.id,messageId:message.id});
  await create("social/threads-to-messages",{threadId:thread.id,messageId:message.id});
  await create("social/profiles-to-messages",{profileId:privateProfile.id,messageId:message.id});
@@ -296,13 +298,48 @@ try{
     const grant=await service("rbac/permissions").findById({id:link.permissionId});
     if(!grant)continue;
     assert(ownedIds.has(grant.path.split("/").at(-1)),"Refusing to delete a non-fixture Permission");
-    await service("rbac/permissions").delete({id:grant.id});
+    await service("rbac/permissions").repository.purgeForMaintenance(grant.id);
    }
-   await service("rbac/roles").delete({id:role.id});
+   await service("rbac/roles").repository.purgeForMaintenance(role.id);
   }catch(error){cleanupErrors.push(error);}
   const recordPaths=created.flatMap(({table,id})=>recordRoutes.has(table)?[recordRoutes.get(table)+"/"+id]:[]);
   try{await subjectService.repository.removeRecordPermissions(recordPaths);}catch(error){cleanupErrors.push(error);}
   for(const row of created.slice().reverse())try{assert(/^[a-zA-Z0-9_]+$/.test(row.table));await pg.unsafe('DELETE FROM "'+row.table+'" WHERE id = $1',[row.id]);}catch(error){cleanupErrors.push(error);}
+  // Delivery runs after commit and creates its own rows outside CRUDService.create.
+  if(fixtureMessageId)try{
+   assert(ownedIds.has(fixtureMessageId),"Unknown fixture message");
+   // A handler can still be writing a notification for this message.
+   const stopAt=Date.now()+5000;
+   while(Date.now()<stopAt){
+    const pending=await pg.unsafe(
+     "SELECT 1 FROM sps_bt_cs_to_ms_34z l JOIN sps_bt_channel c ON c.id=l.cl_id "+
+     "WHERE c.slug='rbac-social-message-delivery' AND l.delivery_key=$1 AND l.started_at IS NOT NULL AND l.finished_at IS NULL AND l.lease_until>now()",
+     [fixtureMessageId],
+    );
+    if(!pending.length)break;
+    await Bun.sleep(50);
+   }
+   await pg.begin(async tx=>{
+    const notices=await tx.unsafe(
+     "DELETE FROM sps_nn_notification WHERE source_system_id=$1 AND reciever=ANY($2::text[]) RETURNING id",
+     [fixtureMessageId,[...chatGrantSubjects]],
+    );
+    const signals=await tx.unsafe(
+     "SELECT m.id FROM sps_bt_message m JOIN sps_bt_cs_to_ms_34z l ON l.me_id=m.id JOIN sps_bt_channel c ON c.id=l.cl_id "+
+     "WHERE NOT EXISTS(SELECT 1 FROM sps_bt_cs_to_ms_34z other WHERE other.me_id=m.id AND other.id<>l.id) AND "+
+     "((c.slug='rbac-social-message-delivery' AND l.delivery_key=$1 AND m.payload=$1) "+
+     "OR (c.slug='notification-delivery' AND l.delivery_key=ANY($2::text[]))) FOR UPDATE OF m",
+     [fixtureMessageId,notices.map(({id})=>id)],
+    );
+    const ids=signals.map(({id})=>id);
+    await tx.unsafe("DELETE FROM sps_bt_message WHERE id=ANY($1::uuid[])",[ids]);
+    const remaining=await tx.unsafe(
+     "SELECT 1 FROM sps_bt_message WHERE id=ANY($1::uuid[]) UNION ALL SELECT 1 FROM sps_nn_notification WHERE source_system_id=$2",
+     [ids,fixtureMessageId],
+    );
+    assert.equal(remaining.length,0,"Fixture chat deliveries remain");
+   });
+  }catch(error){cleanupErrors.push(error);}
   for(const row of created)assert.equal((await pg.unsafe('SELECT id FROM "'+row.table+'" WHERE id = $1',[row.id])).length,0,"Fixture ID survived cleanup: "+row.table);
   for(const entry of sharedPermissions)assert.deepEqual(await service("rbac/permissions").findById({id:entry.id}),entry,"Existing Permission changed: "+entry.path);
   for(const path of [...new Set(recordPaths)])assert.equal((await find("rbac/permissions","path",path)).length,0,"Fixture grant survived cleanup: "+path);

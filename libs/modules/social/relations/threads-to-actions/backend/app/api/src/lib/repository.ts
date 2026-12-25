@@ -4,6 +4,7 @@ import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { Table as Action } from "@sps/social/models/action/backend/repository/database";
 import { Table as ProfileAction } from "@sps/social/relations/profiles-to-actions/backend/repository/database";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -38,6 +39,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .innerJoin(ProfileAction, eq(ProfileAction.actionId, Action.id))
         .where(
           and(
+            activeRecord(Table),
+            activeRecord(ProfileAction),
             eq(Action.variant, "typing"),
             eq(Table.threadId, threadId),
             eq(ProfileAction.profileId, profileId),

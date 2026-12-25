@@ -29,6 +29,21 @@ async function deleteFile(id: string) {
   });
 }
 
+async function removeFixture(id: string, deleted?: Response) {
+  const result = deleted ?? (await deleteFile(id));
+  expect(result.status).toBe(200);
+  const { data } = await result.json();
+  const destroyed = await fetch(
+    `${API_SERVICE_URL}/api/file-storage/files/${id}/destroy`,
+    {
+      method: "DELETE",
+      headers: { ...operatorHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ deletedAt: data.deletedAt, confirm: true }),
+    },
+  );
+  expect(destroyed.status).toBe(200);
+}
+
 describe("public delivery of uploaded files", () => {
   let fileId: string | undefined;
   let publicUrl = "";
@@ -60,7 +75,7 @@ describe("public delivery of uploaded files", () => {
 
   afterAll(async () => {
     if (fileId) {
-      await deleteFile(fileId);
+      await removeFixture(fileId);
     }
   });
 
@@ -144,7 +159,7 @@ describe("public delivery of uploaded files", () => {
         }
       }
     } finally {
-      await deleteFile(data.id);
+      await removeFixture(data.id);
     }
   });
 
@@ -159,10 +174,12 @@ describe("public delivery of uploaded files", () => {
 
     expect(deleted.status).toBe(200);
 
-    fileId = undefined;
-
-    const response = await fetch(publicUrl);
-
-    expect(response.status).toBe(404);
+    try {
+      const response = await fetch(publicUrl);
+      expect(response.status).toBe(404);
+    } finally {
+      await removeFixture(fileId as string, deleted);
+      fileId = undefined;
+    }
   });
 });

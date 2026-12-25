@@ -169,10 +169,14 @@ export class ProviderCheckout {
             throw new Error(
               "Conflict error. The issued service invoice changed",
             );
-          await paymentIntentsToInvoices.delete({ id: links[0].id });
+          await paymentIntentsToInvoices.repository.purgeForMaintenance(
+            links[0].id,
+          );
         } else if (canRetry) {
-          await paymentIntentsToInvoices.delete({ id: links[0].id });
-          await invoice.delete({ id: current.id });
+          await paymentIntentsToInvoices.repository.purgeForMaintenance(
+            links[0].id,
+          );
+          await invoice.repository.purgeForMaintenance(current.id);
         } else {
           await invoice.update({ id: current.id, data: { status: "failed" } });
         }

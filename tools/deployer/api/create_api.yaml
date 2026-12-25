@@ -9,6 +9,7 @@
     portainer_url: "{{ PORTAINER_URL }}"
     telegram_service_bot_token: "{{ TELEGRAM_SERVICE_BOT_TOKEN }}"
     api_image: "{{ DOCKER_HUB_URL }}/{{ DOCKER_HUB_SERVICE_REPOSITORY }}"
+    snapshot_root: "/var/lib/sps/snapshots/{{ SERVICE_NAME }}"
     diagnostics_source: "{{ DIAGNOSTICS_SOURCE | default(('sps-' ~ (SERVICE_URL | hash('sha256'))), true) }}"
     diagnostics_db_role: "sps_diag_{{ (diagnostics_source | hash('sha256'))[:48] }}"
     diagnostics_secret_name: "sps-diagnostics-{{ (diagnostics_source | hash('sha256'))[:32] }}"
@@ -46,6 +47,57 @@
         that:
           - diagnostics_source is match('^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$')
           - SERVICE_NAME is match('^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$')
+
+    - name: Require a complete snapshot selection or the public installation data
+      ansible.builtin.assert:
+        that:
+          - (SNAPSHOT_ARCHIVE | default('') | length > 0) == (SEED_SNAPSHOT_RELEASE | default('') | length > 0)
+          - SEED_SNAPSHOT_RELEASE | default('') is match('^([0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12})?$')
+
+    - name: Deliver and verify the selected snapshot on every API manager
+      when: SEED_SNAPSHOT_RELEASE | default('') | length > 0
+      no_log: true
+      any_errors_fatal: true
+      block:
+        - name: Restrict the snapshot directory to the deployment account
+          ansible.builtin.file:
+            path: "{{ snapshot_root }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Stage the archive on the same filesystem as the release
+          ansible.builtin.tempfile:
+            state: directory
+            path: "{{ snapshot_root }}"
+          register: snapshot_stage
+
+        - name: Extract the private records and file objects
+          ansible.builtin.unarchive:
+            src: "{{ SNAPSHOT_ARCHIVE }}"
+            dest: "{{ snapshot_stage.path }}"
+            extra_opts: ["--no-same-owner"]
+
+        - name: Permit read access only to the API image user
+          ansible.builtin.file:
+            path: "{{ snapshot_stage.path }}"
+            state: directory
+            recurse: true
+            owner: "1000"
+            group: "1000"
+            mode: "u=rX,g=,o="
+
+        - name: Check the release and file hashes before publishing the directory
+          ansible.builtin.script:
+            cmd: snapshot.mjs publish {{ snapshot_stage.path }} {{ SEED_SNAPSHOT_RELEASE }}
+            executable: node
+      always:
+        - name: Discard any unpublished files
+          ansible.builtin.file:
+            path: "{{ snapshot_stage.path }}"
+            state: absent
+          when: snapshot_stage.path is defined
 
     - name: Find the host's journal-reader group
       ansible.builtin.command: getent group systemd-journal
@@ -183,7 +235,8 @@
             stdin: >-
               {{ {
                 'email': RBAC_SUBJECT_IDENTITY_EMAIL | default(''),
-                'password': RBAC_SUBJECT_IDENTITY_PASSWORD | default('')
+                'password': RBAC_SUBJECT_IDENTITY_PASSWORD | default(''),
+                'snapshotRelease': SEED_SNAPSHOT_RELEASE | default('')
               } | to_json }}
             stdin_add_newline: false
           vars:

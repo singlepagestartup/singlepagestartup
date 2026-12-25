@@ -9,6 +9,7 @@ Permissions define allowed operations for resources (method/path pairs).
 - `id`: unique identifier (UUID).
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
+- `deletedAt`: UTC time of removal, or `null` for an active permission.
 - `variant`: display variant.
 - `type`: permission type (default: `HTTP`).
 - `method`: HTTP method.
@@ -16,7 +17,7 @@ Permissions define allowed operations for resources (method/path pairs).
 
 ## Natural key and startup extension
 
-The database permits exactly one permission for `(type, method, path)`. The
+The database permits at most one active permission for `(type, method, path)`. The
 named composite unique index is declared in `constraints/singlepage.ts` and is
 retained by the `singlepage -> startup -> index` composition. Startup may add
 indexes in `constraints/startup.ts`; replacing this natural key also requires
@@ -29,7 +30,8 @@ respective startup files.
 
 ## Role-less permissions
 
-The middleware uses one resolver for CRUD and additional operations.
+The middleware uses one resolver for ordinary CRUD and additional operations.
+The [deleted record operations](#deleted-records) require separate grants.
 The resolver checks the exact HTTP method and path, then bracket templates,
 UUID masks and the method's `*` path. A concrete permission takes precedence
 over a wider grant. A matching permission with no roles is public, including
@@ -67,8 +69,9 @@ For a grant on one record, use its exact UUID. For example, publishing
 A broad template can make other records readable, including records
 without a specific permission. Check matching templates and wildcards
 before relying on the absence of an exact grant. To close a record to
-everyone except its owner, keep the owner's personal role. Removing only
-the last role from a permission publishes it. The
+everyone except its owner, keep the owner's personal role. A soft-deleted assignment still keeps
+the permission private. To publish, explicitly set a public audience in
+the owning service or create a new role-less grant after revocation. The
 [current session](../subject/README.md#reading-the-current-subject)
 is available through `authentication/me`.
 
@@ -121,10 +124,11 @@ its grants alone. To change the audience, edit the exact GET grant in
 **RBAC → Permissions**.
 
 The insert and its initial grant share a transaction. Repeating the grant
-preserves the existing permission and any role assignments. DELETE removes
-the exact HTTP GET and HEAD grants for the deleted UUID, including those
-of rows deleted through a foreign key cascade. It succeeds if a grant is
-already absent. Other methods, routes and templates keep their permissions.
+preserves the existing permission and any role assignments. A soft deletion
+keeps those assignments for restoration. Physical deletion removes exact
+HTTP GET and HEAD grants for the UUID and for rows removed by a foreign key
+cascade. It succeeds if a grant is already absent. Other methods, routes and
+templates keep their permissions.
 
 The mounted Subject controller checks current session state, permissions
 and role assignments for every protected HTTP request. Consistency tracks
@@ -135,28 +139,99 @@ On the Host, [guest server reads](../../../../shared/frontend/server/api/README.
 can reuse a registered public result without reaching the API. A change to
 the exact permission or its role links expires that query through Consistency.
 Delivery is asynchronous. To verify the transition, load a page with a
-closed child, grant the child a public GET, assign a role, then remove the
-assignment. Reload the same guest URL after each delivery. The child should
-be absent, visible, absent and visible in that order. Check the restricted
+closed child, grant the child a public GET, assign a role, then soft-delete the
+assignment and explicitly publish the child again. Reload the same guest URL after each delivery. The child should
+be absent, visible, absent, absent and visible in that order. Check the restricted
 view with a second session that holds the role.
 
 Author operations also grant the
 owner and each selected product role access to individual placements,
 child records and links. Review these permissions in **RBAC → Permissions**.
-Seed allocates new record IDs. A UUID embedded in an HTTP path cannot be
-remapped as a foreign key. The dump omits HTTP permissions with a full UUID
-path segment and their role and currency links. It excludes personal roles
-and generated roles whose slugs refer to a local Subject, Profile, Order or
-Chat. If a transferable permission would lose its last role, the dump stops.
-Review its audience, assign a portable role when appropriate and rerun the
-complete dump. Discard partial snapshots from a failed run. Each exported
-role-to-product link requires an existing product.
-Product subscriptions use the role ID. Renaming a role does not change
-membership. Keep a database backup for local grants. A shared seed creates
-initial grants for new public rows and preserves local settings on existing
-records.
+Product subscriptions use the role ID. Renaming a role leaves membership intact.
 
-### Upgrade an installation
+## Transferring permissions
+
+The full dump includes every row of each enabled entity. The snapshot
+records how many role and currency links belong to each permission,
+including hidden links. Seed resolves UUIDs in HTTP paths, generated
+role slugs, role titles and product links before matching records on the
+target installation. The existing ID map takes precedence. An owner
+outside the snapshot, such as a Subject, must already have a confirmed
+local ID. Seed never enables an excluded entity to fill a missing link.
+
+The importer checks role assignments and billing requirements in the
+same transaction as the permissions. A missing participant, changed
+audience or missing restriction aborts the import. Reconcile the mapping
+and the transfer configuration before retrying. The full import creates
+no default public grants.
+
+Load ordinary models, including RBAC Widgets, before the relations that
+reference them. Resolve HTTP permission paths after those relations have
+their local IDs. Import role and currency assignments last. Verify a fresh
+import with a Host placement for an RBAC Widget and a permission on one
+of its links.
+
+Destroy removes the record's exact HTTP grants and subordinate paths.
+It can retire an empty generated role after its owner disappears. If the
+role still restricts another record or has other assignments, the whole
+operation rolls back. Reassign that access explicitly and check the same
+users retain it before retrying. Removing the last role from an otherwise
+active permission could make it public.
+
+The RBAC app registers the Role repository’s assignment checks when it
+starts. If an isolated transfer runs without these checks, it stops with
+a configuration error. Use the standard API dump and seed commands to
+include the registered checks.
+
+The public starter snapshot omits deleted rows, installation-specific
+roles, exact UUID paths and permissions for deleted records. It also
+omits permissions whose restrictions cannot travel with them. Use the
+protected snapshot for transfers between installations.
+
+## Deleted records
+
+Configure each model and relation separately. For a collection such as
+`/api/blog/categories`, assign the following HTTP permissions to the roles
+that need them.
+
+| Permission                                  | What it allows                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `DELETE /api/blog/categories/:uuid`         | Mark an active category as deleted.                                                             |
+| `GET /api/blog/categories/deleted`          | Inspect deleted categories with `?deleted=only` on the collection, `/count` or a category UUID. |
+| `POST /api/blog/categories/:uuid/restore`   | Restore a deleted category if the current dependencies, permissions and unique keys allow it.   |
+| `DELETE /api/blog/categories/:uuid/destroy` | Permanently remove a deleted category on this installation after explicit confirmation.         |
+
+`GET /api/blog/categories/deleted` is a permission key. To list deleted
+categories, request `GET /api/blog/categories?deleted=only`. Use the same
+parameter when fetching each result by ID. The API checks the operator's
+grant and the resource's access restrictions before returning metadata,
+counts or content. Ordinary GET and DELETE grants confer none of these
+additional rights. These operations require an active role assignment to
+the exact grant, the matching action mask or the root `HTTP * *` permission.
+A verified operator secret also qualifies. Role-less permissions and
+ordinary method wildcards cannot authorize these operations. The
+middleware checks the permission before public cache lookup and sends
+`Cache-Control: private, no-store`.
+
+Send `deleted=only` once, at the top level. Other values, repeated or nested
+parameters and unsupported routes return 400. The option applies only to
+the requested collection. Ordinary reads hide deleted rows and links to
+deleted endpoints. An authorized ordinary read of a deleted UUID returns 404.
+
+Restore and destroy require the deletion timestamp the operator inspected.
+A changed version returns 409. Restoring a record preserves any independent
+revocation or deletion of its links. A deleted role or membership cannot
+grant access or make restricted data public. A subsequent seed can transfer
+a deletion or restoration for an enabled entity. Destroy applies locally.
+To erase a copy on another installation, confirm the operation there.
+
+Destroying the last role assignment would make the permission public.
+Give another role the permission first, or revoke and destroy the
+permission itself. The same check applies when destroying a role would
+cascade to its assignments. Restoring a Subject invalidates old tokens.
+The fulfillment service must reassign a revoked product role.
+
+## Upgrade an installation
 
 Back up the database and file volumes and pause writes. Audit role-less
 permissions, including templates and wildcard paths, before opening traffic.

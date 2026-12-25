@@ -1,0 +1,162 @@
+{
+  "id": "61515dc9-cb1d-42f9-ba6d-aa95c973ca0b",
+  "prevId": "b4068996-5e24-421c-b398-b03f77beffe3",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_rc_rs_to_ps_mz2": {
+      "name": "sps_rc_rs_to_ps_mz2",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "order_index": {
+          "name": "order_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "class_name": {
+          "name": "class_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "re_id": {
+          "name": "re_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pn_id": {
+          "name": "pn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sps_rc_role_permission_unique": {
+          "name": "sps_rc_role_permission_unique",
+          "columns": [
+            {
+              "expression": "re_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "pn_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sps_rc_rs_to_ps_mz2\".\"deleted_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sps_rc_permission_role_lookup": {
+          "name": "sps_rc_permission_role_lookup",
+          "columns": [
+            {
+              "expression": "pn_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "re_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sps_rc_rs_to_ps_mz2_re_id_sps_rc_role_id_fk": {
+          "name": "sps_rc_rs_to_ps_mz2_re_id_sps_rc_role_id_fk",
+          "tableFrom": "sps_rc_rs_to_ps_mz2",
+          "tableTo": "sps_rc_role",
+          "columnsFrom": [
+            "re_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_rc_rs_to_ps_mz2_pn_id_sps_rc_permission_id_fk": {
+          "name": "sps_rc_rs_to_ps_mz2_pn_id_sps_rc_permission_id_fk",
+          "tableFrom": "sps_rc_rs_to_ps_mz2",
+          "tableTo": "sps_rc_permission",
+          "columnsFrom": [
+            "pn_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

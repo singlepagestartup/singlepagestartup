@@ -14,6 +14,8 @@ jest.mock("@sps/shared-frontend-api", () => ({
     update: jest.fn(),
     create: jest.fn(),
     delete: jest.fn(),
+    restore: jest.fn(),
+    destroy: jest.fn(),
     findOrCreate: jest.fn(),
     bulkCreate: jest.fn(),
     bulkUpdate: jest.fn(),
@@ -197,5 +199,28 @@ describe("server api factory", () => {
     expect(findOrCreateMock).toHaveBeenCalledTimes(1);
     expect(bulkCreateMock).toHaveBeenCalledTimes(1);
     expect(bulkUpdateMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("passes the deleted version and the operator credentials through the owning SDK", async () => {
+  const options = { headers: { Authorization: "Bearer operator" } };
+  const endpoint = { route: "/api/blog/categories", host: "http://api.test" };
+  const api = factory({ ...endpoint, options });
+  const args = {
+    id: "949918c4-a69d-4514-83d6-8a57ba5a6943",
+    deletedAt: "2026-01-02T03:04:05.000Z",
+  };
+  await api.restore(args);
+  expect(actions.restore).toHaveBeenCalledWith({
+    ...endpoint,
+    ...args,
+    options,
+  });
+  await api.destroy({ ...args, confirm: true });
+  expect(actions.destroy).toHaveBeenCalledWith({
+    ...endpoint,
+    ...args,
+    confirm: true,
+    options,
   });
 });

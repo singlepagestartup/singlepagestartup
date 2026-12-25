@@ -5,7 +5,7 @@ import {
   readCaptureCatalog,
 } from "@sps/shared-backend-database-config";
 import { ConsistencyStore } from "../consistency";
-import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 try {
   const pg = getPostgresClient();
@@ -30,7 +30,7 @@ try {
     console.log(`Consistency capture verified for ${catalog.length} tables`);
   } else {
     await migrate(getDrizzle({}), {
-      migrationsFolder: resolve(import.meta.dir, "migrations"),
+      migrationsFolder: fileURLToPath(new URL("./migrations", import.meta.url)),
       migrationsTable: "sps_consistency",
       migrationsSchema: "drizzle",
     });

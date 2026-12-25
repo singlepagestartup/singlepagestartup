@@ -13,10 +13,39 @@ under the File lock before publishing the new version. A failed replacement
 leaves the previous version available. The cleanup job removes the staged
 object after the attempt releases its lease or the lease expires.
 
-Deleting a public File removes its database record and schedules cleanup in the
-same transaction. The worker checks for remaining File references before
-deleting the object. If a provider rejects deletion, the worker can retry after
-the lease expires. The Agent's Broadcast expiration run drains pending cleanup.
+## Delete, restore and destroy
+
+`DELETE /api/file-storage/files/:id` sets `deletedAt` and keeps the bytes and
+links. Normal lists, counts, detail requests and content delivery exclude the
+record. A previously valid ETag or byte range grants no access. Knowledge
+invalidates derived text, and inline images need a visible publication placement.
+
+An operator with the separate deleted-record permission can pass
+`?deleted=only` to the collection, count or detail route. Private storage and
+receipt restrictions still apply. Use the original ISO value of `deletedAt` in
+the request body for either operation below. A stale value causes a conflict.
+
+- `POST /api/file-storage/files/:id/restore` checks the stored object before
+  restoring access. The existing grants still determine who can read the File.
+- `DELETE /api/file-storage/files/:id/destroy` also requires `confirm: true`.
+  This permanently removes the record on this installation. Other installations
+  require their own explicit removal.
+
+The worker checks for remaining references, including deleted aliases, before
+removing an uploaded object. If the provider rejects deletion, the worker
+retries after the lease expires. The Agent's Broadcast expiration run drains
+pending cleanup. Local publication images outside the upload folder use
+transactional cleanup after the last placement is gone.
+
+## Protected snapshots
+
+When File transfer is enabled, the protected snapshot carries active and
+deleted records and their owned objects. Each object uses `<file-id>.bin` in
+the private snapshot directory. External URLs remain references and trigger
+no network request. Import verifies the manifest and compares local bytes.
+Private files also require the stored size and SHA-256 digest. A private object
+or inline image whose path encodes a different local UUID stops the import.
+Retries reuse identical objects. Rollback removes only newly written objects.
 
 Internal callers can pass an optional `requestId` to `createUpload` or
 `storePublicImage` after checking access to the owning operation. Include that
@@ -35,6 +64,7 @@ multipart uploads derive their staging keys on the API.
 - `className`: optional CSS class name for media.
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
+- `deletedAt` is the deletion timestamp or `null` for an active File.
 - `variant`: display variant.
 - `adminTitle`: title used in admin UI.
 - `width`: media width.

@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { and, eq, lt, ne, or, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/notification/models/notification/backend/repository/database";
 import { telegramNotificationReplyIdsKey } from "@sps/notification/models/notification/sdk/model";
 
@@ -58,6 +58,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.reciever, input.recipient),
           eq(Table.status, input.status),
           or(

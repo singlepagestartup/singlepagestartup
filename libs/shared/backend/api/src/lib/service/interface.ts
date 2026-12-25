@@ -2,6 +2,9 @@ import { ContentfulStatusCode } from "hono/utils/http-status";
 import { IDumpResult, ISeedResult } from "../configuration";
 import {
   type IRepository,
+  type IRestoreRecord,
+  type IDestroyRecord,
+  type IDestroyResult,
   type IResourceDescription,
 } from "../repository/interface";
 import { FindServiceProps } from "../services/interfaces";
@@ -15,8 +18,13 @@ export interface IService<DTO extends Record<string, unknown>> {
   repository?: IRepository;
   find: (props?: FindServiceProps) => Promise<DTO[]>;
   count: (props?: FindServiceProps) => Promise<number>;
-  findById: (props: { id: string }) => Promise<DTO | null>;
+  findById: (props: {
+    id: string;
+    params?: { deleted?: "only" };
+  }) => Promise<DTO | null>;
   create: (props: { data: DTO }) => Promise<DTO | null>;
+  restore?: (props: IRestoreRecord) => Promise<DTO>;
+  destroy?: (props: IDestroyRecord) => Promise<IDestroyResult>;
   delete: (props: { id: string }) => Promise<DTO | null>;
   update: (props: { id: string; data: DTO }) => Promise<DTO | null>;
   dump: (props?: { dumps: IDumpResult[] }) => Promise<IDumpResult>;

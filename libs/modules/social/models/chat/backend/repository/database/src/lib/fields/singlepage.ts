@@ -19,4 +19,8 @@ export const fields = {
     .unique()
     .$defaultFn(() => randomWordsGenerator({ type: "slug" })),
   sourceSystemId: pgCore.text("source_system_id"),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

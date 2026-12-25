@@ -57,12 +57,11 @@ export class Service {
       roleLinks,
       billingLinks,
       installed,
-      installedRoleLinks,
       installedBillingLinks,
     ] = await Promise.all([
-      readDump<Pick<IPermission, "id" | "type" | "method" | "path">>(
-        permissions.dump.directory,
-      ),
+      readDump<
+        Pick<IPermission, "id" | "type" | "method" | "path" | "deletedAt">
+      >(permissions.dump.directory),
       readDump<ILink>(roles.dump.directory),
       readDump<ILink>(billing.dump.directory),
       this.permission.find({
@@ -70,13 +69,15 @@ export class Service {
           filters: { and: [{ column: "type", method: "eq", value: "HTTP" }] },
         },
       }),
-      this.rolesToPermissions.find(),
       permissionsToBillingModuleCurrencies.find(),
     ]);
+    const roleIds = await this.rolesToPermissions.restrictedPermissionIds(
+      installed.map(({ id }) => id),
+    );
     const restricted = new Set([
       ...restrictedRouteKeys(defaults, [...roleLinks, ...billingLinks]),
       ...restrictedRouteKeys(installed, [
-        ...installedRoleLinks,
+        ...Array.from(roleIds, (permissionId) => ({ permissionId })),
         ...installedBillingLinks,
       ]),
     ]);
@@ -85,6 +86,8 @@ export class Service {
     for (const row of defaults) {
       const key = routeKey(row);
       if (
+        row.deletedAt ||
+        /\/(?:deleted|:uuid\/(?:restore|destroy))\/?$/.test(key) ||
         row.type !== "HTTP" ||
         !row.path.startsWith("/api/") ||
         !["GET", "HEAD", "POST", "PATCH", "PUT", "DELETE"].includes(

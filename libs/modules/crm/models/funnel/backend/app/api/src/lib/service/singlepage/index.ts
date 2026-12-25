@@ -769,13 +769,4 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       return row;
     });
   }
-
-  override async delete({ id }: { id: string }) {
-    const owner = this.owner();
-    return owner.transaction(async () => {
-      await this.lock(id, "update");
-      await owner.deleteStageLinks(id);
-      return super.delete({ id });
-    });
-  }
 }

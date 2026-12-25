@@ -69,7 +69,7 @@ async function fixture() {
   const subjects = new SubjectRepository(new SubjectConfiguration(), assembly);
   const subject = await subjects.insert({ slug: `pr264-${suffix}` });
   if (!subject.id) throw new Error("Fixture Subject has no ID");
-  cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
+  cleanup.push(() => subjects.purgeForMaintenance(subject.id));
   const services: Record<string, any> = {};
   for (const [key, path] of Object.entries(paths)) {
     let service: any;
@@ -93,8 +93,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const entity = await create(props);
       cleanup.push(async () => {
-        if (await repository.findFirstByField("id", entity.id))
-          await repository.deleteFirstByField("id", entity.id);
+        await repository.purgeForMaintenance(entity.id);
       });
       return entity;
     };
@@ -567,6 +566,6 @@ it("allows a repeat purchase after history transition and an independent Subject
     slug: `pr264-other-${randomUUID()}`,
   });
   if (!other.id) throw new Error("Fixture Subject has no ID");
-  cleanup.push(() => f.subjects.deleteFirstByField("id", other.id));
+  cleanup.push(() => f.subjects.purgeForMaintenance(other.id));
   await f.otherInstance.execute({ ...f.props, subjectId: other.id });
 });

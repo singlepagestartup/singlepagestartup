@@ -140,9 +140,9 @@ it("serializes concurrent retries into one committed Request and relation while 
     expect(relations.repository.db).toBe(relationDb);
   } finally {
     if (requestId) {
-      await request.delete({ id: requestId });
+      await request.repository.purgeForMaintenance(requestId);
     }
-    await form.delete({ id: owner.id });
+    await form.repository.purgeForMaintenance(owner.id);
   }
 });
 
@@ -182,7 +182,7 @@ it("rolls back both records when the relation service fails after its insert", a
       }),
     ).toEqual([]);
   } finally {
-    await form.delete({ id: owner.id });
+    await form.repository.purgeForMaintenance(owner.id);
   }
 });
 
@@ -229,8 +229,10 @@ it("lets the same submission retry after the save callback rolls back the Reques
   } finally {
     const persisted = await request.findSubmission(submission);
     if (persisted) {
-      await request.delete({ id: persisted.id });
+      await (request.repository as Repository).purgeForMaintenance(
+        persisted.id,
+      );
     }
-    await form.delete({ id: owner.id });
+    await form.repository.purgeForMaintenance(owner.id);
   }
 });

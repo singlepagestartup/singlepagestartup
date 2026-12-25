@@ -175,6 +175,23 @@ export class Service {
         method,
         current,
       );
+      if (variant === privatePublicationFileVariant) {
+        if (!granted) return false;
+        // With no visible placement only an independent, explicitly assigned role may read.
+        const placements =
+          await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+            [fileId],
+          );
+        return (
+          placements.some((row) => row.variant === "private") ||
+          this.subject.repository.hasIndependentFileGrant(
+            subjectId,
+            fileId,
+            path,
+            method,
+          )
+        );
+      }
       if (variant === "chat-attachment") {
         return (
           current &&

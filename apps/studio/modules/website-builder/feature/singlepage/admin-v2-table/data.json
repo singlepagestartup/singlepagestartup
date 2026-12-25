@@ -67,6 +67,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -87,7 +93,8 @@
         "en": "feature example 1"
       },
       "adminTitle": "feature example 1",
-      "slug": "feature-example-1"
+      "slug": "feature-example-1",
+      "deletedAt": null
     },
     {
       "className": null,
@@ -105,7 +112,8 @@
         "en": "feature example 2"
       },
       "adminTitle": "feature example 2",
-      "slug": "feature-example-2"
+      "slug": "feature-example-2",
+      "deletedAt": null
     },
     {
       "className": null,
@@ -123,7 +131,8 @@
         "en": "feature example 3"
       },
       "adminTitle": "feature example 3",
-      "slug": "feature-example-3"
+      "slug": "feature-example-3",
+      "deletedAt": null
     }
   ]
 }

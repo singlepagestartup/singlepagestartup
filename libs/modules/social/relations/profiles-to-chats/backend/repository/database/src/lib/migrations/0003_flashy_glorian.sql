@@ -1,0 +1,2 @@
+DROP INDEX "sl_profile_chat_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "sl_profile_chat_unique" ON "sl_ps_to_cs_m2s" USING btree ("pe_id","ct_id") WHERE "sl_ps_to_cs_m2s"."deleted_at" is null;

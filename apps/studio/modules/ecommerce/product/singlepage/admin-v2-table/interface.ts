@@ -15,6 +15,7 @@ export interface IRecord {
   shortDescription: JsonValue | null;
   description: JsonValue | null;
   adminTitle: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

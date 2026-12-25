@@ -9,6 +9,7 @@ Chunks are searchable fragments derived from source content. Each chunk stores t
 - `id`: unique identifier (UUID).
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
+- `deletedAt` records when this chunk was hidden.
 - `variant`: display variant.
 - `text`: chunk text sent to search and generation context.
 - `embedding` stores 768 values from the configured embedding model. The default is OpenAI `text-embedding-3-large`.
@@ -21,7 +22,7 @@ Chunks are searchable fragments derived from source content. Each chunk stores t
 
 Custom knowledge search embeds the query through Ollama and orders chunks with pgvector cosine distance. The HNSW index is defined in the generated migration so search can use the database vector index.
 
-Chunks connect to sources through the `sources-to-chunks` SPS relation instead of a direct `sourceId` column.
+The `sources-to-chunks` relation connects a chunk to one Source. Global search requires an active chunk, an active link and a visible Source before ranking candidates. Other Sources can keep their own chunks with the same text. Direct reads and counts also hide a chunk if its Source or link is inactive. They allow newly created chunks before the first link exists.
 
 ## Variants
 

@@ -49,7 +49,7 @@ beforeEach(() => {
 afterEach(async () => {
   jest.restoreAllMocks();
   for (const id of written) {
-    await action.delete({ id });
+    await action.repository.purgeForMaintenance(id);
   }
   written.clear();
 });
@@ -131,9 +131,9 @@ async function withVisitor(run: (id: string, email: string) => Promise<void>) {
   try {
     await run(id, email);
   } finally {
-    await subject.delete({ id });
+    await subject.repository.purgeForMaintenance(id);
     for (const row of await identity.emailIdentities({ email })) {
-      await identity.delete({ id: row.id });
+      await identity.repository.purgeForMaintenance(row.id);
     }
   }
 }
@@ -212,7 +212,7 @@ it("keeps verification across email case changes but clears it when the Google a
       emailVerifiedAt: null,
     });
   } finally {
-    await identity.delete({ id });
+    await identity.repository.purgeForMaintenance(id);
   }
 });
 
@@ -251,7 +251,7 @@ it("keeps a verified guest separate from an existing Google owner and does not t
         (await action.findById({ id: proof.challengeId }))?.consumedAt,
       ).toBeInstanceOf(Date);
     } finally {
-      await subject.delete({ id: owner.id });
+      await subject.repository.purgeForMaintenance(owner.id);
     }
   });
 });
@@ -298,7 +298,7 @@ it("keeps an existing password and owner when a visitor confirms the same email"
       });
       expect(owners.map((link) => link.subjectId)).toEqual([owner.id]);
     } finally {
-      await subject.delete({ id: owner.id });
+      await subject.repository.purgeForMaintenance(owner.id);
     }
   });
 });

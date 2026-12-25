@@ -23,4 +23,5 @@ export const fields = {
     .uuid("billing_module_transaction_id")
     .notNull()
     .references(() => Transaction.id, { onDelete: "cascade" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

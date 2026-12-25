@@ -19,8 +19,8 @@ describe("subscription period PostgreSQL write boundary", () => {
   const orderIds: string[] = [];
   const invoiceIds: string[] = [];
   afterAll(async () => {
-    for (const id of orderIds) await orders.deleteFirstByField("id", id);
-    for (const id of invoiceIds) await invoices.deleteFirstByField("id", id);
+    for (const id of orderIds) await orders.purgeForMaintenance(id);
+    for (const id of invoiceIds) await invoices.purgeForMaintenance(id);
     await getPostgresClient().end();
   });
 

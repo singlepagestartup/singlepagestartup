@@ -1,10 +1,5 @@
 export type JsonValue =
-  | null
-  | string
-  | number
-  | boolean
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
 export interface IRecord {
   id: string;
@@ -32,6 +27,7 @@ export interface IRecord {
   twitterUrl: string | null;
   twitterDomain: string | null;
   twitterAppCountry: string | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -28,8 +29,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
         role: Table.variant,
       })
       .from(Table)
-      .innerJoin(Subject, eq(Subject.id, Table.subjectId))
-      .where(inArray(Table.crmModuleTaskId, taskIds));
+      .innerJoin(
+        Subject,
+        and(activeRecord(Subject), eq(Subject.id, Table.subjectId)),
+      )
+      .where(and(activeRecord(Table), inArray(Table.crmModuleTaskId, taskIds)));
     if (rows.length) {
       await trackRepositoryRead(Subject, this.db, {
         and: [
@@ -62,7 +66,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select({ taskId: Table.crmModuleTaskId, role: Table.variant })
       .from(Table)
-      .where(or(...conditions));
+      .where(and(activeRecord(Table), or(...conditions)));
   }
 
   async linkParticipants(taskId: string, subjectIds: string[]) {
@@ -90,7 +94,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [active] = await this.db
       .select()
       .from(Table)
-      .where(and(forTask, eq(Table.variant, "active")));
+      .where(and(activeRecord(Table), forTask, eq(Table.variant, "active")));
     if (active?.subjectId === subjectId) {
       return;
     }
@@ -98,7 +102,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       await this.db
         .update(Table)
         .set({ variant: "default", updatedAt: new Date() })
-        .where(eq(Table.id, active.id));
+        .where(and(activeRecord(Table), eq(Table.id, active.id)));
     }
     if (subjectId) {
       await this.db

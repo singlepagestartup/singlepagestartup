@@ -31,8 +31,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
   async unlinkSources(sourceIds: string[]) {
-    const links = await this.forSources(sourceIds);
-    for (const link of links) await this.delete({ id: link.id });
-    return links.map((link) => link.chunkId);
+    return (this.repository as Repository).removeDerivedLinks(sourceIds);
   }
 }

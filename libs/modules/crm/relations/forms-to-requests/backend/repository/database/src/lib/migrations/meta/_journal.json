@@ -8,6 +8,13 @@
       "when": 1738429811312,
       "tag": "0000_dizzy_firebird",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151208822,
+      "tag": "0001_vengeful_fallen_one",
+      "breakpoints": true
     }
   ]
 }

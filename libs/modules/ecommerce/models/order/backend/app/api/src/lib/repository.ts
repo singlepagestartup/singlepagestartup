@@ -1,6 +1,8 @@
 import "reflect-metadata";
+import { Table as OrderPayment } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   consistencyContext,
@@ -38,6 +40,61 @@ function storedWork(row: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.bankQuote) {
+      throw new Error("Conflict error. No editable Order matches this request");
+    }
+    if (await this.deletionBlocked?.(record.id)) {
+      throw new Error("Conflict error. Order has a recorded purchase attempt");
+    }
+    if (await this.hasFinancialHistory(record.id)) {
+      throw new Error("Conflict error. Order belongs to the payment history");
+    }
+  }
+
+  deletionBlocked?: (orderId: string) => Promise<boolean>;
+
+  // A canceled order cannot be purged while any archived payment can refer to it.
+  async hasFinancialHistory(id: string, includeUnpaid = false) {
+    if (includeUnpaid) {
+      const [eligible] = await this.db
+        .select({ id: Table.id })
+        .from(Table)
+        .where(and(eq(Table.id, id), activeRecord(Table), this.writeScope))
+        .limit(1);
+      if (!eligible) {
+        return true;
+      }
+    }
+    const [receipt] = await this.db
+      .select({ id: OrderTransaction.id })
+      .from(OrderTransaction)
+      .where(eq(OrderTransaction.orderId, id))
+      .limit(1);
+    if (receipt) {
+      return true;
+    }
+    const [payment] = await this.db
+      .select({ id: OrderPayment.id })
+      .from(OrderPayment)
+      .where(
+        and(
+          eq(OrderPayment.orderId, id),
+          includeUnpaid
+            ? undefined
+            : or(
+                isNotNull(OrderPayment.walletPurchaseTerms),
+                isNotNull(OrderPayment.depositCreditedAt),
+              ),
+        ),
+      )
+      .limit(1);
+    return Boolean(payment);
+  }
+
   protected override get writeScope() {
     return isNull(Table.bankQuote);
   }
@@ -68,8 +125,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ status: "paid", type: "history", variant: "currency-exchange" })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.type, "quote"),
+          // A past confirmation prevents a second exchange even after archival.
           sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${bankQuoteConfirmationVariant})`,
           sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
         ),
@@ -130,6 +189,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           sql`${Table.bankQuote}->>'senderWalletId' = ${senderWalletId}`,
         ),
@@ -137,7 +197,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .for("update");
     if (row?.terms) {
       const [confirmation] = await this.db
-        .select({ receiptId: OrderTransaction.transactionId })
+        .select({
+          receiptId: OrderTransaction.transactionId,
+          active: activeRecord(OrderTransaction),
+        })
         .from(OrderTransaction)
         .where(
           and(
@@ -145,6 +208,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
           ),
         );
+      if (confirmation && !confirmation.active) {
+        throw new Error("Conflict error. The bank quote was already confirmed");
+      }
       return {
         terms: { ...row.terms, id },
         receiptId: confirmation?.receiptId ?? null,
@@ -164,7 +230,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({
         status: duplicate ? "duplicate" : "paid",
       })
-      .where(and(eq(Table.id, id), isNotNull(Table.bankQuote)));
+      .where(
+        and(activeRecord(Table), eq(Table.id, id), isNotNull(Table.bankQuote)),
+      );
   }
 
   async fulfillmentForOrder(orderId: string) {
@@ -174,7 +242,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ work: Table.fulfillmentWork })
       .from(Table)
-      .where(eq(Table.id, orderId));
+      .where(and(activeRecord(Table), eq(Table.id, orderId)));
     return row?.work ? storedWork(row.work) : undefined;
   }
 
@@ -194,6 +262,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           inArray(Table.id, orderIds),
           eq(Table.type, "history"),
           sql`${work}->>'orderId' = ${Table.id}::text`,
@@ -207,7 +276,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .update(Table)
       .set({ fulfillmentWork: work })
-      .where(eq(Table.id, orderId))
+      .where(and(activeRecord(Table), eq(Table.id, orderId)))
       .returning({ work: Table.fulfillmentWork });
     if (!row?.work) {
       throw new Error("Not Found error. Order does not exist");
@@ -226,7 +295,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({
         fulfillmentWork: sql`${Table.fulfillmentWork} || ${patch}::jsonb`,
       })
-      .where(and(eq(Table.id, orderId), isNotNull(Table.fulfillmentWork)))
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.id, orderId),
+          isNotNull(Table.fulfillmentWork),
+        ),
+      )
       .returning({ work: Table.fulfillmentWork });
     if (!row?.work) {
       throw new Error("Not Found error. Order work does not exist");
@@ -244,6 +319,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Invoice)
       .where(
         and(
+          activeRecord(Invoice),
           eq(
             Invoice.id,
             sql`(${Table.fulfillmentWork}->'resultInvoice'->>'id')::uuid`,
@@ -257,6 +333,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           or(
             eq(Table.status, "paid"),
             and(
@@ -280,8 +357,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ work })
       .from(Table)
       .where(
-        sql`${work}->>'paid' is not null and (${work}->>'paidDispatchedAt' is null or
+        and(
+          activeRecord(Table),
+          sql`${work}->>'paid' is not null and (${work}->>'paidDispatchedAt' is null or
         (${work}->>'receiptFileId' is null and (${work}->>'paidDispatchedAt')::timestamptz < now() - interval '5 minutes'))`,
+        ),
       )
       .orderBy(asc(Table.updatedAt), asc(Table.id))
       .limit(limit);
@@ -313,7 +393,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(eq(Table.id, props.id))
+      .where(and(activeRecord(Table), eq(Table.id, props.id)))
       .for(props.mode ?? "update");
   }
 }

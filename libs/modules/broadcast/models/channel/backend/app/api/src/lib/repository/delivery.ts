@@ -17,11 +17,13 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  activeRecord,
   DatabaseRepository,
   withConsistencyDatabase,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/broadcast/models/message/backend/repository/database";
+import { Table as Channel } from "@sps/broadcast/models/channel/backend/repository/database";
 import { Table as ChannelMessage } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 
 export interface IDeliveryOwner {
@@ -81,6 +83,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .from(ChannelMessage)
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.messageId, Table.id),
           isNotNull(ChannelMessage.deliveryKey),
           eq(ChannelMessage.feedVisible, true),
@@ -102,6 +105,14 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext('sps.broadcast.delivery'), hashtext(${input.channelId}))`,
         );
+        const [channel] = await tx
+          .select({ id: Channel.id })
+          .from(Channel)
+          .where(and(eq(Channel.id, input.channelId), activeRecord(Channel)))
+          .for("share");
+        if (!channel) {
+          throw new Error("Conflict error. Channel unavailable");
+        }
         const existing = await tx
           .select({ id: ChannelMessage.id })
           .from(ChannelMessage)
@@ -162,6 +173,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .innerJoin(Table, eq(Table.id, ChannelMessage.messageId))
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, channelId),
           eq(Table.payload, payload),
           gt(Table.expiresAt, new Date()),
@@ -178,6 +190,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .innerJoin(Table, eq(Table.id, ChannelMessage.messageId))
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, channelId),
           isNotNull(Table.expiresAt),
         ),
@@ -216,6 +229,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .innerJoin(Table, eq(Table.id, ChannelMessage.messageId))
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, channelId),
           inArray(ChannelMessage.deliveryKey, keys),
         ),
@@ -228,6 +242,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .from(ChannelMessage)
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, channelId),
           isNotNull(ChannelMessage.deliveryKey),
           isNull(ChannelMessage.finishedAt),
@@ -251,6 +266,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .from(ChannelMessage)
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, channelId),
           isNotNull(ChannelMessage.deliveryKey),
           isNull(ChannelMessage.finishedAt),
@@ -273,6 +289,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .from(ChannelMessage)
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, channelId),
           isNotNull(ChannelMessage.deliveryKey),
           isNull(ChannelMessage.finishedAt),
@@ -305,6 +322,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       })
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, owner.channelId),
           eq(ChannelMessage.deliveryKey, owner.key),
           previous === null
@@ -338,6 +356,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
 
   private activeOwner(owner: IDeliveryOwner) {
     return and(
+      activeRecord(ChannelMessage),
       eq(ChannelMessage.channelId, owner.channelId),
       eq(ChannelMessage.deliveryKey, owner.key),
       eq(ChannelMessage.receipt, owner.receipt),
@@ -367,6 +386,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       .set({ finishedAt: null, updatedAt: sql`clock_timestamp()` })
       .where(
         and(
+          activeRecord(ChannelMessage),
           eq(ChannelMessage.channelId, channelId),
           eq(ChannelMessage.deliveryKey, key),
           isNull(ChannelMessage.startedAt),

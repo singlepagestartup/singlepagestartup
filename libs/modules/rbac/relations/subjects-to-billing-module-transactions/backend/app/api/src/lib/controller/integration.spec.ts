@@ -1,7 +1,8 @@
 /**
+ * BDD Suite: customer transactions.
  * Given work payments and account transfers for multiple customers
  * When an administrator opens one customer's transactions
- * Then each page contains only that customer's records, even without a CRM task.
+ * Then each page contains only that customer's active records, even without a CRM task.
  */
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
@@ -45,7 +46,9 @@ const repository = new Repository(new Configuration());
 const service = new Service(repository).withAppAssembly(assembly);
 registerRecordRoute(route, repository.configuration.repository);
 const controller = new Controller(service);
-const app = new Hono<{ Variables: { [RBAC_PRIVILEGED_CONTEXT_KEY]: boolean } }>();
+const app = new Hono<{
+  Variables: { [RBAC_PRIVILEGED_CONTEXT_KEY]: boolean };
+}>();
 app.use(async (context, next) => {
   context.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
   await next();
@@ -102,6 +105,7 @@ async function entry(
   subjectId: string,
   variant: string,
   index: number,
+  deletedAt: Date | null = null,
 ) {
   const [payment] = await tx
     .insert(Transaction)
@@ -121,6 +125,7 @@ async function entry(
       variant,
       createdAt,
       updatedAt: createdAt,
+      deletedAt,
       operationKey: randomUUID(),
     })
     .returning();
@@ -131,12 +136,14 @@ async function entry(
     subjectId,
     createdAt: createdAt.toISOString(),
     updatedAt: createdAt.toISOString(),
+    deletedAt: deletedAt?.toISOString() ?? null,
   };
 }
 
-it("paginates across work and account variants after excluding other buyers", async () => {
+it("paginates across work and account variants after excluding deleted links and other buyers", async () => {
   await fixture(async (tx, buyer, other) => {
     const entries: Awaited<ReturnType<typeof entry>>[] = [];
+    await entry(tx, buyer, "account", 0, new Date("2026-11-29T00:00:00Z"));
     for (let i = 0; i < 17; i++) {
       await entry(tx, other, "account", 2 * i);
       entries.push(
@@ -225,13 +232,11 @@ it("shows a work payment beside a transfer with no order, task or sender account
         fulfillment: [],
       },
     });
-    await tx
-      .insert(Funding)
-      .values({
-        transactionId: work.transactionId,
-        orderId,
-        variant: "work-funding",
-      });
+    await tx.insert(Funding).values({
+      transactionId: work.transactionId,
+      orderId,
+      variant: "work-funding",
+    });
     expect(await list(buyer)).toEqual([
       {
         ...work,

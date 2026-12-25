@@ -154,12 +154,6 @@ export class Service extends CRUDService<Source> {
   async update(props: { id: string; data: any }): Promise<Source | null> {
     return this.updateSource({ sourceId: props.id, data: props.data });
   }
-  async delete(props: { id: string }): Promise<Source> {
-    const source = await this.deleteSourceWithDerivedData(props.id);
-    if (!source)
-      throw new Error("Not Found error. Knowledge Source was not found.");
-    return source;
-  }
   findSourceById(id: string) {
     return this.findById({ id });
   }
@@ -470,22 +464,23 @@ export class Service extends CRUDService<Source> {
     return this.withTransaction(async (scope) => {
       const [source] = await scope.owner().lock([sourceId]);
       if (!source) return null;
-      await scope.clearSourceChunks([sourceId]);
-      for (const link of await scope.module.sourcesToFileStorageModuleFiles.forSource(
-        sourceId,
-      )) {
-        await scope.module.sourcesToFileStorageModuleFiles.delete({
-          id: link.id,
-        });
-        await scope.deleteOwnedMaterial(link);
-      }
-      const deleted = await scope.deleteRecord(sourceId);
-      return deleted;
+      return scope.delete({ id: sourceId });
     });
   }
-  private async deleteRecord(id: string) {
-    const source = await super.delete({ id });
-    return source;
+
+  override async destroy(props: Parameters<Repository["destroy"]>[0]) {
+    return this.withTransaction(async (scope) => {
+      const { links, chunkIds } = await scope
+        .owner()
+        .retainedChildren(props.id);
+      const result = await scope.owner().destroy(props);
+      await scope.module.chunk.removeIds(chunkIds);
+      for (const link of links)
+        await scope.module.sourcesToFileStorageModuleFiles.removeUnreferencedMaterial(
+          link,
+        );
+      return result;
+    });
   }
   private async clearSourceChunks(sourceIds: string[]) {
     const ids = await this.module.sourcesToChunks.unlinkSources(sourceIds);
@@ -499,8 +494,9 @@ export class Service extends CRUDService<Source> {
         .lock(candidates.map((source) => source.id));
       await scope.clearSourceChunks(sources.map((source) => source.id));
       // Explicit clear also removes orphan chunks left by historical imports.
-      for (const chunk of await scope.module.chunk.find())
-        await scope.module.chunk.delete({ id: chunk.id });
+      await scope.module.chunk.removeIds(
+        (await scope.module.chunk.find()).map(({ id }) => id),
+      );
       for (const source of sources)
         await scope.saveRecord({
           id: source.id,
@@ -778,10 +774,25 @@ export class Service extends CRUDService<Source> {
       verifyBytes,
     );
   }
+  async invalidateFileSources(fileId: string) {
+    await this.withTransaction(async (scope) => {
+      const sources = await scope.owner().attachedSources(fileId);
+      await scope.invalidateSources(sources);
+    });
+  }
+
   private async invalidateSources(sources: Source[]) {
     for (const source of sources) {
       const content = readUserContext(source.content);
       await this.clearSourceChunks([source.id]);
+      if (source.deletedAt) {
+        await this.owner().clearHiddenIndex(
+          source.id,
+          content,
+          hashContent(content),
+        );
+        continue;
+      }
       await this.saveRecord({
         id: source.id,
         data: {
@@ -807,7 +818,12 @@ export class Service extends CRUDService<Source> {
       const relationService = scope.module.sourcesToFileStorageModuleFiles;
       let previous;
       if (props.id) {
-        previous = await relationService.findById({ id: props.id });
+        previous = await relationService.findById({
+          id: props.id,
+          ...(props.action === "restore" && {
+            params: { deleted: "only" as const },
+          }),
+        });
       } else {
         previous = null;
       }
@@ -819,12 +835,23 @@ export class Service extends CRUDService<Source> {
         previous?.fileStorageModuleFileId,
         props.data?.fileStorageModuleFileId,
       ].filter(Boolean) as string[];
-      await scope.lockFiles(ids, "key share", props.action !== "delete");
+      if (
+        previous &&
+        ["private-image", "private-material"].includes(previous.variant)
+      ) {
+        if (props.action === "update")
+          throw new Error(
+            "Permission error. Private attachments require the owning operation",
+          );
+        await scope.lockPrivateIndexFiles(ids);
+      } else {
+        await scope.lockFiles(ids, "key share", props.action !== "delete");
+      }
       const sourceIds = [
         ...new Set([previous?.sourceId, props.data?.sourceId].filter(Boolean)),
       ] as string[];
       const sources = await scope.owner().lock(sourceIds);
-      if (previous) {
+      if (previous && props.action !== "restore") {
         const current = await relationService.lockById(previous.id);
         if (
           !current ||
@@ -840,6 +867,11 @@ export class Service extends CRUDService<Source> {
         relation = await relationService.create({ data: props.data });
       } else if (props.action === "delete") {
         relation = await relationService.delete({ id: props.id! });
+      } else if (props.action === "restore") {
+        relation = await relationService.restore({
+          id: props.id!,
+          deletedAt: props.deletedAt!,
+        });
       } else {
         relation = await relationService.update({
           id: props.id!,
@@ -934,11 +966,8 @@ export class Service extends CRUDService<Source> {
       }
       let file;
       if (props.action === "delete") {
-        for (const link of fileLinks) {
-          await scope.module.sourcesToFileStorageModuleFiles.delete({
-            id: link.id,
-          });
-        }
+        // The File lifecycle invalidates derived data. Keep links for restoration.
+        file = await fileService.delete({ id: props.id });
       } else {
         file = await fileService.update({
           id: props.id,
@@ -960,10 +989,6 @@ export class Service extends CRUDService<Source> {
         } else {
           await scope.invalidateSources([source]);
         }
-      }
-      if (props.action === "delete") {
-        // Delete stored bytes only after every affected index has been rebuilt.
-        file = await fileService.delete({ id: props.id });
       }
       return { file, sourceIds };
     });
@@ -1052,7 +1077,6 @@ export class Service extends CRUDService<Source> {
     for (const link of current) {
       if (removeFileIds.includes(link.fileStorageModuleFileId)) {
         await relations.delete({ id: link.id });
-        await this.deleteOwnedMaterial(link);
       }
     }
     assertSupportedChatAttachments(uploads);
@@ -1079,21 +1103,6 @@ export class Service extends CRUDService<Source> {
         },
       });
       orderIndex++;
-    }
-  }
-
-  private async deleteOwnedMaterial(link: {
-    variant: string;
-    fileStorageModuleFileId: string;
-  }) {
-    if (
-      link.variant === "private-material" &&
-      !(await this.fileSourceIds(link.fileStorageModuleFileId)).length
-    ) {
-      await this.modules.fileStorage.file.privateContent.delete({
-        id: link.fileStorageModuleFileId,
-        variant: "knowledge-material",
-      });
     }
   }
 
@@ -1164,11 +1173,6 @@ export class Service extends CRUDService<Source> {
         fileIds,
         expectedFileIds,
       );
-      for (const { relation, file } of previous) {
-        if (!fileIds.includes(file.id)) {
-          await scope.deleteOwnedMaterial(relation);
-        }
-      }
       await scope.invalidateSources(sources);
     });
   }

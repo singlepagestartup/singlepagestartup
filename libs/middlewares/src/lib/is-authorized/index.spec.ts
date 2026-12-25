@@ -405,3 +405,81 @@ it.each([
     );
   },
 );
+
+describe("deleted record permissions before public response caching", () => {
+  const collection = "/api/test/deleted-records";
+  const id = "40d4ce36-c5c7-4f4e-a932-07d36f5686d8";
+  const authorize = jest.mocked(
+    rbacModuleSubjectApi.authenticationIsAuthorized,
+  );
+  function server() {
+    registerRecordRoute(collection);
+    const app = new Hono<{
+      Variables: { deletedRecordRoute?: string; deletedRecordAction?: string };
+    }>();
+    app.use(new Middleware().init());
+    app.all("*", (c) =>
+      c.json({
+        route: c.get("deletedRecordRoute"),
+        action: c.get("deletedRecordAction"),
+      }),
+    );
+    return app;
+  }
+
+  it.each([
+    ["GET", "?deleted=only", "/deleted", undefined],
+    ["GET", "/count?deleted=only", "/deleted", undefined],
+    ["GET", "/" + id + "?deleted=only", "/deleted", undefined],
+    ["POST", "/" + id + "/restore", "/" + id + "/restore", "restore"],
+    ["DELETE", "/" + id + "/destroy", "/" + id + "/destroy", "destroy"],
+  ] as const)(
+    "checks a private permission for %s %s",
+    async (method, suffix, permission, action) => {
+      const app = server();
+      authorize
+        .mockResolvedValueOnce({ ok: true, public: true })
+        .mockResolvedValueOnce({ ok: true, public: false });
+      const denied = await app.request(collection + suffix, { method });
+      expect(denied.status).toBe(403);
+      const allowed = await app.request(collection + suffix, {
+        method,
+        headers: { Authorization: "Bearer role-holder" },
+      });
+      expect(authorize).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          params: {
+            permission: {
+              route: collection + permission,
+              method,
+              type: "HTTP",
+            },
+          },
+        }),
+      );
+      expect(allowed.status).toBe(200);
+      expect(allowed.headers.get("cache-control")).toContain("no-store");
+      expect(await allowed.json()).toEqual(
+        action ? { action } : { route: collection },
+      );
+    },
+  );
+
+  it.each([
+    ["GET", "/deleted", 404],
+    ["GET", "?deleted=all", 400],
+    ["GET", "?filters[deleted]=only", 400],
+    ["GET", "?deleted=only&deleted=only", 400],
+    ["GET", "/populate?deleted=only", 400],
+    ["PATCH", "/" + id + "?deleted=only", 400],
+    ["DELETE", "/invalid/destroy", 400],
+    ["GET", "/" + id + "/restore", 400],
+  ] as const)(
+    "rejects an invalid %s %s before authorization",
+    async (method, suffix, status) => {
+      const response = await server().request(collection + suffix, { method });
+      expect(response.status).toBe(status);
+      expect(authorize).not.toHaveBeenCalled();
+    },
+  );
+});

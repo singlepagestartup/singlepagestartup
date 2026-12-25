@@ -1,0 +1,1 @@
+ALTER TABLE "rc_subject_to_social_chat" ADD COLUMN "deleted_at" timestamp (3) with time zone;

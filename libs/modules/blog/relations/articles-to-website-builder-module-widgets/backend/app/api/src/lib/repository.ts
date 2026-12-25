@@ -3,7 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import { DatabaseRepository, type ISeedResult } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 @injectable()
 @injectFromBase()
@@ -58,15 +58,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (placementIds.length === 0) {
       return;
     }
-    await this.db
-      .delete(Table)
-      .where(
-        and(
-          eq(Table.articleId, articleId),
-          eq(Table.variant, privateArticleWidgetPlacementVariant),
-          inArray(Table.id, placementIds),
-        ),
-      );
+    await this.inTransaction(async () => {
+      const rows = await this.db
+        .select({ id: Table.id })
+        .from(Table)
+        .where(
+          and(
+            isNull(Table.deletedAt),
+            eq(Table.articleId, articleId),
+            eq(Table.variant, privateArticleWidgetPlacementVariant),
+            inArray(Table.id, placementIds),
+          ),
+        )
+        .orderBy(Table.id)
+        .for("update");
+      for (const { id } of rows) {
+        await this.delete({ id });
+      }
+    });
   }
 
   async isExclusivePlacement(widgetId: string) {

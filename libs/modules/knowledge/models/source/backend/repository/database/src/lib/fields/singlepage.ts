@@ -31,4 +31,8 @@ export const fields = {
   indexAttempts: pgCore
     .jsonb("index_attempts")
     .$type<Record<string, IIndexAttempt>>(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

@@ -17,4 +17,8 @@ export const fields = {
     .uuid("em_me_wt_id")
     .notNull()
     .references(() => EcommerceModuleWidget.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

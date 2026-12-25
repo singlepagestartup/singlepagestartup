@@ -97,7 +97,14 @@ export const ContentRelationSelectorSchema = z.object({
   relation: z.string().min(1),
 });
 
+const DeletedOnly = z
+  .literal("only")
+  .optional()
+  .describe(
+    "Set to only to read deleted records with the caller's deleted-record permission. Omit for active records.",
+  );
 const ContentQueryInputShape = {
+  deleted: DeletedOnly,
   filters: ContentFiltersSchema.optional(),
   orderBy: ContentOrderBySchema.optional(),
   limit: z.number().int().min(1).max(100).default(25),
@@ -122,33 +129,25 @@ export const ContentModelFindInputSchema = ContentModelSelectorSchema.extend({
 export const ContentRelationFindInputSchema =
   ContentRelationSelectorSchema.extend(ContentQueryInputShape);
 
-export const ContentCountInputSchema = ContentEntitySelectorSchema.extend({
+const countShape = {
+  deleted: DeletedOnly,
   filters: ContentFiltersSchema.optional(),
-});
-
-export const ContentModelCountInputSchema = ContentModelSelectorSchema.extend({
-  filters: ContentFiltersSchema.optional(),
-});
-
+};
+export const ContentCountInputSchema =
+  ContentEntitySelectorSchema.extend(countShape);
+export const ContentModelCountInputSchema =
+  ContentModelSelectorSchema.extend(countShape);
 export const ContentRelationCountInputSchema =
-  ContentRelationSelectorSchema.extend({
-    filters: ContentFiltersSchema.optional(),
-  });
+  ContentRelationSelectorSchema.extend(countShape);
 
-export const ContentGetByIdInputSchema = ContentEntitySelectorSchema.extend({
-  id: z.string().min(1),
-});
-
-export const ContentModelGetByIdInputSchema = ContentModelSelectorSchema.extend(
-  {
-    id: z.string().min(1),
-  },
-);
-
+const idShape = { id: z.string().min(1) };
+const readShape = { ...idShape, deleted: DeletedOnly };
+export const ContentGetByIdInputSchema =
+  ContentEntitySelectorSchema.extend(readShape);
+export const ContentModelGetByIdInputSchema =
+  ContentModelSelectorSchema.extend(readShape);
 export const ContentRelationGetByIdInputSchema =
-  ContentRelationSelectorSchema.extend({
-    id: z.string().min(1),
-  });
+  ContentRelationSelectorSchema.extend(readShape);
 
 export const ContentCreateInputSchema = ContentEntitySelectorSchema.extend({
   data: z.record(z.string(), z.any()),
@@ -166,56 +165,76 @@ export const ContentRelationCreateInputSchema =
     dryRun: z.boolean().default(true),
   });
 
-export const ContentUpdateInputSchema = ContentGetByIdInputSchema.extend({
+const updateShape = {
+  ...idShape,
   data: z.record(z.string(), z.any()),
   dryRun: z.boolean().default(true),
-});
-
+};
+export const ContentUpdateInputSchema =
+  ContentEntitySelectorSchema.extend(updateShape);
 export const ContentModelUpdateInputSchema =
-  ContentModelGetByIdInputSchema.extend({
-    data: z.record(z.string(), z.any()),
-    dryRun: z.boolean().default(true),
-  });
-
+  ContentModelSelectorSchema.extend(updateShape);
 export const ContentRelationUpdateInputSchema =
-  ContentRelationGetByIdInputSchema.extend({
-    data: z.record(z.string(), z.any()),
-    dryRun: z.boolean().default(true),
-  });
+  ContentRelationSelectorSchema.extend(updateShape);
 
-export const ContentDeletePreviewInputSchema = ContentGetByIdInputSchema;
-
-export const ContentModelDeletePreviewInputSchema =
-  ContentModelGetByIdInputSchema;
-
-export const ContentRelationDeletePreviewInputSchema =
-  ContentRelationGetByIdInputSchema;
-
-export const ContentDeleteApplyInputSchema = ContentGetByIdInputSchema.extend({
+const confirmationShape = {
+  ...idShape,
   confirm: z.literal(true),
   confirmationToken: z.string().min(1),
-});
-
+};
+const ContentRecordIdInputSchema = ContentEntitySelectorSchema.extend(idShape);
+export const ContentDeletePreviewInputSchema = ContentRecordIdInputSchema;
+export const ContentModelDeletePreviewInputSchema =
+  ContentModelSelectorSchema.extend(idShape);
+export const ContentRelationDeletePreviewInputSchema =
+  ContentRelationSelectorSchema.extend(idShape);
+export const ContentDeleteApplyInputSchema =
+  ContentEntitySelectorSchema.extend(confirmationShape);
 export const ContentModelDeleteApplyInputSchema =
-  ContentModelGetByIdInputSchema.extend({
-    confirm: z.literal(true),
-    confirmationToken: z.string().min(1),
-  });
-
+  ContentModelSelectorSchema.extend(confirmationShape);
 export const ContentRelationDeleteApplyInputSchema =
-  ContentRelationGetByIdInputSchema.extend({
-    confirm: z.literal(true),
-    confirmationToken: z.string().min(1),
-  });
+  ContentRelationSelectorSchema.extend(confirmationShape);
 
-export const LocalizedFieldUpdateInputSchema = ContentGetByIdInputSchema.extend(
-  {
+const deletedAt = z.iso
+  .datetime()
+  .describe(
+    "Copy the deletedAt timestamp from the deleted record or destroy preview.",
+  );
+const restoreShape = { ...idShape, deletedAt };
+const destroyShape = { ...confirmationShape, deletedAt };
+export const ContentModelRestoreInputSchema =
+  ContentModelSelectorSchema.extend(restoreShape);
+export const ContentRelationRestoreInputSchema =
+  ContentRelationSelectorSchema.extend(restoreShape);
+export const ContentModelDestroyPreviewInputSchema =
+  ContentModelSelectorSchema.extend(idShape);
+export const ContentRelationDestroyPreviewInputSchema =
+  ContentRelationSelectorSchema.extend(idShape);
+export const ContentModelDestroyApplyInputSchema =
+  ContentModelSelectorSchema.extend(destroyShape);
+export const ContentRelationDestroyApplyInputSchema =
+  ContentRelationSelectorSchema.extend(destroyShape);
+
+export const ContentRestoreInputSchema = z.union([
+  ContentModelRestoreInputSchema,
+  ContentRelationRestoreInputSchema,
+]);
+export const ContentDestroyPreviewInputSchema = z.union([
+  ContentModelDestroyPreviewInputSchema,
+  ContentRelationDestroyPreviewInputSchema,
+]);
+export const ContentDestroyApplyInputSchema = z.union([
+  ContentModelDestroyApplyInputSchema,
+  ContentRelationDestroyApplyInputSchema,
+]);
+
+export const LocalizedFieldUpdateInputSchema =
+  ContentRecordIdInputSchema.extend({
     field: z.string().min(1),
     locale: z.string().min(2),
     value: z.string(),
     dryRun: z.boolean().default(true),
-  },
-);
+  });
 
 export const HostGraphPreviewInputSchema = z.object({
   url: z.string().min(1),

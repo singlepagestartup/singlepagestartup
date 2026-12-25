@@ -1,0 +1,1 @@
+ALTER TABLE "sps_agent_agent" ADD COLUMN "deleted_at" timestamp (3) with time zone;

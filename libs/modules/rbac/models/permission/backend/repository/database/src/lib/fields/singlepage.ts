@@ -8,4 +8,8 @@ export const fields = {
   type: pgCore.text("type").notNull().default("HTTP"),
   method: pgCore.text("method").notNull().default("GET"),
   path: pgCore.text("path").notNull().default("/"),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

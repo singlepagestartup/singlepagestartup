@@ -14,6 +14,10 @@ export {
   recordCollectionMetadata,
 } from "./lib/output-schema";
 
+export {
+  exportRecordSnapshot,
+  importRecordSnapshot,
+} from "./lib/seeder/snapshot";
 export { readDump } from "./lib/seeder/read-dump";
 export { Seeder } from "./lib/seeder/Seeder";
 export { Dumper } from "./lib/dumper/Dumper";

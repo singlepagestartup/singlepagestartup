@@ -50,17 +50,4 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       "Validation error. Remove the related funnel and attach its replacement",
     );
   }
-
-  override async delete(props: { id: string }) {
-    const owner = this.repository as Repository;
-    return owner.transaction(async () => {
-      const link = await owner.lockLink(props.id);
-      if (link?.variant === "primary") {
-        throw new Error(
-          "Conflict error. The executing funnel must remain attached",
-        );
-      }
-      return super.delete(props);
-    });
-  }
 }

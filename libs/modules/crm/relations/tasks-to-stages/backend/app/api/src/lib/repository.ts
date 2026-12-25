@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -63,6 +64,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(history)
       .where(
         and(
+          activeRecord(history),
           eq(history.taskId, Table.taskId),
           eq(history.variant, "history"),
           lt(history.revision, Table.revision),
@@ -92,15 +94,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         FunnelTask,
         and(
+          activeRecord(FunnelTask),
           eq(FunnelTask.taskId, Table.taskId),
           eq(FunnelTask.variant, "primary"),
         ),
       )
       .leftJoinLateral(previous, sql`true`)
-      .leftJoin(previousStage, eq(previousStage.id, previous.stageId))
+      .leftJoin(
+        previousStage,
+        and(
+          activeRecord(previousStage),
+          eq(previousStage.id, previous.stageId),
+        ),
+      )
       .leftJoin(
         stageState,
         and(
+          activeRecord(stageState),
           eq(Table.kind, "stage-entry"),
           eq(stageState.taskId, Table.taskId),
           eq(stageState.stageId, Table.stageId),
@@ -110,13 +120,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         cause,
         and(
+          activeRecord(cause),
           eq(cause.taskId, Table.taskId),
           eq(cause.variant, "history"),
           eq(cause.revision, sql`(${Table.detail}->>'causeRevision')::integer`),
           lt(cause.revision, Table.revision),
         ),
       )
-      .where(inArray(Table.id, eventIds));
+      .where(and(activeRecord(Table), inArray(Table.id, eventIds)));
   }
 
   async eventRevision(taskId: string, id: string, beforeRevision: number) {
@@ -125,6 +136,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.taskId, taskId),
           eq(Table.variant, "history"),
@@ -148,7 +160,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ id: Stage.id, key: Stage.key })
       .from(Stage)
       .innerJoin(FunnelStage, eq(FunnelStage.stageId, Stage.id))
-      .where(and(eq(FunnelStage.funnelId, funnelId), inArray(Stage.key, keys)));
+      .where(
+        and(
+          activeRecord(FunnelStage),
+          eq(FunnelStage.funnelId, funnelId),
+          inArray(Stage.key, keys),
+        ),
+      );
   }
 
   async retainedStages(
@@ -166,6 +184,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Stage, eq(Stage.id, Table.stageId))
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           ne(Table.variant, "history"),
           notInArray(Stage.key, configuredKeys),
@@ -188,6 +207,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Stage, eq(Stage.id, Table.stageId))
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           ne(Table.variant, "history"),
           eq(Stage.key, key),
@@ -210,6 +230,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Stage, eq(Stage.id, Table.stageId))
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           ne(Table.variant, "history"),
           eq(Stage.key, key),
@@ -230,7 +251,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(Table)
       .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .where(and(eq(Table.taskId, taskId), ne(Table.variant, "history")));
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.taskId, taskId),
+          ne(Table.variant, "history"),
+        ),
+      );
   }
 
   async addStageStates(rows: (typeof Table.$inferInsert)[]) {
@@ -257,13 +284,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ variant, revision, assignmentRevision })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           inArray(
             Table.stageId,
             this.db
               .select({ id: Stage.id })
               .from(Stage)
-              .where(eq(Stage.key, key)),
+              .where(and(activeRecord(Stage), eq(Stage.key, key))),
           ),
           ne(Table.variant, "history"),
         ),
@@ -280,6 +308,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ pending, queuedAt: sql`coalesce(${Table.queuedAt},now())` })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           notInArray(Table.kind, ["customer-message", "staff-message"]),
           pending ? isNull(Table.queuedAt) : undefined,
@@ -292,7 +321,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       const [event] = await this.db
         .select({ id: Table.id })
         .from(Table)
-        .where(and(eq(Table.id, id), eq(Table.pending, true)))
+        .where(
+          and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
+        )
         .for("update");
       return event ? operation() : false;
     });
@@ -308,16 +339,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
         const task = this.db
           .select({ id: Table.taskId })
           .from(Table)
-          .where(eq(Table.id, id));
+          .where(and(activeRecord(Table), eq(Table.id, id)));
         await this.db
           .select({ id: Task.id })
           .from(Task)
-          .where(inArray(Task.id, task))
+          .where(and(activeRecord(Task), inArray(Task.id, task)))
           .for("update");
         const [event] = await this.db
           .select()
           .from(Table)
-          .where(and(eq(Table.id, id), eq(Table.pending, true)))
+          .where(
+            and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
+          )
           .for("update");
         if (!event) {
           return true;
@@ -329,7 +362,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       const [event] = await this.db
         .update(Table)
         .set({ pending: false })
-        .where(and(eq(Table.id, id), eq(Table.pending, true)))
+        .where(
+          and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
+        )
         .returning({ id: Table.id });
       if (event) {
         await onFinish();
@@ -356,6 +391,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           eq(Table.pending, true),
           ne(Table.id, eventId),
@@ -375,7 +411,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({
         detail: sql`jsonb_set(${Table.detail}, '{workReplyCompleted}', 'true'::jsonb)`,
       })
-      .where(eq(Table.id, eventId));
+      .where(and(activeRecord(Table), eq(Table.id, eventId)));
   }
 
   async hasCompletedWorkReply(taskId: string, requestId: string) {
@@ -384,6 +420,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           or(
             eq(Table.id, requestId),
@@ -406,6 +443,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ pending: false })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           eq(Table.pending, true),
           eq(Table.kind, "stage-check"),
@@ -425,6 +463,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.pending, true),
           eq(
@@ -441,7 +480,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .update(Table)
       .set({ queuedAt: new Date() })
-      .where(and(eq(Table.id, id), eq(Table.pending, true)));
+      .where(
+        and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
+      );
   }
 
   async hasEarlierStageWork(taskId: string, revision: number) {
@@ -450,6 +491,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           eq(Table.pending, true),
           lt(Table.revision, revision),
@@ -466,6 +508,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(earlier)
       .where(
         and(
+          activeRecord(earlier),
           eq(earlier.pending, true),
           eq(earlier.taskId, Table.taskId),
           lt(earlier.revision, Table.revision),
@@ -476,6 +519,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.pending, true),
           notExists(earlierPending),
           sql`(${Table.detail}->>'preparationFailures' is null or ${Table.queuedAt} <= clock_timestamp())`,
@@ -509,7 +553,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .select()
       .from(Table)
-      .where(and(...predicates))
+      .where(and(activeRecord(Table), ...predicates))
       .orderBy(desc(Table.revision))
       .limit(limit + 1);
     const items = rows
@@ -537,6 +581,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           gte(Table.revision, fromRevision),
           eq(Table.kind, "evidence-recorded"),
@@ -559,6 +604,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Stage, eq(Stage.id, Table.stageId))
       .where(
         and(
+          activeRecord(Table),
           eq(Table.taskId, taskId),
           lte(Table.revision, revision),
           or(

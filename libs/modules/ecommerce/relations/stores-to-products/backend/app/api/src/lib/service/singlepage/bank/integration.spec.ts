@@ -24,6 +24,7 @@ import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-prod
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { randomUUID } from "node:crypto";
+import { removeFixtureWalletPayments } from "../../../../../../../../../../../../../tools/testing/wallet-payment-fixture";
 import {
   getDrizzle,
   getPostgresClient,
@@ -79,6 +80,13 @@ async function expectReadOnlyQuote(id: string, variant: string, type: string) {
   await expect(commerce.order.delete({ id })).rejects.toThrow(
     "No editable Order",
   );
+  const version = { id, deletedAt: new Date().toISOString() };
+  await expect(commerce.order.restore(version)).rejects.toThrow(
+    "Conflict error",
+  );
+  await expect(
+    commerce.order.destroy({ ...version, confirm: true }),
+  ).rejects.toThrow("Conflict error");
   expect(await commerce.order.findById({ id })).toMatchObject({
     id,
     variant,
@@ -605,10 +613,21 @@ it("releases the selected cart line when a wallet payment is canceled", () =>
       await billing.paymentIntent.findById({ id: quote.id }),
     ).toMatchObject({ status: "canceled" });
     const lineId = quote.lines[0].lineId!;
-    await commerce.ordersToProducts.delete({ id: lineId });
+    const hidden = await commerce.ordersToProducts.delete({ id: lineId });
+    expect(hidden.deletedAt).toBeInstanceOf(Date);
     expect(
       await commerce.ordersToProducts.findByIdSelection({ id: lineId }),
     ).toBeFalsy();
+    await commerce.ordersToProducts.restore({
+      id: lineId,
+      deletedAt: hidden.deletedAt!.toISOString(),
+    });
+    expect(
+      await commerce.ordersToProducts.findByIdSelection({ id: lineId }),
+    ).toMatchObject({
+      offerId: f.offer.id,
+      orderId: f.order.id,
+    });
     expect(
       await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
         orderIds: [f.order.id],
@@ -1609,6 +1628,11 @@ it("serializes simultaneous allocation requests in separate database transaction
         .select({ id: OrderTransaction.transactionId })
         .from(OrderTransaction)
         .where(eq(OrderTransaction.orderId, order.id));
+      await removeFixtureWalletPayments(
+        tx,
+        [receipt.id, ...assigned.map(({ id }) => id)],
+        [currency.id],
+      );
       await tx
         .delete(OrderTransaction)
         .where(eq(OrderTransaction.orderId, order.id));
@@ -1800,6 +1824,11 @@ it("serializes parallel confirmations, publications and servicing periods while 
         .select({ id: Denominations.transactionId })
         .from(Denominations)
         .where(inArray(Denominations.currencyId, [f.base.id, f.target.id]));
+      await removeFixtureWalletPayments(
+        tx,
+        (await transactionIds).map(({ id }) => id),
+        [f.base.id, f.target.id],
+      );
       await tx
         .delete(TransactionLinks)
         .where(inArray(TransactionLinks.sourceTransactionId, transactionIds));

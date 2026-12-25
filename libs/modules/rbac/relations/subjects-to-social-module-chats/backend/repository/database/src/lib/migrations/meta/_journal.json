@@ -8,6 +8,13 @@
       "when": 1795554827254,
       "tag": "0000_volatile_the_liberteens",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151277949,
+      "tag": "0001_unknown_hedge_knight",
+      "breakpoints": true
     }
   ]
 }

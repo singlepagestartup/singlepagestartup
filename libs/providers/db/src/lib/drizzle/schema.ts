@@ -6,6 +6,7 @@ import {
   timestamp,
   bigint,
   index,
+  uniqueIndex,
   boolean,
   integer,
   primaryKey,
@@ -91,6 +92,31 @@ export const consistencyResources = consistency.table("resource", {
   topic: text("topic").notNull(),
   columns: jsonb("columns").$type<Record<string, string>>().notNull(),
 });
+
+// Local import identity. Never include these keys in an exported snapshot.
+export const transfer = pgSchema("sps_transfer");
+export const importedRecords = transfer.table(
+  "record",
+  {
+    source: text("source").notNull(),
+    resource: text("resource").notNull(),
+    sourceId: text("source_id").notNull(),
+    localId: text("local_id").notNull(),
+    version: timestamp("version", {
+      withTimezone: true,
+      precision: 3,
+    }).notNull(),
+    fingerprint: text("fingerprint").notNull(),
+  },
+  (row) => [
+    primaryKey({ columns: [row.source, row.resource, row.sourceId] }),
+    uniqueIndex("transfer_local_record").on(
+      row.resource,
+      row.localId,
+      row.source,
+    ),
+  ],
+);
 
 // Private, installation-scoped diagnostic index. The consistency catalog only
 // registers domain repositories; these tables have no public CRUD routes.

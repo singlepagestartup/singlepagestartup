@@ -53,6 +53,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -67,7 +73,8 @@
       "title": {
         "en": "option example 1"
       },
-      "slug": "option-example-1"
+      "slug": "option-example-1",
+      "deletedAt": null
     },
     {
       "id": "d66eaccb-bfe0-4b87-a484-a2ebbfa2049a",
@@ -79,7 +86,8 @@
       "title": {
         "en": "option example 2"
       },
-      "slug": "option-example-2"
+      "slug": "option-example-2",
+      "deletedAt": null
     },
     {
       "id": "09197f96-b109-46ca-a6fc-6d7d82c92a04",
@@ -91,7 +99,8 @@
       "title": {
         "en": "option example 3"
       },
-      "slug": "option-example-3"
+      "slug": "option-example-3",
+      "deletedAt": null
     }
   ]
 }

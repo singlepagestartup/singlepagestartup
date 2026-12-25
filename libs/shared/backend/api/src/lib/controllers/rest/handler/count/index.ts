@@ -9,6 +9,7 @@ import { type IParseQueryMiddlewareGeneric } from "../../../../middleware";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   approveGuestMetadata,
+  recordCollectionQuery,
   isRecordCollection,
   recordRouteFor,
   withRecordReadScope,
@@ -31,17 +32,20 @@ export class Handler<
       if (!route && c.req?.path && isRecordCollection(c.req.path)) {
         throw new Error("Configuration error. Missing collection policy");
       }
-      const count = () => this.service.count({ params: c.var.parsedQuery });
+      const { deleted, params } = recordCollectionQuery(c, route);
+      const count = () => this.service.count({ params });
       if (route !== undefined) {
         c.header("Cache-Control", "private, no-store");
         const data = await withRecordReadScope(
           route,
           c,
           count,
-          false,
+          deleted,
           this.service.repository?.appAssembly,
         );
-        if (!config?.sensitive) approveGuestMetadata(c);
+        if (!deleted && !config?.sensitive) {
+          approveGuestMetadata(c);
+        }
         return c.json({ data });
       }
       const data = await count();

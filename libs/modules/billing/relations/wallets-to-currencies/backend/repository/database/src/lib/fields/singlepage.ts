@@ -18,4 +18,5 @@ export const fields = {
   amount: pg.numeric("amount").notNull().default("0"),
   orderIndex: pg.integer("order_index").notNull().default(0),
   className: pg.text("class_name"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

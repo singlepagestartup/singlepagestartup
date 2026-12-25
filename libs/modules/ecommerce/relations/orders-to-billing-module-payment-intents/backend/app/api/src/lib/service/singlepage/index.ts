@@ -352,20 +352,6 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  override async delete(props: { id: string }) {
-    if (await this.repository.isWalletCheckoutLink(props.id)) {
-      throw new Error(
-        "Permission error. Wallet checkout payment links are server managed",
-      );
-    }
-    if ((await this.walletsByAllocation([props.id])).has(props.id)) {
-      throw new Error(
-        "Permission error. The accepted wallet deposit cannot be deleted",
-      );
-    }
-    return super.delete(props);
-  }
-
   /** The order owner holds its fulfillment lock while applying the matching wallet credit. */
   async claimDeposit(linkId: string, lineId: string) {
     const allocationIds = await this.acceptedLine.sources([lineId]);

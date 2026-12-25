@@ -11,7 +11,8 @@ export const modelRecordGetTool = defineTool(
   "model-record-get",
   {
     title: "Get SinglePageStartup model record",
-    description: "Get one model record by id.",
+    description:
+      "Get one model record by id. Set deleted to only for deleted records.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

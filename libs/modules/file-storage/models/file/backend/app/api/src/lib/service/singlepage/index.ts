@@ -5,6 +5,7 @@ import {
   type IPrivateContentRequest,
 } from "../startup/private-content";
 import { PublicUpload } from "../startup/public-upload";
+import { SnapshotFiles } from "../startup/snapshot-files";
 import { injectFromBase, injectable } from "inversify";
 import {
   consistencyContext,
@@ -59,6 +60,26 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get privateContent() {
     return new PrivateContent(this.repository);
+  }
+
+  exportSnapshotFiles(
+    directory: string,
+    records: readonly Record<string, unknown>[],
+  ): Promise<void> {
+    return new SnapshotFiles(this, this.publicUpload).export(
+      directory,
+      records,
+    );
+  }
+
+  importSnapshotFiles(
+    directory: string,
+    records: readonly Record<string, unknown>[],
+  ): Promise<void> {
+    return new SnapshotFiles(this, this.publicUpload).import(
+      directory,
+      records,
+    );
   }
 
   private assertPublicMetadata(data?: Record<string, unknown>) {
@@ -184,11 +205,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     } catch (error) {
       let retained = completed.map(({ id }) => id);
       if (operation === "create") {
-        // Every successful upload owns one record and its stored object. The
-        // normal delete operation queues durable cleanup of that object.
+        // Rollback of a partial upload owns the new rows and objects outright.
         for (const id of [...retained].reverse()) {
           try {
-            await this.delete({ id });
+            await this.withFileLock(id, async () => {
+              const file = await this.findById({ id });
+              if (!file) return;
+              await this.repository.purgeForMaintenance(id);
+              await this.publicUpload.scheduleCleanup(file.file);
+            });
             retained = retained.filter((createdId) => createdId !== id);
           } catch (cleanupError) {
             logger.error(
@@ -239,6 +264,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     };
   }
 
+  configurePublicationImageScope(
+    scope: NonNullable<Repository["publicationImageScope"]>,
+    track?: Repository["trackPublicationImageReads"],
+  ) {
+    this.repository.publicationImageScope = scope;
+    this.repository.trackPublicationImageReads = track;
+  }
+
+  configureAttachmentInvalidation(invalidate: (id: string) => Promise<void>) {
+    this.repository.invalidateAttachments = invalidate;
+  }
+
   configureCommerceReceiptGuard(guard: TCommerceReceiptGuard) {
     this.repository.commerceReceiptGuard = guard;
   }
@@ -260,15 +297,22 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.withoutCommerceReceipts(files);
   }
 
-  async findReadableMetadata(id: string) {
+  async findReadableMetadata(id: string, deleted = false) {
     if (!UUID_VALUE_REGEX.test(id)) {
       return;
     }
-    const metadata = await this.repository.metadataById(id);
+    const metadata = deleted
+      ? await this.findById({ id, params: { deleted: "only" } })
+      : await this.repository.metadataById(id);
     if (
       metadata &&
       "file" in metadata &&
-      (await this.isProtectedPublicReceipt(metadata))
+      (typeof metadata.file !== "string" ||
+        (await this.isProtectedPublicReceipt({
+          id: metadata.id,
+          file: metadata.file,
+          adminTitle: metadata.adminTitle,
+        })))
     ) {
       return;
     }
@@ -849,13 +893,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async removePublicationImage(
     file: Pick<typeof Table.$inferSelect, "id" | "slug">,
   ) {
-    const commit = consistencyContext.getStore()?.commitEffects;
-    if (!commit) {
+    if (!consistencyContext.getStore()?.rollbackEffects) {
       throw new Error(
         "Internal error. Publication images require a transaction",
       );
     }
-    const previous = await this.findById({ id: file.id });
+    const previous = await this.repository.lockPublicationImageForCleanup(
+      file.id,
+    );
     const source = publicPublicationImagePath(file.id);
     if (
       !previous ||
@@ -868,29 +913,34 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (await this.repository.hasFileReferences(file.id)) {
       return;
     }
-    const filename = await this.publicationImageFilename(source);
-    const deleted = await super.delete({ id: file.id });
-    if (!deleted) {
-      throw new Error("Conflict error. Publication image changed");
-    }
-    commit.push(async () => {
-      await fs.rm(filename, { force: true }).catch((error) => {
-        logger.error("Failed to remove a detached publication image", error);
-      });
+    await this.repository.purgeForMaintenance(file.id);
+    await new SnapshotFiles(this, this.publicUpload).removeLocal(previous);
+  }
+
+  override async restore(
+    props: Parameters<Repository["restore"]>[0],
+  ): Promise<typeof Table.$inferSelect> {
+    return this.withFileLock(props.id, async () => {
+      const file = await super.restore(props);
+      await new SnapshotFiles(this, this.publicUpload).verify(file);
+      return file;
     });
   }
 
-  async delete(props: { id: string }): Promise<typeof Table.$inferSelect> {
+  override async destroy(props: Parameters<Repository["destroy"]>[0]) {
     return this.withFileLock(props.id, async () => {
-      const previous = await this.findById(props);
-      if (previous && (await this.isProtectedPublicReceipt(previous))) {
-        throw new Error("Not Found error. File not found");
+      const file = await this.findById({
+        id: props.id,
+        params: { deleted: "only" },
+      });
+      if (!file) throw new Error("Not Found error. File not found");
+      const result = await super.destroy(props);
+      if (this.publicUpload.storedObject(file.file)) {
+        await this.publicUpload.scheduleCleanup(file.file);
+      } else {
+        await new SnapshotFiles(this, this.publicUpload).removeLocal(file);
       }
-      const deleted = await super.delete(props);
-      if (previous && deleted) {
-        await this.publicUpload.scheduleCleanup(previous.file);
-      }
-      return deleted;
+      return result;
     });
   }
 

@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/models/stage/backend/repository/database";
+import type { Repository } from "../../repository";
 import { stageSchema } from "@sps/crm/models/stage/sdk/model";
 
 import { createService as createFunnel } from "@sps/crm/models/funnel/backend/app/api/src/lib/bootstrap";
@@ -9,6 +10,8 @@ import { createService as createFunnel } from "@sps/crm/models/funnel/backend/ap
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  declare repository: Repository;
+
   protected override insert(data: Partial<typeof Table.$inferInsert>) {
     const { id, name, ...configuration } = stageSchema.parse({
       ...data.configuration,

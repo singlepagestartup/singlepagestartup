@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   trackRepositoryRead,
@@ -19,6 +20,17 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.variant === bankQuoteConfirmationVariant) {
+      throw new Error(
+        "Conflict error. A confirmed bank quote belongs to the payment history",
+      );
+    }
+  }
+
   async acceptedBankQuotes(receiptIds: string[]) {
     if (!receiptIds.length) {
       return [];
@@ -36,6 +48,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Table, eq(Table.orderId, Order.id))
       .where(
         and(
+          activeRecord(Table),
           eq(Table.variant, bankQuoteConfirmationVariant),
           inArray(Table.transactionId, receiptIds),
           sql`${Order.status} <> 'duplicate'`,
@@ -76,7 +89,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(LineTransactions)
       .innerJoin(Line, eq(Line.id, LineTransactions.ordersToProductsId))
-      .where(eq(LineTransactions.variant, "allocation"))
+      .where(
+        and(
+          activeRecord(LineTransactions),
+          eq(LineTransactions.variant, "allocation"),
+        ),
+      )
       .as("line_allocations");
     return this.db
       .selectDistinct({
@@ -91,6 +109,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         Reservations,
         and(
+          activeRecord(Reservations),
           eq(Reservations.variant, "allocation"),
           eq(Reservations.sourceTransactionId, Table.transactionId),
         ),
@@ -104,6 +123,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .where(
         and(
+          activeRecord(Table),
           inArray(Table.variant, input.variants),
           input.orderId ? eq(Table.orderId, input.orderId) : undefined,
           input.receiptIds
@@ -128,12 +148,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         Wallets,
         and(
+          activeRecord(Wallets),
           eq(Wallets.transactionId, Reservations.targetTransactionId),
           eq(Wallets.variant, "provider"),
         ),
       )
       .where(
         and(
+          activeRecord(Reservations),
           eq(Reservations.variant, "settlement"),
           eq(Reservations.sourceTransactionId, transactionId),
         ),
@@ -144,7 +166,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [line] = await this.db
       .select({ orderId: Line.orderId })
       .from(Line)
-      .where(eq(Line.id, id));
+      .where(and(activeRecord(Line), eq(Line.id, id)));
     return line?.orderId;
   }
   withReceipt<T>(id: string, run: () => Promise<T>): Promise<T> {

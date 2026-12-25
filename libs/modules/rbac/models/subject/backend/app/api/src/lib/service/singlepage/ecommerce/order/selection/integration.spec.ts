@@ -47,7 +47,7 @@ async function fixture() {
   const subject = await subjects.insert({
     slug: `issue414-selection-${suffix}`,
   });
-  cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
+  cleanup.push(() => subjects.purgeForMaintenance(subject.id));
   const paths = {
     product: "@sps/ecommerce/models/product",
     store: "@sps/ecommerce/models/store",
@@ -85,9 +85,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const record = await create(props);
       cleanup.push(async () => {
-        if (await repository.findFirstByField("id", record.id)) {
-          await repository.deleteFirstByField("id", record.id);
-        }
+        await repository.purgeForMaintenance(record.id);
       });
       return record;
     };
@@ -862,7 +860,7 @@ it("merges the latest complete Product selection, retaining independent orders a
   const guest = await f.subjects.insert({
     slug: `issue414-guest-${randomUUID()}`,
   });
-  cleanup.push(() => f.subjects.deleteFirstByField("id", guest.id));
+  cleanup.push(() => f.subjects.purgeForMaintenance(guest.id));
   const account = await f.order(1);
   const guestFirst = await f.order(1);
   const guestSecond = await f.order(1);

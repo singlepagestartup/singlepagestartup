@@ -19,4 +19,8 @@ export const fields = {
     .references(() => WebsiteBuilderModuleWidget.id, {
       onDelete: "cascade",
     }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

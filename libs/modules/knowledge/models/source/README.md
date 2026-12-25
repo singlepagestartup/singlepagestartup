@@ -16,7 +16,9 @@ Relations live in the owning modules:
 - Social `messages-to-knowledge-module-sources`: origin or citation.
 - Social `skills-to-knowledge-module-sources`: skill input material.
 
-Admin CRUD stores the Source text and computes its hash without calling a model. Profile and chat operations check access through RBAC Subject and commit text and embeddings together. `POST /api/knowledge/sources/:id/reindex` rebuilds vectors from saved content. Direct file-relation CRUD invalidates the derived content of affected Sources. Deleting a Source removes its chunks and relations and preserves Files.
+Admin CRUD stores the Source text and computes its hash without calling a model. Profile and chat operations check access through RBAC Subject and commit text and embeddings together. `POST /api/knowledge/sources/:id/reindex` rebuilds vectors from saved content. Direct file-relation CRUD invalidates the derived content of affected Sources. Deleting a Source sets `deletedAt`. Its links remain in storage, but the Source and its contributions disappear from normal reads, counts and search. Restoring the Source makes the current index available again if it is still fresh. Changing an attached File can invalidate that index while the Source is hidden.
+
+A confirmed `destroy` removes the Source and its links on this installation. The same transaction removes its derived chunks and private Knowledge attachments without remaining references. Hidden links still count as references. Public Files are preserved.
 
 Frontend variants include the normal admin views, `chat-sidebar-item`, and `chat-sidebar-detail`. Data access uses the Source SDK.
 

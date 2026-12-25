@@ -7,6 +7,18 @@ import { type IFilter } from "../query-builder/filters";
 import { FindServiceProps } from "../services/interfaces";
 import type { IAppAssembly } from "../app/bootstrap";
 
+export interface IRestoreRecord {
+  id: string;
+  deletedAt: string;
+}
+export interface IDestroyRecord extends IRestoreRecord {
+  confirm: true;
+}
+export interface IDestroyResult {
+  id: string;
+  destroyed: true;
+}
+
 export interface IResourceDescription {
   table: string;
   columns: string[];
@@ -30,9 +42,16 @@ interface IDefaultRepository extends ITransferable {
   configuration?: ReturnType<IConfiguration["getConfiguration"]>;
   find: (props?: FindServiceProps) => Promise<any[]>;
   count: (props?: FindServiceProps) => Promise<number>;
-  findByField: (field: string, value: any) => Promise<any>;
-  findFirstByField: (field: string, value: any) => Promise<any>;
+  findByField: (field: string, value: any, deleted?: "only") => Promise<any>;
+  findFirstByField: (
+    field: string,
+    value: any,
+    deleted?: "only",
+  ) => Promise<any>;
   insert: (data: any) => Promise<any>;
+  delete: (props: { id: string }) => Promise<any>;
+  restore: (props: IRestoreRecord) => Promise<any>;
+  destroy: (props: IDestroyRecord) => Promise<IDestroyResult>;
   deleteFirstByField: (field: string, value: any) => Promise<any>;
   updateFirstByField: (field: string, value: any, data: any) => Promise<any>;
   consumeFirstByField: (

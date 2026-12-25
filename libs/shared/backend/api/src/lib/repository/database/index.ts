@@ -1,4 +1,16 @@
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import {
+  activeRecord,
+  logicalReferences,
+  recordEndpoints,
+  recordState,
+} from "./visibility";
+import {
+  hiddenSourceIds,
+  resolveSnapshotId,
+  transferRecords,
+} from "./transfer";
+import { snapshotScope } from "../../seeder/snapshot";
 import { readDump } from "../../seeder/read-dump";
 import {
   getHttpErrorType,
@@ -28,12 +40,20 @@ import { DI } from "../../di/constants";
 import { queryBuilder } from "../../query-builder";
 import { type IFilter } from "../../query-builder/filters";
 import { FindServiceProps } from "../../services/interfaces";
-import { type IRepository, type IResourceDescription } from "../interface";
+import {
+  type IRepository,
+  type IResourceDescription,
+  type IRestoreRecord,
+  type IDestroyRecord,
+  type IDestroyResult,
+} from "../interface";
 import {
   registerRecordRoute,
   recordCreationRouteFor,
   recordRouteFor,
   recordAccess,
+  beforeRecordDestroy,
+  notifyRecordLifecycle,
   recordReadRequired,
   recordReadScope,
   withRecordReadScope,
@@ -122,7 +142,7 @@ export class Database<
     this.selectSchema = config.repository.selectSchema;
     this.configuration = config;
     if (config.repository.recordRoute)
-      registerRecordRoute(config.repository.recordRoute);
+      registerRecordRoute(config.repository.recordRoute, config.repository);
   }
 
   describe(): IResourceDescription {
@@ -188,7 +208,12 @@ export class Database<
           .select({ id: this.Table.id })
           .from(this.Table as PgTable)
           .where(
-            methods.and(this.readScope, scope, methods.eq(slugColumn, slug)),
+            methods.and(
+              recordState(this.Table),
+              this.readScope,
+              scope,
+              methods.eq(slugColumn, slug),
+            ),
           )
           .limit(limit + 1)
           .execute();
@@ -350,7 +375,14 @@ export class Database<
       const records = await this.db
         .select(this.queryColumns)
         .from(this.Table as PgTable)
-        .where(methods.and(this.readScope, scope, ...(filters || [])))
+        .where(
+          methods.and(
+            recordState(this.Table, props?.params?.deleted),
+            this.readScope,
+            scope,
+            ...(filters || []),
+          ),
+        )
         .limit(Number(props?.params?.limit) as number)
         .offset(Number(props?.params?.offset) as number)
         .orderBy(...order)
@@ -383,7 +415,14 @@ export class Database<
       const [record] = await this.db
         .select({ count: methods.count() })
         .from(this.Table as PgTable)
-        .where(methods.and(this.readScope, scope, ...(filters || [])))
+        .where(
+          methods.and(
+            recordState(this.Table, props?.params?.deleted),
+            this.readScope,
+            scope,
+            ...(filters || []),
+          ),
+        )
         .execute();
 
       return Number(record?.count ?? 0);
@@ -392,7 +431,7 @@ export class Database<
     }
   }
 
-  async findByField(field: string, value: any): Promise<any> {
+  async findByField(field: string, value: any, deleted?: "only"): Promise<any> {
     try {
       if (!Object.hasOwn(this.queryColumns, field)) {
         throw new Error("Validation error. Unknown query field");
@@ -420,7 +459,17 @@ export class Database<
         .select(this.queryColumns)
         .from(this.Table as PgTable)
         .where(
-          methods.and(this.readScope, methods.eq(this.Table[field], value)),
+          methods.and(
+            recordState(this.Table, deleted),
+            this.readScope,
+            deleted
+              ? await recordReadScope(
+                  recordRouteFor(this.configuration.repository),
+                  this.Table.id,
+                )
+              : undefined,
+            methods.eq(this.Table[field], value),
+          ),
         )
         .execute();
 
@@ -435,9 +484,13 @@ export class Database<
     }
   }
 
-  async findFirstByField(field: string, value: any): Promise<any> {
+  async findFirstByField(
+    field: string,
+    value: any,
+    deleted?: "only",
+  ): Promise<any> {
     try {
-      const [record] = await this.findByField(field, value);
+      const [record] = await this.findByField(field, value, deleted);
 
       return record;
     } catch (error: any) {
@@ -464,10 +517,15 @@ export class Database<
     preserveId: boolean,
   ): Promise<T["$inferSelect"]> {
     const route = recordCreationRouteFor(this.configuration?.repository);
-    if (!route) return this.insertRow(data, preserveId);
+    if (!route && !this.Table.deletedAt) {
+      return this.insertRow(data, preserveId);
+    }
     return this.inTransaction(async () => {
+      await this.lockEndpoints(data);
       const row = await this.insertRow(data, preserveId);
-      await recordAccess(this.appAssembly).create(route, row);
+      if (route) {
+        await recordAccess(this.appAssembly).create(route, row);
+      }
       return row;
     });
   }
@@ -479,7 +537,11 @@ export class Database<
     try {
       const shape = this.insertSchema.shape;
 
-      if (!preserveId) delete data.id;
+      data = { ...data };
+      delete data.deletedAt;
+      if (!preserveId) {
+        delete data.id;
+      }
 
       Object.entries(shape).forEach(([key, value]) => {
         if (isDateSchema(value) && typeof data[key] === "string") {
@@ -517,51 +579,289 @@ export class Database<
     }
   }
 
+  /** For aggregate replacements that already hold the owner's lock and grants. */
+  static async hideOwnedRows(
+    db: PostgresJsDatabase<any>,
+    table: PgTable,
+    ownership: methods.SQL,
+  ) {
+    const { id, deletedAt, updatedAt } = methods.getTableColumns(table);
+    if (!id || !deletedAt || !updatedAt) {
+      throw new Error("Configuration error. Missing lifecycle columns");
+    }
+    const where = methods.and(methods.isNull(deletedAt), ownership);
+    // Take the same lock as deleteFirstByField before changing visibility.
+    const rows = await db
+      .select({ id })
+      .from(table)
+      .where(where)
+      .orderBy(id)
+      .for("update");
+    if (!rows.length) return;
+    const version = methods.sql`greatest(date_trunc('milliseconds', statement_timestamp() at time zone 'UTC'),date_trunc('milliseconds', ${updatedAt})+interval '1 millisecond')`;
+    await db
+      .update(table)
+      .set({
+        updatedAt: version,
+        deletedAt: methods.sql`${version} at time zone 'UTC'`,
+      })
+      .where(
+        methods.and(
+          where,
+          methods.inArray(
+            id,
+            rows.map((row) => row.id),
+          ),
+        ),
+      );
+  }
+
+  async delete({ id }: { id: string }) {
+    return this.deleteFirstByField("id", id);
+  }
+
+  protected async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    _record: T["$inferSelect"],
+  ): Promise<void> {}
+
+  protected async beforeSnapshotChange(
+    action: "delete" | "restore",
+    record: T["$inferSelect"],
+  ) {
+    await this.beforeLifecycleChange(action, record);
+  }
+
+  private nextVersion(row: Record<string, unknown>) {
+    return new Date(
+      Math.max(
+        Date.now(),
+        row.updatedAt instanceof Date ? row.updatedAt.getTime() + 1 : 0,
+      ),
+    );
+  }
+
+  private async notifyLifecycle(
+    action: "delete" | "restore" | "destroy",
+    row: Record<string, any>,
+  ) {
+    const route = recordRouteFor(this.configuration.repository);
+    if (route) {
+      await notifyRecordLifecycle(this.appAssembly, action, route, row);
+    }
+  }
+
   async deleteFirstByField(field: string, value: any): Promise<any> {
-    const route = recordRouteFor(this.configuration?.repository);
-    if (!route) {
-      return this.deleteRow(field, value);
+    if (!this.Table.deletedAt || !Object.hasOwn(this.queryColumns, field)) {
+      throw new Error("Validation error. Unknown deletion field");
     }
     return this.inTransaction(async () => {
-      const row = await this.deleteRow(field, value);
-      if (row?.id) {
-        await recordAccess(this.appAssembly).remove(`${route}/${row.id}`);
+      const where = methods.and(
+        this.readScope,
+        this.writeScope,
+        recordState(this.Table),
+        methods.eq(this.Table[field], value),
+      );
+      const [row] = await this.db
+        .select()
+        .from(this.Table as PgTable)
+        .where(where)
+        .limit(1)
+        .for("update");
+      if (!row) {
+        return undefined;
       }
-      return row;
+      await this.beforeLifecycleChange("delete", row as T["$inferSelect"]);
+      const at = this.nextVersion(row);
+      const [saved] = await this.db
+        .update(this.Table)
+        .set({
+          deletedAt: at,
+          ...(this.Table.updatedAt ? { updatedAt: at } : {}),
+        } as Partial<T["$inferInsert"]>)
+        .where(methods.and(where, methods.eq(this.Table.id, row.id)))
+        .returning(this.queryColumns);
+      if (!saved) {
+        throw new Error("Conflict error. Record changed during deletion");
+      }
+      await this.notifyLifecycle("delete", saved);
+      return this.selectSchema.parse(saved);
     });
   }
 
-  private async deleteRow(field: string, value: any): Promise<any> {
+  private async lockedDeletedRecord(input: IRestoreRecord) {
+    if (
+      !this.Table.deletedAt ||
+      !Number.isFinite(Date.parse(input.deletedAt))
+    ) {
+      throw new Error(
+        "Validation error. Expected the original deletion timestamp",
+      );
+    }
+    const route = recordRouteFor(this.configuration.repository);
+    const where = methods.and(
+      methods.eq(this.Table.id, input.id),
+      this.readScope,
+      await recordReadScope(route, this.Table.id),
+    );
+    const [row] = await this.db
+      .select()
+      .from(this.Table as PgTable)
+      .where(where)
+      .for("update");
+    if (!row) {
+      throw new Error("Not Found error. Record not found");
+    }
+    const writable = this.writeScope;
+    if (
+      writable &&
+      !(
+        await this.db
+          .select({ id: this.Table.id })
+          .from(this.Table as PgTable)
+          .where(methods.and(where, writable))
+      ).length
+    ) {
+      throw new Error("Conflict error. Record is protected");
+    }
+    if (
+      !(row.deletedAt instanceof Date) ||
+      row.deletedAt.getTime() !== Date.parse(input.deletedAt)
+    ) {
+      throw new Error("Conflict error. Reload the deleted record");
+    }
+    return {
+      row: row as T["$inferSelect"],
+      where: methods.and(
+        where,
+        writable,
+        methods.eq(this.Table.deletedAt, row.deletedAt),
+      ),
+    };
+  }
+
+  async restore(input: IRestoreRecord): Promise<any> {
     try {
-      if (!this.Table[field]) {
+      return await this.inTransaction(async () => {
+        const { row, where } = await this.lockedDeletedRecord(input);
+        await this.lockEndpoints(row);
+        await this.beforeLifecycleChange("restore", row);
+        const [saved] = await this.db
+          .update(this.Table)
+          .set({
+            deletedAt: null,
+            ...(this.Table.updatedAt
+              ? { updatedAt: this.nextVersion(row) }
+              : {}),
+          } as Partial<T["$inferInsert"]>)
+          .where(where)
+          .returning(this.queryColumns);
+        if (!saved) {
+          throw new Error("Conflict error. Restore could not be completed");
+        }
+        await this.notifyLifecycle("restore", saved);
+        return this.selectSchema.parse(saved);
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
         throw new Error(
-          `Validation error. Field ${field} does not exist on table ${this.Table}`,
+          "Conflict error. An active record already uses that key",
         );
       }
+      throw error;
+    }
+  }
 
-      const [record] = await this.findByField(field, value);
-
-      if (record) {
-        const [result] = await this.db
-          .delete(this.Table)
+  async destroy(input: IDestroyRecord): Promise<IDestroyResult> {
+    if (input.confirm !== true) {
+      throw new Error("Validation error. Confirm permanent removal");
+    }
+    // A domain hook can still reject the purge after cascades have run.
+    // Roll back the whole operation even if the caller handles that error.
+    return withConsistencyTransaction(this.db, async () => {
+      const { row, where } = await this.lockedDeletedRecord(input);
+      for (const { table, column, discriminator } of logicalReferences(
+        this.Table,
+      )) {
+        const [link] = await this.db
+          .select({ id: column })
+          .from(table)
           .where(
             methods.and(
-              this.writeScope,
-              methods.eq(this.Table[field], record[field]),
+              methods.eq(column, input.id),
+              discriminator &&
+                methods.eq(discriminator.column, discriminator.value),
             ),
           )
-          .returning(this.queryColumns)
-          .execute();
-
-        if (result) {
-          const sanitizedRecord = this.selectSchema.parse(result);
-
-          return sanitizedRecord;
+          .limit(1);
+        if (link) {
+          throw new Error(
+            "Conflict error. Remove dependent links before permanently removing this record",
+          );
         }
       }
-    } catch (error: any) {
-      this.fail(error);
+      await this.beforeLifecycleChange("destroy", row);
+      const route = recordRouteFor(this.configuration.repository);
+      if (route) await beforeRecordDestroy(this.appAssembly, route, row);
+      const deleted = await this.deleteRow(where);
+      if (!deleted) {
+        throw new Error("Conflict error. Record changed during removal");
+      }
+      await this.notifyLifecycle("destroy", row);
+      return { id: input.id, destroyed: true };
+    });
+  }
+
+  /** For the owning retention job only. There is no REST or CRUD service route. */
+  async purgeForMaintenance(id: string): Promise<void> {
+    await this.inTransaction(async () => {
+      await this.deleteRow(methods.eq(this.Table.id, id));
+    });
+  }
+
+  private async deleteRow(where: methods.SQL | undefined) {
+    if (!where) {
+      throw new Error("Validation error. Missing deletion condition");
     }
+    const [record] = await this.db
+      .delete(this.Table)
+      .where(where)
+      .returning({ id: this.Table.id });
+    const route = recordRouteFor(this.configuration.repository);
+    if (record?.id && route) {
+      await recordAccess(this.appAssembly).remove(route + "/" + record.id);
+    }
+    return record;
+  }
+
+  /** Lifecycle transitions take FOR UPDATE. KEY SHARE conflicts with those
+   * transitions and still allows payment work holding FOR NO KEY UPDATE. */
+  protected async lockEndpoints(data: Record<string, any>) {
+    const columns = methods.getTableColumns(this.Table);
+    for (const { column, target, table, discriminator } of recordEndpoints(
+      this.Table,
+    )) {
+      if (discriminator && data[discriminator.key] !== discriminator.value)
+        continue;
+      const key = Object.keys(columns).find((name) => columns[name] === column);
+      if (!key || data[key] == null) {
+        continue;
+      }
+      const [row] = await this.db
+        .select({ id: target })
+        .from(table)
+        .where(methods.and(methods.eq(target, data[key]), activeRecord(table)))
+        .for("key share");
+      if (!row) {
+        throw new Error("Conflict error. The linked record is unavailable");
+      }
+    }
+  }
+
+  private runLinkedWrite<R>(write: () => Promise<R>): Promise<R> {
+    return this.Table.deletedAt && recordEndpoints(this.Table).length
+      ? this.inTransaction(write)
+      : write();
   }
 
   async updateFirstByField(field: string, value: any, data: any): Promise<any> {
@@ -572,28 +872,34 @@ export class Database<
         );
       }
 
-      const [record] = await this.findByField(field, value);
-      if (!record) {
-        return undefined;
-      }
+      return await this.runLinkedWrite(async () => {
+        const [record] = await this.findByField(field, value);
+        if (!record) {
+          return undefined;
+        }
 
-      const plainData = this.parseUpdate(data);
+        const plainData = this.parseUpdate(data);
+        if (this.Table.deletedAt) {
+          await this.lockEndpoints({ ...record, ...plainData });
+        }
 
-      const [result] = await this.db
-        .update(this.Table)
-        .set(plainData)
-        .where(
-          methods.and(
-            this.writeScope,
-            methods.eq(this.Table[field], record[field]),
-          ),
-        )
-        .returning(this.queryColumns)
-        .execute();
+        const [result] = await this.db
+          .update(this.Table)
+          .set(plainData)
+          .where(
+            methods.and(
+              recordState(this.Table),
+              this.writeScope,
+              methods.eq(this.Table[field], record[field]),
+            ),
+          )
+          .returning(this.queryColumns)
+          .execute();
 
-      const sanitizedRecord = this.selectSchema.parse(result);
+        const sanitizedRecord = this.selectSchema.parse(result);
 
-      return sanitizedRecord;
+        return sanitizedRecord;
+      });
     } catch (error: any) {
       this.fail(error);
     }
@@ -622,34 +928,40 @@ export class Database<
         );
       }
 
-      const predicates = queryBuilder.filters({
-        table: this.Table as T,
-        queryFunctions: methods,
-        filters: predicate,
+      return await this.runLinkedWrite(async () => {
+        const predicates = queryBuilder.filters({
+          table: this.Table as T,
+          queryFunctions: methods,
+          filters: predicate,
+        });
+
+        const plainData = this.parseUpdate(data);
+        if (this.Table.deletedAt) {
+          await this.lockEndpoints(plainData);
+        }
+
+        const [result] = await this.db
+          .update(this.Table)
+          .set(plainData)
+          .where(
+            methods.and(
+              recordState(this.Table),
+              this.writeScope,
+              methods.eq(this.Table[field], value),
+              ...(predicates || []),
+            ),
+          )
+          .returning(this.queryColumns)
+          .execute();
+
+        if (!result) {
+          return undefined;
+        }
+
+        const sanitizedRecord = this.selectSchema.parse(result);
+
+        return sanitizedRecord;
       });
-
-      const plainData = this.parseUpdate(data);
-
-      const [result] = await this.db
-        .update(this.Table)
-        .set(plainData)
-        .where(
-          methods.and(
-            this.writeScope,
-            methods.eq(this.Table[field], value),
-            ...(predicates || []),
-          ),
-        )
-        .returning(this.queryColumns)
-        .execute();
-
-      if (!result) {
-        return undefined;
-      }
-
-      const sanitizedRecord = this.selectSchema.parse(result);
-
-      return sanitizedRecord;
     } catch (error: any) {
       this.fail(error);
     }
@@ -713,6 +1025,7 @@ export class Database<
     data: Partial<T["$inferInsert"]>,
   ): Partial<T["$inferInsert"]> {
     const supplied = this.prepareWritableData({ ...data });
+    delete supplied.deletedAt;
     const parsed: Partial<T["$inferInsert"]> = this.insertSchema
       .partial()
       .parse(supplied);
@@ -755,6 +1068,40 @@ export class Database<
     return data;
   }
 
+  protected async prepareSnapshotRecord(
+    data: Record<string, any>,
+    _seeds: ISeedResult[],
+  ) {
+    return data;
+  }
+
+  protected async snapshotRows(rows: Record<string, any>[]) {
+    return rows;
+  }
+
+  protected async validateSnapshot(_seeds: ISeedResult[]): Promise<void> {}
+
+  protected async snapshotLocalId(table: PgTable, sourceId: string) {
+    return resolveSnapshotId(this.db, table, sourceId);
+  }
+
+  private reportTransferFlags() {
+    const { dump, seed } = this.configuration.repository;
+    if (snapshotScope.getStore() && dump.active !== seed.active) {
+      logger.warn({
+        event: "snapshot.flags.differ",
+        resource: this.snapshotKey,
+        dump: dump.active,
+        seed: seed.active,
+      });
+    }
+  }
+
+  private get snapshotKey() {
+    const { module, type, name } = this.configuration.repository.seed;
+    return [module, type, name].join(".");
+  }
+
   protected selectDumpRecords(records: T["$inferSelect"][]) {
     return Promise.resolve(records);
   }
@@ -767,10 +1114,25 @@ export class Database<
       dumps: [],
     };
 
+    this.reportTransferFlags();
     if (!this.configuration.repository.dump.active) {
       return result;
     }
 
+    const scope = snapshotScope.getStore();
+    if (scope?.mode === "dump") {
+      if (scope.records.has(this.snapshotKey)) {
+        throw new Error("Duplicate dump configuration for " + this.snapshotKey);
+      }
+      const rows = await this.db
+        .select()
+        .from(this.Table as PgTable)
+        .orderBy(this.Table.id);
+      scope.records.set(this.snapshotKey, await this.snapshotRows(rows));
+      if (!scope.publicProjection) {
+        return result;
+      }
+    }
     const { include, directory } = this.configuration.repository.dump;
     const route = this.configuration.repository.recordRoute;
     const records = route
@@ -786,6 +1148,17 @@ export class Database<
       include ? records.filter(include) : records,
     );
 
+    if (scope?.mode === "dump") {
+      scope.publicFiles.set(
+        directory,
+        entities.map((row) => {
+          const { deletedAt, ...record } = row;
+          return record;
+        }),
+      );
+      result.dumps = entities;
+      return result;
+    }
     await fs.mkdir(directory, { recursive: true });
     const seedFiles = await fs.readdir(directory);
 
@@ -821,7 +1194,31 @@ export class Database<
       seeds: [],
     };
 
+    this.reportTransferFlags();
     if (!this.configuration.repository.seed.active) {
+      return result;
+    }
+
+    const scope = snapshotScope.getStore();
+    if (scope?.mode === "seed") {
+      const rows = scope.records.get(this.snapshotKey);
+      if (!rows) {
+        throw new Error(
+          "Missing enabled entity in snapshot: " + this.snapshotKey,
+        );
+      }
+      result.seeds = await transferRecords({
+        db: this.db,
+        table: this.Table,
+        config: this.configuration.repository,
+        rows,
+        seeds: props?.seeds ?? [],
+        before: (action, row) =>
+          this.beforeSnapshotChange(action, row as T["$inferSelect"]),
+        prepare: (row, seeds) => this.prepareSnapshotRecord(row, seeds),
+      });
+      scope.applied.push(result);
+      scope.validate.push((seeds) => this.validateSnapshot(seeds));
       return result;
     }
 
@@ -836,7 +1233,16 @@ export class Database<
 
     const dumpEntities = await readDump<T["$inferSelect"]>(directory);
     const dbEntities = await this.find();
+    // Public JSON predates lifecycle metadata. A stale public export must not
+    // recreate or modify an existing tombstone or a hidden relation.
+    const unavailable = this.Table.deletedAt
+      ? await this.db
+          .select(this.queryColumns)
+          .from(this.Table as PgTable)
+          .where(methods.not(activeRecord(this.Table)))
+      : [];
 
+    const hiddenIds = await hiddenSourceIds(this.db, this.Table, unavailable);
     const insertedEntities: ISeedResult["seeds"] = [];
 
     for (const dumpEntity of dumpEntities) {
@@ -887,10 +1293,22 @@ export class Database<
         },
       );
 
-      /**
-       * For temporary purposes, old projects doesn't have slug in widgets, that throws error
-       * Slug will be required for widgets and website-builder models
-       */
+      const hidden = unavailable.find(
+        (row) =>
+          row.id === dumpEntity.id ||
+          row.id === hiddenIds.get(dumpEntity.id) ||
+          (filledFilters?.length &&
+            filledFilters.every(
+              (f) =>
+                f.method === "eq" &&
+                f.value != null &&
+                row[f.column] === f.value,
+            )),
+      );
+      if (hidden) {
+        insertedEntities.push({ new: hidden, old: hidden, dump: dumpEntity });
+        continue;
+      }
       if (filledFilters && filledFilters.every((f) => f.value)) {
         const filteredEntities = await this.find({
           params: {

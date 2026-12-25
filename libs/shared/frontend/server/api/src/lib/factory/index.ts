@@ -8,6 +8,8 @@ import {
   IUpdateProps,
   ICreateProps,
   IDeleteProps,
+  type IRestoreProps,
+  type IDestroyProps,
   IFindOrCreateProps,
   IBulkCreateProps,
   IBulkUpdateProps,
@@ -158,6 +160,22 @@ export function factory<T>(params: IFactoryProps) {
         id: props.id,
         route: params.route,
         host: params.host,
+      });
+    },
+    restore: async (props: IRestoreProps) => {
+      return actions.restore<T>({
+        ...props,
+        host: params.host,
+        route: params.route,
+        options: requestOptions(props),
+      });
+    },
+    destroy: async (props: IDestroyProps) => {
+      return actions.destroy({
+        ...props,
+        host: params.host,
+        route: params.route,
+        options: requestOptions(props),
       });
     },
     bulkCreate: async (

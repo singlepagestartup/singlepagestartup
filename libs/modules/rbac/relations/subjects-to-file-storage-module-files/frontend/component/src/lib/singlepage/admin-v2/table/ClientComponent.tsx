@@ -48,9 +48,11 @@ function useFileOwnership(props: IReadOnlyTableQueryProps) {
   const query = api.find(props);
   const ownership = query.status === "success" ? query.data : undefined;
   const fileIds =
-    ownership
-      ?.slice(0, Number(props.params?.limit) - 1)
-      .map((row) => row.fileStorageModuleFileId) ?? [];
+    props.params.deleted === "only"
+      ? []
+      : (ownership
+          ?.slice(0, Number(props.params?.limit) - 1)
+          .map((row) => row.fileStorageModuleFileId) ?? []);
   const files = fileStorageModuleFileApi.find({
     params: {
       filters: { and: [{ column: "id", method: "inArray", value: fileIds }] },
@@ -90,6 +92,7 @@ function StandaloneTable({
       language={language}
       isServer={isServer}
       useRecords={showSubject ? api.find : useFileOwnership}
+      records={api.find.adminRecords}
       {...navigation}
       apiProps={{
         params: {

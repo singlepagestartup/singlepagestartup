@@ -226,3 +226,29 @@ describe("factory mutation onSuccess merge", () => {
     );
   });
 });
+
+it.each(["restore", "destroy"] as const)(
+  "reconciles both views and counters after %s",
+  async (operation) => {
+    const client = makeClient();
+    const api = makeApi(client);
+    const { adminRecords } = api.find;
+    const removed = { id: "1", name: "Removed" };
+    const deleted = [ROUTE, "deleted=only"];
+    const active = [ROUTE, undefined];
+    const count = [ROUTE + "/count", undefined];
+    client.setQueryData(deleted, [removed]);
+    client.setQueryData(active, [{ id: "2", name: "Another" }]);
+    client.setQueryData(count, 1);
+    client.setQueryData([ROUTE + "/1", "deleted=only"], removed);
+    const mutation = adminRecords[operation]() as any;
+    await mutation.onSuccess({ id: "1" }, { id: "1" });
+    expect(client.getQueryData(deleted)).toEqual([]);
+    expect(client.getQueryData(active)).toEqual([{ id: "2", name: "Another" }]);
+    expect(client.getQueryData([ROUTE + "/1", "deleted=only"])).toBeUndefined();
+    for (const key of [active, deleted, count]) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    client.clear();
+  },
+);

@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
 import { eq, sql } from "drizzle-orm";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 import { Table } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
@@ -29,6 +29,7 @@ export const walletParties = new QueryBuilder()
     ),
   })
   .from(Table)
+  .where(activeRecord(Table))
   .groupBy(Table.transactionId)
   .having(
     sql`count(*) filter (where ${Table.variant} = 'sender') > 0
@@ -39,6 +40,25 @@ export const walletParties = new QueryBuilder()
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (
+      [
+        "sender",
+        "recipient",
+        "advance-recipient",
+        "provider",
+        "payer",
+      ].includes(record.variant)
+    ) {
+      throw new Error(
+        "Conflict error. Wallet parties belong to the financial ledger",
+      );
+    }
+  }
+
   async participants(transactionId: string) {
     await this.trackRead({
       and: [{ column: "transactionId", method: "eq", value: transactionId }],

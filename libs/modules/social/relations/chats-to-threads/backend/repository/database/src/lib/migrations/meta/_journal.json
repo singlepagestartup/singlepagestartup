@@ -15,6 +15,13 @@
       "when": 1784666068301,
       "tag": "0001_unique_scarlet_witch",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151245269,
+      "tag": "0002_puzzling_sunfire",
+      "breakpoints": true
     }
   ]
 }

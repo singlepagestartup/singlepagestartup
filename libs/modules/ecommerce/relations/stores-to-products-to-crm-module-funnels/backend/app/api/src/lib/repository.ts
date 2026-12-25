@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -17,6 +18,12 @@ export interface IProductScope {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange() {
+    throw new Error(
+      "Forbidden error. Product funnel assignments are managed by the store",
+    );
+  }
+
   async offers(scope: IProductScope) {
     await trackRepositoryRead(Offer, this.db, {
       and: [
@@ -29,6 +36,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Offer)
       .where(
         and(
+          activeRecord(Offer),
           eq(Offer.storeId, scope.storeId),
           eq(Offer.productId, scope.productId),
         ),
@@ -41,7 +49,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "offerId", method: "inArray", value: offerIds }],
     });
-    return this.db.select().from(Table).where(inArray(Table.offerId, offerIds));
+    return this.db
+      .select()
+      .from(Table)
+      .where(and(activeRecord(Table), inArray(Table.offerId, offerIds)));
   }
 
   withProduct<T>(scope: IProductScope, operation: () => Promise<T>) {
@@ -67,7 +78,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       await this.db
         .update(Table)
         .set({ funnelId })
-        .where(inArray(Table.id, changed));
+        .where(and(activeRecord(Table), inArray(Table.id, changed)));
     }
     if (missing.length) {
       await this.db

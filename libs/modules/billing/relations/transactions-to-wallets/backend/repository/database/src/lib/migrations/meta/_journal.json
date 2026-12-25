@@ -22,6 +22,13 @@
       "when": 1796338093667,
       "tag": "0002_volatile_roulette",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798151201432,
+      "tag": "0003_exotic_ronan",
+      "breakpoints": true
     }
   ]
 }

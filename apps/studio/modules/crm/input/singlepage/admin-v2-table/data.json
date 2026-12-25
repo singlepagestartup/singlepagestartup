@@ -95,6 +95,12 @@
         "kind": "jsonb",
         "nullable": true,
         "default": {}
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -119,7 +125,8 @@
       "adminTitle": "input example 1",
       "slug": "input-example-1",
       "placeholder": {},
-      "label": {}
+      "label": {},
+      "deletedAt": null
     },
     {
       "id": "66785cfd-1c2d-43fd-a3fc-d3be9d078ca7",
@@ -141,7 +148,8 @@
       "adminTitle": "input example 2",
       "slug": "input-example-2",
       "placeholder": {},
-      "label": {}
+      "label": {},
+      "deletedAt": null
     },
     {
       "id": "da2cd9ca-8578-458a-a9a8-752a7a6c9e15",
@@ -163,7 +171,8 @@
       "adminTitle": "input example 3",
       "slug": "input-example-3",
       "placeholder": {},
-      "label": {}
+      "label": {},
+      "deletedAt": null
     }
   ]
 }

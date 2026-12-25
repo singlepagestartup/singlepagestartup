@@ -165,9 +165,7 @@ function track(service: any, onCreate?: (id: string) => void) {
     if (entity?.id) {
       onCreate?.(entity.id);
       cleanup.push(async () => {
-        if (await service.repository.findFirstByField("id", entity.id)) {
-          await service.repository.deleteFirstByField("id", entity.id);
-        }
+        await service.repository.purgeForMaintenance(entity.id);
       });
     }
     return entity;
@@ -276,9 +274,7 @@ async function fixture(
       const next = await createNextPeriodCart(props);
       trackOrder(next.id);
       cleanup.push(async () => {
-        if (await order.repository.findFirstByField("id", next.id)) {
-          await order.repository.deleteFirstByField("id", next.id);
-        }
+        await order.repository.purgeForMaintenance(next.id);
       });
       return next;
     });
@@ -726,11 +722,10 @@ async function committedPreparedCheckout(
         depth--;
       }
     });
-  jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue({} as any);
-  const provider = jest.spyOn(
-    api,
-    "ecommerceModuleOrderPaymentProvider",
-  );
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
+  const provider = jest.spyOn(api, "ecommerceModuleOrderPaymentProvider");
   await expect(f.subject.ecommerceOrderCheckout(input)).rejects.toThrow(
     "simulated-process-stop-after-reservation-commit",
   );
@@ -797,7 +792,9 @@ it("recovers a direct purchase across cart and provider response interruptions",
   };
   trackPurchase(input);
   jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
-  jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue(undefined);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue(undefined);
   const interruptedCheckout = jest
     .spyOn(f.subject, "ecommerceOrderCheckout")
     .mockRejectedValueOnce(
@@ -830,10 +827,7 @@ it("recovers a direct purchase across cart and provider response interruptions",
       return invoice;
     });
   installProviderRoutes(f);
-  const providerRequest =
-    api.ecommerceModuleOrderPaymentProvider.bind(
-      api,
-    );
+  const providerRequest = api.ecommerceModuleOrderPaymentProvider.bind(api);
   jest
     .spyOn(api, "ecommerceModuleOrderPaymentProvider")
     .mockImplementationOnce(async (request) => {
@@ -902,11 +896,11 @@ it("rejects a changed or removed purchase cart before reaching the provider", as
   checkout.mockRestore();
   const [cart] = await f.cartsFor();
   const [line] = (await f.graph(cart.id)).products;
-  await f.lines.updateSelection({ id: line.id, data: { quantity: line.quantity + 1 } });
-  const provider = jest.spyOn(
-    api,
-    "ecommerceModuleOrderPaymentProvider",
-  );
+  await f.lines.updateSelection({
+    id: line.id,
+    data: { quantity: line.quantity + 1 },
+  });
+  const provider = jest.spyOn(api, "ecommerceModuleOrderPaymentProvider");
   await expect(f.subject.ecommerceProductCheckout(input)).rejects.toThrow(
     "Purchase cart changed",
   );
@@ -985,7 +979,9 @@ it("replays inherited and overridden Startup checkout without changing the saved
   const intent = f.subject.modules.ecommerce.order.paymentIntent;
   const billing = f.subject.modules.billing;
   jest.spyOn(intent, "isProviderAllowed").mockReturnValue(true);
-  jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue(undefined);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue(undefined);
   const adapter = jest
     .spyOn(intent, "stripe")
     .mockImplementation(async (props) => {
@@ -1306,7 +1302,9 @@ it.each([
       checkout: { sessions: { create: createSession } },
       events: { retrieve: jest.fn().mockResolvedValue(event) },
     };
-    jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue({} as any);
+    jest
+      .spyOn(broadcastModuleChannelApi, "pushMessage")
+      .mockResolvedValue({} as any);
     jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
     installProviderRoutes(f);
     const webhook = new ProviderWebhook(
@@ -1578,7 +1576,9 @@ it("shows each order's accepted share of one provider charge after the webhook i
       }),
     },
   };
-  jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue({} as any);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
   jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
   installProviderRoutes(f);
   const result = await f.subject.ecommerceOrderCheckout({
@@ -1809,7 +1809,9 @@ async function verifyWalletCheckout(abortFirstAttempt: boolean) {
       operationKey: randomUUID(),
     };
     const pay = () => accounts.execute(f.buyer.id, token, command);
-    jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue({} as any);
+    jest
+      .spyOn(broadcastModuleChannelApi, "pushMessage")
+      .mockResolvedValue({} as any);
     jest
       .spyOn(f.proceed, "fulfillPaidOrderInTransaction")
       .mockImplementationOnce(async () => {
@@ -2362,10 +2364,7 @@ it("preserves an unknown provider outcome after dispatch started instead of infe
       provider: "stripe",
     }),
   ).toBeTruthy();
-  const provider = jest.spyOn(
-    api,
-    "ecommerceModuleOrderPaymentProvider",
-  );
+  const provider = jest.spyOn(api, "ecommerceModuleOrderPaymentProvider");
   await expect((await freshCheckout()).execute(saved.input)).rejects.toThrow(
     "provider outcome is unknown",
   );
@@ -2464,7 +2463,9 @@ it("requires the buyer to select the store in an older cart before checkout can 
       where("orderId", cart.id),
     ),
   ).toHaveLength(0);
-  jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue({} as any);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
   jest
     .spyOn(api, "ecommerceModuleOrderPaymentProvider")
     .mockImplementation(async ({ id, data }: any) => {
@@ -2584,7 +2585,9 @@ it("reopens a durable historical invoice without guessing a legacy line offer or
     id: offer.id,
     data: { ...offer, variant: "hidden" },
   });
-  jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue({} as any);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
   const result = await f.subject.ecommerceOrderCheckout({
     id: f.buyer.id,
     email: "buyer@example.test",
@@ -2795,7 +2798,10 @@ it("retries the same purchase after a checkout observer failure", async () => {
     .spyOn(broadcastModuleChannelApi, "pushMessage")
     .mockRejectedValueOnce(new Error("checkout-observer-failed"))
     .mockImplementation(async ({ data }) => {
-      registrations.push({ slug: data.slug, payload: JSON.parse(data.payload) });
+      registrations.push({
+        slug: data.slug,
+        payload: JSON.parse(data.payload),
+      });
       return {} as any;
     });
   const input = {
@@ -2855,44 +2861,50 @@ it("retries the same purchase after a checkout observer failure", async () => {
   const subjectCheck = expect.objectContaining({
     type: "request",
     method: "POST",
-    url: expect.stringMatching(new RegExp(`/api/rbac/subjects/${f.buyer.id}/check$`)),
+    url: expect.stringMatching(
+      new RegExp(`/api/rbac/subjects/${f.buyer.id}/check$`),
+    ),
     postSignature: expect.any(String),
   });
-  expect(registrations).toEqual(expect.arrayContaining([
-    {
-      slug: "observer",
-      payload: expect.objectContaining({
-        trigger: {
-          type: "request",
-          method: "POST",
-          url: expect.stringMatching(/\/api\/rbac\/subjects\/ecommerce-module\/orders\/payment-intents\/stripe\/webhook$/),
-        },
-        pipe: [orderCheck, subjectCheck],
-      }),
-    },
-    {
-      slug: "observer",
-      payload: expect.objectContaining({
-        trigger: {
-          type: "request",
-          method: "PATCH",
-          url: expect.stringMatching(new RegExp(`${orderPath}$`)),
-        },
-        pipe: [subjectCheck],
-      }),
-    },
-    {
-      slug: "observer",
-      payload: expect.objectContaining({
-        trigger: {
-          type: "request",
-          method: "POST",
-          url: expect.stringMatching(new RegExp(`${orderPath}/check$`)),
-        },
-        pipe: [subjectCheck],
-      }),
-    },
-  ]));
+  expect(registrations).toEqual(
+    expect.arrayContaining([
+      {
+        slug: "observer",
+        payload: expect.objectContaining({
+          trigger: {
+            type: "request",
+            method: "POST",
+            url: expect.stringMatching(
+              /\/api\/rbac\/subjects\/ecommerce-module\/orders\/payment-intents\/stripe\/webhook$/,
+            ),
+          },
+          pipe: [orderCheck, subjectCheck],
+        }),
+      },
+      {
+        slug: "observer",
+        payload: expect.objectContaining({
+          trigger: {
+            type: "request",
+            method: "PATCH",
+            url: expect.stringMatching(new RegExp(`${orderPath}$`)),
+          },
+          pipe: [subjectCheck],
+        }),
+      },
+      {
+        slug: "observer",
+        payload: expect.objectContaining({
+          trigger: {
+            type: "request",
+            method: "POST",
+            url: expect.stringMatching(new RegExp(`${orderPath}/check$`)),
+          },
+          pipe: [subjectCheck],
+        }),
+      },
+    ]),
+  );
   expect(adapter).toHaveBeenCalledTimes(1);
   expect(
     await f.order.modules.billing.paymentIntentsToInvoices.find(
@@ -3185,12 +3197,18 @@ it("finishes a failed receipt pass without repeating the committed payment hook"
   const source = await f.createCart();
   const payment = await f.attachPayment(source.id);
   await f.settle(payment.invoice.id);
-  const [originalLine] = await f.lines.findSelection(where("orderId", source.id));
+  const [originalLine] = await f.lines.findSelection(
+    where("orderId", source.id),
+  );
   jest
     .spyOn(PaymentCheck.prototype as any, "onPaymentSucceeded")
     .mockImplementation(async ({ order }: any) => {
       await f.lines.createSelection({
-        data: { orderId: order.id, productId: originalLine.productId, quantity: 1 },
+        data: {
+          orderId: order.id,
+          productId: originalLine.productId,
+          quantity: 1,
+        },
       });
     });
   const hookEffects = async () =>
@@ -3232,12 +3250,18 @@ it("runs one successful project hook and receipt pass for simultaneous late-paym
   await f.check(source.id);
   await f.proceed.execute({ subjectId: f.buyer.id });
   await f.settle(failed.invoice.id);
-  const [originalLine] = await f.lines.findSelection(where("orderId", source.id));
+  const [originalLine] = await f.lines.findSelection(
+    where("orderId", source.id),
+  );
   jest
     .spyOn(PaymentCheck.prototype as any, "onPaymentSucceeded")
     .mockImplementation(async ({ order }: any) => {
       await f.lines.createSelection({
-        data: { orderId: order.id, productId: originalLine.productId, quantity: 1 },
+        data: {
+          orderId: order.id,
+          productId: originalLine.productId,
+          quantity: 1,
+        },
       });
     });
   await Promise.all(Array.from({ length: 4 }, () => f.check(source.id)));
@@ -3967,7 +3991,7 @@ it.each(["first", "each"] as const)(
     });
     const nextId = next.orderIds[0];
     cleanup.push(async () => {
-      await f.order.repository.deleteFirstByField("id", nextId);
+      await f.order.repository.purgeForMaintenance(nextId);
     });
     const created = await f.graph(nextId);
     expect(created.products.filter((line) => line.parentLineId)).toHaveLength(
@@ -3997,7 +4021,9 @@ it.each(["first", "each"] as const)(
     expect(edited.unpriced).toEqual([]);
     const expectedAmount = recurrence === "each" ? 400 : 200;
     expect(edited.totals[0].total).toBe(expectedAmount);
-    jest.spyOn(broadcastModuleChannelApi, "pushMessage").mockResolvedValue({} as any);
+    jest
+      .spyOn(broadcastModuleChannelApi, "pushMessage")
+      .mockResolvedValue({} as any);
     jest
       .spyOn(api, "ecommerceModuleOrderPaymentProvider")
       .mockImplementation(async ({ id, data }: any) => {
@@ -4268,10 +4294,7 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
     const original = await f.order.findById({ id: cart.id });
     expect(original.subscriptionPeriodInvoiceId).toBe(payment.invoice.id);
     expect(await f.grantRows()).toHaveLength(1);
-    const provider = jest.spyOn(
-      api,
-      "ecommerceModuleOrderPaymentProvider",
-    );
+    const provider = jest.spyOn(api, "ecommerceModuleOrderPaymentProvider");
     const preparations = await Promise.all([
       f.subject.ecommerceModuleOrderRenewal({
         subjectId: f.buyer.id,

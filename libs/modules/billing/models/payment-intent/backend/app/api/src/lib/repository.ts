@@ -1,16 +1,36 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   withConsistencyDatabase,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.checkoutProvider === "wallet") {
+      throw new Error(
+        "Permission error. Wallet Payment Intents are server managed",
+      );
+    }
+    if (
+      record.status === "succeeded" ||
+      record.checkoutDispatchState === "dispatching"
+    ) {
+      throw new Error(
+        "Conflict error. A settled or pending payment cannot be removed",
+      );
+    }
+  }
+
   async walletAmount(id: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: id }],
@@ -18,7 +38,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ amount: sql<string>`${Table.amount}::text` })
       .from(Table)
-      .where(eq(Table.id, id));
+      .where(and(activeRecord(Table), eq(Table.id, id)));
     return row?.amount;
   }
 
@@ -70,7 +90,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       await this.db
         .select({ id: Table.id })
         .from(Table)
-        .where(inArray(Table.id, orderedIds))
+        .where(and(activeRecord(Table), inArray(Table.id, orderedIds)))
         .orderBy(asc(Table.id))
         .for("update");
       return operation();

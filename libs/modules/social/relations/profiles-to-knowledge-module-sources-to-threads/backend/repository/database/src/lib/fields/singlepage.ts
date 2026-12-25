@@ -23,4 +23,5 @@ export const fields = {
     .uuid("thread_id")
     .notNull()
     .references(() => Thread.id, { onDelete: "restrict" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

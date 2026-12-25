@@ -21,7 +21,7 @@ through standard protocol surfaces:
 - safety text embedded in every mutation tool description.
 
 Models should call `project-guide` before the first SinglePageStartup operation
-in a task and `content-operations-guide` before any create, update, or delete.
+in a task and `content-operations-guide` before any create, update, delete, restore or destroy operation.
 The tools are the compatibility fallback for clients that do not use MCP
 resources, prompts, or server instructions.
 
@@ -135,8 +135,8 @@ Read the record again through the original connector:
 }
 ```
 
-For creates, read the returned id. For deletes, verify that `get` or an exact
-filtered `find` no longer returns the record. For URL-based page edits, run
+For creates, read the returned id. For deletes, check that the id disappears
+from ordinary reads and appears with `deleted` set to `"only"`. For URL-based page edits, run
 `page-preview` again and inspect the same candidate.
 
 ### 6. Compare and Report
@@ -190,21 +190,48 @@ SCHEMA -> GET -> IMPACT CHECK -> DRY-RUN UPDATE
 Patch only the requested fields. Preserve localized objects and unrelated
 fields.
 
-### Delete
+### Delete, restore and destroy
 
-```text
-GET -> IMPACT CHECK -> DELETE PREVIEW -> REVIEW RECORD AND RELATION CONTEXT
--> DELETE APPLY WITH THE SAME confirmationToken -> GET/FIND -> CONFIRM ABSENCE
+Use the same connector and signed-in account throughout. Check the record
+and its dependencies first. The API checks each permission separately. A
+preview never grants permission to apply the change.
+
+**Delete** marks a record as deleted. Call `model-record-delete-preview` or
+`relation-record-delete-preview`. Review the returned record and relation
+context. Pass the same selector, id, `confirmationToken` and `confirm: true`
+to the matching `*-delete-apply`. Verify that ordinary `get`, `find` and
+`count` exclude it.
+
+**Read deleted records** by passing `"deleted": "only"` to `*-record-get`,
+`*-record-find` or `*-record-count`. For example, use this input with
+`model-record-get`.
+
+```json
+{
+  "module": "blog",
+  "model": "article",
+  "id": "<article-id>",
+  "deleted": "only"
+}
 ```
 
-Use `model-record-delete-preview` / `relation-record-delete-preview` and pass
-the exact returned token to the matching `*-delete-apply` tool with
-`confirm: true`.
+**Restore** with `model-record-restore` or `relation-record-restore`. Use the
+same selector and id. Copy `deletedAt` from the deleted record, including
+milliseconds, and omit `deleted`. Read the active record again and verify
+its fields and links.
 
-On an OAuth connection, the API checks the connected subject's RBAC permission
-for deletion, as it does for a direct API request. MCP adds no separate delete
-permission. A permission error requires checking the subject's roles and
-grants in RBAC; reconnecting the client does not grant additional access.
+**Destroy** permanently removes a deleted record on this installation.
+The next seed does not propagate physical removal. Check other installations
+separately. After the user confirms permanent removal, call
+`model-record-destroy-preview` or `relation-record-destroy-preview` with
+the selector and id. Review the record and pass that preview's `deletedAt`
+and `confirmationToken` to the matching `*-destroy-apply` with the same
+selector, id and `confirm: true`. Verify absence in both views. A permission
+error leaves the result unverified.
+
+Tokens are specific to the operation, caller, record and version. Request a
+new preview if any of them changes or the connector restarts. After an
+ambiguous response, read back before retrying.
 
 ### Localized Page Field Update
 

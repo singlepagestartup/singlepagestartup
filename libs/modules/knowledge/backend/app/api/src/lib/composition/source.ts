@@ -10,7 +10,7 @@ import {
   type IServiceBootstrap,
 } from "@sps/shared-backend-api";
 import type { Service as SourceService } from "@sps/knowledge/models/source/backend/app/api/src/lib/service";
-import type { Repository as SourceRepository } from "@sps/knowledge/models/source/backend/app/api/src/lib/repository";
+import { Repository as SourceRepository } from "@sps/knowledge/models/source/backend/app/api/src/lib/repository";
 import type { Service as ChunkService } from "@sps/knowledge/models/chunk/backend/app/api/src/lib/service";
 import type { Service as SourcesToChunksService } from "@sps/knowledge/relations/sources-to-chunks/backend/app/api/src/lib/service";
 import type { Service as SourcesToFilesService } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/app/api/src/lib/service";
@@ -138,6 +138,13 @@ export function configureSource(
       );
     },
   });
+  // The owning graph supplies reverse effects to its dependencies.
+  if (!inTransaction) {
+    scope.chunk.configureOwnership(SourceRepository.chunkOwnership);
+    scope.fileStorageFile.configureAttachmentInvalidation((fileId) =>
+      scope.source.invalidateFileSources(fileId),
+    );
+  }
 }
 
 export function configureFiles(
@@ -161,7 +168,7 @@ export function configureScopedKnowledgeSource(
   const graph: IKnowledgeServices = {
     source,
     get chunk() {
-      return source.module.chunk;
+      return chunkOwner.createService(assembly);
     },
     get sourcesToChunks() {
       return source.module.sourcesToChunks;
@@ -170,7 +177,7 @@ export function configureScopedKnowledgeSource(
       return source.module.sourcesToFileStorageModuleFiles;
     },
     get fileStorageFile() {
-      return source.modules.fileStorage.file;
+      return fileOwner.createService(assembly);
     },
   };
   configureSource(graph, graph, true, false, sourceOwner, assembly);

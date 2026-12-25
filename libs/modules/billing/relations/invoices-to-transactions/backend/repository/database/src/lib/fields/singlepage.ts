@@ -27,4 +27,5 @@ export const fields = {
     .notNull()
     .references(() => Invoice.id, { onDelete: "cascade" }),
   orderIndex: pg.integer("order_index").notNull().default(0),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

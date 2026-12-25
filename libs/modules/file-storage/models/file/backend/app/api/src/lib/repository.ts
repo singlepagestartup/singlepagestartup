@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   recordAccess,
@@ -9,12 +10,28 @@ import {
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import { route } from "@sps/file-storage/models/file/sdk/model";
+import {
+  isLegacyOrderReceipt,
+  publicPublicationImageVariant,
+  route,
+} from "@sps/file-storage/models/file/sdk/model";
 import {
   Table,
   selectSchema,
 } from "@sps/file-storage/models/file/backend/repository/database";
-import { and, asc, eq, getTableName, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableName,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 export type TCommerceReceiptGuard = (
   files: Array<Pick<typeof Table.$inferSelect, "id" | "file">>,
@@ -23,11 +40,114 @@ export type TCommerceReceiptGuard = (
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  publicationImageScope?: (fileId: typeof Table.id) => SQL;
+  trackPublicationImageReads?: (db: Repository["db"]) => Promise<void>;
+
+  protected override async trackRead(
+    filters?: Parameters<typeof trackRepositoryRead>[2],
+  ) {
+    await super.trackRead(filters);
+    await this.trackPublicationImageReads?.(this.db);
+  }
+
+  private get visibleImage() {
+    return this.publicationImageScope
+      ? or(
+          // A deleted File makes its incoming placements invisible too.
+          // Only the separately authorized deleted collection can reach it.
+          isNotNull(Table.deletedAt),
+          ne(Table.variant, publicPublicationImageVariant),
+          this.publicationImageScope(Table.id),
+        )
+      : undefined;
+  }
+
   protected override get readScope() {
-    return isNull(Table.privateDigest);
+    return and(isNull(Table.privateDigest), this.visibleImage);
+  }
+
+  async lockPublicationImageForCleanup(id: string) {
+    const [image] = await this.db
+      .select()
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          eq(Table.variant, publicPublicationImageVariant),
+          isNull(Table.privateDigest),
+        ),
+      )
+      .for("update");
+    return image;
   }
 
   commerceReceiptGuard?: TCommerceReceiptGuard;
+  invalidateAttachments?: (id: string) => Promise<void>;
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    file: typeof Table.$inferSelect,
+  ) {
+    if (
+      isLegacyOrderReceipt(file) ||
+      (await this.commerceReceiptGuard?.([file]))?.has(file.id)
+    ) {
+      throw new Error("Not Found error. File not found");
+    }
+    if (
+      action === "destroy" &&
+      file.variant === publicPublicationImageVariant &&
+      (await this.hasFileReferences(file.id))
+    ) {
+      throw new Error(
+        "Conflict error. The publication image is still referenced",
+      );
+    }
+    if (action === "delete") await this.invalidateAttachments?.(file.id);
+  }
+
+  async lockUnreferencedPrivateFile(id: string, variant: string) {
+    const [row] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          eq(Table.variant, variant),
+          isNotNull(Table.privateDigest),
+        ),
+      )
+      .for("update");
+    return row && !(await this.hasFileReferences(row.id));
+  }
+
+  async requireSnapshotIdentity(row: {
+    id: string;
+    file: string;
+    slug?: string;
+  }) {
+    // Both private and inline object paths encode the File ID. Mapping such a
+    // row to another local UUID would leave it pointing at a different object.
+    const matches = await this.db
+      .select({ id: Table.id, file: Table.file })
+      .from(Table)
+      .where(
+        or(
+          eq(Table.id, row.id),
+          eq(Table.file, row.file),
+          row.slug ? eq(Table.slug, row.slug) : undefined,
+        ),
+      )
+      .orderBy(asc(Table.id))
+      .for("update");
+    if (
+      matches.some((local) => local.id !== row.id || local.file !== row.file)
+    ) {
+      throw new Error(
+        "Conflict error. Snapshot object and local File identities disagree",
+      );
+    }
+  }
 
   async metadataById(id: string) {
     if (!recordReadRequired()) {
@@ -37,7 +157,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [file] = await this.db
       .select()
       .from(Table)
-      .where(and(eq(Table.id, id), await recordReadScope(route, Table.id)))
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.id, id),
+          this.visibleImage,
+          await recordReadScope(route, Table.id),
+        ),
+      )
       .limit(1)
       .execute();
     if (!file) {
@@ -75,7 +202,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   withFileLock<T>(id: string, operation: () => Promise<T>) {
     const run = async () => {
-      await this.lock([id], "update");
+      // Serialize all lifecycle operations, including a restore or a destroy.
+      await this.db
+        .select({ id: Table.id })
+        .from(Table)
+        .where(eq(Table.id, id))
+        .for("update");
       return operation();
     };
     if (consistencyContext.getStore()?.database) {
@@ -97,6 +229,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return withConsistencyTransaction(this.db, run);
   }
 
+  // Physical cleanup must also preserve objects needed by deleted aliases.
   async referencesPublicObject(name: string) {
     await trackRepositoryRead(Table, this.db);
     const [existing] = await this.db
@@ -117,11 +250,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(and(this.readScope, inArray(Table.id, [...new Set(ids)])))
+      .where(
+        and(
+          activeRecord(Table),
+          this.readScope,
+          inArray(Table.id, [...new Set(ids)]),
+        ),
+      )
       .orderBy(asc(Table.id))
       .for(mode);
   }
 
+  // A deleted link can be restored and still owns a reference to the file.
   async hasFileReferences(id: string) {
     const references = await this.db.execute<{
       schema_name: string;

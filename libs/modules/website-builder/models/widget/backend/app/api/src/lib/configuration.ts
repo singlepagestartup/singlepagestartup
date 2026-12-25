@@ -31,13 +31,13 @@ export class Configuration
           active: true,
           type: "json",
           directory: dataDirectory,
+          include: (widget) => widget.variant !== protectedTextWidgetVariant,
         },
         seed: {
           active: true,
           module: "website-builder",
           name: "widget",
           type: "model",
-          include: (widget) => widget.variant !== protectedTextWidgetVariant,
           filters: [
             {
               column: "slug",

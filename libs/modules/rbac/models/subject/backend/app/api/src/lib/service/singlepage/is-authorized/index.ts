@@ -4,7 +4,11 @@ import {
   UUID_VALUE_REGEX,
   normalizeRoutePath,
 } from "@sps/shared-utils";
-import { createSnapshotCache, type IRepository } from "@sps/shared-backend-api";
+import {
+  createSnapshotCache,
+  isRecordCreationRoute,
+  type IRepository,
+} from "@sps/shared-backend-api";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
 import type { Repository as SubjectRepository } from "../../../repository";
@@ -28,7 +32,10 @@ interface IAuthorizationServices {
     PermissionService,
     "resolveByRoute" | "resolveRootPermission"
   >;
-  rolesToPermissions: Pick<RolesToPermissionsService, "find">;
+  rolesToPermissions: Pick<
+    RolesToPermissionsService,
+    "find" | "restrictedPermissionIds"
+  >;
   subjectsToRoles: Pick<SubjectsToRolesService, "find">;
 }
 
@@ -36,6 +43,7 @@ interface IRouteRoles {
   permission?: { id: string };
   rootPermission?: { id: string };
   permissionRoles: string[];
+  requiresRole: boolean;
 }
 
 export class Service {
@@ -132,21 +140,46 @@ export class Service {
     if (props.authorization.value) {
       subjectId = await this.getSubjectId(props.authorization.value);
     }
-    const { type, method, route } = props.permission;
+    const { type, route } = props.permission;
+    const method = props.permission.method.toUpperCase();
+    const path = normalizeRoutePath(route).replace(/\/$/, "");
+    const last = path.lastIndexOf("/");
+    const parent = path.slice(0, last);
+    const suffix = path.slice(last + 1);
+    const readDeleted =
+      method === "GET" && suffix === "deleted" && isRecordCreationRoute(parent);
+    const action =
+      (method === "POST" && suffix === "restore") ||
+      (method === "DELETE" && suffix === "destroy");
+    const deletedRecord =
+      readDeleted ||
+      (action &&
+        UUID_VALUE_REGEX.test(parent.slice(parent.lastIndexOf("/") + 1)) &&
+        isRecordCreationRoute(parent.slice(0, parent.lastIndexOf("/"))));
     const resolution = await this.routeRoles(
-      JSON.stringify([type, method, route]),
+      JSON.stringify([type, method, route, deletedRecord]),
       async () => {
         const { permission, rootPermission } =
           await this.services.permission.resolveByRoute({
             permission: props.permission,
+            ...(deletedRecord ? { deletedRecord, exactOnly: readDeleted } : {}),
           });
         const permissionRoles = await this.getRoleIdsByPermissionId(
           permission?.id,
         );
+        let requiresRole = deletedRecord;
+        if (permission && !permissionRoles.length && !requiresRole) {
+          const restricted =
+            await this.services.rolesToPermissions.restrictedPermissionIds([
+              permission.id,
+            ]);
+          requiresRole = restricted.has(permission.id);
+        }
         return {
           permission: permission && { id: permission.id },
           rootPermission: rootPermission && { id: rootPermission.id },
           permissionRoles,
+          requiresRole,
         };
       },
     );
@@ -214,6 +247,7 @@ export class Service {
     subjectId: string | undefined,
     resolution: Pick<IRouteRoles, "permission" | "rootPermission"> & {
       permissionRoles?: string[];
+      requiresRole?: boolean;
     },
     requireRole = false,
   ) {
@@ -221,10 +255,10 @@ export class Service {
     const permissionRoles =
       resolution.permissionRoles ??
       (await this.getRoleIdsByPermissionId(permission?.id));
-    if (permission && !permissionRoles.length) {
-      if (requireRole) {
-        return;
-      }
+    if (permission && !permissionRoles.length && requireRole) {
+      return;
+    }
+    if (permission && !permissionRoles.length && !resolution.requiresRole) {
       return { ok: true, public: true };
     }
     if (!subjectId) {

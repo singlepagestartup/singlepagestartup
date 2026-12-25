@@ -17,4 +17,8 @@ export const fields = {
     .notNull()
     .default("website-builder"),
   externalWidgetId: pgCore.text("external_widget_id").notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

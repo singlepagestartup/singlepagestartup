@@ -11,7 +11,10 @@ interface IRead<T> {
 }
 export interface IDependencies {
   permission: IRead<IModel>;
-  rolesToPermissions: IRead<{ permissionId: string }>;
+  rolesToPermissions: {
+    restrictedPermissionIds(permissionIds: string[]): Promise<Set<string>>;
+  };
+  activeIds(resource: string, ids: string[]): Promise<string[]>;
 }
 
 /** Concrete public grants are candidates; callers still read the resource anonymously. */
@@ -45,37 +48,19 @@ export class Service {
       const exact = permissions.filter((permission) =>
         isExactResourceGrant(resource, permission.path),
       );
-      const bound = new Set<string>();
       if (exact.length) {
-        let linkOffset = 0;
-        let hasBindings = true;
-        while (hasBindings) {
-          const bindings = await this.dependencies.rolesToPermissions.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "permissionId",
-                    method: "inArray",
-                    value: exact.map(({ id }) => id),
-                  },
-                ],
-              },
-              orderBy: { and: [{ column: "id", method: "asc" }] },
-              limit: 100,
-              offset: linkOffset,
-            },
-          });
-          for (const binding of bindings) {
-            bound.add(binding.permissionId);
-          }
-          hasBindings = bindings.length === 100;
-          linkOffset += 100;
-        }
-      }
-      for (const permission of exact) {
-        if (!bound.has(permission.id)) {
-          ids.add(permission.path.slice(resource.length + 1));
+        const bound =
+          await this.dependencies.rolesToPermissions.restrictedPermissionIds(
+            exact.map(({ id }) => id),
+          );
+        const candidates = exact
+          .filter(({ id }) => !bound.has(id))
+          .map(({ path }) => path.slice(resource.length + 1));
+        for (const id of await this.dependencies.activeIds(
+          resource,
+          candidates,
+        )) {
+          ids.add(id);
         }
       }
       hasPermissions = permissions.length === 100;

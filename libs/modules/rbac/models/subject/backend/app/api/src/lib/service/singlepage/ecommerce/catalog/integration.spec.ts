@@ -79,7 +79,7 @@ async function fixture() {
       slug: `issue414-${name}-${suffix}`,
     });
     people[name] = person;
-    cleanup.push(() => repository.deleteFirstByField("id", person.id));
+    cleanup.push(() => repository.purgeForMaintenance(person.id));
   }
   const entities: Record<string, any> = {};
   const repositories: Record<string, any> = {};
@@ -97,9 +97,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const record = await create(props);
       cleanup.push(async () => {
-        if (await repo.findFirstByField("id", record.id)) {
-          await repo.deleteFirstByField("id", record.id);
-        }
+        await repo.purgeForMaintenance(record.id);
       });
       return record;
     };

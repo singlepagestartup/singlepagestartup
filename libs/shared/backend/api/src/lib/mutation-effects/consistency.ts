@@ -94,6 +94,13 @@ function applyResponseCacheControl(c: Context) {
   }
 }
 
+function preventReuse(c: Context) {
+  const isPrivate = /\bprivate\b/i.test(
+    c.res.headers.get("Cache-Control") ?? "",
+  );
+  c.header("Cache-Control", isPrivate ? "private, no-store" : "no-store");
+}
+
 function isPrivateResponse(c: Context) {
   return /\b(?:private|no-store)\b/i.test(
     c.res.headers.get("Cache-Control") ?? "",
@@ -741,7 +748,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           await next();
           compactDependencies(context);
           applyResponseCacheControl(c);
-          if (!context.complete) c.header("Cache-Control", "no-store");
+          if (!context.complete) preventReuse(c);
           const tag = context.queryTag;
           const denied = c.res.status === 403;
           if (denied) {
@@ -826,7 +833,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
             }
           } catch {
             context.complete = false;
-            c.header("Cache-Control", "no-store");
+            preventReuse(c);
           }
         });
       });

@@ -1,3 +1,4 @@
+import { DeletedNotice } from "../../../../shared/record-table";
 import type { IComponentProps } from "./interface";
 import { memo } from "react";
 import fixture from "../admin-v2-table/data.json";
@@ -34,6 +35,7 @@ function Card({
   id,
   data,
   className,
+  deleted,
 }: IComponentProps) {
   const record =
     data ??
@@ -60,6 +62,7 @@ function Card({
         {fixture.schema.module} / {fixture.schema.entityType}
       </p>
       <h2 className="mt-2 text-xl font-semibold">{fixture.schema.entity}</h2>
+      {deleted && <DeletedNotice />}
       <dl className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         {fields.map((field) => (
           <div key={field.key} className="min-w-0">

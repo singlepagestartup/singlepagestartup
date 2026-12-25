@@ -67,7 +67,8 @@ describe("public permission defaults", () => {
       permission as unknown as Permission,
       {
         repository: repository("roles"),
-        find: async () => props.roleLinks ?? [],
+        restrictedPermissionIds: async () =>
+          new Set(props.roleLinks?.map(({ permissionId }) => permissionId)),
       } as unknown as RolesToPermissions,
     );
   }
@@ -85,6 +86,9 @@ describe("public permission defaults", () => {
       "*",
       "/api/demo/*",
       "/demo/legacy",
+      "/api/demo/deleted",
+      "/api/demo/:uuid/restore",
+      "/api/demo/:uuid/destroy",
     ];
     for (const [id, path] of routes.entries()) {
       await write("permissions", String(id), {

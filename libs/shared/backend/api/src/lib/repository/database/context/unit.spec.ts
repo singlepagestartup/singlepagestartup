@@ -42,10 +42,18 @@ const context = (): IConsistencyReadContext => ({
   isCovered: async () => true,
 });
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 describe("versioned reads", () => {
   it("does not substitute a different entry while a hit is being validated", async () => {
-    const pending = Promise.withResolvers<void>();
-    const resume = Promise.withResolvers<void>();
+    const pending = deferred();
+    const resume = deferred();
     const current = [{ epoch: "one", valid: true }];
     const execute = jest.fn(async () => current);
     jest.mocked(getDrizzle).mockReturnValue({

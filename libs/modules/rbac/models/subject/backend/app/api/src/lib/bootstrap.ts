@@ -1,6 +1,8 @@
+import { Table as ArticleFile } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
 import { ContainerModule } from "inversify";
 import {
   configureRecordAccess,
+  trackRepositoryRead,
   createAppBootstrap,
   DI,
   ExceptionFilter,
@@ -229,5 +231,9 @@ export const { bootstrap, createService } = serviceBootstrap;
 export function configureSubjectRecordAccess(assembly: IAppAssembly) {
   const subject = createService(assembly);
   configureRecordAccess(subject.recordAccess, assembly);
+  subject.modules.fileStorage.file.configurePublicationImageScope(
+    (fileId) => subject.repository.publicationImageScope(fileId),
+    async (db) => trackRepositoryRead(ArticleFile, db),
+  );
   return subject;
 }

@@ -8,6 +8,13 @@
       "when": 1737754262538,
       "tag": "0000_huge_glorian",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151220996,
+      "tag": "0001_nebulous_demogoblin",
+      "breakpoints": true
     }
   ]
 }

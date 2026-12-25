@@ -1,3 +1,5 @@
+import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
+import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
 import { isDeepStrictEqual } from "node:util";
 import {
   route as placementRoute,
@@ -62,11 +64,67 @@ export class Service {
     }
   }
 
+  async synchronizeWidget(
+    placement: Pick<IPlacement, "id" | "websiteBuilderModuleWidgetId">,
+    restore: boolean,
+  ) {
+    const { links } = await this.subject.protectedContent.grants(
+      [placementPath(placement.id)],
+      ["GET"],
+    );
+    const roles = links.map(({ roleId }) => roleId);
+    await this.setPlacementRoles([placement], roles, restore, undefined, true);
+  }
+
+  async synchronizeFile(id: string, fileId: string, restore: boolean) {
+    const grants = this.subject.protectedContent;
+    await this.subject.repository.withArticleFileLock(
+      ["article-file-grants:" + fileId],
+      async () => {
+        const { links } = await grants.grants(
+          [filePlacementRoute + "/" + id],
+          ["GET"],
+        );
+        if (!links.length) return;
+        const remaining =
+          await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+            [fileId],
+          );
+        const others = await grants.grants(
+          remaining
+            .filter((row) => row.id !== id)
+            .map((row) => filePlacementRoute + "/" + row.id),
+          ["GET"],
+        );
+        const retained = new Set(others.links.map((row) => row.roleId));
+        for (const { roleId } of links) {
+          if (!restore && retained.has(roleId)) continue;
+          await grants.setRole(
+            fileRoute + "/" + fileId,
+            ["GET"],
+            roleId,
+            restore,
+          );
+          await grants.setRole(
+            protectedFileContentPath("me", fileId),
+            ["GET", "HEAD"],
+            roleId,
+            restore,
+          );
+        }
+      },
+    );
+  }
+
   async setPlacementRoles(
-    placements: readonly IPlacement[],
+    placements: readonly Pick<
+      IPlacement,
+      "id" | "websiteBuilderModuleWidgetId"
+    >[],
     roleIds: Iterable<string>,
     grant: boolean,
     deletedArticleId?: string,
+    keepPlacement = false,
   ) {
     const roles = [...new Set(roleIds)];
     if (!placements.length || !roles.length) {
@@ -91,22 +149,27 @@ export class Service {
                 widgetId,
               );
             await grants.issueRecordPermissions(
-              [...placementPaths, widgetPath(widgetId), ...children],
+              [
+                ...(keepPlacement ? [] : placementPaths),
+                widgetPath(widgetId),
+                ...children,
+              ],
               roles,
             );
           }
           return;
         }
-        for (const placement of placements) {
-          for (const roleId of roles) {
-            await grants.setRole(
-              placementPath(placement.id),
-              ["GET"],
-              roleId,
-              false,
-            );
+        if (!keepPlacement)
+          for (const placement of placements) {
+            for (const roleId of roles) {
+              await grants.setRole(
+                placementPath(placement.id),
+                ["GET"],
+                roleId,
+                false,
+              );
+            }
           }
-        }
         for (const widgetId of widgetIds) {
           const remainingRoles = new Set<string>();
           const otherPlacements =

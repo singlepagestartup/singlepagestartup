@@ -706,26 +706,15 @@ export class Service {
         this.accessProducts(article.id),
       ]);
       if (placements.length || files.length) {
-        const { roleIds } = await this.existingRoles(
+        await this.existingRoles(
           scope.subjectId,
           linkedProductIds(access),
           placements,
           files.map(({ placement }) => placement.id),
         );
-        await this.subject.publicationGrants.revokePlacementGrants(
-          placements,
-          roleIds,
-          article.id,
-        );
-        const fileIds = files.map(({ file }) => file.id);
-        for (const roleId of roleIds) {
-          await this.changeFileRole(fileIds, roleId, false);
-        }
-        await this.subject.repository.removeRecordPermissions(
-          files.map(({ placement }) => `${filePlacementRoute}/${placement.id}`),
-        );
       }
-      await this.publicationImages.remove(article.id);
+      // The record owner recalculates shared grants in this transaction.
+      // Keep placements and image files for restore.
       await this.blog.article.delete({ id: article.id });
       return { id: article.id };
     });

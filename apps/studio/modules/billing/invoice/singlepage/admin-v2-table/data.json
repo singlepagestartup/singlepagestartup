@@ -76,6 +76,12 @@
         "kind": "text",
         "nullable": true,
         "default": "stripe"
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -91,7 +97,8 @@
       "cancelUrl": "",
       "amount": 0,
       "providerId": null,
-      "provider": "stripe"
+      "provider": "stripe",
+      "deletedAt": null
     },
     {
       "id": "134f87d9-e294-4929-abfb-6d367578a544",
@@ -104,7 +111,8 @@
       "cancelUrl": "",
       "amount": 0,
       "providerId": null,
-      "provider": "stripe"
+      "provider": "stripe",
+      "deletedAt": null
     },
     {
       "id": "6b4ac83b-afce-406a-a89c-cfe142e79b72",
@@ -117,7 +125,8 @@
       "cancelUrl": "",
       "amount": 0,
       "providerId": null,
-      "provider": "stripe"
+      "provider": "stripe",
+      "deletedAt": null
     }
   ]
 }

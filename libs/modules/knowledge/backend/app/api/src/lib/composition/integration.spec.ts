@@ -43,6 +43,7 @@ import { Table as SourceTable } from "@sps/knowledge/models/source/backend/repos
 import { Table as ChunkTable } from "@sps/knowledge/models/chunk/backend/repository/database";
 import { Table as FileTable } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as SourceFileTable } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
+import { Table as SourceChunkTable } from "@sps/knowledge/relations/sources-to-chunks/backend/repository/database";
 import { eq, sql } from "drizzle-orm";
 import { assembleContent, hashContent } from "../service/utils";
 import { randomUUID } from "node:crypto";
@@ -93,7 +94,17 @@ function chunk(text: string) {
 }
 
 afterAll(async () => {
-  for (const id of sourceIds) await repository.deleteSourceWithDerivedData(id);
+  for (const id of new Set(sourceIds)) {
+    const removed =
+      (await repository.deleteSourceWithDerivedData(id)) ??
+      (await repository.findById({ id, params: { deleted: "only" } }));
+    if (removed?.deletedAt)
+      await repository.destroy({
+        id,
+        deletedAt: removed.deletedAt.toISOString(),
+        confirm: true,
+      });
+  }
   for (const id of fileIds)
     await db.delete(FileTable).where(eq(FileTable.id, id));
   await getPostgresClient().end();
@@ -992,6 +1003,64 @@ describe("Knowledge Source transactions", () => {
       )?.attachmentsChanged,
     ).toBe(false);
   });
+  it.each(["source", "link", "chunk"])(
+    "hides search results until the deleted %s is restored",
+    async (target) => {
+      const current = await source("Restorable text");
+      const embeddingIndex = "test-" + randomUUID();
+      await repository.publishChunks(current.id, current.contentHash, [
+        {
+          ...chunk("Restorable text"),
+          metadata: { embeddingIndex },
+        },
+      ]);
+      const query = { embedding: vector, embeddingIndex, topK: 1 };
+      const scoped = { ...query, sourceIds: [current.id] };
+      const [hit] = await repository.searchChunks(scoped);
+      expect(hit.sourceId).toBe(current.id);
+      const setDeletion = (deletedAt: Date | null) => {
+        switch (target) {
+          case "source":
+            return db
+              .update(SourceTable)
+              .set({ deletedAt })
+              .where(eq(SourceTable.id, current.id));
+          case "link":
+            return db
+              .update(SourceChunkTable)
+              .set({ deletedAt })
+              .where(eq(SourceChunkTable.sourceId, current.id));
+          default:
+            return db
+              .update(ChunkTable)
+              .set({ deletedAt })
+              .where(eq(ChunkTable.id, hit.id));
+        }
+      };
+      try {
+        await setDeletion(new Date());
+        await expect(repository.searchChunks(query)).resolves.toEqual([]);
+        await expect(repository.searchChunks(scoped)).resolves.toEqual([]);
+        await expect(
+          repository.hasEmbeddingIndex(scoped.sourceIds, embeddingIndex),
+        ).resolves.toBe(false);
+        await expect(
+          repository.findNeighborChunks({
+            seeds: [{ sourceId: current.id, chunkIndex: hit.chunkIndex }],
+            embeddingIndex,
+            window: 1,
+          }),
+        ).resolves.toEqual([]);
+      } finally {
+        await setDeletion(null);
+      }
+      await expect(repository.searchChunks(query)).resolves.toEqual([hit]);
+      await expect(
+        repository.hasEmbeddingIndex(scoped.sourceIds, embeddingIndex),
+      ).resolves.toBe(true);
+    },
+  );
+
   it("isolates profile scopes and excludes the old index immediately after a content edit", async () => {
     const first = await source("Первый текст"),
       second = await source("Второй текст");
@@ -1262,10 +1331,10 @@ describe("Knowledge Source transactions", () => {
       action: "delete",
       id: file.id,
     });
-    expect(scheduleCleanup).toHaveBeenCalledWith(file.file);
+    expect(scheduleCleanup).not.toHaveBeenCalled();
     expect(
       await db.select().from(FileTable).where(eq(FileTable.id, file.id)),
-    ).toHaveLength(0);
+    ).toMatchObject([{ deletedAt: expect.any(Date) }]);
     expect(removed.sourceIds.sort()).toEqual([first.id, second.id].sort());
     for (const item of [first, second]) {
       expect(await repository.sourceFiles(item.id)).toEqual([]);
@@ -1309,6 +1378,64 @@ describe("Knowledge Source transactions", () => {
     expect((await repository.findSourceById(current.id))!.content).toBe(
       "Сохранённый контекст",
     );
+  });
+
+  it("restores a hidden index and destroys only the selected Source's chunks", async () => {
+    const first = await source("Copy A");
+    const second = await source("Copy B");
+    // Each chunk has one owner. Two Sources can index the same text independently.
+    for (const owner of [first, second])
+      await repository.publishChunks(owner.id, owner.contentHash, [
+        chunk("Shared material"),
+      ]);
+    const query = { sourceIds: [first.id], embedding: vector, topK: 1 };
+    const [owned] = await repository.searchChunks(query);
+    const [independent] = await repository.searchChunks({
+      ...query,
+      sourceIds: [second.id],
+    });
+    expect(owned.id).not.toEqual(independent.id);
+    const chunks = repository.module.chunk;
+    const count = () =>
+      chunks.count({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "id",
+                method: "inArray",
+                value: [owned.id, independent.id],
+              },
+            ],
+          },
+        },
+      });
+    expect(await count()).toBe(2);
+    const hidden = await repository.delete({ id: first.id });
+    await expect(repository.searchChunks(query)).resolves.toEqual([]);
+    await expect(chunks.findById({ id: owned.id })).resolves.toBeFalsy();
+    expect(await count()).toBe(1);
+    await repository.restore({
+      id: first.id,
+      deletedAt: hidden.deletedAt!.toISOString(),
+    });
+    expect(await repository.searchChunks(query)).toEqual([owned]);
+    expect(await count()).toBe(2);
+    const removed = await repository.delete({ id: first.id });
+    await repository.destroy({
+      id: first.id,
+      deletedAt: removed.deletedAt!.toISOString(),
+      confirm: true,
+    });
+    expect(
+      await db
+        .select({ id: ChunkTable.id })
+        .from(ChunkTable)
+        .where(eq(ChunkTable.id, owned.id)),
+    ).toEqual([]);
+    expect(await chunks.findById({ id: independent.id })).toMatchObject({
+      id: independent.id,
+    });
   });
 
   it("rejects indexing when the Source was deleted", async () => {

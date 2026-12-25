@@ -61,6 +61,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -80,7 +86,8 @@
         "en": "widget example 1"
       },
       "adminTitle": "widget example 1",
-      "slug": "widget-example-1"
+      "slug": "widget-example-1",
+      "deletedAt": null
     },
     {
       "id": "5a99d3ce-0cbe-4d0d-a509-30d9ab5d8c74",
@@ -97,7 +104,8 @@
         "en": "widget example 2"
       },
       "adminTitle": "widget example 2",
-      "slug": "widget-example-2"
+      "slug": "widget-example-2",
+      "deletedAt": null
     },
     {
       "id": "9fd7a5d5-f2ae-4304-a16a-03d2e4f9e364",
@@ -114,7 +122,8 @@
         "en": "widget example 3"
       },
       "adminTitle": "widget example 3",
-      "slug": "widget-example-3"
+      "slug": "widget-example-3",
+      "deletedAt": null
     }
   ]
 }

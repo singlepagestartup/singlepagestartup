@@ -231,3 +231,30 @@ describe("Given: a caller cancels an outstanding collection request", () => {
     },
   );
 });
+
+it("keeps the restricted view through hydration without sharing a Next cache entry", async () => {
+  const read = jest.fn(async (url: string, options: RequestInit) => {
+    expect(options.cache).toBe("no-store");
+    expect(options).toHaveProperty("next", { revalidate: 0 });
+    expect(new Headers(options.headers).get("Cache-Control")).toBe("no-store");
+    if (url === host + route + "?deleted=only&limit=1") {
+      return Response.json({ metadataOnly: true, data: [{ id: first }] });
+    }
+    if (url === host + route + "/count?deleted=only&limit=1") {
+      return Response.json({ data: 1 });
+    }
+    expect(url).toBe(host + route + "/" + first + "?deleted=only");
+    return Response.json({
+      data: { id: first, deletedAt: "2026-01-02T03:04:05.000Z" },
+    });
+  });
+  const input = {
+    route,
+    host,
+    params: { deleted: "only", limit: 1 },
+    options: { next: { revalidate: 120 } },
+  };
+  expect(await find(input, read)).toMatchObject([{ id: first }]);
+  expect(await count(input, read)).toBe(1);
+  expect(read).toHaveBeenCalledTimes(3);
+});

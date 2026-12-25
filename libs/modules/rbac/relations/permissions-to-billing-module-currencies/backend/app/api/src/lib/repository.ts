@@ -13,7 +13,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (!rows.length) {
       return rows;
     }
-    const local = await PermissionRepository.installationGrantIds(this.db);
+    const local = await PermissionRepository.installationGrantIds(
+      this.db,
+      this.appAssembly,
+    );
     return rows.filter((row) => !local.has(row.permissionId));
   }
 }

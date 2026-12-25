@@ -5,15 +5,29 @@ import {
   publicationPrivateMaterialVariant,
 } from "@sps/shared-utils";
 import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
+import { route as articleRoute } from "@sps/blog/models/article/sdk/model";
+import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import {
+  route as widgetPlacementRoute,
+  privateArticleWidgetPlacementVariant,
+} from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import {
+  route as fileRoute,
+  privatePublicationFileVariant,
+  publicPublicationImagePath,
+} from "@sps/file-storage/models/file/sdk/model";
 import type { Context } from "hono";
 import type { SubjectServiceDependencies } from "./index";
 
 export class Service implements IRecordAccess {
   constructor(
     protected readonly subject: SubjectServiceDependencies<
-      "repository" | "isAuthorizedService"
+      | "repository"
+      | "isAuthorizedService"
+      | "publicationGrants"
+      | "socialChatSettings"
     >,
   ) {}
 
@@ -46,6 +60,78 @@ export class Service implements IRecordAccess {
 
   remove(path: string) {
     return this.subject.repository.removeRecordPermissions([path]);
+  }
+
+  async beforeDestroy(route: string, row: Record<string, any>) {
+    if (route === chatRoute) {
+      await this.subject.socialChatSettings.beforeDestroy(row.id);
+    }
+  }
+
+  async lifecycle(
+    action: "delete" | "restore" | "destroy",
+    route: string,
+    row: Record<string, any>,
+  ) {
+    if (action === "destroy") {
+      await this.subject.repository.removeDestroyedRecordAccess(route, row.id);
+      if (route === fileRoute) {
+        await this.subject.repository.removeRecordPermissions([
+          protectedFileContentPath("me", row.id),
+        ]);
+      }
+      if (route === articleRoute) {
+        const files = await this.subject.repository.ownedPublicationImages(
+          row.id,
+        );
+        for (const file of files) {
+          if (
+            file.file ===
+            publicPublicationImagePath(file.id).slice("/public".length)
+          ) {
+            await this.subject.modules.fileStorage.file.removePublicationImage(
+              file,
+            );
+          }
+        }
+      }
+      return;
+    }
+    const restore = action === "restore";
+    if (route === articleRoute) {
+      const { widgets, files } =
+        await this.subject.repository.publicationPlacements(row.id);
+      for (const placement of widgets) {
+        await this.subject.publicationGrants.synchronizeWidget(
+          placement,
+          restore,
+        );
+      }
+      for (const placement of files) {
+        await this.subject.publicationGrants.synchronizeFile(
+          placement.id,
+          placement.fileStorageModuleFileId,
+          restore,
+        );
+      }
+    } else if (
+      route === widgetPlacementRoute &&
+      row.variant === privateArticleWidgetPlacementVariant
+    ) {
+      await this.subject.publicationGrants.synchronizeWidget(
+        {
+          id: row.id,
+          websiteBuilderModuleWidgetId: row.websiteBuilderModuleWidgetId,
+        },
+        restore,
+      );
+    } else if (route === filePlacementRoute && row.variant === "private") {
+      await this.subject.publicationGrants.synchronizeFile(
+        row.id,
+        row.fileStorageModuleFileId,
+        restore,
+      );
+    }
   }
 
   async visibility(

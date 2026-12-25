@@ -23,7 +23,11 @@ let mockPathname =
   "/en/rbac/subject/authentication/email-and-password/registration";
 let mockSearch = "";
 let mockAuthenticated = false;
-let mockIssuedJwt = "account-token";
+function sessionJwt(signature: string) {
+  const subject = { id: "visitor", variant: "default" };
+  return `header.${btoa(JSON.stringify({ subject })).replace(/=+$/, "")}.${signature}`;
+}
+let mockIssuedJwt = sessionJwt("account-token");
 const mockMe = jest.fn(async (..._args: unknown[]) => ({
   id: "visitor",
   variant: "default",
@@ -77,6 +81,7 @@ jest.mock("@sps/shared-frontend-client-store", () => ({
 jest.mock("@sps/shared-frontend-client-api", () => {
   const { QueryClient } = jest.requireActual("@tanstack/react-query");
   return {
+    ...jest.requireActual("@sps/shared-frontend-client-api"),
     subscription: () => () => {},
     queryClient: new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -153,9 +158,9 @@ beforeEach(() => {
   queryClient.clear();
   jest.clearAllMocks();
   mockAuthenticated = false;
-  mockIssuedJwt = "account-token";
+  mockIssuedJwt = sessionJwt("account-token");
   mockRequestCode.mockReset().mockResolvedValue(mockChallenge);
-  document.cookie = "rbac.subject.jwt=visitor-token; path=/";
+  document.cookie = `rbac.subject.jwt=${sessionJwt("visitor-token")}; path=/`;
 });
 
 it("enables the login form only after React can handle its submission", () => {
@@ -317,7 +322,7 @@ it.each([
     mockPathname =
       `/${language}/rbac/subject/authentication/email-and-password` +
       (mode === "registration" ? "/registration" : "");
-    mockIssuedJwt = issuedJwt;
+    mockIssuedJwt = sessionJwt(issuedJwt);
     render(
       <QueryClientProvider client={queryClient}>
         <CookiesProvider cookies={new Cookies({})}>
@@ -432,6 +437,7 @@ it.each([
       expect(mockRouter.push).toHaveBeenCalledWith(destination),
     );
     await screen.findByText("Account menu");
+    expect(document.cookie).toContain(`rbac.subject.jwt=${mockIssuedJwt}`);
     expect(screen.getByLabelText("Project name")).toBeTruthy();
     expect(mockRouter.replace).not.toHaveBeenCalled();
   },

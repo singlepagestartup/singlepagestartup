@@ -31,4 +31,8 @@ export const fields = {
   subscriptionProviderInvoiceId: pgCore.text(
     "subscription_provider_invoice_id",
   ),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

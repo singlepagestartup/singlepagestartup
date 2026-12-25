@@ -143,6 +143,27 @@ it("omits a private diagnostic read from consistency registration even when the 
   expect(register).not.toHaveBeenCalled();
 });
 
+it("keeps authenticated reads private when dependency tracking is incomplete", async () => {
+  const register = jest.fn();
+  const runtime = createConsistencyRuntime({
+    store: { register } as any,
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono<IAuthorizationEnv>();
+  app.use(runtime.middleware());
+  app.get("/api/test/private", (c) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, false);
+    consistencyContext.getStore()!.complete = false;
+    return c.json({ data: [] });
+  });
+  const response = await app.request("/api/test/private", {
+    headers: { Authorization: "Bearer synthetic" },
+  });
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(response.headers.has("X-SPS-Consistency")).toBe(false);
+  expect(register).not.toHaveBeenCalled();
+});
+
 it("allows only registered anonymous metadata to be reused by Next", async () => {
   const register = jest.fn(async () => ({ ref: "list" }));
   const runtime = createConsistencyRuntime({
@@ -189,7 +210,7 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
   register.mockRejectedValueOnce(new Error("offline"));
   const failure = await get();
   expect(failure.headers.has("X-SPS-Public-Cache")).toBe(false);
-  expect(failure.headers.get("Cache-Control")).toBe("no-store");
+  expect(failure.headers.get("Cache-Control")).toBe("private, no-store");
 });
 
 it("keeps personalized responses and session creation out of public caches after public authorization", async () => {
