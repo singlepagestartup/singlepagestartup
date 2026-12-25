@@ -4204,8 +4204,16 @@ paths:
     delete:
       tags: [rbac-subject]
       operationId: deletePublication
-      summary: Delete an owned publication and revoke the access it granted
+      summary: Move an owned publication to the trash and revoke the access it granted
       security: [{ bearerAuth: [] }]
+      parameters:
+        - name: cascade
+          in: query
+          schema: { type: boolean, default: false }
+          description: |
+            Include the article's private section and file placements, along
+            with Widgets used only by those sections. Shared Widgets and files
+            remain intact. Supply at most one value, either true or false.
       responses:
         "200":
           description: The ID of the deleted article.

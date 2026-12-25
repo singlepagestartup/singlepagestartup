@@ -8,6 +8,7 @@ import {
   type ISeedResult,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
+import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
@@ -85,6 +86,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   /** A hidden placement still needs its widget on restore. Check every
    * registered placement under the widget lock, including other modules. */
   async isExclusivePlacement(widgetId: string) {
+    if (await this.hasLogicalReference(Widget, widgetId)) return false;
     const placements = await this.db.execute<{
       topic: string;
       schema_name: string;

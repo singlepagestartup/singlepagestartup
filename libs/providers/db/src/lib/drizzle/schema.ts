@@ -118,6 +118,25 @@ export const importedRecords = transfer.table(
   ],
 );
 
+// One membership per currently hidden row. A restore replays only its own batch.
+export const cascadeDeletions = transfer.table(
+  "cascade_deletion",
+  {
+    resource: text("resource").notNull(),
+    localId: text("local_id").notNull(),
+    operation: uuid("operation").notNull(),
+    position: integer("position").notNull(),
+    deletedAt: timestamp("deleted_at", {
+      withTimezone: true,
+      precision: 3,
+    }).notNull(),
+  },
+  (row) => [
+    primaryKey({ columns: [row.resource, row.localId] }),
+    uniqueIndex("cascade_deletion_order").on(row.operation, row.position),
+  ],
+);
+
 // Private, installation-scoped diagnostic index. The consistency catalog only
 // registers domain repositories; these tables have no public CRUD routes.
 export const diagnostics = pgSchema("sps_diagnostics");

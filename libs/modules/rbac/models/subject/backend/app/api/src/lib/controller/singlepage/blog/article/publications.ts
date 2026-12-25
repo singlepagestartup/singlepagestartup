@@ -6,7 +6,7 @@ import {
   publicationUpdateSchema,
   publicationWidgetSchema,
   type IPublicationInlineImageInput,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
+} from "@sps/rbac/models/subject/sdk/model";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -17,6 +17,10 @@ const id = z.uuid().toLowerCase();
 const workspaceQuery = z
   .strictObject({ profileId: id.optional(), articleId: id.optional() })
   .refine(({ profileId, articleId }) => !articleId || Boolean(profileId));
+const deleteQuery = z.strictObject({
+  // Hono's queries() retains duplicates, which a destructive command must reject.
+  cascade: z.tuple([z.enum(["true", "false"])]).optional(),
+});
 const upload = z.strictObject({
   file: z.instanceof(File),
   orderIndex: z
@@ -170,9 +174,14 @@ export class Handler {
   }
 
   delete(c: Context) {
-    return this.respond(c, () =>
-      this.publications.delete(this.articleScope(c)),
-    );
+    return this.respond(c, () => {
+      z.null().parse(c.req.raw.body);
+      const { cascade } = deleteQuery.parse(c.req.queries());
+      const scope = this.articleScope(c);
+      return this.publications.delete(
+        cascade?.[0] === "true" ? { ...scope, cascade: true } : scope,
+      );
+    });
   }
 
   widget(c: Context) {

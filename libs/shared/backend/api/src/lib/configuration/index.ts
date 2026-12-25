@@ -50,7 +50,17 @@ export interface IFilter {
   }) => any;
 }
 
+/** Only left-to-right edges explicitly enabled by their owning operation. */
+export interface ICascadeConfiguration {
+  owner: string;
+  child: string;
+  mode: "off" | "owned" | "link";
+  variants?: readonly string[];
+  childVariants?: readonly string[];
+}
+
 export interface IRepositoryConfiguration {
+  cascade?: ICascadeConfiguration;
   type: "database";
   Table: PgTableWithColumns<any>;
   insertSchema: ZodObject<any>;

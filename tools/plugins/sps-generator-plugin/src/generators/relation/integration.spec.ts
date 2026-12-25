@@ -2,9 +2,10 @@
  * BDD Scenario: a project owner regenerates a model and a relation.
  * Given a generated catalog with project fields on books and placements,
  * when the owner regenerates it and uses the inherited CRUD services,
- * then a second migration is empty and deletion preserves the project fields
- * until the owner explicitly destroys each deleted record.
+ * then a second migration is empty and deleting a book leaves its chapter
+ * visible. Regeneration keeps project fields and an explicit cascade choice.
  */
+import { createAppAssembly } from "@sps/shared-backend-api";
 import { type Tree } from "@nx/devkit";
 import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
 import { readFileSync } from "node:fs";
@@ -162,6 +163,9 @@ it("inherits deletion and recovery through regeneration without extra migrations
     const books = regenerated.service(book);
     const chapters = regenerated.service(chapter);
     const placements = regenerated.service(placement);
+    const assembly = createAppAssembly();
+    for (const entity of [books, chapters, placements])
+      entity.service.withAppAssembly(assembly);
     const rollback = new Error("Roll back generated catalog");
     // Both the generated DDL and all rows exist only in this transaction.
     await getDrizzle({})
@@ -204,7 +208,15 @@ it("inherits deletion and recovery through regeneration without extra migrations
           expect(await service.count({ params })).toBe(1);
           return { id, deletedAt: hidden.deletedAt!.toISOString() };
         }
+        await expect(
+          books.service.delete({ id: owner.id, cascade: true }),
+        ).rejects.toThrow("not configured");
         const deletedBook = await hide(books.service, owner.id, "custom book");
+        expect(await chapters.service.findById({ id: owned.id })).toMatchObject(
+          {
+            slug: "intro",
+          },
+        );
         expect(await placements.service.count()).toBe(0);
         expect(await placements.service.count({ params })).toBe(0);
         await books.service.restore(deletedBook);
@@ -232,6 +244,37 @@ it("inherits deletion and recovery through regeneration without extra migrations
           await resource.service.destroy({ ...deleted, confirm: true });
           expect(await tx.select().from(resource.table)).toEqual([]);
         }
+        const configuration = `${catalog}/${placement}/backend/app/api/src/lib/configuration.ts`;
+        tree.write(
+          configuration,
+          tree
+            .read(configuration, "utf8")!
+            .replace('mode: "off"', 'mode: "owned"'),
+        );
+        await relationGenerator(tree, { ...relation, action: "create" });
+        const customized = consumer(tree);
+        const configured = createAppAssembly();
+        const [guides, sections, assignments] = [book, chapter, placement].map(
+          (name) => {
+            const entity = customized.service(name);
+            entity.repository.db = tx;
+            return entity.service.withAppAssembly(configured);
+          },
+        );
+        const guide = await guides.create({
+          data: { slug: "cascade-example" },
+        });
+        await assignments.create({
+          data: { bookId: guide.id, chapterId: owned.id },
+        });
+        const removed = await guides.delete({ id: guide.id, cascade: true });
+        expect(await sections.findById({ id: owned.id })).toBeFalsy();
+        expect(await assignments.count({ params })).toBe(1);
+        await guides.restore({
+          id: guide.id,
+          deletedAt: removed.deletedAt!.toISOString(),
+        });
+        expect(await assignments.count()).toBe(1);
         await relationGenerator(tree, { ...relation, action: "remove" });
         const remaining = consumer(tree).service(chapter);
         remaining.repository.db = tx;

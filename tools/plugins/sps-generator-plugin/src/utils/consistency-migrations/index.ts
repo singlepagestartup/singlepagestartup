@@ -52,6 +52,12 @@ BEGIN
       WHERE imported.resource = TG_TABLE_SCHEMA||'.'||TG_TABLE_NAME
         AND imported.local_id = old_data->>'id';
   END IF;
+  -- A restored, re-deleted or destroyed record no longer belongs to its old batch.
+  IF TG_OP='DELETE' OR (TG_OP='UPDATE' AND old_data->>'deleted_at' IS DISTINCT FROM new_data->>'deleted_at') THEN
+    DELETE FROM sps_transfer.cascade_deletion AS member
+      WHERE member.resource = TG_TABLE_SCHEMA||'.'||TG_TABLE_NAME
+        AND member.local_id = old_data->>'id';
+  END IF;
   IF old_data IS NOT DISTINCT FROM new_data THEN RETURN NULL; END IF;
   FOR row_data IN SELECT v FROM (VALUES(old_data),(new_data)) AS rows(v) WHERE v IS NOT NULL LOOP
     shard := get_byte(sha256(convert_to(coalesce(row_data->>'id',row_data::text),'UTF8')),0)%${CONSISTENCY_COLLECTION_SHARDS};

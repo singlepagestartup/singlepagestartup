@@ -150,6 +150,7 @@ export function factory<T>(params: IFactoryProps) {
     },
     delete: async (props: Omit<IDeleteProps, "model" | "route" | "host">) => {
       return await actions.delete<T>({
+        cascade: props.cascade,
         params:
           props && Object.hasOwn(props, "params")
             ? props.params

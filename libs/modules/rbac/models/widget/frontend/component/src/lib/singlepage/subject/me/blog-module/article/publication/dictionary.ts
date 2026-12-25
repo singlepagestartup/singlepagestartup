@@ -35,8 +35,8 @@ const labels = {
   deleteArticle: ["Удалить статью", "Delete article"],
   deleteArticleQuestion: ["Удалить статью «{title}»?", "Delete “{title}”?"],
   deleteArticleWarning: [
-    "Статья исчезнет с сайта. Читатели потеряют доступ к её закрытым разделам и файлам через эту публикацию. Восстановить статью нельзя.",
-    "This will permanently remove the article from the site. Readers will lose access to private sections and files through this publication.",
+    "Статья и её закрытые разделы попадут в корзину. Читатели потеряют доступ к файлам через эту публикацию. Материалы в других статьях останутся на месте.",
+    "The article and its private sections will move to the trash. Readers will lose access to its files through this publication. Other articles will keep their shared content.",
   ],
   deletingArticle: ["Удаляем…", "Deleting…"],
   deleteArticleError: [

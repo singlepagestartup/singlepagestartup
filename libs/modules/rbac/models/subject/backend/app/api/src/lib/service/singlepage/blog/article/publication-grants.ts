@@ -67,16 +67,28 @@ export class Service {
   async synchronizeWidget(
     placement: Pick<IPlacement, "id" | "websiteBuilderModuleWidgetId">,
     restore: boolean,
+    deletedArticleId?: string,
   ) {
     const { links } = await this.subject.protectedContent.grants(
       [placementPath(placement.id)],
       ["GET"],
     );
     const roles = links.map(({ roleId }) => roleId);
-    await this.setPlacementRoles([placement], roles, restore, undefined, true);
+    await this.setPlacementRoles(
+      [placement],
+      roles,
+      restore,
+      deletedArticleId,
+      true,
+    );
   }
 
-  async synchronizeFile(id: string, fileId: string, restore: boolean) {
+  async synchronizeFile(
+    id: string,
+    fileId: string,
+    restore: boolean,
+    deletedArticleId?: string,
+  ) {
     const grants = this.subject.protectedContent;
     await this.subject.repository.withArticleFileLock(
       ["article-file-grants:" + fileId],
@@ -92,7 +104,9 @@ export class Service {
           );
         const others = await grants.grants(
           remaining
-            .filter((row) => row.id !== id)
+            .filter(
+              (row) => row.id !== id && row.articleId !== deletedArticleId,
+            )
             .map((row) => filePlacementRoute + "/" + row.id),
           ["GET"],
         );

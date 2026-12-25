@@ -2,7 +2,7 @@ import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type IDeleteRecord } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import type { Repository } from "../../repository";
 type IGrant = typeof Table.$inferSelect;
@@ -58,7 +58,7 @@ export class Service extends CRUDService<IGrant> {
     }
     return this.revocation;
   }
-  override async delete(props: { id: string }): Promise<IGrant> {
+  override async delete(props: IDeleteRecord): Promise<IGrant> {
     const dependencies = this.configured();
     const before = await this.findById(props);
     if (!before) {

@@ -26,6 +26,11 @@ export interface IEdit<T> extends ICreate<T> {
   articleId: string;
 }
 
+export interface IDeletePublication extends IRequest, IPublicationScope {
+  articleId: string;
+  cascade?: boolean;
+}
+
 export interface IInlineImageUploads {
   inlineImages?: IPublicationInlineImageInput[];
 }
@@ -89,11 +94,13 @@ export function updatePublication(
   );
 }
 
-export function deletePublication(
-  props: IRequest & IPublicationScope & { articleId: string },
-) {
+export function deletePublication(props: IDeletePublication) {
+  if (props.cascade !== undefined && typeof props.cascade !== "boolean") {
+    throw new TypeError("Expected a boolean cascade option");
+  }
+  const path = publicationsPath(props, props.articleId);
   return request<{ id: string }>(
-    publicationsPath(props, props.articleId),
+    props.cascade ? path + "?cascade=true" : path,
     props,
     "DELETE",
   );

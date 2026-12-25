@@ -7,7 +7,7 @@ import {
   recordState,
   restorableEndpoint,
 } from "./visibility";
-import { resolveSeedId, transferRecords } from "./transfer";
+import { includeCascade, resolveSeedId, transferRecords } from "./transfer";
 import { seedScope, seedRecords } from "../../seeder/seed-records";
 import { writeDump } from "../../dumper/write-dump";
 import { readDump } from "../../seeder/read-dump";
@@ -740,29 +740,35 @@ export class Database<
     });
   }
 
-  private async destroyLocked(
-    row: T["$inferSelect"],
-    where: methods.SQL | undefined,
-  ) {
-    for (const { table, column, discriminator } of logicalReferences(
-      this.Table,
-    )) {
+  protected async hasLogicalReference(target: PgTable, id: string) {
+    for (const { table, column, discriminator } of logicalReferences(target)) {
+      await trackRepositoryRead(table, this.db, undefined, {
+        endpoints: false,
+      });
       const [link] = await this.db
         .select({ id: column })
         .from(table)
         .where(
           methods.and(
-            methods.eq(column, row.id),
+            methods.eq(column, id),
             discriminator &&
               methods.eq(discriminator.column, discriminator.value),
           ),
         )
         .limit(1);
-      if (link) {
-        throw new Error(
-          "Conflict error. Remove dependent links before permanently removing this record",
-        );
-      }
+      if (link) return true;
+    }
+    return false;
+  }
+
+  private async destroyLocked(
+    row: T["$inferSelect"],
+    where: methods.SQL | undefined,
+  ) {
+    if (await this.hasLogicalReference(this.Table, row.id)) {
+      throw new Error(
+        "Conflict error. Remove dependent links before permanently removing this record",
+      );
     }
     await this.protectLastPlacement(row);
     await this.beforeLifecycleChange("destroy", row);
@@ -1119,7 +1125,9 @@ export class Database<
       .select()
       .from(this.Table as PgTable)
       .orderBy(this.Table.id);
-    result.dumps = await this.prepareDumpRecords(rows);
+    result.dumps = await this.prepareDumpRecords(
+      await includeCascade(this.db, this.Table, rows),
+    );
     await writeDump(dump.directory, result);
     return result;
   }

@@ -1,5 +1,5 @@
 import { readDump } from "@sps/shared-backend-api";
-import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import { UUID_VALUE_REGEX, privateRecordResource } from "@sps/shared-utils";
 import type { IPermissionDefault } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IPermission } from "@sps/rbac/models/permission/sdk/model";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
@@ -87,7 +87,7 @@ export class Service {
       const key = routeKey(row);
       if (
         row.deletedAt ||
-        /\/trash(?:\/|$)/.test(key) ||
+        privateRecordResource(row.path) ||
         row.type !== "HTTP" ||
         !row.path.startsWith("/api/") ||
         !["GET", "HEAD", "POST", "PATCH", "PUT", "DELETE"].includes(

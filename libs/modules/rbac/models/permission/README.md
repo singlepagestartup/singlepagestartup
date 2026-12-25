@@ -126,7 +126,7 @@ its grants alone. To change the audience, edit the exact GET grant in
 The insert and its initial grant share a transaction. Repeating the grant
 preserves the existing permission and any role assignments. A soft deletion
 keeps those assignments for restoration. Physical deletion removes all HTTP
-permissions for the record's active and trash paths, including the
+permissions for the record's active, trash and cascade paths, including the
 restore subroute. The same rule applies to each row removed by a
 foreign key cascade. Other records and route templates keep their permissions.
 
@@ -213,6 +213,14 @@ Assign these permissions to roles. Public requests cannot read or change the
 trash. Audit any wildcard grants before deployment. An operator with root
 access can manage the full collection. The API sends `Cache-Control: private, no-store`.
 An authorized GET of the original path returns 404 until restoration.
+
+For a resource with a configured cascade, grant `DELETE <collection>/cascade/:uuid`
+to an active role. Replace `:uuid` with one ID to limit the scope. The SDK
+selects this route for `api.delete({ id, cascade: true })`. An ordinary
+DELETE grant, a catch-all method grant or a permission without a role
+cannot authorize a cascade. The ordinary route rejects a `cascade` query
+parameter or a request body. A resource without a cascade returns 409 and
+keeps the record intact.
 
 Restore and destroy require the deletion timestamp the operator inspected.
 A changed version returns 409. Restoring a record preserves any independent

@@ -89,12 +89,13 @@ describe("public permission defaults", () => {
       "/api/demo/trash",
       "/api/demo/trash/:uuid/restore",
       "/api/demo/trash/:uuid",
+      "/api/demo/cascade/:uuid",
     ];
     for (const [id, path] of routes.entries()) {
       await write("permissions", String(id), {
         id: String(id),
         type: "HTTP",
-        method: "GET",
+        method: path.includes("/cascade/") ? "DELETE" : "GET",
         path,
       });
     }

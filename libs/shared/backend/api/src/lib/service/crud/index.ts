@@ -20,7 +20,14 @@ import {
   type IDestroyRecord,
   type IDestroyResult,
 } from "../../repository/interface";
-import { IService } from "../interface";
+import type { IDeleteRecord, IService } from "../interface";
+import {
+  deleteCascade,
+  replaceCascadeChildren,
+  registerCascadeService,
+  restoreCascade,
+  supportsCascade,
+} from "../cascade";
 import { FindServiceProps } from "../../services/interfaces";
 import { IDumpResult, ISeedResult } from "../../configuration";
 import { ContentfulStatusCode } from "hono/utils/http-status";
@@ -125,6 +132,7 @@ export class Service<
     if (!previous) {
       this[serviceAppAssembly] = assembly;
       this.repository = this.scopeRepository(this.repository, assembly);
+      registerCascadeService(assembly, this, this.repository);
     }
   }
 
@@ -169,13 +177,28 @@ export class Service<
     return action.execute(props);
   }
 
-  async delete(props: { id: string }): Promise<DTO> {
+  protected async deleteCascadeChildren(id: string): Promise<void> {
+    await replaceCascadeChildren(this.appAssembly, this.repository, id);
+  }
+
+  supportsCascade(): boolean {
+    return supportsCascade(this.appAssembly, this.repository);
+  }
+
+  async delete(props: IDeleteRecord): Promise<DTO> {
     const action = new DeleteAction(this.repository);
+    if (props.cascade === true) {
+      return deleteCascade(this.appAssembly, this.repository, props.id, () =>
+        action.execute({ id: props.id }),
+      );
+    }
     return action.execute(props);
   }
 
   async restore(props: IRestoreRecord): Promise<DTO> {
-    return this.repository.restore(props);
+    return restoreCascade(this.appAssembly, this.repository, props, () =>
+      this.repository.restore(props),
+    );
   }
 
   async destroy(props: IDestroyRecord): Promise<IDestroyResult> {

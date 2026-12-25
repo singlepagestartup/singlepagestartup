@@ -694,6 +694,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
     },
     delete: (props?: {
       id?: IDeleteMutationProps<T>["id"];
+      cascade?: IDeleteMutationProps<T>["cascade"];
       params?: IDeleteMutationProps<T>["params"];
       options?: IDeleteMutationProps<T>["options"];
       reactQueryOptions?: any;

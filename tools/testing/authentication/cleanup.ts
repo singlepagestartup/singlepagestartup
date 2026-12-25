@@ -26,7 +26,8 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, DrizzleQueryError, eq, gte, inArray, sql } from "drizzle-orm";
+import { PostgresError } from "postgres";
 import { cleanAccount, cleanPurchase, cleanWallet } from "../browser-cleanup";
 
 import { cleanConsultations } from "./consultation-cleanup";
@@ -39,9 +40,22 @@ interface IRun {
   registrationIds: Set<string>;
 }
 
+export async function cleanVisitors(run: IRun) {
+  try {
+    await removeVisitors(run);
+  } catch (error) {
+    // A final browser request can still be writing consistency generations.
+    // Retry once only after PostgreSQL has rolled back the cleanup transaction.
+    const cause = error instanceof DrizzleQueryError ? error.cause : error;
+    if (!(cause instanceof PostgresError) || cause.code !== "40P01")
+      throw error;
+    await removeVisitors(run);
+  }
+}
+
 // Only new guests observed in the test contexts are eligible, including after logout.
 // An unexpected existing account must never be treated as a test fixture.
-export async function cleanVisitors({
+async function removeVisitors({
   started,
   guests,
   emails,

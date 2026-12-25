@@ -694,14 +694,14 @@ both write and authentication limits.
 Authentication retains stricter, independent windows of
 `RBAC_RATE_LIMIT_WINDOW_IN_SECONDS` (default 60):
 
-| Routes under `/api/rbac/subjects/authentication`      | Counter                        | Default                        |
-| ----------------------------------------------------- | ------------------------------ | ------------------------------ |
-| `POST /email-and-password/authentication`             | IP: all calls; login: failures | 20 / 10, plus 50 failures/hour |
-| `POST /email-and-password/forgot-password`            | IP and normalized email        | 20 / 10                        |
+| Routes under `/api/rbac/subjects/authentication`     | Counter                        | Default                        |
+| ---------------------------------------------------- | ------------------------------ | ------------------------------ |
+| `POST /email-and-password/authentication`            | IP: all calls; login: failures | 20 / 10, plus 50 failures/hour |
+| `POST /email-and-password/forgot-password`           | IP and normalized email        | 20 / 10                        |
 | Registration code and verification                   | IP and normalized login        | 20 / 10                        |
-| Reset password, Ethereum authentication, OAuth steps   | IP per operation               | 20                             |
-| Init and refresh                                      | IP                             | 60                             |
-| Wrong operator secret on any protected route          | IP                             | 10                             |
+| Reset password, Ethereum authentication, OAuth steps | IP per operation               | 20                             |
+| Init and refresh                                     | IP                             | 60                             |
+| Wrong operator secret on any protected route         | IP                             | 10                             |
 
 Settings are `RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS`,
 `RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT`,
@@ -1673,15 +1673,25 @@ The server removes private links scoped to this article and keeps the
 detached Website Builder Widgets protected. Other sections and attachments
 remain in place. A paid continuation needs at least one section or file.
 
-To delete the whole article, choose **Delete article** in **My publications**
-and confirm the title. The Subject SDK calls `deletePublication` with the
-signed-in Subject ID, profile ID and article ID. The server verifies both
-ownership links and deletes the article in the same transaction that revokes
-its grants on private sections, nested records, file metadata and streams.
-A role keeps access to a shared Widget and its children if it has an
-explicit GET grant on another surviving placement of that Widget, including
-a `default` placement. Deleting a record through the ordinary admin form
-leaves permissions on surviving records unchanged.
+To move an article to the trash, choose **Delete article** in **My publications**
+and confirm the title. The editor calls `deletePublication` with the signed-in
+Subject ID, profile ID, article ID and `cascade: true`. The SDK sends
+`DELETE /api/rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}?cascade=true`.
+The server verifies the profile and article ownership links and checks the
+author's personal GET grants on each private placement and its Widget.
+An author cannot remove someone else's Widget by attaching it to an article.
+
+With `cascade=true`, the article, its private section and file placements,
+and the Widgets used only by those sections move to the trash together.
+Restoring the article restores the same group. Shared Widgets, ordinary
+placements and files stay in place. Omitting `cascade` or passing `false` moves only the article.
+The route returns HTTP 422 for a request body, repeated or unknown query
+parameters, or values other than `true` and `false`.
+
+Both modes revoke access through this article to private sections, nested
+records, file metadata and streams in the same transaction. A role keeps
+access to a shared Widget and its children if it has an explicit GET grant
+on another surviving placement of that Widget, including a `default` placement.
 
 Before revoking access or granting it to new material, the server checks
 the exact GET grants on each private section and file placement. Each must

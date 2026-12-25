@@ -71,8 +71,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
         module = part.slice(0, -7);
       }
       if (!UUID_VALUE_REGEX.test(part)) continue;
-      // CRUD trash paths use the same record identity as the live collection.
-      const end = parts[i - 1] === "trash" ? i - 1 : i;
+      // Lifecycle routes use the same record identity as the live collection.
+      const end = ["trash", "cascade"].includes(parts[i - 1]) ? i - 1 : i;
       const collection = parts[end - 1];
       const route = parts.slice(0, end).join("/");
       // The order-work API addresses a file under its order's artifacts.

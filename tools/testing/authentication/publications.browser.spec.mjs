@@ -40,7 +40,7 @@ test("subscription.cart · Читатель видит в корзине выб�
  * BDD Scenario: открытая статья с закрытым вложением.
  * Given: новый автор публикует введение и добавляет файл только для владельца.
  * When: автор скачивает файл, а гость открывает статью и прямую ссылку до и после регистрации.
- * Then: скачанные байты совпадают с исходными, гость видит введение. В чужом аккаунте файл тоже закрыт.
+ * Then: скачанные байты совпадают с исходными, гость видит введение. После удаления публикации файл недоступен и автору.
  */
 test("publication.private-file · Автор скачивает вложение, гостю доступно только введение", async () => {
   const author = await visitors.arrive();
@@ -80,8 +80,8 @@ test("publication.private-file · Автор скачивает вложение
     expect(
       (await guest.page.locator("body").innerText()).includes(attachment.name),
     ).toBe(false);
-    const readFile = () =>
-      guest.page.evaluate(async (url) => {
+    const readFile = (reader = guest.page) =>
+      reader.evaluate(async (url) => {
         const response = await fetch(url);
         return {
           status: response.status,
@@ -95,7 +95,29 @@ test("publication.private-file · Автор скачивает вложение
     expect(await session(guest.page, true)).toBe(guest.id);
     expect(guest.id).not.toBe(author.id);
     expect(await readFile()).toEqual({ status: 403, bytes: 0, filename: null });
-    await steps.removePublication(page, title);
+    const [removed] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "DELETE" &&
+          response.url().includes("/publications/"),
+      ),
+      steps.removePublication(page, title),
+    ]);
+    const removal = new URL(removed.url());
+    expect(removal.origin).toBe(visitors.servers.api);
+    expect(removal.pathname).toStartWith(
+      `/api/rbac/subjects/${author.id}/social-module/profiles/`,
+    );
+    expect(removal.searchParams.getAll("cascade")).toEqual(["true"]);
+    expect(removed.status()).toBe(200);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page
+      .getByText("У этого профиля пока нет публикаций.", { exact: true })
+      .waitFor();
+    const denied = await readFile(page);
+    expect([403, 404]).toContain(denied.status);
+    expect(denied.bytes).toBe(0);
+    expect(denied.filename).toBeNull();
   } finally {
     await cleanPublication(author.id, title, attachment.name);
   }

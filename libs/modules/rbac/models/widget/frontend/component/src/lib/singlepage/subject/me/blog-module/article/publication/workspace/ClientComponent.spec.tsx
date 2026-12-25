@@ -6,10 +6,10 @@
  * Then: the dialog explains the conflict and closes only after the selected article is deleted.
  */
 import "@testing-library/jest-dom";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { queryClient } from "@sps/shared-frontend-client-api";
 import { Component as Widget } from "@sps/rbac/models/widget/frontend/component";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 
@@ -33,32 +33,89 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   Component: ({ children }: { children: (props: object) => unknown }) =>
     children({ authenticated: true, data: { id: "subject" } }),
 }));
-jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: {
-    publicationWorkspace: jest.fn(),
-    publicationProducts: jest.fn(),
-    deletePublication: jest.fn(),
-  },
+jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
+  ...jest.requireActual("@sps/rbac/models/subject/sdk/model"),
+  clientHost: "https://public.test",
+  serverHost: "https://internal.test",
 }));
+jest.mock("@sps/shared-frontend-client-utils", () => ({
+  ...jest.requireActual("@sps/shared-frontend-client-utils"),
+  saturateHeaders: () => ({ Authorization: "Bearer author" }),
+}));
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  queryClient.clear();
+});
+
+function publicationApi(articles: string[]) {
+  const root = "https://public.test/api/rbac/subjects/subject";
+  const profile = root + "/social-module/profiles/profile";
+  const requests: string[] = [];
+  const deleted: string[] = [];
+  const respond = (data: unknown) =>
+    new Response(JSON.stringify({ data }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const method = init?.method;
+    if (new Headers(init?.headers).get("Authorization") !== "Bearer author")
+      throw new Error("Missing author session");
+    if (
+      method === "GET" &&
+      url === root + "/blog-module/publications?profileId=profile"
+    ) {
+      return respond({
+        profiles: [{ id: "profile", title: { en: "Author" } }],
+        articles: articles
+          .filter((id) => !deleted.includes(id))
+          .map((id) => ({
+            id,
+            title: { en: id },
+            updatedAt: "2026-12-10T00:00:00.000Z",
+            visibility: "private",
+          })),
+        article: null,
+      });
+    }
+    if (method === "GET" && url === profile + "/publication-products") {
+      return respond({
+        products: [
+          {
+            productId: "product",
+            offerId: "offer",
+            storeId: "store",
+            title: { en: "Reader pass" },
+            type: "one_off",
+            slug: "pass",
+            prices: [],
+          },
+        ],
+        stores: [],
+        currencies: [],
+      });
+    }
+    if (method === "DELETE") {
+      requests.push(String(url));
+      if (url === profile + "/publications/second?cascade=true") {
+        if (requests.length === 1) {
+          return new Response(JSON.stringify({ message: "Access conflict" }), {
+            status: 409,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        deleted.push("second");
+        return respond({ id: "second" });
+      }
+    }
+    throw new Error(`Unexpected request ${method} ${url}`);
+  });
+  return requests;
+}
 
 it("confirms the selected article and keeps the dialog open when access is ambiguous", async () => {
   const user = userEvent.setup();
-  const remove = jest.mocked(subjectApi.deletePublication);
-  remove
-    .mockRejectedValueOnce({ status: 409 })
-    .mockResolvedValueOnce({ id: "second" });
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
-    data: {
-      profiles: [{ id: "profile", title: { en: "Author" } }],
-      articles: ["first", "second"].map((id) => ({
-        id,
-        title: { en: id },
-        updatedAt: "2026-12-10T00:00:00.000Z",
-        visibility: "private",
-      })),
-      article: null,
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  const requests = publicationApi(["first", "second"]);
   const variant = "subject-me-blog-module-publication-workspace";
   render(
     <Widget
@@ -70,7 +127,7 @@ it("confirms the selected article and keeps the dialog open when access is ambig
       socialModuleProfileId="profile"
     />,
   );
-  const trigger = screen.getByRole("button", {
+  const trigger = await screen.findByRole("button", {
     name: "Delete article · second",
   });
   const article = trigger.closest('[data-module="blog"][data-model="article"]');
@@ -78,7 +135,7 @@ it("confirms the selected article and keeps the dialog open when access is ambig
   expect(article).toHaveAttribute("data-variant", variant);
   await user.click(trigger);
   await user.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(remove).not.toHaveBeenCalled();
+  expect(requests).toEqual([]);
   await user.click(trigger);
   const dialog = screen.getByRole("alertdialog", { name: "Delete “second”?" });
   const confirm = within(dialog).getByRole("button", {
@@ -88,41 +145,20 @@ it("confirms the selected article and keeps the dialog open when access is ambig
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
     "Contact an administrator",
   );
-  expect(remove).toHaveBeenCalledWith({
-    id: "subject",
-    socialModuleProfileId: "profile",
-    articleId: "second",
-  });
+  const target =
+    "https://public.test/api/rbac/subjects/subject/social-module/profiles/profile/publications/second?cascade=true";
+  expect(requests).toEqual([target]);
   await user.click(confirm);
-  expect(remove).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(article).not.toBeInTheDocument());
+  expect(requests).toEqual([target, target]);
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Delete article · first" }),
+  ).toBeVisible();
 });
 
-it("distinguishes the publication product from its store offer", () => {
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
-    data: {
-      profiles: [{ id: "profile", title: { en: "Author" } }],
-      articles: [],
-      article: null,
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
-  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
-    data: {
-      products: [
-        {
-          productId: "product",
-          offerId: "offer",
-          storeId: "store",
-          title: { en: "Reader pass" },
-          type: "one_off",
-          slug: "pass",
-          prices: [],
-        },
-      ],
-      stores: [],
-      currencies: [],
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+it("distinguishes the publication product from its store offer", async () => {
+  publicationApi([]);
   const variant = "subject-me-blog-module-publication-products";
   render(
     <Widget
@@ -135,9 +171,9 @@ it("distinguishes the publication product from its store offer", () => {
     />,
   );
 
-  const product = screen
-    .getByText("Reader pass")
-    .closest('[data-module="ecommerce"][data-model="product"]');
+  const product = (await screen.findByText("Reader pass")).closest(
+    '[data-module="ecommerce"][data-model="product"]',
+  );
   expect(product).toHaveAttribute("data-id", "product");
   expect(product).toHaveAttribute("data-variant", variant);
   expect(

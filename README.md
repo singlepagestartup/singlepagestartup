@@ -475,6 +475,7 @@ WebSocket path reconciles other subscribed clients and derived changes.
 | POST /model                   | Create a new entity (CreateHandler)                                       |
 | PATCH /model/:id              | Update an entity by ID (UpdateHandler)                                    |
 | DELETE /model/:id             | Hide a record and keep its ID, variant and deletion time                  |
+| DELETE /model/cascade/:id     | Hide the record and its configured descendants with a separate grant      |
 | GET /model/trash              | List deleted records visible to the caller                                |
 | GET /model/trash/count        | Count the same records before pagination                                  |
 | GET /model/trash/:id          | Inspect one deleted record                                                |
@@ -490,6 +491,12 @@ The shared `DatabaseRepository` excludes deleted rows before filtering,
 ordering, pagination and counting. A link drops out of normal queries while
 either endpoint is hidden. Restoring an endpoint makes its active links
 visible again. A link deleted separately needs its own restore.
+
+Both admin versions delete a single record. For a configured resource,
+`api.delete({ id, cascade: true })` selects the separate cascade route.
+The article editor requests a cascade through Subject after confirming the
+author's choice. Restoring the article also restores its own archived branch.
+See [cascade configuration](libs/shared/backend/api/README.md#cascade-deletion).
 
 In Admin V2, open **Deleted** to restore a row or confirm permanent removal.
 The SDK accepts `params: { deleted: "only" }` on `find`, `count` and `findById`.

@@ -9,6 +9,11 @@ import {
 } from "../repository/interface";
 import { FindServiceProps } from "../services/interfaces";
 
+export interface IDeleteRecord {
+  id: string;
+  cascade?: boolean;
+}
+
 export interface IService<DTO extends Record<string, unknown>> {
   describe?: () => IResourceDescription | undefined;
   /**
@@ -25,7 +30,8 @@ export interface IService<DTO extends Record<string, unknown>> {
   create: (props: { data: DTO }) => Promise<DTO | null>;
   restore?: (props: IRestoreRecord) => Promise<DTO>;
   destroy?: (props: IDestroyRecord) => Promise<IDestroyResult>;
-  delete: (props: { id: string }) => Promise<DTO | null>;
+  supportsCascade?(): boolean;
+  delete: (props: IDeleteRecord) => Promise<DTO | null>;
   update: (props: { id: string; data: DTO }) => Promise<DTO | null>;
   dump: (props?: { dumps: IDumpResult[] }) => Promise<IDumpResult>;
   seed: (props?: { seeds: ISeedResult[] }) => Promise<ISeedResult>;

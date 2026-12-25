@@ -1,7 +1,12 @@
 import { createModules } from "@sps/broadcast/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI, type IRepository } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  type IDeleteRecord,
+  DI,
+  type IRepository,
+} from "@sps/shared-backend-api";
 import { logger } from "@sps/backend-utils";
 import type { ISelectSchema } from "@sps/broadcast/models/message/backend/repository/database";
 import { Repository } from "../../repository";
@@ -62,7 +67,7 @@ export class Service extends CRUDService<ISelectSchema> {
     return super.update(props);
   }
 
-  async delete(props: { id: string }) {
+  async delete(props: IDeleteRecord) {
     await this.requireOrdinaryMessage(props.id);
     return super.delete(props);
   }

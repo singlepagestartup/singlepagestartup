@@ -7,6 +7,46 @@ authorization and output schema. They do not infer publication or permissions
 from a variant name. Callers select records through ordinary filters. Host Page
 owns its public URL and sitemap policy separately from generic CRUD reads.
 
+## Cascade deletion
+
+`CRUDService.delete({ id })` archives one record. With `cascade: true`, the shared
+service resolves the services registered in the current app assembly. It follows
+only enabled relations from the left endpoint to the right. A missing policy or
+`mode: "off"` disables traversal. The generator leaves new relations off.
+
+For example, the Blog relation from articles to Website Builder widgets uses
+the following repository setting.
+
+```ts
+cascade: {
+  owner: "articleId",
+  child: "websiteBuilderModuleWidgetId",
+  mode: "owned",
+  variants: ["private"],
+}
+```
+
+- `owned` archives the placement and walks its right endpoint if no other
+  placement uses it. Hidden placements still count as references.
+- `link` archives the placement alone. Attached files keep their own lifecycle.
+- `variants` selects placement variants. `childVariants` can additionally require
+  a matching child before deletion. Leave both unset to accept all variants.
+
+The service validates endpoint order against the table and identifies each
+record by table and ID. This allows parent and child to share a table. A cycle,
+missing required service or failed child operation rolls back the transaction.
+Each record passes through its own service. The root is archived last.
+
+Restore the root using its exact `deletedAt`. The server validates the recorded
+branch against the current relationships and restores the root first. It skips
+records already deleted before this operation. Permanent removal remains local
+and does not invoke this traversal.
+
+The generic REST endpoint requires [its own role permission](../../../modules/rbac/models/permission/README.md#deleted-records).
+The author endpoint accepts `cascade=true` within the Subject operation and
+checks the author, article and section permissions. Ordinary admin deletion
+does not opt in.
+
 ## Partial updates
 
 `updateFirstByField` validates a patch against the partial insert schema. Omitted

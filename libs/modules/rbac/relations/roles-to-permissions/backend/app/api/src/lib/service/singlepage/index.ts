@@ -3,6 +3,7 @@ import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
+import { privateRecordResource } from "@sps/shared-utils";
 import { Table } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import type { Repository } from "../../repository";
 
@@ -48,7 +49,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const result = await this.module.permission.resolveByRoute(props);
     if (!result.permission) return result;
     const { id, path } = result.permission;
-    const privateRoute = /\/trash(?:\/|$)/.test(path);
+    const privateRoute = privateRecordResource(path);
     if (!privateRoute && !(await this.restrictedPermissionIds([id])).has(id)) {
       return result;
     }

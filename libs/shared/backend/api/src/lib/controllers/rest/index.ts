@@ -127,9 +127,14 @@ export class Controller<
     return handler.execute(c, next);
   }
 
-  public async delete(c: Context, next: any): Promise<Response> {
+  public async delete(c: Context, _next: any): Promise<Response> {
     const handler = new DeleteHandler<Context, DTO>(this.recordService);
-    return handler.execute(c, next);
+    return handler.execute(c);
+  }
+
+  public async deleteCascade(c: Context): Promise<Response> {
+    const handler = new DeleteHandler<Context, DTO>(this.recordService);
+    return handler.execute(c, { cascade: true });
   }
 
   public async restore(c: Context): Promise<Response> {
@@ -175,6 +180,7 @@ export class Controller<
     add("/:uuid", "GET", "/trash/:uuid");
     add("/:uuid", "POST", "/trash/:uuid/restore", this.restore);
     add("/:uuid", "DELETE", "/trash/:uuid", this.destroy);
+    add("/:uuid", "DELETE", "/cascade/:uuid", this.deleteCascade);
     all.push(...routes);
     for (const route of all) {
       const handler = route.handler.bind(this);

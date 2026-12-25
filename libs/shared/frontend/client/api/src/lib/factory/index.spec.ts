@@ -73,6 +73,44 @@ describe("factory mutation onSuccess merge", () => {
     jest.clearAllMocks();
   });
 
+  it("uses a separate DELETE path only when the hook or mutation opts into cascade", async () => {
+    const id = "32f2a40f-10c8-4992-b29a-f37743c717ed";
+    const client = makeClient();
+    const api = makeApi(client);
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({ data: { id } }));
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: { cookie: "" },
+    });
+    try {
+      const byId = api.delete({ id, cascade: true }) as any;
+      const ordinary = api.delete() as any;
+      await ordinary.mutationFn({ id });
+      await ordinary.mutationFn({ id, cascade: true });
+      await byId.mutationFn({});
+      await byId.mutationFn({ cascade: false });
+      const active = ROUTE + "/" + id;
+      const cascade = ROUTE + "/cascade/" + id;
+      expect(
+        request.mock.calls.map(([url, init]) => {
+          const target = new URL(String(url));
+          return [init?.method, target.pathname, target.search];
+        }),
+      ).toEqual([
+        ["DELETE", active, ""],
+        ["DELETE", cascade, ""],
+        ["DELETE", cascade, ""],
+        ["DELETE", active, ""],
+      ]);
+    } finally {
+      request.mockRestore();
+      Reflect.deleteProperty(globalThis, "document");
+      client.clear();
+    }
+  });
+
   it.each([true, false])(
     "passes publicRead=%s only to the current admin collection",
     async (publicRead) => {

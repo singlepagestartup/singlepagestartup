@@ -1,5 +1,8 @@
 import { authorization } from "@sps/backend-utils";
-import type { IRecordAccess } from "@sps/shared-backend-api";
+import {
+  currentCascadeRoot,
+  type IRecordAccess,
+} from "@sps/shared-backend-api";
 import {
   RBAC_PRIVILEGED_CONTEXT_KEY,
   publicationPrivateMaterialVariant,
@@ -73,6 +76,17 @@ export class Service implements IRecordAccess {
       return;
     }
     const restore = action === "restore";
+    // A cascade hides placements before their article. Its other placements
+    // are still visible here but cannot retain access on behalf of this article.
+    const root =
+      !restore &&
+      (route === widgetPlacementRoute || route === filePlacementRoute)
+        ? currentCascadeRoot()
+        : undefined;
+    const deletingArticleId =
+      root?.route === articleRoute && root.id === row.articleId
+        ? root.id
+        : undefined;
     if (route === articleRoute) {
       const { widgets, files } =
         await this.subject.repository.publicationPlacements(row.id);
@@ -99,12 +113,14 @@ export class Service implements IRecordAccess {
           websiteBuilderModuleWidgetId: row.websiteBuilderModuleWidgetId,
         },
         restore,
+        deletingArticleId,
       );
     } else if (route === filePlacementRoute && row.variant === "private") {
       await this.subject.publicationGrants.synchronizeFile(
         row.id,
         row.fileStorageModuleFileId,
         restore,
+        deletingArticleId,
       );
     }
   }

@@ -415,7 +415,11 @@ storage together and test recovery before changing the release.
 2. Run `npx nx run api:db:dump` from the repository root. Each enabled
    repository receives one `data/<id>.json` per row. The `deletedAt` field
    contains either the deletion time or `null`. Older JSON without this
-   field cannot restore a deleted row.
+   field cannot restore a deleted row. A row deleted in a cascade may also
+   carry `__cascade` with its operation ID and restore order. This metadata
+   travels in the same JSON and follows the local ID mapping. Keep the
+   corresponding placements if you want to restore the branch as a unit.
+   Run the provider migrations before importing these files.
 3. Review the JSON before sharing it or building an image. Treat Git, CI
    logs, build caches and registries as private whenever enabled records
    contain restricted content, personal data or file metadata. Permissions

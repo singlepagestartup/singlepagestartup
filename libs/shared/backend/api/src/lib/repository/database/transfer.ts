@@ -8,7 +8,8 @@ import {
 } from "drizzle-orm";
 import type { PgTable, PgTableWithColumns } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { importedRecords } from "@sps/providers-db/schema";
+import { cascadeDeletions, importedRecords } from "@sps/providers-db/schema";
+import { z } from "zod";
 import { seedScope } from "../../seeder/seed-records";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import type {
@@ -51,6 +52,38 @@ function version(value: unknown) {
     throw new Error("Validation error. JSON version is missing or invalid");
   }
   return new Date(time);
+}
+
+const cascadeMarker = z
+  .strictObject({
+    operation: z.string().regex(UUID_VALUE_REGEX),
+    position: z.int32().nonnegative(),
+  })
+  .optional();
+
+/** Match the exact deletion. Neither a shared timestamp nor a past batch is enough. */
+export async function includeCascade(db: Db, table: PgTable, rows: Row[]) {
+  if (!rows.some((row) => row.deletedAt)) return rows;
+  const members = await db
+    .select()
+    .from(cascadeDeletions)
+    .where(
+      and(
+        eq(cascadeDeletions.resource, getTableUniqueName(table)),
+        rows.length === 1
+          ? eq(cascadeDeletions.localId, rows[0].id)
+          : undefined,
+      ),
+    );
+  const byId = new Map(members.map((member) => [member.localId, member]));
+  return rows.map((row) => {
+    const member = byId.get(row.id);
+    if (!member || row.deletedAt?.getTime() !== member.deletedAt.getTime()) {
+      return row;
+    }
+    const { operation, position } = member;
+    return { ...row, __cascade: { operation, position } };
+  });
 }
 
 // Enabled endpoints normally resolve from the preceding model batch. Load
@@ -219,7 +252,15 @@ export async function transferRecords({
   for (const dump of rows) {
     const sourceId = dump.id;
     const binding = bySource.get(sourceId);
-    const incoming = await prepare({ ...dump }, seeds);
+    const { __cascade, ...record } = dump;
+    const marker = cascadeMarker.safeParse(__cascade);
+    if (
+      !marker.success ||
+      (marker.data && (!columns.deletedAt || !record.deletedAt))
+    ) {
+      throw new Error("Validation error. Invalid JSON cascade for " + resource);
+    }
+    const incoming = await prepare(record, seeds);
     for (const { field, transform } of config.seed.transformers ?? []) {
       if (keys.some((key) => key.key === field)) continue;
       const local = transform({ seeds, entity: { dump } });
@@ -229,8 +270,8 @@ export async function transferRecords({
     const lifecycle = Object.hasOwn(dump, "deletedAt");
     const hash = fingerprint(
       Object.fromEntries(
-        Object.entries({ deletedAt: null, ...dump }).filter(([key]) =>
-          Object.hasOwn(columns, key),
+        Object.entries({ deletedAt: null, ...dump }).filter(
+          ([key]) => key === "__cascade" || Object.hasOwn(columns, key),
         ),
       ),
     );
@@ -302,10 +343,17 @@ export async function transferRecords({
       result.push({ dump, new: old, old });
       continue;
     }
-    const sameLocalVersion =
+    let sameLocalVersion = false;
+    if (
       old &&
       localTime === time &&
-      fingerprint(old) === fingerprint({ ...values, id: localId });
+      (time > seen || hash !== binding?.fingerprint)
+    ) {
+      const [local] = await includeCascade(db, table, [old]);
+      sameLocalVersion =
+        fingerprint(local) ===
+        fingerprint({ ...values, id: localId, __cascade: marker.data });
+    }
     if (time === seen && hash !== binding?.fingerprint && !sameLocalVersion) {
       throw new Error("Conflict error. Divergent JSON version for " + resource);
     }
@@ -341,6 +389,41 @@ export async function transferRecords({
           .set(values)
           .where(eq(table.id, localId))
           .returning();
+      }
+      if (!old || time > localTime) {
+        // The trigger drops membership on restore or a new deletion. A newer
+        // dump may also remove or replace it without changing deletedAt.
+        if (
+          old?.deletedAt &&
+          old.deletedAt.getTime() === saved.deletedAt?.getTime()
+        ) {
+          await db
+            .delete(cascadeDeletions)
+            .where(
+              and(
+                eq(cascadeDeletions.resource, resource),
+                eq(cascadeDeletions.localId, localId),
+              ),
+            );
+        }
+        if (marker.data) {
+          const [inserted] = await db
+            .insert(cascadeDeletions)
+            .values({
+              resource,
+              localId,
+              deletedAt: saved.deletedAt,
+              ...marker.data,
+            })
+            .onConflictDoNothing()
+            .returning({ id: cascadeDeletions.localId });
+          if (!inserted) {
+            throw new Error(
+              "Conflict error. Duplicate cascade member or position for " +
+                resource,
+            );
+          }
+        }
       }
       await db
         .insert(importedRecords)

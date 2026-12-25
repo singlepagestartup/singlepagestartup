@@ -4,7 +4,11 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
-import { UUID_VALUE_REGEX, normalizeRoutePath } from "@sps/shared-utils";
+import {
+  UUID_VALUE_REGEX,
+  normalizeRoutePath,
+  privateRecordResource,
+} from "@sps/shared-utils";
 import { match } from "path-to-regexp";
 import { type IModel as IPermissionsToBillingModuleCurrencies } from "@sps/rbac/relations/permissions-to-billing-module-currencies/sdk/model";
 export type IResolveByRouteProps = {
@@ -116,7 +120,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     type: string;
     matchesTemplate: (path: string) => boolean;
     uuidPath?: string;
-    trashCollection?: string;
+    privateResource?: string;
   }) {
     const { method, type, matchesTemplate, uuidPath } = props;
     const permissions = await this.getTemplatePermissions({ method, type });
@@ -125,8 +129,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         permission.type === type &&
         permission.method.toUpperCase() === method.toUpperCase() &&
         permission.path.includes("[") &&
-        (!props.trashCollection ||
-          permission.path.startsWith(props.trashCollection + "/")) &&
+        (!props.privateResource ||
+          permission.path.startsWith(props.privateResource + "/")) &&
         matchesTemplate(permission.path),
     );
     if (template) {
@@ -142,9 +146,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         return uuid;
       }
     }
-    // A broad method grant predating the trash resource cannot authorize
-    // permanent removal. Root permissions are resolved independently.
-    if (props.trashCollection) return undefined;
+    // Broad grants cannot authorize a lifecycle operation.
+    // Root permissions are resolved independently.
+    if (props.privateResource) return undefined;
     return this.findExactPermission({ path: "*", method, type });
   }
 
@@ -160,7 +164,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         );
       },
       uuidPath: `${collection}/:uuid`,
-      trashCollection: collection.endsWith("/trash") ? collection : undefined,
+      privateResource: privateRecordResource(collection),
     });
   }
 
@@ -219,7 +223,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       method,
       type,
       matchesTemplate: (path) => this.matchTemplate(path, route),
-      trashCollection: route.match(/^(.+\/trash)(?:\/|$)/)?.[1],
+      privateResource: privateRecordResource(route),
       uuidPath: uuidPath === route ? undefined : uuidPath,
     });
   }

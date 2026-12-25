@@ -323,6 +323,8 @@ it.each([
   ["GET", "/trash/:uuid"],
   ["POST", "/trash/:uuid/restore"],
   ["DELETE", "/trash/:uuid"],
+  ["DELETE", "/cascade/:uuid"],
+  ["DELETE", "/cascade/[blog.categories.id]"],
 ])(
   "resolves %s %s independently of the active collection",
   async (method, path) => {
@@ -334,18 +336,31 @@ it.each([
       grant("rest", base + "/[...path]", method),
     ];
     const { resolve } = setup(permissions);
-    const target = base + path.replace(":uuid", recordId);
+    const target = base + path.replace(/:uuid|\[[^/]+\]/, recordId);
     expect((await resolve(target, method)).permission).toBeUndefined();
-    permissions.push(grant("trash", base + path, method));
-    expect((await resolve(target, method)).permission?.id).toBe("trash");
+    permissions.push(grant("specific", base + path, method));
+    expect((await resolve(target, method)).permission?.id).toBe("specific");
   },
 );
 
-it("limits a concrete trash permission to one record and method", async () => {
-  const path = "/api/blog/categories/trash/";
-  const { resolve } = setup([grant("one", path + recordId)]);
-  expect((await resolve(path + recordId)).permission?.id).toBe("one");
-  expect((await resolve(path + otherId)).permission).toBeUndefined();
-  expect((await resolve(path + recordId, "DELETE")).permission).toBeUndefined();
-  expect((await resolve(path)).permission).toBeUndefined();
-});
+it.each([
+  ["GET", "trash", "DELETE"],
+  ["DELETE", "cascade", "GET"],
+])(
+  "limits %s %s to the granted record and method",
+  async (method, resource, otherMethod) => {
+    const base = "/api/blog/categories/";
+    const path = base + resource + "/";
+    const { resolve } = setup([grant("one", path + recordId, method)]);
+    expect((await resolve(path + recordId, method)).permission?.id).toBe("one");
+    expect((await resolve(path + otherId, method)).permission).toBeUndefined();
+    expect(
+      (await resolve(path + recordId, otherMethod)).permission,
+    ).toBeUndefined();
+    expect((await resolve(path, method)).permission).toBeUndefined();
+    expect((await resolve(base + recordId, method)).permission).toBeUndefined();
+    expect(
+      (await resolve(base + "trash/" + recordId, "DELETE")).permission,
+    ).toBeUndefined();
+  },
+);

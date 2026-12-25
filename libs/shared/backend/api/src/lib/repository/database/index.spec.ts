@@ -822,7 +822,15 @@ describe("Database", () => {
       ];
       const repository = new Database(configuration);
       repository.db = {
-        select: () => ({ from: () => ({ orderBy: () => rows }) }),
+        select: () => ({
+          from: () => ({
+            orderBy: () => rows,
+            // A marker from an earlier deletion must not be exported.
+            where: () => [
+              { localId: "removed", deletedAt: new Date(0), position: 0 },
+            ],
+          }),
+        }),
       } as never;
       await repository.dump();
       expect(

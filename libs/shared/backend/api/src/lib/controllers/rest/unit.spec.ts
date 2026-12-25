@@ -12,6 +12,7 @@ import { Controller } from ".";
 import { Handler as CountHandler } from "./handler/count";
 import { type IController } from "../interface";
 import { Hono } from "hono";
+import { RBAC_PUBLIC_CONTEXT_KEY } from "@sps/shared-utils";
 import { z } from "zod";
 import {
   configureRecordAccess,
@@ -48,6 +49,65 @@ const findRoute = (controller: Controller<any>, path: string) => {
 };
 
 describe("REST Controller", () => {
+  it("deletes descendants only through a private, configured cascade route", async () => {
+    const route = "/api/blog/articles";
+    const id = "32f2a40f-10c8-4992-b29a-f37743c717ed";
+    const service = createService();
+    service.repository = {
+      configuration: { repository: { recordRoute: route } },
+    };
+    const existing = new Set([id, "placement"]);
+    service.delete.mockImplementation(
+      async (props: { id: string; cascade?: boolean }) => {
+        existing.delete(props.id);
+        if (props.cascade) existing.delete("placement");
+        return { id: props.id };
+      },
+    );
+    const app = new Hono<{
+      Variables: Record<typeof RBAC_PUBLIC_CONTEXT_KEY, boolean>;
+    }>();
+    let isPublic: boolean | undefined;
+    app.use(async (c, next) => {
+      if (isPublic !== undefined) c.set(RBAC_PUBLIC_CONTEXT_KEY, isPublic);
+      await next();
+    });
+    for (const binding of new Controller(service).httpRoutes) {
+      if (binding.method === "DELETE") {
+        app.delete(route + binding.path, binding.handler);
+      }
+    }
+    const method = "DELETE";
+    const active = route + "/" + id;
+    const cascade = route + "/cascade/" + id;
+    expect((await app.request(cascade, { method })).status).toBe(403);
+    isPublic = true;
+    expect((await app.request(cascade, { method })).status).toBe(403);
+    isPublic = false;
+    expect((await app.request(cascade, { method })).status).toBe(409);
+    service.supportsCascade = () => true;
+    expect(
+      (await app.request(active + "?cascade=true", { method })).status,
+    ).toBe(400);
+    expect(
+      (
+        await app.request(active, {
+          method,
+          body: JSON.stringify({ cascade: true }),
+        })
+      ).status,
+    ).toBe(400);
+    expect([...existing]).toEqual([id, "placement"]);
+    expect((await app.request(active, { method })).status).toBe(200);
+    expect([...existing]).toEqual(["placement"]);
+    existing.add(id);
+    const result = await app.request(cascade, { method });
+    expect(result.status).toBe(200);
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await result.json()).toEqual({ data: { id } });
+    expect(existing.size).toBe(0);
+  });
+
   it.each(["model", "relation"])(
     "returns only technical fields in a managed %s list and scopes count",
     async (type) => {
@@ -324,6 +384,12 @@ describe("REST Controller", () => {
     expect(restore).toHaveLength(1);
     expect(
       custom.httpRoutes.find((row) => row.path === "/trash/:uuid"),
+    ).toMatchObject({
+      method: "DELETE",
+      middlewares: [guard],
+    });
+    expect(
+      custom.httpRoutes.find((row) => row.path === "/cascade/:uuid"),
     ).toMatchObject({
       method: "DELETE",
       middlewares: [guard],

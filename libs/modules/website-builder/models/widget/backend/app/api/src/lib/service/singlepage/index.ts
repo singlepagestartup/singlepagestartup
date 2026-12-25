@@ -31,7 +31,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new PublicationMaterial(
       this.repository.publicationMaterials,
       this.modules.fileStorage.file,
-      this.module,
+      (id) => this.deleteCascadeChildren(id),
     );
   }
 
@@ -81,8 +81,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async removePublicationWidget(id: string) {
     return this.repository.inTransaction(async () => {
-      await this.replacePublicationMaterial(id, null);
-      await this.delete({ id });
+      await this.publicationComposition.find(id);
+      await this.delete({ id, cascade: true });
     });
   }
 

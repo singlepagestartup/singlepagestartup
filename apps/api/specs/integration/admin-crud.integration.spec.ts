@@ -24,6 +24,7 @@ import { bootstrap as bootstrapStage } from "@sps/crm/models/stage/backend/app/a
 import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import { Provider as KVProvider } from "@sps/providers-kv";
 import { api as subjects } from "@sps/rbac/models/subject/sdk/server";
+import { api as blogModuleArticleApi } from "@sps/blog/models/article/sdk/server";
 import { Hono } from "hono";
 import { createService as createTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
 import { api as walletLinks } from "@sps/billing/relations/transactions-to-wallets/sdk/server";
@@ -115,7 +116,29 @@ try {
   const readAsVisitor = (url) => request(url, "GET", undefined, guestOptions.headers);
   await assertStatus(await readAsVisitor(collection + "/" + privateProduct.id), 403);
   await assertStatus(await readAsVisitor(visible), 404);
-  const removed = await assertStatus(await request(collection + "/" + privateProduct.id, "DELETE"), 200);
+
+  // DELETE permission for one product cannot authorize the cascade resource.
+  const active = collection + "/" + privateProduct.id;
+  const cascade = collection + "/cascade/" + privateProduct.id;
+  const removeAsVisitor = (url) => request(url, "DELETE", undefined, guestOptions.headers);
+  const ordinaryDelete = await record(permission, { path: active, method: "DELETE", type: "HTTP" });
+  await record(rolesToPermissions, { roleId: reader.id, permissionId: ordinaryDelete.id });
+  await assertStatus(await removeAsVisitor(active + "?cascade=true"), 400);
+  await assertStatus(await request(active, "DELETE", { cascade: true }, guestOptions.headers), 400);
+  await assertStatus(await removeAsVisitor(cascade), 403);
+  const privateDelete = await record(permission, { path: cascade, method: "DELETE", type: "HTTP" });
+  await assertStatus(await removeAsVisitor(cascade), 403);
+  await assertStatus(await request(cascade, "DELETE", undefined, {}), 403);
+  const operator = await record(rbac.role, { slug: marker + "-operator", title: marker + "-operator" });
+  await record(rolesToPermissions, { roleId: operator.id, permissionId: privateDelete.id });
+  await assertStatus(await removeAsVisitor(cascade), 403);
+  await record(rbac.subjectsToRoles, { subjectId: visitor.id, roleId: operator.id });
+  // Access now succeeds. An unconfigured resource refuses the operation
+  // without silently deleting only the parent.
+  await assertStatus(await removeAsVisitor(cascade), 409);
+  await assertStatus(await removeAsVisitor(collection + "/cascade/" + otherProduct.id), 403);
+  assert.equal((await assertStatus(await request(active, "GET"), 200)).id, privateProduct.id);
+  const removed = await assertStatus(await removeAsVisitor(active), 200);
   await assertStatus(await request(collection + "/" + otherProduct.id, "DELETE"), 200);
   assert.equal((await assertStatus(await readAsVisitor(visible), 200)).id, privateProduct.id);
   // An unassigned permission must neither expose a row nor lock out root.
@@ -134,6 +157,26 @@ try {
     }), 403);
   }
   assert.equal((await assertStatus(await readAsVisitor(visible), 200)).id, privateProduct.id);
+
+  // A grant for one article authorizes only the opted-in SDK operation on it.
+  const article = await record(subject.modules.blog.article, { slug: marker + "-article" });
+  const articlePath = "/api/blog/articles/" + article.id;
+  const articleCascade = "/api/blog/articles/cascade/" + article.id;
+  const cascadeArticle = await record(permission, { path: articleCascade, method: "DELETE", type: "HTTP" });
+  await record(rolesToPermissions, { roleId: operator.id, permissionId: cascadeArticle.id });
+  await assertStatus(await removeAsVisitor(articlePath), 403);
+  const archived = await blogModuleArticleApi.delete({ id: article.id, cascade: true, options: guestOptions });
+  assert.equal(archived.id, article.id);
+  assert(archived.deletedAt);
+  await assertStatus(await request(articlePath, "GET"), 404);
+  const articleTrash = "/api/blog/articles/trash/" + article.id;
+  await assertStatus(await readAsVisitor(articleTrash), 403);
+  assert.equal((await assertStatus(await request(articleTrash, "GET"), 200)).id, article.id);
+  assert.equal((await permission.findById({ id: cascadeArticle.id })).id, cascadeArticle.id);
+  await blogModuleArticleApi.destroy({ id: article.id, deletedAt: archived.deletedAt, confirm: true, options });
+  assert(!await permission.findById({ id: cascadeArticle.id }));
+  assert(!await permission.findById({ id: cascadeArticle.id, params: { deleted: "only" } }));
+  assert.equal((await permission.findById({ id: privateDelete.id })).id, privateDelete.id);
 
   const currency = await record(billing.currency, { slug: marker + "-currency", title: marker, symbol: "T", minorUnitDigits: 2 });
   const wallet = await record(billing.wallet, {variant: marker});

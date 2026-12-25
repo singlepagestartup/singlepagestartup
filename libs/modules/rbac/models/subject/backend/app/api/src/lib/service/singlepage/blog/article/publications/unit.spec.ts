@@ -559,6 +559,9 @@ it("rejects edits and removals when the author owns the placement but lacks a gr
       removedPlacementIds: [placementId],
     }),
   ).rejects.toThrow("Publication is unavailable");
+  await expect(f.service.delete({ ...scope, cascade: true })).rejects.toThrow(
+    "Publication is unavailable",
+  );
   await f.setRole(widget, ["GET"], "personal-owner", true);
   expect((await f.service.workspace(scope)).article).toEqual(saved);
 });

@@ -1,3 +1,4 @@
+import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 import { route as recordRoute } from "@sps/website-builder/relations/buttons-arrays-to-buttons/sdk/model";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
@@ -14,6 +15,13 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        cascade: {
+          owner: "buttonsArrayId",
+          child: "buttonId",
+          mode: "owned",
+          variants: [publicationPrivateMaterialVariant],
+          childVariants: [publicationPrivateMaterialVariant],
+        },
         recordRoute,
         Table: Table,
         insertSchema,

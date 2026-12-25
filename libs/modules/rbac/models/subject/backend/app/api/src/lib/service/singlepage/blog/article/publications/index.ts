@@ -50,6 +50,10 @@ interface IArticleScope extends IProfileScope {
   articleId: string;
 }
 
+interface IDeleteArticleScope extends IArticleScope {
+  cascade?: boolean;
+}
+
 function filter(fields: Record<string, string | string[]>) {
   return {
     params: {
@@ -719,7 +723,7 @@ export class Service {
     return roleIds;
   }
 
-  delete(scope: IArticleScope) {
+  delete(scope: IDeleteArticleScope) {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
       const [placements, files, access] = await Promise.all([
@@ -737,9 +741,13 @@ export class Service {
           files.map(({ placement }) => placement.id),
         );
       }
-      // The record owner recalculates shared grants in this transaction.
-      // Keep placements and image files for restore.
-      await this.blog.article.delete({ id: article.id });
+      if (scope.cascade && placements.length) {
+        await this.assertOwnedWidgets(scope.subjectId, placements);
+      }
+      // The article and placement lifecycle hooks reconcile grants in this transaction.
+      await this.blog.article.delete(
+        scope.cascade ? { id: article.id, cascade: true } : { id: article.id },
+      );
       return { id: article.id };
     });
   }

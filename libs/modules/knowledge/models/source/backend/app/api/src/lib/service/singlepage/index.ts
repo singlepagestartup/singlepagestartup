@@ -870,7 +870,10 @@ export class Service extends CRUDService<Source> {
       if (props.action === "create") {
         relation = await relationService.create({ data: props.data });
       } else if (props.action === "delete") {
-        relation = await relationService.delete({ id: props.id! });
+        relation = await relationService.delete({
+          id: props.id!,
+          cascade: props.cascade,
+        });
       } else if (props.action === "restore") {
         relation = await relationService.restore({
           id: props.id!,
