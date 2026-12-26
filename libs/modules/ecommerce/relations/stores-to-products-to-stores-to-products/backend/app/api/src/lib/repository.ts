@@ -3,6 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
   DatabaseRepository,
+  trackRepositoryRead,
   consistencyContext,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
@@ -28,6 +29,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockOfferProducts(offerIds: string[]) {
+    await trackRepositoryRead(Offer, this.db, {
+      and: [{ column: "id", method: "inArray", value: offerIds }],
+    });
+    await trackRepositoryRead(Product, this.db);
     // Lock both offers and their Products before the service reads validation data.
     await this.db
       .select({ id: Offer.id })
@@ -39,6 +44,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockById(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [record] = await this.db
       .select()
       .from(Table)

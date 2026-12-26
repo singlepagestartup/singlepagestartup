@@ -101,10 +101,18 @@ ordering and top-K candidates, including records outside the returned page.
 Custom row locks also register their Table scope. Advisory locks and schema
 maintenance queries contain no reusable entity result.
 
-Run `node tools/dev/audit-consistency-reads.mjs` to inventory runtime SQL reads
-and reject a custom reader without an adapter in its owning function. This
-static guard does not prove the scope of an arbitrary SQL join; review the
-actual Table sources and predicates.
+Run `node tools/dev/audit-consistency-reads.mjs` to check custom reads in module
+APIs. It reports missing dependencies for Drizzle `FROM` and `JOIN` sources,
+including aliases and nested builders. A reader can register its own Table
+with `await this.trackRead()`. Register the source of `trackLinkedIds` before
+calling it. The helper registers the target. For a shared predicate, each
+caller must cover the tables it reads.
+
+The audit follows statically resolved calls and common conditional branches.
+Review dynamic SQL, callback dispatch, filters and transaction boundaries
+manually. Exercise the resulting cache behavior by changing a dependency
+while a second reader is open, including a change to an initially empty list.
+Run `npm run test:tools:testing` for the audit command's regression tests.
 
 `withConsistencyDatabase(tx, operation)` passes an operation's transaction to
 effective repositories without mutating singleton services. Explicit repository

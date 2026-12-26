@@ -13,6 +13,10 @@ import {
 } from "@sps/shared-backend-api";
 import {
   publicationImageDirectory,
+  publicationDownloadDirectory,
+  publicPublicationDownloadVariant,
+  publicationVideoDirectory,
+  publicPublicationVideoVariant,
   publicPublicationImageVariant,
   route,
 } from "@sps/file-storage/models/file/sdk/model";
@@ -53,12 +57,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.publicationImageScope?.track(this.db);
   }
 
-  private get visibleImage() {
+  private get visibleMedia() {
     return this.publicationImageScope
       ? or(
           // Only the separately authorized deleted collection can reach it.
           isNotNull(Table.deletedAt),
-          ne(Table.variant, publicPublicationImageVariant),
+          and(
+            ne(Table.variant, publicPublicationImageVariant),
+            ne(Table.variant, publicPublicationVideoVariant),
+            ne(Table.variant, publicPublicationDownloadVariant),
+          ),
           this.publicationImageScope.condition,
         )
       : undefined;
@@ -67,7 +75,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   protected override get readScope() {
     return and(
       or(isNull(Table.privateDigest), isNotNull(Table.deletedAt)),
-      this.visibleImage,
+      this.visibleMedia,
     );
   }
 
@@ -75,7 +83,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     // Only the locked attachment can follow its parent. Reads and updates
     // keep their normal scope even inside a cascade.
     const id = currentCascadeMemberId(Table);
-    if (!id) return { read: this.visibleImage, write: this.visibleImage };
+    if (!id) return { read: this.visibleMedia, write: this.visibleMedia };
     const attachment = eq(Table.id, id);
     return { read: attachment, write: attachment };
   }
@@ -120,7 +128,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           activeRecord(Table),
           eq(Table.id, id),
-          this.visibleImage,
+          this.visibleMedia,
           await recordReadScope(route, Table.id),
         ),
       )
@@ -158,7 +166,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   protected override async prepareSeedRecord(data: Record<string, any>) {
     if (
       data.privateDigest ||
-      data.file?.includes(publicationImageDirectory + "/")
+      data.file?.includes(publicationImageDirectory + "/") ||
+      data.file?.includes(publicationVideoDirectory + "/") ||
+      data.file?.includes(publicationDownloadDirectory + "/")
     ) {
       await this.requireSeedIdentity({
         id: data.id,
@@ -238,6 +248,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   // A deleted link can be restored and still owns a reference to the file.
   async hasFileReferences(id: string) {
+    // The set of inbound foreign keys is dynamic. Never cache this cleanup check.
+    const context = consistencyContext.getStore();
+    if (context) context.complete = false;
     const references = await this.db.execute<{
       schema_name: string;
       table_name: string;
@@ -267,7 +280,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return result.linked;
   }
 
-  async insertPublicationImage(data: typeof Table.$inferInsert) {
+  async insertPublicationMedia(data: typeof Table.$inferInsert) {
     const values = this.insertSchema.parse(data) as typeof Table.$inferInsert;
     return this.inTransaction(async () => {
       // The URL contains a preallocated UUID. This insert preserves it instead of generating another ID.

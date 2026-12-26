@@ -274,6 +274,9 @@ export class CatalogQueries {
       "attribute-keys": AttributeKey,
       attributes: Attribute,
     }[kind];
+    await trackRepositoryRead(table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [record] = await this.db
       .select({ updatedAt: table.updatedAt })
       .from(table)
@@ -516,22 +519,7 @@ export class CatalogQueries {
     return { items, total: row.total };
   }
 
-  storeCatalogProducts(input: IStoreCatalogPage) {
-    return this.storeProductPage(input, (visible) =>
-      this.db
-        .select()
-        .from(EcommerceProduct)
-        .where(and(activeRecord(EcommerceProduct), visible))
-        .orderBy(EcommerceProduct.id)
-        .limit(input.limit)
-        .offset(input.offset),
-    );
-  }
-
-  private async storeProductPage<TItem>(
-    input: IStoreCatalogPage,
-    readPage: (visible: SQL | undefined) => PromiseLike<TItem[]>,
-  ) {
+  async storeCatalogProducts(input: IStoreCatalogPage) {
     const { storeId, offerVariants, search } = input;
     await trackRepositoryRead(EcommerceOffer, this.db, {
       and: [{ column: "storeId", method: "eq", value: storeId }],
@@ -561,7 +549,13 @@ export class CatalogQueries {
       : undefined;
     const visible = and(exists(belongsToStore), matches);
     const [items, [row]] = await Promise.all([
-      readPage(visible),
+      this.db
+        .select()
+        .from(EcommerceProduct)
+        .where(and(activeRecord(EcommerceProduct), visible))
+        .orderBy(EcommerceProduct.id)
+        .limit(input.limit)
+        .offset(input.offset),
       this.db
         .select({ total: count() })
         .from(EcommerceProduct)

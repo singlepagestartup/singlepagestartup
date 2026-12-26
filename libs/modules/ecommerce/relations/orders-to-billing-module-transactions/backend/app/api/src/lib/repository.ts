@@ -164,6 +164,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return source;
   }
   async lineOrderId(id: string) {
+    await trackRepositoryRead(Line, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [line] = await this.db
       .select({ orderId: Line.orderId })
       .from(Line)

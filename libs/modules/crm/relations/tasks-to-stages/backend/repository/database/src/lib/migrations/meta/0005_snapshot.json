@@ -1,5 +1,5 @@
 {
-  "id": "d642beb0-2406-44b9-8d87-551a7cec453f",
+  "id": "ced60127-02a1-4e9c-8f96-0aa263901701",
   "prevId": "974c5bc7-c8d3-4afc-855e-892a703c405d",
   "version": "7",
   "dialect": "postgresql",
@@ -216,7 +216,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sps_cm_tasks_to_stages\".\"variant\" <> 'history'",
+          "where": "\"sps_cm_tasks_to_stages\".\"variant\" <> 'history' AND \"sps_cm_tasks_to_stages\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -232,7 +232,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sps_cm_tasks_to_stages\".\"variant\" = 'current'",
+          "where": "\"sps_cm_tasks_to_stages\".\"variant\" = 'current' AND \"sps_cm_tasks_to_stages\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

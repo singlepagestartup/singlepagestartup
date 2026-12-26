@@ -249,6 +249,11 @@ export async function transferRecords({
       candidates.push(row);
       byKey.set(key, candidates);
     }
+  // Release active-only unique keys before inserting replacements in this batch.
+  // Directory order has no relationship to the order of lifecycle changes.
+  rows.sort(
+    (a, b) => Number(Boolean(b.deletedAt)) - Number(Boolean(a.deletedAt)),
+  );
   for (const dump of rows) {
     const sourceId = dump.id;
     const binding = bySource.get(sourceId);

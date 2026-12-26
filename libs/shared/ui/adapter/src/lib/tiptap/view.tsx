@@ -40,8 +40,11 @@ export interface ITipTapEditorProps {
   placeholder?: string;
   disabled?: boolean;
   allowCopyButton?: boolean;
-  blockMenu?: boolean;
+  autoFocus?: boolean;
+  blockMenu?: boolean | "custom";
   onInsertPhoto?: (file: File) => string | undefined;
+  onInsertVideo?: (file: File) => string | undefined;
+  onInsertSlides?: (files: File[]) => string[] | undefined;
   onPhotoError?: (message: string) => void;
   blockActions?: ITipTapBlockAction[];
   resolvePhotoSrc?: TResolvePhotoSrc;
@@ -88,6 +91,10 @@ export const TipTap = forwardRef<HTMLInputElement, ITipTapProps>(
         typography={props.typography}
         value={props.value}
         resolvePhotoSrc={props.resolvePhotoSrc}
+        sliders={props.sliders}
+        protectedBlocks={props.protectedBlocks}
+        downloads={props.downloads}
+        language={props.language}
         ref={ref}
       />
     );

@@ -16,6 +16,6 @@ export const Table = pgTable(
     pgCore
       .uniqueIndex("ee_store_one_primary")
       .on(t.variant)
-      .where(sql`${t.variant} = 'primary'`),
+      .where(sql`${t.variant} = 'primary' AND ${t.deletedAt} IS NULL`),
   ],
 );

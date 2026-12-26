@@ -17,6 +17,7 @@ import { Table as TransactionLink } from "@sps/rbac/relations/executions-to-bill
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async lockById(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [record] = await this.db
       .select()
       .from(Table)

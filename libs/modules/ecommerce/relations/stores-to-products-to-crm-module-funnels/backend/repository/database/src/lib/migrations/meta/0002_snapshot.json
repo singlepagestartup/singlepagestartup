@@ -1,5 +1,5 @@
 {
-  "id": "a9060ace-2866-40a1-a483-f9966dfc18c4",
+  "id": "27b22f96-6b2c-4fce-9a5e-b1333744d8b4",
   "prevId": "16e9e9fb-08b0-4029-a956-92bc8c67b67e",
   "version": "7",
   "dialect": "postgresql",
@@ -59,6 +59,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"sps_cm_funnels_to_offers\".\"deleted_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -74,6 +75,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"sps_cm_funnels_to_offers\".\"deleted_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

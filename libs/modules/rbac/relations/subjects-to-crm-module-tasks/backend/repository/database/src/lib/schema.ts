@@ -15,11 +15,15 @@ export const Table = pgTable(
     pgCore
       .uniqueIndex("rc_task_subject_role")
       .on(row.crmModuleTaskId, row.variant)
-      .where(sql`${row.variant} in ('customer', 'opened-by', 'active')`),
+      .where(
+        sql`${row.variant} in ('customer', 'opened-by', 'active') AND ${row.deletedAt} IS NULL`,
+      ),
     pgCore
       .uniqueIndex("rc_task_participant")
       .on(row.crmModuleTaskId, row.subjectId)
-      .where(sql`${row.variant} in ('default', 'active')`),
+      .where(
+        sql`${row.variant} in ('default', 'active') AND ${row.deletedAt} IS NULL`,
+      ),
     pgCore.index("rc_subject_tasks").on(row.subjectId, row.variant),
   ],
 );

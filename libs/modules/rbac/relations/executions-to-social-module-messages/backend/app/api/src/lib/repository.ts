@@ -77,6 +77,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async hasPublishedOutput(eventId: string, taskId?: string) {
+    if (taskId) await trackRepositoryRead(TaskStage, this.db);
+    await Promise.all([
+      trackRepositoryRead(Table, this.db),
+      trackRepositoryRead(Origin, this.db),
+    ]);
     const stage = alias(Origin, "published_execution_stage");
     const scoped =
       taskId &&
@@ -98,11 +103,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(TaskStage.taskId, taskId),
           ),
         );
-    if (scoped) await trackRepositoryRead(TaskStage, this.db);
-    await Promise.all([
-      trackRepositoryRead(Table, this.db),
-      trackRepositoryRead(Origin, this.db),
-    ]);
     const [published] = await this.db
       .select({ id: Table.id })
       .from(Table)

@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { DatabaseRepository } from "@sps/shared-backend-api";
+import { privateArticleFileVariants } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { Table } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
 
 @injectable()
@@ -11,7 +12,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       params: {
         filters: {
           and: [
-            { column: "variant", method: "eq", value: "private" },
+            {
+              column: "variant",
+              method: "inArray",
+              value: [...privateArticleFileVariants],
+            },
             { column: "articleId", method: "eq", value: articleId },
             ...(fileId
               ? [

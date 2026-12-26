@@ -5,7 +5,6 @@ import {
   consistencyContext,
   recordTableForRoute,
   DatabaseRepository,
-  type ISeedResult,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
@@ -165,9 +164,5 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ],
       },
     );
-  }
-
-  override seed(props?: { seeds: ISeedResult[] }) {
-    return this.inTransaction(() => super.seed(props));
   }
 }

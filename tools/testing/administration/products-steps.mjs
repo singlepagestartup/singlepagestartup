@@ -88,8 +88,14 @@ export async function answerProductPrompt(prompt, discard) {
   await prompt.waitFor({ state: "hidden" });
 }
 
-export async function filterProducts(page, id) {
-  await table(page).getByPlaceholder("Search entities...").fill(id);
+export async function filterProducts(page, value) {
+  await table(page).getByPlaceholder("Search entities...").fill(value);
+}
+
+export async function filterProductsBySlug(page, slug) {
+  await table(page).getByText("Field: Id", { exact: true }).click();
+  await page.getByRole("option", { name: "Field: Slug", exact: true }).click();
+  await filterProducts(page, slug);
 }
 
 export function productRow(page, id) {

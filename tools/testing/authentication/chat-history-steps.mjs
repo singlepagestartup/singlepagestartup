@@ -84,6 +84,10 @@ function timeline(page) {
   return page.getByRole("log", { name: "Сообщения" });
 }
 
+export async function readThreadMessages(page) {
+  return timeline(page).getByRole("article").allInnerTexts();
+}
+
 export async function readChatHistory(page) {
   await timeline(page).getByRole("article").first().waitFor();
   return {

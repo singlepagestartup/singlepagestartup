@@ -81,6 +81,62 @@ it.each([
   },
 );
 
+it("keeps a published video inline and treats the same video as a download when attached", () => {
+  const src = "/public/file-storage/dynamic/publication-videos/clip.webm";
+  const { container, rerender } = render(
+    <FilePreview language="en" layout="inline" name="clip.webm" src={src} />,
+  );
+  expect(container.querySelector("video")?.getAttribute("src")).toBe(src);
+  rerender(
+    <FilePreview
+      language="en"
+      layout="row"
+      availability="download-only"
+      name="clip.webm"
+      src={src}
+      onDownload={jest.fn()}
+    />,
+  );
+  expect(container.querySelector("video")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Download clip.webm" }),
+  ).toBeTruthy();
+});
+
+it("previews the selected section video inline and switches to the saved stream", async () => {
+  const localFile = new File(["0000ftypisom0000"], "section.mp4", {
+    type: "video/mp4",
+  });
+  const { container, rerender } = render(
+    <FilePreview
+      name={localFile.name}
+      mimeType={localFile.type}
+      localFile={localFile}
+      layout="inline"
+    />,
+  );
+  await waitFor(() =>
+    expect(container.querySelector("video")?.getAttribute("src")).toBe(
+      "blob:fixture",
+    ),
+  );
+  const streamSrc = "/api/private-media/files/section";
+  rerender(
+    <FilePreview
+      name={localFile.name}
+      mimeType={localFile.type}
+      streamSrc={streamSrc}
+      videoPlaybackOnly
+      layout="inline"
+    />,
+  );
+  const player = container.querySelector("video");
+  expect(player?.getAttribute("src")).toBe(streamSrc);
+  expect(player?.getAttribute("controlslist")).toBe("nodownload");
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fixture");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 it("keeps playback-only video on the authorized stream in the rail and dialog", () => {
   const read = jest.fn();
   const src = "/api/private-media/files/lesson";
@@ -230,8 +286,9 @@ it("shows a message photo before a click and keeps it in the message after closi
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(
-    screen.getByRole("button", { name: "Preview cover.png" }).querySelector("img")
-      ?.src,
+    screen
+      .getByRole("button", { name: "Preview cover.png" })
+      .querySelector("img")?.src,
   ).toBe("blob:fixture");
   expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:fixture");
   expect(read).toHaveBeenCalledTimes(1);
@@ -327,4 +384,27 @@ it("offers the original download when private text exceeds the limit", async () 
   expect((await screen.findByRole("alert")).textContent).toContain("too large");
   expect(screen.queryByTitle("HTML preview")).toBeNull();
   expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
+});
+
+it("opens the protected photo from the inline preview without reloading it", async () => {
+  global.IntersectionObserver =
+    undefined as unknown as typeof IntersectionObserver;
+  const download = jest.fn(async () => png);
+  render(
+    <FilePreview
+      language="en"
+      layout="inline"
+      name="inside.png"
+      imageAlt="A forest"
+      mimeType="image/png"
+      onDownload={download}
+    />,
+  );
+  const button = screen.getByRole("button", { name: "Preview inside.png" });
+  const photo = await screen.findByAltText("A forest");
+  expect(button.contains(photo)).toBe(true);
+  expect(photo.getAttribute("src")).toBe("blob:fixture");
+  expect(download).toHaveBeenCalledTimes(1);
+  fireEvent.click(button);
+  expect(await screen.findByRole("dialog")).toBeTruthy();
 });

@@ -207,10 +207,93 @@ export class ChatHistoryQueries {
     );
   }
 
+  async trackSupportAccess({
+    chatIds,
+    threadIds,
+    subjectId,
+  }: {
+    chatIds: string[];
+    threadIds?: string[];
+    subjectId?: string;
+  }) {
+    // The additional authorization graph only participates in the support
+    // branch of visibleChatThread. ChatThread covers a change of variant.
+    const support = await this.db
+      .selectDistinct({ id: ChatTask.crmModuleTaskId })
+      .from(ChatThread)
+      .innerJoin(
+        ChatTask,
+        and(activeRecord(ChatTask), eq(ChatTask.chatId, ChatThread.chatId)),
+      )
+      .where(
+        and(
+          activeRecord(ChatThread),
+          inArray(ChatThread.chatId, chatIds),
+          threadIds ? inArray(ChatThread.threadId, threadIds) : undefined,
+          eq(ChatThread.variant, ORDER_SUPPORT_THREAD_VARIANT),
+        ),
+      )
+      .limit(CONSISTENCY_MAX_DEPENDENCIES);
+    if (!support.length) return;
+    const supportTasks = (column: "id" | "taskId" | "crmModuleTaskId") =>
+      support.length === CONSISTENCY_MAX_DEPENDENCIES
+        ? undefined
+        : {
+            and: [
+              {
+                column,
+                method: "inArray" as const,
+                value: support.map(({ id }) => id),
+              },
+            ],
+          };
+    const scope = subjectId
+      ? {
+          and: [
+            { column: "subjectId", method: "eq" as const, value: subjectId },
+          ],
+        }
+      : undefined;
+    await Promise.all([
+      trackRepositoryRead(CrmTask, this.db, supportTasks("id")),
+      trackRepositoryRead(
+        SubjectTask,
+        this.db,
+        scope ?? supportTasks("crmModuleTaskId"),
+      ),
+      trackRepositoryRead(FunnelTask, this.db, supportTasks("taskId")),
+      trackRepositoryRead(StoreFunnel, this.db),
+      trackRepositoryRead(StoreGrant, this.db, scope),
+    ]);
+  }
+
   async threadPresenceMembers(
     input: Omit<ISocialReadScope, "messageId">,
     allowedProfiles?: string[],
   ) {
+    if (consistencyContext.getStore()?.complete) {
+      const byChat = {
+        and: [{ column: "chatId", method: "eq" as const, value: input.chatId }],
+      };
+      await Promise.all([
+        trackRepositoryRead(ChatThread, this.db, byChat),
+        trackRepositoryRead(ChatTask, this.db, byChat),
+        trackRepositoryRead(ProfileChat, this.db, byChat),
+        trackRepositoryRead(SocialChat, this.db, {
+          and: [{ column: "id", method: "eq", value: input.chatId }],
+        }),
+        trackRepositoryRead(SocialThread, this.db, {
+          and: [{ column: "id", method: "eq", value: input.threadId }],
+        }),
+        trackRepositoryRead(Profile, this.db),
+        trackRepositoryRead(SubjectProfile, this.db),
+        trackRepositoryRead(Table, this.db),
+      ]);
+      await this.trackSupportAccess({
+        chatIds: [input.chatId],
+        threadIds: [input.threadId],
+      });
+    }
     const rows = await this.db
       .selectDistinct({ subjectId: Table.id, profileId: Profile.id })
       .from(ChatThread)
@@ -337,7 +420,7 @@ export class ChatHistoryQueries {
     );
   }
 
-  async trackChatHistoryAccess({
+  async trackHistoryMembers({
     subjectId,
     profileId,
     chatIds,
@@ -394,17 +477,19 @@ export class ChatHistoryQueries {
         ? undefined
         : { and: [{ column: "id", method: "inArray", value: profiles }] },
     );
-    if (
-      !truncated &&
-      !members.some((member) => member.variant === INVITED_CHAT_MEMBER_VARIANT)
-    ) {
-      return;
-    }
-    // Only invited members consult an exact history grant. Keep tracking
-    // grants even when none match yet, including replacement on rejoin.
+    return (
+      truncated ||
+      members.some((member) => member.variant === INVITED_CHAT_MEMBER_VARIANT)
+    );
+  }
+
+  private async trackChatHistoryAccess(scope: ISocialActivityScope) {
+    // Thread activity already checks grants through recordVisibility. A
+    // standalone history read only needs them for an invited membership.
+    if (!(await this.trackHistoryMembers(scope))) return;
     await Promise.all([
       trackRepositoryRead(RecordPermission, this.db),
-      this.visibility.trackRoleAssignments(subjectId),
+      this.visibility.trackRoleAssignments(scope.subjectId),
     ]);
   }
 
@@ -499,6 +584,9 @@ export class ChatHistoryQueries {
   // potentially before a competing sender or invitation acquired the lock.
   async chatPlacementTime(chatId: string, operation: "invite" | "send") {
     const other = operation === "send" ? ProfileChat : ChatMessage;
+    await trackRepositoryRead(other, this.db, {
+      and: [{ column: "chatId", method: "eq", value: chatId }],
+    });
     const [row] = await this.db
       .select({
         time: sql<number>`floor(extract(epoch from greatest(

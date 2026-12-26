@@ -45,6 +45,6 @@ export const Table = pgTable(
     pgCore
       .uniqueIndex("ee_stores_to_products_fulfiller")
       .on(t.sourceStoresToProductsId)
-      .where(sql`${t.variant} = 'fulfilled-by'`),
+      .where(sql`${t.variant} = 'fulfilled-by' AND ${t.deletedAt} IS NULL`),
   ],
 );

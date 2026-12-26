@@ -45,6 +45,10 @@ export * from "./lib/provider-models";
 export {
   richTextToPlainText,
   publicPublicationImageId,
+  publicPublicationVideoId,
+  publicPublicationVideoPath,
+  publicPublicationDownloadPath,
+  publicPublicationDownloadId,
   publicPublicationImagePath,
   publicationDraftImageId,
 } from "./lib/rich-text";

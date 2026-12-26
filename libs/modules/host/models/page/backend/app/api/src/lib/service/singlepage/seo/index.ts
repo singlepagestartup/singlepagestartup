@@ -172,7 +172,8 @@ export class Service {
           resolve: (reference) => context.resolve(reference),
         });
 
-        return plainText(renderedText) || fallback;
+        // A selected template can deliberately resolve to empty text.
+        return plainText(renderedText) ?? "";
       } catch (error) {
         if (!(error instanceof MetadataMaskError)) throw error;
         diagnostics.push(error.message);
@@ -195,7 +196,7 @@ export class Service {
     const environmentDescription = plainText(
       NEXT_PUBLIC_HOST_METADATA_DESCRIPTION,
     );
-    const siteTitle = primaryTitle || environmentTitle;
+    const siteTitle = primaryTitle ?? environmentTitle;
     const pageSeo = page.metadata?.seo;
     async function searchText(
       field: "title" | "description",
@@ -204,7 +205,7 @@ export class Service {
       environmentValue?: string,
     ): Promise<{ value?: string; source?: SeoTextSource }> {
       const selectedValue = await text(selected?.[field]);
-      if (selectedValue) {
+      if (selectedValue !== undefined) {
         return { value: selectedValue, source: "metadata" };
       }
       const localized = plainText(pageSeo?.[field]?.[language]);
@@ -218,7 +219,7 @@ export class Service {
       if (pageValue) {
         return { value: pageValue, source: "page-field" };
       }
-      if (primaryValue) {
+      if (primaryValue !== undefined) {
         return { value: primaryValue, source: "primary" };
       }
       if (environmentValue) {

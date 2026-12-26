@@ -8,6 +8,7 @@ import { Table } from "@sps/billing/models/currency/backend/repository/database"
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async lock(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [currency] = await this.db
       .select()
       .from(Table)

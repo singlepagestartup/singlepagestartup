@@ -1,10 +1,18 @@
 import { purgePrivateFileFixture } from "../purge-fixture";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as ArticleWidget } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
+import { Table as WidgetSlider } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
+import { Table as SliderSlide } from "@sps/website-builder/relations/sliders-to-slides/backend/repository/database";
+import { publicationSliderPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
 import { Table as Article } from "@sps/blog/models/article/backend/repository/database";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import {
   type IModel as IFile,
   privatePublicationFileVariant,
+  publicPublicationVideoVariant,
+  publicPublicationDownloadVariant,
+  publicPublicationImageVariant,
   route as fileStorageModuleFileRoute,
 } from "@sps/file-storage/models/file/sdk/model";
 import { factory } from "@sps/shared-frontend-server-api";
@@ -14,7 +22,11 @@ import { Table as Permission } from "@sps/rbac/models/permission/backend/reposit
 import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import { Table as PublishedBy } from "@sps/social/relations/profiles-to-blog-module-articles/backend/repository/database";
-import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
+import { Table as WidgetFile } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/backend/repository/database";
+import {
+  publicationDivider,
+  protectedFileContentPath,
+} from "@sps/rbac/models/subject/sdk/model";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
@@ -28,9 +40,23 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { and, DrizzleQueryError, eq, gte, inArray, sql } from "drizzle-orm";
+import {
+  and,
+  DrizzleQueryError,
+  eq,
+  gte,
+  inArray,
+  like,
+  or,
+  sql,
+} from "drizzle-orm";
 import { PostgresError } from "postgres";
-import { cleanAccount, cleanPurchase, cleanWallet } from "../browser-cleanup";
+import {
+  cleanAccount,
+  cleanPurchase,
+  cleanWallet,
+  purgeFixtureRecord,
+} from "../browser-cleanup";
 
 import { cleanConsultations } from "./consultation-cleanup";
 
@@ -220,11 +246,13 @@ export async function cleanPrivateFiles(
 export async function cleanPublication(
   subjectId: string,
   title: string,
-  name: string,
+  name?: string,
+  sections: string[] = [],
 ) {
   const database = getDrizzle({});
   const subjects = configureSubjectRecordAccess(createAppAssembly());
   const publications = subjects.authorPublications;
+  const names = name ? [name, "inline-" + name] : [];
   const { profiles } = await publications.workspace({ subjectId });
   for (const { id: profileId } of profiles) {
     const scope = { subjectId, profileId };
@@ -248,10 +276,101 @@ export async function cleanPublication(
       );
     for (const article of removed) {
       if (!article.deletedAt) throw new Error("Missing deleted publication");
-      await subjects.modules.blog.article.destroy({
-        id: article.id,
-        deletedAt: article.deletedAt.toISOString(),
-        confirm: true,
+      const slides = await database
+        .select({
+          widget: WidgetSlider.widgetId,
+          slider: WidgetSlider.sliderId,
+          slide: SliderSlide.slideId,
+        })
+        .from(ArticleWidget)
+        .innerJoin(
+          WidgetSlider,
+          eq(WidgetSlider.widgetId, ArticleWidget.websiteBuilderModuleWidgetId),
+        )
+        .innerJoin(SliderSlide, eq(SliderSlide.sliderId, WidgetSlider.sliderId))
+        .where(
+          and(
+            eq(ArticleWidget.articleId, article.id),
+            eq(ArticleWidget.variant, publicationSliderPlacementVariant),
+          ),
+        );
+      const media = await database
+        .select({ id: FileRecord.id, deletedAt: FileRecord.deletedAt })
+        .from(FileRecord)
+        .where(
+          or(
+            and(
+              eq(FileRecord.variant, publicPublicationDownloadVariant),
+              like(
+                FileRecord.slug,
+                "publication-download-" + article.id + "-%",
+              ),
+            ),
+            and(
+              eq(FileRecord.variant, publicPublicationVideoVariant),
+              like(FileRecord.slug, `publication-video-${article.id}-%`),
+            ),
+            and(
+              eq(FileRecord.variant, publicPublicationImageVariant),
+              like(FileRecord.slug, `publication-image-${article.id}-%`),
+            ),
+          ),
+        );
+      const widgets = await database
+        .select({
+          id: Widget.id,
+          description: Widget.description,
+          file: FileRecord.adminTitle,
+        })
+        .from(ArticleWidget)
+        .innerJoin(
+          Widget,
+          eq(ArticleWidget.websiteBuilderModuleWidgetId, Widget.id),
+        )
+        .leftJoin(WidgetFile, eq(WidgetFile.widgetId, Widget.id))
+        .leftJoin(
+          FileRecord,
+          eq(WidgetFile.fileStorageModuleFileId, FileRecord.id),
+        )
+        .where(eq(ArticleWidget.articleId, article.id));
+      await withConsistencyTransaction(database, async () => {
+        // An interrupted UI run may not have reached the author's cascading delete.
+        const files = subjects.modules.fileStorage.file;
+        for (const item of media) {
+          item.deletedAt ??= (await files.delete({ id: item.id })).deletedAt;
+        }
+        await subjects.modules.blog.article.destroy({
+          id: article.id,
+          deletedAt: article.deletedAt!.toISOString(),
+          confirm: true,
+        });
+        for (const kind of ["widget", "slider", "slide"] as const) {
+          for (const id of new Set(slides.map((row) => row[kind]))) {
+            await purgeFixtureRecord(subjects.modules.websiteBuilder[kind], id);
+          }
+        }
+        for (const item of media) {
+          if (!item.deletedAt)
+            throw new Error("Expected an archived publication file");
+          await files.destroy({
+            id: item.id,
+            deletedAt: item.deletedAt.toISOString(),
+            confirm: true,
+          });
+        }
+        // This author's uniquely named test article also has a photo and a divider.
+        for (const widget of widgets) {
+          if (
+            (widget.file && names.includes(widget.file)) ||
+            widget.description?.ru === publicationDivider ||
+            sections.some((text) => widget.description?.ru?.includes(text))
+          ) {
+            await purgeFixtureRecord(
+              subjects.modules.websiteBuilder.widget,
+              widget.id,
+            );
+          }
+        }
       });
     }
   }
@@ -265,14 +384,14 @@ export async function cleanPublication(
     .where(
       and(
         eq(SubjectFile.subjectId, subjectId),
-        eq(FileRecord.adminTitle, name),
+        inArray(FileRecord.adminTitle, names),
         eq(FileRecord.variant, privatePublicationFileVariant),
       ),
     );
   await cleanPrivateFiles(subjects, files);
   if (
     (await database.$count(Article, eq(Article.adminTitle, title))) ||
-    (await database.$count(FileRecord, eq(FileRecord.adminTitle, name)))
+    (await database.$count(FileRecord, inArray(FileRecord.adminTitle, names)))
   ) {
     throw new Error(
       "The browser run left a publication or its attachment behind",

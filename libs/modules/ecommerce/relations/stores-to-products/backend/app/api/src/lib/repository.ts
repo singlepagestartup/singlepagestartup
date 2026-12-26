@@ -80,6 +80,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   // Archived purchase snapshots still protect the original offer from edits.
   async hasAcceptedPayment(offerId: string) {
+    await trackRepositoryRead(AcceptedOffer, this.db, {
+      and: [{ column: "offerId", method: "eq", value: offerId }],
+    });
+    await trackRepositoryRead(OrderPayment, this.db);
     const [payment] = await this.db
       .select({ id: AcceptedOffer.id })
       .from(AcceptedOffer)
@@ -107,6 +111,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockOffer(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [offer] = await this.db
       .select()
       .from(Table)
@@ -159,6 +164,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         : undefined,
     );
     await trackRepositoryRead(OfferAttribute, this.db);
+    await trackRepositoryRead(Attribute, this.db);
     await trackRepositoryRead(CurrencyLink, this.db);
     const base = alias(CurrencyLink, "bank_base");
     const quote = alias(CurrencyLink, "bank_quote_currency");

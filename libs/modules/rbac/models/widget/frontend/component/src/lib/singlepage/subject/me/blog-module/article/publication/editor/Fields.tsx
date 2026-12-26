@@ -1,8 +1,9 @@
 "use client";
 
-import type {
-  IPublicationFile,
-  IPublicationWidgetInput,
+import {
+  publicationDivider,
+  type IPublicationFile,
+  type IPublicationWidgetInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   Button,
@@ -11,36 +12,48 @@ import {
   PopoverTrigger,
 } from "@sps/shared-ui-shadcn";
 import { TipTapEditor } from "@sps/shared-ui-shadcn/tiptap";
-import type { IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import {
-  ChevronDown,
+  isPublicationGallery,
+  type IPublicationMaterial,
+} from "@sps/website-builder/models/widget/sdk/model";
+import {
+  ArrowDown,
+  ArrowUp,
+  FileText,
+  Film,
   Image,
-  LayoutGrid,
+  Minus,
+  LockKeyhole,
+  LockKeyholeOpen,
+  LoaderCircle,
   PanelsTopLeft,
   Plus,
-  RectangleHorizontal,
-  Shapes,
   Trash2,
   Type,
   Undo2,
 } from "lucide-react";
-import { memo, useCallback, useId, useState } from "react";
+import { memo, useCallback, useId, useRef, useState } from "react";
 import { publicationText } from "../dictionary";
 import { variant } from "./interface";
-import type { ISelectedFile } from "./Attachments";
-import { MaterialEditor } from "./MaterialEditor";
+import type { ISelectedFile } from "./DraftFile";
+import {
+  MaterialEditor,
+  blockAccept,
+  fileSelectionError,
+  type TFileBlock,
+} from "./MaterialEditor";
 
 export type TPublicationLocale = "en" | "ru";
-export type TSectionKind = "text" | IPublicationMaterial["kind"];
+export type TSectionKind = "text" | "divider" | "slider" | TFileBlock;
 type TLocalizedText = Partial<Record<TPublicationLocale, string>>;
 
 const kinds = [
   { id: "text", Icon: Type, label: "blockText" },
-  { id: "slider", Icon: PanelsTopLeft, label: "blockSlider" },
-  { id: "features", Icon: LayoutGrid, label: "blockFeatures" },
-  { id: "buttons", Icon: RectangleHorizontal, label: "blockButtons" },
-  { id: "media", Icon: Image, label: "blockMedia" },
-  { id: "logotype", Icon: Shapes, label: "blockLogotype" },
+  { id: "photo", Icon: Image, label: "blockPhoto" },
+  { id: "video", Icon: Film, label: "blockVideo" },
+  { id: "slider", Icon: PanelsTopLeft, label: "blockGallery" },
+  { id: "file", Icon: FileText, label: "blockFile" },
+  { id: "divider", Icon: Minus, label: "blockDivider" },
 ] as const;
 
 const titleField =
@@ -57,11 +70,6 @@ interface IContentFieldsProps {
   language: string;
   locale: TPublicationLocale;
   locked: boolean;
-  introduction: boolean;
-  photoRevision: number;
-  onInsertPhoto: (file: File) => string | undefined;
-  onPhotoError: (message: string) => void;
-  resolvePhotoSrc: (src: string) => string | undefined;
   onChange: (field: keyof IArticleFields, value: string) => void;
 }
 
@@ -70,11 +78,6 @@ export function ContentFields({
   language,
   locale,
   locked,
-  introduction,
-  photoRevision,
-  onInsertPhoto,
-  onPhotoError,
-  resolvePhotoSrc,
   onChange,
 }: IContentFieldsProps) {
   const text = publicationText(language);
@@ -114,43 +117,34 @@ export function ContentFields({
           onChange("subtitle", empty ? "" : value)
         }
       />
-      {introduction && (
-        <p className="text-sm leading-5 text-muted-foreground">
-          {text.publicPhotoHint}
-        </p>
-      )}
-      <TipTapEditor
-        appearance="inline"
-        allowCopyButton={false}
-        blockMenu
-        onInsertPhoto={onInsertPhoto}
-        onPhotoError={onPhotoError}
-        resolvePhotoSrc={resolvePhotoSrc}
-        key={locale + "-body-" + photoRevision}
-        value={content.description[locale] ?? ""}
-        label={introduction ? text.publicIntroduction : text.publicBody}
-        placeholder={text.bodyPrompt}
-        language={language}
-        disabled={locked}
-        onValueChange={(value, empty) =>
-          onChange("description", empty ? "" : value)
-        }
-      />
     </>
   );
 }
 
 export interface ISectionDraft extends IPublicationWidgetInput {
+  draftId: string;
+  fileKind?: TFileBlock;
+  focusOnMount?: boolean;
+  protected?: boolean;
+  publicLocale?: TPublicationLocale;
+  downloadName?: string;
+  alt?: string;
+  sliderId?: string;
+
   removed?: true;
 }
 
-type TSectionId = string | number;
+type TSectionId = string;
 
-interface IProtectedFieldsProps {
+interface IBlockFieldsProps {
   language: string;
   locale: TPublicationLocale;
   locked: boolean;
   widgets: ISectionDraft[];
+  onToggleAccess: (sectionId: string) => void;
+  changingId?: string;
+  paid: boolean;
+  onPhotoDescription: (sectionId: string, alt: string) => void;
   saved: IPublicationFile[];
   selected: ISelectedFile[];
   onSelectFiles: (files: ISelectedFile[]) => void;
@@ -163,51 +157,60 @@ interface IProtectedFieldsProps {
     sectionId: TSectionId,
     value: IPublicationMaterial,
   ) => void;
-  onAdd: (kind: TSectionKind) => void;
-  onKindChange: (sectionId: TSectionId, kind: TSectionKind) => void;
+  onAdd: (
+    kind: TSectionKind,
+    after?: TSectionId,
+    files?: ISelectedFile[],
+  ) => void;
+  onMove: (sectionId: TSectionId, direction: -1 | 1) => void;
   onToggleRemoval: (sectionId: TSectionId) => void;
 }
 
 interface IBlockChoiceProps {
   language: string;
-  kind?: TSectionKind;
+  label?: string;
   disabled: boolean;
   onSelect: (kind: TSectionKind) => void;
 }
 
 function BlockChoice({
   language,
-  kind,
+  label,
   disabled,
   onSelect,
 }: IBlockChoiceProps) {
   const text = publicationText(language);
   const [open, setOpen] = useState(false);
-  const selected = kinds.find(({ id }) => id === kind);
-  const Icon = selected?.Icon ?? Plus;
+  const actionLabel = label ?? text.addBlock;
+  const insertingText = useRef(false);
   return (
     <Popover open={open && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant={selected ? "ghost" : "outline"}
+          variant="outline"
           disabled={disabled}
-          aria-label={selected ? text.changeBlock : text.addBlock}
-          className={
-            selected
-              ? "w-auto gap-2 px-2 text-muted-foreground"
-              : "w-auto gap-2 rounded-full"
-          }
+          aria-label={actionLabel}
+          title={actionLabel}
+          onKeyDown={(event) => {
+            if (event.key === "/") {
+              event.preventDefault();
+              setOpen(true);
+            }
+          }}
+          className="size-8 rounded-full p-0 text-muted-foreground"
         >
-          <Icon aria-hidden="true" className="size-4" />
-          {selected ? text[selected.label] : text.addBlock}
-          {selected && <ChevronDown aria-hidden="true" className="size-3" />}
+          <Plus aria-hidden="true" className="size-4" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
         className="grid w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5"
         aria-label={text.blockType}
+        onCloseAutoFocus={(event) => {
+          if (insertingText.current) event.preventDefault();
+          insertingText.current = false;
+        }}
       >
         {kinds.map(({ id, Icon, label }) => (
           <Button
@@ -215,8 +218,8 @@ function BlockChoice({
             type="button"
             variant="ghost"
             className="min-h-10 w-full justify-start gap-3 px-3 text-left"
-            aria-pressed={kind ? kind === id : undefined}
             onClick={() => {
+              insertingText.current = id === "text";
               onSelect(id);
               setOpen(false);
             }}
@@ -230,19 +233,20 @@ function BlockChoice({
   );
 }
 
-interface ISectionFieldsProps extends Omit<
-  IProtectedFieldsProps,
-  "widgets" | "onAdd"
-> {
+interface ISectionFieldsProps extends Omit<IBlockFieldsProps, "widgets"> {
   widget: ISectionDraft;
   position: number;
-  multiple: boolean;
+
+  canMoveUp: boolean;
+  canMoveDown: boolean;
 }
 
 const SectionFields = memo(function SectionFields({
   widget,
   position,
-  multiple,
+
+  canMoveUp,
+  canMoveDown,
   language,
   locale,
   locked,
@@ -251,18 +255,43 @@ const SectionFields = memo(function SectionFields({
   onSelectFiles,
   onChange,
   onMaterialChange,
-  onKindChange,
+  onAdd,
   onToggleRemoval,
+  onToggleAccess,
+  changingId,
+  paid,
+  onPhotoDescription,
+  onMove,
 }: ISectionFieldsProps) {
   const text = publicationText(language);
   const titleId = useId();
-  const [replacement, setReplacement] = useState<TSectionKind | null>(null);
-  const [extraText, setExtraText] = useState(false);
-  const label = multiple
-    ? text.continuation + " " + position
-    : text.continuation;
-  const sectionId = widget.placementId ?? widget.orderIndex;
-  const kind = widget.material?.kind ?? "text";
+  const [showTitle] = useState(() => Object.values(widget.title).some(Boolean));
+  const [showDescription] = useState(() =>
+    Object.values(widget.description).some(Boolean),
+  );
+  const values = Object.values(widget.description).filter(Boolean);
+  const divider =
+    !widget.material &&
+    !showTitle &&
+    values.length > 0 &&
+    values.every((value) => value === publicationDivider);
+  const block = kinds.find(
+    ({ id }) =>
+      id === (divider ? "divider" : (widget.fileKind ?? widget.material?.kind)),
+  );
+  const label =
+    position === 1 && !widget.protected
+      ? text.publicBody
+      : text.blockText + " " + position;
+  const accessLabel =
+    (widget.protected ? text.openBlock : text.lockBlock) + " " + position;
+  const canChange =
+    !showTitle &&
+    (!widget.material ||
+      (!showDescription &&
+        (widget.material.kind === "media" ||
+          isPublicationGallery(widget.material))));
+  const sectionId = widget.draftId;
   const toggle = useCallback(
     () => onToggleRemoval(sectionId),
     [onToggleRemoval, sectionId],
@@ -271,12 +300,6 @@ const SectionFields = memo(function SectionFields({
     (value: IPublicationMaterial) => onMaterialChange(sectionId, value),
     [onMaterialChange, sectionId],
   );
-
-  function select(nextKind: TSectionKind) {
-    if (nextKind === kind) return;
-    if (widget.material) setReplacement(nextKind);
-    else onKindChange(sectionId, nextKind);
-  }
 
   if (widget.removed) {
     return (
@@ -309,18 +332,70 @@ const SectionFields = memo(function SectionFields({
       data-id={widget.placementId}
       data-variant={variant}
       aria-labelledby={titleId}
-      className="grid min-w-0 gap-4"
+      className="group relative grid min-h-9 min-w-0 items-center gap-2 pe-10 sm:pe-0"
     >
       <legend id={titleId} className="sr-only">
-        {label}
+        {block ? text[block.label] + " " + position : label}
       </legend>
-      <div className="flex items-center justify-between gap-2">
-        <BlockChoice
-          language={language}
-          kind={kind}
-          disabled={locked}
-          onSelect={select}
-        />
+      <div
+        className={
+          "absolute end-0 top-0 bottom-0 z-10 flex w-9 flex-col items-center sm:-end-12 " +
+          (widget.protected
+            ? "text-foreground before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:rounded-full before:bg-primary"
+            : "text-muted-foreground")
+        }
+      >
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          aria-label={accessLabel}
+          aria-pressed={Boolean(widget.protected)}
+          disabled={locked || Boolean(changingId) || !canChange}
+          onClick={() => onToggleAccess(sectionId)}
+          title={
+            widget.protected
+              ? paid
+                ? text.paidBlock
+                : text.privateBlock
+              : text.lockBlock
+          }
+          className="sticky top-3 size-8 shrink-0 rounded-full bg-background"
+        >
+          {changingId === sectionId ? (
+            <LoaderCircle aria-hidden className="size-4 animate-spin" />
+          ) : widget.protected ? (
+            <LockKeyhole aria-hidden className="size-4" />
+          ) : (
+            <LockKeyholeOpen aria-hidden className="size-4" />
+          )}
+        </Button>
+      </div>
+      <div className="flex items-center justify-end gap-1 text-muted-foreground lg:absolute lg:start-full lg:ps-13 lg:top-0 lg:opacity-0 lg:transition-opacity lg:focus-within:opacity-100 lg:group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        {(canMoveUp || canMoveDown) && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={locked || !canMoveUp}
+              aria-label={text.moveBlockUp + " " + position}
+              onClick={() => onMove(sectionId, -1)}
+            >
+              <ArrowUp aria-hidden="true" className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={locked || !canMoveDown}
+              aria-label={text.moveBlockDown + " " + position}
+              onClick={() => onMove(sectionId, 1)}
+            >
+              <ArrowDown aria-hidden="true" className="size-4" />
+            </Button>
+          </>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -333,87 +408,49 @@ const SectionFields = memo(function SectionFields({
           <Trash2 aria-hidden="true" className="size-4" />
         </Button>
       </div>
-      {replacement && (
-        <div
-          className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-sm"
-          role="group"
-          aria-label={text.replaceBlockTitle}
-        >
-          <span className="grow">{text.replaceBlockQuestion}</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={locked}
-            className="w-auto"
-            onClick={() => setReplacement(null)}
-          >
-            {text.cancel}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={locked}
-            className="w-auto"
-            onClick={() => {
-              onKindChange(sectionId, replacement);
-              setReplacement(null);
-            }}
-          >
-            {text.replaceBlockTitle}
-          </Button>
-        </div>
+      {showTitle && (
+        <input
+          aria-label={text.blockTitle}
+          placeholder={text.blockTitle}
+          className={titleField + " text-2xl font-semibold leading-tight"}
+          disabled={locked}
+          lang={locale}
+          value={widget.title[locale] ?? ""}
+          onChange={(event) =>
+            onChange(sectionId, "title", event.currentTarget.value)
+          }
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
+          maxLength={160}
+        />
       )}
-      <input
-        aria-label={text.blockTitle}
-        placeholder={text.blockTitle}
-        className={titleField + " text-2xl font-semibold leading-tight"}
-        disabled={locked}
-        lang={locale}
-        value={widget.title[locale] ?? ""}
-        onChange={(event) =>
-          onChange(sectionId, "title", event.currentTarget.value)
-        }
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.preventDefault();
-        }}
-        maxLength={160}
-      />
-      {!widget.material || widget.description[locale] || extraText ? (
-        <TipTapEditor
-          appearance="inline"
-          allowCopyButton={false}
-          blockMenu
-          blockActions={kinds
-            .filter(({ id }) => id !== "text" && id !== kind)
-            .map(({ id, label, Icon }) => ({
+      {divider ? (
+        <hr className="my-4 border-border" />
+      ) : (
+        (!widget.material || showDescription) && (
+          <TipTapEditor
+            appearance="inline"
+            allowCopyButton={false}
+            autoFocus={widget.focusOnMount}
+            blockMenu
+            blockActions={kinds.map(({ id, Icon, label }) => ({
               id,
               Icon,
               label: text[label],
-              onSelect: () => select(id),
+              onSelect: () => onAdd(id, sectionId),
             }))}
-          key={locale}
-          value={widget.description[locale] ?? ""}
-          label={label}
-          placeholder={text.protectedPrompt}
-          language={language}
-          disabled={locked}
-          onValueChange={(value, empty) =>
-            onChange(sectionId, "description", empty ? "" : value)
-          }
-        />
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          className="w-auto justify-self-start gap-2 px-2 text-muted-foreground"
-          disabled={locked}
-          onClick={() => setExtraText(true)}
-        >
-          <Plus aria-hidden="true" className="size-4" />
-          {text.addBlockText}
-        </Button>
+            key={locale}
+            value={widget.description[locale] ?? ""}
+            label={label}
+            placeholder={text.bodyPrompt}
+            language={language}
+            disabled={locked}
+            onValueChange={(value, empty) => {
+              onChange(sectionId, "description", empty ? "" : value);
+            }}
+          />
+        )
       )}
       {widget.material && (
         <MaterialEditor
@@ -422,52 +459,152 @@ const SectionFields = memo(function SectionFields({
           locale={locale}
           locked={locked}
           material={widget.material}
+          onRemove={toggle}
+          downloadName={widget.downloadName}
+          fileKind={widget.fileKind}
           saved={saved}
           selected={selected}
           onChange={changeMaterial}
           onSelect={onSelectFiles}
         />
       )}
+      {widget.material && widget.fileKind === "photo" && !widget.protected && (
+        <input
+          aria-label={text.photoDescription}
+          placeholder={text.photoDescription}
+          value={widget.alt ?? ""}
+          maxLength={300}
+          disabled={locked}
+          onChange={(event) =>
+            onPhotoDescription(sectionId, event.currentTarget.value)
+          }
+          className="min-w-0 border-0 bg-transparent text-sm text-muted-foreground outline-none focus-visible:underline"
+        />
+      )}
     </fieldset>
   );
 });
 
-export function ProtectedFields({
+export function BlockFields({
   language,
   locale,
   locked,
   widgets,
   onAdd,
+  onMove,
   saved,
   selected,
   onSelectFiles,
   onChange,
   onMaterialChange,
-  onKindChange,
   onToggleRemoval,
-}: IProtectedFieldsProps) {
+  onToggleAccess,
+  changingId,
+  paid,
+  onPhotoDescription,
+}: IBlockFieldsProps) {
+  const text = publicationText(language);
+  const active = widgets.filter((widget) => !widget.removed);
+  const picker = useRef<HTMLInputElement>(null);
+  const target = useRef<{ kind: TFileBlock | "slider"; after?: string } | null>(
+    null,
+  );
+  const [error, setError] = useState<string>();
+  const choose = useCallback(
+    (kind: TSectionKind, after?: string) => {
+      setError(undefined);
+      if (locked) return;
+      if (kind === "text" || kind === "divider") {
+        onAdd(kind, after);
+        return;
+      }
+      const input = picker.current;
+      if (!input) return;
+      target.current = { kind, after };
+      input.multiple = kind === "slider";
+      input.accept = blockAccept[kind === "slider" ? "photo" : kind];
+      input.click();
+    },
+    [locked, onAdd],
+  );
   return (
-    <div className="grid gap-8">
+    <div className="grid min-w-0 gap-4">
+      <input
+        type="file"
+        hidden
+        ref={picker}
+        aria-label={text.selectFile}
+        disabled={locked}
+        onChange={(event) => {
+          const choice = target.current;
+          target.current = null;
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          if (!choice || !files.length || locked) return;
+          const { kind, after } = choice;
+          const error = fileSelectionError(
+            files,
+            kind === "slider" ? "photo" : kind,
+            language,
+          );
+          setError(error);
+          if (error) return;
+          onAdd(
+            kind,
+            after,
+            files.map((file) => ({
+              id: crypto.randomUUID(),
+              file,
+              purpose: kind === "file" ? "download" : "material",
+            })),
+          );
+        }}
+      />
+      {error && (
+        <span role="alert" className="text-sm text-destructive">
+          {error}
+        </span>
+      )}
       {widgets.map((widget, index) => (
-        <SectionFields
-          key={widget.placementId ?? widget.orderIndex}
-          widget={widget}
-          position={index + 1}
-          multiple={widgets.length > 1}
-          language={language}
-          locale={locale}
-          locked={locked}
-          saved={saved}
-          selected={selected}
-          onSelectFiles={onSelectFiles}
-          onChange={onChange}
-          onMaterialChange={onMaterialChange}
-          onKindChange={onKindChange}
-          onToggleRemoval={onToggleRemoval}
-        />
+        <div key={widget.draftId} className="grid min-w-0 gap-3">
+          <SectionFields
+            widget={widget}
+            position={index + 1}
+            paid={paid}
+            changingId={changingId}
+            onToggleAccess={onToggleAccess}
+            onPhotoDescription={onPhotoDescription}
+            canMoveUp={widget !== active[0]}
+            canMoveDown={widget !== active.at(-1)}
+            language={language}
+            locale={locale}
+            locked={locked}
+            saved={saved}
+            selected={selected}
+            onSelectFiles={onSelectFiles}
+            onChange={onChange}
+            onMaterialChange={onMaterialChange}
+            onAdd={choose}
+            onToggleRemoval={onToggleRemoval}
+            onMove={onMove}
+          />
+          {!widget.removed && widget !== active.at(-1) && (
+            <div className="justify-self-center">
+              <BlockChoice
+                language={language}
+                label={text.addBlockAfter.replace(
+                  "{number}",
+                  String(index + 1),
+                )}
+                disabled={locked}
+                onSelect={(kind) => choose(kind, widget.draftId)}
+              />
+            </div>
+          )}
+        </div>
       ))}
-      <div className="justify-self-start">
-        <BlockChoice language={language} disabled={locked} onSelect={onAdd} />
+      <div className="justify-self-center">
+        <BlockChoice language={language} disabled={locked} onSelect={choose} />
       </div>
     </div>
   );

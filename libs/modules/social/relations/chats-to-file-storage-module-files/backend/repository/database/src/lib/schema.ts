@@ -16,6 +16,6 @@ export const Table = pgTable(
     pgCore
       .uniqueIndex("sl_chat_cover_file")
       .on(row.chatId)
-      .where(sql`${row.variant} = 'cover'`),
+      .where(sql`${row.variant} = 'cover' AND ${row.deletedAt} IS NULL`),
   ],
 );

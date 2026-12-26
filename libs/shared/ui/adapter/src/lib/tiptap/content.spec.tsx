@@ -268,6 +268,56 @@ describe("server-rendered rich text", () => {
     expect(markup(value)).toContain('aria-label="Copy text"');
   });
 
+  it("places the selected photo carousel between paragraphs and omits unavailable placements", () => {
+    const value = JSON.stringify({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Before" }] },
+        { type: "slider", attrs: { orderIndex: 1 } },
+        {
+          type: "slider",
+          attrs: { orderIndex: 2, photos: ["https://example.test/hidden.jpg"] },
+        },
+        { type: "paragraph", content: [{ type: "text", text: "After" }] },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      <TipTap
+        value={value}
+        sliders={{
+          0: <span>Another language</span>,
+          1: <span>Visible gallery</span>,
+        }}
+      />,
+    );
+    expect(html).toContain(
+      "<p>Before</p><span>Visible gallery</span><p>After</p>",
+    );
+    expect(html).not.toContain("Another language");
+    expect(html).not.toContain("hidden.jpg");
+  });
+
+  it("plays only canonical public videos and never embeds a draft, private URL or remote player", () => {
+    const uuid = "72b31919-637c-4a46-824c-c9f0873201d5";
+    const path = `/public/file-storage/dynamic/publication-videos/${uuid}`;
+    const html = markup({
+      type: "doc",
+      content: [
+        `${path}.mp4`,
+        `${path}.webm`,
+        `draft:${uuid}`,
+        `https://example.com${path}.mp4`,
+        `/api/private-media/files/${uuid}`,
+        `${path}.mp4?download`,
+        `${path}.html`,
+      ].map((src) => ({ type: "video", attrs: { src } })),
+    });
+    expect(html.match(/<video\b/g)).toHaveLength(2);
+    expect(html).toContain(`${path}.mp4`);
+    expect(html).toContain(`${path}.webm`);
+    expect(html).not.toContain("autoplay");
+  });
+
   it("renders only stored publication photo paths before hydration", () => {
     const uuid = "72b31919-637c-4a46-824c-c9f0873201d5";
     const stored = `/public/file-storage/dynamic/publication-images/${uuid}.webp`;

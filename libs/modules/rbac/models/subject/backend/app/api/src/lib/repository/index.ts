@@ -120,6 +120,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async personalRoleId(subjectId: string, create = true) {
     return this.withScopedLocks("rbac.personal-role", [subjectId], async () => {
+      await trackRepositoryRead(RecordRole, this.db);
+      await trackRepositoryRead(RecordSubjectRole, this.db, {
+        and: [{ column: "subjectId", method: "eq", value: subjectId }],
+      });
       const current = await this.db
         .select({
           id: RecordRole.id,
@@ -145,6 +149,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         throw new Error("Conflict error. Personal role is ambiguous");
       }
       if (current.length) {
+        await trackRepositoryRead(RecordSubjectRole, this.db, {
+          and: [{ column: "roleId", method: "eq", value: current[0].id }],
+        });
         const [foreign] = await this.db
           .select({ id: RecordSubjectRole.id })
           .from(RecordSubjectRole)
@@ -428,6 +435,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     storeId: string,
     channel: string,
   ) {
+    await this.trackRead({
+      and: [{ column: "id", method: "eq", value: subjectId }],
+    });
     const [subject] = await this.db
       .select({ selections: Table.agentServicesSelections })
       .from(Table)

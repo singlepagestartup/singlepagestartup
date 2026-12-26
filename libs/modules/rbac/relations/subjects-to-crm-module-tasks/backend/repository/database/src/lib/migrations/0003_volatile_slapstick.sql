@@ -1,1 +1,0 @@
-ALTER TABLE "rc_subject_to_crm_task" ADD COLUMN "deleted_at" timestamp (3) with time zone;

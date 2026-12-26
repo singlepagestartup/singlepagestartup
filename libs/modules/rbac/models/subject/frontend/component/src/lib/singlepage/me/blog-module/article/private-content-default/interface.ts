@@ -6,6 +6,8 @@ export const variant =
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   blogModuleArticle: IBlogModuleArticle;
+  orderIndex?: number;
+  inlineIndices?: number[];
 }
 export interface IClientProps extends IComponentProps {
   /** Guest-readable placements already present on the cached page. */

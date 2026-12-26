@@ -140,6 +140,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockBankQuote(id: string, senderWalletId: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [row] = await this.db
       .select({ terms: Table.bankQuote })
       .from(Table)
@@ -152,6 +153,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .for("update");
     if (row?.terms) {
+      await trackRepositoryRead(OrderTransaction, this.db, {
+        and: [{ column: "orderId", method: "eq", value: id }],
+      });
       const [confirmation] = await this.db
         .select({
           receiptId: OrderTransaction.transactionId,

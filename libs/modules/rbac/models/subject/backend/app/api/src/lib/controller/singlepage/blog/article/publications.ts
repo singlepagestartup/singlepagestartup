@@ -1,5 +1,7 @@
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
+  publicationMediaFields,
+  type TPublicationMediaKind,
   publicationCreateSchema,
   publicationInlineImageLimits,
   publicationOrderIndexSchema,
@@ -14,6 +16,11 @@ import { z } from "zod";
 import type { Service } from "../../../../service";
 
 const id = z.uuid().toLowerCase();
+const mediaByField = new Map<string, TPublicationMediaKind>(
+  (Object.keys(publicationMediaFields) as TPublicationMediaKind[]).map(
+    (kind) => [publicationMediaFields[kind], kind],
+  ),
+);
 const workspaceQuery = z
   .strictObject({ profileId: id.optional(), articleId: id.optional() })
   .refine(({ profileId, articleId }) => !articleId || Boolean(profileId));
@@ -23,6 +30,7 @@ const deleteQuery = z.strictObject({
 });
 const upload = z.strictObject({
   file: z.instanceof(File),
+  purpose: z.enum(["attachment", "material", "download"]).optional(),
   orderIndex: z
     .string()
     .regex(/^\d{1,10}$/)
@@ -95,13 +103,21 @@ export class Handler {
         continue;
       }
       const part: unknown = value;
-      if (!name.startsWith("inlineImage:") || !(part instanceof File)) {
-        throw new Error("Validation error. Invalid publication photo field");
+      const prefix = name.split(":")[0];
+      const kind = mediaByField.get(prefix);
+      if (!kind || !name.includes(":") || !(part instanceof File)) {
+        throw new Error("Validation error. Invalid publication media field");
       }
-      const fileId = id.parse(name.slice("inlineImage:".length));
-      inlineImages.push({ id: fileId, file: part });
+      const fileId = id.parse(name.slice(name.indexOf(":") + 1));
+      inlineImages.push({
+        id: fileId,
+        file: part,
+        kind,
+      });
       if (inlineImages.length > publicationInlineImageLimits.maxCount) {
-        throw new Error("Validation error. Too many publication photos");
+        throw new Error(
+          "Validation error. Too many publication photos or videos",
+        );
       }
     }
     return { data: schema.parse(this.decode(raw)), inlineImages };

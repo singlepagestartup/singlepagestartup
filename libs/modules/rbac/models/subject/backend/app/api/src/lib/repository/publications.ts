@@ -3,7 +3,10 @@ import { Table as ArticleFile } from "@sps/blog/relations/articles-to-file-stora
 import { Table as StoredFile } from "@sps/file-storage/models/file/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import {
+  privateArticleFileVariants,
   publicationInlineImagePlacementVariant,
+  publicationInlineVideoPlacementVariant,
+  publicationInlineDownloadPlacementVariant,
   route as filePlacementRoute,
 } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { alias } from "drizzle-orm/pg-core";
@@ -13,7 +16,7 @@ import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/da
 import { VisibilityQueries } from "./visibility";
 import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { activeRecord, trackRepositoryRead } from "@sps/shared-backend-api";
-import { and, eq, exists, isNull, notExists, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 export class PublicationQueries {
@@ -30,7 +33,11 @@ export class PublicationQueries {
           .where(
             and(
               activeRecord(ArticleFile),
-              eq(ArticleFile.variant, publicationInlineImagePlacementVariant),
+              inArray(ArticleFile.variant, [
+                publicationInlineImagePlacementVariant,
+                publicationInlineVideoPlacementVariant,
+                publicationInlineDownloadPlacementVariant,
+              ]),
               eq(ArticleFile.fileStorageModuleFileId, StoredFile.id),
             ),
           ),
@@ -71,7 +78,7 @@ export class PublicationQueries {
       .where(
         and(
           eq(ArticleFile.fileStorageModuleFileId, fileId),
-          eq(ArticleFile.variant, "private"),
+          inArray(ArticleFile.variant, [...privateArticleFileVariants]),
           eq(placement.type, "HTTP"),
           eq(placement.method, "GET"),
           eq(inherited.roleId, RecordRolePermission.roleId),
@@ -136,7 +143,7 @@ export class PublicationQueries {
         and(
           eq(ArticleFile.articleId, articleId),
           isNull(ArticleFile.deletedAt),
-          eq(ArticleFile.variant, "private"),
+          inArray(ArticleFile.variant, [...privateArticleFileVariants]),
         ),
       );
     return { widgets, files };

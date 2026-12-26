@@ -558,6 +558,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     taskId: string | undefined,
     limit: number,
   ) {
+    const { query, context } = await this.receipts();
     let earlier: SQL | undefined;
     if (before) {
       const anchor = alias(Transaction, "work_history_cursor");
@@ -590,7 +591,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
         );
       earlier = sql`(${Transaction.createdAt}, ${Transaction.id}) < (${timestamp})`;
     }
-    const { query, context } = await this.receipts();
     return query
       .where(
         and(

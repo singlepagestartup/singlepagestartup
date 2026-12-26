@@ -16,9 +16,16 @@ export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/file-storage/files";
 export {
   publicationImageDirectory,
+  publicationVideoDirectory,
+  publicationDownloadDirectory,
   publicPublicationImagePath,
   publicPublicationImageId,
+  publicPublicationVideoId,
+  publicPublicationVideoPath,
+  publicPublicationDownloadPath,
+  publicPublicationDownloadId,
 } from "@sps/shared-utils";
+export const publicationVideoMaxBytes = 50 * 1024 * 1024;
 export const publicationImageFileLimits = {
   maxFileBytes: 8 * 1024 * 1024,
   maxPixels: 24_000_000,

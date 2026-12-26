@@ -1,5 +1,5 @@
 {
-  "id": "29f8f725-1746-4211-a51b-325bc9af7cb3",
+  "id": "4d190a56-27ad-4f4d-a055-ce29485915e5",
   "prevId": "c0abae37-0a6f-4ac4-be84-42a1c5b71ea8",
   "version": "7",
   "dialect": "postgresql",
@@ -80,7 +80,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sl_cs_to_fe_se_me_fs_d7x\".\"variant\" = 'cover'",
+          "where": "\"sl_cs_to_fe_se_me_fs_d7x\".\"variant\" = 'cover' AND \"sl_cs_to_fe_se_me_fs_d7x\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

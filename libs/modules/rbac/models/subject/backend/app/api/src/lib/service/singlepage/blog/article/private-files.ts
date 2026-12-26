@@ -1,5 +1,10 @@
 import { withRecordCreationScope } from "@sps/shared-backend-api";
-import { route as placementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import {
+  isPrivateArticleFileVariant,
+  publicationPrivateDownloadVariant,
+  route as placementsRoute,
+} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 import type {
   IArticlePrivateFiles,
   IArticlePrivateFileChange,
@@ -134,17 +139,23 @@ export class Service {
     input: File,
     orderIndex: number,
     variant?: string,
+    purpose?: "attachment" | "material" | "download",
   ) {
     const file = await this.subject.modules.fileStorage.file.createPrivateFile(
       input,
       variant,
+      purpose === "download",
     );
     await withRecordCreationScope(placementsRoute, false, () =>
       this.subject.modules.blog.articlesToFileStorageModuleFiles.create({
         data: {
           articleId,
           fileStorageModuleFileId: file.id,
-          variant: "private",
+          variant: {
+            material: publicationPrivateMaterialVariant,
+            attachment: "private",
+            download: publicationPrivateDownloadVariant,
+          }[purpose ?? "attachment"],
           orderIndex,
         },
       }),
@@ -158,13 +169,14 @@ export class Service {
         [fileId],
       );
     for (const { id, variant } of placements) {
-      if (variant === "private")
+      if (isPrivateArticleFileVariant(variant)) {
         await this.subject.protectedContent.setRole(
           `${placementsRoute}/${id}`,
           ["GET"],
           roleId,
           grant,
         );
+      }
     }
     await this.subject.protectedContent.setRole(
       `${filesRoute}/${fileId}`,

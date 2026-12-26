@@ -514,7 +514,7 @@ it("serves an inline publication image at its preallocated URL until its grant i
     });
     await withFiles(async ({ repository, read, guest, service }) => {
       expect((await read(url)).status).toBe(404);
-      const inserted = await repository.insertPublicationImage({
+      const inserted = await repository.insertPublicationMedia({
         ...file,
         file: url.slice("/public".length),
         variant: publicPublicationImageVariant,

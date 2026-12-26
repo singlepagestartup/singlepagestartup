@@ -103,6 +103,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lock(id: string, mode: "share" | "update") {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [row] = await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -116,6 +117,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return [];
     }
     const ids = rows.map(({ id }) => id);
+    await this.trackRead({
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
     await Promise.all([
       trackRepositoryRead(FunnelStage, this.db, {
         and: [{ column: "funnelId", method: "inArray", value: ids }],
@@ -166,13 +170,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  async lockById(id: string) {
-    const [row] = await this.db
-      .select({ id: Table.id })
-      .from(Table)
-      .where(and(activeRecord(Table), eq(Table.id, id)))
-      .for("update");
-    return row;
+  lockById(id: string) {
+    return this.lock(id, "update");
   }
 
   async bumpRevision(id: string, updatedAt: Date) {
@@ -183,6 +182,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async rebindOpenStageStates(funnelId: string, taskId?: string) {
+    await trackRepositoryRead(FunnelTask, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await trackRepositoryRead(Task, this.db);
+    await trackRepositoryRead(FunnelStage, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await trackRepositoryRead(Stage, this.db);
     const linked = this.db
       .select({
         taskId: FunnelTask.taskId,
@@ -243,6 +250,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async replaceStageLinks(funnelId: string, definition: IFunnelDefinition) {
+    await trackRepositoryRead(FunnelStage, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await trackRepositoryRead(Stage, this.db);
     const linked = await this.db
       .select({
         linkId: FunnelStage.id,
@@ -276,6 +287,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
       }),
     );
     // An archived link can still be restored to this shared stage.
+    await trackRepositoryRead(FunnelStage, this.db, {
+      and: [
+        {
+          column: "stageId",
+          method: "inArray",
+          value: stageRows.map(({ id }) => id),
+        },
+      ],
+    });
     const elsewhere = await this.db
       .select({ id: FunnelStage.stageId })
       .from(FunnelStage)

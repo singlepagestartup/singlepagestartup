@@ -15,13 +15,21 @@ import { toast } from "sonner";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { photoSource, type TResolvePhotoSrc } from "./photo-source";
+import { Carousel } from "./carousel";
+import { mediaSource, type TResolvePhotoSrc } from "./photo-source";
+
+export const headingStyle =
+  "[&_:is(h2,h3,h4,h5)_a]:[font-weight:inherit] [&_:is(h2,h3,h4,h5)_a]:text-inherit [&_:is(h2,h3,h4,h5)_a]:no-underline [&_:is(h2,h3,h4,h5)_a:hover]:underline [&_h5]:font-semibold";
 
 export interface ITipTapContentProps {
   value: string | JSONContent | JSONContent[];
   className?: string;
   typography?: "prose" | "inherit";
   resolvePhotoSrc?: TResolvePhotoSrc;
+  sliders?: Record<number, ReactNode>;
+  protectedBlocks?: Record<number, ReactNode>;
+  downloads?: Record<string, ReactNode>;
+  language?: string;
 }
 
 function CopyTextButton({ text }: { text: string }) {
@@ -133,17 +141,20 @@ function renderMarks(node: JSONContent): ReactNode {
 
 function renderNode(
   node: JSONContent,
-  resolvePhotoSrc?: TResolvePhotoSrc,
+  options: Pick<
+    ITipTapContentProps,
+    "resolvePhotoSrc" | "sliders" | "language" | "protectedBlocks" | "downloads"
+  >,
   depth = 0,
 ): ReactNode {
   if (!node || typeof node !== "object" || depth > 100) return null;
+  const { resolvePhotoSrc, sliders, language, protectedBlocks, downloads } =
+    options;
   if (node.type === "text") return renderMarks(node);
 
   const children = Array.isArray(node.content)
     ? node.content.map((child, index) => (
-        <Fragment key={index}>
-          {renderNode(child, resolvePhotoSrc, depth + 1)}
-        </Fragment>
+        <Fragment key={index}>{renderNode(child, options, depth + 1)}</Fragment>
       ))
     : null;
 
@@ -196,8 +207,57 @@ function renderNode(
       return <br />;
     case "horizontalRule":
       return <hr />;
+    case "protectedBlock": {
+      const index = node.attrs?.orderIndex;
+      return depth === 1 &&
+        Number.isInteger(index) &&
+        protectedBlocks &&
+        Object.hasOwn(protectedBlocks, index) ? (
+        <div data-article-reader="" className="not-prose my-6 min-w-0">
+          {protectedBlocks[index]}
+        </div>
+      ) : null;
+    }
+    case "download": {
+      const src = node.attrs?.src;
+      return depth === 1 &&
+        typeof src === "string" &&
+        downloads &&
+        Object.hasOwn(downloads, src) ? (
+        <div className="not-prose my-5 min-w-0">{downloads[src]}</div>
+      ) : null;
+    }
+    case "slider": {
+      const position = node.attrs?.orderIndex;
+      if (
+        Number.isInteger(position) &&
+        sliders &&
+        Object.hasOwn(sliders, position)
+      ) {
+        return sliders[position];
+      }
+      return resolvePhotoSrc && Array.isArray(node.attrs?.photos) ? (
+        <Carousel
+          photos={node.attrs.photos}
+          resolvePhotoSrc={resolvePhotoSrc}
+          language={language}
+        />
+      ) : null;
+    }
+    case "video": {
+      const src = mediaSource(node.attrs?.src, "video", resolvePhotoSrc);
+      return src ? (
+        <video
+          src={src}
+          controls
+          playsInline
+          preload="metadata"
+          className="not-prose mx-auto my-5 max-h-[60vh] w-full rounded-xl object-contain"
+        />
+      ) : null;
+    }
     case "image": {
-      const src = photoSource(node.attrs?.src, resolvePhotoSrc);
+      const src = mediaSource(node.attrs?.src, "image", resolvePhotoSrc);
       return src ? (
         <img
           src={src}
@@ -222,7 +282,16 @@ function renderNode(
 /** Read-only content is identical on the server and during hydration. */
 export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
   function TipTapContent(
-    { value, className, typography = "prose", resolvePhotoSrc },
+    {
+      value,
+      className,
+      typography = "prose",
+      resolvePhotoSrc,
+      sliders,
+      protectedBlocks,
+      downloads,
+      language,
+    },
     ref,
   ) {
     const content =
@@ -235,6 +304,7 @@ export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
           typography === "inherit"
             ? "space-y-1 wrap-break-word [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-s [&_blockquote]:ps-3 [&_ol]:list-decimal [&_ol]:ps-5 [&_pre]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:ps-5"
             : "w-full prose mx-auto focus:outline-hidden",
+          headingStyle,
           className,
         )}
       >
@@ -242,10 +312,24 @@ export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
           <p>{content}</p>
         ) : Array.isArray(content) ? (
           content.map((node, index) => (
-            <Fragment key={index}>{renderNode(node, resolvePhotoSrc)}</Fragment>
+            <Fragment key={index}>
+              {renderNode(node, {
+                resolvePhotoSrc,
+                sliders,
+                language,
+                protectedBlocks,
+                downloads,
+              })}
+            </Fragment>
           ))
         ) : (
-          renderNode(content, resolvePhotoSrc)
+          renderNode(content, {
+            resolvePhotoSrc,
+            sliders,
+            language,
+            protectedBlocks,
+            downloads,
+          })
         )}
       </div>
     );

@@ -236,6 +236,53 @@ it("uses ordinary model fields and Page SEO masks without inferring entity SEO",
   expect(result.structuredData[0]["@type"]).toBe("WebPage");
 });
 
+it.each([null, {}, { en: "English only" }, { ru: "  " }, { ru: "<p></p>" }])(
+  "leaves an article's empty subtitle blank across search and social previews (%j)",
+  async (subtitle) => {
+    find.mockResolvedValue([
+      { id: "article", title: { ru: "Статья" }, subtitle },
+    ]);
+    jest.mocked(metadataApi.find).mockResolvedValue([
+      metadataFixture({
+        title: "[blog.articles.title]",
+        description: "[blog.articles.subtitle]",
+        opengraphDescription: "[blog.articles.subtitle]",
+        twitterDescription: "[blog.articles.subtitle]",
+        opengraphImage: "https://example.com/image.jpg",
+      }),
+    ]);
+    const result = await seo.generate({
+      url: "/ru/blog/article",
+      page: page({
+        url: "/blog/[blog.articles.slug]",
+        routeParams: { "blog.articles.slug": "article" },
+        metadata: { seo: { description: { ru: "Описание страницы" } } },
+      }),
+    });
+    expect(result.metadata).toMatchObject({
+      title: "Статья",
+      description: "",
+      openGraph: { description: "" },
+      twitter: { description: "" },
+    });
+    expect(result.structuredData[0]).not.toHaveProperty("description");
+    expect(result.diagnostics).toEqual([]);
+  },
+);
+
+it("keeps a missing linked field empty even when the page has its own title", async () => {
+  jest.mocked(metadataApi.find).mockResolvedValue([
+    metadataFixture({
+      title:
+        "[host.metadata>host.metadata-to-file-storage-module-files>file-storage.files.title]",
+      opengraphImage: "https://example.com/image.jpg",
+    }),
+  ]);
+  const result = await seo.generate({ url: "/about", page: page() });
+  expect(result.metadata.title).toBe("");
+  expect(result.diagnostics).toEqual([]);
+});
+
 it("falls back to Page metadata when an old template refers to model SEO", async () => {
   jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
@@ -284,6 +331,7 @@ it("resolves public author name, description, and avatar without raw Profile or 
       file: "https://example.com/av.webp",
       mimeType: "image/webp",
       extension: "webp",
+      title: {},
       alt: {},
       width: 400,
       height: 200,
@@ -302,7 +350,7 @@ it("resolves public author name, description, and avatar without raw Profile or 
       routeParams: { "social.profiles.id": id },
     }),
   });
-  expect(result.metadata.title).toBe("Author name");
+  expect(result.metadata.title).toBe("");
   expect(result.metadata.description).toBe("Об авторе");
   expect(result.metadata.openGraph?.images).toEqual([
     { url: "https://example.com/av.webp", width: 400, height: 200 },
@@ -312,6 +360,15 @@ it("resolves public author name, description, and avatar without raw Profile or 
   );
   expect(seo.routing.publicAuthor).toHaveBeenCalledTimes(1);
   expect(seo.routing.publicAuthor).toHaveBeenCalledWith(id);
+  const english = await seo.generate({
+    url: `/en/writers/${id}`,
+    page: page({
+      url: "/writers/[social.profiles.id]",
+      routeParams: { "social.profiles.id": id },
+    }),
+  });
+  expect(english.metadata.title).toBe("Author name");
+  expect(english.metadata.description).toBe("");
   expect(find).not.toHaveBeenCalled();
   expect(all).not.toHaveBeenCalled();
 });

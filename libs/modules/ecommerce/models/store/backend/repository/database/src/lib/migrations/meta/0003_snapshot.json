@@ -1,5 +1,5 @@
 {
-  "id": "4e9f6df4-128f-4d5a-a959-590738a9b4b6",
+  "id": "712e4d52-c8db-462e-aaf9-0127c310b0a1",
   "prevId": "90acbb43-52c1-4f34-89ca-6006c117f5c8",
   "version": "7",
   "dialect": "postgresql",
@@ -88,7 +88,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sps_ee_store\".\"variant\" = 'primary'",
+          "where": "\"sps_ee_store\".\"variant\" = 'primary' AND \"sps_ee_store\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -15,6 +15,7 @@ import {
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { Repository } from "../../repository";
+import { PublicationSlider } from "../startup/publication-slider";
 import { PublicationMaterial } from "../startup/publication-material";
 
 @injectable()
@@ -26,6 +27,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const widget = await this.repository.lockById(widgetId);
     if (!widget) throw new Error("Not Found error. Widget not found");
     return widget;
+  }
+
+  get publicationSlider() {
+    return new PublicationSlider(this.appAssembly.getOrCreate(createServices));
   }
 
   protected get publicationComposition() {

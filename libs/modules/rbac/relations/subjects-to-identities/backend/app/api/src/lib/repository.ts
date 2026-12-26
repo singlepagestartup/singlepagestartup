@@ -16,6 +16,7 @@ import {
   DatabaseRepository,
   Configuration,
   trackRepositoryRead,
+  trackLinkedIds,
 } from "@sps/shared-backend-api";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
@@ -87,10 +88,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async providerConnection(subjectId: string) {
-    // The relation's endpoint dependencies include both Identity and Subject.
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "subjectId", method: "eq", value: subjectId }],
     });
+    const connection = and(
+      activeRecord(Table),
+      eq(Table.subjectId, subjectId),
+      eq(Table.variant, "provider-connection"),
+    );
+    await trackLinkedIds(
+      this.db,
+      Table,
+      Table.identityId,
+      connection,
+      Identity,
+    );
     const [row] = await this.db
       .select({
         id: Table.id,
@@ -107,14 +119,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         Identity,
         and(activeRecord(Identity), eq(Identity.id, Table.identityId)),
       )
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.subjectId, subjectId),
-          eq(Table.variant, "provider-connection"),
-          eq(Identity.usage, "outbound_api"),
-        ),
-      );
+      .where(and(connection, eq(Identity.usage, "outbound_api")));
     if (!row) return undefined;
     // The connection-fields constraint requires these fields for current connections.
     return {

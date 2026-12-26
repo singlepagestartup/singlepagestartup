@@ -1,7 +1,7 @@
-import { Table as StoredFile } from "@sps/file-storage/models/file/backend/repository/database";
 import {
   activeRecord,
   consistencyContext,
+  trackLinkedIds,
   trackRepositoryRead,
   withConsistencySnapshot,
 } from "@sps/shared-backend-api";
@@ -10,9 +10,6 @@ import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import { INVITED_CHAT_MEMBER_VARIANT } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { Table as CrmTask } from "@sps/crm/models/task/backend/repository/database";
-import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
-import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
-import { Table as StoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
@@ -79,52 +76,43 @@ export class ChatActivityQueries {
     return withConsistencySnapshot(() => this.readThreadActivity(scope));
   }
 
-  private async trackThreadActivity(scope: ISocialActivityScope) {
-    if (!consistencyContext.getStore()?.complete) {
-      return;
-    }
-    const { subjectId, chatIds, threadIds } = scope;
+  private async trackThreadScope(scope: ISocialActivityScope) {
+    const { chatIds, threadIds } = scope;
     const chatFilter = {
       and: [{ column: "chatId", method: "inArray" as const, value: chatIds }],
     };
     await Promise.all([
-      this.history.trackChatHistoryAccess(scope),
+      this.history.trackHistoryMembers(scope),
       trackRepositoryRead(ChatThread, this.db, chatFilter),
       trackRepositoryRead(ChatMessage, this.db, chatFilter),
       trackRepositoryRead(ChatTask, this.db, chatFilter),
     ]);
-    // History covers the caller, membership profiles and chats. Resolve only
-    // the threads and tasks that can participate in this activity query.
-    await Promise.all([
-      threadIds
-        ? trackRepositoryRead(SocialThread, this.db, {
-            and: [{ column: "id", method: "inArray", value: threadIds }],
-          })
-        : this.visibility.trackLinkedIds(
-            ChatThread,
-            ChatThread.threadId,
-            and(
-              isNull(ChatThread.deletedAt),
-              inArray(ChatThread.chatId, chatIds),
-            ),
-            SocialThread,
-          ),
-      this.visibility.trackLinkedIds(
-        ChatTask,
-        ChatTask.crmModuleTaskId,
-        and(isNull(ChatTask.deletedAt), inArray(ChatTask.chatId, chatIds)),
-        CrmTask,
-      ),
-    ]);
-
-    // Track the parent first, including empty threads. Read only a bounded
-    // number of link IDs, without filtering out hidden or unread messages.
-    const source = threadIds ? ThreadMessage : ChatMessage;
     if (threadIds) {
+      await trackRepositoryRead(SocialThread, this.db, {
+        and: [{ column: "id", method: "inArray", value: threadIds }],
+      });
       await trackRepositoryRead(ThreadMessage, this.db, {
         and: [{ column: "threadId", method: "inArray", value: threadIds }],
       });
+    } else {
+      await trackLinkedIds(
+        this.db,
+        ChatThread,
+        ChatThread.threadId,
+        and(isNull(ChatThread.deletedAt), inArray(ChatThread.chatId, chatIds)),
+        SocialThread,
+      );
     }
+    await this.history.trackSupportAccess(scope);
+  }
+
+  private async trackThreadActivity(scope: ISocialActivityScope) {
+    if (!consistencyContext.getStore()?.complete) return;
+    await this.trackThreadScope(scope);
+    const { chatIds, threadIds } = scope;
+    // Track the parent first, including empty threads. Read only a bounded
+    // number of link IDs, without filtering out hidden or unread messages.
+    const source = threadIds ? ThreadMessage : ChatMessage;
     const links = await this.db
       .select({ messageId: source.messageId })
       .from(source)
@@ -156,9 +144,14 @@ export class ChatActivityQueries {
         messageFilter,
       ),
     ]);
-    if (messageFilter && messageIds.length) {
-      // Author profiles and file presence can change independently of the link.
-      await this.visibility.trackLinkedIds(
+    // Only the thread preview resolves author profiles. File presence comes
+    // directly from MessageFile, regardless of the file's metadata.
+    if (!threadIds) return;
+    if (!messageFilter) {
+      await trackRepositoryRead(Profile, this.db);
+    } else if (messageIds.length) {
+      await trackLinkedIds(
+        this.db,
         ProfileMessage,
         ProfileMessage.profileId,
         and(
@@ -167,46 +160,7 @@ export class ChatActivityQueries {
         ),
         Profile,
       );
-      if (threadIds)
-        await this.visibility.trackLinkedIds(
-          MessageFile,
-          MessageFile.fileStorageModuleFileId,
-          and(
-            isNull(MessageFile.deletedAt),
-            inArray(MessageFile.messageId, messageIds),
-          ),
-          StoredFile,
-        );
     }
-
-    // The additional authorization graph only participates in the support
-    // branch of visibleChatThread. ChatThread covers a change of variant.
-    const [support] = await this.db
-      .select({ id: ChatThread.id })
-      .from(ChatThread)
-      .where(
-        and(
-          activeRecord(ChatThread),
-          inArray(ChatThread.chatId, chatIds),
-          threadIds ? inArray(ChatThread.threadId, threadIds) : undefined,
-          eq(ChatThread.variant, ORDER_SUPPORT_THREAD_VARIANT),
-        ),
-      )
-      .limit(1);
-    if (!support) {
-      return;
-    }
-    await Promise.all([
-      trackRepositoryRead(CrmTask, this.db),
-      trackRepositoryRead(SubjectTask, this.db, {
-        and: [{ column: "subjectId", method: "eq", value: subjectId }],
-      }),
-      trackRepositoryRead(FunnelTask, this.db),
-      trackRepositoryRead(StoreFunnel, this.db),
-      trackRepositoryRead(StoreGrant, this.db, {
-        and: [{ column: "subjectId", method: "eq", value: subjectId }],
-      }),
-    ]);
   }
 
   private async readThreadActivity(scope: ISocialActivityScope) {
@@ -358,6 +312,38 @@ export class ChatActivityQueries {
           ),
         ),
     );
+  }
+
+  private async trackMessageAccess(
+    input: Omit<ISocialReadScope, "messageId">,
+    messageIds: string[],
+    taskId?: string,
+  ) {
+    if (!consistencyContext.getStore()?.complete) return;
+    const { chatId, threadId, subjectId, profileId } = input;
+    const scope = {
+      subjectId,
+      profileId,
+      chatIds: [chatId],
+      threadIds: [threadId],
+    };
+    await Promise.all([
+      this.trackThreadScope(scope),
+      trackRepositoryRead(Message, this.db, {
+        and: [{ column: "id", method: "inArray", value: messageIds }],
+      }),
+      trackRepositoryRead(ProfileMessage, this.db, {
+        and: [{ column: "messageId", method: "inArray", value: messageIds }],
+      }),
+    ]);
+    if (taskId) {
+      await trackRepositoryRead(SubjectTask, this.db, {
+        and: [{ column: "subjectId", method: "eq", value: subjectId }],
+      });
+      await trackRepositoryRead(CrmTask, this.db, {
+        and: [{ column: "id", method: "eq", value: taskId }],
+      });
+    }
   }
 
   private readableProfiles(
@@ -522,6 +508,11 @@ export class ChatActivityQueries {
     input: ISocialReadScope,
     notification: INotificationRead,
   ) {
+    await this.trackMessageAccess(
+      input,
+      [input.messageId],
+      notification.task?.id,
+    );
     const visibility = await this.visibility.recordVisibility(input.subjectId);
     const [profile] = await this.readableProfiles(
       input,
@@ -535,6 +526,7 @@ export class ChatActivityQueries {
     input: Omit<ISocialReadScope, "messageId"> & { messageIds: string[] },
   ) {
     if (!input.messageIds.length) return new Set<string>();
+    await this.trackMessageAccess(input, input.messageIds);
     const visibility = await this.visibility.recordVisibility(input.subjectId);
     const rows = await this.readableProfiles(
       {
@@ -547,6 +539,7 @@ export class ChatActivityQueries {
   }
 
   async readableMessageProfile(input: ISocialReadScope) {
+    await this.trackMessageAccess(input, [input.messageId]);
     const visibility = await this.visibility.recordVisibility(input.subjectId);
     const rows = await this.readableProfiles(input, visibility).for("share");
     const readers = new Set(rows.map(({ profileId }) => profileId));

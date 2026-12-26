@@ -12,7 +12,7 @@ import { steps } from "./steps.mjs";
 const collection = "/api/ecommerce/products";
 const trash = collection + "/trash";
 
-async function productScenario(visitors, account, scenario) {
+async function openCatalog(visitors, account) {
   const { page } = await visitors.arrive();
   await steps.adminSignIn(page, account);
   await steps.openAdminOverviewModule(page, "ecommerce");
@@ -23,7 +23,12 @@ async function productScenario(visitors, account, scenario) {
     collection,
   );
   assert.equal(opened.path, "/ru/admin/ecommerce/product");
-  const api = await apiReader(page, visitors.servers.api, opened.response);
+  return { page, response: opened.response };
+}
+
+async function productScenario(visitors, account, scenario) {
+  const { page, response } = await openCatalog(visitors, account);
+  const api = await apiReader(page, visitors.servers.api, response);
   const fixture = trackAdminProduct();
   const draft = {
     adminTitle: `Товар ${fixture.slug}`,
@@ -71,15 +76,31 @@ export function adminProductDraft(visitors, account) {
 
 /**
  * BDD Scenario: товар проходит полный цикл через форму и корзину.
- * Given: администратор открывает каталог товаров. Гость работает в другом сеансе.
+ * Given: администратор открывает каталог в двух независимых сеансах. Гость работает в третьем.
  * When: он создаёт товар, добавляет описание на одном языке, удаляет его,
  * восстанавливает, снова удаляет и подтверждает окончательное удаление.
  * Then: после восстановления открывается тот же товар со всеми правками.
+ * Во втором сеансе список и счётчик меняются без перезагрузки и повторного поиска.
  * Гость видит товар до удаления и после восстановления, а корзину читать не может.
  * Отмена уничтожения оставляет его в корзине. После подтверждения его нет в обоих списках.
  */
 export function adminProductLifecycle(visitors, account) {
   return productScenario(visitors, account, async ({ page, api, draft }) => {
+    const { page: observer } = await openCatalog(visitors, account);
+    // Detect a missed event before the periodic recovery check can mask it.
+    observer.setDefaultTimeout(10000);
+    await steps.filterProductsBySlug(observer, draft.slug);
+    assert.equal(await steps.productResultCount(observer, 0), 0);
+    const navigations = [];
+    observer.on("request", (request) => {
+      if (
+        request.isNavigationRequest() &&
+        request.frame() === observer.mainFrame()
+      ) {
+        navigations.push(request.url());
+      }
+    });
+
     const form = await steps.newProduct(page);
     await steps.fillProduct(form, draft);
     await steps.allowPublicProductRead(form);
@@ -91,6 +112,9 @@ export function adminProductLifecycle(visitors, account) {
     const { id } = created;
     assert.ok(id);
     await steps.relationClose(form);
+    const observedRow = steps.productRow(observer, id);
+    assert.equal(await steps.productResultCount(observer, 1), 1);
+    await observedRow.getByText(draft.adminTitle, { exact: true }).waitFor();
     const { page: guest } = await visitors.arrive();
     const publicUrl = visitors.servers.api + collection + "/" + id;
     async function readAsGuest(params, url = publicUrl) {
@@ -119,6 +143,7 @@ export function adminProductLifecycle(visitors, account) {
     );
     assert.equal(updated.id, id);
     await steps.relationClose(editor);
+    await observedRow.getByText(shortRu, { exact: true }).waitFor();
 
     async function moveToDeleted() {
       const row = steps.productRow(page, id);
@@ -127,6 +152,7 @@ export function adminProductLifecycle(visitors, account) {
         id,
       ]);
       assert.equal((await json(response)).id, id);
+      assert.equal(await steps.productResultCount(observer, 0), 0);
       assert.equal(await steps.productResultCount(page, 0), 0);
       await assertRemoved(api, collection, id);
       assert.deepEqual(await readAsGuest(), { status: 404, data: undefined });
@@ -155,6 +181,8 @@ export function adminProductLifecycle(visitors, account) {
       await steps.changeDeletedProduct(page, collection, id, "restore"),
     );
     assert.equal(restored.id, id);
+    assert.equal(await steps.productResultCount(observer, 1), 1);
+    await observedRow.getByText(shortRu, { exact: true }).waitFor();
     assert.equal(await steps.productResultCount(page, 0), 0);
     assert.equal(await steps.showDeletedProducts(page, false), null);
     assert.equal(await steps.productResultCount(page, 1), 1);
@@ -174,6 +202,12 @@ export function adminProductLifecycle(visitors, account) {
     await steps.relationClose(reopened);
 
     await moveToDeleted();
+    assert.equal(await steps.showDeletedProducts(observer, true), "only");
+    assert.equal(await steps.productResultCount(observer, 1), 1);
+    assert.equal(
+      (await steps.deletedProductActions(observer, id)).title,
+      draft.adminTitle,
+    );
     await steps.changeDeletedProduct(page, collection, id, "cancel");
     assert.equal(
       (await steps.deletedProductActions(page, id)).title,
@@ -187,6 +221,12 @@ export function adminProductLifecycle(visitors, account) {
       await steps.changeDeletedProduct(page, collection, id, "destroy"),
     );
     assert.deepEqual(destroyed, { id, destroyed: true });
+    assert.equal(await steps.productResultCount(observer, 0), 0);
+    assert.deepEqual(
+      navigations,
+      [],
+      "The observer must stay on the open catalog",
+    );
     assert.equal(await steps.productResultCount(page, 0), 0);
     await assertRemoved(api, trash, id);
     assert.equal(await steps.showDeletedProducts(page, false), null);

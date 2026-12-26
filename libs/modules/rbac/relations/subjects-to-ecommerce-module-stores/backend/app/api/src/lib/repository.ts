@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import {
   activeRecord,
   DatabaseRepository,
-  trackRepositoryRead,
+  trackLinkedIds,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
@@ -17,6 +17,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.trackRead({
       and: [{ column: "ecommerceModuleStoreId", method: "eq", value: storeId }],
     });
+    const scope = and(
+      activeRecord(Table),
+      eq(Table.ecommerceModuleStoreId, storeId),
+      eq(Table.variant, "owner"),
+    );
+    await trackLinkedIds(this.db, Table, Table.subjectId, scope, Subject);
     const [owner] = await this.db
       .select({ subjectId: Table.subjectId, variant: Subject.variant })
       .from(Table)
@@ -24,17 +30,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
         Subject,
         and(activeRecord(Subject), eq(Subject.id, Table.subjectId)),
       )
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.ecommerceModuleStoreId, storeId),
-          eq(Table.variant, "owner"),
-        ),
-      );
+      .where(scope);
     if (owner) {
-      await trackRepositoryRead(Subject, this.db, {
-        and: [{ column: "id", method: "eq", value: owner.subjectId }],
-      });
       if (!["agent", "anonymous", "hidden"].includes(owner.variant)) {
         return owner.subjectId;
       }

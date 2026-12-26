@@ -21,11 +21,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
     >,
   ) {
     return withConsistencyTransaction(this.db, async () => {
+      await trackRepositoryRead(Thread, this.db, {
+        and: [{ column: "id", method: "eq", value: data.threadId }],
+      });
       await this.db
         .select({ id: Thread.id })
         .from(Thread)
         .where(and(activeRecord(Thread), eq(Thread.id, data.threadId)))
         .for("update");
+      await this.trackRead({
+        and: [{ column: "threadId", method: "eq", value: data.threadId }],
+      });
       const [last] = await this.db
         .select({ index: max(Table.orderIndex) })
         .from(Table)

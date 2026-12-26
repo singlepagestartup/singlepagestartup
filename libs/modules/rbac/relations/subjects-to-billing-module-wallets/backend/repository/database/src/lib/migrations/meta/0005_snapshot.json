@@ -1,5 +1,5 @@
 {
-  "id": "00d28111-c912-447a-ab88-5c23fafd2700",
+  "id": "e9b0af6c-b3ca-40a0-852c-51a7bb27e712",
   "prevId": "e3913342-c943-4ccf-840b-2767055044c3",
   "version": "7",
   "dialect": "postgresql",
@@ -80,7 +80,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sps_rc_subject_wallet\".\"variant\" = 'default'",
+          "where": "\"sps_rc_subject_wallet\".\"variant\" = 'default' AND \"sps_rc_subject_wallet\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -1,3 +1,4 @@
+import { isNull } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import { fields } from "./fields";
 
@@ -11,7 +12,13 @@ export const Table = pgTable(
     ...fields,
   },
   (t) => [
-    pgCore.uniqueIndex("cm_funnels_to_offers_pair").on(t.funnelId, t.offerId),
-    pgCore.uniqueIndex("cm_funnels_to_offers_offer").on(t.offerId),
+    pgCore
+      .uniqueIndex("cm_funnels_to_offers_pair")
+      .on(t.funnelId, t.offerId)
+      .where(isNull(t.deletedAt)),
+    pgCore
+      .uniqueIndex("cm_funnels_to_offers_offer")
+      .on(t.offerId)
+      .where(isNull(t.deletedAt)),
   ],
 );

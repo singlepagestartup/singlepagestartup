@@ -4,15 +4,15 @@
  * When: the new participant reads the chat or requests an earlier attachment.
  * Then: prior messages and their files remain hidden until a new invitation grants full history.
  */
+import { observeRead } from "../../../../../../../../../../../../../../../tools/testing/consistency-read";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as SubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import {
-  consistencyContext,
   createAppAssembly,
   withConsistencyDatabase,
   registerRecordRoute,
@@ -22,7 +22,6 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { ConsistencyStore } from "@sps/providers-db";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
@@ -189,38 +188,8 @@ it("updates access to past messages, attachments, previews and receipts across i
           page("/" + thread.id + "?populate=attachment-index");
         const preview = () =>
           activity.forThreads(reader.id, chat.id, [thread], guest.id);
-        // A request can reuse a previous result only while its read versions
-        // are current. Compare in the same transaction so the whole test rolls
-        // back, including changes to profile visibility and permissions.
-        const store = new ConsistencyStore();
-        const observeAccess = async (input: typeof scope) => {
-          const context = {
-            database: tx,
-            complete: true,
-            resources: new Set<string>(),
-            dependencies: new Map<string, string>(),
-            isCovered: (name: string) => store.covered(name),
-          };
-          const access = await consistencyContext.run(context, () =>
-            subject.repository.chatHistory(input),
-          );
-          expect(context.complete).toBe(true);
-          const versions = JSON.stringify(
-            Object.fromEntries(context.dependencies),
-          );
-          async function stale() {
-            const [result] = await tx.execute(sql`
-              SELECT EXISTS (
-                SELECT 1 FROM jsonb_each_text(${versions}::jsonb) observed
-                LEFT JOIN sps_consistency.generation current_version USING (key)
-                WHERE observed.value <> coalesce(current_version.version::text, '0')
-              ) AS stale
-            `);
-            return result.stale;
-          }
-          await expect(stale()).resolves.toBe(false);
-          return { access, stale };
-        };
+        const observeAccess = (input: typeof scope) =>
+          observeRead(tx, () => subject.repository.chatHistory(input));
         const ordinary = await observeAccess(authorScope);
         const invited = await observeAccess(scope);
         await tx
@@ -242,7 +211,7 @@ it("updates access to past messages, attachments, previews and receipts across i
         await expect(joined.stale()).resolves.toBe(true);
         await expect(ordinary.stale()).resolves.toBe(false);
         const inactive = await observeAccess(scope);
-        expect(inactive.access).toBeNull();
+        expect(inactive.value).toBeNull();
         await expect(history.start(scope)).rejects.toThrow("unavailable");
         await tx
           .update(Profile)
@@ -309,7 +278,7 @@ it("updates access to past messages, attachments, previews and receipts across i
           ),
         ).resolves.toBe(false);
         const removed = await observeAccess(scope);
-        expect(removed.access).toBeNull();
+        expect(removed.value).toBeNull();
         await expect(history.start(scope)).rejects.toThrow("unavailable");
         const second = await invite("all");
         expect(second.id).not.toBe(first.id);

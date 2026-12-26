@@ -35,6 +35,7 @@ export function Component(props: IComponentPropsExtended) {
               <FileStorageModuleFile
                 key={entity.id}
                 isServer={props.isServer}
+                dataSource="props"
                 data={entity}
                 variant={entity.variant as any}
                 language={props.language}

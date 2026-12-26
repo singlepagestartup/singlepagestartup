@@ -1,7 +1,15 @@
 interface IRichTextNode {
   type?: string;
   text?: string;
-  attrs?: { level?: number; start?: number; href?: string; alt?: string };
+  attrs?: {
+    orderIndex?: number;
+    src?: string;
+    name?: string;
+    level?: number;
+    start?: number;
+    href?: string;
+    alt?: string;
+  };
   marks?: { type: string; attrs?: { href?: string } }[];
   content?: IRichTextNode[];
 }
@@ -18,6 +26,10 @@ const blockNodeTypes = new Set([
   "codeBlock",
   "horizontalRule",
   "image",
+  "video",
+  "slider",
+  "download",
+  "protectedBlock",
 ]);
 
 function isRichTextNode(value: unknown): value is IRichTextNode {

@@ -1,1 +1,0 @@
-ALTER TABLE "sps_cm_funnels_to_offers" ADD COLUMN "deleted_at" timestamp (3) with time zone;

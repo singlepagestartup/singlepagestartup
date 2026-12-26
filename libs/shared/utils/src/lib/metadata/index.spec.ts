@@ -16,13 +16,17 @@ describe("editable metadata contracts", () => {
       }),
     ).resolves.toBe("Статья — Example");
   });
-  it("does not substitute another language or stringify missing fields", async () => {
+  it("leaves missing translations empty and preserves the other tokens and literals", async () => {
     await expect(
-      renderMetadataTemplate("[blog.articles.title]", {
-        language: "ru",
-        resolve: () => ({ en: "Article" }),
-      }),
-    ).rejects.toThrow("Missing");
+      renderMetadataTemplate(
+        "[blog.articles.subtitle][blog.articles.title] | SPS",
+        {
+          language: "ru",
+          resolve: (ref) =>
+            ref.path[0] === "title" ? { ru: "Статья" } : { en: "Subtitle" },
+        },
+      ),
+    ).resolves.toBe("Статья | SPS");
   });
   it("keeps an explicit relation chain", () => {
     expect(

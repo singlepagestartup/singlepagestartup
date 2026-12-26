@@ -131,6 +131,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async eventRevision(taskId: string, id: string, beforeRevision: number) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [row] = await this.db
       .select({ revision: Table.revision })
       .from(Table)
@@ -267,7 +268,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .values(rows)
         .onConflictDoNothing({
           target: [Table.taskId, Table.stageId],
-          where: sql`${Table.variant} <> 'history'`,
+          where: and(activeRecord(Table), sql`${Table.variant} <> 'history'`),
         });
     }
   }
@@ -279,6 +280,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     revision: number,
     assignmentRevision: number,
   ) {
+    await trackRepositoryRead(Stage, this.db);
     const [row] = await this.db
       .update(Table)
       .set({ variant, revision, assignmentRevision })
@@ -318,6 +320,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async withPendingEvent(id: string, operation: () => Promise<boolean>) {
     return withConsistencyTransaction(this.db, async () => {
+      await this.trackRead({
+        and: [{ column: "id", method: "eq", value: id }],
+      });
       const [event] = await this.db
         .select({ id: Table.id })
         .from(Table)
@@ -336,6 +341,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
   ) {
     return withConsistencyTransaction(this.db, async () => {
       if (beforeFinish) {
+        await this.trackRead({
+          and: [{ column: "id", method: "eq", value: id }],
+        });
+        await trackRepositoryRead(Task, this.db);
         const task = this.db
           .select({ id: Table.taskId })
           .from(Table)
@@ -386,6 +395,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     requestId: string,
     eventId: string,
   ) {
+    await this.trackRead({
+      and: [{ column: "taskId", method: "eq", value: taskId }],
+    });
     const [event] = await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -415,6 +427,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async hasCompletedWorkReply(taskId: string, requestId: string) {
+    await this.trackRead({
+      and: [{ column: "taskId", method: "eq", value: taskId }],
+    });
     const [event] = await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -486,6 +501,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async hasEarlierStageWork(taskId: string, revision: number) {
+    await this.trackRead({
+      and: [{ column: "taskId", method: "eq", value: taskId }],
+    });
     const [earlier] = await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -502,6 +520,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async pendingEvents(limit: number, taskId?: string) {
+    await this.trackRead(
+      taskId
+        ? { and: [{ column: "taskId", method: "eq", value: taskId }] }
+        : undefined,
+    );
     const earlier = alias(Table, "earlier_pending_stage");
     const earlierPending = this.db
       .select({ id: earlier.id })

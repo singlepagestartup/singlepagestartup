@@ -8,7 +8,11 @@ import {
   publicationPrivateMaterialVariant,
 } from "@sps/shared-utils";
 import { route as articleRoute } from "@sps/blog/models/article/sdk/model";
-import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import {
+  isPrivateArticleFileVariant,
+  publicationPrivateDownloadVariant,
+  route as filePlacementRoute,
+} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   route as widgetPlacementRoute,
   privateArticleWidgetPlacementVariant,
@@ -34,6 +38,7 @@ export class Service implements IRecordAccess {
       !row.privateDigest &&
       row.variant !== privateArticleWidgetPlacementVariant &&
       row.variant !== publicationPrivateMaterialVariant &&
+      row.variant !== publicationPrivateDownloadVariant &&
       row.variant !== privatePublicationFileVariant
     );
   }
@@ -104,7 +109,10 @@ export class Service implements IRecordAccess {
         restore,
         deletingArticleId,
       );
-    } else if (route === filePlacementRoute && row.variant === "private") {
+    } else if (
+      route === filePlacementRoute &&
+      isPrivateArticleFileVariant(row.variant)
+    ) {
       await this.subject.publicationGrants.synchronizeFile(
         row.id,
         row.fileStorageModuleFileId,

@@ -1,5 +1,5 @@
 {
-  "id": "73def804-b3ab-46a3-96bf-b7108b9e51f1",
+  "id": "c2886ace-df39-4031-b6a7-1e64a2636796",
   "prevId": "4c72e328-6ff2-4310-b684-fc48a6faa9f2",
   "version": "7",
   "dialect": "postgresql",
@@ -80,7 +80,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"rc_ss_to_ee_me_ss_htr\".\"variant\" = 'owner'",
+          "where": "\"rc_ss_to_ee_me_ss_htr\".\"variant\" = 'owner' AND \"rc_ss_to_ee_me_ss_htr\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -96,7 +96,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"rc_ss_to_ee_me_ss_htr\".\"variant\" = 'assistant'",
+          "where": "\"rc_ss_to_ee_me_ss_htr\".\"variant\" = 'assistant' AND \"rc_ss_to_ee_me_ss_htr\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -51,8 +51,9 @@ Only matching targets contribute to the section. A reader who can open the
 Widget can still be denied a particular Slide, Button or link.
 
 File references must belong to this publication. File metadata and streaming
-are authorized independently. A file removed from a block remains an attachment
-at the end of the article. Removing or replacing a block does not delete bytes.
+are authorized independently. Removing or replacing a block keeps its files
+in storage. The reader shows a section file only where the material uses it.
+Standalone attachments appear at the end of the article.
 
 When updating a deployment, upgrade all API readers before enabling material
 writes. Earlier releases cannot filter the reserved rows. Before rolling back,

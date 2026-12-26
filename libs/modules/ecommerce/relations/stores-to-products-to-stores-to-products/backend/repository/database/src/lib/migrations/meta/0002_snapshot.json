@@ -1,5 +1,5 @@
 {
-  "id": "0386071d-1451-403b-8b3d-d92eac053152",
+  "id": "efb8c3dd-443d-49a9-a803-4ec3faad37eb",
   "prevId": "5b5cd70b-619f-4245-9b14-1787612dcd7d",
   "version": "7",
   "dialect": "postgresql",
@@ -114,7 +114,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"variant\" = 'fulfilled-by'",
+          "where": "\"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"variant\" = 'fulfilled-by' AND \"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

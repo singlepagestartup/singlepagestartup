@@ -10,11 +10,16 @@ import {
 } from "@sps/shared-ui-shadcn/popover";
 import {
   Braces,
+  Film,
   Heading2,
+  Heading3,
+  Heading4,
+  Heading5,
   ImagePlus,
   List,
   ListOrdered,
   Minus,
+  PanelsTopLeft,
   Plus,
   Quote,
   Type,
@@ -31,8 +36,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { insertPhotoAt } from "./image";
-import { acceptsPhotoSource } from "./photo-source";
+import { insertMediaAt } from "./image";
+import { acceptsMediaSource } from "./photo-source";
 import type { ITipTapBlockAction, ITipTapEditorProps } from "./view";
 
 interface IBlockMenuProps extends Pick<
@@ -41,9 +46,12 @@ interface IBlockMenuProps extends Pick<
   | "language"
   | "placeholder"
   | "onInsertPhoto"
+  | "onInsertVideo"
+  | "onInsertSlides"
   | "onPhotoError"
   | "blockActions"
 > {
+  customOnly?: boolean;
   editor: Editor;
   children: ReactNode;
 }
@@ -55,6 +63,7 @@ interface IBlockChoice {
   run: (position: number) => void;
 }
 
+const videoTypes = ["video/mp4", "video/webm"];
 const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 
 function isTextPosition(editor: Editor, position: number) {
@@ -98,23 +107,31 @@ export function BlockMenu({
   disabled,
   placeholder,
   onInsertPhoto,
+  onInsertVideo,
+  onInsertSlides,
   onPhotoError,
   blockActions = [],
+  customOnly,
   children,
 }: IBlockMenuProps) {
   const ru = language === "ru";
   const listId = useId();
   const surface = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
   const canInsertPhoto = Boolean(onInsertPhoto);
+  const canInsertVideo = Boolean(onInsertVideo);
+  const slidesInput = useRef<HTMLInputElement>(null);
+  const canInsertSlides = Boolean(onInsertSlides);
   const insertionPoint = useRef<number | null>(null);
-  const photoPosition = useRef<number | null>(null);
+  const mediaPosition = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const [top, setTop] = useState(0);
-  const [photoError, setPhotoError] = useState<string>();
+  const [mediaError, setMediaError] = useState<string>();
   const selection = useEditorState({
     editor,
     selector: ({ editor }) => {
@@ -123,7 +140,8 @@ export function BlockMenu({
         position: selection.from,
         emptyLine:
           selection.empty &&
-          isTextPosition(editor, selection.from) &&
+          selection.$from.depth === 1 &&
+          selection.$from.parent.type.name === "paragraph" &&
           selection.$from.parent.content.size === 0,
       };
     },
@@ -159,6 +177,15 @@ export function BlockMenu({
     };
   }, [selection.position, setPosition]);
 
+  useLayoutEffect(() => {
+    // A media block can finish loading and move the insertion point below the viewport.
+    if (!open || !trigger.current) return;
+    const rect = trigger.current.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      trigger.current.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+  }, [open, top]);
+
   const openAt = useCallback(
     (position: number) => {
       insertionPoint.current = position;
@@ -183,17 +210,18 @@ export function BlockMenu({
   );
 
   useEffect(() => {
-    const input = fileInput.current;
-    if (!input) return;
+    const inputs = [fileInput.current, videoInput.current, slidesInput.current];
     const cancel = () => {
-      if (photoPosition.current !== null && editor.isEditable) {
-        focusAt(photoPosition.current);
+      if (mediaPosition.current !== null && editor.isEditable) {
+        focusAt(mediaPosition.current);
       }
-      photoPosition.current = null;
+      mediaPosition.current = null;
     };
-    input.addEventListener("cancel", cancel);
-    return () => input.removeEventListener("cancel", cancel);
-  }, [canInsertPhoto, editor, focusAt]);
+    for (const input of inputs) input?.addEventListener("cancel", cancel);
+    return () => {
+      for (const input of inputs) input?.removeEventListener("cancel", cancel);
+    };
+  }, [canInsertPhoto, canInsertVideo, canInsertSlides, editor, focusAt]);
 
   useEffect(() => {
     if (disabled) return;
@@ -252,100 +280,158 @@ export function BlockMenu({
     setOpen(false);
   }
 
-  function choosePhoto(position: number) {
-    photoPosition.current = position;
-    setPhotoError(undefined);
-    fileInput.current?.click();
+  function chooseMedia(position: number, input: HTMLInputElement | null) {
+    mediaPosition.current = position;
+    setMediaError(undefined);
+    input?.click();
   }
 
-  function insertPhoto(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+  function insertMedia(
+    event: ChangeEvent<HTMLInputElement>,
+    kind: "image" | "video" | "slider",
+  ) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    const [file] = files;
     event.currentTarget.value = "";
     const position = Math.min(
-      photoPosition.current ?? editor.state.selection.from,
+      mediaPosition.current ?? editor.state.selection.from,
       editor.state.doc.content.size,
     );
-    photoPosition.current = null;
-    if (disabled || !editor.isEditable || !onInsertPhoto) return;
+    mediaPosition.current = null;
+    if (kind === "slider") {
+      if (!file || disabled || !editor.isEditable || !onInsertSlides) return;
+      const photos = onInsertSlides(files);
+      if (!photos || !insertMediaAt(editor, position, photos, "slider"))
+        focusAt(position);
+      return;
+    }
+    const insert = kind === "video" ? onInsertVideo : onInsertPhoto;
+    if (disabled || !editor.isEditable || !insert) return;
     if (!file) return;
 
     let error: string | undefined;
-    if (!photoTypes.includes(file.type)) {
+    if (kind === "video" && !videoTypes.includes(file.type)) {
+      error = ru
+        ? "Выберите видео в формате MP4 или WebM."
+        : "Choose an MP4 or WebM video.";
+    } else if (kind === "image" && !photoTypes.includes(file.type)) {
       error = ru
         ? "Выберите фото в формате JPG, PNG или WebP."
         : "Choose a JPG, PNG, or WebP photo.";
     } else {
-      const src = onInsertPhoto(file);
+      const src = insert(file);
       if (src === undefined) {
         focusAt(position);
         return;
       }
-      if (acceptsPhotoSource(src) && insertPhotoAt(editor, position, src))
+      if (
+        acceptsMediaSource(src, kind) &&
+        insertMediaAt(editor, position, src, kind)
+      )
         return;
-      error = ru ? "Не удалось добавить фото." : "Could not insert the photo.";
+      error =
+        kind === "video"
+          ? ru
+            ? "Не удалось добавить видео."
+            : "Could not insert the video."
+          : ru
+            ? "Не удалось добавить фото."
+            : "Could not insert the photo.";
     }
 
     focusAt(position);
     if (onPhotoError) onPhotoError(error);
-    else setPhotoError(error);
+    else setMediaError(error);
   }
 
-  const choices: IBlockChoice[] = [
-    {
-      id: "paragraph",
-      label: ru ? "Текст" : "Text",
-      Icon: Type,
-      run: () => editor.commands.setParagraph(),
-    },
-    ...(onInsertPhoto
-      ? [
-          {
-            id: "photo",
-            label: ru ? "Фото" : "Photo",
-            Icon: ImagePlus,
-            run: choosePhoto,
-          },
-        ]
-      : []),
-    ...extraChoices(blockActions.filter(({ id }) => id === "media")),
-    {
-      id: "heading",
-      label: ru ? "Заголовок" : "Heading",
-      Icon: Heading2,
-      run: () => editor.commands.setHeading({ level: 2 }),
-    },
-    {
-      id: "bullets",
-      label: ru ? "Маркированный список" : "Bullet list",
-      Icon: List,
-      run: () => editor.commands.toggleBulletList(),
-    },
-    {
-      id: "numbers",
-      label: ru ? "Нумерованный список" : "Numbered list",
-      Icon: ListOrdered,
-      run: () => editor.commands.toggleOrderedList(),
-    },
-    {
-      id: "quote",
-      label: ru ? "Цитата" : "Quote",
-      Icon: Quote,
-      run: () => editor.commands.toggleBlockquote(),
-    },
-    {
-      id: "code",
-      label: ru ? "Код" : "Code block",
-      Icon: Braces,
-      run: () => editor.commands.setCodeBlock(),
-    },
-    {
-      id: "divider",
-      label: ru ? "Разделитель" : "Divider",
-      Icon: Minus,
-      run: () => editor.commands.setHorizontalRule(),
-    },
-    ...extraChoices(blockActions.filter(({ id }) => id !== "media")),
-  ];
+  const choices: IBlockChoice[] = customOnly
+    ? extraChoices(blockActions)
+    : [
+        ...(blockActions.some((entry) => entry.id === "text")
+          ? []
+          : [
+              {
+                id: "paragraph",
+                label: ru ? "Текст" : "Text",
+                Icon: Type,
+                run: () => editor.commands.setParagraph(),
+              },
+            ]),
+        ...(onInsertPhoto
+          ? [
+              {
+                id: "photo",
+                label: ru ? "Фото" : "Photo",
+                Icon: ImagePlus,
+                run: (position: number) =>
+                  chooseMedia(position, fileInput.current),
+              },
+            ]
+          : []),
+        ...(onInsertVideo
+          ? [
+              {
+                id: "video",
+                label: ru ? "Видео" : "Video",
+                Icon: Film,
+                run: (position: number) =>
+                  chooseMedia(position, videoInput.current),
+              },
+            ]
+          : []),
+        ...(onInsertSlides
+          ? [
+              {
+                id: "slider",
+                label: ru ? "Карусель фото" : "Photo carousel",
+                Icon: PanelsTopLeft,
+                run: (position: number) =>
+                  chooseMedia(position, slidesInput.current),
+              },
+            ]
+          : []),
+        ...extraChoices(blockActions),
+        ...([2, 3, 4, 5] as const).map((level) => ({
+          id: "heading-" + level,
+          label: (ru ? "Заголовок H" : "Heading H") + level,
+          Icon: [Heading2, Heading3, Heading4, Heading5][level - 2],
+          run: () => editor.commands.setHeading({ level }),
+        })),
+        {
+          id: "bullets",
+          label: ru ? "Маркированный список" : "Bullet list",
+          Icon: List,
+          run: () => editor.commands.toggleBulletList(),
+        },
+        {
+          id: "numbers",
+          label: ru ? "Нумерованный список" : "Numbered list",
+          Icon: ListOrdered,
+          run: () => editor.commands.toggleOrderedList(),
+        },
+        {
+          id: "quote",
+          label: ru ? "Цитата" : "Quote",
+          Icon: Quote,
+          run: () => editor.commands.toggleBlockquote(),
+        },
+        {
+          id: "code",
+          label: ru ? "Код" : "Code block",
+          Icon: Braces,
+          run: () => editor.commands.setCodeBlock(),
+        },
+        ...(blockActions.some((entry) => entry.id === "divider")
+          ? []
+          : [
+              {
+                id: "divider",
+                label: ru ? "Разделитель" : "Divider",
+                Icon: Minus,
+                run: () => editor.commands.setHorizontalRule(),
+              },
+            ]),
+      ];
   const filtered = choices.filter(({ label }) =>
     label.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -353,7 +439,7 @@ export function BlockMenu({
   function choose(choice: IBlockChoice) {
     const position = insertionPoint.current ?? editor.state.selection.from;
     close();
-    if (choice.id !== "photo") focusAt(position);
+    if (!["photo", "video", "slider"].includes(choice.id)) focusAt(position);
     choice.run(position);
   }
 
@@ -377,7 +463,10 @@ export function BlockMenu({
 
   const menuLabel = ru ? "Вставить блок" : "Insert block";
   return (
-    <div ref={surface} className="relative min-w-0 ps-10 sm:ps-0">
+    <div
+      ref={surface}
+      className="relative min-w-0 ps-10 sm:ps-0 max-sm:[&_figure]:-ms-10"
+    >
       <Popover
         open={!disabled && open}
         onOpenChange={(next) => {
@@ -388,6 +477,7 @@ export function BlockMenu({
         <div className="absolute start-0 z-10 sm:-start-12" style={{ top }}>
           <PopoverTrigger asChild>
             <button
+              ref={trigger}
               type="button"
               aria-label={menuLabel}
               title={menuLabel}
@@ -406,7 +496,7 @@ export function BlockMenu({
           className="w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border-border p-1.5"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            search.current?.focus();
+            search.current?.focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => {
@@ -485,10 +575,35 @@ export function BlockMenu({
         </span>
       )}
       {children}
-      {photoError && (
+      {mediaError && (
         <p role="alert" className="mt-2 text-sm text-destructive">
-          {photoError}
+          {mediaError}
         </p>
+      )}
+      {onInsertSlides && (
+        <input
+          ref={slidesInput}
+          type="file"
+          multiple
+          hidden
+          disabled={disabled}
+          accept={photoTypes.join(",")}
+          aria-label={
+            ru ? "Выбрать фотографии для карусели" : "Choose carousel photos"
+          }
+          onChange={(event) => insertMedia(event, "slider")}
+        />
+      )}
+      {onInsertVideo && (
+        <input
+          ref={videoInput}
+          type="file"
+          hidden
+          disabled={disabled}
+          accept={videoTypes.join(",")}
+          aria-label={ru ? "Выбрать видео" : "Choose a video"}
+          onChange={(event) => insertMedia(event, "video")}
+        />
       )}
       {onInsertPhoto && (
         <input
@@ -498,7 +613,7 @@ export function BlockMenu({
           disabled={disabled}
           accept={photoTypes.join(",")}
           aria-label={ru ? "Выбрать фото" : "Choose a photo"}
-          onChange={insertPhoto}
+          onChange={(event) => insertMedia(event, "image")}
         />
       )}
     </div>

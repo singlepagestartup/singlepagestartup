@@ -52,6 +52,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     recipient: string;
     messageId: string;
   }) {
+    await this.trackRead();
     const replyIds = sql`${Table.data}->${telegramNotificationReplyIdsKey}::text`;
     return this.db
       .select()

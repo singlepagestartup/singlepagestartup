@@ -1,3 +1,4 @@
+import { trackRepositoryRead } from "@sps/shared-backend-api";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -31,6 +32,8 @@ export class SearchRepository {
   constructor(private readonly db: PostgresJsDatabase) {}
 
   async candidates(terms: string[]): Promise<ISearchCandidates> {
+    await trackRepositoryRead(PageSearchDocument, this.db);
+    await trackRepositoryRead(PageSearchScan, this.db);
     const query = sql`ARRAY[${sql.join(
       terms.map((term) => sql`${term}`),
       sql`, `,

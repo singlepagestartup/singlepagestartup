@@ -1,7 +1,7 @@
 /**
  * BDD Suite: Publication access products.
  * Given: an author offering permanent and subscription access.
- * When: a buyer selects an access product.
+ * When: the author reorders the sections and a buyer selects an access product.
  * Then: the catalogue sets the price and interval and the purchase unlocks only the selected material.
  */
 import { randomUUID } from "node:crypto";
@@ -306,18 +306,41 @@ it("creates independent paid audiences and applies the catalogue's price and int
           visibility: "private",
           productId: product.productId,
         });
-        await subject.authorPublications.widget(
-          { ...scope, articleId: article.id },
-          {
-            title: { en: "Members" },
-            description: text("Paid continuation"),
-            orderIndex: 0,
-          },
-        );
-        const [placement] =
+        const publication = { ...scope, articleId: article.id };
+        const first = await subject.authorPublications.widget(publication, {
+          title: { en: "Members" },
+          description: text("Paid continuation"),
+          orderIndex: 0,
+        });
+        const second = await subject.authorPublications.widget(publication, {
+          title: { en: "Preparation" },
+          description: text("Read this first"),
+          orderIndex: 1,
+        });
+        const order = [
+          second.privateWidgets[1].placementId,
+          first.privateWidgets[0].placementId,
+        ];
+        const update = {
+          title: article.title,
+          description: article.description,
+          visibility: article.visibility,
+          orderedPlacementIds: order,
+        };
+        await subject.authorPublications.update(publication, update);
+        await subject.authorPublications.update(publication, update);
+        const reopened =
+          await subject.authorPublications.workspace(publication);
+        expect(
+          reopened.article?.privateWidgets.map((section) => section.title.en),
+        ).toEqual(["Preparation", "Members"]);
+        expect(reopened.article?.productIds).toEqual([product.productId]);
+        const placements =
           await subject.modules.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
             article.id,
           );
+        expect(placements.map(({ id }) => id)).toEqual(order);
+        const placement = placements[1];
         const id = placement.websiteBuilderModuleWidgetId;
         const authorize = () =>
           subject.isAuthorizedService.execute({

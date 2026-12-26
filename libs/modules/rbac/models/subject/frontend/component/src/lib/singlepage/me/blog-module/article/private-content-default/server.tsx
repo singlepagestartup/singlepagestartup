@@ -66,6 +66,9 @@ async function section(id: string, articleId: string, language: string) {
 
 /** Only a guest-readable prefix enters cached HTML. Retry the rest in order with the current Subject. */
 export default async function Server(props: IComponentProps) {
+  if (props.orderIndex !== undefined || props.inlineIndices?.length) {
+    return <Client {...props} isServer={false} />;
+  }
   const { id: articleId, variant } = props.blogModuleArticle;
   const renderedIds: string[] = [];
   const sections: ReactNode[] = [];

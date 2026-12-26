@@ -1,75 +1,30 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
-import { LockKeyhole } from "lucide-react";
-import { ArticleOverview } from "@sps/blog/models/article/frontend/component";
-import {
-  api as subjectApi,
-  privateMediaPath,
-} from "@sps/rbac/models/subject/sdk/client";
+import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
+import { useState } from "react";
+import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
-import { PublicationSection } from "@sps/website-builder/models/widget/frontend/component";
+import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
-import { Tabs, TabsList, TabsTrigger, TipTap } from "@sps/shared-ui-shadcn";
-import { FilePreview } from "@sps/ui-adapter";
-import type { ISelectedFile } from "./Attachments";
+import { Tabs, TabsList, TabsTrigger } from "@sps/shared-ui-shadcn";
+import type { ISelectedFile } from "./DraftFile";
 import type {
   IArticleFields,
   ISectionDraft,
   TPublicationLocale,
 } from "./Fields";
+import { DraftFile } from "./DraftFile";
 
-interface IDraftLibrary {
-  language: string;
-  saved: IPublicationFile[];
-  selected: ISelectedFile[];
-}
-interface IPreviewProps extends IDraftLibrary {
+interface IPreviewProps {
   author: string;
   locale: TPublicationLocale;
   fields: IArticleFields;
   resolvePhotoSrc: (src: string) => string | undefined;
   widgets: ISectionDraft[];
   access: "public" | "private" | "paid";
-}
-
-export function DraftFile({
-  language,
-  id,
-  saved,
-  selected,
-  inline = true,
-}: IDraftLibrary & { id: string; inline?: boolean }) {
-  const local = selected.find((entry) => entry.id === id)?.file;
-  const stored = saved.find((entry) => entry.id === id);
-  const download = useCallback(
-    (signal?: AbortSignal, maxBytes?: number) =>
-      subjectApi.privateMediaDownload({
-        target: ["files", id],
-        signal,
-        maxBytes,
-      }),
-    [id],
-  );
-  const name = local?.name || stored?.name;
-  if (!name) return null;
-  const mimeType = local?.type || stored?.mimeType;
-  const image = inline && mimeType?.startsWith("image/");
-  return (
-    <FilePreview
-      language={language}
-      name={name}
-      mimeType={mimeType}
-      localFile={local}
-      streamSrc={stored ? privateMediaPath(["files", id]) : undefined}
-      videoPlaybackOnly={Boolean(stored)}
-      onDownload={stored ? download : undefined}
-      layout={image ? "gallery" : "rail"}
-      thumbnailClassName={
-        image ? "aspect-[4/3] min-h-24 max-h-[60vh]" : undefined
-      }
-    />
-  );
+  language: string;
+  saved: IPublicationFile[];
+  selected: ISelectedFile[];
 }
 
 export function PublicationPreview({
@@ -84,30 +39,101 @@ export function PublicationPreview({
   access,
 }: IPreviewProps) {
   const [audience, setAudience] = useState("reader");
-  const articleId = useId();
   const ru = language === "ru";
   const gated = access !== "public";
-  const sections = widgets.filter((widget) => !widget.removed);
+  const granted = audience === "reader";
+  const sections =
+    gated && granted ? widgets.filter((widget) => !widget.removed) : [];
   const inlineIds = new Set(
     sections.flatMap(({ material }) =>
       material ? [...publicationMaterialFileIds(material)] : [],
     ),
   );
+  const files = gated && granted ? [...saved, ...selected] : [];
   const media = Object.fromEntries(
-    [...saved, ...selected].map(({ id }) => [
+    files.map(({ id }) => [
       id,
       <DraftFile
         key={id}
         id={id}
-        language={language}
+        language={locale}
         selected={selected}
         saved={saved}
         inline={inlineIds.has(id)}
+        downloadOnly={
+          files.find((entry) => entry.id === id)?.purpose === "download"
+        }
       />,
     ]),
   );
-  const body = fields.description[locale];
-  const summary = fields.subtitle[locale];
+  const document = readRichTextContent(fields.description[locale] ?? "");
+  const nodes = Array.isArray(document) ? document : (document?.content ?? []);
+  const placed = new Set(
+    nodes.flatMap(({ type, attrs }) =>
+      type === "protectedBlock" ? [attrs?.orderIndex] : [],
+    ),
+  );
+  const downloads = Object.fromEntries(
+    nodes.flatMap(({ type, attrs }) => {
+      if (type !== "download" || !attrs?.src) return [];
+      return [
+        [
+          attrs.src,
+          <DraftFile
+            key={attrs.src}
+            id={attrs.src.replace(/^draft:/, "")}
+            language={locale}
+            saved={[]}
+            selected={selected}
+            name={attrs.name}
+            downloadOnly
+          />,
+        ],
+      ];
+    }),
+  );
+  function renderSection(section: ISectionDraft) {
+    if (!granted)
+      return (
+        <BlogModuleArticle
+          key={section.draftId}
+          language={locale}
+          isServer={false}
+          variant="private-content-default"
+          access="guest"
+        />
+      );
+    return (
+      <WebsiteBuilderModuleWidget
+        key={section.draftId}
+        language={locale}
+        isServer={false}
+        variant="content-protected-rich"
+        dataSource="draft"
+        draft={{
+          title: section.title,
+          description: section.description,
+          material: section.material,
+        }}
+        media={media}
+      />
+    );
+  }
+  const slots = Object.fromEntries(
+    widgets.map((widget) => [widget.orderIndex, renderSection(widget)]),
+  );
+  const content = gated && (
+    <div className="min-w-0 space-y-8 empty:hidden" data-article-reader="">
+      {widgets
+        .filter((section) => !placed.has(section.orderIndex))
+        .map(renderSection)}
+      {files.map(({ id, purpose }) =>
+        inlineIds.has(id) || purpose === "material" || purpose === "download"
+          ? null
+          : media[id],
+      )}
+    </div>
+  );
   return (
     <div className="min-w-0">
       {gated && (
@@ -126,71 +152,18 @@ export function PublicationPreview({
           </TabsList>
         </Tabs>
       )}
-      <ArticleOverview
-        preview
-        articleId={articleId}
+      <BlogModuleArticle
         variant="overview-default"
+        isServer={false}
+        dataSource="draft"
+        draft={fields}
         language={locale}
         className="px-0 pt-0 lg:px-0 lg:pt-0"
-        title={fields.title[locale] || (ru ? "Без заголовка" : "Untitled")}
         author={author && <span className="font-medium">{author}</span>}
-        categories={null}
-        media={null}
-        subtitle={
-          summary ? (
-            <TipTap
-              value={summary}
-              className="text-lg leading-8 text-muted-foreground"
-            />
-          ) : undefined
-        }
-        body={
-          body ? (
-            <TipTap value={body} resolvePhotoSrc={resolvePhotoSrc} />
-          ) : undefined
-        }
-        content={
-          gated &&
-          (audience === "guest" ? (
-            <div className="flex items-center gap-3 border-t border-border pt-6 text-muted-foreground">
-              <LockKeyhole aria-hidden className="size-4 shrink-0" />
-              {access === "paid"
-                ? ru
-                  ? "Продолжение доступно после покупки."
-                  : "Purchase access to continue reading."
-                : ru
-                  ? "Продолжение доступно только автору."
-                  : "Only the author can read the continuation."}
-            </div>
-          ) : (
-            <>
-              {sections.map((section) => {
-                const lang =
-                  ([locale, "en", "ru"] as const).find(
-                    (code) => section.description[code],
-                  ) ??
-                  ([locale, "en", "ru"] as const).find(
-                    (code) => section.title[code],
-                  ) ??
-                  locale;
-                return (
-                  <PublicationSection
-                    key={section.placementId ?? section.orderIndex}
-                    language={locale}
-                    title={section.title[lang]}
-                    description={section.description[lang]}
-                    material={section.material}
-                    media={media}
-                    preview
-                  />
-                );
-              })}
-              {Object.entries(media).map(([id, node]) =>
-                inlineIds.has(id) ? null : node,
-              )}
-            </>
-          ))
-        }
+        resolvePhotoSrc={resolvePhotoSrc}
+        articleWidgets={content}
+        protectedBlocks={slots}
+        downloads={downloads}
       />
     </div>
   );

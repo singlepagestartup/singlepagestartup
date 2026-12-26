@@ -24,10 +24,11 @@ Roots must resolve from an exact field value in the current route. Related value
 require an explicit supported relation chain, with at most four hops. There is
 no unfiltered global model lookup. Fields must be present in the anonymous API
 response; inherited properties and prototype paths are rejected. Localized values
-use only the requested language; rich text becomes plain text. Missing values,
-unknown fields and invalid syntax invalidate the whole field and appear in
-preview diagnostics; unresolved masks never reach HTML. Plain literals remain
-valid. Old `{title}` / `{description}` syntax is not supported.
+use only the requested language. Rich text becomes plain text. A missing
+model value or related record leaves its token empty. Other tokens and
+literal text in the same field remain visible. Invalid syntax and ambiguous
+references produce preview diagnostics. Unresolved masks never reach HTML.
+Old `{title}` / `{description}` syntax is unsupported.
 
 The `metadata.seo` and `metadata.seoDisplay` mask paths belong to Host Page.
 For Article, Product and Profile pages use the localized model fields in
@@ -43,7 +44,8 @@ publication state do not define an independent SEO policy.
 ## Updating article templates
 
 The bundled article pages use `[blog.articles.title]` and
-`[blog.articles.subtitle]`. Populate both fields in each published language.
+`[blog.articles.subtitle]`. Without a subtitle in the selected language,
+the description stays empty.
 The subtitle supplies the short description in HTML, Open Graph, Twitter
 and, for indexed pages, JSON-LD. The article body stays in `description`.
 
@@ -85,9 +87,8 @@ queries/fragments. Content-changing query parameters require a project-specific
 canonical policy. Indexable Pages publish hreflang for the languages configured
 in Host. See [Language alternates](../page/README.md#language-alternates).
 Page variants govern inclusion in sitemap and robots metadata. Metadata masks
-read public API data without carrying the visitor's credentials. An unavailable
-public mask value produces a diagnostic and fallback; it does not change the
-Page's publication state.
+read public API data without carrying the visitor's credentials. Missing text
+does not change the Page's publication state.
 
 ## Editing and compatibility
 
@@ -104,14 +105,14 @@ Before upgrading a project with templates that reference entity-level SEO,
 update the linked Metadata records through the owning SDK or admin using the
 corresponding model fields.
 
-| Former mask | Replacement |
-|---|---|
-| `[blog.articles.metadata.seo.title]` | `[blog.articles.title]` |
-| `[blog.articles.metadata.seo.description]` | `[blog.articles.subtitle]` |
-| `[ecommerce.products.metadata.seo.title]` | `[ecommerce.products.title]` |
+| Former mask                                     | Replacement                             |
+| ----------------------------------------------- | --------------------------------------- |
+| `[blog.articles.metadata.seo.title]`            | `[blog.articles.title]`                 |
+| `[blog.articles.metadata.seo.description]`      | `[blog.articles.subtitle]`              |
+| `[ecommerce.products.metadata.seo.title]`       | `[ecommerce.products.title]`            |
 | `[ecommerce.products.metadata.seo.description]` | `[ecommerce.products.shortDescription]` |
-| `[social.profiles.metadata.seo.title]` | `[social.profiles.title]` |
-| `[social.profiles.metadata.seo.description]` | `[social.profiles.description]` |
+| `[social.profiles.metadata.seo.title]`          | `[social.profiles.title]`               |
+| `[social.profiles.metadata.seo.description]`    | `[social.profiles.description]`         |
 
 Use the corresponding model masks for search, Open Graph and Twitter title
 and description. Configure keywords in the Page SEO editor or Metadata

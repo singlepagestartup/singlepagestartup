@@ -36,8 +36,11 @@ the request body for either operation below. A stale value causes a conflict.
 The worker checks for remaining references, including deleted aliases, before
 removing an uploaded object. If the provider rejects deletion, the worker
 retries after the lease expires. The Agent's Broadcast expiration run drains
-pending cleanup. Local publication images outside the upload folder use
-transactional cleanup after the last placement is gone.
+pending cleanup. Public article photos, videos and downloadable attachments
+live under `file-storage/dynamic` in `publication-images`, `publication-videos`
+and `publication-downloads` respectively. Removing a
+block detaches the file. A soft delete preserves the bytes. Destroy removes
+them transactionally when the file has no remaining references.
 
 ## File transfer
 

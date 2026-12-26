@@ -1,5 +1,5 @@
 {
-  "id": "aa650d1f-eb71-4297-8c67-702ebd7433e8",
+  "id": "9fdbb113-01b1-4d35-b833-097834f5f4dd",
   "prevId": "e1133059-724b-495c-9f8f-45bd41f7fe11",
   "version": "7",
   "dialect": "postgresql",
@@ -86,6 +86,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"sl_cs_to_ts_v33\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -101,7 +102,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sl_cs_to_ts_v33\".\"variant\" = 'default'",
+          "where": "\"sl_cs_to_ts_v33\".\"variant\" = 'default' AND \"sl_cs_to_ts_v33\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

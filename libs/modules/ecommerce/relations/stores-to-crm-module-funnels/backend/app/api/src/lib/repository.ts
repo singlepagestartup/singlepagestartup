@@ -56,6 +56,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row;
   }
   async lockStore(id: string) {
+    await trackRepositoryRead(Store, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [row] = await this.db
       .select({ id: Store.id })
       .from(Store)

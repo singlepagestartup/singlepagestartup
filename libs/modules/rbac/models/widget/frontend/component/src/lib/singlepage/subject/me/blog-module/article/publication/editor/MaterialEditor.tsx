@@ -1,5 +1,6 @@
 "use client";
 
+import { PhotoCarousel } from "@sps/shared-ui-shadcn/tiptap";
 import { useId, useState } from "react";
 import {
   ArrowDown,
@@ -13,38 +14,74 @@ import {
   X,
 } from "lucide-react";
 import { Button, Input, Textarea } from "@sps/shared-ui-shadcn";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@sps/shared-ui-shadcn/select";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
 import {
+  publicationMaterialFileIds,
+  isPublicationGallery,
   publicationMaterialLimits as limits,
   type IPublicationMaterial,
   type IPublicationMaterialItem,
   type IPublicationMaterialButton,
 } from "@sps/website-builder/models/widget/sdk/model";
-import type { ISelectedFile } from "./Attachments";
-import { DraftFile } from "./PublicationPreview";
+import { getFilePreviewKind } from "@sps/shared-frontend-client-utils";
+import { publicationText } from "../dictionary";
+import type { ISelectedFile } from "./DraftFile";
+import { DraftFile } from "./DraftFile";
 
 interface IAttachments {
   language: string;
   selected: ISelectedFile[];
   saved: IPublicationFile[];
   locked: boolean;
+  downloadName?: string;
   onSelect: (files: ISelectedFile[]) => void;
 }
 
+export type TFileBlock = "photo" | "video" | "file";
+export const blockAccept = {
+  photo: "image/png,image/jpeg,image/webp",
+  video: "video/mp4,video/webm",
+  file: "",
+};
+
+export function fileBlockKind(file: { name: string; mimeType?: string }) {
+  const kind = getFilePreviewKind(file);
+  return kind === "image" ? "photo" : kind === "video" ? "video" : "file";
+}
+
+export function fileSelectionError(
+  files: File[],
+  kind: TFileBlock,
+  language: string,
+) {
+  const text = publicationText(language);
+  if (kind === "file") return undefined;
+  if (files.length > limits.items)
+    return text.tooManyPhotos.replace("{count}", String(limits.items));
+  const accepted = blockAccept[kind].split(",");
+  if (
+    files.some(
+      (file) =>
+        (file.type && !accepted.includes(file.type)) ||
+        fileBlockKind({ name: file.name, mimeType: file.type }) !== kind,
+    )
+  ) {
+    return kind === "photo" ? text.choosePhoto : text.chooseVideo;
+  }
+  return undefined;
+}
+
 interface IMaterialEditorProps extends IAttachments {
+  fileKind?: TFileBlock;
   locale: "ru" | "en";
   material: IPublicationMaterial;
   onChange: (value: IPublicationMaterial) => void;
+  onRemove: () => void;
 }
 
 interface IFilePickerProps {
+  fileKind?: TFileBlock;
+  slide?: boolean;
   library: IAttachments;
   value?: string;
   onChange: (value?: string) => void;
@@ -53,7 +90,8 @@ interface IFilePickerProps {
 export function replaceMaterialFile<
   T extends IPublicationMaterial | undefined | null,
 >(material: T, oldId: string, newId: string): T {
-  if (!material) return material;
+  if (!material || !publicationMaterialFileIds(material).has(oldId))
+    return material;
   function replace<U extends { fileStorageModuleFileId?: string }>(item: U) {
     return item.fileStorageModuleFileId === oldId
       ? { ...item, fileStorageModuleFileId: newId || undefined }
@@ -73,21 +111,29 @@ const small =
 const bare =
   "min-w-0 w-full border-transparent bg-transparent px-1 shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-1 focus-visible:ring-ring";
 
-function FilePicker({ library, value, onChange }: IFilePickerProps) {
+function FilePicker({
+  library,
+  value,
+  onChange,
+  fileKind,
+  slide,
+}: IFilePickerProps) {
   const { language, selected, saved, locked, onSelect } = library;
   const ru = language === "ru";
   const id = useId();
-  const options = [
-    ...saved,
-    ...selected.map(({ file, id }) => ({ id, name: file.name })),
-  ];
-  const found = options.some((option) => option.id === value);
+  const [error, setError] = useState<string>();
+  const found =
+    value?.startsWith("/public/") ||
+    saved.some((option) => option.id === value) ||
+    selected.some((option) => option.id === value);
   return (
     <div className="grid min-w-0 gap-2">
       {value && found && (
         <DraftFile
           language={language}
           id={value}
+          downloadOnly={fileKind === "file"}
+          name={library.downloadName}
           saved={saved}
           selected={selected}
         />
@@ -95,8 +141,8 @@ function FilePicker({ library, value, onChange }: IFilePickerProps) {
       {value && !found && (
         <p role="alert" className="text-sm text-destructive">
           {ru
-            ? "Файл удалён из вложений. Выберите другой."
-            : "Attachment removed. Choose another file."}
+            ? "Файл недоступен. Загрузите его заново."
+            : "File unavailable. Upload it again."}
         </p>
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -116,6 +162,7 @@ function FilePicker({ library, value, onChange }: IFilePickerProps) {
               ? "Replace file"
               : "Upload file"}
           <input
+            accept={fileKind ? blockAccept[fileKind] : undefined}
             id={id}
             type="file"
             className="sr-only"
@@ -124,40 +171,28 @@ function FilePicker({ library, value, onChange }: IFilePickerProps) {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (!file || locked) return;
+              const message =
+                fileKind && fileSelectionError([file], fileKind, language);
+              setError(message);
+              if (message) return;
               const fileId = crypto.randomUUID();
-              onSelect([{ file, id: fileId }]);
+              onSelect([
+                {
+                  file,
+                  id: fileId,
+                  purpose: fileKind === "file" ? "download" : "material",
+                },
+              ]);
               onChange(fileId);
             }}
           />
         </label>
-        {options.length > 0 && (
-          <Select
-            disabled={locked}
-            value={found ? value : ""}
-            onValueChange={onChange}
-          >
-            <SelectTrigger
-              aria-label={
-                ru ? "Выбрать вложение статьи" : "Choose article attachment"
-              }
-              className="max-w-full flex-1 basis-40 truncate rounded-xl border-border text-sm shadow-none"
-            >
-              <SelectValue
-                placeholder={
-                  ru ? "Из вложений статьи" : "From article attachments"
-                }
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {options.map(({ id, name }) => (
-                <SelectItem key={id} value={id}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {error && (
+          <span role="alert" className="text-sm text-destructive">
+            {error}
+          </span>
         )}
-        {value && (
+        {value && !slide && (
           <Button
             disabled={locked}
             type="button"
@@ -184,6 +219,7 @@ interface ILinkFieldsProps {
 function LinkFields({ library, locale, item, onChange }: ILinkFieldsProps) {
   const ru = library.language === "ru";
   const next = {
+    relationId: item.relationId,
     title: item.title ?? {},
     url: item.url ?? "",
     fileStorageModuleFileId: item.fileStorageModuleFileId,
@@ -247,14 +283,101 @@ function UrlInput({
   );
 }
 
+function itemKeys(item: IPublicationMaterialItem) {
+  return {
+    id: item.relationId ?? crypto.randomUUID(),
+    buttons: (item.buttons ?? []).map(
+      (button) => button.relationId ?? crypto.randomUUID(),
+    ),
+  };
+}
+
 export function MaterialEditor(props: IMaterialEditorProps) {
+  const {
+    material,
+    language,
+    saved,
+    selected,
+    locked,
+    onSelect,
+    onChange,
+    onRemove,
+  } = props;
+  const [error, setError] = useState<string>();
+  if (!isPublicationGallery(material)) return <MaterialFields {...props} />;
+  const photos = material.items.map((item) => item.fileStorageModuleFileId!);
+  return (
+    <fieldset disabled={locked} className="min-w-0">
+      <PhotoCarousel
+        language={language}
+        photos={photos}
+        renderPhoto={(id, label) => (
+          <div
+            className="size-full [&_img]:size-full [&_img]:object-contain [&_button]:size-full"
+            aria-label={label}
+          >
+            <DraftFile
+              key={id}
+              slide
+              saved={saved}
+              selected={selected}
+              id={id}
+              language={language}
+            />
+          </div>
+        )}
+        edit={{
+          remove: onRemove,
+          insert: (files) => {
+            const issue =
+              photos.length + files.length > limits.items
+                ? publicationText(language).tooManyPhotos.replace(
+                    "{count}",
+                    String(limits.items),
+                  )
+                : fileSelectionError(files, "photo", language);
+            setError(issue);
+            if (issue) return;
+            const added = files.map((file) => ({
+              file,
+              id: crypto.randomUUID(),
+              purpose: "material" as const,
+            }));
+            onSelect(added);
+            return added.map(({ id }) => id);
+          },
+          update: (ids) =>
+            onChange({
+              kind: "slider",
+              items: ids.map(
+                (fileStorageModuleFileId) =>
+                  material.items.find(
+                    (item) =>
+                      item.fileStorageModuleFileId === fileStorageModuleFileId,
+                  ) ?? { fileStorageModuleFileId },
+              ),
+            }),
+        }}
+      />
+      {error && (
+        <span role="alert" className="text-sm text-destructive">
+          {error}
+        </span>
+      )}
+    </fieldset>
+  );
+}
+
+function MaterialFields(props: IMaterialEditorProps) {
   const { material, language, locale, locked, onChange } = props;
   const { items, kind } = material;
+  const [keys, setKeys] = useState(() => items.map(itemKeys));
   const [page, setPage] = useState(0);
   const [pendingRemoval, setPendingRemoval] = useState<number>();
   const current = Math.min(page, items.length - 1);
   const ru = language === "ru";
   const slider = kind === "slider";
+
   const many = slider || kind === "features" || kind === "buttons";
   const count = items.reduce(
     (sum, item) => sum + 1 + (item.buttons?.length ?? 0),
@@ -282,7 +405,12 @@ export function MaterialEditor(props: IMaterialEditorProps) {
       : ru
         ? "Добавить кнопку"
         : "Add button";
-  const change = (next: IPublicationMaterialItem[], page: number) => {
+  const change = (
+    next: IPublicationMaterialItem[],
+    page: number,
+    nextKeys: typeof keys,
+  ) => {
+    setKeys(nextKeys);
     setPendingRemoval(undefined);
     setPage(Math.max(0, page));
     onChange({ kind, items: next });
@@ -299,13 +427,28 @@ export function MaterialEditor(props: IMaterialEditorProps) {
       const next = items.slice();
       next.splice(index, 1);
       next.splice(index + step, 0, item);
-      change(next, index + step);
+      const nextKeys = keys.slice();
+      const [moved] = nextKeys.splice(index, 1);
+      nextKeys.splice(index + step, 0, moved);
+      change(next, index + step, nextKeys);
     };
     const label = itemLabel + " " + (index + 1);
     const links = item.buttons ?? [];
+    const key = keys[index];
+    const changeLinks = (
+      buttons: IPublicationMaterialButton[] | undefined,
+      buttonKeys: string[],
+    ) => {
+      setKeys((previous) =>
+        previous.map((entry, i) =>
+          i === index ? { ...entry, buttons: buttonKeys } : entry,
+        ),
+      );
+      patch({ buttons });
+    };
     return (
       <div
-        key={index}
+        key={key.id}
         className={
           kind === "features"
             ? "min-w-0 space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5"
@@ -357,6 +500,7 @@ export function MaterialEditor(props: IMaterialEditorProps) {
                         change(
                           items.filter((_, i) => i !== index),
                           index - 1,
+                          keys.filter((_, i) => i !== index),
                         )
                       }
                     >
@@ -389,6 +533,7 @@ export function MaterialEditor(props: IMaterialEditorProps) {
           <>
             <FilePicker
               library={props}
+              fileKind={props.fileKind}
               value={item.fileStorageModuleFileId}
               onChange={(fileStorageModuleFileId) =>
                 patch({ fileStorageModuleFileId })
@@ -444,7 +589,7 @@ export function MaterialEditor(props: IMaterialEditorProps) {
               <>
                 {links.map((link, pos) => (
                   <div
-                    key={pos}
+                    key={key.buttons[pos]}
                     className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-1"
                   >
                     <LinkFields
@@ -469,12 +614,12 @@ export function MaterialEditor(props: IMaterialEditorProps) {
                         (pos + 1)
                       }
                       onClick={() =>
-                        patch({
-                          buttons:
-                            links.length === 1
-                              ? undefined
-                              : links.filter((_, i) => pos !== i),
-                        })
+                        changeLinks(
+                          links.length === 1
+                            ? undefined
+                            : links.filter((_, i) => pos !== i),
+                          key.buttons.filter((_, i) => pos !== i),
+                        )
                       }
                     >
                       <X className="size-4" />
@@ -490,7 +635,10 @@ export function MaterialEditor(props: IMaterialEditorProps) {
                     count >= limits.total
                   }
                   onClick={() =>
-                    patch({ buttons: [...links, { title: {}, url: "" }] })
+                    changeLinks(
+                      [...links, { title: {}, url: "" }],
+                      [...key.buttons, crypto.randomUUID()],
+                    )
                   }
                 >
                   <Plus className="size-4" />
@@ -507,7 +655,7 @@ export function MaterialEditor(props: IMaterialEditorProps) {
     <fieldset
       disabled={locked}
       className={
-        kind === "features"
+        kind === "features" || kind === "media"
           ? "@container min-w-0 space-y-3"
           : "min-w-0 space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-6"
       }
@@ -528,16 +676,17 @@ export function MaterialEditor(props: IMaterialEditorProps) {
         items.map(renderItem)
       )}
       {many && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="ghost"
             className={small + " mr-auto"}
             disabled={items.length >= limits.items || count >= limits.total}
-            onClick={() => change([...items, {}], items.length)}
+            onClick={() =>
+              change([...items, {}], items.length, [...keys, itemKeys({})])
+            }
           >
-            <Plus className="size-4" />
-            {add}
+            <Plus className="size-4" /> {add}
           </Button>
           {slider && items.length > 1 && (
             <>

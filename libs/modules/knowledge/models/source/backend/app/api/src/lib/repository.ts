@@ -172,6 +172,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     embeddingIndex?: string;
   }) {
     await trackRepositoryRead(SourceChunk, this.db);
+    await this.trackRead();
+    await trackRepositoryRead(Chunk, this.db);
     const vector = `[${props.embedding.join(",")}]`;
     const distance = sql<number>`${Chunk.embedding} <=> ${vector}::vector`;
     const rows = await this.db

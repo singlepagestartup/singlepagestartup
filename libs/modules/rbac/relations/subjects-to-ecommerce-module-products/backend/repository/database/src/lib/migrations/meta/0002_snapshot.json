@@ -1,5 +1,5 @@
 {
-  "id": "33019945-50f7-4aac-8d44-d030f3b63170",
+  "id": "3cf87dd8-b55d-4887-a873-e64519cd05ff",
   "prevId": "9c5ec6b3-bbe1-4778-8b8f-5ae62f4f1164",
   "version": "7",
   "dialect": "postgresql",
@@ -80,7 +80,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"rc_ss_to_ee_me_ps_whq\".\"variant\" = 'owner'",
+          "where": "\"rc_ss_to_ee_me_ps_whq\".\"variant\" = 'owner' AND \"rc_ss_to_ee_me_ps_whq\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

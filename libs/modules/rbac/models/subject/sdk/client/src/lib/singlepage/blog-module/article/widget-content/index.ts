@@ -1,5 +1,6 @@
 "use client";
 
+import { isPrivateArticleFileVariant } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { api as blogModuleArticlesToFileStorageModuleFilesApi } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/client";
@@ -37,8 +38,8 @@ export function blogArticleWidgetContent({
     "articleId",
     [articleId],
   );
-  const attachments = filePlacements.links.filter(
-    (row) => row.variant === "private",
+  const attachments = filePlacements.links.filter((row) =>
+    isPrivateArticleFileVariant(row.variant),
   );
   const metadata = useScopedRecords(
     context,

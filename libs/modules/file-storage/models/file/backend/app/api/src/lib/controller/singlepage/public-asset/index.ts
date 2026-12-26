@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { getFileContentHeaders } from "@sps/backend-utils";
+import { getFileByteRange, getFileContentHeaders } from "@sps/backend-utils";
 import {
   PUBLIC_ASSET_REVISION_CONTEXT_KEY,
   RBAC_PUBLIC_CONTEXT_KEY,
@@ -34,6 +34,29 @@ export class Handler {
         return new Response(null, { status: 304, headers });
     }
     if (file.type) headers.set("Content-Type", file.type);
+    if (file.type.startsWith("video/")) {
+      headers.set("Accept-Ranges", "bytes");
+      const range =
+        c.req.method === "HEAD" || c.req.header("If-Range")
+          ? undefined
+          : getFileByteRange(c.req.header("Range") ?? null, file.size);
+      if (range === "unsatisfiable") {
+        headers.set("Content-Range", `bytes */${file.size}`);
+        headers.set("Content-Length", "0");
+        return new Response(null, { status: 416, headers });
+      }
+      if (range) {
+        headers.set(
+          "Content-Range",
+          `bytes ${range.start}-${range.end}/${file.size}`,
+        );
+        headers.set("Content-Length", String(range.end - range.start + 1));
+        return new Response(file.slice(range.start, range.end + 1), {
+          status: 206,
+          headers,
+        });
+      }
+    }
     headers.set("Content-Length", String(file.size));
     return new Response(c.req.method === "HEAD" ? null : file, { headers });
   }

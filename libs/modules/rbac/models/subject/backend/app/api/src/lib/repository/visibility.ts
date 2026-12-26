@@ -1,15 +1,14 @@
-import { alias, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
+import { alias } from "drizzle-orm/pg-core";
 import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import {
   activeRecord,
-  consistencyContext,
+  trackLinkedIds,
   recordTableForRoute,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import { CONSISTENCY_MAX_DEPENDENCIES } from "@sps/shared-utils";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
 import { route as messageRoute } from "@sps/social/models/message/sdk/model";
@@ -41,35 +40,6 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 export class VisibilityQueries {
   constructor(private readonly db: PostgresJsDatabase<any>) {}
 
-  async trackLinkedIds(
-    source: PgTable,
-    key: PgColumn,
-    where: SQL | undefined,
-    target: PgTable,
-  ) {
-    if (!consistencyContext.getStore()?.complete) return;
-    const ids = await this.db
-      .selectDistinct({ id: key })
-      .from(source)
-      .where(where)
-      .limit(CONSISTENCY_MAX_DEPENDENCIES);
-    await trackRepositoryRead(
-      target,
-      this.db,
-      ids.length === CONSISTENCY_MAX_DEPENDENCIES
-        ? undefined
-        : {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: ids.map(({ id }) => String(id)),
-              },
-            ],
-          },
-    );
-  }
-
   async trackRoleAssignments(subjectId?: string) {
     await Promise.all([
       // Historical bindings also keep permissions private. Only the caller's
@@ -87,7 +57,8 @@ export class VisibilityQueries {
         : []),
     ]);
     if (subjectId)
-      await this.trackLinkedIds(
+      await trackLinkedIds(
+        this.db,
         RecordSubjectRole,
         RecordSubjectRole.roleId,
         and(

@@ -8,6 +8,7 @@ import { Table } from "@sps/ecommerce/relations/orders-to-products/backend/repos
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async lockLine(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     await this.db
       .select({ id: Table.id })
       .from(Table)

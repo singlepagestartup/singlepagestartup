@@ -43,6 +43,7 @@ export * from "./lib/repository/database/record-access";
 export {
   consistencyContext,
   createSnapshotCache,
+  trackLinkedIds,
   trackRepositoryRead,
   withConsistencyDatabase,
   withConsistencyTransaction,

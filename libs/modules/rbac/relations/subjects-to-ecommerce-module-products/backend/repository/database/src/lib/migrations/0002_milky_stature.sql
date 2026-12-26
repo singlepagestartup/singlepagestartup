@@ -1,1 +1,0 @@
-ALTER TABLE "rc_ss_to_ee_me_ps_whq" ADD COLUMN "deleted_at" timestamp (3) with time zone;

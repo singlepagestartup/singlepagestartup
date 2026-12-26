@@ -1,3 +1,10 @@
+/**
+ * BDD Suite: Participants of an individual service task.
+ * Given an open customer task with its assigned agent.
+ * When the agent returns from the trash or a manager takes over the task.
+ * Then readers see the current participants without replacing their links.
+ */
+import { observeRead } from "../../../../../../../../../../../../../../../tools/testing/consistency-read";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
@@ -12,6 +19,7 @@ import {
 } from "@sps/shared-backend-database-config";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
+import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { createService as createStoreFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/app/api/src/lib/bootstrap";
 import { configureSubjectRecordAccess } from "../../../../../bootstrap";
@@ -85,6 +93,29 @@ it("keeps the owner and service agent relation IDs through a handover and retry"
           .sort(),
       ).toEqual([agent.id, buyer.id].sort());
 
+      // Restoring an agent changes the joined result without touching the task links.
+      const assignments = subject.module.subjectsToCrmModuleTasks;
+      const readAgent = async () =>
+        (await assignments.getForTasks([withoutOwner.id])).get(withoutOwner.id)
+          ?.assignedAgentId;
+      await tx
+        .update(Subject)
+        .set({ deletedAt: new Date() })
+        .where(eq(Subject.id, agent.id));
+      const hidden = await observeRead(tx, readAgent);
+      expect(hidden.value).toBeNull();
+      await tx
+        .update(Subject)
+        .set({ updatedAt: new Date() })
+        .where(eq(Subject.id, manager.id));
+      expect(await hidden.stale()).toBe(false);
+      await tx
+        .update(Subject)
+        .set({ deletedAt: null })
+        .where(eq(Subject.id, agent.id));
+      expect(await hidden.stale()).toBe(true);
+      expect(await readAgent()).toBe(agent.id);
+
       const openedByManager = await tasks.open({
         ...open(buyer.id),
         actorId: manager.id,
@@ -95,7 +126,11 @@ it("keeps the owner and service agent relation IDs through a handover and retry"
           .map((row) => row.variant)
           .sort(),
       ).toEqual(["default", "opened-by"]);
+      const readOwner = () => grants.repository.humanOwner(store.id);
+      const vacant = await observeRead(tx, readOwner);
+      expect(vacant.value).toBeUndefined();
       const unrelated = await createPerson("default");
+      expect(await vacant.stale()).toBe(false);
       const openedByOther = await tasks.open({
         ...open(buyer.id),
         actorId: unrelated.id,
@@ -113,6 +148,8 @@ it("keeps the owner and service agent relation IDs through a handover and retry"
           variant: "owner",
         },
       });
+      expect(await vacant.stale()).toBe(true);
+      expect(await readOwner()).toBe(owner.id);
       const selfPurchase = await tasks.open(open(owner.id));
       expect(
         (await participants(selfPurchase.id))

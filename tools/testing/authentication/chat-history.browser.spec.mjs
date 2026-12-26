@@ -1,9 +1,9 @@
 /**
  * BDD Scenario: выбор истории при приглашении в чат.
  * Given: владелец отправил сообщение с файлом до приглашения второго пользователя.
- * When: владелец приглашает участника без истории и отправляет ещё одно сообщение.
+ * When: участник без доступа к истории открывает чат. Владелец отправляет ещё одно сообщение.
  *       Затем он приглашает того же человека со всей историей и отзывает доступ.
- * Then: сначала участник видит только новое сообщение. Со всей историей он читает
+ * Then: в открытом чате без перезагрузки появляется только новое сообщение. Со всей историей он читает
  *       оба сообщения и скачивает исходный файл. После отзыва у участника пропадает
  *       чат и перестаёт работать сохранённая ссылка. Владелец по ней получает файл
  *       до удаления чата, после которого обсуждение и оба сообщения попадают в корзину.
@@ -101,10 +101,15 @@ test("chat.history · Приглашённый участник получает
     expect(await steps.inviteToChat(owner.page, chat.recipient, "future")).toBe(
       false,
     );
-    await steps.sendChatMessage(owner.page, current);
     await steps.openHistoryChat(member.page, chat.title);
+    expect(await steps.readThreadMessages(member.page)).toEqual([]);
+    await steps.sendChatMessage(owner.page, current);
+    member.page.setDefaultTimeout(10000);
     const recent = await steps.readChatHistory(member.page);
-    expect(recent.messages).toContain(current);
+    member.page.setDefaultTimeout(120000);
+    expect(await steps.readThreadMessages(member.page)).toEqual([
+      expect.stringContaining(current),
+    ]);
     expect(recent.screen).not.toContain(previous);
     expect(recent.screen).not.toContain(attachment.name);
     await expectNoFile(member.page, url, 403);

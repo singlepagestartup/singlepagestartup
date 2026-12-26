@@ -2,31 +2,69 @@ import type { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as ArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { Component as ArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
+import { publicationSliderPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { TipTap } from "@sps/shared-ui-shadcn";
 import { Categories } from "../default/Categories";
-import { Component as ClientComponent } from "./ClientComponent";
+import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
+import {
+  Component as ClientComponent,
+  PublicDownload,
+} from "./ClientComponent";
 
 export function Component(props: IComponentPropsExtended) {
+  const preview = props.dataSource === "draft";
+  const data = preview ? props.draft : props.data;
+  const record = preview ? undefined : props.data;
   const createdAt =
-    props.data.createdAt instanceof Date
-      ? props.data.createdAt
-      : new Date(String(props.data.createdAt));
+    record?.createdAt instanceof Date
+      ? record.createdAt
+      : new Date(String(record?.createdAt));
   const hasDate = !Number.isNaN(createdAt.getTime());
-  const subtitle =
-    props.data.subtitle?.[props.language] || props.data.subtitle?.en;
+  const subtitle = data.subtitle?.[props.language] || data.subtitle?.en;
   const description =
-    props.data.description?.[props.language] || props.data.description?.en;
+    data.description?.[props.language] || data.description?.en;
+  const document =
+    description && description.includes('"download"')
+      ? readRichTextContent(description)
+      : undefined;
+  const downloads = preview
+    ? props.downloads
+    : Object.fromEntries(
+        (!Array.isArray(document) ? (document?.content ?? []) : []).flatMap(
+          ({ type, attrs }) =>
+            type === "download" && attrs?.src && attrs.name
+              ? [
+                  [
+                    attrs.src,
+                    <PublicDownload
+                      key={attrs.src}
+                      language={props.language}
+                      src={attrs.src}
+                      name={attrs.name}
+                    />,
+                  ],
+                ]
+              : [],
+        ),
+      );
   return (
     <ClientComponent
-      articleId={props.data.id}
+      preview={preview}
+      articleId={preview ? undefined : props.data.id}
       variant={props.variant}
       language={props.language}
       title={
-        props.data.title?.[props.language] ||
-        props.data.title?.en ||
-        (props.language === "ru" ? "Статья" : "Article")
+        data.title?.[props.language] ||
+        data.title?.en ||
+        (preview
+          ? props.language === "ru"
+            ? "Без заголовка"
+            : "Untitled"
+          : props.language === "ru"
+            ? "Статья"
+            : "Article")
       }
-      className={cn(props.data.className, props.className)}
+      className={cn(record?.className, props.className)}
       dateTime={hasDate ? createdAt.toISOString() : undefined}
       dateLabel={
         hasDate
@@ -39,11 +77,13 @@ export function Component(props: IComponentPropsExtended) {
           : undefined
       }
       categories={
-        <Categories
-          isServer={props.isServer}
-          articleId={props.data.id}
-          language={props.language}
-        />
+        !preview && (
+          <Categories
+            isServer={props.isServer}
+            articleId={props.data.id}
+            language={props.language}
+          />
+        )
       }
       subtitle={
         subtitle ? (
@@ -58,44 +98,100 @@ export function Component(props: IComponentPropsExtended) {
       navigation={props.navigation}
       commentsContent={props.commentsContent}
       media={
-        <ArticlesToFileStorageModuleFiles
-          language={props.language}
-          isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  { column: "articleId", method: "eq", value: props.data.id },
-                  { column: "variant", method: "eq", value: "default" },
-                ],
+        !preview && (
+          <ArticlesToFileStorageModuleFiles
+            language={props.language}
+            isServer={props.isServer}
+            variant="find"
+            apiProps={{
+              params: {
+                filters: {
+                  and: [
+                    { column: "articleId", method: "eq", value: props.data.id },
+                    { column: "variant", method: "eq", value: "default" },
+                  ],
+                },
+                orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
               },
-              orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
-            },
-          }}
-        >
-          {({ data }) =>
-            data?.length ? (
-              <div className="mx-auto grid w-full max-w-lg min-w-0 gap-4 overflow-hidden rounded-2xl [&_[data-model=file]]:min-w-0 [&_img]:w-full">
-                {data.map((link) => (
-                  <ArticlesToFileStorageModuleFiles
-                    key={link.id}
-                    isServer={props.isServer}
-                    variant="default"
-                    dataSource="props"
-                    data={link}
-                    language={props.language}
-                  />
-                ))}
-              </div>
-            ) : null
-          }
-        </ArticlesToFileStorageModuleFiles>
+            }}
+          >
+            {({ data }) =>
+              data?.length ? (
+                <div className="mx-auto grid w-full max-w-lg min-w-0 gap-4 overflow-hidden rounded-2xl [&_[data-model=file]]:min-w-0 [&_img]:w-full">
+                  {data.map((link) => (
+                    <ArticlesToFileStorageModuleFiles
+                      key={link.id}
+                      isServer={props.isServer}
+                      variant="default"
+                      dataSource="props"
+                      data={link}
+                      language={props.language}
+                    />
+                  ))}
+                </div>
+              ) : null
+            }
+          </ArticlesToFileStorageModuleFiles>
+        )
       }
-      body={description ? <TipTap value={description} /> : undefined}
-      content={props.children}
+      body={
+        description && record && description.includes('"slider"') ? (
+          <ArticlesToWebsiteBuilderModuleWidgets
+            language={props.language}
+            isServer={props.isServer}
+            variant="find"
+            apiProps={{
+              params: {
+                filters: {
+                  and: [
+                    { column: "articleId", method: "eq", value: record.id },
+                    {
+                      column: "variant",
+                      method: "eq",
+                      value: publicationSliderPlacementVariant,
+                    },
+                  ],
+                },
+              },
+            }}
+          >
+            {({ data: placements }) => (
+              <TipTap
+                value={description}
+                protectedBlocks={props.protectedBlocks}
+                downloads={downloads}
+                language={props.language}
+                sliders={Object.fromEntries(
+                  (placements ?? []).map((link) => [
+                    link.orderIndex,
+                    <ArticlesToWebsiteBuilderModuleWidgets
+                      key={link.id}
+                      dataSource="props"
+                      data={link}
+                      variant="default"
+                      language={props.language}
+                      isServer={props.isServer}
+                      className="not-prose my-5 min-w-0 [&>section]:p-0"
+                    />,
+                  ]),
+                )}
+              />
+            )}
+          </ArticlesToWebsiteBuilderModuleWidgets>
+        ) : description ? (
+          <TipTap
+            language={props.language}
+            value={description}
+            protectedBlocks={props.protectedBlocks}
+            downloads={downloads}
+            resolvePhotoSrc={preview ? props.resolvePhotoSrc : undefined}
+          />
+        ) : undefined
+      }
+      content={preview ? undefined : props.children}
       publicContent={
-        props.articleWidgets ?? (
+        props.articleWidgets ??
+        (!preview && (
           <ArticlesToWebsiteBuilderModuleWidgets
             language={props.language}
             isServer={props.isServer}
@@ -125,7 +221,7 @@ export function Component(props: IComponentPropsExtended) {
               ))
             }
           </ArticlesToWebsiteBuilderModuleWidgets>
-        )
+        ))
       }
     />
   );

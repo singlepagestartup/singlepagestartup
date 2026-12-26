@@ -1,5 +1,5 @@
 {
-  "id": "91cd1805-ac21-4c95-9c64-f5920eb8e71e",
+  "id": "9e6ff649-efca-4523-ae00-04a62a70619e",
   "prevId": "bcef36d4-57df-46c0-9e11-1f04bb6af4ec",
   "version": "7",
   "dialect": "postgresql",
@@ -86,7 +86,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"rc_subject_to_crm_task\".\"variant\" in ('customer', 'opened-by', 'active')",
+          "where": "\"rc_subject_to_crm_task\".\"variant\" in ('customer', 'opened-by', 'active') AND \"rc_subject_to_crm_task\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -108,7 +108,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"rc_subject_to_crm_task\".\"variant\" in ('default', 'active')",
+          "where": "\"rc_subject_to_crm_task\".\"variant\" in ('default', 'active') AND \"rc_subject_to_crm_task\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

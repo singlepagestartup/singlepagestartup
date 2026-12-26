@@ -1,4 +1,9 @@
-import { publicationImageDirectory, UUID_VALUE_REGEX } from "../constants";
+import {
+  publicationImageDirectory,
+  publicationVideoDirectory,
+  publicationDownloadDirectory,
+  UUID_VALUE_REGEX,
+} from "../constants";
 
 interface IEditorNode {
   type?: string;
@@ -48,10 +53,41 @@ export function publicPublicationImageId(src: string) {
   const id = src.slice(prefix.length, -5);
   return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
 }
+export function publicPublicationVideoPath(
+  fileId: string,
+  extension: "mp4" | "webm",
+) {
+  return `/public/${publicationVideoDirectory}/${fileId}.${extension}`;
+}
+
+export function publicPublicationVideoId(src: string) {
+  const prefix = `/public/${publicationVideoDirectory}/`;
+  if (
+    !src.startsWith(prefix) ||
+    !(src.endsWith(".mp4") || src.endsWith(".webm"))
+  )
+    return undefined;
+  const id = src.slice(prefix.length, src.lastIndexOf("."));
+  return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
+}
+
 export function publicationDraftImageId(src: string) {
   if (!src.startsWith("draft:")) {
     return undefined;
   }
   const id = src.slice(6);
   return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
+}
+
+export function publicPublicationDownloadPath(fileId: string) {
+  return "/public/" + publicationDownloadDirectory + "/" + fileId + ".bin";
+}
+
+export function publicPublicationDownloadId(src: string) {
+  const id = src.slice(-40, -4);
+  return UUID_VALUE_REGEX.test(id) &&
+    id === id.toLowerCase() &&
+    src === publicPublicationDownloadPath(id)
+    ? id
+    : undefined;
 }

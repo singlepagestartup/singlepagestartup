@@ -1,5 +1,5 @@
 {
-  "id": "a9e94ac4-5c00-480d-af76-b875bc0821d7",
+  "id": "dc26ea81-acfb-4f46-b58b-d2e2f6737a1c",
   "prevId": "e6afbe8b-8216-4da3-a5dc-6600bc214e4b",
   "version": "7",
   "dialect": "postgresql",
@@ -66,6 +66,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"sps_cm_funnels_to_tasks\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -81,7 +82,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sps_cm_funnels_to_tasks\".\"variant\" = 'primary'",
+          "where": "\"sps_cm_funnels_to_tasks\".\"variant\" = 'primary' AND \"sps_cm_funnels_to_tasks\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

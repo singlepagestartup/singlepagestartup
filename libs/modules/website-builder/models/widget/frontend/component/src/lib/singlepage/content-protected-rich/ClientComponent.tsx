@@ -2,9 +2,13 @@
 
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
+import { PhotoCarousel } from "@sps/shared-ui-shadcn/tiptap";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { cn } from "@sps/shared-frontend-client-utils/cn";
-import type { IPublicationMaterialItem } from "@sps/website-builder/models/widget/sdk/model";
+import {
+  isPublicationGallery,
+  type IPublicationMaterialItem,
+} from "@sps/website-builder/models/widget/sdk/model";
 import type { IMaterialViewProps } from "./interface";
 
 export function MaterialView({
@@ -140,6 +144,24 @@ export function MaterialView({
         ))}
       </div>
     );
+  if (isPublicationGallery(material)) {
+    return (
+      <PhotoCarousel
+        language={language}
+        photos={items.flatMap(({ fileStorageModuleFileId }) =>
+          fileStorageModuleFileId ? [fileStorageModuleFileId] : [],
+        )}
+        renderPhoto={(id, label) => (
+          <div
+            className="size-full [&_img]:size-full [&_img]:object-contain [&_button]:size-full"
+            aria-label={label}
+          >
+            {file(id)}
+          </div>
+        )}
+      />
+    );
+  }
   const previous = ru ? "Предыдущий слайд" : "Previous slide";
   const next = ru ? "Следующий слайд" : "Next slide";
   return (

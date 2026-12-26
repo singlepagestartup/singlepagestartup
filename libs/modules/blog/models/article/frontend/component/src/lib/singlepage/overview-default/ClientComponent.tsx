@@ -1,16 +1,23 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { internationalization } from "@sps/shared-configuration";
-import { saveLanguageContext } from "@sps/shared-utils";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Icon } from "@sps/ui-adapter";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
+import {
+  NEXT_PUBLIC_API_SERVICE_URL,
+  publicPublicationDownloadId,
+  saveLanguageContext,
+} from "@sps/shared-utils";
+import { FilePreview, Icon } from "@sps/ui-adapter";
 import type { IArticleHeading, IClientComponentProps } from "./interface";
 
 // Do not retain headings or offers from a previous reader after a session change.
-const publicHeadings = ":is(h2,h3):not([data-article-reader] *)";
+const publicHeadings = ":is(h2,h3,h4,h5):not([data-article-reader] *)";
 
 export function Component(props: IClientComponentProps) {
+  const draftId = useId();
+  const anchorPrefix = props.articleId ?? draftId;
   const body = useRef<HTMLDivElement>(null);
   const [headings, setHeadings] = useState<IArticleHeading[]>([]);
   useEffect(() => {
@@ -19,7 +26,7 @@ export function Component(props: IClientComponentProps) {
     function readHeadings() {
       const entries = [...root!.querySelectorAll<HTMLElement>(publicHeadings)]
         .map((target, index) => ({
-          id: target.id || `article-${props.articleId}-section-${index}`,
+          id: target.id || `article-${anchorPrefix}-section-${index}`,
           title: target.textContent?.trim() ?? "",
           target,
         }))
@@ -44,7 +51,7 @@ export function Component(props: IClientComponentProps) {
       characterData: true,
     });
     return () => observer.disconnect();
-  }, [props.articleId, props.body, props.publicContent]);
+  }, [anchorPrefix, props.body, props.publicContent]);
 
   // On mobile the contents appear above the article and shift the fragment target.
   useEffect(() => {
@@ -65,10 +72,12 @@ export function Component(props: IClientComponentProps) {
   const ru = props.language === "ru";
   return (
     <article
-      data-module="blog"
-      data-model="article"
-      data-id={props.articleId}
       data-variant={props.variant}
+      {...(props.articleId && {
+        "data-module": "blog",
+        "data-model": "article",
+        "data-id": props.articleId,
+      })}
       className={cn(
         "mx-auto grid w-full min-w-0 max-w-7xl gap-8 px-5 py-8 lg:gap-10 lg:px-8 lg:py-12",
         props.className,
@@ -176,3 +185,38 @@ export function Component(props: IClientComponentProps) {
 }
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+
+interface IPublicDownloadProps {
+  language: string;
+  src: string;
+  name: string;
+}
+
+export function PublicDownload({ language, src, name }: IPublicDownloadProps) {
+  const download = useCallback(
+    (signal?: AbortSignal) =>
+      fileStorageModuleFileApi.download({
+        src: new URL(src, NEXT_PUBLIC_API_SERVICE_URL).href,
+        signal,
+      }),
+    [src],
+  );
+  const id = publicPublicationDownloadId(src);
+  if (!id) return null;
+  return (
+    <div
+      data-module="file-storage"
+      data-model="file"
+      data-id={id}
+      data-variant="publication-inline-download"
+    >
+      <FilePreview
+        language={language}
+        name={name}
+        onDownload={download}
+        availability="download-only"
+        layout="row"
+      />
+    </div>
+  );
+}

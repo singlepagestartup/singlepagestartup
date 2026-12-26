@@ -204,6 +204,9 @@ export class WorkspaceQueries {
     subjectId: string,
     publishedAt: string,
   ) {
+    await trackRepositoryRead(SubjectTask, this.db, {
+      and: [{ column: "crmModuleTaskId", method: "eq", value: taskId }],
+    });
     const [active] = await this.db
       .select({ id: SubjectTask.id })
       .from(SubjectTask)
@@ -220,6 +223,27 @@ export class WorkspaceQueries {
     return Boolean(active);
   }
 
+  private async trackCustomerMessages(taskIds: string[], customerId: string) {
+    await Promise.all([
+      trackRepositoryRead(ChatTask, this.db, {
+        and: [{ column: "crmModuleTaskId", method: "inArray", value: taskIds }],
+      }),
+      trackRepositoryRead(SubjectProfile, this.db, {
+        and: [{ column: "subjectId", method: "eq", value: customerId }],
+      }),
+      trackRepositoryRead(ChatMessage, this.db),
+      trackRepositoryRead(Message, this.db),
+      trackRepositoryRead(ProfileMessage, this.db),
+    ]);
+  }
+
+  private async trackDelivery() {
+    await Promise.all([
+      trackRepositoryRead(Delivery, this.db),
+      trackRepositoryRead(BroadcastChannel, this.db),
+    ]);
+  }
+
   async customerMessagesWhileWaiting(
     taskId: string,
     customerId: string,
@@ -227,6 +251,10 @@ export class WorkspaceQueries {
     before: Date,
     messageId?: string,
   ) {
+    await Promise.all([
+      this.trackCustomerMessages([taskId], customerId),
+      this.trackDelivery(),
+    ]);
     // Delivery.createdAt is stamped by PostgreSQL when Social publishes. A supplied
     // display timestamp cannot backdate a message into a previous waiting period.
     return this.db
@@ -291,6 +319,14 @@ export class WorkspaceQueries {
     messageId: string,
     profileId: string,
   ) {
+    await this.trackDelivery();
+    await trackRepositoryRead(ThreadMessage, this.db, {
+      and: [{ column: "threadId", method: "eq", value: threadId }],
+    });
+    await trackRepositoryRead(ProfileMessage, this.db, {
+      and: [{ column: "profileId", method: "eq", value: profileId }],
+    });
+    await trackRepositoryRead(Message, this.db);
     return this.db
       .select({ id: Message.id })
       .from(ThreadMessage)
@@ -353,6 +389,7 @@ export class WorkspaceQueries {
     limit: number,
   ) {
     if (!taskIds.length) return [];
+    await this.trackCustomerMessages(taskIds, customerId);
     return this.db
       .selectDistinct({ id: Message.id, createdAt: Message.createdAt })
       .from(ChatTask)

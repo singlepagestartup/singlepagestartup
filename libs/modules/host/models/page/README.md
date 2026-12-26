@@ -174,8 +174,11 @@ from the linked template, the localized Page SEO field, the corresponding
 Page detail, the primary Metadata and the environment. The masks
 `[host.pages.metadata.seo.title]` and `[host.pages.metadata.seo.description]`
 explicitly read the current language's Page SEO fields. A valid mask such as
-`[blog.articles.title]` keeps precedence over the Page fields. Pagination
-adds a page number. Hidden and draft Pages return 404.
+`[blog.articles.title]` keeps precedence over the Page fields. If the selected
+language has no text or a linked record is absent, its token contributes an
+empty string. A description consisting only of that token stays empty in
+search and social metadata. Pagination adds a page number. Hidden and draft
+Pages return 404.
 
 Page SEO metadata is available on Host Page. File Storage File separately owns
 localized media titles and alternative text. Dynamic Metadata templates read
@@ -184,8 +187,7 @@ Profile. The mask resolver rejects SEO metadata paths from other models.
 
 An accessible noindex Page or a noindex route record emits noindex, omits
 language alternates and has no WebPage structured data. Source failures
-propagate. Invalid or missing mask values use fallback text and produce
-preview diagnostics.
+propagate. Invalid syntax and ambiguous references produce preview diagnostics.
 
 Public rendering uses `GET /api/host/pages/seo?url=...` on apps/api.
 A supported prefix such as `/en/about` selects the rendering language; `/about`

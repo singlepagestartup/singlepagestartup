@@ -168,11 +168,15 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
     }
   }
 
-  async liveRegistration(channelId: string, payload: string) {
-    await trackRepositoryRead(ChannelMessage, this.db, {
+  private trackDeliveries(channelId: string) {
+    return trackRepositoryRead(ChannelMessage, this.db, {
       and: [{ column: "channelId", method: "eq", value: channelId }],
     });
-    await trackRepositoryRead(Table, this.db, { and: [] });
+  }
+
+  async liveRegistration(channelId: string, payload: string) {
+    await this.trackDeliveries(channelId);
+    await trackRepositoryRead(Table, this.db);
     const [row] = await this.db
       .select({ id: Table.id })
       .from(ChannelMessage)
@@ -190,6 +194,8 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
   }
 
   async transientChannelMessages(channelId: string) {
+    await this.trackDeliveries(channelId);
+    await trackRepositoryRead(Table, this.db);
     return this.db
       .select({ id: Table.id, payload: Table.payload })
       .from(ChannelMessage)
@@ -225,6 +231,8 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
     if (!keys.length) {
       return [];
     }
+    await this.trackDeliveries(channelId);
+    await trackRepositoryRead(Table, this.db);
     return this.db
       .select({
         ...deliveryState,
@@ -243,6 +251,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
   }
 
   async activeDeliveryCount(channelId: string, now: Date) {
+    await this.trackDeliveries(channelId);
     const [row] = await this.db
       .select({ count: sql<number>`count(*)::int` })
       .from(ChannelMessage)
@@ -259,6 +268,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
   }
 
   async nextDeliveryDelay(channelId: string, concurrency: number) {
+    await this.trackDeliveries(channelId);
     // One channel only. Parked, completed and public feed rows never enter the worker.
     const [row] = await this.db
       .select({
@@ -287,6 +297,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
     limit: number,
     orderByLastAttempt = false,
   ) {
+    await this.trackDeliveries(channelId);
     const order = orderByLastAttempt
       ? sql`coalesce(${ChannelMessage.claimedAt}, ${ChannelMessage.createdAt})`
       : ChannelMessage.createdAt;
@@ -477,6 +488,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
   }
 
   async removeCompleted(channelId: string, before: Date, limit: number) {
+    await this.trackDeliveries(channelId);
     const completed = this.db
       .select({ id: ChannelMessage.messageId })
       .from(ChannelMessage)
@@ -497,6 +509,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
   }
 
   async ownsDelivery(owner: IDeliveryOwner) {
+    await this.trackDeliveries(owner.channelId);
     const rows = await this.db
       .select({ id: ChannelMessage.id })
       .from(ChannelMessage)
@@ -510,6 +523,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
     before: Date,
     limit: number,
   ) {
+    await this.trackDeliveries(channelId);
     const expired = this.db
       .select({ id: ChannelMessage.messageId })
       .from(ChannelMessage)
@@ -536,6 +550,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
   // Out-of-band channel deletions cascade their relations. The scheduled sweep
   // also reclaims any durable payload left without its queue owner.
   async deleteOrphanedDeliveries(limit: number) {
+    await this.trackRead();
     const owner = this.db
       .select({ id: ChannelMessage.id })
       .from(ChannelMessage)

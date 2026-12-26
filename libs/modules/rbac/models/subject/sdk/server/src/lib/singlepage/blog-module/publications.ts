@@ -1,4 +1,5 @@
 import {
+  publicationMediaFields,
   publicationWorkspacePath,
   publicationProductsPath,
   publicationsPath,
@@ -44,8 +45,8 @@ function publicationBody<T>(
   }
   const body = new FormData();
   body.set("data", JSON.stringify(data));
-  for (const { id, file } of inlineImages) {
-    body.append(`inlineImage:${id}`, file);
+  for (const { id, file, kind } of inlineImages) {
+    body.append(publicationMediaFields[kind ?? "image"] + ":" + id, file);
   }
   return body;
 }
@@ -119,6 +120,7 @@ export function uploadPublicationFile(props: IEdit<IPublicationFileInput>) {
   const body = new FormData();
   body.set("file", props.data.file);
   body.set("orderIndex", String(props.data.orderIndex));
+  if (props.data.purpose) body.set("purpose", props.data.purpose);
   return request<IPublicationDetail>(
     `${publicationsPath(props, props.articleId)}/files`,
     props,

@@ -182,6 +182,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async releaseWalletCheckoutSelection(paymentIntentId: string) {
+    await trackRepositoryRead(PaymentIntent, this.db, {
+      and: [{ column: "id", method: "eq", value: paymentIntentId }],
+    });
     const canceled = this.db
       .select({ id: PaymentIntent.id })
       .from(PaymentIntent)
@@ -404,6 +407,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   // Lock and protect server-managed allocations even if they are archived.
   async lockAllocation(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -412,6 +416,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async isWalletCheckoutLink(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [link] = await this.db
       .select({ id: Table.id })
       .from(Table)

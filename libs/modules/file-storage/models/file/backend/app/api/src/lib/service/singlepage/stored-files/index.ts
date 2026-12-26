@@ -17,7 +17,11 @@ import {
 } from "@sps/shared-utils";
 import {
   publicationImageDirectory,
+  publicationDownloadDirectory,
   publicPublicationImagePath,
+  publicPublicationVideoId,
+  publicPublicationDownloadId,
+  publicationVideoDirectory,
 } from "@sps/file-storage/models/file/sdk/model";
 import type { Service } from "..";
 import type { PublicUpload } from "../../startup/public-upload";
@@ -116,6 +120,8 @@ export class StoredFiles {
       FILE_STORAGE_FOLDER.replace(/^\/+|\/+$/g, ""),
       path.dirname(publicationImageDirectory),
       publicationImageDirectory,
+      publicationDownloadDirectory,
+      publicationVideoDirectory,
     ];
     if (
       !allowed.includes(directory) ||
@@ -123,7 +129,11 @@ export class StoredFiles {
         .split("/")
         .some((part) => !/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(part)) ||
       (directory === publicationImageDirectory &&
-        "/public/" + relative !== publicPublicationImagePath(row.id))
+        "/public/" + relative !== publicPublicationImagePath(row.id)) ||
+      (directory === publicationDownloadDirectory &&
+        publicPublicationDownloadId("/public/" + relative) !== row.id) ||
+      (directory === publicationVideoDirectory &&
+        publicPublicationVideoId("/public/" + relative) !== row.id)
     ) {
       throw new Error("Validation error. Invalid public File metadata path");
     }

@@ -114,6 +114,91 @@ it("opens the block list from the empty editor and offers a private custom actio
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+it("offers Video beside Photo and inserts a single playable block with an editable line after it", async () => {
+  const blob = `blob:${window.location.origin}/${photoId}`;
+  setup({
+    onInsertPhoto: () => undefined,
+    onInsertVideo: () => photoDraft,
+    resolvePhotoSrc: () => blob,
+  });
+  const { box, editor } = getEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Insert block" }));
+  expect(
+    screen
+      .getAllByRole("option")
+      .slice(0, 3)
+      .map((item) => item.textContent),
+  ).toEqual(["Text", "Photo", "Video"]);
+  fireEvent.click(screen.getByRole("option", { name: "Video" }));
+  const picker = screen.getByLabelText("Choose a video");
+  expect(picker).toHaveAttribute("accept", "video/mp4,video/webm");
+  await act(async () => {
+    fireEvent.change(picker, {
+      target: {
+        files: [new File(["clip"], "clip.mp4", { type: "video/mp4" })],
+      },
+    });
+  });
+  const video = box.querySelector("video");
+  expect(video).toHaveAttribute("controls");
+  expect(video).toHaveAttribute("src", blob);
+  expect(screen.queryByLabelText("Photo description")).toBeNull();
+  act(() => editor.commands.insertContent("After the clip"));
+  expect(box).toHaveTextContent("After the clip");
+  fireEvent.click(screen.getByRole("button", { name: "Remove video" }));
+  expect(box.querySelector("video")).toBeNull();
+  expect(box).toHaveTextContent("After the clip");
+});
+
+it("adds one photo carousel from slash, moves and removes slides independently of the surrounding text", async () => {
+  const sources = [photoDraft, "draft:41ddab0f-27dc-4ba3-b42d-f56f1dde9ce9"];
+  const resolvePhotoSrc = (src: string) =>
+    `blob:${window.location.origin}/${src.slice(6)}`;
+  setup({ onInsertSlides: () => sources, resolvePhotoSrc });
+  const { box, editor } = getEditor();
+  fireEvent.keyDown(box, { key: "/" });
+  fireEvent.click(
+    await screen.findByRole("option", { name: "Photo carousel" }),
+  );
+  const picker = screen.getByLabelText("Choose carousel photos");
+  expect(picker).toHaveAttribute("multiple");
+  await act(async () => {
+    fireEvent.change(picker, {
+      target: {
+        files: ["first", "second"].map(
+          (name) => new File([name], name + ".png", { type: "image/png" }),
+        ),
+      },
+    });
+  });
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const current = (index: number) =>
+    expect(box.querySelector("img")).toHaveAttribute(
+      "src",
+      resolvePhotoSrc(sources[index]),
+    );
+  current(0);
+  expect(JSON.parse(JSON.stringify(editor.getJSON())).content[0].attrs).toEqual(
+    { id: null, photos: sources },
+  );
+  click("Next slide");
+  current(1);
+  click("Move slide left");
+  expect(editor.getJSON().content?.[0]).toMatchObject({
+    type: "slider",
+    attrs: { photos: sources.toReversed() },
+  });
+  await waitFor(() => current(1));
+  click("Remove slide");
+  await waitFor(() => current(0));
+  expect(screen.queryByRole("button", { name: "Next slide" })).toBeNull();
+  act(() => editor.commands.insertContent("After the carousel"));
+  click("Remove carousel");
+  await waitFor(() => expect(box.querySelector("img")).toBeNull());
+  expect(box).toHaveTextContent("After the carousel");
+});
+
 it("inserts a chosen photo between text, edits alt and accepts the saved source without emitting changes", async () => {
   const onInsertPhoto = jest.fn(() => photoDraft);
   const onValueChange = jest.fn();
@@ -227,3 +312,77 @@ it("does not open a disabled or non-opt-in block menu", () => {
   expect(fireEvent.keyDown(getEditor().box, { key: "/" })).toBe(true);
   expect(screen.queryByRole("button", { name: "Insert block" })).toBeNull();
 });
+
+it("offers the same standalone blocks via slash and plus without changing the existing text", async () => {
+  const user = userEvent.setup();
+  const onSelect = jest.fn();
+  setup({
+    value: documentText("Start "),
+    blockMenu: "custom",
+    blockActions: [
+      { id: "photo", label: "Photo", onSelect },
+      { id: "divider", label: "Divider", onSelect },
+    ],
+  });
+  const { box, editor } = getEditor();
+  act(() => editor.commands.setTextSelection(7));
+  fireEvent.keyDown(box, { key: "/" });
+  expect(
+    (await screen.findAllByRole("option")).map((node) => node.textContent),
+  ).toEqual(["Photo", "Divider"]);
+  fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.click(screen.getByRole("button", { name: "Insert block" }));
+  await user.click(await screen.findByRole("option", { name: "Divider" }));
+  expect(onSelect).toHaveBeenCalledTimes(2);
+  expect(editor.state.doc.textContent).toBe("Start ");
+  expect(editor.getJSON().content).toHaveLength(1);
+});
+
+it("keeps the first photo when the writer continues typing after preview", async () => {
+  setup({
+    value: {
+      type: "doc",
+      content: [
+        { type: "image", attrs: { src: photoPath, alt: "Notebook" } },
+        { type: "paragraph" },
+      ],
+    },
+    onInsertPhoto: jest.fn(),
+    placeholder: "Continue writing",
+  });
+  const { editor } = getEditor();
+  await screen.findByText("Continue writing");
+  act(() => editor.commands.insertContent("After the photo"));
+  expect(screen.getByAltText("Notebook")).toBeVisible();
+  expect(editor.getText()).toContain("After the photo");
+});
+
+it.each([2, 3, 4, 5])(
+  "chooses H%i for a line and keeps a linked heading",
+  async (level) => {
+    setup({ value: documentText("Chapter") });
+    const { editor, box } = getEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Insert block" }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Heading H" + level }),
+    );
+    act(() => {
+      editor.chain().selectAll().setLink({ href: "/chapter" }).run();
+    });
+    expect(box.querySelector("h" + level + " a")).toHaveTextContent("Chapter");
+  },
+);
+
+it.each(["Bullet list", "Numbered list"])(
+  "keeps the placeholder off the marker in %s",
+  async (name) => {
+    setup({ placeholder: "Start a block" });
+    expect(screen.getByText("Start a block")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Insert block" }));
+    fireEvent.click(await screen.findByRole("option", { name }));
+    expect(getEditor().box.querySelector("li")).toBeInTheDocument();
+    expect(screen.queryByText("Start a block")).toBeNull();
+  },
+);

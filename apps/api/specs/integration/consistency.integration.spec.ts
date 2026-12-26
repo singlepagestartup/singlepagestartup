@@ -339,13 +339,31 @@ async function verifyDocumentRetention() {
   );
   await store.cleanup();
   assert.equal((await store.queries([ref], auth)).length, 0);
+  // Another page shares a path with the retained page. A different
+  // dependency must not trigger revalidation, even with a live lease.
+  await store.register({
+    auth, identity: "second page", dependencies: { [key]: "1" }, tags: ["/items", "second-page"],
+  });
+  await store.register({
+    auth, identity: "unrelated page", dependencies: { [randomUUID()]: "0" }, tags: ["unrelated-page"],
+  });
+  const legacy = await store.register({
+    auth, identity: "legacy page", dependencies: { [key]: "0" }, tags: ["legacy-page"],
+  });
+  // A legacy registration awaiting repair must not block other pages.
+  await pg.unsafe(
+    "UPDATE sps_consistency.query SET tags = to_jsonb(tags::text) WHERE ref = $1", [legacy.ref],
+  );
   await pg.unsafe(
     "INSERT INTO sps_consistency.outbox(id,operation_id,keys) VALUES($1,$2,$3::text::jsonb)",
     [randomUUID(),randomUUID(),JSON.stringify([key])],
   );
-  const invalidated = new Set();
-  await store.dispatch(async (tags) => tags.forEach((value) => invalidated.add(value)));
-  assert(invalidated.has(tag), "A write after 23 hours must still expire the public page");
+  const invalidated = [];
+  await store.dispatch(async (tags) => invalidated.push(...tags));
+  assert(invalidated.includes(tag), "A write after 23 hours must still expire the public page");
+  assert(invalidated.includes("second-page"));
+  assert.equal(invalidated.filter((value) => value === "/items").length, 1);
+  assert(!invalidated.includes("unrelated-page"));
 }
 
 async function verifyMaintenanceReset(initial) {
@@ -368,7 +386,11 @@ async function verifyMaintenanceReset(initial) {
     (error) => error === unavailable,
   );
   assert.equal((await store.status()).epoch, initial.epoch);
-  const epoch = await store.reset(async (tags) => assert(tags.includes("fixture-tag")));
+  const epoch = await store.reset(async (tags) => {
+    assert(tags.includes("fixture-tag"));
+    assert(tags.includes("unrelated-page"));
+    assert.equal(tags.filter((value) => value === "/items").length, 1);
+  });
   assert.notEqual(epoch, initial.epoch);
   assert.equal((await store.status()).epoch, epoch);
   assert.equal(BigInt((await store.versions([resetKey]))[resetKey]), BigInt(prior) + 1n);

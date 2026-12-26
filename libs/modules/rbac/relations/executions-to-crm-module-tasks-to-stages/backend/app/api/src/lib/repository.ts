@@ -371,6 +371,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Execution, this.db, {
       and: [{ column: "id", method: "inArray", value: executionIds }],
     });
+    if (approvalId) {
+      await Promise.all([
+        trackRepositoryRead(Table, this.db),
+        trackRepositoryRead(TaskStage, this.db),
+      ]);
+    }
     const approval = alias(TaskStage, "cart_approval");
     const sameTask =
       approvalId &&
@@ -397,12 +403,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(approval.kind, "customer-cart-approved"),
           ),
         );
-    if (sameTask) {
-      await Promise.all([
-        trackRepositoryRead(Table, this.db),
-        trackRepositoryRead(TaskStage, this.db),
-      ]);
-    }
     return this.db
       .select({ executionId: Execution.id, result: Execution.result })
       .from(Execution)
