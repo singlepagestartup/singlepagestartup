@@ -1,20 +1,42 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
+  currentCascadeMemberId,
   recordAccess,
   recordReadRequired,
   recordReadScope,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import { route } from "@sps/file-storage/models/file/sdk/model";
+import {
+  publicationImageDirectory,
+  publicationDownloadDirectory,
+  publicPublicationDownloadVariant,
+  publicationVideoDirectory,
+  publicPublicationVideoVariant,
+  publicPublicationImageVariant,
+  route,
+} from "@sps/file-storage/models/file/sdk/model";
 import {
   Table,
   selectSchema,
 } from "@sps/file-storage/models/file/backend/repository/database";
-import { and, asc, eq, getTableName, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableName,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 export type TCommerceReceiptGuard = (
   files: Array<Pick<typeof Table.$inferSelect, "id" | "file">>,
@@ -23,11 +45,76 @@ export type TCommerceReceiptGuard = (
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  publicationImageScope?: {
+    condition: SQL;
+    track: (db: Repository["db"]) => Promise<void>;
+  };
+
+  protected override async trackRead(
+    filters?: Parameters<typeof trackRepositoryRead>[2],
+  ) {
+    await super.trackRead(filters);
+    await this.publicationImageScope?.track(this.db);
+  }
+
+  private get visibleMedia() {
+    return this.publicationImageScope
+      ? or(
+          // Only the separately authorized deleted collection can reach it.
+          isNotNull(Table.deletedAt),
+          and(
+            ne(Table.variant, publicPublicationImageVariant),
+            ne(Table.variant, publicPublicationVideoVariant),
+            ne(Table.variant, publicPublicationDownloadVariant),
+          ),
+          this.publicationImageScope.condition,
+        )
+      : undefined;
+  }
+
   protected override get readScope() {
-    return isNull(Table.privateDigest);
+    return and(
+      or(isNull(Table.privateDigest), isNotNull(Table.deletedAt)),
+      this.visibleMedia,
+    );
+  }
+
+  protected override get lifecycleScope() {
+    // Only the locked attachment can follow its parent. Reads and updates
+    // keep their normal scope even inside a cascade.
+    const id = currentCascadeMemberId(Table);
+    if (!id) return { read: this.visibleMedia, write: this.visibleMedia };
+    const attachment = eq(Table.id, id);
+    return { read: attachment, write: attachment };
   }
 
   commerceReceiptGuard?: TCommerceReceiptGuard;
+  invalidateAttachments?: (id: string) => Promise<void>;
+
+  async requireSeedIdentity(row: { id: string; file: string; slug?: string }) {
+    // Both private and inline object paths encode the File ID. Mapping such a
+    // row to another local UUID would leave it pointing at a different object.
+    await trackRepositoryRead(Table, this.db);
+    const matches = await this.db
+      .select({ id: Table.id, file: Table.file })
+      .from(Table)
+      .where(
+        or(
+          eq(Table.id, row.id),
+          eq(Table.file, row.file),
+          row.slug ? eq(Table.slug, row.slug) : undefined,
+        ),
+      )
+      .orderBy(asc(Table.id))
+      .for("update");
+    if (
+      matches.some((local) => local.id !== row.id || local.file !== row.file)
+    ) {
+      throw new Error(
+        "Conflict error. JSON and local File identities disagree",
+      );
+    }
+  }
 
   async metadataById(id: string) {
     if (!recordReadRequired()) {
@@ -37,7 +124,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [file] = await this.db
       .select()
       .from(Table)
-      .where(and(eq(Table.id, id), await recordReadScope(route, Table.id)))
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.id, id),
+          this.visibleMedia,
+          await recordReadScope(route, Table.id),
+        ),
+      )
       .limit(1)
       .execute();
     if (!file) {
@@ -69,14 +163,37 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return records;
   }
 
-  protected override selectDumpRecords(records: (typeof Table.$inferSelect)[]) {
-    return this.withoutCommerceReceipts(records);
+  protected override async prepareSeedRecord(data: Record<string, any>) {
+    if (
+      data.privateDigest ||
+      data.file?.includes(publicationImageDirectory + "/") ||
+      data.file?.includes(publicationVideoDirectory + "/") ||
+      data.file?.includes(publicationDownloadDirectory + "/")
+    ) {
+      await this.requireSeedIdentity({
+        id: data.id,
+        file: data.file,
+        slug: data.slug,
+      });
+    }
+    return data;
   }
 
-  withFileLock<T>(id: string, operation: () => Promise<T>) {
+  withFileLock<T>(
+    id: string,
+    operation: (row: typeof Table.$inferSelect | undefined) => Promise<T>,
+  ) {
     const run = async () => {
-      await this.lock([id], "update");
-      return operation();
+      // Serialize all lifecycle operations, including a restore or a destroy.
+      await trackRepositoryRead(Table, this.db, {
+        and: [{ column: "id", method: "eq", value: id }],
+      });
+      const [row] = await this.db
+        .select()
+        .from(Table)
+        .where(eq(Table.id, id))
+        .for("update");
+      return operation(row);
     };
     if (consistencyContext.getStore()?.database) {
       return run();
@@ -97,6 +214,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return withConsistencyTransaction(this.db, run);
   }
 
+  // Physical cleanup must also preserve objects needed by deleted aliases.
   async referencesPublicObject(name: string) {
     await trackRepositoryRead(Table, this.db);
     const [existing] = await this.db
@@ -117,12 +235,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(and(this.readScope, inArray(Table.id, [...new Set(ids)])))
+      .where(
+        and(
+          activeRecord(Table),
+          this.readScope,
+          inArray(Table.id, [...new Set(ids)]),
+        ),
+      )
       .orderBy(asc(Table.id))
       .for(mode);
   }
 
+  // A deleted link can be restored and still owns a reference to the file.
   async hasFileReferences(id: string) {
+    // The set of inbound foreign keys is dynamic. Never cache this cleanup check.
+    const context = consistencyContext.getStore();
+    if (context) context.complete = false;
     const references = await this.db.execute<{
       schema_name: string;
       table_name: string;
@@ -152,7 +280,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return result.linked;
   }
 
-  async insertPublicationImage(data: typeof Table.$inferInsert) {
+  async insertPublicationMedia(data: typeof Table.$inferInsert) {
     const values = this.insertSchema.parse(data) as typeof Table.$inferInsert;
     return this.inTransaction(async () => {
       // The URL contains a preallocated UUID. This insert preserves it instead of generating another ID.

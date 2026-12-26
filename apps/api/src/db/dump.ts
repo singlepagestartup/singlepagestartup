@@ -1,3 +1,7 @@
+import { exit } from "node:process";
+import { logger } from "@sps/backend-utils";
+import { dumpRecords, withConsistencySnapshot } from "@sps/shared-backend-api";
+import { app as analyticApp } from "@sps/analytic/backend/app/api";
 import { app as agentApp } from "@sps/agent/backend/app/api";
 import { app as billingApp } from "@sps/billing/backend/app/api";
 import { app as blogApp } from "@sps/blog/backend/app/api";
@@ -12,156 +16,44 @@ import { app as socialApp } from "@sps/social/backend/app/api";
 import { app as rbacApp } from "@sps/rbac/backend/app/api";
 import { app as startupApp } from "@sps/startup/backend/app/api";
 import { app as websiteBuilderApp } from "@sps/website-builder/backend/app/api";
-import { logger } from "@sps/backend-utils";
 
-import { exit } from "process";
-
-(async () => {
+export async function dump(directory?: string) {
   rbacApp.configureRecordAccess();
-  await broadcastApp.dump({
-    type: "model",
-    dumps: [],
+  const modules = [
+    broadcastApp,
+    fileStorageApp,
+    websiteBuilderApp,
+    crmApp,
+    blogApp,
+    billingApp,
+    ecommerceApp,
+    notificationApp,
+    startupApp,
+    rbacApp,
+    socialApp,
+    knowledgeApp,
+    hostApp,
+    agentApp,
+    analyticApp,
+  ];
+  const result = await withConsistencySnapshot(() =>
+    dumpRecords(async () => {
+      for (const type of ["model", "relation"] as const) {
+        for (const app of modules) await app.dump({ type, dumps: [] });
+      }
+    }, directory),
+  );
+  logger.info({
+    event: "api.dump.complete",
+    entities: Object.keys(result.entities).length,
   });
+  return result;
+}
 
-  await fileStorageApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await websiteBuilderApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await crmApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await blogApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await billingApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await ecommerceApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await notificationApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await startupApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await rbacApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await socialApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await knowledgeApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await hostApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await agentApp.dump({
-    type: "model",
-    dumps: [],
-  });
-
-  await fileStorageApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await broadcastApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await websiteBuilderApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await crmApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await blogApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await billingApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await ecommerceApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await notificationApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await startupApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await knowledgeApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await socialApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await rbacApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await hostApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-
-  await agentApp.dump({
-    type: "relation",
-    dumps: [],
-  });
-})()
-  .then(() => {
-    exit(0);
-  })
-  .catch((error) => {
-    logger.error("Error dumping database: ", error);
-    exit(1);
-  });
+if (import.meta.main)
+  dump()
+    .then(() => exit(0))
+    .catch((error) => {
+      logger.error("api.dump.failed", error);
+      exit(1);
+    });

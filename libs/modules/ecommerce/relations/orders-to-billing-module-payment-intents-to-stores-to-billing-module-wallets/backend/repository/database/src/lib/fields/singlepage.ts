@@ -26,4 +26,5 @@ export const fields = {
     .references(() => StoresToBillingModuleWalletsLink.id, {
       onDelete: "restrict",
     }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

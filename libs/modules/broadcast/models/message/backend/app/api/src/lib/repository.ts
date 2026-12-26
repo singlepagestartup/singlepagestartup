@@ -11,6 +11,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return isNotNull(Table.expiresAt);
   }
   async deleteExpired(limit: number, before: Date) {
+    await this.trackRead();
     const expired = this.db
       .select({ id: Table.id })
       .from(Table)

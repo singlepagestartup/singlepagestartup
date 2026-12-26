@@ -86,4 +86,5 @@ export const fields = {
   operationKey: pg.text("operation_key"),
   providerWork: pg.jsonb("provider_work").$type<StoredProviderWork>(),
   workFunding: pg.jsonb("work_funding").$type<IWorkFundingSource>(),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

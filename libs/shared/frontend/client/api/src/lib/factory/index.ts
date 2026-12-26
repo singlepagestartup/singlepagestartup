@@ -34,6 +34,13 @@ import {
   useMutation,
   useQuery,
 } from "@tanstack/react-query";
+import {
+  actions,
+  type IRestoreProps,
+  type IDestroyProps,
+  type IDestroyResult,
+} from "@sps/shared-frontend-api";
+import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import { globalActionsStore, IAction } from "@sps/shared-frontend-client-store";
 import {
   deriveTopicsFromPath,
@@ -48,6 +55,7 @@ import { useRecordCreation } from "../provider/record-creation";
 import { queryConsistency, consistencyQueryKey } from "../consistency";
 import {
   appendToListQueries,
+  invalidateRouteQueries,
   patchInListQueries,
   removeFromListQueries,
 } from "../cache";
@@ -347,8 +355,49 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
     ),
     queryFn: findByIdQuery<T>({ ...factoryProps, ...props }),
   });
+  const finishChange = async (id: string) => {
+    const { route, queryClient } = factoryProps;
+    removeFromListQueries(queryClient, route, id);
+    queryClient.removeQueries({ queryKey: [route + "/" + id] });
+    await invalidateRouteQueries(queryClient, route);
+  };
+  function request(input: IRestoreProps) {
+    const options = input.options ?? factoryProps.options;
+    return {
+      route: factoryProps.route,
+      host: factoryProps.host,
+      options: { ...options, headers: saturateHeaders(options?.headers) },
+    };
+  }
   const api = {
     route: factoryProps.route,
+    restore: () =>
+      useMutation<T, DefaultError, IRestoreProps>({
+        mutationKey: [factoryProps.route, "restore"],
+        mutationFn: (input) =>
+          actions.restore<T>({ ...input, ...request(input) }),
+        onSuccess: async (_row, input) => {
+          addToGlobalStore({
+            name: factoryProps.route,
+            type: "mutation",
+            props: { id: input.id },
+          });
+          await finishChange(input.id);
+        },
+      }),
+    destroy: () =>
+      useMutation<IDestroyResult, DefaultError, IDestroyProps>({
+        mutationKey: [factoryProps.route, "destroy"],
+        mutationFn: (input) => actions.destroy({ ...input, ...request(input) }),
+        onSuccess: async (_result, input) => {
+          addToGlobalStore({
+            name: factoryProps.route,
+            type: "mutation",
+            props: { id: input.id },
+          });
+          await finishChange(input.id);
+        },
+      }),
     findByIdQuery: detail,
     findById: (props: {
       id: IFindByIdQueryProps<T>["id"];
@@ -611,23 +660,29 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
           })(mutationFunctionProps);
         },
         onSuccess: async (data, variables, onMutateResult, context) => {
-          // 1. Internal cache handling - patch list and findById caches.
-          if (data && typeof data === "object" && "id" in data) {
-            const item = data as T & { id: string };
+          // Keep the draft and the other record intact if the API returns another ID.
+          const id = variables?.id || props?.id;
+          if (
+            id &&
+            data &&
+            typeof data === "object" &&
+            "id" in data &&
+            data.id === id
+          ) {
             patchInListQueries(
               factoryProps.queryClient,
               factoryProps.route,
-              item.id,
-              item,
+              id,
+              { ...data, id },
             );
             // Also patch the findById cache (key prefix route/id).
             const findByIdQueries = factoryProps.queryClient
               .getQueryCache()
-              .findAll({ queryKey: [`${factoryProps.route}/${item.id}`] });
+              .findAll({ queryKey: [`${factoryProps.route}/${id}`] });
             for (const q of findByIdQueries) {
               factoryProps.queryClient.setQueryData<T>(q.queryKey, (old) => {
                 if (!old || typeof old !== "object") return old;
-                return { ...old, ...item };
+                return { ...old, ...data };
               });
             }
           }
@@ -639,6 +694,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
     },
     delete: (props?: {
       id?: IDeleteMutationProps<T>["id"];
+      cascade?: IDeleteMutationProps<T>["cascade"];
       params?: IDeleteMutationProps<T>["params"];
       options?: IDeleteMutationProps<T>["options"];
       reactQueryOptions?: any;
@@ -676,18 +732,8 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
         onSuccess: async (data, variables, onMutateResult, context) => {
           // 1. Internal cache handling - remove from lists and findById cache.
           if (data && typeof data === "object" && "id" in data) {
-            const item = data as T & { id: string };
-            removeFromListQueries(
-              factoryProps.queryClient,
-              factoryProps.route,
-              item.id,
-            );
-            factoryProps.queryClient.removeQueries({
-              queryKey: [`${factoryProps.route}/${item.id}`],
-            });
-            void factoryProps.queryClient.invalidateQueries({
-              queryKey: [`${factoryProps.route}/count`],
-            });
+            const id = variables?.id || props?.id;
+            if (id && data.id === id) await finishChange(id);
           } else {
             // Fallback: no usable id in response - targeted list invalidation.
             void factoryProps.queryClient.invalidateQueries({
@@ -702,7 +748,14 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
     },
   };
 
-  return api;
+  // Relation tables receive the owning find function as their SDK handle.
+  const { route, restore, destroy, count, findById } = api;
+  return {
+    ...api,
+    find: Object.assign(api.find, {
+      adminRecords: { route, restore, destroy, count, findById },
+    }),
+  };
 }
 
 function addToGlobalStore(props: {

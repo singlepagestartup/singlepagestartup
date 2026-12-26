@@ -4,6 +4,7 @@
  * When a submission is retried or a write fails
  * Then successful retries share one Request and relation, and failed writes roll back
  */
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { ConsistencyStore } from "@sps/providers-db";
 import {
   createAppAssembly,
@@ -50,7 +51,6 @@ class EffectiveRelationService extends FormsToRequestsService {
 }
 const recordAccess = {
   create: jest.fn(),
-  remove: jest.fn(),
   visibility: async () => () => undefined,
 };
 const formAssembly = createAppAssembly();
@@ -140,9 +140,9 @@ it("serializes concurrent retries into one committed Request and relation while 
     expect(relations.repository.db).toBe(relationDb);
   } finally {
     if (requestId) {
-      await request.delete({ id: requestId });
+      await purgeFixture(request.repository, requestId);
     }
-    await form.delete({ id: owner.id });
+    await purgeFixture(form.repository, owner.id);
   }
 });
 
@@ -182,7 +182,7 @@ it("rolls back both records when the relation service fails after its insert", a
       }),
     ).toEqual([]);
   } finally {
-    await form.delete({ id: owner.id });
+    await purgeFixture(form.repository, owner.id);
   }
 });
 
@@ -229,8 +229,8 @@ it("lets the same submission retry after the save callback rolls back the Reques
   } finally {
     const persisted = await request.findSubmission(submission);
     if (persisted) {
-      await request.delete({ id: persisted.id });
+      await purgeFixture(request.repository as Repository, persisted.id);
     }
-    await form.delete({ id: owner.id });
+    await purgeFixture(form.repository, owner.id);
   }
 });

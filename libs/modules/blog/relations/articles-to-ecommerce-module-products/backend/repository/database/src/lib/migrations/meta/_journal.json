@@ -15,6 +15,13 @@
       "when": 1747830759469,
       "tag": "0001_military_stature",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151239740,
+      "tag": "0002_flowery_scarlet_witch",
+      "breakpoints": true
     }
   ]
 }

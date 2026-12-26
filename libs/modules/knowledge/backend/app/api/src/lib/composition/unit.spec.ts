@@ -101,11 +101,9 @@ function sourceFixture() {
   const freshHeaders = jest.fn(
     async (_ids: string[], _includeCustomerMemory = false) => [fresh],
   );
-  const privateSourceIds = jest.fn(async (): Promise<string[]> => []);
   const source = new SourceService({
     find,
     freshHeaders,
-    privateSourceIds,
   } as any);
   const chunk = Object.assign(new ChunkService({} as never), {
     search: jest.fn(async (_props: Parameters<ChunkService["search"]>[0]) => [
@@ -123,6 +121,7 @@ function sourceFixture() {
     id: "source-link",
     createdAt: new Date(),
     updatedAt: new Date(),
+    deletedAt: null,
     variant: "default",
     orderIndex: 0,
     className: null,
@@ -153,7 +152,6 @@ function sourceFixture() {
     source,
     find,
     freshHeaders,
-    privateSourceIds,
     chunk,
     link,
     sourcesToChunks,
@@ -437,35 +435,6 @@ it("saves an admin Source without indexing and propagates a failed database comm
   } finally {
     index.mockRestore();
   }
-});
-
-it("expands global vector candidates past stale results without reading every Source or restricting the global HNSW query", async () => {
-  const f = sourceFixture();
-  const chunks = Array.from({ length: 100 }, (_, index) => ({
-    id: "chunk-" + index,
-    text: "Text",
-    metadata: {},
-    chunkIndex: index,
-    distance: index / 100,
-    similarity: 1 - index / 100,
-  }));
-  f.chunk.search.mockImplementation(async ({ topK }) => chunks.slice(0, topK));
-  (f.chunk as any).count = jest.fn(async () => 100);
-  (f.sourcesToChunks as any).forChunkIds = jest.fn(async (ids: string[]) =>
-    ids.map((id) => ({
-      sourceId: id === "chunk-90" ? "allowed" : "stale",
-      chunkId: id,
-    })),
-  );
-  expect(await f.source.searchChunks({ embedding: [1], topK: 1 })).toEqual([
-    expect.objectContaining({ id: "chunk-90", sourceId: "allowed" }),
-  ]);
-  expect(f.chunk.search.mock.calls).toEqual([
-    [{ embedding: [1], minSimilarity: undefined, topK: 64 }],
-    [{ embedding: [1], minSimilarity: undefined, topK: 100 }],
-  ]);
-  expect(f.find).not.toHaveBeenCalled();
-  expect(f.sourcesToChunks.forSources).not.toHaveBeenCalled();
 });
 
 it("retains an imported File when Source association fails", async () => {

@@ -20,78 +20,377 @@ const files = execFileSync(
 )
   .trim()
   .split("\n");
-const findings = [];
-let reads = 0,
-  fetches = 0,
+// Bind the local TypeScript calls, without loading packages or building the workspace.
+const program = ts.createProgram(
+  files.filter((file) =>
+    /\b(?:select|selectDistinct|selectDistinctOn|unsafe|execute|fetch|trackRepositoryRead)\b/.test(
+      readFileSync(file, "utf8"),
+    ),
+  ),
+  {
+    noLib: true,
+    noResolve: true,
+    types: [],
+    baseUrl: process.cwd(),
+    paths: { "@sps/*": ["libs/modules/*"] },
+    moduleResolution: ts.ModuleResolutionKind.Node10,
+    target: ts.ScriptTarget.Latest,
+  },
+);
+const checker = program.getTypeChecker();
+const owner = (node) => ts.findAncestor(node.parent, ts.isFunctionLike);
+const declaration = (node) =>
+  checker.getSymbolAtLocation(node)?.declarations?.[0];
+const callee = (call) => checker.getResolvedSignature(call)?.declaration;
+const queries = [],
+  findings = [],
+  callers = new Map(),
+  registrations = new Map();
+let fetches = 0,
   trackedInternalFetches = 0;
-for (const file of files) {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const visit = (node) => {
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.getText(source) === "fetch"
-    ) {
-      fetches++;
-      const writes = /method:\s*["'](?:POST|PUT|PATCH|DELETE)["']/.test(
-        node.arguments[1]?.getText(source) || "",
-      );
-      if (
-        !writes &&
-        node.arguments[0]?.getText(source).includes("API_SERVICE_URL")
-      ) {
-        let scope = node.parent;
-        while (scope && !ts.isFunctionLike(scope)) scope = scope.parent;
-        if (scope?.body?.getText(source).includes("responsePipe"))
-          trackedInternalFetches++;
-        else
-          findings.push(
-            `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: raw API fetch requires the tracked responsePipe transport`,
-          );
-      }
-    }
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression)
-    ) {
-      const method = node.expression.name.text;
-      const argument = node.arguments[0]?.getText(source) || "";
-      const rawRead =
-        ["select", "selectDistinct", "selectDistinctOn", "unsafe"].includes(
-          method,
-        ) ||
-        (method === "execute" &&
-          /^(?:sql|sql\.raw)\b/.test(argument) &&
-          !/pg_advisory_/.test(argument));
-      if (rawRead) {
-        reads++;
-        let scope = node.parent;
-        while (scope && !ts.isFunctionLike(scope)) scope = scope.parent;
-        const body = scope?.body;
-        let tracked = false;
-        const inspect = (part) => {
-          if (
-            ts.isCallExpression(part) &&
-            part.expression.getText(source) === "trackRepositoryRead"
-          )
-            tracked = true;
-          ts.forEachChild(part, inspect);
-        };
-        if (body) inspect(body);
-        if (!tracked)
-          findings.push(
-            `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: SQL read requires trackRepositoryRead in its owning function`,
-          );
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
+function add(map, key, value) {
+  if (!map.has(key)) map.set(key, []);
+  map.get(key).push(value);
 }
+function report(node, reason) {
+  const file = node.getSourceFile();
+  const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  findings.push(`${file.fileName}:${line}: ${reason}`);
+}
+
+// A Drizzle SELECT reads its FROM and JOIN sources. Each subquery is visited
+// separately. An unrelated selector such as schedule.select(states) has no FROM.
+function sources(call) {
+  const method = call.expression.name.text;
+  if (method === "execute" || method === "unsafe") {
+    const argument = call.arguments[0]?.getText() ?? "";
+    if (method === "execute" && !/^sql\b/.test(argument)) return;
+    if (
+      !/\bselect\b/i.test(argument) &&
+      /\b(?:update|insert|delete)\b/i.test(argument)
+    )
+      return;
+    const tables = [...argument.matchAll(/\b(?:from|join)\s+([^\s]+)/gi)].map(
+      (m) => m[1],
+    );
+    // Locks, clock checks and schema inspection do not return reusable entity data.
+    if (
+      tables.every((t) =>
+        /^(pg_\w+|sps_consistency\.resource|clock_timestamp\(\))/i.test(t),
+      ) &&
+      /\b(?:pg_|sps_consistency\.resource)/i.test(argument)
+    )
+      return;
+    return tables
+      .flatMap((t) => t.match(/^\$\{(\w+)\}/)?.[1] ?? [])
+      .map((t) => key(call, t));
+  }
+  if (!["select", "selectDistinct", "selectDistinctOn"].includes(method))
+    return;
+  let chain = call;
+  while (
+    ts.isPropertyAccessExpression(chain.parent) &&
+    ts.isCallExpression(chain.parent.parent)
+  )
+    chain = chain.parent.parent;
+  if (
+    !owner(call) &&
+    call.expression.expression.getText() === "new QueryBuilder()"
+  )
+    return;
+  const tables = fromTables(chain);
+  return tables.length ? tables : undefined;
+}
+
+function fromTables(chain) {
+  const sources = [];
+  while (
+    ts.isCallExpression(chain) &&
+    ts.isPropertyAccessExpression(chain.expression)
+  ) {
+    if (/^(from|\w*Join\w*)$/.test(chain.expression.name.text))
+      sources.push(chain.arguments[0]);
+    chain = chain.expression.expression;
+  }
+  return sources;
+}
+
+// Canonicalize aliases across modules. "Table" in a caller may refer to a
+// different relation than "Table" in its helper.
+const imports = new Map();
+function key(node, name = node.getText()) {
+  return imports.get(node.getSourceFile())?.get(name) ?? name;
+}
+function tableName(node) {
+  if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node))
+    return tableName(node.expression);
+  const call = declaration(node)?.initializer ?? node;
+  if (ts.isCallExpression(call) && call.expression.getText() === "alias")
+    return tableName(call.arguments[0]);
+  return key(node);
+}
+
+// SQL built locally is audited where it is declared. A shared QueryBuilder
+// constant has no database, so check its sources wherever they are consumed.
+function derived(node) {
+  const init = node && declaration(node)?.initializer;
+  if (
+    !init ||
+    !ts.isAwaitExpression(init) ||
+    !ts.isCallExpression(init.expression)
+  )
+    return false;
+  const statements = callee(init.expression)?.body?.statements;
+  const returns = statements?.filter(ts.isReturnStatement);
+  return (
+    returns?.length &&
+    returns.every((r) => r.expression?.expression?.name?.text === "as")
+  );
+}
+
+function references(node) {
+  if (typeof node === "string") return [node];
+  if (
+    ts.isTaggedTemplateExpression(node) &&
+    /^\s*sql\W+\s*\(values/i.test(node.getText())
+  )
+    return [];
+  const decl = declaration(node);
+  const target =
+    decl && ts.isImportSpecifier(decl)
+      ? checker.getAliasedSymbol(checker.getSymbolAtLocation(node))
+          .declarations?.[0]
+      : decl;
+  const init = target?.initializer;
+  if (
+    init &&
+    ts.isCallExpression(init) &&
+    init.expression.name?.text === "as"
+  ) {
+    return owner(init) ? [] : fromTables(init).map(tableName);
+  }
+  if (derived(node)) return [];
+  if (decl && ts.isParameter(decl)) {
+    const index = decl.parent.parameters.indexOf(decl),
+      calls = callers.get(decl.parent);
+    if (calls?.length && calls.every((call) => derived(call.arguments[index])))
+      return [];
+  }
+  return [tableName(node)];
+}
+
+function completion(node) {
+  const operation = ts.findAncestor(
+    node.parent,
+    (n) =>
+      ts.isAwaitExpression(n) ||
+      ts.isFunctionLike(n) ||
+      ts.isReturnStatement(n),
+  );
+  if (!operation || ts.isFunctionLike(operation))
+    return operation?.body === node ? node : undefined;
+  return operation;
+}
+
+function registerRead(call, fn) {
+  const [table] = call.arguments;
+  if (!table || !completion(call)) return;
+  const register = (node, item, guard) =>
+    add(registrations, owner(node), { node, table: tableName(item), guard });
+  const map = fn?.parent;
+  const list = map?.expression?.expression;
+  if (
+    map?.expression?.name?.text === "map" &&
+    map.parent.expression?.getText() === "Promise.all" &&
+    completion(map) &&
+    ts.isArrayLiteralExpression(list) &&
+    fn.parameters[0]?.name.getText() === table.getText()
+  ) {
+    for (const entry of list.elements) register(map, entry);
+    return;
+  }
+  register(call, table);
+  if (ts.isConditionalExpression(table))
+    register(call, table.whenTrue, table.condition.getText());
+  const loop = ts.findAncestor(call, ts.isForOfStatement);
+  if (
+    loop?.initializer.declarations?.[0].name.getText() === table.getText() &&
+    ts.isArrayLiteralExpression(loop.expression)
+  ) {
+    for (const entry of loop.expression.elements) register(call, entry);
+  }
+}
+
+function collectCall(node) {
+  const fn = owner(node);
+  const expr = node.expression;
+  const name = expr.getText();
+  if (name === "fetch") {
+    fetches++;
+    const [url, options] = node.arguments;
+    const writes = /method:\s*["'](?:POST|PUT|PATCH|DELETE)["']/.test(
+      options?.getText() ?? "",
+    );
+    if (writes || !url?.getText().includes("API_SERVICE_URL")) return;
+    if (fn?.body?.getText().includes("responsePipe")) trackedInternalFetches++;
+    else
+      report(node, "raw API fetch requires the tracked responsePipe transport");
+    return;
+  }
+  if (name === "trackRepositoryRead") return registerRead(node, fn);
+  if (name === "trackLinkedIds") {
+    const [, source, , , target] = node.arguments;
+    queries.push({ node, fn, tables: [source] });
+    if (completion(node))
+      add(registrations, fn, { node, table: tableName(target) });
+    return;
+  }
+  if (ts.isPropertyAccessExpression(expr)) {
+    const tables = sources(node);
+    if (tables) queries.push({ node, fn, tables });
+  }
+  if (/^(this|super)\.trackRead$/.test(name) && completion(node))
+    add(registrations, fn, { node, table: key(node, "Table") });
+  const target = callee(node);
+  if (!target?.body) return;
+  add(callers, target, node);
+  if (completion(node)) add(registrations, fn, { node, target });
+}
+
+function collect(node) {
+  if (ts.isImportSpecifier(node)) {
+    const module = ts.findAncestor(node, ts.isImportDeclaration).moduleSpecifier
+      .text;
+    const id = module + "#" + (node.propertyName ?? node.name).text;
+    imports.get(node.getSourceFile()).set(node.name.text, id);
+  }
+  if (ts.isCallExpression(node)) collectCall(node);
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    node.left.name?.text === "complete" &&
+    node.right.kind === ts.SyntaxKind.FalseKeyword &&
+    declaration(node.left.expression)?.initializer?.getText() ===
+      "consistencyContext.getStore()"
+  )
+    add(registrations, owner(node), { node, skip: true });
+  ts.forEachChild(node, collect);
+}
+
+// A guarded registration must dominate its local read. Recognize the common
+// if (id) ... followed by id && query or id ? query : ... patterns.
+function guards(node) {
+  const conditions = [];
+  for (
+    let parent = node.parent;
+    parent && !ts.isFunctionLike(parent);
+    node = parent, parent = parent.parent
+  ) {
+    if (ts.isIfStatement(parent) && node !== parent.expression)
+      conditions.push(
+        (node === parent.thenStatement ? "" : "!") +
+          parent.expression.getText(),
+      );
+    if (ts.isConditionalExpression(parent) && node !== parent.condition)
+      conditions.push(
+        (node === parent.whenTrue ? "" : "!") + parent.condition.getText(),
+      );
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      node === parent.right
+    )
+      conditions.push(parent.left.getText());
+  }
+  return conditions;
+}
+
+function registered(fn, source, read, seen = new Set()) {
+  if (!fn || seen.has(fn)) return false;
+  seen.add(fn);
+  return registrations.get(fn)?.some(({ node, table, target, skip, guard }) => {
+    if (read && (completion(node) ?? node).end > read.pos) return false;
+    if (read && !skip) {
+      const conditions = guards(read);
+      if (guard && !conditions.includes(guard)) return false;
+      if (
+        guards(node).some(
+          (condition) =>
+            condition !== "consistencyContext.getStore()?.complete" &&
+            !conditions.includes(condition),
+        )
+      )
+        return false;
+    }
+    if ((skip && !source) || (table && (!source || source === table)))
+      return true;
+    if (target) return registered(target, source, undefined, new Set(seen));
+    return false;
+  });
+}
+
+// A local SQL builder can be used from several readers. Each call site must
+// have the dependency. A registration in a sibling callback is not inherited.
+function covered(fn, source, read, seen = new Set()) {
+  if (!fn || seen.has(fn)) return false;
+  seen.add(fn);
+  if (registered(fn, source, read)) return true;
+  if (ts.isGetAccessorDeclaration(fn) && fn.name.getText() === "readScope") {
+    return registered(
+      fn.parent.members.find((m) => m.name?.getText() === "trackRead"),
+      source,
+    );
+  }
+  const property = ts.findAncestor(read, ts.isPropertyAssignment);
+  if (property?.name.getText() === "condition") {
+    const tracker = property.parent.properties.find(
+      (p) => p.name?.getText() === "track",
+    )?.initializer;
+    if (registered(tracker, source)) return true;
+  }
+  const parents = callers.get(fn);
+  if (parents?.length)
+    return parents.every((call) =>
+      covered(owner(call), source, call, new Set(seen)),
+    );
+  return covered(owner(fn), source, fn, seen);
+}
+
+for (const file of program.getSourceFiles()) {
+  imports.set(file, new Map());
+  collect(file);
+}
+for (const { node, fn, tables } of queries) {
+  const missing = new Set();
+  for (const entry of tables.length ? tables : [undefined]) {
+    const init =
+      entry && typeof entry !== "string"
+        ? declaration(entry)?.initializer
+        : null;
+    if (
+      init &&
+      ts.isConditionalExpression(init) &&
+      [init.whenTrue, init.whenFalse].every((v) =>
+        covered(fn, tableName(v), node),
+      )
+    )
+      continue;
+    for (const t of entry ? references(entry) : [undefined]) {
+      if (!covered(fn, t, node)) {
+        const local = Array.from(imports.get(node.getSourceFile())).find(
+          ([, id]) => id === t,
+        );
+        missing.add(local?.[0] ?? t ?? "dynamic SQL");
+      }
+    }
+  }
+  if (missing.size)
+    report(
+      node,
+      "SQL read requires trackRepositoryRead for " + [...missing].join(", "),
+    );
+}
+const reads = queries.length;
 if (findings.length) {
   console.error(findings.join("\n"));
   process.exitCode = 1;

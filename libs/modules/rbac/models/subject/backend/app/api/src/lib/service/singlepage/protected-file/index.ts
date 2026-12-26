@@ -1,3 +1,4 @@
+import { isPrivateArticleFileVariant } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../index";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
@@ -110,7 +111,7 @@ export class Service {
     const articleIds = [
       ...new Set(
         placements
-          .filter(({ variant }) => variant === "private")
+          .filter(({ variant }) => isPrivateArticleFileVariant(variant))
           .map(({ articleId }) => articleId),
       ),
     ];
@@ -141,8 +142,8 @@ export class Service {
     return Boolean(owner);
   }
 
-  protected async hasPublicationOwner(fileId: string) {
-    const [owner] =
+  protected async publicationOwners(fileId: string) {
+    const owners =
       await this.subject.module.subjectsToFileStorageModuleFiles.find({
         params: {
           filters: {
@@ -159,10 +160,10 @@ export class Service {
               },
             ],
           },
-          limit: 1,
+          limit: 2,
         },
       });
-    return Boolean(owner);
+    return owners;
   }
 
   protected async canRead(input: IFileAccess, variant: string) {
@@ -175,6 +176,23 @@ export class Service {
         method,
         current,
       );
+      if (variant === privatePublicationFileVariant) {
+        if (!granted) return false;
+        // With no visible placement only an independent, explicitly assigned role may read.
+        const placements =
+          await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+            [fileId],
+          );
+        return (
+          placements.some((row) => isPrivateArticleFileVariant(row.variant)) ||
+          this.subject.repository.hasIndependentFileGrant(
+            subjectId,
+            fileId,
+            path,
+            method,
+          )
+        );
+      }
       if (variant === "chat-attachment") {
         return (
           current &&
@@ -205,12 +223,24 @@ export class Service {
       input.request.method === "GET" &&
       file.mimeType?.toLowerCase().startsWith("video/") &&
       destination &&
-      destination !== "video" &&
-      (file.variant === privatePublicationFileVariant ||
-        (await this.hasPublicationOwner(file.id)) ||
-        (await this.isPublicationAttachment(file.id)))
+      destination !== "video"
     ) {
-      throw new Error("Not Found error. File not found");
+      const owners = await this.publicationOwners(file.id);
+      // The author needs the original to move a saved video to a public block.
+      // Purchased access remains playback-only. Both require the exact grant above.
+      const editing =
+        input.current &&
+        destination === "empty" &&
+        owners.length === 1 &&
+        owners[0].subjectId === input.subjectId;
+      if (
+        !editing &&
+        (file.variant === privatePublicationFileVariant ||
+          owners.length > 0 ||
+          (await this.isPublicationAttachment(file.id)))
+      ) {
+        throw new Error("Not Found error. File not found");
+      }
     }
     return storage.privateContentResponse({
       id: file.id,

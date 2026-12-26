@@ -15,6 +15,13 @@
       "when": 1738270024448,
       "tag": "0001_lowly_echo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151193809,
+      "tag": "0002_sticky_dark_beast",
+      "breakpoints": true
     }
   ]
 }

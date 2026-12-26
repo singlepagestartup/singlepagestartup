@@ -1,8 +1,10 @@
 import { Table as WorkWallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import {
+  activeRecord,
   withConsistencyTransaction,
   consistencyContext,
   DatabaseRepository,
+  trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import "reflect-metadata";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -19,7 +21,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(eq(Table.subjectId, subjectId))
+      .where(and(activeRecord(Table), eq(Table.subjectId, subjectId)))
       .orderBy(asc(Table.createdAt), asc(Table.id));
   }
 
@@ -30,7 +32,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select()
       .from(Table)
-      .where(eq(Table.billingModuleWalletId, walletId))
+      .where(
+        and(activeRecord(Table), eq(Table.billingModuleWalletId, walletId)),
+      )
       .limit(1);
     return row;
   }
@@ -40,10 +44,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     operation: (owner: typeof Table.$inferSelect | undefined) => Promise<T>,
   ): Promise<T> {
     const execute = async () => {
+      await this.trackRead({
+        and: [{ column: "id", method: "eq", value: id }],
+      });
       const [row] = await this.db
         .select()
         .from(Table)
-        .where(eq(Table.id, id))
+        .where(and(activeRecord(Table), eq(Table.id, id)))
         .for("update");
       return operation(row);
     };
@@ -52,6 +59,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       : withConsistencyTransaction(this.db, execute);
   }
   async walletHasPostings(walletId: string) {
+    await trackRepositoryRead(WorkWallets, this.db, {
+      and: [{ column: "walletId", method: "eq", value: walletId }],
+    });
     const [row] = await this.db
       .select({ id: WorkWallets.id })
       .from(WorkWallets)
@@ -66,11 +76,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [owner] = await this.db
       .select()
       .from(Table)
-      .where(and(eq(Table.subjectId, subjectId), eq(Table.variant, "default")));
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.subjectId, subjectId),
+          eq(Table.variant, "default"),
+        ),
+      );
     return owner?.billingModuleWalletId;
   }
 
   async ensureDefaultWallet(subjectId: string) {
+    await this.trackRead({
+      and: [{ column: "subjectId", method: "eq", value: subjectId }],
+    });
     const [row] = await this.db.execute<{ walletId: string }>(
       sql`select sps_rc_default_billing_wallet(${subjectId}::uuid) AS "walletId"`,
     );

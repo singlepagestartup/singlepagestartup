@@ -1,4 +1,13 @@
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import {
+  activeRecord,
+  logicalReferences,
+  recordEndpoints,
+  recordState,
+} from "./visibility";
+import { includeCascade, resolveSeedId, transferRecords } from "./transfer";
+import { seedScope, seedRecords } from "../../seeder/seed-records";
+import { writeDump } from "../../dumper/write-dump";
 import { readDump } from "../../seeder/read-dump";
 import {
   getHttpErrorType,
@@ -14,7 +23,7 @@ import {
   PgTableWithColumns,
 } from "drizzle-orm/pg-core";
 import { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import fs from "fs/promises";
+import { join } from "node:path";
 import { inject, injectable, optional } from "inversify";
 import type { IAppAssembly } from "../../app/bootstrap";
 import "reflect-metadata";
@@ -28,12 +37,21 @@ import { DI } from "../../di/constants";
 import { queryBuilder } from "../../query-builder";
 import { type IFilter } from "../../query-builder/filters";
 import { FindServiceProps } from "../../services/interfaces";
-import { type IRepository, type IResourceDescription } from "../interface";
+import {
+  maintenanceDelete,
+  lifecyclePolicy,
+  type IRepository,
+  type IResourceDescription,
+  type IRestoreRecord,
+  type IDestroyRecord,
+  type IDestroyResult,
+} from "../interface";
 import {
   registerRecordRoute,
   recordCreationRouteFor,
   recordRouteFor,
   recordAccess,
+  notifyRecordLifecycle,
   recordReadRequired,
   recordReadScope,
   withRecordReadScope,
@@ -90,6 +108,23 @@ function parseOrderByColumn(column: unknown): string {
   return column;
 }
 
+// Compute the revision in the UPDATE so concurrent writers advance the
+// locked value. Snapshots compare milliseconds, even on higher precision columns.
+function nextWriteVersion(column: PgColumn) {
+  const zoned = "withTimezone" in column && column.withTimezone;
+  const now = zoned
+    ? methods.sql`statement_timestamp()`
+    : methods.sql`statement_timestamp() at time zone 'UTC'`;
+  const updatedAt = methods.sql`greatest(
+    date_trunc('milliseconds', ${now}),
+    date_trunc('milliseconds', ${column}) + interval '1 millisecond'
+  )`;
+  return {
+    updatedAt,
+    deletedAt: zoned ? updatedAt : methods.sql`${updatedAt} at time zone 'UTC'`,
+  };
+}
+
 @injectable()
 export class Database<
   T extends PgTableWithColumns<any>,
@@ -122,7 +157,7 @@ export class Database<
     this.selectSchema = config.repository.selectSchema;
     this.configuration = config;
     if (config.repository.recordRoute)
-      registerRecordRoute(config.repository.recordRoute);
+      registerRecordRoute(config.repository.recordRoute, config.repository);
   }
 
   describe(): IResourceDescription {
@@ -188,7 +223,12 @@ export class Database<
           .select({ id: this.Table.id })
           .from(this.Table as PgTable)
           .where(
-            methods.and(this.readScope, scope, methods.eq(slugColumn, slug)),
+            methods.and(
+              recordState(this.Table),
+              this.readScope,
+              scope,
+              methods.eq(slugColumn, slug),
+            ),
           )
           .limit(limit + 1)
           .execute();
@@ -230,6 +270,10 @@ export class Database<
 
   protected get writeScope(): methods.SQL | undefined {
     return this.readScope;
+  }
+
+  protected get lifecycleScope() {
+    return { read: this.readScope, write: this.writeScope };
   }
 
   private get queryColumns(): Record<string, PgColumn> {
@@ -350,7 +394,14 @@ export class Database<
       const records = await this.db
         .select(this.queryColumns)
         .from(this.Table as PgTable)
-        .where(methods.and(this.readScope, scope, ...(filters || [])))
+        .where(
+          methods.and(
+            recordState(this.Table, props?.params?.deleted),
+            this.readScope,
+            scope,
+            ...(filters || []),
+          ),
+        )
         .limit(Number(props?.params?.limit) as number)
         .offset(Number(props?.params?.offset) as number)
         .orderBy(...order)
@@ -383,7 +434,14 @@ export class Database<
       const [record] = await this.db
         .select({ count: methods.count() })
         .from(this.Table as PgTable)
-        .where(methods.and(this.readScope, scope, ...(filters || [])))
+        .where(
+          methods.and(
+            recordState(this.Table, props?.params?.deleted),
+            this.readScope,
+            scope,
+            ...(filters || []),
+          ),
+        )
         .execute();
 
       return Number(record?.count ?? 0);
@@ -392,7 +450,7 @@ export class Database<
     }
   }
 
-  async findByField(field: string, value: any): Promise<any> {
+  async findByField(field: string, value: any, deleted?: "only"): Promise<any> {
     try {
       if (!Object.hasOwn(this.queryColumns, field)) {
         throw new Error("Validation error. Unknown query field");
@@ -420,7 +478,17 @@ export class Database<
         .select(this.queryColumns)
         .from(this.Table as PgTable)
         .where(
-          methods.and(this.readScope, methods.eq(this.Table[field], value)),
+          methods.and(
+            recordState(this.Table, deleted),
+            this.readScope,
+            deleted
+              ? await recordReadScope(
+                  recordRouteFor(this.configuration.repository),
+                  this.Table.id,
+                )
+              : undefined,
+            methods.eq(this.Table[field], value),
+          ),
         )
         .execute();
 
@@ -435,9 +503,13 @@ export class Database<
     }
   }
 
-  async findFirstByField(field: string, value: any): Promise<any> {
+  async findFirstByField(
+    field: string,
+    value: any,
+    deleted?: "only",
+  ): Promise<any> {
     try {
-      const [record] = await this.findByField(field, value);
+      const [record] = await this.findByField(field, value, deleted);
 
       return record;
     } catch (error: any) {
@@ -446,40 +518,27 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
-    return this.insertRecord(data, false);
-  }
-
-  /** Opt-in seed inserts retain a snapshot's identity and use the normal record access lifecycle. */
-  protected insertSeedRecord(
-    data: T["$inferInsert"],
-  ): Promise<T["$inferSelect"]> {
-    if (typeof data.id !== "string" || !UUID_VALUE_REGEX.test(data.id)) {
-      throw new Error("Validation error. Seed record must have a valid ID");
-    }
-    return this.insertRecord(data, true);
-  }
-
-  private async insertRecord(
-    data: any,
-    preserveId: boolean,
-  ): Promise<T["$inferSelect"]> {
     const route = recordCreationRouteFor(this.configuration?.repository);
-    if (!route) return this.insertRow(data, preserveId);
+    if (!route && !this.Table.deletedAt) {
+      return this.insertRow(data);
+    }
     return this.inTransaction(async () => {
-      const row = await this.insertRow(data, preserveId);
-      await recordAccess(this.appAssembly).create(route, row);
+      await this.lockEndpoints(data);
+      const row = await this.insertRow(data);
+      if (route) {
+        await recordAccess(this.appAssembly).create(route, row);
+      }
       return row;
     });
   }
 
-  private async insertRow(
-    data: any,
-    preserveId: boolean,
-  ): Promise<T["$inferSelect"]> {
+  private async insertRow(data: any): Promise<T["$inferSelect"]> {
     try {
       const shape = this.insertSchema.shape;
 
-      if (!preserveId) delete data.id;
+      data = { ...data };
+      delete data.deletedAt;
+      delete data.id;
 
       Object.entries(shape).forEach(([key, value]) => {
         if (isDateSchema(value) && typeof data[key] === "string") {
@@ -517,51 +576,260 @@ export class Database<
     }
   }
 
+  async delete({ id }: { id: string }) {
+    return this.deleteFirstByField("id", id);
+  }
+
+  [lifecyclePolicy]?: IRepository[typeof lifecyclePolicy];
+
+  protected async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: T["$inferSelect"],
+  ): Promise<void> {
+    await this[lifecyclePolicy]?.(action, record);
+  }
+
+  private nextVersion(row: Record<string, unknown>) {
+    return new Date(
+      Math.max(
+        Date.now(),
+        row.updatedAt instanceof Date ? row.updatedAt.getTime() + 1 : 0,
+      ),
+    );
+  }
+
+  private async notifyLifecycle(
+    action: "delete" | "restore" | "destroy",
+    row: Record<string, any>,
+  ) {
+    const route = recordRouteFor(this.configuration.repository);
+    if (route) {
+      await notifyRecordLifecycle(this.appAssembly, action, route, row);
+    }
+  }
+
   async deleteFirstByField(field: string, value: any): Promise<any> {
-    const route = recordRouteFor(this.configuration?.repository);
-    if (!route) {
-      return this.deleteRow(field, value);
+    if (!this.Table.deletedAt || !Object.hasOwn(this.queryColumns, field)) {
+      throw new Error("Validation error. Unknown deletion field");
     }
     return this.inTransaction(async () => {
-      const row = await this.deleteRow(field, value);
-      if (row?.id) {
-        await recordAccess(this.appAssembly).remove(`${route}/${row.id}`);
+      const scope = this.lifecycleScope;
+      const where = methods.and(
+        scope.read,
+        scope.write,
+        recordState(this.Table),
+        methods.eq(this.Table[field], value),
+      );
+      const [row] = await this.db
+        .select()
+        .from(this.Table as PgTable)
+        .where(where)
+        .limit(1)
+        .for("update");
+      if (!row) {
+        return undefined;
       }
-      return row;
+      await this.beforeLifecycleChange("delete", row as T["$inferSelect"]);
+      const at = this.nextVersion(row);
+      const [saved] = await this.db
+        .update(this.Table)
+        .set({
+          deletedAt: at,
+          ...(this.Table.updatedAt ? { updatedAt: at } : {}),
+        } as Partial<T["$inferInsert"]>)
+        .where(methods.and(where, methods.eq(this.Table.id, row.id)))
+        .returning(this.queryColumns);
+      if (!saved) {
+        throw new Error("Conflict error. Record changed during deletion");
+      }
+      await this.notifyLifecycle("delete", saved);
+      return this.selectSchema.parse(saved);
     });
   }
 
-  private async deleteRow(field: string, value: any): Promise<any> {
+  private async lockedDeletedRecord(input: IRestoreRecord) {
+    if (
+      !this.Table.deletedAt ||
+      !Number.isFinite(Date.parse(input.deletedAt))
+    ) {
+      throw new Error(
+        "Validation error. Expected the original deletion timestamp",
+      );
+    }
+    const route = recordRouteFor(this.configuration.repository);
+    const scope = this.lifecycleScope;
+    const where = methods.and(
+      methods.eq(this.Table.id, input.id),
+      scope.read,
+      await recordReadScope(route, this.Table.id),
+    );
+    const [row] = await this.db
+      .select()
+      .from(this.Table as PgTable)
+      .where(where)
+      .for("update");
+    if (!row) {
+      throw new Error("Not Found error. Record not found");
+    }
+    const writable = scope.write;
+    if (
+      writable &&
+      !(
+        await this.db
+          .select({ id: this.Table.id })
+          .from(this.Table as PgTable)
+          .where(methods.and(where, writable))
+      ).length
+    ) {
+      throw new Error("Conflict error. Record is protected");
+    }
+    if (
+      !(row.deletedAt instanceof Date) ||
+      row.deletedAt.getTime() !== Date.parse(input.deletedAt)
+    ) {
+      throw new Error("Conflict error. Reload the deleted record");
+    }
+    return {
+      row: row as T["$inferSelect"],
+      where: methods.and(
+        where,
+        writable,
+        methods.eq(this.Table.deletedAt, row.deletedAt),
+      ),
+    };
+  }
+
+  async restore(input: IRestoreRecord): Promise<any> {
     try {
-      if (!this.Table[field]) {
+      return await this.inTransaction(async () => {
+        const { row, where } = await this.lockedDeletedRecord(input);
+        await this.lockEndpoints(row);
+        await this.beforeLifecycleChange("restore", row);
+        const [saved] = await this.db
+          .update(this.Table)
+          .set({
+            deletedAt: null,
+            ...(this.Table.updatedAt
+              ? { updatedAt: this.nextVersion(row) }
+              : {}),
+          } as Partial<T["$inferInsert"]>)
+          .where(where)
+          .returning(this.queryColumns);
+        if (!saved) {
+          throw new Error("Conflict error. Restore could not be completed");
+        }
+        await this.notifyLifecycle("restore", saved);
+        return this.selectSchema.parse(saved);
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
         throw new Error(
-          `Validation error. Field ${field} does not exist on table ${this.Table}`,
+          "Conflict error. An active record already uses that key",
         );
       }
-
-      const [record] = await this.findByField(field, value);
-
-      if (record) {
-        const [result] = await this.db
-          .delete(this.Table)
-          .where(
-            methods.and(
-              this.writeScope,
-              methods.eq(this.Table[field], record[field]),
-            ),
-          )
-          .returning(this.queryColumns)
-          .execute();
-
-        if (result) {
-          const sanitizedRecord = this.selectSchema.parse(result);
-
-          return sanitizedRecord;
-        }
-      }
-    } catch (error: any) {
-      this.fail(error);
+      throw error;
     }
+  }
+
+  async destroy(input: IDestroyRecord): Promise<IDestroyResult> {
+    if (input.confirm !== true) {
+      throw new Error("Validation error. Confirm permanent removal");
+    }
+    // A domain hook can still reject the purge after cascades have run.
+    // Roll back the whole operation even if the caller handles that error.
+    return withConsistencyTransaction(this.db, async () => {
+      const { row, where } = await this.lockedDeletedRecord(input);
+      await this.destroyLocked(row, where);
+      return { id: input.id, destroyed: true };
+    });
+  }
+
+  protected async hasLogicalReference(target: PgTable, id: string) {
+    for (const { table, column, discriminator } of logicalReferences(target)) {
+      await trackRepositoryRead(table, this.db);
+      const [link] = await this.db
+        .select({ id: column })
+        .from(table)
+        .where(
+          methods.and(
+            methods.eq(column, id),
+            discriminator &&
+              methods.eq(discriminator.column, discriminator.value),
+          ),
+        )
+        .limit(1);
+      if (link) return true;
+    }
+    return false;
+  }
+
+  private async destroyLocked(
+    row: T["$inferSelect"],
+    where: methods.SQL | undefined,
+  ) {
+    if (await this.hasLogicalReference(this.Table, row.id)) {
+      throw new Error(
+        "Conflict error. Remove dependent links before permanently removing this record",
+      );
+    }
+    await this.beforeLifecycleChange("destroy", row);
+    const deleted = await this.deleteRow(where);
+    if (!deleted) {
+      throw new Error("Conflict error. Record changed during removal");
+    }
+    await this.notifyLifecycle("destroy", row);
+  }
+
+  /** For the owning retention job only. There is no REST or CRUD service route. */
+  protected async purgeForMaintenance(id: string): Promise<void> {
+    return this[maintenanceDelete](id);
+  }
+
+  async [maintenanceDelete](id: string): Promise<void> {
+    await this.inTransaction(async () => {
+      await this.deleteRow(methods.eq(this.Table.id, id));
+    });
+  }
+
+  private async deleteRow(where: methods.SQL | undefined) {
+    if (!where) {
+      throw new Error("Validation error. Missing deletion condition");
+    }
+    const [record] = await this.db
+      .delete(this.Table)
+      .where(where)
+      .returning({ id: this.Table.id });
+    return record;
+  }
+
+  /** Lifecycle transitions take FOR UPDATE. KEY SHARE conflicts with those
+   * transitions and still allows payment work holding FOR NO KEY UPDATE. */
+  protected async lockEndpoints(data: Record<string, any>) {
+    const columns = methods.getTableColumns(this.Table);
+    for (const { column, target, table, discriminator } of recordEndpoints(
+      this.Table,
+    )) {
+      if (discriminator && data[discriminator.key] !== discriminator.value)
+        continue;
+      const key = Object.keys(columns).find((name) => columns[name] === column);
+      if (!key || data[key] == null) {
+        continue;
+      }
+      const [row] = await this.db
+        .select({ id: target })
+        .from(table)
+        .where(methods.and(methods.eq(target, data[key]), activeRecord(table)))
+        .for("key share");
+      if (!row) {
+        throw new Error("Conflict error. The linked record is unavailable");
+      }
+    }
+  }
+
+  private runLinkedWrite<R>(write: () => Promise<R>): Promise<R> {
+    return this.Table.deletedAt && recordEndpoints(this.Table).length
+      ? this.inTransaction(write)
+      : write();
   }
 
   async updateFirstByField(field: string, value: any, data: any): Promise<any> {
@@ -572,28 +840,34 @@ export class Database<
         );
       }
 
-      const [record] = await this.findByField(field, value);
-      if (!record) {
-        return undefined;
-      }
+      return await this.runLinkedWrite(async () => {
+        const [record] = await this.findByField(field, value);
+        if (!record) {
+          return undefined;
+        }
 
-      const plainData = this.parseUpdate(data);
+        const plainData = this.parseUpdate(data);
+        if (this.Table.deletedAt) {
+          await this.lockEndpoints({ ...record, ...plainData });
+        }
 
-      const [result] = await this.db
-        .update(this.Table)
-        .set(plainData)
-        .where(
-          methods.and(
-            this.writeScope,
-            methods.eq(this.Table[field], record[field]),
-          ),
-        )
-        .returning(this.queryColumns)
-        .execute();
+        const [result] = await this.db
+          .update(this.Table)
+          .set(plainData)
+          .where(
+            methods.and(
+              recordState(this.Table),
+              this.writeScope,
+              methods.eq(this.Table[field], record[field]),
+            ),
+          )
+          .returning(this.queryColumns)
+          .execute();
 
-      const sanitizedRecord = this.selectSchema.parse(result);
+        const sanitizedRecord = this.selectSchema.parse(result);
 
-      return sanitizedRecord;
+        return sanitizedRecord;
+      });
     } catch (error: any) {
       this.fail(error);
     }
@@ -622,34 +896,40 @@ export class Database<
         );
       }
 
-      const predicates = queryBuilder.filters({
-        table: this.Table as T,
-        queryFunctions: methods,
-        filters: predicate,
+      return await this.runLinkedWrite(async () => {
+        const predicates = queryBuilder.filters({
+          table: this.Table as T,
+          queryFunctions: methods,
+          filters: predicate,
+        });
+
+        const plainData = this.parseUpdate(data);
+        if (this.Table.deletedAt) {
+          await this.lockEndpoints(plainData);
+        }
+
+        const [result] = await this.db
+          .update(this.Table)
+          .set(plainData)
+          .where(
+            methods.and(
+              recordState(this.Table),
+              this.writeScope,
+              methods.eq(this.Table[field], value),
+              ...(predicates || []),
+            ),
+          )
+          .returning(this.queryColumns)
+          .execute();
+
+        if (!result) {
+          return undefined;
+        }
+
+        const sanitizedRecord = this.selectSchema.parse(result);
+
+        return sanitizedRecord;
       });
-
-      const plainData = this.parseUpdate(data);
-
-      const [result] = await this.db
-        .update(this.Table)
-        .set(plainData)
-        .where(
-          methods.and(
-            this.writeScope,
-            methods.eq(this.Table[field], value),
-            ...(predicates || []),
-          ),
-        )
-        .returning(this.queryColumns)
-        .execute();
-
-      if (!result) {
-        return undefined;
-      }
-
-      const sanitizedRecord = this.selectSchema.parse(result);
-
-      return sanitizedRecord;
     } catch (error: any) {
       this.fail(error);
     }
@@ -709,10 +989,9 @@ export class Database<
     return order;
   }
 
-  private parseUpdate(
-    data: Partial<T["$inferInsert"]>,
-  ): Partial<T["$inferInsert"]> {
+  private parseUpdate(data: Partial<T["$inferInsert"]>) {
     const supplied = this.prepareWritableData({ ...data });
+    delete supplied.deletedAt;
     const parsed: Partial<T["$inferInsert"]> = this.insertSchema
       .partial()
       .parse(supplied);
@@ -721,6 +1000,14 @@ export class Database<
       if (!Object.hasOwn(supplied, key) || supplied[key] === undefined) {
         delete parsed[key];
       }
+    }
+    // The CRUD action strips client revisions. Public seed carries its own
+    // source timestamp, and verified snapshots write their version directly.
+    if (this.Table.updatedAt && !data.updatedAt) {
+      return {
+        ...parsed,
+        updatedAt: nextWriteVersion(this.Table.updatedAt).updatedAt,
+      };
     }
     return parsed;
   }
@@ -755,204 +1042,65 @@ export class Database<
     return data;
   }
 
-  protected selectDumpRecords(records: T["$inferSelect"][]) {
-    return Promise.resolve(records);
+  protected async prepareSeedRecord(
+    data: Record<string, any>,
+    _seeds: ISeedResult[],
+  ) {
+    return data;
+  }
+
+  protected async seedLocalId(table: PgTable, sourceId: string) {
+    return resolveSeedId(this.db, table, sourceId);
   }
 
   async dump(): Promise<IDumpResult> {
-    const result: IDumpResult = {
-      module: this.configuration.repository.seed.module,
-      name: this.configuration.repository.seed.name,
-      type: this.configuration.repository.seed.type as "model" | "relation",
-      dumps: [],
-    };
-
-    if (!this.configuration.repository.dump.active) {
-      return result;
-    }
-
-    const { include, directory } = this.configuration.repository.dump;
-    const route = this.configuration.repository.recordRoute;
-    const records = route
-      ? await withRecordReadScope(
-          route,
-          undefined,
-          () => this.find(),
-          true,
-          this.appAssembly,
-        )
-      : await this.find();
-    const entities = await this.selectDumpRecords(
-      include ? records.filter(include) : records,
-    );
-
-    await fs.mkdir(directory, { recursive: true });
-    const seedFiles = await fs.readdir(directory);
-
-    const sanitizedFiles = seedFiles.filter((file) => file.endsWith(".json"));
-
-    for (const sanitizedFile of sanitizedFiles) {
-      await fs.unlink(`${directory}/${sanitizedFile}`);
-    }
-
-    for (const entity of entities) {
-      const fileContent = JSON.stringify(entity, null, 2);
-
-      await fs.writeFile(`${directory}/${entity.id}.json`, fileContent);
-    }
-
-    result.dumps = entities;
-
+    const {
+      dump,
+      seed: { module, type, name },
+    } = this.configuration.repository;
+    const result: IDumpResult = { module, type, name, dumps: [] };
+    if (!dump.active) return result;
+    // A transfer includes hidden rows and links, independently of API visibility.
+    const rows = await this.db
+      .select()
+      .from(this.Table as PgTable)
+      .orderBy(this.Table.id);
+    result.dumps = await includeCascade(this.db, this.Table, rows);
+    await writeDump(dump.directory, result);
     return result;
   }
 
   async seed(
     props?: { seeds: ISeedResult[] },
-    writes = {
-      insert: (data: T["$inferInsert"]) => this.insert(data),
-      update: (id: string, data: T["$inferInsert"]) =>
-        this.updateFirstByField("id", id, data),
-    },
+    validate?: (row: T["$inferSelect"]) => Promise<void>,
   ): Promise<ISeedResult> {
-    const result: ISeedResult = {
-      module: this.configuration.repository.seed.module,
-      name: this.configuration.repository.seed.name,
-      type: this.configuration.repository.seed.type as "model" | "relation",
-      seeds: [],
+    const config = this.configuration.repository;
+    const { active, module, type, name } = config.seed;
+    const result: ISeedResult = { module, type, name, seeds: [] };
+    if (!active) return result;
+    const apply = async () => {
+      const scope = seedScope.getStore()!;
+      const directory = scope.directory
+        ? join(scope.directory, [module, type, name].join("."))
+        : config.dump.directory;
+      const rows = await readDump<T["$inferSelect"]>(directory);
+      result.seeds = await transferRecords({
+        db: this.db,
+        table: this.Table,
+        config,
+        rows,
+        seeds: props?.seeds ?? [],
+        before: (action, row) =>
+          this.beforeLifecycleChange(action, row as T["$inferSelect"]),
+        prepare: (row, seeds) => this.prepareSeedRecord(row, seeds),
+        validate: validate
+          ? (row) => validate(row as T["$inferSelect"])
+          : undefined,
+      });
+      scope.applied.push(result);
     };
-
-    if (!this.configuration.repository.seed.active) {
-      return result;
-    }
-
-    console.log(
-      "Seeding. Module:",
-      this.configuration.repository.seed.module,
-      "Name:",
-      this.configuration.repository.seed.name,
-    );
-
-    const directory = this.configuration.repository.dump.directory;
-
-    const dumpEntities = await readDump<T["$inferSelect"]>(directory);
-    const dbEntities = await this.find();
-
-    const insertedEntities: ISeedResult["seeds"] = [];
-
-    for (const dumpEntity of dumpEntities) {
-      if (this.configuration.repository.seed.include?.(dumpEntity) === false) {
-        continue;
-      }
-      const transformers = this.configuration.repository.seed.transformers;
-
-      let transformedEntity: T["$inferInsert"] = { ...dumpEntity };
-
-      if (transformers) {
-        for (const transformer of transformers) {
-          const { field, transform } = transformer;
-
-          if (!props?.seeds) {
-            throw new Error("You need to pass seeds to compare");
-          }
-
-          const transformedValue = transform({
-            seeds: props.seeds,
-            entity: {
-              dump: dumpEntity,
-            },
-          });
-
-          if (transformedValue) {
-            transformedEntity = {
-              ...transformedEntity,
-              [field]: transformedValue,
-            };
-          }
-        }
-      }
-
-      const filledFilters = this.configuration.repository.seed.filters?.map(
-        (filter) => {
-          return {
-            column: filter.column,
-            method: filter.method,
-            value: filter.value({
-              seeds: props?.seeds || [],
-              entity: {
-                dump: dumpEntity,
-                db: dbEntities,
-              },
-            }),
-          };
-        },
-      );
-
-      /**
-       * For temporary purposes, old projects doesn't have slug in widgets, that throws error
-       * Slug will be required for widgets and website-builder models
-       */
-      if (filledFilters && filledFilters.every((f) => f.value)) {
-        const filteredEntities = await this.find({
-          params: {
-            filters: {
-              and: filledFilters,
-            },
-          },
-        });
-
-        if (filteredEntities.length) {
-          for (const filteredEntity of filteredEntities) {
-            if (
-              filteredEntity.updatedAt &&
-              new Date(filteredEntity.updatedAt) >
-                new Date(transformedEntity.updatedAt)
-            ) {
-              const seedResult = {
-                new: filteredEntity,
-                old: filteredEntity,
-                dump: dumpEntity,
-              };
-
-              insertedEntities.push(seedResult);
-
-              continue;
-            }
-
-            delete transformedEntity.id;
-
-            const updatedEntity = await writes.update(
-              filteredEntity.id,
-              transformedEntity,
-            );
-
-            const seedResult = {
-              new: updatedEntity,
-              old: filteredEntity,
-              dump: dumpEntity,
-            };
-
-            insertedEntities.push(seedResult);
-          }
-        } else {
-          const insertedEntity = await writes.insert(transformedEntity);
-          const seedResult = {
-            new: insertedEntity,
-            dump: dumpEntity,
-          };
-          insertedEntities.push(seedResult);
-        }
-      } else {
-        const insertedEntity = await writes.insert(transformedEntity);
-        const seedResult = {
-          new: insertedEntity,
-          dump: dumpEntity,
-        };
-        insertedEntities.push(seedResult);
-      }
-    }
-
-    result.seeds = insertedEntities;
-
+    if (seedScope.getStore()) await apply();
+    else await withConsistencyTransaction(this.db, () => seedRecords(apply));
     return result;
   }
 }

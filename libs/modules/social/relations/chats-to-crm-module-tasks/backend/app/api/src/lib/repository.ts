@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -59,6 +60,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Task, eq(Task.id, Table.crmModuleTaskId))
       .where(
         and(
+          activeRecord(Table),
+          activeRecord(ChatThread),
           ne(ChatThread.variant, ORDER_SUPPORT_THREAD_VARIANT),
           scope.taskId ? eq(Table.crmModuleTaskId, scope.taskId) : undefined,
           scope.threadIds

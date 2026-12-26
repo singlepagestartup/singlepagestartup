@@ -4,11 +4,23 @@ import { isDeepStrictEqual } from "node:util";
 import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import { and, asc, eq, inArray, ne, notLike, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notLike,
+  or,
+  sql,
+} from "drizzle-orm";
 import { Table } from "@sps/crm/models/funnel/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
 import { Table as FunnelStage } from "@sps/crm/relations/funnels-to-stages/backend/repository/database";
@@ -32,6 +44,42 @@ type TFunnelRow = typeof Table.$inferSelect;
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async hasStageAssignments(id: string) {
+    const db = this.db;
+    // Deleting a stage must preserve historical assignments as well.
+    await trackRepositoryRead(FunnelStage, db, {
+      and: [{ column: "stageId", method: "eq", value: id }],
+    });
+    await trackRepositoryRead(TaskStage, db, {
+      and: [{ column: "stageId", method: "eq", value: id }],
+    });
+    const [linked] = await db
+      .select({ id: FunnelStage.id })
+      .from(FunnelStage)
+      .where(eq(FunnelStage.stageId, id))
+      .limit(1);
+    const [used] = await db
+      .select({ id: TaskStage.id })
+      .from(TaskStage)
+      .where(eq(TaskStage.stageId, id))
+      .limit(1);
+    return Boolean(linked || used);
+  }
+
+  async hasPrimaryTask(id: string) {
+    await trackRepositoryRead(FunnelTask, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: id }],
+    });
+    const [assigned] = await this.db
+      .select({ id: FunnelTask.id })
+      .from(FunnelTask)
+      .where(
+        and(eq(FunnelTask.funnelId, id), eq(FunnelTask.variant, "primary")),
+      )
+      .limit(1);
+    return Boolean(assigned);
+  }
+
   async funnelIds(stageId: string) {
     await trackRepositoryRead(FunnelStage, this.db, {
       and: [{ column: "stageId", method: "eq", value: stageId }],
@@ -39,7 +87,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .select({ id: FunnelStage.funnelId })
       .from(FunnelStage)
-      .where(eq(FunnelStage.stageId, stageId));
+      .where(and(activeRecord(FunnelStage), eq(FunnelStage.stageId, stageId)));
     return rows.map((row) => row.id);
   }
 
@@ -55,10 +103,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lock(id: string, mode: "share" | "update") {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [row] = await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .for(mode);
     return row;
   }
@@ -68,6 +117,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return [];
     }
     const ids = rows.map(({ id }) => id);
+    await this.trackRead({
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
     await Promise.all([
       trackRepositoryRead(FunnelStage, this.db, {
         and: [{ column: "funnelId", method: "inArray", value: ids }],
@@ -80,14 +132,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(FunnelStage)
       .innerJoin(Stage, eq(Stage.id, FunnelStage.stageId))
-      .where(eq(FunnelStage.funnelId, Table.id));
+      .where(
+        and(activeRecord(FunnelStage), eq(FunnelStage.funnelId, Table.id)),
+      );
     const records = await this.db
       .select({
         row: Table,
         stages: sql<IFunnelStage[]>`${orderedStages}`,
       })
       .from(Table)
-      .where(inArray(Table.id, ids));
+      .where(and(activeRecord(Table), inArray(Table.id, ids)));
     const byId = new Map(records.map((record) => [record.row.id, record]));
     return ids.flatMap((id) => {
       const record = byId.get(id);
@@ -116,23 +170,26 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  async lockById(id: string) {
-    const [row] = await this.db
-      .select({ id: Table.id })
-      .from(Table)
-      .where(eq(Table.id, id))
-      .for("update");
-    return row;
+  lockById(id: string) {
+    return this.lock(id, "update");
   }
 
   async bumpRevision(id: string, updatedAt: Date) {
     await this.db
       .update(Table)
       .set({ revision: sql`${Table.revision} + 1`, updatedAt })
-      .where(eq(Table.id, id));
+      .where(and(activeRecord(Table), eq(Table.id, id)));
   }
 
   async rebindOpenStageStates(funnelId: string, taskId?: string) {
+    await trackRepositoryRead(FunnelTask, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await trackRepositoryRead(Task, this.db);
+    await trackRepositoryRead(FunnelStage, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await trackRepositoryRead(Stage, this.db);
     const linked = this.db
       .select({
         taskId: FunnelTask.taskId,
@@ -141,10 +198,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(FunnelTask)
       .innerJoin(Task, eq(Task.id, FunnelTask.taskId))
-      .innerJoin(FunnelStage, eq(FunnelStage.funnelId, FunnelTask.funnelId))
+      .innerJoin(
+        FunnelStage,
+        and(
+          activeRecord(FunnelStage),
+          eq(FunnelStage.funnelId, FunnelTask.funnelId),
+        ),
+      )
       .innerJoin(Stage, eq(Stage.id, FunnelStage.stageId))
       .where(
         and(
+          activeRecord(FunnelTask),
           eq(FunnelTask.funnelId, funnelId),
           eq(FunnelTask.variant, "primary"),
           taskId ? eq(FunnelTask.taskId, taskId) : undefined,
@@ -158,6 +222,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(linked)
       .where(
         and(
+          activeRecord(TaskStage),
           ne(TaskStage.variant, "history"),
           eq(TaskStage.taskId, linked.taskId),
           ne(TaskStage.stageId, linked.stageId),
@@ -172,6 +237,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ funnelId: toId })
       .where(
         and(
+          activeRecord(FunnelTask),
           eq(FunnelTask.taskId, taskId),
           eq(FunnelTask.funnelId, fromId),
           eq(FunnelTask.variant, "primary"),
@@ -183,11 +249,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
   }
 
-  async deleteStageLinks(funnelId: string) {
-    await this.db.delete(FunnelStage).where(eq(FunnelStage.funnelId, funnelId));
-  }
-
   async replaceStageLinks(funnelId: string, definition: IFunnelDefinition) {
+    await trackRepositoryRead(FunnelStage, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await trackRepositoryRead(Stage, this.db);
     const linked = await this.db
       .select({
         linkId: FunnelStage.id,
@@ -199,7 +265,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(FunnelStage)
       .innerJoin(Stage, eq(Stage.id, FunnelStage.stageId))
-      .where(eq(FunnelStage.funnelId, funnelId));
+      .where(
+        and(activeRecord(FunnelStage), eq(FunnelStage.funnelId, funnelId)),
+      );
     const existingByKey = new Map(linked.map((stage) => [stage.key, stage]));
     const retainedKeys = new Set(definition.stages.map((stage) => stage.id));
     const removedLinks = linked
@@ -218,12 +286,25 @@ export class Repository extends DatabaseRepository<typeof Table> {
         configuration,
       }),
     );
+    // An archived link can still be restored to this shared stage.
+    await trackRepositoryRead(FunnelStage, this.db, {
+      and: [
+        {
+          column: "stageId",
+          method: "inArray",
+          value: stageRows.map(({ id }) => id),
+        },
+      ],
+    });
     const elsewhere = await this.db
       .select({ id: FunnelStage.stageId })
       .from(FunnelStage)
       .where(
         and(
-          ne(FunnelStage.funnelId, funnelId),
+          or(
+            ne(FunnelStage.funnelId, funnelId),
+            isNotNull(FunnelStage.deletedAt),
+          ),
           inArray(
             FunnelStage.stageId,
             stageRows.map((stage) => stage.id),
@@ -243,13 +324,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
       if (shared.has(stage.id)) {
         stage.id = randomUUID();
       }
-      await this.db
+      const [saved] = await this.db
         .insert(Stage)
         .values(stage)
         .onConflictDoUpdate({
           target: Stage.id,
           set: { name: stage.name, configuration: stage.configuration },
-        });
+          setWhere: isNull(Stage.deletedAt),
+        })
+        .returning({ id: Stage.id });
+      if (!saved) {
+        throw new Error(
+          "Conflict error. Restore the stage before reusing its key",
+        );
+      }
     }
     const newLinks: (typeof FunnelStage.$inferInsert)[] = [];
     for (const [position, stage] of stageRows.entries()) {
@@ -260,7 +348,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         await this.db
           .update(FunnelStage)
           .set({ stageId: stage.id, position })
-          .where(eq(FunnelStage.id, link.linkId));
+          .where(
+            and(activeRecord(FunnelStage), eq(FunnelStage.id, link.linkId)),
+          );
       }
     }
     if (newLinks.length) {
@@ -281,6 +371,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async stagesForTaskReconciliation(funnelId: string, stageIds: string[]) {
+    await trackRepositoryRead(FunnelTask, this.db, {
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
     await trackRepositoryRead(Task, this.db);
     return this.db
       .select({ task: Task })
@@ -294,11 +387,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async reviseTask(id: string, data: Partial<typeof Task.$inferInsert>) {
-    await this.db.update(Task).set(data).where(eq(Task.id, id));
+    await this.db
+      .update(Task)
+      .set(data)
+      .where(and(activeRecord(Task), eq(Task.id, id)));
   }
 
   private openStandardTasks(funnelId: string) {
     return and(
+      activeRecord(FunnelTask),
       eq(FunnelTask.funnelId, funnelId),
       eq(FunnelTask.variant, "primary"),
       ne(Task.status, "closed"),
@@ -318,7 +415,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .update(Table)
       .set(data)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .returning();
     return row;
   }

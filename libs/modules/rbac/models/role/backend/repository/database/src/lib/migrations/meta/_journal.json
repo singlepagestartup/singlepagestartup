@@ -15,6 +15,13 @@
       "when": 1749056898921,
       "tag": "0001_wonderful_black_tom",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151261001,
+      "tag": "0002_icy_shriek",
+      "breakpoints": true
     }
   ]
 }

@@ -13,9 +13,8 @@ import {
 } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
-  recordAccess,
-  recordRouteFor,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import {
@@ -78,6 +77,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(this.Table)
       .where(
         and(
+          activeRecord(this.Table),
           this.operationScope({ ...payload, type }),
           id !== undefined ? eq(this.Table.id, id) : undefined,
           activeOnly
@@ -115,6 +115,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .where(
         and(
+          activeRecord(this.Table),
           eq(this.Table.id, input.id),
           this.operationScope({ type: input.type }),
           isNull(this.Table.expiresAt),
@@ -139,16 +140,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       const expired = await this.db
         .delete(this.Table)
         .where(inArray(this.Table.id, due))
-        .returning({ id: this.Table.id, variant: this.Table.variant });
-
-      const route = recordRouteFor(this.configuration.repository);
-      if (route) {
-        for (const { id, variant } of expired) {
-          if (variant !== operationVariant) {
-            await recordAccess(this.appAssembly).remove(`${route}/${id}`);
-          }
-        }
-      }
+        .returning({ id: this.Table.id });
       return expired.length;
     });
   }

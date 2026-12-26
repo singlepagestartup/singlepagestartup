@@ -6,7 +6,11 @@ Stores represent collections of products with localized metadata and attributes.
 
 Seller rates such as `dispatch_fee` and `rate_per_km` are Store attributes. An offer links a Store to a Product and owns the price and stock for that configuration. Store variants `service` and `delivery` identify service and delivery businesses.
 
-The project consultant uses the store marked `primary`. If no store is marked, a single `default` store serves as the storefront. When several ordinary stores exist, select the main one in the store editor. Only one store can be primary.
+The project consultant uses the store marked `primary`. If no store is marked, a single `default` store serves as the storefront. When several ordinary stores exist, select the main one in the store editor.
+
+Only one active store can be primary. Moving it to trash frees that role and keeps its slug reserved. If another store is already primary, restoring the original returns a conflict and leaves both stores unchanged. Choose a different variant for the replacement or move it to trash before restoring the original.
+
+During seed, deletions in the Store dump apply before replacements. Importing a second active primary store without removing or reclassifying the first one still fails.
 
 `GET /api/ecommerce/stores/:uuid/products` returns each product available from the visible store with that UUID, together with its selected offer. Physical goods, digital products and standalone services share this endpoint. The GET permission for this path controls guest access in RBAC.
 

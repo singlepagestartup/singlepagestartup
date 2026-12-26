@@ -183,22 +183,15 @@ export class App<
   }): Promise<ISeedResult[]> {
     const seeds: ISeedResult[] = [];
     const entries = this.apps.apps.filter(({ type }) => type === props?.type);
-    if (props?.type === "relation") {
-      // A relation may refer to another seeded relation, e.g. linked store offers.
-      // Its transformers require the IDs produced earlier in registration order.
-      for (const { app } of entries) {
-        const result = await app.seed({
-          ...props,
-          seeds: [...props.seeds, ...seeds],
-        });
-        seeds.push(...(Array.isArray(result) ? result : [result]));
-      }
-    } else {
-      const results = await Promise.all(
-        entries.map(({ app }) => app.seed(props)),
-      );
-      for (const result of results)
-        seeds.push(...(Array.isArray(result) ? result : [result]));
+    if (!props) return seeds;
+    // Relations can depend on earlier relations. Model IDs may also occur
+    // inside generated roles, paths and other model data.
+    for (const { app } of entries) {
+      const result = await app.seed({
+        ...props,
+        seeds: [...props.seeds, ...seeds],
+      });
+      seeds.push(...(Array.isArray(result) ? result : [result]));
     }
     return seeds;
   }

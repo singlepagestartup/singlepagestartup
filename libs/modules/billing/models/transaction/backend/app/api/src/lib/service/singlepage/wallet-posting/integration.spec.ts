@@ -1,7 +1,10 @@
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, or } from "drizzle-orm";
 import {
+  consistencyContext,
+  createAppAssembly,
   defaultAppAssembly,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -10,6 +13,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
+import { serviceBootstrap } from "../../../bootstrap";
+import { Service as TransactionService } from "../../index";
 import { createServices } from "@sps/billing/backend/app/api/src/lib/services";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
@@ -147,6 +152,73 @@ afterEach(async () => {
 afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
+});
+
+it("uses the current project's ledger restrictions when removing an unused wallet or currency", async () => {
+  const currencyId = await currency(2);
+  const walletId = await wallet([currencyId]);
+  class ReservedAccounts extends TransactionService {
+    override async assertUnusedAccount(
+      endpoint: "currencyId" | "walletId",
+      id: string,
+    ) {
+      if (
+        (endpoint === "walletId" && id === walletId) ||
+        (endpoint === "currencyId" && id === currencyId)
+      ) {
+        throw new Error("Conflict error. Account reserved for payouts");
+      }
+      return super.assertUnusedAccount(endpoint, id);
+    }
+  }
+  const project = createServices(
+    createAppAssembly(({ overrideService }) => {
+      overrideService(
+        serviceBootstrap,
+        new ReservedAccounts(billing.transaction.repository),
+      );
+    }),
+  );
+  for (const [service, ordinary, id] of [
+    [project.wallet, billing.wallet, walletId],
+    [project.currency, billing.currency, currencyId],
+  ] as const) {
+    await expect(service.delete({ id })).rejects.toThrow(
+      "reserved for payouts",
+    );
+    await expect(service.findById({ id })).resolves.toMatchObject({
+      id,
+      deletedAt: null,
+    });
+    await ordinary.delete({ id });
+    expect(await ordinary.findById({ id })).toBeFalsy();
+  }
+});
+
+it("excludes archived balances and wallets from totals while protecting recoverable funds", async () => {
+  const currencyId = await currency(2);
+  const walletId = await wallet([currencyId]);
+  const accounts = billing.walletsToCurrencies;
+  const rollback = new Error("Roll back the balance fixture");
+  await expect(
+    withConsistencyTransaction(db, async () => {
+      const tx = consistencyContext.getStore()!.database!;
+      await tx.insert(Balance).values([
+        { walletId, currencyId, amount: "12" },
+        { walletId, currencyId, amount: "0.12", deletedAt: new Date() },
+      ]);
+      await expect(accounts.total(walletId, currencyId)).resolves.toBe("12");
+      await expect(
+        accounts.checkBalancePrecision(currencyId, 0),
+      ).rejects.toThrow("exceeds currency precision");
+      await tx
+        .update(Wallet)
+        .set({ deletedAt: new Date() })
+        .where(eq(Wallet.id, walletId));
+      await expect(accounts.total(walletId, currencyId)).resolves.toBe("0");
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
 });
 
 it("posts all FX and fee movements once, at 18 places and under the caller's transaction", async () => {
@@ -437,13 +509,23 @@ it("requires the full transfer and fee, then posts both exactly once", async () 
   const originalDocuments = await documents(receipt.id);
   expect(originalDocuments).toMatchObject([{ invoiceStatus: "paid" }]);
   for (const { id } of await invoiceLinks([receipt.id])) {
-    await billing.invoicesToTransactions.delete({ id });
+    await expect(billing.invoicesToTransactions.delete({ id })).rejects.toThrow(
+      "Financial ledger",
+    );
+    await purgeFixture(billing.invoicesToTransactions.repository, id);
   }
   expect(await documents(receipt.id)).toEqual([]);
   const recovered = await billing.transaction.postWalletOperation(input);
   expect(recovered.id).toBe(receipt.id);
   expect(await documents(receipt.id)).toEqual(originalDocuments);
 
+  // Zero spendable funds do not erase the sender's history.
+  await expect(billing.wallet.delete({ id: a })).rejects.toThrow(
+    "Existing ledger entries",
+  );
+  await expect(billing.currency.delete({ id: rub })).rejects.toThrow(
+    "Existing ledger entries",
+  );
   expect(await billing.walletsToCurrencies.total(a, rub)).toBe("0");
   expect(await billing.walletsToCurrencies.total(b, rub)).toBe("50");
   expect(await billing.walletsToCurrencies.total(fee, rub)).toBe("2");

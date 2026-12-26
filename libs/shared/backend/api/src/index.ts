@@ -14,6 +14,8 @@ export {
   recordCollectionMetadata,
 } from "./lib/output-schema";
 
+export { dumpRecords } from "./lib/dumper/write-dump";
+export { seedRecords } from "./lib/seeder/seed-records";
 export { readDump } from "./lib/seeder/read-dump";
 export { Seeder } from "./lib/seeder/Seeder";
 export { Dumper } from "./lib/dumper/Dumper";
@@ -41,6 +43,7 @@ export * from "./lib/repository/database/record-access";
 export {
   consistencyContext,
   createSnapshotCache,
+  trackLinkedIds,
   trackRepositoryRead,
   withConsistencyDatabase,
   withConsistencyTransaction,

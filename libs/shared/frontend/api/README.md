@@ -51,6 +51,14 @@ const result = await actions.create({
 });
 ```
 
+### Deleting records
+
+The client and server SDKs use `DELETE <collection>/:uuid` by default.
+On a resource configured for cascading deletion, pass `cascade: true` as
+an option to select `DELETE <collection>/cascade/:uuid`. This route needs
+its own [role permission](../../../modules/rbac/models/permission/README.md#deleted-records).
+The API rejects a cascade on an unsupported resource with HTTP 409.
+
 ### Finding Records
 
 Use the model SDK when upgrading a reader that expects full rows from a

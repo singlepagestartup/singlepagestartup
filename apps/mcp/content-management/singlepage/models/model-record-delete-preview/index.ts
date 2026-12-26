@@ -12,7 +12,7 @@ export const modelRecordDeletePreviewTool = defineTool(
   {
     title: "Preview SinglePageStartup model delete",
     description:
-      "Read a model record and return the confirmation token required by model-record-delete-apply.",
+      "Read an active model record and return the confirmation token required by model-record-delete-apply.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

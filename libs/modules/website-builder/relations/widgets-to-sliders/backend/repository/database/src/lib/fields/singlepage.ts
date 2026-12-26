@@ -17,4 +17,8 @@ export const fields = {
     .uuid("sr_id")
     .notNull()
     .references(() => Slider.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

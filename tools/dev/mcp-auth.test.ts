@@ -38,6 +38,17 @@ let sinkHits = 0;
 let apiSawOperatorKey = false;
 let currentSubjectReads = 0;
 let fixtureAccessLifetime = 3;
+const lifecycleCollections = [
+  { kind: "model", name: "article", route: "/api/blog/articles" },
+  {
+    kind: "relation",
+    name: "categories-to-articles",
+    route: "/api/blog/categories-to-articles",
+  },
+] as const;
+const records = new Map<string, { id: string; deletedAt: string | null }>();
+let forbiddenOperation:
+  "deleted" | "delete" | "restore" | "destroy" | undefined;
 const sink = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -58,6 +69,98 @@ const rbac = Bun.serve({
 
     if (request.headers.has("x-rbac-secret-key")) {
       apiSawOperatorKey = true;
+    }
+
+    const collection = lifecycleCollections.find(
+      ({ route }) => path === route || path.startsWith(route + "/"),
+    );
+    if (collection) {
+      const token = request.headers
+        .get("authorization")
+        ?.slice("Bearer ".length);
+      const payload = token && jwt.verify(token, secret);
+      if (
+        !payload ||
+        typeof payload !== "object" ||
+        payload.subject?.id !== subjectId ||
+        request.headers.has("x-rbac-secret-key")
+      ) {
+        return Response.json(
+          { message: "Permission error. Subject only" },
+          { status: 403 },
+        );
+      }
+      const [id, action] = path.slice(collection.route.length + 1).split("/");
+      const only = new URL(request.url).searchParams.get("deleted") === "only";
+      const operation =
+        request.method === "GET"
+          ? only
+            ? "deleted"
+            : "read"
+          : action || "delete";
+      if (operation === forbiddenOperation) {
+        return Response.json(
+          { message: "Permission error. Fixture denied " + operation },
+          { status: 403 },
+        );
+      }
+      if (request.method === "GET" && (!id || id === "count")) {
+        const rows = [...records.entries()].filter(
+          ([key, row]) =>
+            key.startsWith(collection.route + "/") &&
+            Boolean(row.deletedAt) === only,
+        );
+        return Response.json(
+          id === "count"
+            ? { data: rows.length }
+            : {
+                metadataOnly: true,
+                data: rows.map(([, row]) => ({ id: row.id })),
+              },
+        );
+      }
+      const key = collection.route + "/" + id;
+      const record = records.get(key);
+      if (
+        !record ||
+        (request.method === "GET" && only !== Boolean(record.deletedAt))
+      ) {
+        return Response.json(
+          { message: "Not Found error. Missing record" },
+          { status: 404 },
+        );
+      }
+      if (request.method === "GET" && !action) {
+        return Response.json({ data: record });
+      }
+      if (request.method === "DELETE" && !action && !record.deletedAt) {
+        record.deletedAt = "2026-03-16T02:03:04.456Z";
+        return Response.json({ data: record });
+      }
+      if (action && record.deletedAt) {
+        const body = (await request.json()) as {
+          deletedAt?: string;
+          confirm?: boolean;
+        };
+        if (body.deletedAt === record.deletedAt) {
+          if (request.method === "POST" && action === "restore") {
+            record.deletedAt = null;
+            return Response.json({ data: record });
+          }
+          if (
+            request.method === "DELETE" &&
+            action === "destroy" &&
+            body.confirm === true
+          ) {
+            records.delete(key);
+            return Response.json({ data: { id, destroyed: true } });
+          }
+        }
+      }
+      return Response.json(
+        { message: "Conflict error. Wrong operation or version" },
+        { status: 409 },
+      );
     }
 
     if (path.endsWith("/authentication/me")) {
@@ -434,7 +537,17 @@ test("hosted callbacks and the SDK discover annotated tools and execute reads", 
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(22);
+      expect(tools).toHaveLength(28);
+      expect(tools.map(({ name }) => name)).toEqual(
+        expect.arrayContaining([
+          "model-record-restore",
+          "model-record-destroy-preview",
+          "model-record-destroy-apply",
+          "relation-record-restore",
+          "relation-record-destroy-preview",
+          "relation-record-destroy-apply",
+        ]),
+      );
       for (const tool of tools) {
         expect(typeof tool.annotations?.readOnlyHint).toBe("boolean");
         expect(typeof tool.annotations?.destructiveHint).toBe("boolean");
@@ -460,9 +573,14 @@ async function callFixture(
   client: Client,
   name: string,
   args: Record<string, unknown> = {},
+  callerJwt?: string,
 ) {
   const result = CallToolResultSchema.parse(
-    await client.callTool({ name, arguments: args }),
+    await client.callTool({
+      name,
+      arguments: args,
+      ...(callerJwt ? { _meta: { jwt: callerJwt } } : {}),
+    }),
   );
   expect(result.isError).not.toBe(true);
   const content = result.content[0];
@@ -479,7 +597,18 @@ async function discoverFixture(client: Client) {
     "fixture-current-subject",
     "project-guide",
     "module-list",
-    "model-record-find",
+    ...lifecycleCollections.flatMap(({ kind }) =>
+      [
+        "find",
+        "count",
+        "get",
+        "restore",
+        "delete-preview",
+        "delete-apply",
+        "destroy-preview",
+        "destroy-apply",
+      ].map((operation) => kind + "-record-" + operation),
+    ),
     "page-preview",
   ]) {
     expect(toolNames.filter((key) => key === name)).toHaveLength(1);
@@ -501,7 +630,110 @@ async function discoverFixture(client: Client) {
   return toolNames;
 }
 
-test("the same Startup definitions run through stdio and independent HTTP sessions with a caller SDK read", async () => {
+// Use real clients and the server SDK. The loopback API controls only the
+// record states and the response to a grant being revoked between requests.
+async function exerciseDeletedRecords(client: Client, callerJwt?: string) {
+  for (const { kind, name, route } of lifecycleCollections) {
+    const id = randomUUID();
+    const key = route + "/" + id;
+    const deletedAt = "2026-03-15T02:03:04.456Z";
+    records.set(key, { id, deletedAt });
+    const target = { module: "blog", [kind]: name };
+    const invoke = (operation: string, args: Record<string, unknown> = {}) =>
+      callFixture(
+        client,
+        kind + "-record-" + operation,
+        {
+          ...target,
+          ...(!["find", "count"].includes(operation) ? { id } : {}),
+          ...args,
+        },
+        callerJwt,
+      );
+    async function denied(
+      operation: NonNullable<typeof forbiddenOperation>,
+      call: () => Promise<unknown>,
+    ) {
+      forbiddenOperation = operation;
+      try {
+        expect(await call()).toMatchObject({
+          ok: false,
+          error: {
+            message: expect.stringContaining("Fixture denied " + operation),
+          },
+        });
+      } finally {
+        forbiddenOperation = undefined;
+      }
+    }
+    try {
+      const only = { deleted: "only" };
+      expect(await invoke("count")).toMatchObject({ ok: true, data: 0 });
+      expect(await invoke("find")).toMatchObject({ ok: true, data: [] });
+      expect(await invoke("get")).toMatchObject({ ok: false });
+      await denied("deleted", () => invoke("get", only));
+      expect(await invoke("count", only)).toMatchObject({ ok: true, data: 1 });
+      expect(await invoke("find", only)).toMatchObject({
+        ok: true,
+        data: [{ id, deletedAt }],
+      });
+      const read = await invoke("get", only);
+      expect(read).toMatchObject({ ok: true, data: { id, deletedAt } });
+      const restore = () =>
+        invoke("restore", { deletedAt: read.data.deletedAt });
+      await denied("restore", restore);
+      expect(records.get(key)?.deletedAt).toBe(deletedAt);
+      expect(await restore()).toMatchObject({
+        ok: true,
+        data: { id, deletedAt: null },
+      });
+      expect(await invoke("get")).toMatchObject({
+        ok: true,
+        data: { id, deletedAt: null },
+      });
+      const soft = await invoke("delete-preview");
+      const remove = () =>
+        invoke("delete-apply", {
+          confirm: true,
+          confirmationToken: soft.data.confirmationToken,
+        });
+      await denied("delete", remove);
+      expect(records.get(key)?.deletedAt).toBeNull();
+      expect(await remove()).toMatchObject({ ok: true, data: { id } });
+      expect(await invoke("get")).toMatchObject({ ok: false });
+      const preview = await invoke("destroy-preview");
+      expect(preview.data.deletedAt).toBe(records.get(key)?.deletedAt);
+      expect(preview.data.deletedAt).not.toBe(deletedAt);
+      const apply = {
+        deletedAt: preview.data.deletedAt,
+        confirmationToken: preview.data.confirmationToken,
+        confirm: true,
+      };
+      expect(
+        await invoke("destroy-apply", { ...apply, deletedAt }),
+      ).toMatchObject({ ok: false });
+      expect(
+        await invoke("destroy-apply", {
+          ...apply,
+          confirmationToken: soft.data.confirmationToken,
+        }),
+      ).toMatchObject({ ok: false });
+      await denied("destroy", () => invoke("destroy-apply", apply));
+      expect(records.get(key)?.deletedAt).toBe(preview.data.deletedAt);
+      expect(await invoke("destroy-apply", apply)).toMatchObject({
+        ok: true,
+        data: { id, destroyed: true },
+      });
+      expect(records.has(key)).toBe(false);
+      expect(await invoke("count", only)).toMatchObject({ ok: true, data: 0 });
+      expect(await invoke("get", only)).toMatchObject({ ok: false });
+    } finally {
+      records.delete(key);
+    }
+  }
+}
+
+test("stdio and independent HTTP sessions enforce current permissions when restoring, deleting and destroying models and relations", async () => {
   const stdio = new Client({ name: "startup-stdio", version: "1" });
   let stdioTools: string[];
   try {
@@ -518,10 +750,15 @@ test("the same Startup definitions run through stdio and independent HTTP sessio
         env: {
           NODE_ENV: "production",
           API_SERVICE_URL: rbac.url.origin,
+          RBAC_SECRET_KEY: secret,
         },
       }),
     );
     stdioTools = await discoverFixture(stdio);
+    await exerciseDeletedRecords(
+      stdio,
+      jwt.sign({ subject: { id: subjectId } }, secret, { expiresIn: 60 }),
+    );
   } finally {
     await stdio.close();
   }
@@ -550,6 +787,7 @@ test("the same Startup definitions run through stdio and independent HTTP sessio
     expect(secondTransport.sessionId).toBeDefined();
     expect(firstTransport.sessionId).not.toBe(secondTransport.sessionId);
     expect(await discoverFixture(first)).toEqual(stdioTools);
+    await exerciseDeletedRecords(first);
     const readsBefore = currentSubjectReads;
     expect(await callFixture(first, "fixture-current-subject")).toMatchObject({
       ok: true,

@@ -4,12 +4,17 @@
  * When: a guest or another account opens the article or a copied file URL.
  * Then: the current grants govern access to the private text and files, even after a cache hit.
  */
+import {
+  purgeFixture,
+  purgePrivateFileFixture,
+} from "../../../../../../../tools/testing/purge-fixture";
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { getDrizzle } from "@sps/shared-backend-database-config";
+import type { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
+import type { Repository as PermissionRepository } from "@sps/rbac/models/permission/backend/app/api/src/lib/repository";
 import { Table as Placement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
@@ -41,7 +46,7 @@ useScenarioSubject((service) => {
 async function author() {
   const slug = "issue-502-" + randomUUID();
   const user = await subject.create({ data: { slug, variant: "default" } });
-  cleanup.push(() => subject.delete({ id: user.id }));
+  cleanup.push(() => purgeFixture(subject.repository, user.id));
   cleanup.push(async () => {
     const [personal] = await subject.module.role.find({
       params: {
@@ -51,22 +56,17 @@ async function author() {
       },
     });
     if (!personal || personal.variant !== "personal") return;
-    const { rolesToPermissions, permission } = subject.module.role.module;
-    const grants = await rolesToPermissions.find({
-      params: {
-        filters: {
-          and: [{ column: "roleId", method: "eq", value: personal.id }],
-        },
-      },
-    });
-    for (const grant of grants)
-      await permission.delete({ id: grant.permissionId });
-    await subject.module.role.delete({ id: personal.id });
+    await purgeFixture(
+      subject.module.role.repository as RoleRepository,
+      personal.id,
+    );
   });
   const identity = await subject.module.identity.create({
     data: { email: slug + "@example.test" },
   });
-  cleanup.push(() => subject.module.identity.delete({ id: identity.id }));
+  cleanup.push(() =>
+    purgeFixture(subject.module.identity.repository, identity.id),
+  );
   await subject.module.subjectsToIdentities.create({
     data: { subjectId: user.id, identityId: identity.id },
   });
@@ -77,7 +77,9 @@ async function author() {
       title: { en: slug },
     },
   });
-  cleanup.push(() => subject.modules.social.profile.delete({ id: profile.id }));
+  cleanup.push(() =>
+    purgeFixture(subject.modules.social.profile.repository, profile.id),
+  );
   await subject.module.subjectsToSocialModuleProfiles.create({
     data: {
       subjectId: user.id,
@@ -185,17 +187,18 @@ it("isolates managed publication reads, edits and private bytes across accounts 
         .select({ id: Placement.websiteBuilderModuleWidgetId })
         .from(Placement)
         .where(eq(Placement.articleId, row.id));
-      await subject.modules.blog.article.delete({ id: row.id });
+      await purgeFixture(subject.modules.blog.article.repository, row.id);
       for (const link of links) detachedWidgetIds.add(link.id);
     }
     for (const id of detachedWidgetIds)
-      await db.delete(Widget).where(eq(Widget.id, id));
+      await purgeFixture(subject.modules.websiteBuilder.widget.repository, id);
     const files = await db
       .select({ id: FileRecord.id })
       .from(FileRecord)
       .where(eq(FileRecord.adminTitle, name));
-    for (const file of files)
-      await subject.modules.fileStorage.file.privateContent.delete(file);
+    for (const file of files) {
+      await purgePrivateFileFixture(subject.modules.fileStorage.file, file);
+    }
   });
   const workspace = await rbacModuleSubjectApi.publicationWorkspace(creator);
   expect(workspace.profiles).toContainEqual(
@@ -497,7 +500,7 @@ it("provisions a personal author profile on local account registration without a
           const links = await rolesToPermissions.find(
             by("roleId", personal.id),
           );
-          await role.delete({ id: personal.id });
+          await purgeFixture(role.repository as RoleRepository, personal.id);
           for (const grant of links) {
             const row = await permission.findById({ id: grant.permissionId });
             if (
@@ -505,16 +508,22 @@ it("provisions a personal author profile on local account registration without a
               !(await rolesToPermissions.find(by("permissionId", row.id)))
                 .length
             )
-              await permission.delete({ id: row.id });
+              await purgeFixture(
+                permission.repository as PermissionRepository,
+                row.id,
+              );
           }
         }
         for (const profile of await subject.modules.social.profile.find(
           by("slug", "subject-" + id),
         ))
-          await subject.modules.social.profile.delete({ id: profile.id });
-        await subject.delete({ id });
+          await purgeFixture(
+            subject.modules.social.profile.repository,
+            profile.id,
+          );
+        await purgeFixture(subject.repository, id);
       }
-      await identity.delete({ id: address.id });
+      await purgeFixture(identity.repository, address.id);
     }
   });
   const { jwt } = await registerLocalAccount({
@@ -555,7 +564,7 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
     options: guestOptions,
   });
   if (!guestSubject?.id) throw new Error("Missing guest session");
-  cleanup.push(() => subject.delete({ id: guestSubject.id }));
+  cleanup.push(() => purgeFixture(subject.repository, guestSubject.id));
   expect(guestSubject.authenticated).toBe(false);
 
   const key = "access-" + randomUUID();
@@ -568,7 +577,7 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
       variant: "content-rich",
     },
   });
-  cleanup.push(() => widget.delete({ id: row.id }));
+  cleanup.push(() => purgeFixture(widget.repository, row.id));
   const path = "/api/website-builder/widgets/" + row.id;
   const { role, subjectsToRoles } = subject.module;
   const { permission, rolesToPermissions } = role.module;
@@ -611,7 +620,10 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
   });
   await read([200, 200, 200], "no-cache");
   const subscription = await role.create({ data: { slug: key, title: key } });
-  cleanup.push(() => role.delete({ id: subscription.id }));
+  cleanup.push(async () => {
+    await subject.repository.removeRecordPermissions([path]);
+    await purgeFixture(role.repository as RoleRepository, subscription.id);
+  });
   const binding = await rolesToPermissions.create({
     data: { roleId: subscription.id, permissionId: grant.id },
   });
@@ -623,5 +635,9 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
   await subjectsToRoles.delete({ id: member.id });
   await read([403, 403, 403], closed);
   await rolesToPermissions.delete({ id: binding.id });
+  await read([403, 403, 403], closed);
+  // Only an explicit public grant can reopen the record.
+  await permission.delete({ id: grant.id });
+  await permission.create({ data: { path, method: "GET", type: "HTTP" } });
   await read([200, 200, 200], "no-cache");
 });

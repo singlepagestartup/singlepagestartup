@@ -28,6 +28,7 @@ jest.mock("@sps/blog/models/article/sdk/model", () => ({
   privatePublicationArticleVariant: "publication-with-private-content",
 }));
 let mockInline = false;
+let mockMaterialFile = false;
 let mockProduct = false;
 let mockTiers = false;
 let mockAuthorized = false;
@@ -77,6 +78,9 @@ jest.mock(
   () => ({
     clientHost: "http://api.test",
     route: "/api/blog/articles-to-file-storage-module-files",
+    isPrivateArticleFileVariant: jest.requireActual(
+      "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model",
+    ).isPrivateArticleFileVariant,
   }),
 );
 jest.mock("@sps/file-storage/models/file/sdk/model", () => ({
@@ -270,6 +274,7 @@ function jsonResponse(data: unknown, status = 200) {
 const originalFetch = global.fetch;
 beforeEach(() => {
   mockInline = false;
+  mockMaterialFile = false;
   mockProduct = false;
   mockTiers = false;
   mockAuthorized = false;
@@ -298,7 +303,7 @@ beforeEach(() => {
           : jsonResponse({
               ...mockFilePlacements[0],
               articleId: "article",
-              variant: "private",
+              variant: mockMaterialFile ? "publication-private" : "private",
             });
       case filePath: {
         const file = await mockMetadata();
@@ -387,6 +392,32 @@ it("links a guest to the exact access product without loading the protected body
     ),
   ).toHaveAttribute("data-id", "membership");
   expect(membership).toHaveAttribute("href", "/ru/ecommerce/products/members");
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect(mockMetadata).not.toHaveBeenCalled();
+});
+it("offers the access product at each locked block without repeating it in the footer", async () => {
+  mockProduct = true;
+  const article = {
+    ...props.blogModuleArticle,
+    variant: "publication-with-private-content",
+  } as any;
+  render(
+    <>
+      <Component {...props} blogModuleArticle={article} orderIndex={0} />
+      <p>Free interlude</p>
+      <Component {...props} blogModuleArticle={article} orderIndex={4} />
+      <Component
+        {...props}
+        blogModuleArticle={article}
+        inlineIndices={[0, 4]}
+      />
+    </>,
+  );
+  const links = await screen.findAllByRole("link");
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([
+    "/ru/ecommerce/products/members",
+    "/ru/ecommerce/products/members",
+  ]);
   expect(mockFetch).not.toHaveBeenCalled();
   expect(mockMetadata).not.toHaveBeenCalled();
 });
@@ -838,35 +869,56 @@ it("offers the two linked products once each without requesting protected conten
   expect(mockMetadata).not.toHaveBeenCalled();
 });
 
-it("renders an inline file only once and withdraws it when the role changes", async () => {
+it("does not turn a replaced section file into a standalone attachment", async () => {
   signIn();
-  mockAuthorized = mockInline = true;
-  mockMetadata
-    .mockResolvedValueOnce({ name: "inline.jpg", mimeType: "image/jpeg" })
-    .mockResolvedValue(404);
+  mockAuthorized = mockMaterialFile = true;
+  mockMetadata.mockResolvedValue({
+    name: "replaced.jpg",
+    mimeType: "image/jpeg",
+  });
   render(
     <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
   );
-  expect(await screen.findByText("inline.jpg")).toBeVisible();
-  await waitFor(() =>
-    expect(screen.getByTestId("article-widget")).toHaveTextContent(
-      "inline.jpg",
-    ),
-  );
-  expect(screen.getAllByText("inline.jpg")).toHaveLength(1);
-  mockRevoked = true;
-  await act(async () => {
-    await mockQueryClient.invalidateQueries({
-      predicate: (query: { meta?: Record<string, unknown> }) =>
-        Array.isArray(query.meta?.topics) &&
-        query.meta.topics.includes("rbac.subjects-to-roles"),
-    });
-  });
-  await waitFor(() => {
-    expect(screen.queryByText("inline.jpg")).not.toBeInTheDocument();
-    expect(screen.queryByText("Only paid readers")).not.toBeInTheDocument();
-  });
+  expect(await screen.findByTestId("article-widget")).toBeVisible();
+  expect(screen.queryByText("replaced.jpg")).not.toBeInTheDocument();
 });
+
+it.each([false, true])(
+  "renders an inline file only once and withdraws it when the role changes (material placement %s)",
+  async (material) => {
+    mockMaterialFile = material;
+    signIn();
+    mockAuthorized = mockInline = true;
+    mockMetadata
+      .mockResolvedValueOnce({ name: "inline.jpg", mimeType: "image/jpeg" })
+      .mockResolvedValue(404);
+    render(
+      <Component
+        {...props}
+        blogModuleArticle={props.blogModuleArticle as any}
+      />,
+    );
+    expect(await screen.findByText("inline.jpg")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByTestId("article-widget")).toHaveTextContent(
+        "inline.jpg",
+      ),
+    );
+    expect(screen.getAllByText("inline.jpg")).toHaveLength(1);
+    mockRevoked = true;
+    await act(async () => {
+      await mockQueryClient.invalidateQueries({
+        predicate: (query: { meta?: Record<string, unknown> }) =>
+          Array.isArray(query.meta?.topics) &&
+          query.meta.topics.includes("rbac.subjects-to-roles"),
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("inline.jpg")).not.toBeInTheDocument();
+      expect(screen.queryByText("Only paid readers")).not.toBeInTheDocument();
+    });
+  },
+);
 
 function mockPublicationMaterial() {
   const jwt = signIn();

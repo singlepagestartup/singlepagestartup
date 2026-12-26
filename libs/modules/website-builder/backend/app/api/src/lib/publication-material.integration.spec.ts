@@ -5,7 +5,7 @@
  * Then: each owned record and link gets an access path, and shared material blocks replacement.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { PgTableWithColumns } from "drizzle-orm/pg-core";
 import {
   configureRecordAccess,
@@ -36,7 +36,6 @@ it("lists every material record and relation for exact access and replaces only 
   configureRecordAccess(
     {
       create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,
@@ -109,7 +108,7 @@ it("lists every material record and relation for exact access and replaces only 
       const paths: string[] = [];
       const expected: string[] = [];
       for (const material of materials) {
-        const widget = await services.widget.createProtectedText({
+        const widget = await services.widget.createPublicationWidget({
           title: { en: `Protected ${material.kind}` },
         });
         widgets.push(widget.id);
@@ -187,12 +186,13 @@ it("lists every material record and relation for exact access and replaces only 
       await expect(
         services.slide.findById({ id: publicSlide.id }),
       ).resolves.toMatchObject({ title: { en: "Public slide" } });
+      await services.widget.update({
+        id: widgets[0],
+        data: { variant: "default" },
+      });
       await expect(
-        services.widget.replacePublicationMaterial(
-          publicWidget.id,
-          materials[0],
-        ),
-      ).rejects.toThrow("Protected Widget not found");
+        services.widget.publicationMaterial(widgets[0]),
+      ).resolves.toEqual(materials[0]);
       await expect(
         services.widget.replacePublicationMaterial(widgets[0], {
           kind: "media",
@@ -216,7 +216,17 @@ it("lists every material record and relation for exact access and replaces only 
       await expect(
         services.widget.publicationRecordPaths(widgets[1]),
       ).rejects.toThrow("invalid association");
-      await services.widgetsToFeatures.delete({ id: sharedFeature.id });
+      const hidden = await services.widgetsToFeatures.delete({
+        id: sharedFeature.id,
+      });
+      await expect(
+        services.widget.replacePublicationMaterial(widgets[1], null),
+      ).rejects.toThrow("invalid association");
+      await services.widgetsToFeatures.destroy({
+        id: sharedFeature.id,
+        deletedAt: hidden.deletedAt!.toISOString(),
+        confirm: true,
+      });
 
       const [slider] = await transaction
         .select()
@@ -279,6 +289,7 @@ it("lists every material record and relation for exact access and replaces only 
           .from(Table)
           .where(
             and(
+              isNull(Table.deletedAt),
               eq(Table.variant, variant),
               sql`xmin::text = pg_current_xact_id()::text`,
             ),

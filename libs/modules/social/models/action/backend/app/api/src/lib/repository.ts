@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, eq, ne, sql } from "drizzle-orm";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/action/backend/repository/database";
 import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model";
 
@@ -19,7 +19,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
         payload: sql`jsonb_set(${Table.payload}, '{acknowledged}', 'true'::jsonb)`,
       })
       .where(
-        and(eq(Table.id, id), eq(Table.variant, CHAT_BUTTON_ACTION_VARIANT)),
+        and(
+          activeRecord(Table),
+          eq(Table.id, id),
+          eq(Table.variant, CHAT_BUTTON_ACTION_VARIANT),
+        ),
       )
       .returning({ id: Table.id });
     if (!row)

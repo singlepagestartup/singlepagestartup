@@ -142,11 +142,13 @@ export function Component(props: IExternalWidgetProps) {
                       }
                     </SocialModuleProfilesToBlogModuleArticles>
                   )}
-                  renderContent={({ data }) => (
+                  renderContent={({ data, orderIndex, inlineIndices }) => (
                     <RbacModuleSubject
                       isServer={props.isServer}
                       variant="me-blog-module-article-private-content-default"
                       blogModuleArticle={data}
+                      orderIndex={orderIndex}
+                      inlineIndices={inlineIndices}
                       language={props.language}
                     />
                   )}

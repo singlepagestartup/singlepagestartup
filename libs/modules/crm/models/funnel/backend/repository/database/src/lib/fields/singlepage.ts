@@ -23,4 +23,8 @@ export const fields = {
     .notNull(),
   bindings: pgCore.jsonb("bindings").$type<IFunnelBindings>().notNull(),
   revision: pgCore.integer("revision").notNull().default(1),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

@@ -10,8 +10,12 @@ const privateFields = {
   active: true,
   terms: true,
 } as const;
-export const insertSchema = createInsertSchema(Table).omit(privateFields);
-export const selectSchema = createSelectSchema(Table).omit(privateFields);
+export const insertSchema = createInsertSchema(Table)
+  .omit(privateFields)
+  .omit({ deletedAt: true });
+export const selectSchema = createSelectSchema(Table)
+  .omit(privateFields)
+  .partial({ deletedAt: true });
 export type ISelectSchema = z.infer<typeof selectSchema>;
 export type IInsertSchema = z.infer<typeof insertSchema>;
 export const dataDirectory = `${__dirname}/data`;

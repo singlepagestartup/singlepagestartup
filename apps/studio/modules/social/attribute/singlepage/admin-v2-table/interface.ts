@@ -6,13 +6,14 @@ export interface IRecord {
   createdAt: string;
   updatedAt: string;
   variant: string;
-  number: number | string | null;
+  number: string | null;
   boolean: boolean | null;
   date: string | null;
   datetime: string | null;
   string: JsonValue | null;
   adminTitle: string;
   slug: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

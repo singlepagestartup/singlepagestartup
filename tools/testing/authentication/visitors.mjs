@@ -11,10 +11,14 @@ export function browserVisitors({ consultations = false } = {}) {
     started: new Date(),
     guests: new Set(),
     emails: new Set(),
+    registrationIds: new Set(),
   };
 
   beforeAll(async () => {
     servers = await startBrowserServers();
+    servers.trackRegistration = (email, challengeId) => {
+      if (run.emails.has(email)) run.registrationIds.add(challengeId);
+    };
     browser = await launchBrowser();
   }, 300000);
 
@@ -27,7 +31,8 @@ export function browserVisitors({ consultations = false } = {}) {
       await browser?.close();
     } finally {
       try {
-        if (run.guests.size) await cleanVisitors(run);
+        if (run.guests.size || run.registrationIds.size)
+          await cleanVisitors(run);
       } finally {
         await servers?.stop();
       }

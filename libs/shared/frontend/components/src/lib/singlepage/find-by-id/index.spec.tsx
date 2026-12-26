@@ -22,9 +22,8 @@ const input = { id: "channel-1", language: "en", variant: "find-by-id" };
 it("loads from the client SDK and retains the rendered record while it refetches", () => {
   const record = { id: input.id };
   type TResponse = ReturnType<ReturnType<typeof factory<IRecord>>["findById"]>;
-  const findById = jest.fn(
-    () => ({ data: undefined, isLoading: true, isFetching: true }) as TResponse,
-  );
+  const loading = { data: undefined, isLoading: true, isFetching: true };
+  const findById = jest.fn(() => loading as TResponse);
   const set = jest.fn();
   const children = ({ data }: { data: IRecord | undefined }) => (
     <p>{data?.id}</p>

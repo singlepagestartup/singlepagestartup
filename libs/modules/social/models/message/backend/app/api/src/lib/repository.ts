@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -19,13 +20,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [message] = await this.db
       .select({ metadata: Table.metadata })
       .from(Table)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .for("update");
     return message?.metadata;
   }
 
   async updateMetadataIfCurrent(props: {
-    before: Message;
+    before: Pick<
+      Message,
+      "id" | "metadata" | "variant" | "description" | "workReplyKey"
+    >;
     namespace: string;
     value: unknown;
     description?: string;
@@ -41,6 +45,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, before.id),
           eq(Table.variant, before.variant),
           sql`${Table.workReplyKey} is null`,
@@ -62,6 +67,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ ...data, updatedAt: new Date() })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.variant, "customer-work"),
           eq(Table.workReplyKey, key),
@@ -81,6 +87,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .update(Table)
       .set({ workReplyKey: key, updatedAt: new Date(), interaction })
-      .where(eq(Table.id, id));
+      .where(and(activeRecord(Table), eq(Table.id, id)));
   }
 }

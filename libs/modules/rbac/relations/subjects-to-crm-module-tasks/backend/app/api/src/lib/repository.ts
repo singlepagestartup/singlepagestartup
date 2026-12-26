@@ -1,8 +1,9 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
-  trackRepositoryRead,
+  trackLinkedIds,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
@@ -20,7 +21,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.trackRead({
       and: [{ column: "crmModuleTaskId", method: "inArray", value: taskIds }],
     });
-    const rows = await this.db
+    const scope = and(
+      activeRecord(Table),
+      inArray(Table.crmModuleTaskId, taskIds),
+    );
+    await trackLinkedIds(this.db, Table, Table.subjectId, scope, Subject);
+    return this.db
       .select({
         subjectVariant: Subject.variant,
         taskId: Table.crmModuleTaskId,
@@ -28,24 +34,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
         role: Table.variant,
       })
       .from(Table)
-      .innerJoin(Subject, eq(Subject.id, Table.subjectId))
-      .where(inArray(Table.crmModuleTaskId, taskIds));
-    if (rows.length) {
-      await trackRepositoryRead(Subject, this.db, {
-        and: [
-          {
-            column: "id",
-            method: "inArray",
-            value: rows.map((row) => row.subjectId),
-          },
-        ],
-      });
-    }
-    return rows;
+      .innerJoin(
+        Subject,
+        and(activeRecord(Subject), eq(Subject.id, Table.subjectId)),
+      )
+      .where(scope);
   }
 
   async taskIds(filter: { customerId?: string; assigneeId?: string }) {
     const conditions: (SQL | undefined)[] = [];
+    const subjectIds: string[] = [];
     for (const [variant, id] of [
       ["customer", filter.customerId],
       ["active", filter.assigneeId],
@@ -54,15 +52,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
         conditions.push(
           and(eq(Table.variant, variant), eq(Table.subjectId, id)),
         );
-        await this.trackRead({
-          and: [{ column: "subjectId", method: "eq", value: id }],
-        });
+        subjectIds.push(id);
       }
     }
+    await this.trackRead(
+      subjectIds.length
+        ? {
+            and: [
+              { column: "subjectId", method: "inArray", value: subjectIds },
+            ],
+          }
+        : undefined,
+    );
     return this.db
       .select({ taskId: Table.crmModuleTaskId, role: Table.variant })
       .from(Table)
-      .where(or(...conditions));
+      .where(and(activeRecord(Table), or(...conditions)));
   }
 
   async linkParticipants(taskId: string, subjectIds: string[]) {
@@ -80,17 +85,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .onConflictDoNothing({
         target: [Table.crmModuleTaskId, Table.subjectId],
-        where: sql`${Table.variant} in ('default', 'active')`,
+        where: and(
+          activeRecord(Table),
+          sql`${Table.variant} in ('default', 'active')`,
+        ),
       });
   }
 
   async switchAssignee(taskId: string, subjectId: string | null) {
     // The task command holds the task row lock throughout the switch.
     const forTask = eq(Table.crmModuleTaskId, taskId);
+    await this.trackRead({
+      and: [{ column: "crmModuleTaskId", method: "eq", value: taskId }],
+    });
     const [active] = await this.db
       .select()
       .from(Table)
-      .where(and(forTask, eq(Table.variant, "active")));
+      .where(and(activeRecord(Table), forTask, eq(Table.variant, "active")));
     if (active?.subjectId === subjectId) {
       return;
     }
@@ -98,7 +109,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       await this.db
         .update(Table)
         .set({ variant: "default", updatedAt: new Date() })
-        .where(eq(Table.id, active.id));
+        .where(and(activeRecord(Table), eq(Table.id, active.id)));
     }
     if (subjectId) {
       await this.db
@@ -106,7 +117,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .values({ crmModuleTaskId: taskId, subjectId, variant: "active" })
         .onConflictDoUpdate({
           target: [Table.crmModuleTaskId, Table.subjectId],
-          targetWhere: sql`${Table.variant} in ('default', 'active')`,
+          targetWhere: and(
+            activeRecord(Table),
+            sql`${Table.variant} in ('default', 'active')`,
+          ),
           set: { variant: "active", updatedAt: new Date() },
         });
     }
@@ -121,7 +135,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       await this.db
         .delete(Table)
         .where(
-          and(eq(Table.crmModuleTaskId, taskId), eq(Table.variant, variant)),
+          and(
+            activeRecord(Table),
+            eq(Table.crmModuleTaskId, taskId),
+            eq(Table.variant, variant),
+          ),
         );
       return;
     }
@@ -130,7 +148,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .values({ crmModuleTaskId: taskId, variant, subjectId })
       .onConflictDoUpdate({
         target: [Table.crmModuleTaskId, Table.variant],
-        targetWhere: sql`${Table.variant} in ('customer', 'opened-by', 'active')`,
+        targetWhere: and(
+          activeRecord(Table),
+          sql`${Table.variant} in ('customer', 'opened-by', 'active')`,
+        ),
         set: { subjectId, updatedAt: new Date() },
       });
   }

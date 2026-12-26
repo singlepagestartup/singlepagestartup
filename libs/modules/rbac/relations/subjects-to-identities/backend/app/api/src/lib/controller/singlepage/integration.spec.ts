@@ -42,7 +42,6 @@ it("conceals private provider records and protects their history through standar
       visibility: async (context) => () =>
         context?.req.header("authorization") ? undefined : sql`false`,
       create: jest.fn(),
-      remove: jest.fn(),
     },
     assembly,
   );
@@ -174,18 +173,19 @@ it("conceals private provider records and protects their history through standar
             metadataOnly: true,
             data: [],
           });
+          const publicFields = {
+            id,
+            variant,
+            subjectId,
+            identityId: identity.id,
+            orderIndex: 0,
+            className: null,
+            createdAt: expect.any(String),
+            updatedAt: expect.any(String),
+          };
           const detail = await app.request("/" + id, authorized);
           expect(await detail.json()).toEqual({
-            data: {
-              id,
-              variant,
-              subjectId,
-              identityId: identity.id,
-              orderIndex: 0,
-              className: null,
-              createdAt: expect.any(String),
-              updatedAt: expect.any(String),
-            },
+            data: { ...publicFields, deletedAt: null },
           });
           const patch = new FormData();
           patch.set("data", JSON.stringify({ orderIndex: 2 }));
@@ -201,10 +201,65 @@ it("conceals private provider records and protects their history through standar
           });
           expect(response.status).toBe(state === "unused" ? 200 : 409);
           const remaining = await tx
-            .select({ id: Link.id })
+            .select({ id: Link.id, deletedAt: Link.deletedAt })
             .from(Link)
             .where(eq(Link.id, id));
-          expect(remaining).toEqual(state === "unused" ? [] : [{ id }]);
+          if (state !== "unused") {
+            expect(remaining).toEqual([{ id, deletedAt: null }]);
+            continue;
+          }
+          expect(remaining).toEqual([{ id, deletedAt: expect.any(Date) }]);
+          const deletedAt = remaining[0].deletedAt!.toISOString();
+          expect(await response.json()).toEqual({
+            data: { ...publicFields, deletedAt },
+          });
+          expect((await app.request("/" + id, authorized)).status).toBe(404);
+          const hidden = await app.request("/?" + params, authorized);
+          expect(await hidden.json()).toEqual({ metadataOnly: true, data: [] });
+          const after = await app.request("/count?" + params, authorized);
+          expect(await after.json()).toEqual({ data: 0 });
+          const deleted = await app.request(
+            "/" + id + "?deleted=only",
+            authorized,
+          );
+          expect(deleted.status).toBe(403);
+          const [replacement] = await tx
+            .insert(Identity)
+            .values({ provider: "openai", usage: "outbound_api" })
+            .returning();
+          const connection = {
+            subjectId,
+            identityId: replacement.id,
+            version: randomUUID(),
+            label: "reconnected",
+            externalAccount: "new account",
+          };
+          const current = await service.createProviderConnection(connection);
+          expect(current.id).not.toBe(id);
+          expect(
+            await tx
+              .select({ variant: Link.variant, deletedAt: Link.deletedAt })
+              .from(Link)
+              .where(eq(Link.id, id)),
+          ).toEqual([{ variant, deletedAt: remaining[0].deletedAt }]);
+          await expect(
+            service.createProviderConnection(connection),
+          ).rejects.toThrow("already has an active provider connection");
+          const records = service.records();
+          await expect(records.restore({ id, deletedAt })).rejects.toThrow(
+            "Reconnect this provider",
+          );
+          await expect(
+            records.destroy({ id, deletedAt, confirm: true }),
+          ).resolves.toEqual({ id, destroyed: true });
+          expect(
+            await tx.select({ id: Link.id }).from(Link).where(eq(Link.id, id)),
+          ).toEqual([]);
+          expect(await service.providerConnection(subjectId)).toMatchObject({
+            id: current.id,
+            identityId: replacement.id,
+            active: true,
+          });
         }
         throw rollback;
       }),

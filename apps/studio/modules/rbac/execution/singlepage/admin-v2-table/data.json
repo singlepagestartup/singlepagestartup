@@ -152,6 +152,12 @@
         "label": "Provider Request Id",
         "kind": "text",
         "nullable": true
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -180,7 +186,8 @@
       "budget": {},
       "state": "State example 1",
       "result": {},
-      "providerRequestId": null
+      "providerRequestId": null,
+      "deletedAt": null
     },
     {
       "id": "4ae93f05-8de6-4a6b-aa46-f14726246cd2",
@@ -206,7 +213,8 @@
       "budget": {},
       "state": "State example 2",
       "result": {},
-      "providerRequestId": null
+      "providerRequestId": null,
+      "deletedAt": null
     },
     {
       "id": "72feb53e-04ba-4531-a414-9384aaf30216",
@@ -232,7 +240,8 @@
       "budget": {},
       "state": "State example 3",
       "result": {},
-      "providerRequestId": null
+      "providerRequestId": null,
+      "deletedAt": null
     }
   ]
 }

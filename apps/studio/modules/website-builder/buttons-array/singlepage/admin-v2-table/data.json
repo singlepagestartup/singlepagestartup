@@ -60,6 +60,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -77,7 +83,8 @@
         "en": "buttons-array example 1"
       },
       "adminTitle": "buttons-array example 1",
-      "slug": "buttons-array-example-1"
+      "slug": "buttons-array-example-1",
+      "deletedAt": null
     },
     {
       "id": "cd91b7e1-44fc-4c35-a4db-cd939217faa8",
@@ -92,7 +99,8 @@
         "en": "buttons-array example 2"
       },
       "adminTitle": "buttons-array example 2",
-      "slug": "buttons-array-example-2"
+      "slug": "buttons-array-example-2",
+      "deletedAt": null
     },
     {
       "id": "2f195e0a-833d-4a61-a189-df36ab99fe38",
@@ -107,7 +115,8 @@
         "en": "buttons-array example 3"
       },
       "adminTitle": "buttons-array example 3",
-      "slug": "buttons-array-example-3"
+      "slug": "buttons-array-example-3",
+      "deletedAt": null
     }
   ]
 }

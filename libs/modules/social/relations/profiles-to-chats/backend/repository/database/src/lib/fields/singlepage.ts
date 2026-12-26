@@ -17,4 +17,8 @@ export const fields = {
     .uuid("ct_id")
     .notNull()
     .references(() => Chat.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

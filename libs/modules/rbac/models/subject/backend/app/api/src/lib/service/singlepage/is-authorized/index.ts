@@ -29,7 +29,7 @@ interface IAuthorizationServices {
     "resolveByRoute" | "resolveRootPermission"
   >;
   rolesToPermissions: Pick<RolesToPermissionsService, "find">;
-  subjectsToRoles: Pick<SubjectsToRolesService, "find">;
+  subjectsToRoles: Pick<SubjectsToRolesService, "assignmentsForAccess">;
 }
 
 interface IRouteRoles {
@@ -76,13 +76,8 @@ export class Service {
 
   protected async getSubjectRoleIds(subjectId: string) {
     const ids = await this.memberships(subjectId, async () => {
-      const subjectsToRoles = await this.services.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [{ column: "subjectId", method: "eq", value: subjectId }],
-          },
-        },
-      });
+      const subjectsToRoles =
+        await this.services.subjectsToRoles.assignmentsForAccess(subjectId);
       return subjectsToRoles.map(({ roleId }) => roleId);
     });
     return new Set(ids);

@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -25,12 +26,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(
         TaskOrder,
         and(
+          activeRecord(TaskOrder),
           eq(TaskOrder.taskId, TaskEvent.taskId),
           eq(TaskOrder.variant, "opening"),
         ),
       )
       .where(
-        and(inArray(TaskEvent.id, eventIds), eq(TaskEvent.kind, "opened")),
+        and(
+          activeRecord(TaskEvent),
+          inArray(TaskEvent.id, eventIds),
+          eq(TaskEvent.kind, "opened"),
+        ),
       );
   }
 }

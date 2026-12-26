@@ -146,7 +146,8 @@ function pairDuplicateCount(table: string, columns: string[]) {
     SELECT COALESCE(SUM(row_count - 1), 0)::bigint
     FROM (
       SELECT COUNT(*)::bigint AS row_count
-      FROM "${table}"
+      FROM "${table}" relation
+      WHERE to_jsonb(relation)->>'deleted_at' IS NULL
       GROUP BY ${columns.map((column) => `"${column}"`).join(", ")}
       HAVING COUNT(*) > 1
     ) duplicate_pairs
@@ -219,6 +220,7 @@ function inspectionQuery(tables: ITelegramNaturalKeyRepairTables) {
         ON subject_identity.iy_id = identity.id
       WHERE chat.variant = 'telegram'
         AND chat.source_system_id ~ '^[0-9]+$'
+        AND to_jsonb(relation)->>'deleted_at' IS NULL
         AND relation.variant = 'telegram-personal-ai-agent'
         AND profile.slug <> 'telegram-personal-ai-agent-' || subject_identity.st_id::text
     )
@@ -274,7 +276,21 @@ async function copyRelations(props: {
   relationTable: string;
   parentColumn: string;
   targetColumn: string;
+  membership?: boolean;
 }) {
+  // A past invitation has its own ID and history boundary. Move that exact
+  // row to the canonical endpoint before copying any active memberships.
+  // Legacy databases run this repair before they have a deleted_at column.
+  if (props.membership) {
+    await props.sql.unsafe(`
+      UPDATE "${props.relationTable}" relation
+      SET "${props.parentColumn}" = map.canonical_id
+      FROM ${props.mapTable} map
+      WHERE relation."${props.parentColumn}" = map.old_id
+        AND map.old_id <> map.canonical_id
+        AND to_jsonb(relation)->>'deleted_at' IS NOT NULL
+    `);
+  }
   return props.sql.unsafe(`
     INSERT INTO "${props.relationTable}" (
       id,
@@ -319,6 +335,7 @@ async function copyRelations(props: {
       FROM "${props.relationTable}" existing
       WHERE existing."${props.parentColumn}" = candidate.canonical_id
         AND existing."${props.targetColumn}" = candidate.target_id
+        ${props.membership ? "AND to_jsonb(existing)->>'deleted_at' IS NULL" : ""}
     )
     RETURNING id
   `);
@@ -337,7 +354,8 @@ async function deduplicatePair(props: {
           PARTITION BY ${props.columns.map((column) => `"${column}"`).join(", ")}
           ORDER BY created_at ASC, id ASC
         ) AS row_number
-      FROM "${props.table}"
+      FROM "${props.table}" relation
+      WHERE to_jsonb(relation)->>'deleted_at' IS NULL
     )
     DELETE FROM "${props.table}" relation
     USING ranked
@@ -403,6 +421,7 @@ async function apply(
       relationTable: relation[0],
       parentColumn: relation[1],
       targetColumn: relation[2],
+      membership: relation[0] === tables.profilesToChats,
     });
     relationsInserted += inserted.count;
   }
@@ -502,6 +521,7 @@ async function apply(
     relationTable: tables.profilesToChats,
     parentColumn: "pe_id",
     targetColumn: "ct_id",
+    membership: true,
   });
   relationsInserted += copiedProfileLinks.count;
 
@@ -630,6 +650,7 @@ async function apply(
       AND subject_identity.iy_id = identity.id
       AND chat.variant = 'telegram'
       AND chat.source_system_id ~ '^[0-9]+$'
+      AND to_jsonb(relation)->>'deleted_at' IS NULL
       AND relation.variant = 'telegram-personal-ai-agent'
       AND profile.slug <> 'telegram-personal-ai-agent-' || subject_identity.st_id::text
     RETURNING relation.id

@@ -5,6 +5,7 @@ import {
   type IPrivateContentRequest,
 } from "../startup/private-content";
 import { PublicUpload } from "../startup/public-upload";
+import { StoredFiles } from "../startup/stored-files";
 import { injectFromBase, injectable } from "inversify";
 import {
   consistencyContext,
@@ -39,6 +40,15 @@ import {
   isLegacyOrderReceipt,
   privatePublicationFileVariant,
   publicationImageDirectory,
+  publicationVideoDirectory,
+  publicationDownloadDirectory,
+  publicPublicationDownloadVariant,
+  publicPublicationDownloadId,
+  publicPublicationDownloadPath,
+  publicationVideoMaxBytes,
+  publicPublicationVideoId,
+  publicPublicationVideoPath,
+  publicPublicationVideoVariant,
   publicationImageFileLimits,
   publicPublicationImageId,
   publicPublicationImagePath,
@@ -55,6 +65,31 @@ interface IBulkFileRecord {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    file: typeof Table.$inferSelect,
+  ) {
+    if (await this.isProtectedPublicReceipt(file)) {
+      throw new Error("Not Found error. File not found");
+    }
+    if (
+      action === "destroy" &&
+      (file.variant === publicPublicationImageVariant ||
+        file.variant === publicPublicationVideoVariant ||
+        file.variant === publicPublicationDownloadVariant) &&
+      (await this.repository.hasFileReferences(file.id))
+    ) {
+      throw new Error(
+        "Conflict error. The publication file is still referenced",
+      );
+    }
+    if (action === "delete")
+      await this.repository.invalidateAttachments?.(file.id);
+    // The locked row still has the digest that the public response omits.
+    if (action === "restore")
+      await new StoredFiles(this, this.publicUpload).verify(file);
+  }
+
   declare repository: Repository;
 
   get privateContent() {
@@ -184,11 +219,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     } catch (error) {
       let retained = completed.map(({ id }) => id);
       if (operation === "create") {
-        // Every successful upload owns one record and its stored object. The
-        // normal delete operation queues durable cleanup of that object.
+        // Rollback of a partial upload owns the new rows and objects outright.
         for (const id of [...retained].reverse()) {
           try {
-            await this.delete({ id });
+            await this.withFileLock(id, async () => {
+              const file = await this.findById({ id });
+              if (!file) return;
+              await this.purgeForMaintenance(id);
+              await this.publicUpload.scheduleCleanup(file.file);
+            });
             retained = retained.filter((createdId) => createdId !== id);
           } catch (cleanupError) {
             logger.error(
@@ -220,15 +259,25 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.privateContent.response(input);
   }
 
-  async createPrivateFile(file: File, variant = "protected") {
+  async createPrivateFile(
+    file: File,
+    variant = "protected",
+    downloadOnly = false,
+  ) {
     if (file.size === 0 || file.size > FILE_STORAGE_MAX_UPLOAD_BYTES) {
       throw new Error("Validation error. Private file size is out of range");
     }
-    const stored = await this.privateContent.writeMedia({
+    const input = {
       name: file.name,
       bytes: new Uint8Array(await file.arrayBuffer()),
       variant,
-    });
+    };
+    const stored = downloadOnly
+      ? await this.privateContent.writeAttachment({
+          ...input,
+          mimeType: "application/octet-stream",
+        })
+      : await this.privateContent.writeMedia(input);
     return {
       id: stored.id,
       name: stored.name,
@@ -237,6 +286,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       variant: stored.variant,
       createdAt: stored.createdAt,
     };
+  }
+
+  configurePublicationImageScope(
+    scope: NonNullable<Repository["publicationImageScope"]>,
+  ) {
+    this.repository.publicationImageScope = scope;
+  }
+
+  configureAttachmentInvalidation(invalidate: (id: string) => Promise<void>) {
+    this.repository.invalidateAttachments = invalidate;
   }
 
   configureCommerceReceiptGuard(guard: TCommerceReceiptGuard) {
@@ -260,15 +319,22 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.withoutCommerceReceipts(files);
   }
 
-  async findReadableMetadata(id: string) {
+  async findReadableMetadata(id: string, deleted = false) {
     if (!UUID_VALUE_REGEX.test(id)) {
       return;
     }
-    const metadata = await this.repository.metadataById(id);
+    const metadata = deleted
+      ? await this.findById({ id, params: { deleted: "only" } })
+      : await this.repository.metadataById(id);
     if (
       metadata &&
       "file" in metadata &&
-      (await this.isProtectedPublicReceipt(metadata))
+      (typeof metadata.file !== "string" ||
+        (await this.isProtectedPublicReceipt({
+          id: metadata.id,
+          file: metadata.file,
+          adminTitle: metadata.adminTitle,
+        })))
     ) {
       return;
     }
@@ -354,17 +420,31 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           if (key) this.approvedImages.del(key);
           return;
         }
-        if (relative.startsWith(`${publicationImageDirectory}${path.sep}`)) {
-          const publicationImageId = publicPublicationImageId(
-            `/public/${relative}`,
-          );
+        const publicationDirectories = [
+          [
+            publicationVideoDirectory,
+            publicPublicationVideoId,
+            publicPublicationVideoVariant,
+          ],
+          [
+            publicationImageDirectory,
+            publicPublicationImageId,
+            publicPublicationImageVariant,
+          ],
+          [
+            publicationDownloadDirectory,
+            publicPublicationDownloadId,
+            publicPublicationDownloadVariant,
+          ],
+        ] as const;
+        for (const [directory, readId, variant] of publicationDirectories) {
+          if (!relative.startsWith(directory + path.sep)) {
+            continue;
+          }
+          const id = readId("/public/" + relative);
           if (
-            !publicationImageId ||
-            !records.some(
-              ({ id, variant }) =>
-                id === publicationImageId &&
-                variant === publicPublicationImageVariant,
-            )
+            !id ||
+            !records.some((file) => file.id === id && file.variant === variant)
           ) {
             return undefined;
           }
@@ -759,28 +839,97 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
   }
 
-  async storePublicationImage(file: File, slug: string) {
+  async storePublicationMedia(
+    file: File,
+    slug: string,
+    kind: "image" | "video" | "download",
+  ) {
     const rollback = consistencyContext.getStore()?.rollbackEffects;
     if (!rollback) {
       throw new Error(
-        "Internal error. Publication images require a transaction",
+        "Internal error. Publication media require a transaction",
       );
     }
-    const limits = publicationImageFileLimits;
-    if (!file.size || file.size > limits.maxFileBytes) {
+    const limit =
+      kind === "video"
+        ? publicationVideoMaxBytes
+        : publicationImageFileLimits.maxFileBytes;
+    if (!file.size || file.size > limit) {
       throw new Error(
-        "Validation error. Publication image size is out of range",
+        "Validation error. Publication file size is out of range",
       );
     }
     const bytes = Buffer.from(await file.arrayBuffer());
+    const id = randomUUID();
+    const media = await this.publicationUpload(id, file.name, bytes, kind);
+    const { source, data, ...metadata } = media;
+    const filename = await this.publicationMediaFilename(source);
+    await fs.mkdir(path.dirname(filename), { recursive: true });
+    await fs.writeFile(filename, data, { flag: "wx" });
+    rollback.push(() => fs.rm(filename, { force: true }));
+    return this.repository.insertPublicationMedia({
+      id,
+      file: source.slice("/public".length),
+      slug,
+      size: data.length,
+      ...metadata,
+    });
+  }
+
+  private async publicationUpload(
+    id: string,
+    name: string,
+    bytes: Buffer,
+    kind: "image" | "video" | "download",
+  ) {
+    if (kind === "download") {
+      if (
+        !name.trim() ||
+        name.length > 180 ||
+        /[\x00-\x1f\x7f/\\]/.test(name)
+      ) {
+        throw new Error("Validation error. Invalid download name");
+      }
+      return {
+        data: bytes,
+        source: publicPublicationDownloadPath(id),
+        variant: publicPublicationDownloadVariant,
+        adminTitle: name.trim(),
+        extension: "bin",
+        mimeType: "application/octet-stream",
+      };
+    }
     const { fileTypeFromBuffer } = await import("file-type");
     const detected = await fileTypeFromBuffer(bytes).catch(() => undefined);
+    if (kind === "video") {
+      return this.publicationVideo(id, bytes, detected?.mime);
+    }
+    return this.publicationImage(id, bytes, detected?.mime);
+  }
+
+  private publicationVideo(id: string, data: Buffer, mimeType?: string) {
+    if (mimeType !== "video/mp4" && mimeType !== "video/webm") {
+      throw new Error("Validation error. Upload an MP4 or WebM video");
+    }
+    const extension = mimeType === "video/mp4" ? "mp4" : "webm";
+    return {
+      data,
+      source: publicPublicationVideoPath(id, extension),
+      variant: publicPublicationVideoVariant,
+      adminTitle: "Publication video",
+      extension,
+      mimeType,
+    };
+  }
+
+  private async publicationImage(id: string, bytes: Buffer, mimeType?: string) {
     if (
-      !detected ||
-      !["image/png", "image/jpeg", "image/webp"].includes(detected.mime)
+      !mimeType ||
+      !["image/png", "image/jpeg", "image/webp"].includes(mimeType)
     ) {
       throw new Error("Validation error. Upload a PNG, JPEG or WebP image");
     }
+    const limits = publicationImageFileLimits;
     const { default: sharp } = await import("sharp");
     const image = sharp(bytes, {
       limitInputPixels: limits.maxPixels,
@@ -813,28 +962,19 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "Validation error. Publication image size is out of range",
       );
     }
-    const id = randomUUID();
-    const source = publicPublicationImagePath(id);
-    const filename = await this.publicationImageFilename(source);
-    await fs.mkdir(path.dirname(filename), { recursive: true });
-    await fs.writeFile(filename, encoded.data, { flag: "wx" });
-    rollback.push(() => fs.rm(filename, { force: true }));
-    const entity = await this.repository.insertPublicationImage({
-      id,
-      file: source.slice("/public".length),
-      slug,
+    return {
+      data: encoded.data,
+      source: publicPublicationImagePath(id),
       variant: publicPublicationImageVariant,
       adminTitle: "Publication photo",
-      size: encoded.data.length,
       extension: "webp",
       mimeType: "image/webp",
       width: encoded.info.width,
       height: encoded.info.height,
-    });
-    return entity;
+    };
   }
 
-  private async publicationImageFilename(source: string) {
+  private async publicationMediaFilename(source: string) {
     let directory = path.resolve("public");
     try {
       directory = await fs.realpath("apps/api/public");
@@ -846,51 +986,22 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return path.join(directory, source.slice("/public/".length));
   }
 
-  async removePublicationImage(
-    file: Pick<typeof Table.$inferSelect, "id" | "slug">,
-  ) {
-    const commit = consistencyContext.getStore()?.commitEffects;
-    if (!commit) {
-      throw new Error(
-        "Internal error. Publication images require a transaction",
-      );
-    }
-    const previous = await this.findById({ id: file.id });
-    const source = publicPublicationImagePath(file.id);
-    if (
-      !previous ||
-      previous.variant !== publicPublicationImageVariant ||
-      previous.file !== source.slice("/public".length) ||
-      previous.slug !== file.slug
-    ) {
-      throw new Error("Conflict error. Publication image location changed");
-    }
-    if (await this.repository.hasFileReferences(file.id)) {
-      return;
-    }
-    const filename = await this.publicationImageFilename(source);
-    const deleted = await super.delete({ id: file.id });
-    if (!deleted) {
-      throw new Error("Conflict error. Publication image changed");
-    }
-    commit.push(async () => {
-      await fs.rm(filename, { force: true }).catch((error) => {
-        logger.error("Failed to remove a detached publication image", error);
-      });
-    });
+  override async restore(
+    props: Parameters<Repository["restore"]>[0],
+  ): Promise<typeof Table.$inferSelect> {
+    return this.withFileLock(props.id, () => super.restore(props));
   }
 
-  async delete(props: { id: string }): Promise<typeof Table.$inferSelect> {
-    return this.withFileLock(props.id, async () => {
-      const previous = await this.findById(props);
-      if (previous && (await this.isProtectedPublicReceipt(previous))) {
-        throw new Error("Not Found error. File not found");
+  override async destroy(props: Parameters<Repository["destroy"]>[0]) {
+    return this.repository.withFileLock(props.id, async (file) => {
+      if (!file?.deletedAt) throw new Error("Not Found error. File not found");
+      const result = await super.destroy(props);
+      if (!file.privateDigest && this.publicUpload.storedObject(file.file)) {
+        await this.publicUpload.scheduleCleanup(file.file);
+      } else {
+        await new StoredFiles(this, this.publicUpload).removeLocal(file);
       }
-      const deleted = await super.delete(props);
-      if (previous && deleted) {
-        await this.publicUpload.scheduleCleanup(previous.file);
-      }
-      return deleted;
+      return result;
     });
   }
 

@@ -78,6 +78,12 @@
         "label": "Code",
         "kind": "text",
         "nullable": true
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -94,7 +100,8 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "code": null
+      "code": null,
+      "deletedAt": null
     },
     {
       "password": null,
@@ -108,7 +115,8 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "code": null
+      "code": null,
+      "deletedAt": null
     },
     {
       "password": null,
@@ -122,7 +130,8 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "code": null
+      "code": null,
+      "deletedAt": null
     }
   ]
 }

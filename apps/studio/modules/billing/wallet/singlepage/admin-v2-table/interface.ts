@@ -8,6 +8,7 @@ export interface IRecord {
   variant: string;
   currencyMode: string | null;
   allowedCurrencyIds: Array<string> | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

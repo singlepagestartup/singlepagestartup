@@ -6,7 +6,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   variants,
-  protectedTextWidgetVariant,
   insertSchema,
 } from "@sps/website-builder/models/widget/sdk/model";
 import { api } from "@sps/website-builder/models/widget/sdk/client";
@@ -150,14 +149,7 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          disabled={props.data?.variant === protectedTextWidgetVariant}
-          options={variants
-            .filter(
-              (value) =>
-                value !== protectedTextWidgetVariant ||
-                value === props.data?.variant,
-            )
-            .map((value) => [value, value])}
+          options={variants.map((value) => [value, value])}
         />
         {props.widgetsToButtonsArrays
           ? props.widgetsToButtonsArrays({

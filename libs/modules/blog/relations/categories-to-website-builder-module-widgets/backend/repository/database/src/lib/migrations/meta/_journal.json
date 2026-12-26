@@ -8,6 +8,13 @@
       "when": 1756242778233,
       "tag": "0000_useful_kate_bishop",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151240132,
+      "tag": "0001_tense_zaran",
+      "breakpoints": true
     }
   ]
 }

@@ -680,7 +680,7 @@ describe("durable subscription grant revocation", () => {
       cancel.grants().find((grant) => grant.id === id);
     const grantsService = new SubjectsToRolesService({
       findFirstByField: async (_field: string, id: string) => findGrant(id),
-      deleteFirstByField: async (_field: string, id: string) => {
+      delete: async ({ id }: { id: string }) => {
         const grant = findGrant(id);
         await mockSubjectsToRolesDelete({ id });
         return grant;

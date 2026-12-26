@@ -22,7 +22,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       embeddingIndex,
     );
   }
-  async removeIds(ids: string[]) {
-    for (const id of [...new Set(ids)]) await this.delete({ id });
+
+  async removeUnreferenced(
+    ids: string[],
+    linked: (id: string) => Promise<boolean>,
+  ) {
+    for (const id of [...new Set(ids)].sort()) {
+      await (this.repository as Repository).lock(id);
+      if (!(await linked(id))) await this.purgeForMaintenance(id);
+    }
   }
 }

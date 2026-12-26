@@ -15,6 +15,13 @@
       "when": 1796335653674,
       "tag": "0001_flashy_swarm",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151272698,
+      "tag": "0002_late_silver_sable",
+      "breakpoints": true
     }
   ]
 }

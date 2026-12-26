@@ -1,3 +1,9 @@
+import {
+  changeDeletedRow,
+  deletedRowActions,
+  resultCount,
+  showDeletedRows,
+} from "./table.mjs";
 import { button } from "../authentication/session.mjs";
 
 const widget = '[data-module="website-builder"][data-model="widget"]';
@@ -56,4 +62,30 @@ export async function openWebsiteBuilderWidget(page, id) {
       .innerText(),
     slug: await form.getByLabel("Slug", { exact: true }).inputValue(),
   };
+}
+
+export function websiteBuilderWidgetRow(page, id) {
+  return tables(page).locator(`${widgetRow}[data-id="${id}"]`);
+}
+
+export function showDeletedWidgets(page, deleted) {
+  return showDeletedRows(page, tables(page), deleted);
+}
+
+export function widgetResultCount(page, count) {
+  return resultCount(page, rows(page), count);
+}
+
+export function deletedWidgetActions(page, id) {
+  return deletedRowActions(websiteBuilderWidgetRow(page, id));
+}
+
+export function changeDeletedWidget(page, collection, id, action) {
+  return changeDeletedRow(
+    page,
+    websiteBuilderWidgetRow(page, id),
+    collection,
+    id,
+    action,
+  );
 }

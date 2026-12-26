@@ -15,6 +15,13 @@
       "when": 1784666063684,
       "tag": "0001_greedy_cobalt_man",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151262995,
+      "tag": "0002_next_bulldozer",
+      "breakpoints": true
     }
   ]
 }

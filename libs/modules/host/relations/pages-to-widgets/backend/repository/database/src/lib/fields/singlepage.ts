@@ -17,4 +17,8 @@ export const fields = {
     .uuid("wt_id")
     .notNull()
     .references(() => Widget.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

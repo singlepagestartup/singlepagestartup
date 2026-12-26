@@ -15,6 +15,13 @@
       "when": 1793914449629,
       "tag": "0001_uneven_arclight",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151186541,
+      "tag": "0002_optimal_romulus",
+      "breakpoints": true
     }
   ]
 }

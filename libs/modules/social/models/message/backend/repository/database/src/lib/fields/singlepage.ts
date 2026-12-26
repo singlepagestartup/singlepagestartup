@@ -19,4 +19,8 @@ export const fields = {
     .jsonb("metadata")
     .$type<{ [key: string]: any }>()
     .default({}),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

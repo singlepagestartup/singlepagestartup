@@ -1,3 +1,9 @@
+import { restore, destroy } from "./deleted-record";
+export type {
+  IRestoreProps,
+  IDestroyProps,
+  IDestroyResult,
+} from "./deleted-record";
 import { action as findById } from "./find-by-id";
 export type { IProps as IFindByIdProps } from "./find-by-id";
 import { action as create } from "./create";
@@ -21,6 +27,8 @@ export const actions = {
   findById,
   create,
   delete: remove,
+  restore,
+  destroy,
   find,
   count,
   update,

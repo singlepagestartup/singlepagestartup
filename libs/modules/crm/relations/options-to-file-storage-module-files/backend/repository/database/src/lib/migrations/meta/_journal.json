@@ -15,6 +15,13 @@
       "when": 1761084574822,
       "tag": "0001_remarkable_silver_sable",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151210492,
+      "tag": "0002_magenta_selene",
+      "breakpoints": true
     }
   ]
 }

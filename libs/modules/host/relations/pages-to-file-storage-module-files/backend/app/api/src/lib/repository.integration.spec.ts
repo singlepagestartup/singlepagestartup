@@ -11,6 +11,7 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  consistencyContext,
   createAppAssembly,
   queryBuilder,
   withConsistencyDatabase,
@@ -23,7 +24,12 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { inArray, relations as defineRelations } from "drizzle-orm";
+import {
+  sql,
+  getTableName,
+  inArray,
+  relations as defineRelations,
+} from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { Table as Page } from "@sps/host/models/page/backend/repository/database";
 import { Table as Cover } from "@sps/host/relations/pages-to-file-storage-module-files/backend/repository/database";
@@ -265,7 +271,6 @@ it("replays a dump by stable link ID with remapped endpoints, even after changin
   const fixtureIds = new Set<string>();
   const permissionIds = new Map<string, string>();
   configuration.repository.dump.directory = directory;
-  configuration.repository.dump.include = (row) => fixtureIds.has(row.id);
   const repository = new Repository(configuration, assembly);
   const relations = createService(assembly).withRepository(repository);
   const rollback = new Error("rollback page-file seed fixtures");
@@ -286,6 +291,11 @@ it("replays a dump by stable link ID with remapped endpoints, even after changin
   try {
     await expect(
       withConsistencyTransaction(getDrizzle({}), async () => {
+        const tx = consistencyContext.getStore()!.database;
+        const table = sql.identifier(getTableName(Cover));
+        await tx.execute(
+          sql`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`,
+        );
         const sourcePage = await createFixturePage();
         const targetPage = await createFixturePage();
         const sourceFile = await createFixtureFile();
@@ -331,9 +341,9 @@ it("replays a dump by stable link ID with remapped endpoints, even after changin
             ],
           },
         ];
-        await relations.delete({ id: original.id });
-        await relations.delete({ id: duplicate.id });
-        expect(await grants()).toHaveLength(0);
+        // Recipient has no local copies yet. The permission records are
+        // imported independently of the link and must not be duplicated.
+        await tx.delete(Cover).where(inArray(Cover.id, [...fixtureIds]));
         const seeded = await relations.seed({ seeds });
         expect(seeded.seeds.map(({ new: row }) => row.id).sort()).toEqual(
           [...fixtureIds].sort(),

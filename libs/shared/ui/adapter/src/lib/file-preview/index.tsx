@@ -195,10 +195,6 @@ export function FilePreview(props: IFilePreviewProps) {
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
   const ru = props.language === "ru";
-  const gallery = props.layout === "gallery";
-  const rail = props.layout === "rail";
-  const message = props.layout === "message";
-  const chat = message || rail;
   const declaredKind = getFilePreviewKind(props);
   const kind =
     props.localFile &&
@@ -209,6 +205,14 @@ export function FilePreview(props: IFilePreviewProps) {
     }) !== declaredKind
       ? "unsupported"
       : declaredKind;
+  const inlineImage = props.layout === "inline" && kind === "image";
+  const inlinePlayer = props.layout === "inline" && kind === "video";
+  const gallery = props.layout === "gallery";
+  const rail =
+    props.layout === "rail" ||
+    (props.layout === "inline" && !inlineImage && kind !== "video");
+  const message = props.layout === "message";
+  const chat = message || rail;
   const player = kind === "audio" || kind === "video";
   const playbackOnly =
     props.videoPlaybackOnly &&
@@ -227,7 +231,8 @@ export function FilePreview(props: IFilePreviewProps) {
   // the same container check for mounted public and private attachments.
   const directSrc =
     playerSrc ||
-    ((media && (chat || gallery) && props.onDownload) || props.localFile
+    ((media && (chat || gallery || inlineImage) && props.onDownload) ||
+    props.localFile
       ? undefined
       : publicSrc);
   const previewable =
@@ -267,6 +272,7 @@ export function FilePreview(props: IFilePreviewProps) {
       !directSrc &&
       (open ||
         playInline ||
+        (inlinePlayer && Boolean(props.localFile)) ||
         messagePhoto ||
         (kind === "image" && nearViewport))) ||
     (text && open && !props.textContent && !props.localFile);
@@ -426,11 +432,13 @@ export function FilePreview(props: IFilePreviewProps) {
     );
   }
 
+  const barePhoto = inlineImage && availability === "preview";
   const triggerClassName = cn(
     "w-full min-w-0 overflow-hidden rounded-xl border border-border bg-card text-left text-foreground",
     row ? "flex min-h-12 items-center gap-2.5 px-2.5 py-1.5" : "block",
     availability !== "unavailable" &&
       "transition hover:border-foreground/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-60",
+    barePhoto && "border-0 bg-transparent",
     props.className,
   );
   const label = (
@@ -446,6 +454,7 @@ export function FilePreview(props: IFilePreviewProps) {
             availability === "preview" &&
             "size-[4.5rem]",
           messagePhoto && availability === "preview" && "min-h-14 h-auto",
+          barePhoto && "h-auto w-full bg-transparent",
           props.thumbnailClassName,
         )}
       >
@@ -461,12 +470,14 @@ export function FilePreview(props: IFilePreviewProps) {
             draggable={false}
             onError={() => setFailedSrc(src)}
             className={
-              message
-                ? "block h-auto max-h-[min(55dvh,26rem)] w-full object-contain"
-                : "h-full w-full object-contain"
+              barePhoto
+                ? "mx-auto max-h-[60vh] w-full object-contain"
+                : message
+                  ? "block h-auto max-h-[min(55dvh,26rem)] w-full object-contain"
+                  : "h-full w-full object-contain"
             }
           />
-        ) : messagePhoto && availability === "preview" ? (
+        ) : (messagePhoto || barePhoto) && availability === "preview" ? (
           <span className="grid aspect-[4/3] w-full place-items-center bg-muted text-xs text-muted-foreground">
             {previewFailed ? cannotPreview : busy}
           </span>
@@ -487,7 +498,7 @@ export function FilePreview(props: IFilePreviewProps) {
       </span>
       <span
         className={
-          messagePhoto && availability === "preview"
+          (messagePhoto || barePhoto) && availability === "preview"
             ? "sr-only"
             : row
               ? "min-w-0 flex-1"
@@ -538,6 +549,21 @@ export function FilePreview(props: IFilePreviewProps) {
   );
   if (availability === "unavailable")
     return <div className={triggerClassName}>{label}</div>;
+  if (
+    inlinePlayer &&
+    (directSrc || props.localFile) &&
+    availability === "preview"
+  )
+    return (
+      <div
+        className={cn(
+          "aspect-[16/9] overflow-hidden rounded-2xl",
+          props.className,
+        )}
+      >
+        {renderPlayer(false)}
+      </div>
+    );
   if (!message && availability === "download-only" && !open) {
     return (
       <div className="min-w-0">

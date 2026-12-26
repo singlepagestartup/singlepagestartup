@@ -8,6 +8,13 @@
       "when": 1797277881949,
       "tag": "0000_narrow_apocalypse",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151248463,
+      "tag": "0001_jazzy_living_tribunal",
+      "breakpoints": true
     }
   ]
 }

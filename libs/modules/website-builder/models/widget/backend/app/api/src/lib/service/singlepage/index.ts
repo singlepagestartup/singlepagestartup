@@ -1,3 +1,4 @@
+import { createServices } from "@sps/website-builder/backend/app/api/src/lib/services";
 import { createModule } from "../module";
 import { createModules } from "@sps/website-builder/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -10,9 +11,11 @@ import {
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
 import {
   route,
+  protectedTextWidgetVariant,
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { Repository } from "../../repository";
+import { PublicationSlider } from "../startup/publication-slider";
 import { PublicationMaterial } from "../startup/publication-material";
 
 @injectable()
@@ -20,14 +23,21 @@ import { PublicationMaterial } from "../startup/publication-material";
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
-  findProtectedByIds(ids: string[]) {
-    return this.repository.findProtectedByIds(ids);
+  async lockForPublication(widgetId: string) {
+    const widget = await this.repository.lockById(widgetId);
+    if (!widget) throw new Error("Not Found error. Widget not found");
+    return widget;
+  }
+
+  get publicationSlider() {
+    return new PublicationSlider(this.appAssembly.getOrCreate(createServices));
   }
 
   protected get publicationComposition() {
     return new PublicationMaterial(
       this.repository.publicationMaterials,
       this.modules.fileStorage.file,
+      this.appAssembly.getOrCreate(createServices),
     );
   }
 
@@ -35,7 +45,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     widgetId: string,
   ): Promise<IPublicationMaterial | undefined> {
     return withConsistencySnapshot(async () => {
-      const [widget] = await this.findProtectedByIds([widgetId]);
+      const widget = await this.findById({ id: widgetId });
       if (!widget) {
         return undefined;
       }
@@ -48,10 +58,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     material: IPublicationMaterial | null,
   ): Promise<void> {
     return this.repository.inTransaction(async () => {
-      const widget = await this.repository.lockProtectedText(widgetId);
-      if (!widget) {
-        throw new Error("Not Found error. Protected Widget not found");
-      }
+      const widget = await this.lockForPublication(widgetId);
       await this.publicationComposition.replace(widget.id, material);
     });
   }
@@ -62,19 +69,27 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  createProtectedText(
-    data: Pick<typeof Table.$inferInsert, "title" | "description">,
-  ) {
+  createPublicationWidget({
+    title,
+    description,
+  }: Pick<typeof Table.$inferInsert, "title" | "description">) {
     return withRecordCreationScope(route, false, () =>
-      this.repository.createProtectedText(data),
+      this.create({
+        data: {
+          title,
+          description,
+          adminTitle: title?.ru || title?.en || undefined,
+          variant: protectedTextWidgetVariant,
+        },
+      }),
     );
   }
 
-  updateProtectedText(
-    id: string,
-    data: Pick<typeof Table.$inferInsert, "title" | "description">,
-  ) {
-    return this.repository.updateProtectedText(id, data);
+  async removePublicationWidget(id: string) {
+    return this.repository.inTransaction(async () => {
+      await this.publicationComposition.find(id);
+      await this.delete({ id, cascade: true });
+    });
   }
 
   get modules() {

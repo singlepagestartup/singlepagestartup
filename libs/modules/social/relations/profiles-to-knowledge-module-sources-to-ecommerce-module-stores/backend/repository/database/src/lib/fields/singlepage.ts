@@ -23,4 +23,5 @@ export const fields = {
     .uuid("ecommerce_module_store_id")
     .notNull()
     .references(() => Store.id, { onDelete: "restrict" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

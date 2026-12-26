@@ -21,9 +21,9 @@ export const Table = pgTable(table, fields, (t) => [
   pgCore
     .uniqueIndex("cm_tasks_to_stages_state")
     .on(t.taskId, t.stageId)
-    .where(sql`${t.variant} <> 'history'`),
+    .where(sql`${t.variant} <> 'history' AND ${t.deletedAt} IS NULL`),
   pgCore
     .uniqueIndex("cm_tasks_to_stages_current")
     .on(t.taskId)
-    .where(sql`${t.variant} = 'current'`),
+    .where(sql`${t.variant} = 'current' AND ${t.deletedAt} IS NULL`),
 ]);

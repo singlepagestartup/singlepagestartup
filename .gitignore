@@ -148,6 +148,8 @@ apps/studio/.storybook/.generated/
 # Local uploads
 /apps/api/private
 /apps/api/public/file-storage/dynamic/publication-images/
+/apps/api/public/file-storage/dynamic/publication-videos/
+/apps/api/public/file-storage/dynamic/publication-downloads/
 
 **/*.tsbuildinfo
 

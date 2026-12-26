@@ -15,6 +15,13 @@
       "when": 1794872565759,
       "tag": "0001_fuzzy_hawkeye",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798239190802,
+      "tag": "0002_faithful_the_leader",
+      "breakpoints": true
     }
   ]
 }

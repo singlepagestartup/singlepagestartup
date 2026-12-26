@@ -50,6 +50,13 @@
       "when": 1795098387914,
       "tag": "0006_tired_bastion",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798151233323,
+      "tag": "0007_lumpy_hydra",
+      "breakpoints": true
     }
   ]
 }

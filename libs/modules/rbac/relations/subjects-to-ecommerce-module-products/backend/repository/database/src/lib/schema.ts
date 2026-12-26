@@ -16,6 +16,6 @@ export const Table = pgTable(
     pgCore
       .uniqueIndex("rc_product_owner_unique")
       .on(table.ecommerceModuleProductId)
-      .where(sql`${table.variant} = 'owner'`),
+      .where(sql`${table.variant} = 'owner' AND ${table.deletedAt} IS NULL`),
   ],
 );

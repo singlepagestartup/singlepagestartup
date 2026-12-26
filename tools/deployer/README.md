@@ -466,6 +466,19 @@ from stdin. Their arguments contain no credential values. Use a trusted
 controller account: root, Docker administrators and processes running as that
 account can still access deployment credentials.
 
+### Deploy repository JSON
+
+Run `npx nx run api:db:dump` on the publishing installation and review the
+changed repository `data/*.json` files before building the API image.
+The API seeds these files during startup. Each entity controls export with
+`repository.dump.active` and import with `repository.seed.active`.
+
+The export includes deleted rows, protected material and file metadata.
+Restrict Git access and registry access accordingly. Application permissions
+cannot protect readers of the JSON itself. Deliver uploaded objects through
+the project's file storage and back it up with the database. See the
+[transfer and rollback checks](../runtime/README.md#transferring-deletions).
+
 ### Local database dump
 
 Run `./apps/db/dump.sh` from the repository root to back up this checkout's

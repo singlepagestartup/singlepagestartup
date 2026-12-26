@@ -297,9 +297,7 @@ export function createMetadataContext(
             "Unavailable public author metadata relation",
           );
         }
-        const value =
-          metadataPathValue(author, reference.path, language) ??
-          metadataPathValue(author, reference.path, "en");
+        const value = metadataPathValue(author, reference.path, language);
         return typeof value === "string" ? plainText(value) : value;
       }
       const entity = await root(reference.source);
@@ -310,10 +308,11 @@ export function createMetadataContext(
         [entity],
         reference.relations,
       );
-      if (source !== reference.target || records.length !== 1)
+      if (source !== reference.target || records.length > 1)
         throw new MetadataMaskError(
           "Metadata reference must select one matching record",
         );
+      if (!records.length) return undefined;
       if (reference.path[0] === "file") {
         const image = fileImage(records[0], language);
         if (image) images.set(image.url, image);

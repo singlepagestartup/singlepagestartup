@@ -14,6 +14,10 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        cascade: {
+          owner: "widgetId",
+          child: "sliderId",
+        },
         recordRoute,
         Table: Table,
         insertSchema,

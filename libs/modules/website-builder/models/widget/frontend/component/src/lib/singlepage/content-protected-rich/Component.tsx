@@ -7,13 +7,10 @@ import {
   type IPublicationSectionProps,
 } from "./interface";
 
-export function Component({
-  data,
-  language,
-  className,
-  material,
-  media,
-}: IComponentPropsExtended) {
+export function Component(props: IComponentPropsExtended) {
+  const { language, className, media } = props;
+  const preview = props.dataSource === "draft";
+  const data = preview ? props.draft : props.data;
   const locale =
     [language, "en", "ru"].find((code) => data.description?.[code]) ??
     [language, "en", "ru"].find((code) => data.title?.[code]) ??
@@ -21,12 +18,13 @@ export function Component({
   return (
     <PublicationSection
       language={language}
-      id={data.id}
+      id={preview ? undefined : props.data.id}
+      preview={preview}
       title={data.title?.[locale]}
-      subtitle={data.subtitle?.[locale]}
+      subtitle={preview ? undefined : props.data.subtitle?.[locale]}
       description={data.description?.[locale]}
-      className={cn(data.className, className)}
-      material={material}
+      className={cn(preview ? undefined : props.data.className, className)}
+      material={preview ? props.draft.material : props.material}
       media={media}
     />
   );

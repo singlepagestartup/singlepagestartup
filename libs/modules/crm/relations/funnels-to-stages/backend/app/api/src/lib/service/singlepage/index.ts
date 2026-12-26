@@ -1,6 +1,10 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  type IDeleteRecord,
+  type IRestoreRecord,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/relations/funnels-to-stages/backend/repository/database";
 
 import { createService as createFunnel } from "@sps/crm/models/funnel/backend/app/api/src/lib/bootstrap";
@@ -34,7 +38,18 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
   }
 
-  override async delete(props: { id: string }) {
+  override async restore(props: IRestoreRecord) {
+    const link = await this.findById({
+      id: props.id,
+      params: { deleted: "only" },
+    });
+    if (!link) {
+      return super.restore(props);
+    }
+    return this.funnel.editStages([link.funnelId], () => super.restore(props));
+  }
+
+  override async delete(props: IDeleteRecord) {
     const previous = await this.findById(props);
     if (!previous) {
       throw new Error("Not Found error. Funnel stage link does not exist");

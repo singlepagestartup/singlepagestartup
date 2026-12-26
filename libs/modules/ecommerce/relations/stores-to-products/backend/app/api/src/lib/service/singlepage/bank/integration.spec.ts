@@ -4,6 +4,7 @@
  * When: the buyer prepares, confirms or retries a payment.
  * Then: the accepted terms govern the receipt and failed attempts leave balances intact.
  */
+import { purgePrivateFileFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -24,6 +25,7 @@ import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-prod
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { randomUUID } from "node:crypto";
+import { removeFixtureWalletPayments } from "../../../../../../../../../../../../../tools/testing/wallet-payment-fixture";
 import {
   getDrizzle,
   getPostgresClient,
@@ -41,7 +43,6 @@ const assembly = createAppAssembly();
 configureRecordAccess(
   {
     create: jest.fn(),
-    remove: jest.fn(),
     visibility: async () => () => undefined,
   },
   assembly,
@@ -79,6 +80,13 @@ async function expectReadOnlyQuote(id: string, variant: string, type: string) {
   await expect(commerce.order.delete({ id })).rejects.toThrow(
     "No editable Order",
   );
+  const version = { id, deletedAt: new Date().toISOString() };
+  await expect(commerce.order.restore(version)).rejects.toThrow(
+    "Conflict error",
+  );
+  await expect(
+    commerce.order.destroy({ ...version, confirm: true }),
+  ).rejects.toThrow("Conflict error");
   expect(await commerce.order.findById({ id })).toMatchObject({
     id,
     variant,
@@ -349,6 +357,17 @@ it("retains a published FX price, atomically links the exchange order, and honor
       ["bank-base-currency", f.base.id],
       ["bank-quote-currency", f.target.id],
     ]);
+    await expect(commerce.attribute.delete({ id: first.id })).rejects.toThrow(
+      "Publish a new bank price",
+    );
+    for (const { id } of values) {
+      await expect(
+        commerce.attributesToBillingModuleCurrencies.delete({ id }),
+      ).rejects.toThrow("immutable");
+    }
+    await expect(
+      commerce.storesToProducts.delete({ id: first.offerId }),
+    ).rejects.toThrow("price history");
     const safeOrder = await commerce.order.findById({ id: quote.id });
     expect(safeOrder).not.toHaveProperty("bankQuote");
     await expect(
@@ -605,10 +624,21 @@ it("releases the selected cart line when a wallet payment is canceled", () =>
       await billing.paymentIntent.findById({ id: quote.id }),
     ).toMatchObject({ status: "canceled" });
     const lineId = quote.lines[0].lineId!;
-    await commerce.ordersToProducts.delete({ id: lineId });
+    const hidden = await commerce.ordersToProducts.delete({ id: lineId });
+    expect(hidden.deletedAt).toBeInstanceOf(Date);
     expect(
       await commerce.ordersToProducts.findByIdSelection({ id: lineId }),
     ).toBeFalsy();
+    await commerce.ordersToProducts.restore({
+      id: lineId,
+      deletedAt: hidden.deletedAt!.toISOString(),
+    });
+    expect(
+      await commerce.ordersToProducts.findByIdSelection({ id: lineId }),
+    ).toMatchObject({
+      offerId: f.offer.id,
+      orderId: f.order.id,
+    });
     expect(
       await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
         orderIds: [f.order.id],
@@ -700,7 +730,7 @@ it("charges once for a revised file and preserves consent when its publication i
       });
     } finally {
       for (const id of files) {
-        await commerce.order.modules.fileStorage.file.privateContent.delete({
+        await purgePrivateFileFixture(commerce.order.modules.fileStorage.file, {
           id,
         });
       }
@@ -1609,6 +1639,11 @@ it("serializes simultaneous allocation requests in separate database transaction
         .select({ id: OrderTransaction.transactionId })
         .from(OrderTransaction)
         .where(eq(OrderTransaction.orderId, order.id));
+      await removeFixtureWalletPayments(
+        tx,
+        [receipt.id, ...assigned.map(({ id }) => id)],
+        [currency.id],
+      );
       await tx
         .delete(OrderTransaction)
         .where(eq(OrderTransaction.orderId, order.id));
@@ -1800,6 +1835,11 @@ it("serializes parallel confirmations, publications and servicing periods while 
         .select({ id: Denominations.transactionId })
         .from(Denominations)
         .where(inArray(Denominations.currencyId, [f.base.id, f.target.id]));
+      await removeFixtureWalletPayments(
+        tx,
+        (await transactionIds).map(({ id }) => id),
+        [f.base.id, f.target.id],
+      );
       await tx
         .delete(TransactionLinks)
         .where(inArray(TransactionLinks.sourceTransactionId, transactionIds));
@@ -2309,15 +2349,20 @@ it("preserves published prices when a catalog parent or a quoted currency is del
       fees: [],
       quoteSeconds: 60,
     });
-    for (const remove of [
-      () => commerce.store.delete({ id: store.id }),
-      () => commerce.product.delete({ id: product.id }),
-      () => billing.currency.delete({ id: base.id }),
-      () => billing.currency.delete({ id: quote.id }),
-    ]) {
+    for (const [service, id] of [
+      [commerce.store, store.id],
+      [commerce.product, product.id],
+      [billing.currency, base.id],
+      [billing.currency, quote.id],
+    ] as const) {
+      const removed = await service.delete({ id });
+      expect(await service.findById({ id })).toBeFalsy();
+      const version = { id, deletedAt: removed.deletedAt!.toISOString() };
       const tx = consistencyContext.getStore()!.database!;
       await tx.execute(sql`SAVEPOINT before_catalog_delete`);
-      await expect(remove()).rejects.toMatchObject({
+      await expect(
+        service.destroy({ ...version, confirm: true }),
+      ).rejects.toMatchObject({
         cause: {
           code: "23503",
           message:
@@ -2326,6 +2371,11 @@ it("preserves published prices when a catalog parent or a quoted currency is del
       });
       await tx.execute(sql`ROLLBACK TO SAVEPOINT before_catalog_delete`);
       await tx.execute(sql`RELEASE SAVEPOINT before_catalog_delete`);
+      await service.restore(version);
+      expect(await service.findById({ id })).toMatchObject({
+        id,
+        deletedAt: null,
+      });
       expect(
         await commerce.storesToProducts.bank.history(filter),
       ).toMatchObject([

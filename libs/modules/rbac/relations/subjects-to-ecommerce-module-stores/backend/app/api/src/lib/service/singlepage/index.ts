@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type IDeleteRecord } from "@sps/shared-backend-api";
 import { createService as createCustomers } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/backend/app/api/src/lib/bootstrap";
 import type { Repository } from "../../repository";
 import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
@@ -8,6 +8,17 @@ import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/b
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.variant === "assistant") {
+      throw new Error(
+        "Forbidden error. Store assistants are managed by customer work",
+      );
+    }
+  }
+
   declare repository: Repository;
   private get customers() {
     return createCustomers(this.appAssembly);
@@ -145,7 +156,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return super.update(props);
   }
 
-  override async delete(props: { id: string }) {
+  override async delete(props: IDeleteRecord) {
     const current = await this.findById(props);
     if (current) {
       this.assertOrdinaryRole(current);

@@ -1,41 +1,74 @@
-import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import { generatedRoleOwner } from "@sps/backend-utils";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import { Table as RoleProduct } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/repository/database";
+import { Table as RoleGrant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
+import { and, eq, inArray, like } from "drizzle-orm";
+import {
+  activeRecord,
+  DatabaseRepository,
+  recordTableForRoute,
+  trackRepositoryRead,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/role/backend/repository/database";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  // Seed matches roles by slug. These generated slugs embed the ID of a
-  // Subject, Profile, Order or Chat that the shared seed never transfers.
-  static installationRole({
-    slug,
-    variant,
-  }: Pick<typeof Table.$inferSelect, "slug" | "variant">) {
-    if (variant === "personal") {
-      return true;
+  async generatedRoleCandidates(ownerId: string) {
+    await trackRepositoryRead(Table, this.db);
+    return this.db
+      .select({
+        id: Table.id,
+        slug: Table.slug,
+        registration: Table.availableOnRegistration,
+      })
+      .from(Table)
+      .where(like(Table.slug, "%" + ownerId + "%"))
+      .orderBy(Table.id)
+      .for("update");
+  }
+
+  async hasStoredAssignments(id: string) {
+    for (const link of [RoleGrant, RoleProduct]) {
+      await trackRepositoryRead(link, this.db, {
+        and: [{ column: "roleId", method: "eq", value: id }],
+      });
+      if (await this.db.$count(link, eq(link.roleId, id))) return true;
     }
-    const local =
-      /^subject-(.+)-profiles-owner$/.exec(slug) ??
-      /^social-profile-(.+)-knowledge-owner$/.exec(slug) ??
-      /^order-work-artifact-(.+)$/.exec(slug) ??
-      /^store-employee-chat-(.+)-profile-manager$/.exec(slug);
-    return local !== null && UUID_VALUE_REGEX.test(local[1]);
+    return false;
   }
 
-  static async installationRoleIds(db: Repository["db"]) {
-    const roles = await db
-      .select({ id: Table.id, slug: Table.slug, variant: Table.variant })
-      .from(Table);
-    return new Set(
-      roles.filter(Repository.installationRole).map((row) => row.id),
-    );
+  async activeIds(resource: string, ids: string[]) {
+    const target = recordTableForRoute(resource);
+    if (!target || !ids.length) return [];
+    await trackRepositoryRead(target, this.db, {
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
+    const rows = await this.db
+      .select({ id: target.id })
+      .from(target)
+      .where(and(inArray(target.id, ids), activeRecord(target)));
+    return rows.map(({ id }) => String(id));
   }
 
-  protected override async selectDumpRecords(
-    rows: (typeof Table.$inferSelect)[],
-  ) {
-    return rows.filter((row) => !Repository.installationRole(row));
+  protected override async prepareSeedRecord(data: Record<string, any>) {
+    const target = generatedRoleOwner(data.slug);
+    if (!target) {
+      if (data.variant === "personal")
+        throw new Error("Conflict error. Unknown personal role owner");
+      return data;
+    }
+    const table = recordTableForRoute(target.route);
+    const local = table && (await this.seedLocalId(table, target.id));
+    if (!local)
+      throw new Error(
+        "Conflict error. Missing generated role owner for " + target.route,
+      );
+    return {
+      ...data,
+      slug: data.slug.replace(target.id, local),
+      title: data.title.replace(target.id, local),
+    };
   }
 }

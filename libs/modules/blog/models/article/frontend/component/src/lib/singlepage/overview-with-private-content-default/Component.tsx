@@ -13,6 +13,7 @@ export function Component(props: IComponentPropsExtended) {
       authorCard={props.authorCard}
       navigation={props.navigation}
       articleWidgets={props.articleWidgets}
+      protectedBlocks={props.protectedBlocks}
       commentsContent={props.commentsContent}
     >
       {props.children}

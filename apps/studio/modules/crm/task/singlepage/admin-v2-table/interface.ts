@@ -20,6 +20,7 @@ export interface IRecord {
   timer: JsonValue | null;
   openingKey: string;
   openingDigest: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

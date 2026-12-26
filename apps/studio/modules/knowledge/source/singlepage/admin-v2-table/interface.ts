@@ -16,6 +16,7 @@ export interface IRecord {
   indexedContentHash: string | null;
   lastIndexedAt: string | null;
   indexAttempts: JsonValue | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

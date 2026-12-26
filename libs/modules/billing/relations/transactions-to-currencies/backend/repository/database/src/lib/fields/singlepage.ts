@@ -25,4 +25,5 @@ export const fields = {
     .notNull()
     .references(() => Currency.id, { onDelete: "restrict" }),
   precision: pg.integer("precision"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

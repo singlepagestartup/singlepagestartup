@@ -1,9 +1,14 @@
 import { getDrizzle } from "@sps/shared-backend-database-config";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { Context } from "hono";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
-import { getTableColumns, sql } from "drizzle-orm";
-import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
+import { getTableColumns, sql, type SQL } from "drizzle-orm";
+import {
+  getTableConfig,
+  type PgColumn,
+  type PgTable,
+} from "drizzle-orm/pg-core";
 import {
   CONSISTENCY_COLLECTION_SHARDS,
   CONSISTENCY_MAX_DEPENDENCIES,
@@ -302,8 +307,7 @@ function capturedTextIndexes(table: PgTable, database: any) {
     pending = (async () => {
       if (
         !getTableConfig(table).indexes.some(
-          ({ config }) =>
-            config.unique && config.columns.length > 1 && !config.where,
+          ({ config }) => config.unique && config.columns.length > 1,
         )
       )
         return [];
@@ -429,7 +433,50 @@ export async function trackRepositoryRead(
   filters?: Parameters<typeof readDependencyKeys>[1],
 ) {
   const context = consistencyContext.getStore();
-  if (!context) return;
+  if (!context) {
+    return;
+  }
+  await trackTableRead(table, database, context, filters);
+}
+
+/** After tracking a link scope, register all candidate endpoints before
+ * filtering the join. A hidden endpoint can return without a link change. */
+export async function trackLinkedIds(
+  database: PostgresJsDatabase<any>,
+  source: PgTable,
+  key: PgColumn,
+  where: SQL | undefined,
+  target: PgTable,
+) {
+  if (!consistencyContext.getStore()?.complete) return;
+  const ids = await database
+    .selectDistinct({ id: key })
+    .from(source)
+    .where(where)
+    .limit(CONSISTENCY_MAX_DEPENDENCIES);
+  await trackRepositoryRead(
+    target,
+    database,
+    ids.length === CONSISTENCY_MAX_DEPENDENCIES
+      ? undefined
+      : {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: ids.map(({ id }) => String(id)),
+            },
+          ],
+        },
+  );
+}
+
+async function trackTableRead(
+  table: PgTable,
+  database: any,
+  context: IConsistencyReadContext,
+  filters?: Parameters<typeof readDependencyKeys>[1],
+) {
   const indexes =
     filters?.and && filters.and.length > 1
       ? await capturedTextIndexes(table, database)

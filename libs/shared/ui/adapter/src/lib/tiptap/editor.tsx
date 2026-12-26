@@ -16,6 +16,7 @@ import {
   NodeViewWrapper,
 } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
+import { Selection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import {
   forwardRef,
@@ -48,8 +49,9 @@ import {
 } from "lucide-react";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { toast } from "sonner";
+import { headingStyle } from "./content";
 import { BlockMenu } from "./block-menu";
-import { DocumentWithPhotos, Image, PhotoContext } from "./image";
+import { DocumentWithMedia, Image, PhotoContext, Video, Slider } from "./image";
 import type { ITipTapEditorProps, ITipTapEditableProps } from "./view";
 
 declare module "@tiptap/core" {
@@ -162,7 +164,7 @@ function InlineToolbar({ editor, language }: IInlineToolbarProps) {
     selector: ({ editor }) => ({
       bold: editor.isActive("bold"),
       italic: editor.isActive("italic"),
-      heading: editor.isActive("heading", { level: 2 }),
+      heading: editor.getAttributes("heading").level,
       blockquote: editor.isActive("blockquote"),
       bulletList: editor.isActive("bulletList"),
       link: editor.isActive("link"),
@@ -199,12 +201,12 @@ function InlineToolbar({ editor, language }: IInlineToolbarProps) {
       active: active.italic,
       run: () => editor.chain().focus().toggleItalic().run(),
     },
-    {
-      label: ru ? "Подзаголовок" : "Heading",
-      Icon: Heading2,
-      active: active.heading,
-      run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
-    },
+    ...([2, 3, 4, 5] as const).map((level) => ({
+      label: (ru ? "Заголовок H" : "Heading H") + level,
+      Icon: [Heading2, Heading3, Heading4, Heading5][level - 2],
+      active: active.heading === level,
+      run: () => editor.chain().focus().toggleHeading({ level }).run(),
+    })),
     {
       label: ru ? "Цитата" : "Quote",
       Icon: Quote,
@@ -236,7 +238,7 @@ function InlineToolbar({ editor, language }: IInlineToolbarProps) {
       options={{ placement: "top", offset: 10, shift: { padding: 8 } }}
       role="toolbar"
       aria-label={ru ? "Форматирование" : "Formatting"}
-      className="z-10 flex items-center rounded-xl bg-foreground p-1 text-background shadow-lg"
+      className="z-10 flex max-w-[calc(100vw-1rem)] flex-wrap items-center rounded-xl bg-foreground p-1 text-background shadow-lg"
     >
       {linkOpen ? (
         <div className="flex items-center gap-1">
@@ -306,11 +308,29 @@ export function TipTapEditor(props: ITipTapEditorProps) {
   }, [props.value]);
   const editor = useEditor({
     immediatelyRender: false,
+    autofocus: props.autoFocus,
+    onCreate: ({ editor }) => {
+      // A leading media block is selectable. Start typing on the line after it
+      // when the author reopens the document or returns from preview.
+      const { doc, selection } = editor.state;
+      if (
+        (!props.onInsertPhoto &&
+          !props.onInsertVideo &&
+          !props.onInsertSlides) ||
+        selection.from !== 0 ||
+        doc.firstChild?.type.spec.group !== "publicationMedia"
+      )
+        return;
+      const cursor = Selection.findFrom(doc.resolve(0), 1, true);
+      if (cursor) editor.commands.setTextSelection(cursor.from);
+    },
     extensions: [
       StarterKit.configure({ document: false, link: false }),
       Link.configure({ openOnClick: false, autolink: true }),
-      DocumentWithPhotos,
+      DocumentWithMedia,
       Image,
+      Video,
+      Slider,
       ...(allowCopyButton ? [CopyButton] : []),
     ],
     content,
@@ -325,6 +345,7 @@ export function TipTapEditor(props: ITipTapEditorProps) {
           inline
             ? "prose dark:prose-invert min-h-16 w-full max-w-none text-lg leading-8 text-foreground outline-none [&_p]:my-4 [&>p:first-child]:mt-0 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground"
             : "prose dark:prose-invert w-full max-w-none min-h-32 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring",
+          inline && headingStyle,
           inline ? props.contentClassName : props.className,
         ),
       },
@@ -599,6 +620,7 @@ export function TipTapEditor(props: ITipTapEditorProps) {
           language: props.language,
           disabled: props.disabled,
           resolvePhotoSrc: props.resolvePhotoSrc,
+          onInsertSlides: props.onInsertSlides,
         }}
       >
         {blockMenu ? (
@@ -608,8 +630,11 @@ export function TipTapEditor(props: ITipTapEditorProps) {
             disabled={props.disabled}
             placeholder={props.placeholder}
             onInsertPhoto={props.onInsertPhoto}
+            onInsertVideo={props.onInsertVideo}
+            onInsertSlides={props.onInsertSlides}
             onPhotoError={props.onPhotoError}
             blockActions={props.blockActions}
+            customOnly={blockMenu === "custom"}
           >
             <EditorContent editor={editor} />
           </BlockMenu>

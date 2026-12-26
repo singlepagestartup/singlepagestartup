@@ -40,7 +40,6 @@ function setup(rows: (string | number | null)[][] = []) {
   configureRecordAccess({
     visibility: async () => () => undefined,
     create: jest.fn(),
-    remove: jest.fn(),
   });
   const service = new Service(repository);
   const controller = new Controller(service);

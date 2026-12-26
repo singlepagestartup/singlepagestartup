@@ -134,9 +134,10 @@ it("checks each Widget ID and current role through the Subject authorization con
         [opened, closed],
         ["GET"],
       );
-      expect(remaining.permissions.map(({ id }) => id)).toEqual([
-        secondGrant.id,
-      ]);
+      expect(remaining.permissions.map(({ id }) => id).sort()).toEqual(
+        [firstGrant.id, secondGrant.id].sort(),
+      );
+      expect(await widget.findById({ id: first.id })).toBeFalsy();
       expect(await check(closed)).toBe(403);
       throw rollback;
     });

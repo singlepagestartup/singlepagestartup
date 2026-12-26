@@ -75,7 +75,8 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
   const query = api.find(props);
   const assignments = query.status === "success" ? query.data : undefined;
   const visible = assignments?.slice(0, Number(props.params?.limit) - 1) ?? [];
-  const ids = visible.map(({ id }) => id);
+  const ids =
+    props.params.deleted === "only" ? [] : visible.map(({ id }) => id);
   const links = storesToBillingModuleWalletsToBillingModuleCurrenciesApi.find({
     params: {
       filters: {
@@ -151,6 +152,7 @@ function StandaloneTable({
       language={language}
       isServer={false}
       useRecords={useStoreWallets}
+      records={api.find.adminRecords}
       detailsForm={detailsForm}
       leftModelAdminForm={leftModelAdminForm}
       leftModelAdminFormLabel={leftModelAdminFormLabel}

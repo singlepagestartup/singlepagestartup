@@ -1,5 +1,8 @@
+import { registerEndpointModel } from "./visibility";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Context } from "hono";
+import type { IParseQueryMiddlewareGeneric } from "../../middleware";
+import type { FindServiceProps } from "../../services/interfaces";
 import type { SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { IRepositoryConfiguration } from "../../configuration";
@@ -8,12 +11,16 @@ import {
   parentAppAssembly,
   type IAppAssembly,
 } from "../../app/bootstrap";
-import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import { RBAC_PUBLIC_CONTEXT_KEY, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { consistencyContext, publicReadAuthorized } from "./context";
 
 export interface IRecordAccess {
   create(route: string, record: Record<string, unknown>): Promise<void>;
-  remove(path: string): Promise<void>;
+  lifecycle?(
+    action: "delete" | "restore" | "destroy",
+    route: string,
+    row: Record<string, any>,
+  ): Promise<void>;
   visibility(
     c: Context | undefined,
     route: string,
@@ -23,6 +30,10 @@ export interface IRecordAccess {
 }
 
 const routes = new Set<string>();
+const tables = new Map<string, IRepositoryConfiguration["Table"]>();
+export function recordTableForRoute(route: string) {
+  return tables.get(route);
+}
 const collections = new WeakMap<IRepositoryConfiguration, string>();
 const creation = new AsyncLocalStorage<{
   route: string;
@@ -56,6 +67,16 @@ export function registerRecordRoute(
       );
     }
     collections.set(config, route);
+    if (config.Table) {
+      tables.set(route, config.Table);
+      if (config.seed?.type === "model") {
+        registerEndpointModel(
+          config.seed.module,
+          config.seed.name,
+          config.Table,
+        );
+      }
+    }
   }
   routes.add(route);
 }
@@ -83,6 +104,42 @@ export function recordCreationRouteFor(config?: IRepositoryConfiguration) {
   return choice.publicRead ? choice.route : undefined;
 }
 
+/** Only a private grant on the actual trash resource can expose archived rows. */
+export function deletedRecordRead(c: Context, route?: string): boolean {
+  if (
+    typeof c.req?.query === "function" &&
+    c.req.query("deleted") !== undefined
+  ) {
+    throw new Error(
+      "Permission error. Read deleted records through the trash resource",
+    );
+  }
+  const path = c.req?.path?.replace(/\/$/, "");
+  const trash = route && route + "/trash";
+  if (!trash || (path !== trash && !path?.startsWith(trash + "/")))
+    return false;
+  if (c.get(RBAC_PUBLIC_CONTEXT_KEY) !== false) {
+    throw new Error("Permission error. Missing private record grant");
+  }
+  c.header("Cache-Control", "private, no-store");
+  const context = consistencyContext.getStore();
+  if (context) context.queryTag = undefined;
+  return true;
+}
+
+export function recordCollectionQuery(
+  c: Context<IParseQueryMiddlewareGeneric>,
+  route?: string,
+): { deleted: boolean; params: NonNullable<FindServiceProps["params"]> } {
+  const deleted = deletedRecordRead(c, route);
+  const params: NonNullable<FindServiceProps["params"]> = {
+    ...c.var.parsedQuery,
+  };
+  if (deleted) params.deleted = "only";
+  else delete params.deleted;
+  return { deleted, params };
+}
+
 export function isRecordCreationRoute(route: string) {
   return routes.has(route);
 }
@@ -101,18 +158,37 @@ export function isRecordCollection(path: string) {
   return routes.has(route);
 }
 
-export function recordAccess(
+export function optionalRecordAccess(
   assembly: IAppAssembly = defaultAppAssembly,
-): IRecordAccess {
+): IRecordAccess | undefined {
   const { provider } = assembly.getOrCreate(createRecordAccessBinding);
   if (provider) {
     return provider;
   }
   const parent = assembly[parentAppAssembly];
-  if (parent) {
-    return recordAccess(parent);
-  }
-  throw new Error("Configuration error. Record access provider is missing");
+  return parent ? optionalRecordAccess(parent) : undefined;
+}
+
+// Only after authorization and the successful write. Grant maintenance must
+// see every assignment, even when the actor cannot list the RBAC tables.
+export function notifyRecordLifecycle(
+  assembly: IAppAssembly | undefined,
+  action: "delete" | "restore" | "destroy",
+  route: string,
+  row: Record<string, unknown>,
+) {
+  return scope.exit(() =>
+    optionalRecordAccess(assembly)?.lifecycle?.(action, route, row),
+  );
+}
+
+export function recordAccess(
+  assembly: IAppAssembly = defaultAppAssembly,
+): IRecordAccess {
+  const provider = optionalRecordAccess(assembly);
+  if (!provider)
+    throw new Error("Configuration error. Record access provider is missing");
+  return provider;
 }
 
 export async function withRecordReadScope<T>(

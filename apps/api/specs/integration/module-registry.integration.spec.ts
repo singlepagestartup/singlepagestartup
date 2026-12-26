@@ -25,6 +25,8 @@ const factoryOperations = {
   create: ["POST", ""],
   update: ["PATCH", "/:uuid"],
   delete: ["DELETE", "/:uuid"],
+  restore: ["POST", "/trash/:uuid/restore"],
+  destroy: ["DELETE", "/trash/:uuid"],
   findOrCreate: ["POST", "/find-or-create"],
   bulkCreate: ["POST", "/bulk"],
   bulkUpdate: ["PATCH", "/bulk"],
@@ -87,6 +89,7 @@ for (const entry of entities) {
   for (const method of clientMethods) assert(method in client, entity + " client " + method);
   for (const method of serverMethods) {
     assert(method in server, entity + " server " + method);
+    assert(Object.hasOwn(factoryOperations, method), "Missing operation mapping for " + method);
     const [verb, suffix] = factoryOperations[method];
     assert(routes.has(verb + " " + route + suffix), entity + " " + method);
   }

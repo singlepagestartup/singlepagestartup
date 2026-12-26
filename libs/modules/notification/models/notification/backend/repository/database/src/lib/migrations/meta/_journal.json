@@ -50,6 +50,13 @@
       "when": 1768607988102,
       "tag": "0006_chief_daredevil",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798151188905,
+      "tag": "0007_late_namora",
+      "breakpoints": true
     }
   ]
 }

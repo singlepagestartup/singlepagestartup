@@ -12,9 +12,11 @@ import {
 } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   Configuration,
   trackRepositoryRead,
+  trackLinkedIds,
 } from "@sps/shared-backend-api";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
@@ -25,6 +27,18 @@ interface IProviderModel {
   capability: string;
   model: string;
   terms: unknown;
+}
+
+async function hasConnectionExecution(db: Repository["db"], id: string) {
+  await trackRepositoryRead(Execution, db, {
+    and: [{ column: "providerConnectionId", method: "eq", value: id }],
+  });
+  const [execution] = await db
+    .select({ id: Execution.id })
+    .from(Execution)
+    .where(eq(Execution.providerConnectionId, id))
+    .limit(1);
+  return Boolean(execution);
 }
 
 @injectable()
@@ -44,9 +58,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [identity] = await this.db
       .select({ email: Identity.email })
       .from(Table)
-      .innerJoin(Identity, eq(Table.identityId, Identity.id))
+      .innerJoin(
+        Identity,
+        and(activeRecord(Identity), eq(Table.identityId, Identity.id)),
+      )
       .where(
         and(
+          activeRecord(Table),
           eq(Table.subjectId, subjectId),
           eq(Table.variant, "default"),
           eq(Identity.usage, "inbound"),
@@ -70,9 +88,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async providerConnection(subjectId: string) {
-    await this.trackRead({
+    await trackRepositoryRead(Table, this.db, {
       and: [{ column: "subjectId", method: "eq", value: subjectId }],
     });
+    const connection = and(
+      activeRecord(Table),
+      eq(Table.subjectId, subjectId),
+      eq(Table.variant, "provider-connection"),
+    );
+    await trackLinkedIds(
+      this.db,
+      Table,
+      Table.identityId,
+      connection,
+      Identity,
+    );
     const [row] = await this.db
       .select({
         id: Table.id,
@@ -85,14 +115,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
         models: Table.terms,
       })
       .from(Table)
-      .innerJoin(Identity, eq(Identity.id, Table.identityId))
-      .where(
-        and(
-          eq(Table.subjectId, subjectId),
-          eq(Table.variant, "provider-connection"),
-          eq(Identity.usage, "outbound_api"),
-        ),
-      );
+      .innerJoin(
+        Identity,
+        and(activeRecord(Identity), eq(Identity.id, Table.identityId)),
+      )
+      .where(and(connection, eq(Identity.usage, "outbound_api")));
     if (!row) return undefined;
     // The connection-fields constraint requires these fields for current connections.
     return {
@@ -106,6 +133,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async historicalProviderConnection(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [row] = await this.db
       .select({
         id: Table.id,
@@ -115,6 +145,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           inArray(Table.variant, providerIdentityRelationVariants),
         ),
@@ -145,7 +176,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             variant: "provider-connection-history",
             updatedAt: new Date(),
           })
-          .where(eq(Table.id, current.id));
+          .where(and(activeRecord(Table), eq(Table.id, current.id)));
       }
       const [row] = await this.db
         .insert(Table)
@@ -171,6 +202,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ ...connection, terms: models, updatedAt: new Date() })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.subjectId, subjectId),
           eq(Table.variant, "provider-connection"),
@@ -181,11 +213,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockProviderConnection(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [row] = await this.db
       .select({ id: Table.id, variant: Table.variant })
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           inArray(Table.variant, providerIdentityRelationVariants),
         ),
@@ -194,13 +230,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row;
   }
 
-  async hasConnectionExecution(id: string) {
-    const [execution] = await this.db
-      .select({ id: Execution.id })
-      .from(Execution)
-      .where(eq(Execution.providerConnectionId, id))
-      .limit(1);
-    return Boolean(execution);
+  hasConnectionExecution(id: string) {
+    return hasConnectionExecution(this.db, id);
   }
 }
 
@@ -215,6 +246,10 @@ export class RecordsRepository extends DatabaseRepository<typeof Table> {
       owner.appAssembly,
     );
     this.db = owner.db;
+  }
+
+  hasConnectionExecution(id: string) {
+    return hasConnectionExecution(this.db, id);
   }
 
   protected override get readScope() {

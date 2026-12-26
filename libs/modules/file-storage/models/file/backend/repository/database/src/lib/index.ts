@@ -1,3 +1,4 @@
+import type { RecordSelection } from "@sps/shared-utils";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 export * from "./schema";
 import { Table } from "./schema";
@@ -15,20 +16,25 @@ export const insertSchema = createInsertSchema(Table, {
     .nullish(),
   title: localizedTextSchema.nullish(),
   file: z.custom<File>((v) => v instanceof File).or(z.string()),
-}).omit({ privateDigest: true, legacyOriginId: true });
+}).omit({ deletedAt: true, privateDigest: true, legacyOriginId: true });
 export const selectSchema = createSelectSchema(Table, {
+  file: z
+    .string()
+    .transform((value) => (value.startsWith("private:") ? "" : value)),
   alt: localizedTextSchema.nullable(),
   title: localizedTextSchema.nullable(),
-}).omit({
-  privateDigest: true,
-  legacyOriginId: true,
-});
+})
+  .omit({
+    privateDigest: true,
+    legacyOriginId: true,
+  })
+  .partial({ deletedAt: true });
 export type ISelectSchema = Omit<
-  typeof Table.$inferSelect,
+  RecordSelection<typeof Table.$inferSelect>,
   "privateDigest" | "legacyOriginId"
 >;
 export type IInsertSchema = Omit<
   typeof Table.$inferInsert,
-  "privateDigest" | "legacyOriginId" | "alt"
+  "deletedAt" | "privateDigest" | "legacyOriginId" | "alt"
 > & { alt?: z.input<typeof insertSchema.shape.alt> };
 export const dataDirectory = `${__dirname}/data`;

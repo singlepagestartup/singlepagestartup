@@ -54,6 +54,7 @@ const ArticleRow = memo(function ArticleRow({
         id: subjectId,
         socialModuleProfileId,
         articleId: article.id,
+        cascade: true,
       });
       setConfirming(false);
     } catch (cause) {

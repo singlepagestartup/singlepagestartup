@@ -1,9 +1,9 @@
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { eq, and } from "drizzle-orm";
+import { observeRead } from "../../../../../../../../../../../../../../../tools/testing/consistency-read";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import {
-  consistencyContext,
   createAppAssembly,
   resourceIdentity,
   scopeDependencyKey,
@@ -241,24 +241,16 @@ it("excludes private order support from employee unread counts and read receipts
           await grants.grantScoped(subjectId, chat.id);
         }
 
-        const activityKeys = async (threadIds?: string[]) => {
-          const context = {
-            database: tx,
-            complete: true,
-            resources: new Set<string>(),
-            dependencies: new Map<string, string>(),
-            isCovered: async () => true,
-          };
-          await consistencyContext.run(context, () =>
+        const observeActivity = (threadIds?: string[]) =>
+          observeRead(tx, () =>
             repository.socialThreadActivity({
               subjectId: employee.id,
               chatIds: [chat.id],
               threadIds,
             }),
           );
-          expect(context.complete).toBe(true);
-          return [...context.dependencies.keys()];
-        };
+        const activityKeys = async (threadIds?: string[]) =>
+          (await observeActivity(threadIds)).keys;
         const ordinary = await activityKeys([discussion.id]);
         // Exact authorization tracks the complete Permission and role-link
         // collections. The ordinary thread must still bound its content reads.
@@ -315,6 +307,53 @@ it("excludes private order support from employee unread counts and read receipts
             ),
           );
         }
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(Profile),
+            Profile.id.name,
+            buyerProfile.id,
+          ),
+        );
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(Thread),
+            Thread.id.name,
+            discussion.id,
+          ),
+        );
+        expect(ordinary).not.toContain(
+          scopeDependencyKey(
+            resourceIdentity(Thread),
+            Thread.id.name,
+            support.id,
+          ),
+        );
+        await tx
+          .update(Message)
+          .set({ deletedAt: new Date() })
+          .where(eq(Message.id, workMessage.id));
+        await expect(
+          activity.forThreads(employee.id, chat.id, [discussion]),
+        ).resolves.toMatchObject([
+          { unreadCount: 0, lastMessagePreview: null },
+        ]);
+        await expect(
+          subject.modules.social.profilesToMessages.markRead({
+            profileId: employeeProfile.id,
+            messageId: workMessage.id,
+          }),
+        ).rejects.toThrow("The linked record is unavailable");
+        expect(await activityKeys([discussion.id])).toContain(
+          scopeDependencyKey(
+            resourceIdentity(Message),
+            Message.id.name,
+            workMessage.id,
+          ),
+        );
+        await tx
+          .update(Message)
+          .set({ deletedAt: null })
+          .where(eq(Message.id, workMessage.id));
         const supportKeys = await activityKeys([support.id]);
         expect(supportKeys).toContain(
           scopeDependencyKey(
@@ -323,7 +362,38 @@ it("excludes private order support from employee unread counts and read receipts
             employee.id,
           ),
         );
-        expect(supportKeys).toContain(resourceIdentity(Task) + "|*|0");
+        // The support thread depends on its own task, not activity in other stores.
+        const supportRead = await observeRead(tx, () =>
+          activity.forThreads(owner.id, chat.id, [support]),
+        );
+        expect(supportRead.value).toMatchObject([
+          { lastMessagePreview: "Private support" },
+        ]);
+        await tx.insert(Task).values({
+          stageId: "final",
+          status: "closed",
+          outcome: "completed",
+          openingKey: prefix + "-unrelated",
+          openingDigest: prefix + "-unrelated",
+        });
+        expect(await supportRead.stale()).toBe(false);
+        await tx
+          .update(Task)
+          .set({ deletedAt: new Date() })
+          .where(eq(Task.id, task.id));
+        expect(await supportRead.stale()).toBe(true);
+        const archived = await observeRead(tx, () =>
+          activity.forThreads(owner.id, chat.id, [support]),
+        );
+        expect(archived.value).toMatchObject([{ lastMessagePreview: null }]);
+        await tx
+          .update(Task)
+          .set({ deletedAt: null })
+          .where(eq(Task.id, task.id));
+        expect(await archived.stale()).toBe(true);
+        await expect(
+          activity.forThreads(owner.id, chat.id, [support]),
+        ).resolves.toMatchObject([{ lastMessagePreview: "Private support" }]);
         const overview = await activityKeys();
         expect(overview).toContain(
           scopeDependencyKey(
@@ -474,10 +544,14 @@ it("excludes private order support from employee unread counts and read receipts
             body: form,
           });
         };
-        const denied = await markRead(employee.id, support.id, supportMessage.id);
+        const denied = await markRead(
+          employee.id,
+          support.id,
+          supportMessage.id,
+        );
         expect(denied.status).toBe(404);
-        await expect(
-          tx
+        expect(
+          await tx
             .select({ id: ProfileMessage.id })
             .from(ProfileMessage)
             .where(
@@ -487,7 +561,7 @@ it("excludes private order support from employee unread counts and read receipts
                 eq(ProfileMessage.variant, "read"),
               ),
             ),
-        ).resolves.toEqual([]);
+        ).toEqual([]);
         const invalid = await route.request(
           markerPath(employee.id, discussion.id),
           {
@@ -546,9 +620,9 @@ it("excludes private order support from employee unread counts and read receipts
             })),
           )
           .returning({ id: Message.id });
-        await tx.insert(ChatMessage).values(
-          many.map(({ id }) => ({ chatId: chat.id, messageId: id })),
-        );
+        await tx
+          .insert(ChatMessage)
+          .values(many.map(({ id }) => ({ chatId: chat.id, messageId: id })));
         await tx
           .insert(ThreadMessage)
           .values(
@@ -566,7 +640,10 @@ it("excludes private order support from employee unread counts and read receipts
         );
         expect(readTail.status).toBe(200);
         await expect(readTail.json()).resolves.toMatchObject({
-          data: { unreadCount: many.length - 1, chatUnreadCount: many.length - 1 },
+          data: {
+            unreadCount: many.length - 1,
+            chatUnreadCount: many.length - 1,
+          },
         });
         const long = await activityKeys([discussion.id]);
         for (const table of [Message, ProfileMessage, MessageFile]) {
@@ -733,6 +810,60 @@ it("counts exact unread messages independently for each profile", async () => {
           chatUnreadCount: 2,
         });
 
+        const receipts = subject.modules.social.profilesToMessages;
+        const receiptRows = () =>
+          receipts.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "profileId",
+                    method: "eq",
+                    value: readerProfile.id,
+                  },
+                  { column: "messageId", method: "eq", value: first.id },
+                  { column: "variant", method: "eq", value: "read" },
+                ],
+              },
+            },
+          });
+        const initial = await receiptRows();
+        expect(initial).toHaveLength(1);
+        await expect(receipts.delete({ id: initial[0].id })).rejects.toThrow(
+          "Use the chat read operation",
+        );
+        // Simulate an archived system receipt without making it writable through CRUD.
+        const archivedAt = new Date();
+        await tx
+          .update(ProfileMessage)
+          .set({ deletedAt: archivedAt })
+          .where(eq(ProfileMessage.id, initial[0].id));
+        const archived = {
+          id: initial[0].id,
+          deletedAt: archivedAt.toISOString(),
+        };
+        await expect(receipts.restore(archived)).rejects.toThrow(
+          "Use the chat read operation",
+        );
+        await expect(
+          receipts.destroy({ ...archived, confirm: true }),
+        ).rejects.toThrow("Use the chat read operation");
+        await expect(
+          activity.forThreads(reader.id, chat.id, [thread]),
+        ).resolves.toMatchObject([{ unreadCount: 2 }]);
+        await expect(markRead(first.id)).resolves.toMatchObject({
+          unreadCount: 1,
+        });
+        await expect(markRead(first.id)).resolves.toMatchObject({
+          unreadCount: 1,
+        });
+        const recorded = await receiptRows();
+        expect(recorded).toHaveLength(1);
+        expect(recorded[0].id).not.toBe(initial[0].id);
+        await expect(
+          receipts.findById({ id: initial[0].id, params: { deleted: "only" } }),
+        ).resolves.toMatchObject({ id: initial[0].id });
+
         const newest = await sendMessage(thread.id, otherProfile.id, 5);
         await expect(
           activity.forThreads(reader.id, chat.id, [thread]),
@@ -831,8 +962,8 @@ it("counts exact unread messages independently for each profile", async () => {
         ).resolves.toMatchObject([
           { unreadCount: 1, lastMessageAuthorId: otherProfile.id },
         ]);
-        await expect(
-          tx
+        expect(
+          await tx
             .select({ profileId: ProfileMessage.profileId })
             .from(ProfileMessage)
             .where(
@@ -841,7 +972,7 @@ it("counts exact unread messages independently for each profile", async () => {
                 eq(ProfileMessage.messageId, newest.id),
               ),
             ),
-        ).resolves.toEqual([{ profileId: secondProfile.id }]);
+        ).toEqual([{ profileId: secondProfile.id }]);
         await tx
           .update(Message)
           .set({ variant: "hidden" })

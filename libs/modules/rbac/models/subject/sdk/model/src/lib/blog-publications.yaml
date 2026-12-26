@@ -10,7 +10,7 @@ content:
   properties:
     title: { $ref: "#/localized" }
     description:
-      description: Localized serialized TipTap document. One language is sufficient. Include a title and body for each translation you submit.
+      description: Localized serialized TipTap document. One language is sufficient. Include a title and body for each translation you submit. A protectedBlock stores only the orderIndex of a private widget placement. A download block stores src and name. The article body may interleave both with other top-level blocks.
       allOf: [{ $ref: "#/localized" }]
 article:
   allOf:
@@ -38,6 +38,11 @@ articleUpdate:
     - { $ref: "#/article" }
     - type: object
       properties:
+        orderedPlacementIds:
+          type: array
+          items: { type: string, format: uuid }
+          uniqueItems: true
+          description: Final order of all private sections remaining after removals. Omit to keep the current order.
         removedPlacementIds:
           type: array
           items: { type: string, format: uuid }
@@ -59,7 +64,7 @@ widget:
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
     title: { $ref: "#/localized" }
     description:
-      description: Localized serialized TipTap document. The widget needs a body or material.
+      description: Localized serialized TipTap document. Use a separate block for text, a horizontal rule or a material. Existing mixed blocks can retain their original text fields.
       allOf: [{ $ref: "#/localized" }]
     material:
       description: Omit to keep the current material, or send null to remove it. Attachments must belong to this publication.
@@ -193,6 +198,12 @@ upload:
   properties:
     file: { type: string, format: binary }
     orderIndex: { type: integer, minimum: 0 }
+    purpose:
+      {
+        type: string,
+        enum: [attachment, material, download],
+        default: attachment,
+      }
 newProduct:
   type: object
   additionalProperties: false
@@ -250,6 +261,7 @@ detail:
               name: { type: string }
               mimeType: { type: string }
               orderIndex: { type: integer }
+              purpose: { type: string, enum: [attachment, material, download] }
 profile:
   type: object
   properties:

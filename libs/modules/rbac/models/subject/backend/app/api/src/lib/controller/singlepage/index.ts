@@ -194,7 +194,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     const profilePath = "/:id/social-module/profiles/:profileId";
     const publications = profilePath + "/publications";
     const publicationBodyLimit = new RequestBodyFitsLimitMiddleware({
-      maxBytes: publicationInlineImageLimits.maxTotalBytes + 1024 * 1024,
+      maxBytes: publicationInlineImageLimits.maxMediaBytes + 1024 * 1024,
       limitName: "publication upload limit",
     }).init();
     const publicationProducts = profilePath + "/publication-products";

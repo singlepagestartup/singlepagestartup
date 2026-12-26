@@ -1,7 +1,10 @@
 "use client";
 import "client-only";
 
+import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { publicationPrivateDownloadVariant } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { memo, useCallback } from "react";
+import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
 import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
@@ -29,7 +32,7 @@ export default function Client(props: IClientProps) {
   const hasContinuation =
     props.blogModuleArticle.variant === privatePublicationArticleVariant ||
     !managed;
-  const fallback = (
+  const fallback = props.inlineIndices?.length ? null : (
     <LockedContent
       articleId={articleId}
       language={language}
@@ -59,6 +62,8 @@ export default function Client(props: IClientProps) {
                 subjectId={data.id}
                 guest={!authenticated}
                 renderedIds={props.renderedIds}
+                orderIndex={props.orderIndex}
+                inlineIndices={props.inlineIndices}
                 hasContinuation={hasContinuation}
               />
             </QueryScopeProvider>
@@ -108,6 +113,8 @@ const AuthorizedFile = memo(function AuthorizedFile(
 interface IArticleWidgetsProps extends ILockedContentProps {
   subjectId: string;
   renderedIds?: string[];
+  orderIndex?: number;
+  inlineIndices?: number[];
   hasContinuation: boolean;
 }
 
@@ -247,19 +254,44 @@ function ArticleWidgets({
   articleId,
   subjectId,
   renderedIds,
+  orderIndex,
+  inlineIndices,
   hasContinuation,
   language,
   guest,
 }: IArticleWidgetsProps) {
-  const { blocks, files, denied, loading, error, retry } =
-    api.blogArticleWidgetContent({ articleId, subjectId, renderedIds });
+  const {
+    blocks: allBlocks,
+    files,
+    denied,
+    loading,
+    error,
+    retry,
+  } = api.blogArticleWidgetContent({ articleId, subjectId, renderedIds });
+  const blocks = allBlocks.filter(({ placement }) => {
+    if (orderIndex !== undefined)
+      return (
+        placement.variant === privateArticleWidgetPlacementVariant &&
+        placement.orderIndex === orderIndex
+      );
+    return (
+      placement.variant !== privateArticleWidgetPlacementVariant ||
+      !inlineIndices?.includes(placement.orderIndex)
+    );
+  });
   const inlineIds = new Set(
-    blocks.flatMap(({ widget }) =>
+    allBlocks.flatMap(({ widget }) =>
       widget.material ? [...publicationMaterialFileIds(widget.material)] : [],
     ),
   );
+  const visibleFiles = files.filter(
+    ({ data }) =>
+      (data.variant !== publicationPrivateMaterialVariant &&
+        data.variant !== publicationPrivateDownloadVariant) ||
+      inlineIds.has(data.fileStorageModuleFileId),
+  );
   const media = Object.fromEntries(
-    files.map(({ data, metadata }) => [
+    visibleFiles.map(({ data, metadata }) => [
       data.fileStorageModuleFileId,
       <AuthorizedFile
         key={data.id}
@@ -305,19 +337,22 @@ function ArticleWidgets({
           onRetry={() => void retry()}
         />
       )}
-      {(denied ||
-        (hasContinuation &&
-          !files.length &&
-          !blocks.length &&
-          !loading &&
-          !error)) && (
-        <LockedContent
-          articleId={articleId}
-          language={language}
-          managed={managed}
-          guest={guest}
-        />
-      )}
+      {!inlineIndices?.length &&
+        (orderIndex !== undefined
+          ? !loading && !error && !blocks.length
+          : denied ||
+            (hasContinuation &&
+              !visibleFiles.length &&
+              !blocks.length &&
+              !loading &&
+              !error)) && (
+          <LockedContent
+            articleId={articleId}
+            language={language}
+            managed={managed}
+            guest={guest}
+          />
+        )}
     </>
   );
   return (
@@ -325,7 +360,7 @@ function ArticleWidgets({
       language={language}
       loading={loading}
       files={
-        loading
+        loading || orderIndex !== undefined
           ? []
           : Object.entries(media).flatMap(([id, node]) =>
               inlineIds.has(id) ? [] : [node],

@@ -59,6 +59,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -72,7 +78,8 @@
       "title": "skill example 1",
       "description": "",
       "adminTitle": "skill example 1",
-      "slug": "skill-example-1"
+      "slug": "skill-example-1",
+      "deletedAt": null
     },
     {
       "id": "262df973-a038-4e70-ab1a-99939e6ff816",
@@ -83,7 +90,8 @@
       "title": "skill example 2",
       "description": "",
       "adminTitle": "skill example 2",
-      "slug": "skill-example-2"
+      "slug": "skill-example-2",
+      "deletedAt": null
     },
     {
       "id": "84dff4b4-b12e-48dc-adda-4e7c77cec65b",
@@ -94,7 +102,8 @@
       "title": "skill example 3",
       "description": "",
       "adminTitle": "skill example 3",
-      "slug": "skill-example-3"
+      "slug": "skill-example-3",
+      "deletedAt": null
     }
   ]
 }

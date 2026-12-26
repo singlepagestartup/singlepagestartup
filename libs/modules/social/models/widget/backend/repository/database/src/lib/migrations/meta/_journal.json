@@ -15,6 +15,13 @@
       "when": 1746275084006,
       "tag": "0001_aromatic_roland_deschain",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151243945,
+      "tag": "0002_military_madame_web",
+      "breakpoints": true
     }
   ]
 }

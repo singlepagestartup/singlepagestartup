@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   consistencyContext,
@@ -38,6 +39,18 @@ function storedWork(row: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async isEditable(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
+    const [eligible] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(and(eq(Table.id, id), activeRecord(Table), this.writeScope))
+      .limit(1);
+    return Boolean(eligible);
+  }
+
   protected override get writeScope() {
     return isNull(Table.bankQuote);
   }
@@ -68,8 +81,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ status: "paid", type: "history", variant: "currency-exchange" })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.type, "quote"),
+          // A past confirmation prevents a second exchange even after archival.
           sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${bankQuoteConfirmationVariant})`,
           sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
         ),
@@ -125,19 +140,27 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockBankQuote(id: string, senderWalletId: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [row] = await this.db
       .select({ terms: Table.bankQuote })
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           sql`${Table.bankQuote}->>'senderWalletId' = ${senderWalletId}`,
         ),
       )
       .for("update");
     if (row?.terms) {
+      await trackRepositoryRead(OrderTransaction, this.db, {
+        and: [{ column: "orderId", method: "eq", value: id }],
+      });
       const [confirmation] = await this.db
-        .select({ receiptId: OrderTransaction.transactionId })
+        .select({
+          receiptId: OrderTransaction.transactionId,
+          active: activeRecord(OrderTransaction),
+        })
         .from(OrderTransaction)
         .where(
           and(
@@ -145,6 +168,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
           ),
         );
+      if (confirmation && !confirmation.active) {
+        throw new Error("Conflict error. The bank quote was already confirmed");
+      }
       return {
         terms: { ...row.terms, id },
         receiptId: confirmation?.receiptId ?? null,
@@ -164,7 +190,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({
         status: duplicate ? "duplicate" : "paid",
       })
-      .where(and(eq(Table.id, id), isNotNull(Table.bankQuote)));
+      .where(
+        and(activeRecord(Table), eq(Table.id, id), isNotNull(Table.bankQuote)),
+      );
   }
 
   async fulfillmentForOrder(orderId: string) {
@@ -174,7 +202,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ work: Table.fulfillmentWork })
       .from(Table)
-      .where(eq(Table.id, orderId));
+      .where(and(activeRecord(Table), eq(Table.id, orderId)));
     return row?.work ? storedWork(row.work) : undefined;
   }
 
@@ -194,6 +222,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           inArray(Table.id, orderIds),
           eq(Table.type, "history"),
           sql`${work}->>'orderId' = ${Table.id}::text`,
@@ -207,7 +236,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .update(Table)
       .set({ fulfillmentWork: work })
-      .where(eq(Table.id, orderId))
+      .where(and(activeRecord(Table), eq(Table.id, orderId)))
       .returning({ work: Table.fulfillmentWork });
     if (!row?.work) {
       throw new Error("Not Found error. Order does not exist");
@@ -226,7 +255,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({
         fulfillmentWork: sql`${Table.fulfillmentWork} || ${patch}::jsonb`,
       })
-      .where(and(eq(Table.id, orderId), isNotNull(Table.fulfillmentWork)))
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.id, orderId),
+          isNotNull(Table.fulfillmentWork),
+        ),
+      )
       .returning({ work: Table.fulfillmentWork });
     if (!row?.work) {
       throw new Error("Not Found error. Order work does not exist");
@@ -244,6 +279,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Invoice)
       .where(
         and(
+          activeRecord(Invoice),
           eq(
             Invoice.id,
             sql`(${Table.fulfillmentWork}->'resultInvoice'->>'id')::uuid`,
@@ -257,6 +293,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           or(
             eq(Table.status, "paid"),
             and(
@@ -280,8 +317,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ work })
       .from(Table)
       .where(
-        sql`${work}->>'paid' is not null and (${work}->>'paidDispatchedAt' is null or
+        and(
+          activeRecord(Table),
+          sql`${work}->>'paid' is not null and (${work}->>'paidDispatchedAt' is null or
         (${work}->>'receiptFileId' is null and (${work}->>'paidDispatchedAt')::timestamptz < now() - interval '5 minutes'))`,
+        ),
       )
       .orderBy(asc(Table.updatedAt), asc(Table.id))
       .limit(limit);
@@ -313,7 +353,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(eq(Table.id, props.id))
+      .where(and(activeRecord(Table), eq(Table.id, props.id)))
       .for(props.mode ?? "update");
   }
 }

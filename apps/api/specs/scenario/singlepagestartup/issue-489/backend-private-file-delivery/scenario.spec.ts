@@ -5,15 +5,19 @@
  * Then the response reflects the grants and associations at request time.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, exists } from "drizzle-orm";
+import { basename } from "node:path";
+import { and, eq, exists, like } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { PrivateDirectory } from "@sps/providers-file-storage";
+import { PublicUpload } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/startup/public-upload";
+import { StoredFiles } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/startup/stored-files";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { FILE_STORAGE_FOLDER, KV_PROVIDER } from "@sps/shared-utils";
 import {
   createAppAssembly,
   configureRecordAccess,
   type FindServiceProps,
+  type IRepository,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
@@ -34,13 +38,16 @@ import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/s
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { Service as ChatMembership } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/membership";
-import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
+import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
+import {
+  purgeFixture,
+  purgePrivateFileFixture,
+} from "../../../../../../../tools/testing/purge-fixture";
 import { getApiUrl, getRequiredEnv } from "../../issue-152/test-utils/env";
 
-interface IRecordService {
-  findById(input: { id: string }): Promise<unknown>;
-  delete(input: { id: string }): Promise<unknown>;
+interface IFixtureService {
+  repository: IRepository;
 }
 
 const filesRoute = "/api/file-storage/files";
@@ -78,15 +85,8 @@ function only(column: string, value: string): FindServiceProps {
   return { params: { filters: { and: [{ column, method: "eq", value }] } } };
 }
 
-async function removeRow(service: IRecordService, id: string) {
-  if (await service.findById({ id })) {
-    await service.delete({ id });
-  }
-  expect(await service.findById({ id })).toBeFalsy();
-}
-
-function trackRow<T extends { id: string }>(service: IRecordService, row: T) {
-  cleanups.push(() => removeRow(service, row.id));
+function trackRow<T extends { id: string }>(service: IFixtureService, row: T) {
+  cleanups.push(() => purgeFixture(service.repository, row.id));
   return row;
 }
 
@@ -140,7 +140,6 @@ function fixtures() {
     {
       create: (route, row) =>
         subject.repository.issueRecordPermissions([`${route}/${row.id}`]),
-      remove: (path) => subject.repository.removeRecordPermissions([path]),
       visibility: () => subject.repository.recordVisibility(),
     },
     assembly,
@@ -187,15 +186,12 @@ function fixtures() {
       permission,
       await permission.create({ data: { path, type: "HTTP", method } }),
     );
-    return trackRow(
-      rolesToPermissions,
-      await rolesToPermissions.create({
-        data: { permissionId: match.id, roleId },
-      }),
-    );
+    return rolesToPermissions.create({
+      data: { permissionId: match.id, roleId },
+    });
   };
 
-  const uploadFixture = (cleanupLinks?: (id: string) => Promise<void>) => {
+  const uploadFixture = () => {
     const name = `issue-489-${randomUUID()}.png`;
     const rows = () =>
       getDrizzle({})
@@ -209,8 +205,15 @@ function fixtures() {
     cleanups.push(async () => {
       // The upload can commit before a failed HTTP response supplies its File ID.
       for (const { id, storedPath, digest: storedDigest } of await rows()) {
+        const db = getDrizzle({});
         if (storedDigest) {
-          await files.privateContent.delete({ id });
+          await purgePrivateFileFixture(files, { id });
+          expect(
+            await db.$count(
+              Permission,
+              like(Permission.path, contentPath(id, "%")),
+            ),
+          ).toBe(0);
           expect(await files.privateContent.metadataByIds([id])).toEqual([]);
           // The File foreign key removes remaining private placements.
           expect(
@@ -222,20 +225,42 @@ function fixtures() {
             new PrivateDirectory().read(id, digest, png.length),
           ).rejects.toMatchObject({ code: "ENOENT" });
         } else {
-          await expectStatus(`${filesRoute}/${id}`, 200, {
-            method: "DELETE",
-            headers: operatorHeaders(),
+          const objectName = basename(storedPath);
+          expect(storedPath).toBe(`/${FILE_STORAGE_FOLDER}/${objectName}`);
+          await files.repository.withPublicObjectLock(objectName, async () => {
+            await purgeFixture(files.repository, id);
+            // The API and the test runner can have different working directories.
+            const storage = new StoredFiles(files, new PublicUpload(files));
+            await storage.removeLocal({ id, file: storedPath });
           });
           await expectStatus(`/public${storedPath}`, 404);
+          // Only the upload receipt for this fixture belongs to the test.
+          const uploads = await db
+            .select({ id: BroadcastMessage.id })
+            .from(BroadcastMessage)
+            .innerJoin(
+              BroadcastDelivery,
+              eq(BroadcastDelivery.messageId, BroadcastMessage.id),
+            )
+            .innerJoin(
+              BroadcastChannel,
+              eq(BroadcastChannel.id, BroadcastDelivery.channelId),
+            )
+            .where(
+              and(
+                eq(BroadcastChannel.slug, "file-storage-object-cleanup"),
+                like(BroadcastMessage.payload, `%"fileId":"${id}"%`),
+              ),
+            );
+          for (const upload of uploads)
+            await purgeFixture(
+              subject.modules.broadcast.channel.module.message.repository,
+              upload.id,
+            );
         }
       }
       expect(await rows()).toEqual([]);
     });
-    if (cleanupLinks) {
-      cleanups.push(async () => {
-        for (const { id } of await rows()) await cleanupLinks(id);
-      });
-    }
     return {
       name,
       file: new File([png], name, { type: "application/octet-stream" }),
@@ -400,26 +425,27 @@ it("serves one protected File UUID to two members and applies each role and meth
   });
 
   const { rolesToPermissions } = subject.module.role.module;
-  await removeRow(rolesToPermissions, headGrant.id);
+  const revoked = await rolesToPermissions.delete({ id: headGrant.id });
+  // Removing the final grant must not open public access or fall through to the template.
+  await expectPrivateDenial(path, 403, undefined, "HEAD");
   for (const member of [first, second]) {
-    await expectPrivateDenial(path, 404, member.headers, "HEAD");
+    await expectPrivateDenial(path, 403, member.headers, "HEAD");
     await expectPrivate(path, member.headers);
   }
-  trackRow(
-    rolesToPermissions,
-    await rolesToPermissions.create({
-      data: { roleId: sharedRole.id, permissionId: headGrant.permissionId },
-    }),
-  );
+  await rolesToPermissions.restore({
+    id: headGrant.id,
+    deletedAt: revoked.deletedAt!.toISOString(),
+  });
+  await expectPrivate(path, first.headers, "HEAD");
 
   const { subjectsToRoles, subjectsToFileStorageModuleFiles } = subject.module;
-  await removeRow(subjectsToRoles, firstGrant.id);
+  await subjectsToRoles.delete({ id: firstGrant.id });
   await expectPrivateDenial(path, 403, first.headers);
   await expectPrivateDenial(path, 403, first.headers, "HEAD");
   await expectPrivate(path, second.headers);
   await expectPrivate(path, second.headers, "HEAD");
   await assignRole(first.id, sharedRole.id);
-  await removeRow(subjectsToRoles, secondGrant.id);
+  await subjectsToRoles.delete({ id: secondGrant.id });
   await expectPrivate(path, first.headers);
   await expectPrivate(path, first.headers, "HEAD");
   await expectPrivateDenial(path, 403, second.headers);
@@ -428,7 +454,11 @@ it("serves one protected File UUID to two members and applies each role and meth
   await expectPrivate(path, second.headers);
   await expectPrivate(path, second.headers, "HEAD");
 
-  async function linkFile(subjectId: string, fileStorageModuleFileId: string, variant = "owner") {
+  async function linkFile(
+    subjectId: string,
+    fileStorageModuleFileId: string,
+    variant = "owner",
+  ) {
     return trackRow(
       subjectsToFileStorageModuleFiles,
       await subjectsToFileStorageModuleFiles.create({
@@ -441,25 +471,25 @@ it("serves one protected File UUID to two members and applies each role and meth
   await expectPrivateDenial(path, 403, owner.headers);
   // The ownership link does not grant the route at the middleware boundary.
   await expectPrivateDenial(oldPath, 403, owner.headers);
+  await expectPrivateDenial(oldPath, 401, first.headers);
   const personal = await newRole();
   await assignRole(owner.id, personal.id);
   const ownerGet = await grant("GET", oldPath, personal.id);
   const ownerHead = await grant("HEAD", oldPath, personal.id);
   await expectPrivate(oldPath, owner.headers);
   await expectPrivate(oldPath, owner.headers, "HEAD");
-  await removeRow(rolesToPermissions, ownerGet.id);
-  await expectPrivateDenial(oldPath, 404, owner.headers);
+  await rolesToPermissions.delete({ id: ownerGet.id });
+  await expectPrivateDenial(oldPath, 403, owner.headers);
   await expectPrivate(oldPath, owner.headers, "HEAD");
-  await expectPrivateDenial(oldPath, 401, first.headers);
 
-  await removeRow(rolesToPermissions, ownerHead.id);
-  await removeRow(subjectsToFileStorageModuleFiles, ownerLink.id);
+  await rolesToPermissions.delete({ id: ownerHead.id });
+  await subjectsToFileStorageModuleFiles.delete({ id: ownerLink.id });
   await linkFile(owner.id, other.id);
   const successor = await actor("new-owner");
   await linkFile(successor.id, target.id);
   await linkFile(owner.id, target.id, "default");
-  await expectPrivateDenial(oldPath, 404, owner.headers);
-  await expectPrivateDenial(oldPath, 404, owner.headers, "HEAD");
+  await expectPrivateDenial(oldPath, 403, owner.headers);
+  await expectPrivateDenial(oldPath, 403, owner.headers, "HEAD");
   const otherPersonalPath = contentPath(other.id, owner.id);
   const successorPath = contentPath(target.id, successor.id);
   await expectPrivateDenial(otherPersonalPath, 404, owner.headers);
@@ -482,8 +512,8 @@ it("serves one protected File UUID to two members and applies each role and meth
     await expectPrivateDenial(personalPath, 404, member.headers, "HEAD");
     const personalHeadGrant = await grant("HEAD", personalPath, sharedRole.id);
     await expectPrivate(personalPath, member.headers, "HEAD");
-    await removeRow(rolesToPermissions, personalHeadGrant.id);
-    await expectPrivateDenial(personalPath, 404, member.headers, "HEAD");
+    await rolesToPermissions.delete({ id: personalHeadGrant.id });
+    await expectPrivateDenial(personalPath, 403, member.headers, "HEAD");
   }
 
   for (const [key, status] of [
@@ -552,7 +582,6 @@ async function chatUpload() {
     return profile.id;
   };
   const membership = new ChatMembership(subject);
-  const grants = new ChatGrants(subject);
   const personalRoles = new Set<string>();
   const trackPersonalRole = (subjectId: string) => {
     if (personalRoles.has(subjectId)) return;
@@ -561,7 +590,8 @@ async function chatUpload() {
       const [role] = await subject.module.role.find(
         only("slug", `subject-${subjectId}`),
       );
-      if (role) await removeRow(subject.module.role, role.id);
+      if (role?.variant === "personal")
+        await purgeFixture(subject.module.role.repository, role.id);
     });
   };
   const createChat = async (ownerId: string, profileId: string) => {
@@ -573,21 +603,8 @@ async function chatUpload() {
         requestedSocialModuleProfileId: profileId,
         autoBootstrapProfile: false,
       });
-    cleanups.push(async () => {
-      if (await social.chat.findById({ id: chat.id })) {
-        const members = await social.profilesToChats.find(
-          only("chatId", chat.id),
-        );
-        for (const member of members) {
-          if (member.profileId !== profileId)
-            await membership.remove(ownerId, chat.id, member.profileId);
-        }
-        await grants.remove(chat.id, ownerId);
-        await subject.socialChatSettings.deleteChat(chat.id);
-      }
-      await removeRow(social.thread, thread.id);
-      expect(await social.chat.findById({ id: chat.id })).toBeFalsy();
-    });
+    cleanups.push(() => purgeFixture(social.chat.repository, chat.id));
+    cleanups.push(() => purgeFixture(social.thread.repository, thread.id));
     return { chat, thread };
   };
   const authorProfile = await profileFor(author.id);
@@ -600,10 +617,9 @@ async function chatUpload() {
       profileId,
       history: "all",
     });
-    cleanups.push(async () => {
-      if (await social.profilesToChats.findById({ id: invitation.id }))
-        await membership.remove(author.id, chat.id, profileId);
-    });
+    cleanups.push(() =>
+      purgeFixture(social.profilesToChats.repository, invitation.id),
+    );
     return invitation;
   };
   const removeMember = (profileId: string) =>
@@ -614,21 +630,7 @@ async function chatUpload() {
   await grant("POST", postPath, postingRole.id);
   await assignRole(author.id, postingRole.id);
   const sourceSystemId = `issue-489-${randomUUID()}`;
-  const { name, file } = uploadFixture(async (fileId) => {
-    const { permission, rolesToPermissions } = subject.module.role.module;
-    const permissions = await permission.find({
-      params: {
-        filters: { and: [{ column: "path", method: "like", value: fileId }] },
-      },
-    });
-    for (const entry of permissions) {
-      for (const link of await rolesToPermissions.find(
-        only("permissionId", entry.id),
-      ))
-        await removeRow(rolesToPermissions, link.id);
-      await removeRow(permission, entry.id);
-    }
-  });
+  const { name, file } = uploadFixture();
   const deliveryChannel = only("slug", "rbac-social-message-delivery");
   const [existingChannel] = await broadcast.channel.find(deliveryChannel);
   cleanups.push(async () => {
@@ -704,7 +706,7 @@ async function chatUpload() {
             expect(await broadcast.channel.findById(removed)).toBeFalsy();
         }
       }
-      await removeRow(social.message, id);
+      await purgeFixture(social.message.repository, id);
       const byMessage = only("messageId", id);
       expect(
         await Promise.all([
@@ -925,7 +927,7 @@ it("stores a scoped Social message upload privately and checks current group mem
   await expectPrivate(path, author.headers);
   await join(reader.id, readerProfile);
   await expectPrivate(path, reader.headers);
-  await removeRow(social.messagesToFileStorageModuleFiles, placement.id);
+  await social.messagesToFileStorageModuleFiles.delete({ id: placement.id });
   await expectPrivateDenial(path, 404, author.headers);
   await expectPrivateDenial(path, 404, seek);
 });
@@ -960,21 +962,25 @@ it("lets a root administrator read an ordinary chat and its files without joinin
   await expectStatus(adminPath, 200, options);
   const attempt = randomUUID();
   await expect(
-    rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate({
-      host: getApiUrl(),
-      id: admin.id,
-      socialModuleProfileId: adminProfile,
-      socialModuleChatId: chat.id,
-      socialModuleThreadId: thread.id,
-      options,
-      data: {
-        description: "Observer post",
-        sourceSystemId: attempt,
-        files: [new File(["notes"], "notes.txt", { type: "text/plain" })],
+    rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
+      {
+        host: getApiUrl(),
+        id: admin.id,
+        socialModuleProfileId: adminProfile,
+        socialModuleChatId: chat.id,
+        socialModuleThreadId: thread.id,
+        options,
+        data: {
+          description: "Observer post",
+          sourceSystemId: attempt,
+          files: [new File(["notes"], "notes.txt", { type: "text/plain" })],
+        },
       },
-    }),
+    ),
   ).rejects.toMatchObject({ status: 404 });
-  expect(await social.message.find(only("sourceSystemId", attempt))).toEqual([]);
+  expect(await social.message.find(only("sourceSystemId", attempt))).toEqual(
+    [],
+  );
   await expect(
     rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdMessageUpdate({
       host: getApiUrl(),
@@ -993,7 +999,7 @@ it("lets a root administrator read an ordinary chat and its files without joinin
   await expectPrivateRange(path, seek);
   expect(await membership()).toEqual([]);
 
-  await removeRow(subjectsToRoles, grant.id);
+  await subjectsToRoles.delete({ id: grant.id });
   expect(await subject.isAuthorizedService.hasRootPermission(admin.id)).toBe(
     false,
   );
@@ -1087,22 +1093,7 @@ it("lets an active Blog administrator manage private files and exact read permis
       expect(saved.map(({ roleId }) => roleId).sort()).toEqual(expectedRoleIds);
     }
   };
-  const cleanupArticleFile = async (id: string) => {
-    for (const placement of await placements.placementsForFiles([id])) {
-      await removeRow(placements, placement.id);
-    }
-    for (const entry of await permissionsForFile(id)) {
-      const byPermission = only("permissionId", entry.id);
-      for (const assignment of await rolesToPermissions.find(byPermission)) {
-        await removeRow(rolesToPermissions, assignment.id);
-      }
-      await removeRow(permission, entry.id);
-      expect(await rolesToPermissions.find(byPermission)).toEqual([]);
-    }
-    expect(await permissionsForFile(id)).toEqual([]);
-  };
-
-  const rejectedUpload = uploadFixture(cleanupArticleFile);
+  const rejectedUpload = uploadFixture();
   await expect(
     rbacModuleSubjectApi.blogArticlePrivateFiles({
       articleId: first.id,
@@ -1130,8 +1121,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     }),
   ).rejects.toMatchObject({ status: 401 });
   expect(await rejectedUpload.rows()).toEqual([]);
-  const { file: invalidFile, rows: invalidRows } =
-    uploadFixture(cleanupArticleFile);
+  const { file: invalidFile, rows: invalidRows } = uploadFixture();
   const invalidOrder = upload(invalidFile, firstRole.id, -1);
   const clientSelectedPath = {
     ...upload(invalidFile, firstRole.id, 0),
@@ -1190,8 +1180,8 @@ it("lets an active Blog administrator manage private files and exact read permis
     }),
   ).resolves.toEqual({ files: [] });
 
-  const firstUpload = uploadFixture(cleanupArticleFile);
-  const secondUpload = uploadFixture(cleanupArticleFile);
+  const firstUpload = uploadFixture();
+  const secondUpload = uploadFixture();
   const firstResult = await rbacModuleSubjectApi.blogArticlePrivateFileChange({
     articleId: first.id,
     data: upload(firstUpload.file, firstRole.id, 2),
@@ -1334,7 +1324,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     }
   }
 
-  const rollbackUpload = uploadFixture(cleanupArticleFile);
+  const rollbackUpload = uploadFixture();
   const rollback = new Error("Roll back the Blog private file fixture");
   let rolledBackFileId = "";
   await expect(
@@ -1499,7 +1489,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     async () => {
       const saved = trackRow(
         widgets,
-        await widgets.createProtectedText(content(randomUUID())),
+        await widgets.createPublicationWidget(content(randomUUID())),
       );
       await subject.protectedContent.setRole(
         widgetRoute + "/" + saved.id,
@@ -1720,7 +1710,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   );
   expect(ids(await read(b))).toEqual([introLink.id]);
 
-  await removeRow(subjectsToRoles, adminGrant.id);
+  await subjectsToRoles.delete({ id: adminGrant.id });
   await denied(widgetPath, admin.headers);
   await denied(widgetRoute + "/" + detached.id, admin.headers);
   expect(
@@ -1736,7 +1726,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
       options: adminOptions,
     }),
   ).rejects.toMatchObject({ status: 403 });
-  await removeRow(subjectsToRoles, member.id);
+  await subjectsToRoles.delete({ id: member.id });
   await denied(widgetPath, a.headers);
   await denied(placementPath, a.headers);
   expect(ids(await read(a))).toEqual([introLink.id]);

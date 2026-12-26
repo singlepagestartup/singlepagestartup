@@ -14,7 +14,7 @@ import {
   IContentSdkAdapter,
 } from "./types";
 
-const defaultOperations = [
+const summaryOperations = [
   "find",
   "count",
   "get",
@@ -22,6 +22,14 @@ const defaultOperations = [
   "update",
   "delete",
 ] as const satisfies readonly IContentOperation[];
+
+// Keep the full directory below the tool-response limit by listing the new
+// operations once. Entity schemas always advertise their complete operation set.
+export const additionalOperations = ["restore", "destroy"] as const;
+const defaultOperations = [
+  ...summaryOperations,
+  ...additionalOperations,
+] as const;
 
 interface IContentEntityRef {
   key: IContentEntityKey;
@@ -446,7 +454,7 @@ export function summarizeContentModules(
     const entitySummary = {
       id: ref.name,
       label: ref.kind === "relation" ? summarizeRelationLabel(ref) : ref.label,
-      operations: ref.operations,
+      operations: registry ? ref.operations : summaryOperations,
     };
 
     if (ref.kind === "model") {

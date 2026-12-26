@@ -191,6 +191,133 @@ describe("author publications", () => {
   const second = "41ddab0f-27dc-4ba3-b42d-f56f1dde9ce9";
   const request = { ...input(), visibility: "private" };
 
+  it("accepts download blocks but never embeds private content or duplicate positions in the public body", () => {
+    const file = {
+      type: "download",
+      attrs: { src: "draft:" + product, name: "presentation.png" },
+    };
+    const slot = { type: "protectedBlock", attrs: { orderIndex: 0 } };
+    const description = (...content: object[]) => ({
+      en: JSON.stringify({ type: "doc", content }),
+    });
+    const input = { ...request, description: description(file, slot) };
+    expect(publicationCreateSchema.parse(input).description).toEqual(
+      input.description,
+    );
+    const update = { title: input.title, description: input.description };
+    expect(
+      publicationUpdateSchema.safeParse({ ...update, visibility: "private" })
+        .success,
+    ).toBe(true);
+    expect(
+      publicationUpdateSchema.safeParse({ ...update, visibility: "public" })
+        .success,
+    ).toBe(false);
+    expect(
+      publicationCreateSchema.safeParse({ ...input, visibility: "public" })
+        .success,
+    ).toBe(false);
+    for (const invalid of [
+      description(slot, slot),
+      description({ ...slot, attrs: { orderIndex: 0, fileId: second } }),
+      description({ ...slot, attrs: { orderIndex: 0.5 } }),
+      description({ ...file, attrs: { ...file.attrs, name: "../secret.pdf" } }),
+      description({
+        ...file,
+        attrs: { ...file.attrs, src: "/api/private-media/files/" + product },
+      }),
+    ]) {
+      expect(
+        publicationCreateSchema.safeParse({ ...request, description: invalid })
+          .success,
+      ).toBe(false);
+    }
+  });
+
+  it("accepts photo slides in either introduction and rejects mixed, empty or nested carousels", () => {
+    const first = `draft:${product}`;
+    const photos = [first, `draft:${second}`];
+    const slider = { type: "slider", attrs: { id: null, photos } };
+    const body = (node: object) =>
+      JSON.stringify({ type: "doc", content: [node] });
+    for (const visibility of ["public", "private"]) {
+      const description = { en: body(slider) };
+      expect(
+        publicationCreateSchema.parse({ ...request, visibility, description })
+          .description,
+      ).toEqual(description);
+    }
+    for (const node of [
+      { type: "paragraph", content: [slider] },
+      { ...slider, attrs: { title: "Title", photos } },
+      { ...slider, attrs: { id: "other", photos } },
+      ...[[], [first, first], ["https://example.test/a.jpg"], [first, 42]].map(
+        (photos) => ({ ...slider, attrs: { photos } }),
+      ),
+    ]) {
+      expect(
+        publicationCreateSchema.safeParse({
+          ...request,
+          description: { en: body(node) },
+        }).success,
+      ).toBe(false);
+    }
+    expect(
+      publicationCreateSchema.safeParse({
+        ...request,
+        subtitle: { en: body(slider) },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("allows a standalone video as the entire public body but rejects mixed, nested and external videos", () => {
+    const src = `draft:${product}`;
+    const video = { type: "video", attrs: { src } };
+    const body = (node: object) =>
+      JSON.stringify({ type: "doc", content: [node] });
+    for (const visibility of ["public", "private"]) {
+      const description = { en: body(video) };
+      expect(
+        publicationCreateSchema.parse({ ...request, visibility, description })
+          .description,
+      ).toEqual(description);
+    }
+    for (const node of [
+      { ...video, attrs: { src, title: "Title" } },
+      { ...video, attrs: { src: "https://example.test/clip.mp4" } },
+      {
+        ...video,
+        attrs: {
+          src: `/public/file-storage/dynamic/publication-images/${product}.webp`,
+        },
+      },
+      { type: "paragraph", content: [video] },
+      { ...video, content: [{ type: "text", text: "caption" }] },
+    ]) {
+      expect(
+        publicationCreateSchema.safeParse({
+          ...request,
+          description: { en: body(node) },
+        }).success,
+      ).toBe(false);
+    }
+    expect(
+      publicationCreateSchema.safeParse({
+        ...request,
+        subtitle: { en: body(video) },
+      }).success,
+    ).toBe(false);
+    expect(
+      publicationCreateSchema.safeParse({
+        ...request,
+        description: {
+          en: body(video),
+          ru: body({ type: "image", attrs: { src, alt: "" } }),
+        },
+      }).success,
+    ).toBe(false);
+  });
+
   it("accepts a photo-only public introduction and confines images to that field", () => {
     const image = {
       type: "image",

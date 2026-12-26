@@ -1,0 +1,1 @@
+ALTER TABLE "cm_step" ADD COLUMN "deleted_at" timestamp (3) with time zone;

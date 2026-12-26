@@ -9,6 +9,22 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.provider === "wallet" || record.variant === "service-result") {
+      throw new Error(
+        "Permission error. Wallet checkout invoices are server managed",
+      );
+    }
+    if (record.status === "paid") {
+      throw new Error(
+        "Conflict error. Paid invoices belong to the payment history",
+      );
+    }
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -80,19 +96,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  override async delete(props: { id: string }) {
-    const invoice = await this.findById({ id: props.id });
-    if (
-      invoice?.provider === "wallet" ||
-      invoice?.variant === "service-result"
-    ) {
-      throw new Error(
-        "Permission error. Wallet checkout invoices are server managed",
-      );
-    }
-    return super.delete(props);
-  }
-
   issueServiceInvoice(amount: string) {
     if (!consistencyContext.getStore()?.database)
       throw new Error(
@@ -135,6 +138,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "Conflict error. The issued service invoice is no longer available for this payment",
       );
     return invoice;
+  }
+
+  async discardRejectedCheckout(id: string, provider: string) {
+    await this.lockForSettlement(id);
+    const invoice = await this.findById({ id });
+    if (
+      !invoice ||
+      invoice.variant !== "default" ||
+      invoice.provider !== provider ||
+      provider === "wallet" ||
+      invoice.providerId ||
+      invoice.paymentUrl ||
+      !["open", "draft"].includes(invoice.status)
+    ) {
+      throw new Error("Conflict error. The invoice is not a rejected checkout");
+    }
+    await this.purgeForMaintenance(id);
   }
 
   async reopenServiceInvoice(id: string, provider: string, status: string) {

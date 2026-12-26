@@ -10,6 +10,26 @@ import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/reposi
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (!record.variant.startsWith("provider-")) {
+      return;
+    }
+    if (action === "restore") {
+      throw new Error(
+        "Conflict error. Reconnect this provider through the Subject provider connection",
+      );
+    }
+    const history = await this.repository.hasConnectionExecution(record.id);
+    if (history || record.variant === "provider-connection-history") {
+      throw new Error(
+        "Conflict error. The provider connection is retained for its history",
+      );
+    }
+  }
+
   declare repository: Repository;
 
   notificationEmail(subjectId: string) {

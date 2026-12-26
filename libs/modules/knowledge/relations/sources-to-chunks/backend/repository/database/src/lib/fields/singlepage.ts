@@ -17,4 +17,8 @@ export const fields = {
     .uuid("ck_id")
     .notNull()
     .references(() => Chunk.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

@@ -113,6 +113,12 @@
         "label": "Opening Digest",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -135,7 +141,8 @@
       "nextActionAt": null,
       "timer": {},
       "openingKey": "Opening Key example 1",
-      "openingDigest": "Opening Digest example 1"
+      "openingDigest": "Opening Digest example 1",
+      "deletedAt": null
     },
     {
       "id": "b4fa8856-fefc-4245-a651-14d3dcb0778d",
@@ -155,7 +162,8 @@
       "nextActionAt": null,
       "timer": {},
       "openingKey": "Opening Key example 2",
-      "openingDigest": "Opening Digest example 2"
+      "openingDigest": "Opening Digest example 2",
+      "deletedAt": null
     },
     {
       "id": "ed6c19ea-8f15-4325-a19e-26f9fb0ef858",
@@ -175,7 +183,8 @@
       "nextActionAt": null,
       "timer": {},
       "openingKey": "Opening Key example 3",
-      "openingDigest": "Opening Digest example 3"
+      "openingDigest": "Opening Digest example 3",
+      "deletedAt": null
     }
   ]
 }

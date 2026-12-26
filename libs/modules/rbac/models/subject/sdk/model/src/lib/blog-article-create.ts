@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
 import {
   publicPublicationImageId,
+  publicPublicationDownloadId,
+  publicPublicationVideoId,
   publicationDraftImageId,
 } from "@sps/shared-utils";
 import type { IAuthorSummary } from "@sps/social/models/profile/sdk/model";
@@ -20,7 +22,11 @@ export interface IArticleCreateResult {
 }
 const uuid = z.uuid();
 type TContentIssue =
-  "required" | "too-long" | "invalid-link" | "invalid-content";
+  | "required"
+  | "too-long"
+  | "too-many-files"
+  | "invalid-link"
+  | "invalid-content";
 
 export class ArticleContentError extends Error {
   constructor(
@@ -48,7 +54,8 @@ function exact(value: Record<string, unknown>, fields: string[]) {
 function richText(
   value: string,
   subtitle: boolean,
-  publicationImages = false,
+  publicationMedia = false,
+  protectedBlocks = false,
 ): string {
   if (value.length > (subtitle ? 20000 : 100000))
     invalid("Article text is too large", "too-long");
@@ -60,7 +67,8 @@ function richText(
   }
   let nodes = 0;
   let visible = "";
-  let hasImage = false;
+  let hasMedia = false;
+  const positions = new Set<number>();
   const visit = (node: unknown, depth: number) => {
     if (++nodes > 5000 || depth > 20 || !record(node))
       invalid("Invalid or excessive Article rich text");
@@ -79,14 +87,27 @@ function richText(
         "hardBreak",
         "horizontalRule",
       ].includes(String(node.type)) &&
-      !(publicationImages && node.type === "image")
+      !(
+        publicationMedia &&
+        (node.type === "download" ||
+          node.type === "protectedBlock" ||
+          node.type === "image" ||
+          node.type === "video" ||
+          node.type === "slider")
+      )
     )
       invalid("Unsupported Article rich text node");
     if (depth === 0 && node.type !== "doc")
       invalid("Article rich text must be a document");
     if (node.type === "doc" && depth !== 0)
       invalid("Nested rich text documents are unsupported");
-    if (node.type === "image") {
+    if (
+      node.type === "download" ||
+      node.type === "protectedBlock" ||
+      node.type === "image" ||
+      node.type === "video" ||
+      node.type === "slider"
+    ) {
       if (
         depth !== 1 ||
         !record(node.attrs) ||
@@ -94,9 +115,75 @@ function richText(
         node.content !== undefined ||
         node.marks !== undefined
       ) {
-        invalid("Images must be standalone blocks in the publication body");
+        invalid("Media must be standalone blocks in the publication body");
+      }
+      if (node.type === "protectedBlock") {
+        exact(node.attrs, ["orderIndex"]);
+        const index = node.attrs.orderIndex;
+        if (
+          typeof index !== "number" ||
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index > 2147483647 ||
+          !protectedBlocks ||
+          positions.has(index)
+        ) {
+          invalid("Invalid publication block position");
+        }
+        positions.add(index);
+        hasMedia = true;
+        return;
+      }
+      if (node.type === "download") {
+        exact(node.attrs, ["src", "name"]);
+        const { src, name } = node.attrs;
+        if (
+          typeof src !== "string" ||
+          (!publicPublicationDownloadId(src) &&
+            !publicationDraftImageId(src)) ||
+          typeof name !== "string" ||
+          !name.trim() ||
+          name.length > 180 ||
+          /[\x00-\x1f\x7f/\\]/.test(name)
+        ) {
+          invalid("Invalid publication download");
+        }
+        hasMedia = true;
+        return;
+      }
+      if (node.type === "slider") {
+        exact(node.attrs, ["id", "photos"]);
+        const { id, photos } = node.attrs;
+        if (
+          (id != null && !uuid.safeParse(id).success) ||
+          !Array.isArray(photos) ||
+          !photos.length ||
+          new Set(photos).size !== photos.length ||
+          photos.some(
+            (src) =>
+              typeof src !== "string" ||
+              (!publicationDraftImageId(src) && !publicPublicationImageId(src)),
+          )
+        ) {
+          invalid(
+            "Select distinct photos from this publication for the carousel",
+          );
+        }
+        hasMedia = true;
+        return;
       }
       const { src, alt } = node.attrs;
+      if (node.type === "video") {
+        exact(node.attrs, ["src"]);
+        if (
+          typeof src !== "string" ||
+          (!publicationDraftImageId(src) && !publicPublicationVideoId(src))
+        ) {
+          invalid("Select a video from this publication");
+        }
+        hasMedia = true;
+        return;
+      }
       exact(node.attrs, ["src", "alt"]);
       if (
         typeof src !== "string" ||
@@ -111,7 +198,7 @@ function richText(
       ) {
         invalid("Invalid publication photo description");
       }
-      hasImage = true;
+      hasMedia = true;
       return;
     }
     if (node.text !== undefined) {
@@ -219,7 +306,7 @@ function richText(
     }
   };
   visit(document, 0);
-  if (!visible.trim() && !hasImage) return "";
+  if (!visible.trim() && !hasMedia) return "";
   if (subtitle && visible.length > 500)
     invalid("Article summary is too long", "too-long");
   return JSON.stringify(document);
@@ -227,7 +314,7 @@ function richText(
 function localeMap(
   value: unknown,
   kind: "title" | "subtitle" | "description",
-  publicationImages = false,
+  scope?: "widget" | "publication" | "private-publication",
 ) {
   if (!record(value)) invalid("Article localized text must be an object");
   exact(value, ["en", "ru"]);
@@ -239,7 +326,9 @@ function localeMap(
       invalid("Article localized values must be strings");
     const trimmed = text.trim();
     if (!trimmed) continue;
-    if (kind === "title") {
+    if (scope === "widget" && trimmed === publicationDivider) {
+      result[locale] = publicationDivider;
+    } else if (kind === "title") {
       if (trimmed.length > 160 || /[<>\u0000-\u001f]/.test(trimmed))
         throw new ArticleContentError(
           "Invalid Article title",
@@ -249,7 +338,12 @@ function localeMap(
       result[locale] = trimmed;
     } else {
       try {
-        const rich = richText(trimmed, kind === "subtitle", publicationImages);
+        const rich = richText(
+          trimmed,
+          kind === "subtitle",
+          scope === "publication" || scope === "private-publication",
+          scope === "private-publication",
+        );
         if (rich) result[locale] = rich;
       } catch (error) {
         if (error instanceof ArticleContentError) error.path.push(kind, locale);
@@ -260,25 +354,32 @@ function localeMap(
   return result;
 }
 
+export const publicationDivider = JSON.stringify({
+  type: "doc",
+  content: [{ type: "horizontalRule" }],
+});
+
 export function parseArticleWidgetText({
   title = {},
   description = {},
 }: Record<string, unknown>) {
   return {
     title: localeMap(title, "title"),
-    description: localeMap(description, "description"),
+    description: localeMap(description, "description", "widget"),
   };
 }
 
 export function parseArticleContent(
   value: Record<string, unknown>,
-  publicationImages = false,
+  publicationMedia = false,
 ): IArticleContentInput {
   const title = localeMap(value.title, "title");
+  const publicationScope =
+    value.visibility === "private" ? "private-publication" : "publication";
   const description = localeMap(
     value.description,
     "description",
-    publicationImages,
+    publicationMedia ? publicationScope : undefined,
   );
   const subtitle =
     value.subtitle === undefined ? {} : localeMap(value.subtitle, "subtitle");

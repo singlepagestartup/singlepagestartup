@@ -15,6 +15,13 @@
       "when": 1796335651696,
       "tag": "0001_living_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151235961,
+      "tag": "0002_superb_swarm",
+      "breakpoints": true
     }
   ]
 }

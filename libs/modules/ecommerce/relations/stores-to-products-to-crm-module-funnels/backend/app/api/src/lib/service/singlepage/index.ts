@@ -148,7 +148,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   override async update(): Promise<never> {
     throw new Error("Forbidden error. Use assign to change a product funnel");
   }
-  override async delete(): Promise<never> {
+  protected override async beforeLifecycleChange(): Promise<never> {
     throw new Error(
       "Forbidden error. Product funnel assignments are managed by the store",
     );

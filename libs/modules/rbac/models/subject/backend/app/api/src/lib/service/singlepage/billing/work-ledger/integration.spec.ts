@@ -1,6 +1,7 @@
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { randomUUID } from "node:crypto";
+import { removeFixtureWalletPayments } from "../../../../../../../../../../../../../../tools/testing/wallet-payment-fixture";
 import { AccountOverview } from "../../../startup/billing/accounts/overview";
 import { WorkRate } from "../../../startup/billing/work-rate";
 import { inArray, eq, and } from "drizzle-orm";
@@ -157,6 +158,7 @@ async function deleteTaskTransactions(taskIds: string[]) {
       .from(Settlements)
       .where(inArray(Settlements.targetTransactionId, ids));
     const allIds = [...new Set([...ids, ...movements.map(({ id }) => id)])];
+    await removeFixtureWalletPayments(db, allIds, [currencyId]);
     await db
       .delete(Settlements)
       .where(inArray(Settlements.sourceTransactionId, allIds));
@@ -2020,6 +2022,11 @@ it("settles the measured expense beyond the estimate once without spending anoth
       .select({ id: Denominations.transactionId })
       .from(Denominations)
       .where(eq(Denominations.currencyId, currencyId));
+    await removeFixtureWalletPayments(
+      db,
+      (await transactionIds).map(({ id }) => id),
+      [currencyId],
+    );
     await db
       .delete(ExecutionTransactions)
       .where(

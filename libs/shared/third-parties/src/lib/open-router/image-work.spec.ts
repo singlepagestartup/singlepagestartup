@@ -22,6 +22,10 @@ const router: IImageWorkRequest = {
   outputUsdPerMillion: "40",
 };
 
+function mockFetch() {
+  return jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+}
+
 function imageHeader(width = 1024, height = 1024) {
   const png = Buffer.alloc(33);
   Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").copy(png);
@@ -32,7 +36,7 @@ function imageHeader(width = 1024, height = 1024) {
 
 it("meters direct image usage at the pinned rates with a bounded generation request", async () => {
   const bytes = imageHeader();
-  const network = jest.fn<typeof fetch>().mockResolvedValue(
+  const network = mockFetch().mockResolvedValue(
     Response.json(
       {
         data: [{ b64_json: bytes.toString("base64") }],
@@ -91,22 +95,20 @@ it.each([
   "sends the selected %s model %s for image editing",
   async (provider, model) => {
     const bytes = imageHeader(2880, 2880);
-    const network = jest
-      .fn<Promise<Response>, Parameters<typeof fetch>>()
-      .mockResolvedValue(
-        Response.json({
-          id: "image-edited",
-          data: [{ b64_json: bytes.toString("base64") }],
-          usage:
-            provider === "openai"
-              ? {
-                  input_tokens: 150,
-                  input_tokens_details: { text_tokens: 100, image_tokens: 50 },
-                  output_tokens: 200,
-                }
-              : { prompt_tokens: 150, completion_tokens: 200, cost: 0.0069 },
-        }),
-      );
+    const network = mockFetch().mockResolvedValue(
+      Response.json({
+        id: "image-edited",
+        data: [{ b64_json: bytes.toString("base64") }],
+        usage:
+          provider === "openai"
+            ? {
+                input_tokens: 150,
+                input_tokens_details: { text_tokens: 100, image_tokens: 50 },
+                output_tokens: 200,
+              }
+            : { prompt_tokens: 150, completion_tokens: 200, cost: 0.0069 },
+      }),
+    );
     const response = await sendImageWork(
       {
         ...direct,
@@ -143,7 +145,7 @@ it.each([
 );
 
 it("preserves OpenRouter usage even when a returned URL cannot become an artifact", async () => {
-  const network = jest.fn<typeof fetch>().mockResolvedValue(
+  const network = mockFetch().mockResolvedValue(
     Response.json(
       {
         data: [{ url: "https://provider.example/result.png" }],
@@ -180,7 +182,7 @@ it("sends source bytes to OpenAI image edits and reserves for the image input", 
     ...direct,
     sourceImages: [{ bytes: source, mimeType: "image/jpeg" as const }],
   };
-  const network = jest.fn<typeof fetch>().mockResolvedValue(
+  const network = mockFetch().mockResolvedValue(
     Response.json(
       {
         data: [{ b64_json: imageHeader().toString("base64") }],
@@ -217,7 +219,7 @@ it("sends source bytes to OpenAI image edits and reserves for the image input", 
 });
 
 it("refuses an unpriced request before sending and never repeats a request with unknown usage", async () => {
-  const network = jest.fn<typeof fetch>();
+  const network = mockFetch();
   await expect(
     sendImageWork(
       { ...router, outputUsdPerMillion: "1" },
@@ -276,7 +278,7 @@ it("sends the exact requested dimensions and reports the provider's option rejec
     ...direct,
     imageOptions: { size: "4096x4096", quality: "max" },
   };
-  const network = jest.fn<typeof fetch>().mockResolvedValue(
+  const network = mockFetch().mockResolvedValue(
     Response.json(
       {
         error: {
@@ -307,9 +309,9 @@ it("sends the exact requested dimensions and reports the provider's option rejec
 
 it("preserves actual billed usage and withholds a PNG of a different explicit size", async () => {
   const request = { ...direct, imageOptions: { size: "4096x4096" } };
-  const network = jest
-    .fn<typeof fetch>()
-    .mockResolvedValue(imageResponse(imageHeader(2048, 2048)));
+  const network = mockFetch().mockResolvedValue(
+    imageResponse(imageHeader(2048, 2048)),
+  );
   const response = await sendImageWork(request, "secret", "call", network);
   expect(response.bytes).toBeUndefined();
   expect(response.outputMismatch).toEqual({
@@ -323,9 +325,7 @@ it("preserves actual billed usage and withholds a PNG of a different explicit si
 
 it("sends ratio-only direct inputs in the prompt without inventing dimensions; accepts a provider-selected PNG", async () => {
   const bytes = imageHeader(1536, 864);
-  const network = jest
-    .fn<typeof fetch>()
-    .mockResolvedValue(imageResponse(bytes));
+  const network = mockFetch().mockResolvedValue(imageResponse(bytes));
   const result = await sendImageWork(
     { ...direct, imageOptions: { aspectRatio: "16:9" } },
     "secret",
@@ -347,9 +347,7 @@ it("sends explicit size and quality when editing, and returns a real portrait PN
   })
     .png()
     .toBuffer();
-  const network = jest
-    .fn<typeof fetch>()
-    .mockResolvedValue(imageResponse(bytes));
+  const network = mockFetch().mockResolvedValue(imageResponse(bytes));
   const request = {
     ...direct,
     imageOptions: { size: "832x1280", quality: "xhigh" },
@@ -365,7 +363,7 @@ it("sends explicit size and quality when editing, and returns a real portrait PN
 
 it("uses native OpenRouter controls and passes reference inputs on its Images endpoint", async () => {
   const bytes = imageHeader(3840, 2160);
-  const network = jest.fn<typeof fetch>().mockResolvedValue(
+  const network = mockFetch().mockResolvedValue(
     Response.json(
       {
         data: [{ b64_json: bytes.toString("base64") }],
@@ -401,7 +399,7 @@ it("sends long prompts and evidence intact and reports the provider's limit", as
     messages: [{ role: "user" as const, content: "Я".repeat(36_000) }],
     toolEvidence: "📸",
   };
-  const network = jest.fn<typeof fetch>().mockResolvedValue(
+  const network = mockFetch().mockResolvedValue(
     Response.json(
       {
         error: {
@@ -434,9 +432,7 @@ it("reads image envelopes beyond the previous eight MiB buffer", async () => {
     .png({ compressionLevel: 0 })
     .toBuffer();
   expect(bytes.byteLength).toBeGreaterThan(8 * 1024 * 1024);
-  const network = jest
-    .fn<typeof fetch>()
-    .mockResolvedValue(imageResponse(bytes));
+  const network = mockFetch().mockResolvedValue(imageResponse(bytes));
   const result = await sendImageWork(
     { ...direct, imageOptions: { size: "auto", quality: "auto" } },
     "secret",
@@ -461,8 +457,7 @@ it.each([direct, router])(
             { headers: { "x-generation-id": "gen_router" } },
           );
     }
-    const network = jest
-      .fn<typeof fetch>()
+    const network = mockFetch()
       .mockResolvedValueOnce(response(768, 1360))
       .mockResolvedValueOnce(response(1360, 768))
       .mockResolvedValueOnce(response(1672, 941))

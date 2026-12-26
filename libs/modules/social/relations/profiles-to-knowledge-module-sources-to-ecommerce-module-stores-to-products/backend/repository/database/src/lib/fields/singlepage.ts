@@ -23,4 +23,5 @@ export const fields = {
     .uuid("stores_to_products_id")
     .notNull()
     .references(() => StoresToProductsLink.id, { onDelete: "restrict" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

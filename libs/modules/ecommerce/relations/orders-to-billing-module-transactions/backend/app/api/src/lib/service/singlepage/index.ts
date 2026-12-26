@@ -36,7 +36,24 @@ export interface IAllocatedAmount {
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
-  constructor(@inject(DI.IRepository) readonly repository: Repository) {
+  declare repository: Repository;
+
+  hasOrderTransactions(orderId: string) {
+    return this.repository.hasOrderTransactions(orderId);
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.variant === bankQuoteConfirmationVariant) {
+      throw new Error(
+        "Conflict error. A confirmed bank quote belongs to the payment history",
+      );
+    }
+  }
+
+  constructor(@inject(DI.IRepository) repository: Repository) {
     super(repository);
   }
   get modules() {

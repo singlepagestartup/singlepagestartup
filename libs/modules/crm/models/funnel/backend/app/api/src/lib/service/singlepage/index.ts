@@ -35,12 +35,27 @@ interface IStageRemoval {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (action === "delete" && (await this.owner().hasPrimaryTask(record.id))) {
+      throw new Error(
+        "Conflict error. The executing funnel must remain attached",
+      );
+    }
+  }
+
   get module() {
     return this.appAssembly.getOrCreate(createModule);
   }
 
   private owner() {
     return this.repository as Repository;
+  }
+
+  hasStageAssignments(id: string) {
+    return this.owner().hasStageAssignments(id);
   }
 
   async findByIdConfiguration(input: { id: string }) {
@@ -767,15 +782,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         await this.reconcileTasks(previous, next, new Date());
       }
       return row;
-    });
-  }
-
-  override async delete({ id }: { id: string }) {
-    const owner = this.owner();
-    return owner.transaction(async () => {
-      await this.lock(id, "update");
-      await owner.deleteStageLinks(id);
-      return super.delete({ id });
     });
   }
 }

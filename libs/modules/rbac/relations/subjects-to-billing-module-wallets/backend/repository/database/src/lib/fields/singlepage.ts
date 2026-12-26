@@ -18,4 +18,5 @@ export const fields = {
     .notNull()
     .unique()
     .references(() => Wallet.id),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

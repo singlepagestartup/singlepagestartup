@@ -12,7 +12,7 @@ export const relationRecordFindTool = defineTool(
   {
     title: "Find SinglePageStartup relation records",
     description:
-      "Find records for one relation with filters, order, limit, and offset.",
+      "Find records for one relation with filters, order, limit, and offset. Set deleted to only for deleted records.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

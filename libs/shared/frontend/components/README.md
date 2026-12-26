@@ -18,8 +18,8 @@ apiProps={{
 }}
 ```
 
-The selected collection and its count use the same filters. Reader helpers do
-not add variant predicates or a separate administrative visibility mode.
+The selected collection and its count use the same filters. Reader helpers
+leave the saved variant unchanged.
 
 The default model and collection readers use their SDK and Provider unless the
 caller explicitly selects `dataSource="props"`.
@@ -40,3 +40,17 @@ cannot provide refresh or realtime behavior.
 Suspense boundary and the client reader's pending state. Specialized readers
 keep the appropriate local loading view for their additional SDK operation.
 Subject variants also pass that node as `skeleton` for JWT/session loading.
+
+## Deleted records in Admin V2
+
+The API excludes records with `deletedAt` from ordinary reads and counts.
+Host supplies the signed-in subject and permission checks to the shared table.
+With grants to list and count deleted records, the operator can select
+**Deleted**. The table keeps the search and parent filters, clears the page
+and selection, and reads the list, count and details through the SDK’s `/trash` routes.
+Leaving this mode or changing accounts disposes of the scoped queries.
+
+Deleted rows have a read-only card. The table checks restore and permanent
+removal separately for each record. Confirmation sends the displayed deletion
+timestamp so an old dialog cannot remove a newer version. Permanent removal
+affects only the current installation.

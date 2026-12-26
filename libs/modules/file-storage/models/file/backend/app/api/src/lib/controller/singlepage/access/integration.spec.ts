@@ -4,7 +4,8 @@
  * When a member or guest reads a file before and after a grant changes
  * Then only the current grant authorizes the requested metadata and bytes.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
 import { openAsBlob } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -18,12 +19,14 @@ import { HTTPException } from "hono/http-exception";
 import {
   configureRecordAccess,
   withConsistencyDatabase,
+  withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
+import { PrivateDirectory } from "@sps/providers-file-storage";
 import sharp from "sharp";
 import {
   publicPublicationImagePath,
@@ -91,7 +94,6 @@ async function fixture() {
       if (record.variant === publicPublicationImageVariant)
         guest.add(String(record.id));
     },
-    remove: async () => {},
     visibility: async (c) => (resource, column) => {
       const granted =
         c?.req.header("Authorization") === "Bearer member" ? member : guest;
@@ -111,7 +113,18 @@ async function fixture() {
     {} as never,
   );
   await app.init();
-  const assetApp = new Hono();
+  const assetApp = new Hono<{
+    Variables: {
+      [RBAC_PUBLIC_CONTEXT_KEY]: boolean;
+      [PUBLIC_ASSET_REVISION_CONTEXT_KEY]: () => number | undefined;
+    };
+  }>();
+  const api = new Hono<{ Variables: { [RBAC_PUBLIC_CONTEXT_KEY]: boolean } }>();
+  api.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, !c.req.header("Authorization"));
+    await next();
+  });
+  api.route(route, app.hono);
   const delivery: { revision?: number } = {};
   assetApp.use(async (c, next) => {
     if (!c.req.header("Authorization")) {
@@ -123,11 +136,14 @@ async function fixture() {
   const asset = new PublicAsset(service);
   assetApp.on(["GET", "HEAD"], "/public/:name{.+}", (c) => asset.execute(c));
   const read = (url: string, method = "GET", signedIn = true) =>
-    (url.startsWith("/public/") ? assetApp : app.hono).request(url, {
-      method,
-      headers: signedIn ? { Authorization: "Bearer member" } : {},
-    });
-  return { member, guest, read, repository, delivery, assetApp };
+    (url.startsWith("/public/") ? assetApp : api).request(
+      url.startsWith("/public/") ? url : route + url.replace(/^\/(?=\?|$)/, ""),
+      {
+        method,
+        headers: signedIn ? { Authorization: "Bearer member" } : {},
+      },
+    );
+  return { member, guest, read, repository, service, delivery, assetApp };
 }
 
 async function withFiles(
@@ -203,6 +219,103 @@ it.each(["protected", "publication-protected", "default"])(
     });
   },
 );
+
+it("keeps private bytes and metadata hidden until restoration even with a valid grant", async () => {
+  const prior = process.env.FILE_STORAGE_PRIVATE_DIRECTORY;
+  const root = await fs.mkdtemp(path.join(tmpdir(), "sps-private-transfer-"));
+  process.env.FILE_STORAGE_PRIVATE_DIRECTORY = path.join(root, "origin");
+  try {
+    await withFiles(async ({ member, repository, read }) => {
+      const service = new Service(repository);
+      const storage = service.privateContent;
+      const file = fileRecord();
+      const legacyOriginId = randomUUID();
+      const bytes = Buffer.from("private file bytes");
+      const privateDigest = createHash("sha256").update(bytes).digest("hex");
+      await new PrivateDirectory().write(file.id, bytes, privateDigest);
+      const baseline = await storage.count();
+      await repository.db.insert(Table).values({
+        ...file,
+        mimeType: "text/plain",
+        file: `private:${file.id}`,
+        privateDigest,
+        size: bytes.length,
+        legacyOriginId,
+      });
+      member.add(file.id);
+      expect((await read("/" + file.id)).status).toBe(200);
+      expect(await storage.count()).toBe(baseline + 1);
+      const remove = async () => {
+        const deleted = await service.delete({ id: file.id });
+        expect(deleted?.deletedAt).toBeInstanceOf(Date);
+        return { id: file.id, deletedAt: deleted!.deletedAt!.toISOString() };
+      };
+      const archived = await remove();
+      const trash = await read("/trash/" + file.id);
+      expect(trash.status).toBe(200);
+      const data = (await trash.json()).data;
+      expect(data).toMatchObject(archived);
+      expect(data).not.toHaveProperty("privateDigest");
+      expect(data).not.toHaveProperty("legacyOriginId");
+      expect(data.file).toBe("");
+      expect((await read("/trash/" + file.id, "GET", false)).status).toBe(403);
+      const directory = new PrivateDirectory();
+      expect(
+        await directory.read(file.id, privateDigest, bytes.length),
+      ).toEqual(bytes);
+      const open = jest.spyOn(PrivateDirectory.prototype, "open");
+      expect((await read("/" + file.id)).status).toBe(404);
+      expect(await storage.count()).toBe(baseline);
+      expect(await storage.metadataByIds([file.id])).toEqual([]);
+      expect(await storage.findByLegacyOrigin(legacyOriginId)).toBeNull();
+      for (const init of [
+        { method: "HEAD" },
+        { method: "GET", headers: { Range: "bytes=0-4" } },
+      ]) {
+        const request = new Request("https://example.test/attachment", init);
+        expect((await storage.response({ id: file.id, request })).status).toBe(
+          404,
+        );
+      }
+      expect(open).not.toHaveBeenCalled();
+      await directory.remove(file.id);
+      await expect(service.restore(archived)).rejects.toThrow();
+      expect((await read("/" + file.id)).status).toBe(404);
+      await directory.write(file.id, bytes, privateDigest);
+      await service.restore(archived);
+      expect((await read("/" + file.id)).status).toBe(200);
+      expect(await storage.count()).toBe(baseline + 1);
+      expect((await storage.findById({ id: file.id }))?.bytes).toEqual(bytes);
+      expect((await read("/" + file.id, "GET", false)).status).toBe(404);
+      expect((await read("/" + file.id + "/content")).status).toBe(404);
+      const destroy = { ...(await remove()), confirm: true as const };
+      await expect(
+        withConsistencyTransaction(repository.db, async () => {
+          await service.destroy(destroy);
+          await expect(
+            directory.read(file.id, privateDigest, bytes.length),
+          ).rejects.toMatchObject({ code: "ENOENT" });
+          throw new Error("Undo file removal");
+        }),
+      ).rejects.toThrow("Undo file removal");
+      expect(
+        await directory.read(file.id, privateDigest, bytes.length),
+      ).toEqual(bytes);
+      expect((await read("/trash/" + file.id)).status).toBe(200);
+      await service.destroy(destroy);
+      expect(await repository.db.$count(Table, eq(Table.id, file.id))).toBe(0);
+      await expect(
+        directory.read(file.id, privateDigest, bytes.length),
+      ).rejects.toMatchObject({ code: "ENOENT" });
+      member.clear();
+      expect((await read("/" + file.id)).status).toBe(404);
+    });
+  } finally {
+    if (prior === undefined) delete process.env.FILE_STORAGE_PRIVATE_DIRECTORY;
+    else process.env.FILE_STORAGE_PRIVATE_DIRECTORY = prior;
+    await fs.rm(root, { force: true, recursive: true });
+  }
+});
 
 it("limits listing to technical metadata and honors GET and HEAD revocation on the next request", async () => {
   await withSvg(async (file, location) =>
@@ -353,10 +466,25 @@ it.each(["file-storage/static", "file-storage/dynamic"])(
         const second = await assetApp.request(url, { headers });
         expect(second.status).toBe(304);
         expect(await second.text()).toBe("");
+        await repository.db
+          .update(Table)
+          .set({ deletedAt: new Date() })
+          .where(eq(Table.id, file.id));
+        delivery.revision = 2;
+        expect((await assetApp.request(url, { headers })).status).toBe(404);
+        expect(
+          (await assetApp.request(url, { headers, method: "HEAD" })).status,
+        ).toBe(404);
+        await repository.db
+          .update(Table)
+          .set({ deletedAt: null })
+          .where(eq(Table.id, file.id));
+        delivery.revision = 3;
+        expect((await assetApp.request(url)).status).toBe(200);
         guest.clear();
         delivery.revision = undefined;
         expect((await assetApp.request(url, { headers })).status).toBe(404);
-        delivery.revision = 2;
+        delivery.revision = 4;
         expect(
           (await assetApp.request(url, { headers, method: "HEAD" })).status,
         ).toBe(404);
@@ -384,9 +512,9 @@ it("serves an inline publication image at its preallocated URL until its grant i
       },
       configurable: true,
     });
-    await withFiles(async ({ repository, read, guest }) => {
+    await withFiles(async ({ repository, read, guest, service }) => {
       expect((await read(url)).status).toBe(404);
-      const inserted = await repository.insertPublicationImage({
+      const inserted = await repository.insertPublicationMedia({
         ...file,
         file: url.slice("/public".length),
         variant: publicPublicationImageVariant,
@@ -398,10 +526,60 @@ it("serves an inline publication image at its preallocated URL until its grant i
       const visible = await read(url, "GET", false);
       expect(visible.status).toBe(200);
       expect(Buffer.from(await visible.arrayBuffer())).toEqual(image);
+      let published = false;
+      service.configurePublicationImageScope({
+        get condition() {
+          return sql`${published}`;
+        },
+        track: async () => {},
+      });
+      expect((await read(url, "GET", false)).status).toBe(404);
+      expect((await read("/" + file.id)).status).toBe(404);
+      published = true;
+      const hidden = await service.delete({ id: file.id });
+      expect((await read(url, "HEAD", false)).status).toBe(404);
+      expect(await fs.readFile(location)).toEqual(image);
+      await service.restore({
+        id: file.id,
+        deletedAt: hidden.deletedAt!.toISOString(),
+      });
+      expect((await read(url, "GET", false)).status).toBe(200);
       guest.clear();
       expect((await read(url)).status).toBe(404);
+      const removed = await service.delete({ id: file.id });
+      await service.destroy({
+        id: file.id,
+        deletedAt: removed.deletedAt!.toISOString(),
+        confirm: true,
+      });
+      await expect(fs.stat(location)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(
+        await repository.db
+          .select({ id: Table.id })
+          .from(Table)
+          .where(eq(Table.id, file.id)),
+      ).toEqual([]);
     });
   } finally {
     await fs.rm(location, { force: true });
   }
+});
+
+it("rejects a protected File that would be remapped to a different local UUID", async () => {
+  await withFiles(async ({ repository }) => {
+    const local = fileRecord();
+    const imported = randomUUID();
+    await repository.db.insert(Table).values({
+      ...local,
+      privateDigest: "checksum",
+      file: "private:" + local.id,
+    });
+    await expect(
+      repository.requireSeedIdentity({
+        id: imported,
+        slug: local.slug,
+        file: "private:" + imported,
+      }),
+    ).rejects.toThrow("identities disagree");
+  });
 });

@@ -8,6 +8,13 @@
       "when": 1738000869445,
       "tag": "0000_whole_brood",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151200495,
+      "tag": "0001_plain_silver_sable",
+      "breakpoints": true
     }
   ]
 }

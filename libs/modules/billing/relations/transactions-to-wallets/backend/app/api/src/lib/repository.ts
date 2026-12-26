@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
 import { eq, sql } from "drizzle-orm";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 import { Table } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
@@ -29,6 +29,7 @@ export const walletParties = new QueryBuilder()
     ),
   })
   .from(Table)
+  .where(activeRecord(Table))
   .groupBy(Table.transactionId)
   .having(
     sql`count(*) filter (where ${Table.variant} = 'sender') > 0

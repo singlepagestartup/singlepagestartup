@@ -11,6 +11,7 @@ export interface IRecord {
   agentServicesSelections: JsonValue;
   socialThreadReadsSince: string;
   socialThreadReadCursors: JsonValue;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

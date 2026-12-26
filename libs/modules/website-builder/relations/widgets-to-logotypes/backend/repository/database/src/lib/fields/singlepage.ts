@@ -17,4 +17,8 @@ export const fields = {
     .uuid("le_id")
     .notNull()
     .references(() => Logotype.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

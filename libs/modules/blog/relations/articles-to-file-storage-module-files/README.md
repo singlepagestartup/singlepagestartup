@@ -18,7 +18,17 @@ Links articles to uploaded files (images/documents) for media attachments.
 ## Variants
 
 - `default`: renders the related file using its frontend variant.
-- `private`: places a file in the article's authenticated content slot.
+- `inline-image` and `inline-video` display public media at the specified position.
+- `inline-download` offers a public file for download regardless of its media type.
+- `private` places an existing standalone attachment after the protected content.
+- `publication-private` shows media only in the protected block that references it.
+- `publication-private-download` offers a download in a protected block.
+
+All three private variants require access to the placement, file metadata
+and stream.
+
+The following variants support data access and administration.
+
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

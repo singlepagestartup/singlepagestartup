@@ -14,6 +14,7 @@ export interface IRecord {
   workReplyKey: string | null;
   interaction: JsonValue | null;
   metadata: JsonValue | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

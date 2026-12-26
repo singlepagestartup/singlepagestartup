@@ -7,6 +7,61 @@ authorization and output schema. They do not infer publication or permissions
 from a variant name. Callers select records through ordinary filters. Host Page
 owns its public URL and sitemap policy separately from generic CRUD reads.
 
+## Cascade deletion
+
+`CRUDService.delete({ id })` archives one record. With `cascade: true`, the shared
+service resolves the services registered in the current app assembly. It follows
+only configured relations from the left endpoint to the right. Omit
+`repository.cascade` to leave a relation outside the operation. The generator
+omits this setting for new relations.
+
+For example, the Blog relation from articles to Website Builder widgets uses
+the following repository setting.
+
+```ts
+cascade: {
+  owner: "articleId",
+  child: "websiteBuilderModuleWidgetId",
+}
+```
+
+Every active placement on a configured relation and its right endpoint move
+to the trash, regardless of either variant. The service follows that endpoint's
+configured relations recursively. If several paths reach one record, the service
+archives it once. It never follows incoming links to other parents.
+
+Enable this operation only where the caller may archive the entire branch.
+For example, deleting an article this way archives its widgets and attached
+files even if another article uses them. The other article and its placements
+keep their own state, but those placements disappear from ordinary reads until
+their endpoints are active again. Editing a section only replaces its material
+and placements, so the editor can reuse an existing file.
+
+The service validates endpoint order against the table and identifies each
+record by table and ID. This allows parent and child to share a table. A cycle,
+missing required service or failed child operation rolls back the transaction.
+Each record passes through its own service. The root is archived last.
+
+Restore the root using its exact `deletedAt`. The server validates the recorded
+branch against the current relationships and restores the root first. It skips
+records already deleted before this operation. Permanent removal remains local
+and does not invoke this traversal.
+
+For models and relations, `find`, `findById` and `count` check the row's own
+`deletedAt` before pagination. A link remains active when either endpoint
+moves to the trash. Each linked record and each nested link has its own
+deletion state. Permissions still govern access to each resource.
+
+Ordinary CRUD deletion of a chat leaves placements and messages intact.
+The Subject operation uses a cascade to archive the chat, messages, threads,
+actions, covers and attachments. A Knowledge source can also be archived
+with its derived chunks.
+
+The generic REST endpoint requires [its own role permission](../../../modules/rbac/models/permission/README.md#deleted-records).
+The author endpoint accepts `cascade=true` within the Subject operation and
+checks the author, article and section permissions. Ordinary admin deletion
+does not opt in.
+
 ## Partial updates
 
 `updateFirstByField` validates a patch against the partial insert schema. Omitted
@@ -46,10 +101,18 @@ ordering and top-K candidates, including records outside the returned page.
 Custom row locks also register their Table scope. Advisory locks and schema
 maintenance queries contain no reusable entity result.
 
-Run `node tools/dev/audit-consistency-reads.mjs` to inventory runtime SQL reads
-and reject a custom reader without an adapter in its owning function. This
-static guard does not prove the scope of an arbitrary SQL join; review the
-actual Table sources and predicates.
+Run `node tools/dev/audit-consistency-reads.mjs` to check custom reads in module
+APIs. It reports missing dependencies for Drizzle `FROM` and `JOIN` sources,
+including aliases and nested builders. A reader can register its own Table
+with `await this.trackRead()`. Register the source of `trackLinkedIds` before
+calling it. The helper registers the target. For a shared predicate, each
+caller must cover the tables it reads.
+
+The audit follows statically resolved calls and common conditional branches.
+Review dynamic SQL, callback dispatch, filters and transaction boundaries
+manually. Exercise the resulting cache behavior by changing a dependency
+while a second reader is open, including a change to an initially empty list.
+Run `npm run test:tools:testing` for the audit command's regression tests.
 
 `withConsistencyDatabase(tx, operation)` passes an operation's transaction to
 effective repositories without mutating singleton services. Explicit repository

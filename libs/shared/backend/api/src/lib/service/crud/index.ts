@@ -12,8 +12,21 @@ import {
   FindOrCreateAction,
 } from "./actions";
 import { DI } from "../../di/constants";
-import { type IRepository } from "../../repository/interface";
-import { IService } from "../interface";
+import {
+  maintenanceDelete,
+  lifecyclePolicy,
+  type IRepository,
+  type IRestoreRecord,
+  type IDestroyRecord,
+  type IDestroyResult,
+} from "../../repository/interface";
+import type { IDeleteRecord, IService } from "../interface";
+import {
+  deleteCascade,
+  registerCascadeService,
+  restoreCascade,
+  supportsCascade,
+} from "../cascade";
 import { FindServiceProps } from "../../services/interfaces";
 import { IDumpResult, ISeedResult } from "../../configuration";
 import { ContentfulStatusCode } from "hono/utils/http-status";
@@ -33,7 +46,37 @@ export class Service<
   private [serviceAppAssembly]?: IAppAssembly;
 
   constructor(@inject(DI.IRepository) repository: IRepository) {
-    this.repository = repository;
+    this.repository = this.bindPolicy(repository);
+  }
+
+  protected async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    _record: DTO,
+  ): Promise<void> {}
+
+  // Validate the locked row in the same transaction, including during seed.
+  private bindPolicy(repository: IRepository): IRepository {
+    if (
+      this.beforeLifecycleChange === Service.prototype.beforeLifecycleChange
+    ) {
+      return repository;
+    }
+    const scoped: IRepository = repository[lifecyclePolicy]
+      ? Object.assign(
+          Object.create(Object.getPrototypeOf(repository)),
+          repository,
+        )
+      : repository;
+    scoped[lifecyclePolicy] = (action, record) =>
+      this.beforeLifecycleChange(action, record as DTO);
+    return scoped;
+  }
+
+  protected async purgeForMaintenance(id: string): Promise<void> {
+    const remove = this.repository[maintenanceDelete];
+    if (!remove)
+      throw new Error("Configuration error. Maintenance removal unavailable");
+    await remove.call(this.repository, id);
   }
 
   protected get appAssembly(): IAppAssembly {
@@ -65,6 +108,7 @@ export class Service<
       },
     );
     scoped[serviceAppAssembly] = assembly;
+    scoped.repository = scoped.bindPolicy(scoped.repository);
     return scoped;
   }
 
@@ -87,6 +131,7 @@ export class Service<
     if (!previous) {
       this[serviceAppAssembly] = assembly;
       this.repository = this.scopeRepository(this.repository, assembly);
+      registerCascadeService(assembly, this, this.repository);
     }
   }
 
@@ -104,7 +149,10 @@ export class Service<
     return action.execute(props);
   }
 
-  async findById(props: { id: string }): Promise<DTO | null> {
+  async findById(props: {
+    id: string;
+    params?: { deleted?: "only" };
+  }): Promise<DTO | null> {
     const action = new FindByIdAction(this.repository);
     return action.execute(props);
   }
@@ -128,9 +176,28 @@ export class Service<
     return action.execute(props);
   }
 
-  async delete(props: { id: string }): Promise<DTO> {
+  supportsCascade(): boolean {
+    return supportsCascade(this.appAssembly, this.repository);
+  }
+
+  async delete(props: IDeleteRecord): Promise<DTO> {
     const action = new DeleteAction(this.repository);
+    if (props.cascade === true) {
+      return deleteCascade(this.appAssembly, this.repository, props.id, () =>
+        action.execute({ id: props.id }),
+      );
+    }
     return action.execute(props);
+  }
+
+  async restore(props: IRestoreRecord): Promise<DTO> {
+    return restoreCascade(this.appAssembly, this.repository, props, () =>
+      this.repository.restore(props),
+    );
+  }
+
+  async destroy(props: IDestroyRecord): Promise<IDestroyResult> {
+    return this.repository.destroy(props);
   }
 
   async update(props: { id: string; data: Partial<DTO> }): Promise<DTO | null> {

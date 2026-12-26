@@ -74,6 +74,7 @@ export function Component(props: IComponentProps) {
       className={props.className}
       apiProps={props.apiProps}
       searchableFields={searchableFields}
+      records={api.find.adminRecords}
       useRecords={useRecords}
       adminForm={
         props.allowCreate === false

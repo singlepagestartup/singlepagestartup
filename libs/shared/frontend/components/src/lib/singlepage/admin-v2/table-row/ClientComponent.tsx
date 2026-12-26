@@ -16,7 +16,6 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-  Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
@@ -36,6 +35,8 @@ import { AdminRecordPath } from "../form/relations";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { useTableContext } from "../table-controller/Context";
 import { RowFields } from "./Fields";
+import { DeletedRow } from "./DeletedRow";
+import { FormDialog } from "../../admin/form/FormDialog";
 
 function LinkedRecord({
   children,
@@ -127,6 +128,26 @@ export function Component<M extends { id: string }, V>(
     variant?: string;
   };
   const rowId = payload.id;
+  if (ctx?.deleted) {
+    return (
+      <div
+        data-module={props.module}
+        data-id={rowId}
+        data-variant={props.variant}
+        className={cn("@container w-full min-w-0", props.className)}
+        {...(isRelation
+          ? { "data-relation": props.name }
+          : { "data-model": props.name })}
+      >
+        <DeletedRow
+          data={props.data}
+          language={props.language}
+          readOnly={props.readOnly}
+        />
+      </div>
+    );
+  }
+  if ("deletedAt" in props.data && props.data.deletedAt) return null;
   const isSelected =
     typeof rowId === "string" && ctx?.selectedRowIds.includes(rowId) === true;
 
@@ -249,7 +270,11 @@ export function Component<M extends { id: string }, V>(
               ) : null}
 
               {recordForm ? (
-                <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
+                <FormDialog
+                  sheet
+                  open={isEditOpen}
+                  onOpenChange={setIsEditOpen}
+                >
                   <Button
                     type="button"
                     variant="outline"
@@ -280,11 +305,12 @@ export function Component<M extends { id: string }, V>(
                         isServer: false,
                       })}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {props.leftModelAdminForm ? (
-                <Sheet
+                <FormDialog
+                  sheet
                   open={isLeftModelAdminFormOpen}
                   onOpenChange={setIsLeftModelAdminFormOpen}
                 >
@@ -328,11 +354,12 @@ export function Component<M extends { id: string }, V>(
                       </LinkedRecord>
                     )}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {props.rightModelAdminForm ? (
-                <Sheet
+                <FormDialog
+                  sheet
                   open={isRightModelAdminFormOpen}
                   onOpenChange={setIsRightModelAdminFormOpen}
                 >
@@ -376,7 +403,7 @@ export function Component<M extends { id: string }, V>(
                       </LinkedRecord>
                     )}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {canDelete && (

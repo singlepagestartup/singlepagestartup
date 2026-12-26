@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 
 it("serves standard CRUD and exact record grants, including previously closed collections", () => {
   const script = String.raw`
+import { purgeFixture } from "./tools/testing/purge-fixture";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
@@ -23,6 +24,7 @@ import { bootstrap as bootstrapStage } from "@sps/crm/models/stage/backend/app/a
 import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import { Provider as KVProvider } from "@sps/providers-kv";
 import { api as subjects } from "@sps/rbac/models/subject/sdk/server";
+import { api as blogModuleArticleApi } from "@sps/blog/models/article/sdk/server";
 import { Hono } from "hono";
 import { createService as createTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
 import { api as walletLinks } from "@sps/billing/relations/transactions-to-wallets/sdk/server";
@@ -36,6 +38,7 @@ import { api as sources } from "@sps/knowledge/models/source/sdk/server";
 import { api as chunks } from "@sps/knowledge/models/chunk/sdk/server";
 import { api as files } from "@sps/file-storage/models/file/sdk/server";
 import { app, apiModules } from "./apps/api/app";
+import { removeFixtureWalletPayments } from "./tools/testing/wallet-payment-fixture";
 
 const subject = createSubject(defaultAppAssembly);
 const rbac = subject.module;
@@ -49,7 +52,7 @@ const cleanup = [];
 const defer = (action) => cleanup.push(action);
 const record = async (service, data) => {
   const row = await service.create({ data });
-  defer(async () => { if (await service.findById({id: row.id})) await service.delete({id: row.id}); });
+  defer(() => purgeFixture(service.repository, row.id));
   return row;
 };
 const token = (subjectId) => signJwt({ subjectId, type: "access", lifetimeInSeconds: 300 }, RBAC_JWT_SECRET);
@@ -93,6 +96,88 @@ try {
   const mePath = "/api/rbac/subjects/authentication/me";
   assert.equal((await assertStatus(await request(mePath,"GET",undefined,guestOptions.headers),200)).id,visitor.id);
 
+  // The reader can open one archived product but has no grant for its active
+  // detail. An unrelated public product must not affect trash pagination.
+  const products = subject.modules.ecommerce.product;
+  const collection = "/api/ecommerce/products";
+  const trash = collection + "/trash";
+  const privateProduct = await record(products, { slug: marker + "-restricted", adminTitle: marker + "-restricted" });
+  const otherProduct = await record(products, { slug: marker + "-other", adminTitle: marker + "-other" });
+  const visible = trash + "/" + privateProduct.id;
+  const other = trash + "/" + otherProduct.id;
+  await subject.repository.removeRecordPermissions([collection + "/" + privateProduct.id]);
+  const reader = await record(rbac.role, { slug: marker + "-reader", title: marker + "-reader" });
+  await record(rbac.subjectsToRoles, { subjectId: visitor.id, roleId: reader.id });
+  for (const path of [trash, trash + "/count", visible]) {
+    const existing = await permission.resolveByRoute({ permission: { route: path, method: "GET", type: "HTTP" }, exactOnly: true });
+    const right = existing.permission ?? await record(permission, { path, method: "GET", type: "HTTP" });
+    await record(rolesToPermissions, { roleId: reader.id, permissionId: right.id });
+  }
+  const readAsVisitor = (url) => request(url, "GET", undefined, guestOptions.headers);
+  await assertStatus(await readAsVisitor(collection + "/" + privateProduct.id), 403);
+  await assertStatus(await readAsVisitor(visible), 404);
+
+  // DELETE permission for one product cannot authorize the cascade resource.
+  const active = collection + "/" + privateProduct.id;
+  const cascade = collection + "/cascade/" + privateProduct.id;
+  const removeAsVisitor = (url) => request(url, "DELETE", undefined, guestOptions.headers);
+  const ordinaryDelete = await record(permission, { path: active, method: "DELETE", type: "HTTP" });
+  await record(rolesToPermissions, { roleId: reader.id, permissionId: ordinaryDelete.id });
+  await assertStatus(await removeAsVisitor(active + "?cascade=true"), 400);
+  await assertStatus(await request(active, "DELETE", { cascade: true }, guestOptions.headers), 400);
+  await assertStatus(await removeAsVisitor(cascade), 403);
+  const privateDelete = await record(permission, { path: cascade, method: "DELETE", type: "HTTP" });
+  await assertStatus(await removeAsVisitor(cascade), 403);
+  await assertStatus(await request(cascade, "DELETE", undefined, {}), 403);
+  const operator = await record(rbac.role, { slug: marker + "-operator", title: marker + "-operator" });
+  await record(rolesToPermissions, { roleId: operator.id, permissionId: privateDelete.id });
+  await assertStatus(await removeAsVisitor(cascade), 403);
+  await record(rbac.subjectsToRoles, { subjectId: visitor.id, roleId: operator.id });
+  // Access now succeeds. An unconfigured resource refuses the operation
+  // without silently deleting only the parent.
+  await assertStatus(await removeAsVisitor(cascade), 409);
+  await assertStatus(await removeAsVisitor(collection + "/cascade/" + otherProduct.id), 403);
+  assert.equal((await assertStatus(await request(active, "GET"), 200)).id, privateProduct.id);
+  const removed = await assertStatus(await removeAsVisitor(active), 200);
+  await assertStatus(await request(collection + "/" + otherProduct.id, "DELETE"), 200);
+  assert.equal((await assertStatus(await readAsVisitor(visible), 200)).id, privateProduct.id);
+  // An unassigned permission must neither expose a row nor lock out root.
+  await record(permission, { path: other, method: "GET", type: "HTTP" });
+  await assertStatus(await readAsVisitor(other), 403);
+  await assertStatus(await request(other, "GET", undefined, {}), 403);
+  assert.equal((await assertStatus(await request(other, "GET"), 200)).id, otherProduct.id);
+  assert.equal(await assertStatus(await readAsVisitor(trash + "/count"), 200), 1);
+  assert.deepEqual((await assertStatus(await readAsVisitor(trash + "?limit=1"), 200)).map((row) => row.id), [privateProduct.id]);
+  assert.deepEqual(await assertStatus(await readAsVisitor(trash + "?limit=1&offset=1"), 200), []);
+  for (const [method, path] of [["DELETE", visible], ["POST", visible + "/restore"]]) {
+    await assertStatus(await app.request(path, {
+      method,
+      headers: { ...guestOptions.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ deletedAt: removed.deletedAt, ...(method === "DELETE" ? { confirm: true } : {}) }),
+    }), 403);
+  }
+  assert.equal((await assertStatus(await readAsVisitor(visible), 200)).id, privateProduct.id);
+
+  // A grant for one article authorizes only the opted-in SDK operation on it.
+  const article = await record(subject.modules.blog.article, { slug: marker + "-article" });
+  const articlePath = "/api/blog/articles/" + article.id;
+  const articleCascade = "/api/blog/articles/cascade/" + article.id;
+  const cascadeArticle = await record(permission, { path: articleCascade, method: "DELETE", type: "HTTP" });
+  await record(rolesToPermissions, { roleId: operator.id, permissionId: cascadeArticle.id });
+  await assertStatus(await removeAsVisitor(articlePath), 403);
+  const archived = await blogModuleArticleApi.delete({ id: article.id, cascade: true, options: guestOptions });
+  assert.equal(archived.id, article.id);
+  assert(archived.deletedAt);
+  await assertStatus(await request(articlePath, "GET"), 404);
+  const articleTrash = "/api/blog/articles/trash/" + article.id;
+  await assertStatus(await readAsVisitor(articleTrash), 403);
+  assert.equal((await assertStatus(await request(articleTrash, "GET"), 200)).id, article.id);
+  assert.equal((await permission.findById({ id: cascadeArticle.id })).id, cascadeArticle.id);
+  await blogModuleArticleApi.destroy({ id: article.id, deletedAt: archived.deletedAt, confirm: true, options });
+  assert(!await permission.findById({ id: cascadeArticle.id }));
+  assert(!await permission.findById({ id: cascadeArticle.id, params: { deleted: "only" } }));
+  assert.equal((await permission.findById({ id: privateDelete.id })).id, privateDelete.id);
+
   const currency = await record(billing.currency, { slug: marker + "-currency", title: marker, symbol: "T", minorUnitDigits: 2 });
   const wallet = await record(billing.wallet, {variant: marker});
   const correctedWallet = await record(billing.wallet, {variant: marker});
@@ -103,9 +188,10 @@ try {
   });
   assert.equal(receipt.state, "posted");
   defer(async () => {
-    await billing.transaction.delete({ id: receipt.id });
+    await removeFixtureWalletPayments(getDrizzle({}), [receipt.id], [currency.id]);
+    await purgeFixture(billing.transaction.repository, receipt.id);
     for (const balance of await billing.walletsToCurrencies.find({ params: filter("walletId", wallet.id) })) {
-      await billing.walletsToCurrencies.delete({ id: balance.id });
+      await purgeFixture(billing.walletsToCurrencies.repository, balance.id);
     }
   });
   const path = "/api/billing/transactions-to-wallets";
@@ -123,13 +209,13 @@ try {
   assert.equal((await request(detail, "PATCH", { walletId: correctedWallet.id }, guestOptions.headers)).status, 403);
   assert.equal((await request(path, "POST", { transactionId: receipt.id, walletId: correctedWallet.id }, {})).status, 403);
   const publicLink = await walletLinks.create({ data:{transactionId:receipt.id,walletId:correctedWallet.id,variant:"public-test"}, params:{publicRead:true}, options });
-  defer(async () => { if (await billing.transactionsToWallets.findById({id: publicLink.id})) await billing.transactionsToWallets.delete({id:publicLink.id}); });
+  defer(() => purgeFixture(billing.transactionsToWallets.repository, publicLink.id));
   assert.equal((await assertStatus(await request(path + "/" + publicLink.id, "GET", undefined, {}), 200)).id, publicLink.id);
   await walletLinks.delete({ id:publicLink.id, options });
 
   const created = await walletLinks.create({ data: { transactionId: receipt.id, walletId: correctedWallet.id, variant: "admin-test" }, params:{publicRead:false}, options });
   defer(async () => {
-    if (await billing.transactionsToWallets.findById({id: created.id})) await billing.transactionsToWallets.delete({id: created.id});
+    await purgeFixture(billing.transactionsToWallets.repository, created.id);
   });
   const rows = await walletLinks.find({ params: filter("transactionId", receipt.id), options });
   assert.equal(rows.length, 2);
@@ -191,7 +277,7 @@ try {
   assert.equal((await request("/api/billing/wallets/statement/" + correctedWallet.id,"GET",undefined,guestOptions.headers)).status,403);
   assert.equal((await request(statementPath,"GET",undefined,{})).status,403);
   await permission.delete({id:rolePopulateGrant.id});
-  assert(!(await rolesToPermissions.findById({id:walletReaderGrant.id})));
+  assert.equal((await rolesToPermissions.findById({id:walletReaderGrant.id})).deletedAt,null);
   assert.equal((await request(populatePath,"GET",undefined,guestOptions.headers)).status,403);
   assert.equal((await request(statementPath,"GET",undefined,guestOptions.headers)).status,200);
   await permission.delete({id:roleStatementGrant.id});
@@ -240,14 +326,14 @@ try {
 
   const stagePath = "/api/crm/stages";
   const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, params: { publicRead:false }, options });
-  defer(async () => { if (await crm.stage.findById({id: stage.id})) await crm.stage.delete({ id: stage.id }); });
+  defer(() => purgeFixture(crm.stage.repository, stage.id));
   const stageDetail = stagePath + "/" + stage.id;
   const missingDetail = await subject.protectedContent.grants([stageDetail], ["GET"]);
   assert.equal(missingDetail.permissions.length, 0);
   assert.equal((await request(stageDetail, "GET", undefined, {})).status, 403);
   assert.equal((await stages.findById({ id: stage.id, options })).name, "Draft");
   const templateStage = await stages.create({data:{key:marker+"-template",name:"Draft",configuration:{actions:[]}},params:{publicRead:false},options});
-  defer(async () => { if (await crm.stage.findById({id:templateStage.id})) await crm.stage.delete({id:templateStage.id}); });
+  defer(() => purgeFixture(crm.stage.repository, templateStage.id));
 
   // Use the real Stage RESTController on a process-local route. A temporary
   // collection grant must never publish this installation's live Stage list.
@@ -386,7 +472,7 @@ try {
     await rbac.subjectsToRoles.delete({id:membership.id});
     assert.equal((await cachedRequest(target,guestOptions.headers)).status,403,target);
     await permission.delete({id:grant.id});
-    assert(!(await rolesToPermissions.findById({id:binding.id})));
+    assert.equal((await rolesToPermissions.findById({id:binding.id})).deletedAt,null);
     assert.equal((await cachedRequest(target)).status,403,target);
     assert.equal((await assertStatus(await cachedRequest(target,options.headers),200)).id,stage.id);
   }
@@ -411,26 +497,27 @@ try {
   assert.equal((await request(mePath,"GET",undefined,guestOptions.headers)).status,401);
 
   const firstStage = await stages.create({ data: { key: marker + "-first", name: "First", configuration: { actions: [] } }, options });
-  defer(async () => { if (await crm.stage.findById({id: firstStage.id})) await crm.stage.delete({ id: firstStage.id }); });
+  defer(() => purgeFixture(crm.stage.repository, firstStage.id));
   const funnel = await funnels.create({ data: {
     name: marker + "-funnel", kind: "consultation", bindings: { formIds: [] },
     definition: { initialStageId: marker + "-first" },
   }, options });
-  defer(async () => { if (await crm.funnel.findById({id: funnel.id})) await funnels.delete({id: funnel.id, options}); });
+  defer(() => purgeFixture(crm.funnel.repository, funnel.id));
   assert.deepEqual((await funnels.findById({id: funnel.id, options})).definition, { initialStageId: marker + "-first" });
   const retryFunnel = await funnels.findOrCreate({ data: {
     name: " " + marker + "-funnel ", kind: "consultation", bindings: { formIds: [] },
     definition: { initialStageId: marker + "-first" },
   }, options });
-  defer(async () => { if (await crm.funnel.findById({id:retryFunnel.id})) await funnels.delete({id:retryFunnel.id,options}); });
+  defer(() => purgeFixture(crm.funnel.repository, retryFunnel.id));
   assert.equal(retryFunnel.id, funnel.id);
   assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages.length, 0);
   const firstLink = await funnelStages.create({ data: { funnelId: funnel.id, stageId: firstStage.id, position: 0 }, options });
+  defer(() => purgeFixture(crm.funnelsToStages.repository, firstLink.id));
   assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages[0].id, firstStage.key);
   const secondStage = await stages.create({ data: { key: marker + "-second", name: "Second", configuration: { actions: [] } }, options });
-  defer(async () => { if (await crm.stage.findById({id: secondStage.id})) await crm.stage.delete({ id: secondStage.id }); });
+  defer(() => purgeFixture(crm.stage.repository, secondStage.id));
   const association = await funnelStages.create({ data: { funnelId: funnel.id, stageId: secondStage.id, position: 1 }, options });
-  defer(async () => { if (await crm.funnelsToStages.findById({id: association.id})) await crm.funnelsToStages.delete({id: association.id}); });
+  defer(() => purgeFixture(crm.funnelsToStages.repository, association.id));
   assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages.length, 2);
   await funnelStages.update({ id: association.id, data: { position: 2 }, options });
   assert.equal((await funnelStages.findById({ id: association.id, options })).position, 2);
@@ -440,18 +527,25 @@ try {
   assert.equal((await funnels.findById({id: funnel.id, options})).name, marker + "-corrected");
   assert.deepEqual((await funnels.findById({id: funnel.id, options})).definition, { initialStageId: marker + "-first" });
   await funnels.delete({ id: funnel.id, options });
+  assert.equal((await crm.funnelsToStages.findById({id:firstLink.id})).deletedAt,null);
+  await assert.rejects(() => crm.stage.delete({ id: firstStage.id }), /stage belongs to a funnel/);
+  const hiddenFunnel = await crm.funnel.findById({ id: funnel.id, params: { deleted: "only" } });
+  assert(hiddenFunnel?.deletedAt);
+  await crm.funnel.restore({ id: funnel.id, deletedAt: new Date(hiddenFunnel.deletedAt).toISOString() });
+  const restoredFunnel = await crm.funnel.findByIdConfiguration({id: funnel.id});
+  assert.deepEqual(restoredFunnel.definition.stages.map((entry) => entry.id), [firstStage.key]);
 
   const task = await tasks.create({data:{openingKey:marker, openingDigest:randomUUID(), status:"closed", stageId:"fixture"}, options});
-  defer(async () => { if (await taskRecords.findById({id: task.id})) await taskRecords.delete({id:task.id}); });
+  defer(() => purgeFixture(taskRecords.repository, task.id));
   const otherTask = await tasks.create({data:{openingKey:marker+"-other", openingDigest:randomUUID(), status:"closed", stageId:"fixture"}, options});
-  defer(async () => { if (await taskRecords.findById({id:otherTask.id})) await taskRecords.delete({id:otherTask.id}); });
+  defer(() => purgeFixture(taskRecords.repository, otherTask.id));
   const rawTask = await tasks.findById({id: task.id, options});
   assert.equal(rawTask.stageId,"fixture");
   for (const field of ["funnelId","customerId","publicationId","storeId","orderIds"]) assert(!(field in rawTask));
   await tasks.update({id: task.id, data:{stageId:"corrected"}, options});
   assert.equal((await tasks.findById({id: task.id, options})).stageId,"corrected");
   const event = await tasksToStages.create({data:{taskId:task.id, stageId:firstStage.id, status:"closed", revision:1, assignmentRevision:0, kind:"opened", operationKey:marker, operationDigest:randomUUID(), externalCause:marker, detail:{}},options});
-  defer(async () => { if (await crm.tasksToStages.findById({id:event.id})) await tasksToStages.delete({id:event.id,options}); });
+  defer(() => purgeFixture(crm.tasksToStages.repository, event.id));
   const editedEvent = await tasksToStages.update({id:event.id,data:{taskId:otherTask.id,stageId:secondStage.id},options});
   assert.equal(editedEvent.taskId,otherTask.id);
   assert.equal(editedEvent.stageId,secondStage.id);
@@ -466,18 +560,18 @@ try {
   await tasks.delete({id:otherTask.id, options});
 
   const [step] = await steps.bulkCreate({data:[{data:{slug: marker + "-step", adminTitle:"Admin batch"}}], options});
-  defer(async () => { if (await crm.step.findById({id: step.id})) await crm.step.delete({id: step.id}); });
+  defer(() => purgeFixture(crm.step.repository, step.id));
   assert.equal((await steps.findById({id:step.id, options})).adminTitle,"Admin batch");
   const stepMetadata = await steps.find({ metadataOnly:true, params:filter("id",step.id), options });
   assert.equal(stepMetadata[0].slug,marker+"-step");
   assert.equal(stepMetadata[0].adminTitle,undefined);
   const source = await sources.create({ data: { title: "Admin source", slug: marker + "-source", content: "initial" }, options });
-  defer(async () => { if (await knowledge.source.findById({id: source.id})) await knowledge.source.delete({id: source.id}); });
+  defer(() => purgeFixture(knowledge.source.repository, source.id));
   const updated = await sources.update({ id: source.id, data: { content: "corrected" }, options });
   assert.notEqual(updated.contentHash, source.contentHash);
   assert.equal((await sources.findById({ id: source.id, options })).content, "corrected");
   const chunk = await chunks.create({data:{slug:marker + "-chunk", text:"Fixture", chunkIndex:0, contentHash:"fixture", embedding:Array(768).fill(0.01)}, options});
-  defer(async () => { if (await knowledge.chunk.findById({id:chunk.id})) await knowledge.chunk.delete({id:chunk.id}); });
+  defer(() => purgeFixture(knowledge.chunk.repository, chunk.id));
   await chunks.update({id:chunk.id, data:{text:"Updated fixture"}, options});
   assert.equal((await chunks.findById({id:chunk.id, options})).text, "Updated fixture");
   await chunks.delete({id:chunk.id, options});
@@ -515,9 +609,12 @@ try {
     }
   });
   const upload = (text) => new File([text], "fixture.txt", {type:"text/plain"});
-  const rememberFile = (file) => defer(async () => {
+  const removeFile = async (file) => {
     if (await storage.findById({id:file.id})) await storage.delete({id:file.id});
-  });
+    const hidden = await storage.findById({id:file.id, params:{deleted:"only"}});
+    if (hidden) await storage.destroy({id:file.id,deletedAt:new Date(hidden.deletedAt).toISOString(),confirm:true});
+  };
+  const rememberFile = (file) => defer(() => removeFile(file));
   const fileSlug = marker + "-file";
   const [file, repeated] = await Promise.all([
     files.findOrCreate({data:{ slug:fileSlug, file:upload("first bytes") }, options}),
@@ -559,6 +656,7 @@ try {
   ],options}), (error) => String(error.message).includes(saved[0].id));
   assert.equal((await files.findById({id:saved[0].id, options})).adminTitle,"Recoverable update");
   await files.delete({id:file.id, options});
+  await removeFile(file);
   const recreated = await files.findOrCreate({data:{slug:fileSlug,file:upload("new bytes")},options});
   rememberFile(recreated);
   assert.notEqual(recreated.id,file.id);

@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -29,13 +30,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(
         TaskOffer,
         and(
+          activeRecord(TaskOffer),
           eq(TaskOffer.taskId, TaskEvent.taskId),
           eq(TaskOffer.variant, "opening"),
         ),
       )
       .innerJoin(Offer, eq(Offer.id, TaskOffer.offerId))
       .where(
-        and(inArray(TaskEvent.id, eventIds), eq(TaskEvent.kind, "opened")),
+        and(
+          activeRecord(TaskEvent),
+          inArray(TaskEvent.id, eventIds),
+          eq(TaskEvent.kind, "opened"),
+        ),
       );
   }
 
@@ -52,7 +58,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .innerJoin(Offer, eq(Table.ecommerceModuleStoresToProductsId, Offer.id))
       .where(
-        and(inArray(Table.taskToStageId, eventIds), eq(Table.variant, "offer")),
+        and(
+          activeRecord(Table),
+          inArray(Table.taskToStageId, eventIds),
+          eq(Table.variant, "offer"),
+        ),
       );
   }
   async matchesProduct(offerId: string, productId: string) {
@@ -60,7 +70,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [offer] = await this.db
       .select({ id: Offer.id })
       .from(Offer)
-      .where(and(eq(Offer.id, offerId), eq(Offer.productId, productId)))
+      .where(
+        and(
+          activeRecord(Offer),
+          eq(Offer.id, offerId),
+          eq(Offer.productId, productId),
+        ),
+      )
       .limit(1);
     return !!offer;
   }

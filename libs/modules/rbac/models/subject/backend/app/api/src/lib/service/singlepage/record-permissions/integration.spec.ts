@@ -4,8 +4,18 @@
  * When: an administrator creates, edits, retries or deletes it.
  * Then: grants follow the record through commits, rollbacks and cascaded deletions.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
+import { Repository as PermissionRepository } from "@sps/rbac/models/permission/backend/app/api/src/lib/repository";
+import { Configuration as PermissionConfiguration } from "@sps/rbac/models/permission/backend/app/api/src/lib/configuration";
+import { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
+import { Configuration as RoleConfiguration } from "@sps/rbac/models/role/backend/app/api/src/lib/configuration";
+import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
+import { Table as Topic } from "@sps/notification/models/topic/backend/repository/database";
+import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as Role } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as Article } from "@sps/blog/models/article/backend/repository/database";
 import { route as articles } from "@sps/blog/models/article/sdk/model";
 import { route as bylines } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
@@ -14,6 +24,12 @@ import { route as identityLinks } from "@sps/rbac/relations/subjects-to-identiti
 import { Table as IdentityLink } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
+import { route as files } from "@sps/file-storage/models/file/sdk/model";
+import {
+  route as subjectRoute,
+  orderArtifactPath,
+  protectedFileContentPath,
+} from "@sps/rbac/models/subject/sdk/model";
 import { route as roles } from "@sps/rbac/models/role/sdk/model";
 import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RoleGrant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
@@ -96,7 +112,6 @@ it("keeps record creation, visibility and deletion with each assembly without st
   const other = createService(second).modules.blog.article;
   const provider = {
     create: jest.fn(),
-    remove: jest.fn(),
     visibility: jest.fn(async () => () => undefined),
   };
   configureRecordAccess(provider, second);
@@ -127,8 +142,8 @@ it("keeps record creation, visibility and deletion with each assembly without st
       expect(provider.visibility).toHaveBeenCalledTimes(1);
       await article.delete({ id: published.id });
       await other.delete({ id: hidden.id });
-      expect(provider.remove).toHaveBeenCalledTimes(1);
-      expect(provider.remove).toHaveBeenCalledWith(articles + "/" + hidden.id);
+      expect(await article.findById({ id: published.id })).toBeFalsy();
+      expect(await other.findById({ id: hidden.id })).toBeFalsy();
       throw rollback;
     }),
   ).rejects.toBe(rollback);
@@ -146,7 +161,8 @@ it("rolls back a managed insert when its own assembly has no provider", async ()
     expect(await article.repository.findByField("slug", slug)).toHaveLength(0);
   } finally {
     configureSubjectRecordAccess(assembly);
-    await article.repository.deleteFirstByField("slug", slug);
+    const row = await article.repository.findFirstByField("slug", slug);
+    if (row) await purgeFixture(article.repository, row.id);
   }
 });
 
@@ -256,7 +272,7 @@ it("rolls back the new permission if its role cannot be linked", async () => {
   try {
     await expect(
       subject.repository.issueRecordPermissions([path], [randomUUID()]),
-    ).rejects.toMatchObject({ cause: { code: "23503" } });
+    ).rejects.toThrow("Conflict error. Cannot grant a removed role");
     const remaining = await subject.protectedContent.grants([path], ["GET"]);
     expect(remaining.permissions).toHaveLength(0);
   } finally {
@@ -418,14 +434,91 @@ it("keeps outbound connection metadata private until an exact read is granted an
       await expect(read()).resolves.toEqual({ records: [], count: 0 });
       await subject.repository.issueRecordPermissions([path]);
       await records.delete({ id });
-      await expect(authorize()).rejects.toThrow("Permission error");
+      await expect(authorize()).resolves.toEqual({ ok: true, public: true });
       await expect(read()).resolves.toEqual({ records: [], count: 0 });
       throw rollback;
     }),
   ).rejects.toBe(rollback);
 });
 
-it("preserves explicit roles on a retry and clears exact reads down a foreign-key cascade", async () => {
+it("retains file permissions through delete and restore and revokes only this file's routes on destroy", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const storage = subject.modules.fileStorage.file;
+  const rollback = new Error("Rollback file permissions");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const tx = consistencyContext.getStore()!.database!;
+      const { id } = await storage.privateContent.write({
+        name: "private.txt",
+        mimeType: "text/plain",
+        bytes: Buffer.from("protected"),
+      });
+      const owner = randomUUID();
+      const paths = [
+        files + "/" + id,
+        files + "/trash/" + id,
+        files + "/cascade/" + id,
+        protectedFileContentPath("me", id),
+        protectedFileContentPath(owner, id),
+        orderArtifactPath(owner, randomUUID(), id),
+      ];
+      const others = [
+        articles + "/" + id,
+        protectedFileContentPath(owner, randomUUID()),
+        protectedFileContentPath(owner, id) + "-preview",
+      ];
+      const grants = await tx
+        .insert(Permission)
+        .values(
+          [...paths, ...others].flatMap((path) =>
+            ["GET", "HEAD"].map((method) => ({ path, method, type: "HTTP" })),
+          ),
+        )
+        .returning();
+      const [role] = await tx
+        .insert(Role)
+        .values({ slug: owner, title: owner })
+        .returning();
+      await tx
+        .insert(RoleGrant)
+        .values(
+          grants.map((row) => ({ roleId: role.id, permissionId: row.id })),
+        );
+      const remaining = async () =>
+        (
+          await tx
+            .select({ path: Permission.path })
+            .from(Permission)
+            .where(
+              inArray(
+                Permission.id,
+                grants.map((row) => row.id),
+              ),
+            )
+        )
+          .map((row) => row.path)
+          .sort();
+      const all = grants.map((row) => row.path).sort();
+      const remove = async () => {
+        const row = await storage.delete({ id });
+        expect(row?.deletedAt).toBeInstanceOf(Date);
+        return { id, deletedAt: row!.deletedAt!.toISOString() };
+      };
+      const first = await remove();
+      expect(await remaining()).toEqual(all);
+      await storage.restore(first);
+      expect(await remaining()).toEqual(all);
+      await storage.destroy({ ...(await remove()), confirm: true });
+      expect(await remaining()).toEqual([...others, ...others].sort());
+      expect(await tx.$count(RoleGrant, eq(RoleGrant.roleId, role.id))).toBe(
+        others.length * 2,
+      );
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
+it("preserves explicit roles on a retry and removes every HTTP grant for cascaded records", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { blog, social } = subject.modules;
   const { role } = subject.module;
@@ -445,6 +538,9 @@ it("preserves explicit roles on a retry and clears exact reads down a foreign-ke
       });
       const path = bylines + "/" + relation.id;
       const articlePath = articles + "/" + article.id;
+      // Another collection can use the same UUID as the cascaded byline.
+      const tx = consistencyContext.getStore()!.database!;
+      await tx.insert(Article).values({ id: relation.id, slug: randomUUID() });
       const sibling = articles + "/" + relation.id;
       const { repository } = subject;
       const { protectedContent } = subject;
@@ -473,7 +569,8 @@ it("preserves explicit roles on a retry and clears exact reads down a foreign-ke
 
       const linkPath = bindings + "/" + both.links[0].id;
       const exact = [articlePath, path, linkPath];
-      await repository.issueRecordPermissions([linkPath, sibling]);
+      await repository.issueRecordPermissions([linkPath]);
+      await repository.issueRecordPermissions([sibling], [writer.id]);
       for (const target of exact) {
         await permission.create({
           data: { type: "HTTP", method: "HEAD", path: target },
@@ -482,27 +579,291 @@ it("preserves explicit roles on a retry and clears exact reads down a foreign-ke
       await permission.create({
         data: { type: "HTTP", method: "PATCH", path },
       });
+      const restorePath = bylines + "/trash/" + relation.id + "/restore";
+      await permission.create({
+        data: { type: "HTTP", method: "POST", path: restorePath },
+      });
+      const [otherType, similarPrefix] = await tx
+        .insert(Permission)
+        .values([
+          { type: "RPC", method: "PATCH", path },
+          { type: "HTTP", method: "PATCH", path: path + "-copy" },
+        ])
+        .returning();
       expect(
         (await protectedContent.grants(exact, reads)).permissions,
       ).toHaveLength(6);
 
       // PostgreSQL deletes the byline, its grants and then the role links.
-      await consistencyContext
-        .getStore()!
-        .database!.delete(Article)
-        .where(eq(Article.id, article.id));
-      expect(
-        (await protectedContent.grants(exact, reads)).permissions,
-      ).toHaveLength(0);
-      expect(
-        (await protectedContent.grants([sibling], reads)).permissions,
-      ).toHaveLength(1);
-      expect(
-        (await protectedContent.grants([path], ["PATCH"])).permissions,
-      ).toHaveLength(1);
+      await tx.delete(Article).where(eq(Article.id, article.id));
+      const remaining = await tx
+        .select({ id: Permission.id })
+        .from(Permission)
+        .where(
+          inArray(Permission.path, [...exact, restorePath, similarPrefix.path]),
+        );
+      expect(remaining.map(({ id }) => id).sort()).toEqual(
+        [otherType.id, similarPrefix.id].sort(),
+      );
+      const retained = await protectedContent.grants([sibling], reads);
+      expect(retained.permissions).toHaveLength(1);
+      expect(retained.links.map(({ roleId }) => roleId)).toEqual([writer.id]);
+      await expect(
+        subject.isAuthorizedService.canReadRecord(undefined, sibling),
+      ).resolves.toBe(false);
       await repository.removeRecordPermissions(exact);
       await social.profile.delete({ id: profile.id });
       throw rollback;
     }),
   ).rejects.toThrow(rollback);
 }, 30000);
+
+it("retains a role restriction through removal and refuses a purge that would publish a record", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const { role } = subject.module;
+  const { permission, rolesToPermissions } = role.module;
+  const rollback = new Error("Rollback restricted grant lifecycle");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const article = await subject.modules.blog.article.create({
+        data: { slug: randomUUID() },
+      });
+      const route = articles + "/" + article.id;
+      const owner = await role.create({
+        data: { slug: randomUUID(), title: randomUUID() },
+      });
+      await subject.repository.issueRecordPermissions([route], [owner.id]);
+      const { links } = await subject.protectedContent.grants([route], ["GET"]);
+      const binding = links.find((link) => link.roleId === owner.id)!;
+      const allowed = () =>
+        subject.isAuthorizedService.canReadRecord(undefined, route);
+      await expect(allowed()).resolves.toBe(false);
+      const removed = await rolesToPermissions.delete({ id: binding.id });
+      await expect(allowed()).resolves.toBe(false);
+      await expect(
+        rolesToPermissions.destroy({
+          id: binding.id,
+          deletedAt: removed.deletedAt!.toISOString(),
+          confirm: true,
+        }),
+      ).rejects.toThrow("Conflict error");
+      await rolesToPermissions.restore({
+        id: binding.id,
+        deletedAt: removed.deletedAt!.toISOString(),
+      });
+      const hidden = await role.delete({ id: owner.id });
+      await expect(allowed()).resolves.toBe(false);
+      await expect(
+        role.destroy({
+          id: owner.id,
+          deletedAt: hidden.deletedAt!.toISOString(),
+          confirm: true,
+        }),
+      ).rejects.toThrow("Conflict error");
+      await role.restore({
+        id: owner.id,
+        deletedAt: hidden.deletedAt!.toISOString(),
+      });
+      const revoked = await permission.delete({ id: binding.permissionId });
+      await expect(allowed()).resolves.toBe(false);
+      await permission.destroy({
+        id: binding.permissionId,
+        deletedAt: revoked.deletedAt!.toISOString(),
+        confirm: true,
+      });
+      await subject.repository.issueRecordPermissions([route]);
+      await expect(allowed()).resolves.toBe(true);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
+it("keeps a shared restriction intact and removes only the destroyed owner's grants and empty personal role", async () => {
+  const service = configureSubjectRecordAccess(createAppAssembly());
+  const repository = service.repository;
+  registerRecordRoute(subjectRoute, repository.configuration.repository);
+  const rollback = new Error("Rollback owner destruction");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const tx = consistencyContext.getStore()!.database!;
+      const [owner, sibling] = await tx
+        .insert(Subject)
+        .values([{ slug: randomUUID() }, { slug: randomUUID() }])
+        .returning();
+      const roleId = await repository.personalRoleId(owner.id);
+      const path = subjectRoute + "/" + owner.id;
+      const siblingPath = subjectRoute + "/" + sibling.id;
+      await repository.issueRecordPermissions(
+        [path, path + "/identities", siblingPath],
+        [roleId],
+      );
+      await tx.insert(Permission).values({ path, method: "PATCH" });
+      const [grant] = await tx
+        .select()
+        .from(Permission)
+        .where(eq(Permission.path, siblingPath));
+      const deleted = await repository.delete({ id: owner.id });
+      const request = {
+        id: owner.id,
+        deletedAt: deleted.deletedAt.toISOString(),
+        confirm: true as const,
+      };
+      await expect(repository.destroy(request)).rejects.toThrow("Reassign");
+      expect(await tx.$count(Subject, eq(Subject.id, owner.id))).toBe(1);
+      expect(await tx.$count(Permission, eq(Permission.path, path))).toBe(2);
+      expect(
+        await tx.$count(RoleGrant, eq(RoleGrant.permissionId, grant.id)),
+      ).toBe(1);
+      const replacement = await repository.personalRoleId(sibling.id);
+      await tx
+        .update(RoleGrant)
+        .set({ roleId: replacement })
+        .where(eq(RoleGrant.permissionId, grant.id));
+      await repository.destroy(request);
+      expect(await tx.$count(Subject, eq(Subject.id, owner.id))).toBe(0);
+      expect(await tx.$count(Role, eq(Role.id, roleId))).toBe(0);
+      expect(await tx.$count(Permission, eq(Permission.path, path))).toBe(0);
+      expect(
+        await tx.$count(Permission, eq(Permission.path, path + "/identities")),
+      ).toBe(0);
+      expect(
+        await tx.$count(Permission, eq(Permission.path, siblingPath)),
+      ).toBe(1);
+      expect(
+        await tx
+          .select({ roleId: RoleGrant.roleId })
+          .from(RoleGrant)
+          .where(eq(RoleGrant.permissionId, grant.id)),
+      ).toEqual([{ roleId: replacement }]);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
+it("remaps the same owner in generated roles and protected paths", async () => {
+  const assembly = createAppAssembly();
+  const subject = configureSubjectRecordAccess(assembly);
+  const source = randomUUID();
+  const local = randomUUID();
+  registerRecordRoute(
+    "/api/rbac/subjects",
+    subject.repository.configuration.repository,
+  );
+  class ImportedPermission extends PermissionRepository {
+    protected override async seedLocalId(_table: PgTable, id: string) {
+      return id === source ? local : undefined;
+    }
+    prepare(data: Record<string, unknown>) {
+      return this.prepareSeedRecord(data);
+    }
+  }
+  class ImportedRole extends RoleRepository {
+    protected override async seedLocalId(_table: PgTable, id: string) {
+      return id === source ? local : undefined;
+    }
+    prepare(data: Record<string, unknown>) {
+      return this.prepareSeedRecord(data);
+    }
+  }
+  const permissions = new ImportedPermission(
+    new PermissionConfiguration(),
+    assembly,
+  );
+  const roles = new ImportedRole(new RoleConfiguration(), assembly);
+  const grant = {
+    id: randomUUID(),
+    type: "HTTP",
+    method: "GET",
+    path: "/api/rbac/subjects/" + source,
+    deletedAt: null,
+  };
+  const prepared = await permissions.prepare(grant);
+  expect(prepared.path).toBe("/api/rbac/subjects/" + local);
+  expect(prepared.deletedAt).toBeNull();
+  await expect(
+    permissions.prepare({
+      ...grant,
+      path: "/api/rbac/subjects/" + randomUUID(),
+    }),
+  ).rejects.toThrow("Conflict error");
+  await expect(
+    roles.prepare({
+      slug: "subject-" + source,
+      title: "subject-" + source,
+      variant: "personal",
+    }),
+  ).resolves.toMatchObject({
+    slug: "subject-" + local,
+    title: "subject-" + local,
+  });
+});
+
+it("keeps existing links readable when a product, topic or payment intent is deleted and rejects new links until recovery", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const rollback = new Error("Rollback linked record fixtures");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const tx = consistencyContext.getStore()!.database!;
+      const subjectId = randomUUID();
+      const roleId = randomUUID();
+      const productId = randomUUID();
+      const topicId = randomUUID();
+      const paymentIntentId = randomUUID();
+      await tx.insert(Subject).values({ id: subjectId, slug: subjectId });
+      await tx.insert(Role).values({ id: roleId, title: roleId, slug: roleId });
+      await tx.insert(Product).values({ id: productId, slug: productId });
+      await tx
+        .insert(Topic)
+        .values({ id: topicId, title: topicId, slug: topicId });
+      await tx.insert(PaymentIntent).values({ id: paymentIntentId });
+      for (const { service, data, setDeletedAt } of [
+        {
+          service: subject.module.role.module.rolesToEcommerceModuleProducts,
+          data: { roleId, ecommerceModuleProductId: productId },
+          setDeletedAt: (deletedAt: Date | null) =>
+            tx
+              .update(Product)
+              .set({ deletedAt })
+              .where(eq(Product.id, productId)),
+        },
+        {
+          service: subject.module.subjectsToNotificationModuleTopics,
+          data: { subjectId, notificationModuleTopicId: topicId },
+          setDeletedAt: (deletedAt: Date | null) =>
+            tx.update(Topic).set({ deletedAt }).where(eq(Topic.id, topicId)),
+        },
+        {
+          service: subject.module.subjectsToBillingModulePaymentIntents,
+          data: { subjectId, billingModulePaymentIntentId: paymentIntentId },
+          setDeletedAt: (deletedAt: Date | null) =>
+            tx
+              .update(PaymentIntent)
+              .set({ deletedAt })
+              .where(eq(PaymentIntent.id, paymentIntentId)),
+        },
+      ]) {
+        const { id } = await service.create({ data });
+        const params = {
+          filters: {
+            and: [{ column: "id", method: "eq" as const, value: id }],
+          },
+        };
+        const read = async () => ({
+          ids: (await service.find({ params })).map((row) => row.id),
+          count: await service.count({ params }),
+          detail: (await service.findById({ id }))?.id,
+        });
+        const visible = { ids: [id], count: 1, detail: id };
+        await expect(read()).resolves.toEqual(visible);
+        await setDeletedAt(new Date());
+        await expect(read()).resolves.toEqual(visible);
+        await expect(service.create({ data })).rejects.toThrow(
+          "Conflict error. The linked record is unavailable",
+        );
+        await setDeletedAt(null);
+        await expect(read()).resolves.toEqual(visible);
+      }
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});

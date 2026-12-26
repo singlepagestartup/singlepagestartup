@@ -43,7 +43,8 @@ import { Table as SourceTable } from "@sps/knowledge/models/source/backend/repos
 import { Table as ChunkTable } from "@sps/knowledge/models/chunk/backend/repository/database";
 import { Table as FileTable } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as SourceFileTable } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
-import { eq, sql } from "drizzle-orm";
+import { Table as SourceChunkTable } from "@sps/knowledge/relations/sources-to-chunks/backend/repository/database";
+import { eq, inArray } from "drizzle-orm";
 import { assembleContent, hashContent } from "../service/utils";
 import { randomUUID } from "node:crypto";
 import { PublicUpload } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/startup/public-upload";
@@ -52,7 +53,6 @@ const assembly = createAppAssembly();
 configureRecordAccess(
   {
     create: jest.fn(),
-    remove: jest.fn(),
     visibility: async () => () => undefined,
   },
   assembly,
@@ -64,7 +64,7 @@ function createKnowledgeServices(props?: IKnowledgeCompositionProps) {
 const repository = createKnowledgeServices({
   processing: false,
 }).source;
-const readStoredBytes = jest
+jest
   .spyOn(FileStorageFileService.prototype, "readBytes")
   .mockResolvedValue(Buffer.from("Fixture text"));
 const db = getDrizzle({ SourceTable, ChunkTable, FileTable, SourceFileTable });
@@ -93,7 +93,14 @@ function chunk(text: string) {
 }
 
 afterAll(async () => {
-  for (const id of sourceIds) await repository.deleteSourceWithDerivedData(id);
+  for (const id of new Set(sourceIds)) {
+    const linked = db
+      .select({ id: SourceChunkTable.chunkId })
+      .from(SourceChunkTable)
+      .where(eq(SourceChunkTable.sourceId, id));
+    await db.delete(ChunkTable).where(inArray(ChunkTable.id, linked));
+    await db.delete(SourceTable).where(eq(SourceTable.id, id));
+  }
   for (const id of fileIds)
     await db.delete(FileTable).where(eq(FileTable.id, id));
   await getPostgresClient().end();
@@ -992,6 +999,77 @@ describe("Knowledge Source transactions", () => {
       )?.attachmentsChanged,
     ).toBe(false);
   });
+  async function checkIndex(run: (scope: typeof repository) => Promise<void>) {
+    const rollback = new Error("Roll back Knowledge index fixtures");
+    await repository
+      .withTransaction(async (scope) => {
+        await run(scope);
+        throw rollback;
+      })
+      .catch((error: unknown) => {
+        if (error !== rollback) throw error;
+      });
+  }
+
+  it.each(["source", "link", "chunk"])(
+    "hides search results until the deleted %s is restored",
+    (target) =>
+      checkIndex(async (scope) => {
+        const current = await scope.create({
+          data: {
+            slug: randomUUID(),
+            title: "Test",
+            content: "Restorable text",
+          },
+        });
+        const embeddingIndex = randomUUID();
+        await scope.publishChunks(current.id, current.contentHash, [
+          { ...chunk("Restorable text"), metadata: { embeddingIndex } },
+        ]);
+        const query = { embedding: vector, embeddingIndex, topK: 1 };
+        const scoped = { ...query, sourceIds: [current.id] };
+        const [hit] = await scope.searchChunks(scoped);
+        expect(hit.sourceId).toBe(current.id);
+        const chunks = scope.module.chunk;
+        const links = scope.module.sourcesToChunks;
+        const [link] = await links.forSources(scoped.sourceIds);
+        const record =
+          target === "source" ? scope : target === "link" ? links : chunks;
+        const id =
+          target === "source"
+            ? current.id
+            : target === "link"
+              ? link.id
+              : hit.id;
+        const hidden = await record.delete({ id });
+        await expect(scope.searchChunks(query)).resolves.toEqual([]);
+        await expect(scope.searchChunks(scoped)).resolves.toEqual([]);
+        await expect(
+          scope.hasEmbeddingIndex(scoped.sourceIds, embeddingIndex),
+        ).resolves.toBe(false);
+        await expect(
+          scope.findNeighborChunks({
+            seeds: [{ sourceId: current.id, chunkIndex: hit.chunkIndex }],
+            embeddingIndex,
+            window: 1,
+          }),
+        ).resolves.toEqual([]);
+        if (target !== "chunk") {
+          await expect(chunks.findById({ id: hit.id })).resolves.toMatchObject({
+            id: hit.id,
+          });
+        }
+        await record.restore({
+          id,
+          deletedAt: hidden.deletedAt!.toISOString(),
+        });
+        await expect(scope.searchChunks(query)).resolves.toEqual([hit]);
+        await expect(
+          scope.hasEmbeddingIndex(scoped.sourceIds, embeddingIndex),
+        ).resolves.toBe(true);
+      }),
+  );
+
   it("isolates profile scopes and excludes the old index immediately after a content edit", async () => {
     const first = await source("Первый текст"),
       second = await source("Второй текст");
@@ -1262,10 +1340,10 @@ describe("Knowledge Source transactions", () => {
       action: "delete",
       id: file.id,
     });
-    expect(scheduleCleanup).toHaveBeenCalledWith(file.file);
+    expect(scheduleCleanup).not.toHaveBeenCalled();
     expect(
       await db.select().from(FileTable).where(eq(FileTable.id, file.id)),
-    ).toHaveLength(0);
+    ).toMatchObject([{ deletedAt: expect.any(Date) }]);
     expect(removed.sourceIds.sort()).toEqual([first.id, second.id].sort());
     for (const item of [first, second]) {
       expect(await repository.sourceFiles(item.id)).toEqual([]);
@@ -1310,6 +1388,183 @@ describe("Knowledge Source transactions", () => {
       "Сохранённый контекст",
     );
   });
+
+  it("omits stale and personal sources before ranking and clears obsolete fragments on reindex", () =>
+    checkIndex(async (scope) => {
+      const embeddingIndex = randomUUID();
+      const query = { embedding: vector, embeddingIndex, topK: 1 };
+      const entry = (text: string) => ({
+        ...chunk(text),
+        metadata: { embeddingIndex },
+      });
+      async function index(
+        title: string,
+        variant = "default",
+        embedding = vector,
+      ) {
+        const owner = await scope.create({
+          data: { slug: randomUUID(), title, content: title, variant },
+        });
+        await scope.publishChunks(owner.id, owner.contentHash, [
+          { ...entry(title), embedding },
+        ]);
+        const [link] = await scope.module.sourcesToChunks.forSources([
+          owner.id,
+        ]);
+        return link;
+      }
+      const old = await index("Original index");
+      const privateLink = await index("Private index", "customer-memory");
+      const publicLink = await index("Current index", "default", [
+        1,
+        0.1,
+        ...vector.slice(2),
+      ]);
+      const changed = await scope.updateSource({
+        sourceId: old.sourceId,
+        content: "Updated",
+      });
+      expect(await scope.searchChunks(query)).toMatchObject([
+        { id: publicLink.chunkId },
+      ]);
+      expect(
+        await scope.searchChunks({
+          ...query,
+          sourceIds: [privateLink.sourceId],
+          includeCustomerMemory: true,
+        }),
+      ).toMatchObject([{ id: privateLink.chunkId }]);
+
+      const links = scope.module.sourcesToChunks;
+      const chunks = scope.module.chunk;
+      await links.delete({ id: old.id });
+      await links.removeUnlinkedChunks([old.chunkId]);
+      expect(await chunks.findById({ id: old.chunkId })).toMatchObject({
+        id: old.chunkId,
+      });
+      await scope.publishChunks(old.sourceId, changed!.contentHash, [
+        entry("Updated"),
+      ]);
+      expect(await scope.searchChunks(query)).toMatchObject([
+        { sourceId: old.sourceId, text: "Updated" },
+      ]);
+      for (const params of [undefined, { deleted: "only" as const }]) {
+        expect(await chunks.findById({ id: old.chunkId, params })).toBeFalsy();
+        expect(await links.findById({ id: old.id, params })).toBeFalsy();
+      }
+    }));
+
+  it("keeps a standalone chunk after destroying its source without a cascade", () =>
+    checkIndex(async (scope) => {
+      const saved = await scope.create({
+        data: { slug: randomUUID(), title: "Test", content: "Notes" },
+      });
+      const embeddingIndex = randomUUID();
+      const query = { embedding: vector, embeddingIndex, topK: 1 };
+      await scope.publishChunks(saved.id, saved.contentHash, [
+        { ...chunk("Notes"), metadata: { embeddingIndex } },
+      ]);
+      const [hit] = await scope.searchChunks(query);
+      const hidden = await scope.delete({ id: saved.id });
+      await scope.destroy({
+        id: saved.id,
+        deletedAt: hidden.deletedAt!.toISOString(),
+        confirm: true,
+      });
+      expect(await scope.module.chunk.findById({ id: hit.id })).toMatchObject({
+        id: hit.id,
+      });
+      expect(await scope.searchChunks(query)).toEqual([]);
+    }));
+
+  it("restores only the source’s own cascade and keeps an independent index searchable", () =>
+    checkIndex(async (scope) => {
+      const embeddingIndex = randomUUID();
+      const query = { embedding: vector, embeddingIndex, topK: 5 };
+      const chunks = scope.module.chunk;
+      const links = scope.module.sourcesToChunks;
+      async function index(title: string, count: number) {
+        const owner = await scope.create({
+          data: { slug: randomUUID(), title, content: "Shared material" },
+        });
+        await scope.publishChunks(
+          owner.id,
+          owner.contentHash,
+          Array.from({ length: count }, (_, chunkIndex) => ({
+            ...chunk("Shared material"),
+            chunkIndex,
+            metadata: { embeddingIndex },
+          })),
+        );
+        return owner.id;
+      }
+      const first = await index("Copy A", 2);
+      const second = await index("Copy B", 1);
+      const [owned, separate] = await links.forSources([first]);
+      const [other] = await links.forSources([second]);
+      const earlier = await chunks.delete({ id: separate.chunkId });
+      const count = () =>
+        chunks.count({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "id",
+                  method: "inArray",
+                  value: [owned.chunkId, separate.chunkId, other.chunkId],
+                },
+              ],
+            },
+          },
+        });
+      const trash = { deleted: "only" as const };
+      expect(await count()).toBe(2);
+
+      const hidden = await scope.deleteSourceWithDerivedData(first);
+      expect(await count()).toBe(1);
+      expect(
+        await chunks.findById({ id: owned.chunkId, params: trash }),
+      ).toMatchObject({ id: owned.chunkId });
+      expect(
+        await links.findById({ id: owned.id, params: trash }),
+      ).toMatchObject({ id: owned.id });
+      expect(await scope.searchChunks(query)).toMatchObject([
+        { id: other.chunkId, sourceId: second },
+      ]);
+      await scope.restore({
+        id: first,
+        deletedAt: hidden!.deletedAt!.toISOString(),
+      });
+      expect(await count()).toBe(2);
+      expect(
+        await scope.searchChunks({ ...query, sourceIds: [first] }),
+      ).toMatchObject([{ id: owned.chunkId }]);
+      expect(
+        await chunks.findById({ id: separate.chunkId, params: trash }),
+      ).toMatchObject({ deletedAt: earlier.deletedAt });
+
+      const removed = await scope.delete({ id: first, cascade: true });
+      await scope.destroy({
+        id: first,
+        deletedAt: removed.deletedAt!.toISOString(),
+        confirm: true,
+      });
+      const remains = await chunks.findById({
+        id: owned.chunkId,
+        params: trash,
+      });
+      await chunks.destroy({
+        id: owned.chunkId,
+        deletedAt: remains!.deletedAt!.toISOString(),
+        confirm: true,
+      });
+      expect(
+        await chunks.findById({ id: owned.chunkId, params: trash }),
+      ).toBeFalsy();
+      expect(await scope.searchChunks(query)).toMatchObject([
+        { id: other.chunkId },
+      ]);
+    }));
 
   it("rejects indexing when the Source was deleted", async () => {
     const current = await source("Материал для удаления");

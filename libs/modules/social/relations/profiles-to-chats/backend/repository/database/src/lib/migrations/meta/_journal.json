@@ -15,6 +15,20 @@
       "when": 1784666066800,
       "tag": "0001_dusty_katie_power",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151245885,
+      "tag": "0002_common_malice",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798155669780,
+      "tag": "0003_flashy_glorian",
+      "breakpoints": true
     }
   ]
 }

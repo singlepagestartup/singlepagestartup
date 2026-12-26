@@ -324,30 +324,314 @@ export async function playLesson(page, article, lesson) {
   return video.evaluate((element) => element.currentTime);
 }
 
-export async function publish(page, { title, introduction, attachment }) {
+async function writeSection(page, label, content) {
+  const editor = page.getByRole("textbox", { name: label, exact: true });
+  await editor.click();
+  await page.keyboard.insertText(content);
+}
+
+async function insertPublicVideo(page) {
+  // Record two frames in Chromium so the fixture uses a codec the reader can play.
+  const bytes = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 96;
+    canvas.height = 64;
+    const context = canvas.getContext("2d");
+    const stream = canvas.captureStream(10);
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    const data = new Promise((resolve, reject) => {
+      recorder.ondataavailable = (event) => resolve(event.data);
+      recorder.onerror = reject;
+    });
+    recorder.start();
+    for (const color of ["navy", "teal"]) {
+      context.fillStyle = color;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    recorder.stop();
+    stream.getTracks().forEach((track) => track.stop());
+    return Array.from(new Uint8Array(await (await data).arrayBuffer()));
+  });
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("/");
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("option", { name: "Видео", exact: true }).click(),
+  ]);
+  await picker.setFiles({
+    name: "introduction.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from(bytes),
+  });
+  await page.getByRole("group", { name: "Видео 2" }).waitFor();
+}
+
+async function insertCarousel(page) {
+  const { default: sharp } = await import("sharp");
+  const photos = await Promise.all(
+    ["teal", "coral"].map(async (background, index) => ({
+      name: background + ".png",
+      mimeType: "image/png",
+      buffer: await sharp({
+        create: { width: 96 + index * 32, height: 64, channels: 3, background },
+      })
+        .png()
+        .toBuffer(),
+    })),
+  );
+  await addSection(page, "Карусель фото", photos);
+}
+
+async function insertPublicCarousel(page) {
+  await insertCarousel(page);
+  const gallery = page.getByRole("region", {
+    name: "Карусель фото",
+    exact: true,
+  });
+  await button(gallery, "Следующий слайд").click();
+  await button(gallery, "Переместить слайд влево").click();
+  await gallery.locator("img").waitFor();
+}
+
+export async function readIntroductionCarousel(page) {
+  const gallery = page
+    .getByRole("main")
+    .getByRole("region", { name: "Галерея", exact: true });
+  const read = async (n) => {
+    const photo = gallery
+      .getByRole("group", { name: n + " из 2", exact: true })
+      .locator("img");
+    await photo.scrollIntoViewIfNeeded();
+    return photo.evaluate(async (img) => {
+      await img.decode();
+      return { width: img.naturalWidth, src: img.currentSrc };
+    });
+  };
+  const first = await read(1);
+  await button(gallery, "Следующий слайд").click();
+  return [first, await read(2)];
+}
+
+export async function playIntroduction(page) {
+  const video = page.getByRole("main").locator("video").first();
+  await video.waitFor();
+  return video.evaluate(async (element) => {
+    element.muted = true;
+    await element.play();
+    await new Promise((resolve, reject) => {
+      element.addEventListener("timeupdate", resolve, { once: true });
+      element.addEventListener("error", reject, { once: true });
+    });
+    element.pause();
+    return {
+      src: element.currentSrc,
+      time: element.currentTime,
+      controls: element.controls,
+    };
+  });
+}
+
+async function addSection(page, type, upload) {
+  await page
+    .getByRole("dialog", { name: "Тип блока" })
+    .waitFor({ state: "hidden" });
+  await button(page, "Добавить раздел").click();
+  if (!upload) return button(page, type).click();
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    button(page, type).click(),
+  ]);
+  await picker.setFiles(upload);
+}
+
+async function openPublicationEditor(page, title) {
   await visit(page, "/ru/rbac/subjects/publications");
   await link(page, "Новая статья").click();
-  await button(page, "Доступ к статье").click();
-  await page.getByRole("radio", { name: "Закрытое продолжение" }).click();
-  await page.keyboard.press("Escape");
+  await page
+    .getByRole("textbox", { name: "Текст статьи", exact: true })
+    .waitFor();
   await page
     .getByRole("textbox", { name: "Заголовок", exact: true })
     .fill(title);
-  const editor = page.getByRole("textbox", { name: "Введение", exact: true });
+}
+
+export async function publishHeadings(page, title, headings) {
+  await openPublicationEditor(page, title);
+  const editor = page.getByRole("textbox", {
+    name: "Текст статьи",
+    exact: true,
+  });
   await editor.click();
-  await page.keyboard.insertText(introduction);
-  const [picker] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    button(page, "Выбрать вложения").click(),
-  ]);
-  await picker.setFiles(attachment);
+  for (const { level, name } of headings) {
+    await page.keyboard.press("/");
+    await page
+      .getByRole("option", { name: "Заголовок H" + level, exact: true })
+      .click();
+    await page.keyboard.insertText(name);
+    await editor.getByRole("heading", { name, level, exact: true }).waitFor();
+    await page.keyboard.press("Enter");
+  }
   await button(page, "Опубликовать статью").click();
   await page.waitForURL("**/edit/*");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  return link(page, "Открыть статью").getAttribute("href");
+}
+
+export async function previewCarousels(page) {
+  await openPublicationEditor(page, "Две карусели");
+  await writeSection(page, "Текст статьи", "Сравнение фотографий");
+  await insertCarousel(page);
+  await button(page, "Закрыть блок 2").waitFor();
+  await insertCarousel(page);
+  await button(page, "Закрыть блок 3").click();
+  await button(page, "Открыть блок для всех 3").waitFor();
+  await button(page, "Предпросмотр").click();
+  await page.getByRole("tab", { name: "С доступом" }).waitFor();
+  return page.getByRole("region", { name: "Карусель фото", exact: true });
+}
+
+export async function browseSlides(gallery) {
+  const readSlide = async (position) => {
+    await gallery.getByText(position + " / 2", { exact: true }).waitFor();
+    const photo = gallery.locator("img");
+    await photo.scrollIntoViewIfNeeded();
+    return photo.evaluate(async (img) => {
+      await img.decode();
+      return img.naturalWidth;
+    });
+  };
+  const first = await readSlide(1);
+  await button(gallery, "Следующий слайд").click();
+  const second = await readSlide(2);
+  await button(gallery, "Предыдущий слайд").click();
+  return [first, second, await readSlide(1)];
+}
+
+export async function publish(
+  page,
+  { title, introduction, attachment, sections },
+) {
+  await openPublicationEditor(page, title);
+  const editor = page.getByRole("textbox", {
+    name: "Текст статьи",
+    exact: true,
+  });
+  await editor.click();
+  const prompt = page.getByText("Фото, видео и другие блоки по /", {
+    exact: true,
+  });
+  for (const [label, tag] of [
+    ["Маркированный список", "ul"],
+    ["Нумерованный список", "ol"],
+  ]) {
+    await page.keyboard.press("/");
+    await page.getByRole("option", { name: label, exact: true }).click();
+    await editor.locator(tag + " li").waitFor();
+    await prompt.waitFor({ state: "hidden" });
+    await page.keyboard.press("Enter");
+    await prompt.waitFor();
+  }
+  await page.keyboard.press("/");
+  await page.getByRole("option", { name: "Заголовок H3", exact: true }).click();
+  await page.keyboard.insertText(introduction);
+  const heading = editor.locator("h3");
+  await heading.selectText();
+  await button(page, "Ссылка").click();
+  await page
+    .getByPlaceholder("https://", { exact: true })
+    .fill("https://example.org/");
+  await button(page, "Применить ссылку").click();
+  await page.mouse.move(0, 0);
+  const editorLink = await readHeadingLink(heading);
+  await heading.selectText();
+  await page.keyboard.press("ArrowRight");
+  await insertPublicVideo(page);
+  await insertPublicCarousel(page);
+  await addSection(page, "Файл для скачивания", {
+    ...attachment,
+    name: "public.png",
+  });
+  await addSection(page, "Текст");
+  await writeSection(page, "Текст 5", sections[2]);
+  await button(page, "Закрыть блок 5").click();
+  await addSection(page, "Текст");
+  await writeSection(page, "Текст 6", sections[0]);
+  await addSection(page, "Файл для скачивания", attachment);
+  await button(page, "Открыть блок для всех 7").waitFor();
+  await button(page, "Опубликовать статью").click();
+  await page.waitForURL("**/edit/*");
+  await button(page, "Поднять раздел 6").click();
+  await button(page, "Добавить раздел после раздела 5").click();
+  await button(page, "Текст").click();
+  await writeSection(page, "Текст 6", sections[1]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("/");
+  const [photo] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("option", { name: "Фото", exact: true }).click(),
+  ]);
+  await photo.setFiles({ ...attachment, name: "inline-" + attachment.name });
+  const inline = page.getByRole("group", { name: "Фото 7", exact: true });
+  await inline
+    .getByRole("button", { name: "Открыть inline-" + attachment.name })
+    .waitFor();
+  await page
+    .getByRole("dialog", { name: "Тип блока" })
+    .waitFor({ state: "hidden" });
+  await button(page, "Добавить раздел после раздела 7").click();
+  await button(page, "Разделитель").click();
+  await addSection(page, "Текст");
+  await writeSection(page, "Текст 11", "Послесловие");
+  async function saveAndReopen() {
+    await button(page, "Сохранить изменения").click();
+    await page.getByText("Изменения сохранены.", { exact: true }).waitFor();
+    await page.reload({ waitUntil: "domcontentloaded" });
+  }
+  await saveAndReopen();
+  await button(page, "Открыть блок для всех 11").click();
+  await saveAndReopen();
+  await button(page, "Закрыть блок 11").waitFor();
+  await page
+    .getByRole("group", { name: "Видео 2", exact: true })
+    .locator("video")
+    .waitFor();
+  await inline.locator("img").waitFor();
+  await page
+    .getByRole("group", { name: "Разделитель 8", exact: true })
+    .getByRole("separator")
+    .waitFor();
   const article = link(page, "Открыть статью");
   const path = await article.getAttribute("href");
   await article.click();
   await page.waitForURL(path);
-  return path;
+  return { path, editorLink };
+}
+
+export async function readHeadingLink(heading) {
+  return heading.locator("a").evaluate((link) => {
+    const style = getComputedStyle(link);
+    const parent = getComputedStyle(link.closest("h3"));
+    return {
+      weight: Number(style.fontWeight),
+      headingWeight: Number(parent.fontWeight),
+      decoration: style.textDecorationLine,
+    };
+  });
+}
+
+export async function readPublicationMetadata(page) {
+  await page
+    .locator('meta[property="og:title"]')
+    .waitFor({ state: "attached" });
+  return {
+    title: await page.title(),
+    descriptions: await page
+      .locator(
+        'meta[name="description"],meta[property="og:description"],meta[name="twitter:description"]',
+      )
+      .evaluateAll((tags) => tags.map((tag) => tag.content).filter(Boolean)),
+  };
 }
 
 async function openAttachment(page, name) {
@@ -364,8 +648,11 @@ async function downloadAttachment(page, dialog) {
 }
 
 export async function saveAttachment(page, name) {
-  const dialog = await openAttachment(page, name);
-  return downloadAttachment(page, dialog);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    button(page, "Скачать " + name).click(),
+  ]);
+  return download;
 }
 
 export async function saveChatAttachment(page, name) {

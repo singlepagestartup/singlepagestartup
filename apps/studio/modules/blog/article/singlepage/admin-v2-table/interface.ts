@@ -1,10 +1,7 @@
+import type { IRecordTableControls } from "../../../../shared/record-table";
+
 export type JsonValue =
-  | null
-  | string
-  | number
-  | boolean
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
 export interface IRecord {
   metadata: JsonValue;
@@ -18,13 +15,14 @@ export interface IRecord {
   title: JsonValue | null;
   subtitle: JsonValue | null;
   description: JsonValue | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";
 
-export interface IProps {
+export interface IProps extends IRecordTableControls {
   variant?: "admin-v2-table";
-  empty?: boolean;
+  placements?: boolean;
 }
 
 type IVariantInputs = NonNullable<IProps>;

@@ -37,6 +37,8 @@ const descriptor: IContentEntityDescriptor = {
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    restore: jest.fn(),
+    destroy: jest.fn(),
   },
 };
 

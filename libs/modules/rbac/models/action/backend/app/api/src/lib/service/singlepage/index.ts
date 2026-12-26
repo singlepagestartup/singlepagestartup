@@ -33,6 +33,22 @@ export interface IOperation<Payload extends IOperationPayload> extends Omit<
 
 @injectable()
 export class Service extends CRUDService<ISelectSchema> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: ISelectSchema,
+  ) {
+    if (
+      action === "restore" &&
+      (record.consumedAt ||
+        (record.expiresAt && record.expiresAt.getTime() <= Date.now()) ||
+        record.payload?.state === "pending")
+    ) {
+      throw new Error(
+        "Conflict error. This one-time action cannot be reactivated",
+      );
+    }
+  }
+
   declare repository: Repository;
 
   get modules() {

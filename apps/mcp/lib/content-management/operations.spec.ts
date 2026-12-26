@@ -9,6 +9,15 @@ import { z } from "zod";
 import { API_SERVICE_URL } from "@sps/shared-utils";
 import {
   applyDeleteContentModelRecord,
+  applyDestroyContentRecord,
+  countContentModelRecords,
+  countContentRelationRecords,
+  findContentRelationRecords,
+  getContentModelRecordById,
+  getContentRelationRecordById,
+  previewDeleteContentRelationRecord,
+  previewDestroyContentRecord,
+  restoreContentRecord,
   createContentModelRecord,
   createContentRelationRecord,
   describeContentEntities,
@@ -49,6 +58,14 @@ function createApi(records: Record<string, unknown>[] = []) {
         ...data,
       }),
     ),
+    restore: jest.fn(async ({ id }: { id: string }) => ({
+      id,
+      deletedAt: null,
+    })),
+    destroy: jest.fn(async ({ id }: { id: string }) => ({
+      id,
+      destroyed: true as const,
+    })),
     delete: jest.fn(async ({ id }: { id: string }) => ({
       id,
       deleted: true,
@@ -700,16 +717,11 @@ describe("MCP content-management generic operations", () => {
     const api = createApi([{ id: "widget-1", adminTitle: "Articles" }]);
     const registry = [createDescriptor(api)];
 
-    await expect(
-      previewDeleteContentModelRecord(
-        {
-          module: "blog",
-          model: "widget",
-          id: "widget-1",
-        },
-        { registry, authHeaders },
-      ),
-    ).resolves.toEqual({
+    const preview = await previewDeleteContentModelRecord(
+      { module: "blog", model: "widget", id: "widget-1" },
+      { registry, authHeaders },
+    );
+    expect(preview).toEqual({
       module: "blog",
       model: "widget",
       id: "widget-1",
@@ -717,7 +729,7 @@ describe("MCP content-management generic operations", () => {
         id: "widget-1",
         adminTitle: "Articles",
       },
-      confirmationToken: "model:blog:widget:widget-1",
+      confirmationToken: expect.any(String),
     });
 
     await expect(
@@ -732,7 +744,7 @@ describe("MCP content-management generic operations", () => {
         { registry, authHeaders },
       ),
     ).rejects.toThrow(
-      "Validation error. Delete confirmation token does not match selector and id",
+      "Validation error. Delete confirmation token does not match the caller or current record",
     );
 
     await expect(
@@ -742,7 +754,7 @@ describe("MCP content-management generic operations", () => {
           model: "widget",
           id: "widget-1",
           confirm: true,
-          confirmationToken: "model:blog:widget:widget-1",
+          confirmationToken: preview.confirmationToken,
         },
         { registry, authHeaders },
       ),
@@ -771,6 +783,10 @@ describe("MCP content-management generic operations", () => {
     );
     const registry = [createDescriptor(api)];
 
+    const preview = await previewDeleteContentModelRecord(
+      { module: "blog", model: "widget", id: "widget-1" },
+      { registry, authHeaders },
+    );
     await expect(
       applyDeleteContentModelRecord(
         {
@@ -778,7 +794,7 @@ describe("MCP content-management generic operations", () => {
           model: "widget",
           id: "widget-1",
           confirm: true,
-          confirmationToken: "model:blog:widget:widget-1",
+          confirmationToken: preview.confirmationToken,
         },
         { registry, authHeaders },
       ),
@@ -799,6 +815,10 @@ describe("MCP content-management generic operations", () => {
     const api = createApi([{ id: "widget-1", adminTitle: "Articles" }]);
     const registry = [createDescriptor(api)];
 
+    const preview = await previewDeleteContentModelRecord(
+      { module: "blog", model: "widget", id: "widget-1" },
+      { registry, authHeaders },
+    );
     await expect(
       applyDeleteContentModelRecord(
         {
@@ -806,7 +826,7 @@ describe("MCP content-management generic operations", () => {
           model: "widget",
           id: "widget-1",
           confirm: true,
-          confirmationToken: "model:blog:widget:widget-1",
+          confirmationToken: preview.confirmationToken,
         },
         {
           registry,
@@ -849,8 +869,140 @@ describe("MCP content-management generic operations", () => {
         options,
       ),
     ).resolves.toMatchObject({
-      confirmationToken: "model:blog:widget:widget-1",
+      confirmationToken: expect.any(String),
     });
+  });
+
+  /**
+   * BDD Scenario: Explicit deleted mode and versioned permanent removal
+   * Given an authenticated editor with a deleted model or relation record
+   * When the editor queries, restores or confirms permanent removal
+   * Then the SDK receives the exact marker and caller and rejects mismatched previews
+   */
+  it.each(["model", "relation"] as const)(
+    "checks the deleted %s and caller before permanent removal",
+    async (kind) => {
+      const isModel = kind === "model";
+      const name = isModel ? "article" : "categories-to-articles";
+      const selector = isModel
+        ? { module: "blog", model: name }
+        : { module: "blog", relation: name };
+      const id = "row-1";
+      const record: Record<string, unknown> = { id };
+      const api = createApi([record]);
+      const descriptor = createDescriptor(api, { key: "blog." + name, kind });
+      descriptor.operations = [...descriptor.operations, "restore", "destroy"];
+      const options = { registry: [descriptor], authHeaders };
+      const sdkOptions = { headers: authHeaders };
+      const target = { ...selector, id };
+      const soft = await (
+        isModel
+          ? previewDeleteContentModelRecord
+          : previewDeleteContentRelationRecord
+      )(target, options);
+      const deletedAt = "2026-03-01T04:05:06.789Z";
+      record.deletedAt = isModel ? new Date(deletedAt) : deletedAt;
+      const params = { deleted: "only" };
+      await (isModel ? findContentModelRecords : findContentRelationRecords)(
+        { ...selector, ...params },
+        options,
+      );
+      await (isModel ? countContentModelRecords : countContentRelationRecords)(
+        { ...selector, ...params },
+        options,
+      );
+      await (
+        isModel ? getContentModelRecordById : getContentRelationRecordById
+      )({ ...target, ...params }, options);
+      expect(api.find).toHaveBeenCalledWith({
+        params: { ...params, limit: 25 },
+        options: sdkOptions,
+      });
+      expect(api.count).toHaveBeenCalledWith({ params, options: sdkOptions });
+      expect(api.findById).toHaveBeenLastCalledWith({
+        id,
+        params,
+        options: sdkOptions,
+      });
+      const preview = await previewDestroyContentRecord(target, options);
+      expect(preview.deletedAt).toBe(deletedAt);
+      const apply = {
+        ...target,
+        deletedAt,
+        confirm: true,
+        confirmationToken: preview.confirmationToken,
+      };
+      await expect(
+        applyDestroyContentRecord(
+          { ...apply, confirmationToken: soft.confirmationToken },
+          options,
+        ),
+      ).rejects.toThrow("Destroy confirmation");
+      await expect(
+        applyDestroyContentRecord(apply, {
+          ...options,
+          authHeaders: { Authorization: "Bearer another-user" },
+        }),
+      ).rejects.toThrow("Destroy confirmation");
+      await expect(
+        applyDestroyContentRecord({ ...apply, confirm: false }, options),
+      ).rejects.toThrow();
+      await expect(
+        applyDestroyContentRecord(
+          { ...apply, deletedAt: "2026-03-01T04:05:06.788Z" },
+          options,
+        ),
+      ).rejects.toThrow("Destroy confirmation");
+      record.updatedAt = "2026-03-01T06:00:00.000Z";
+      await expect(applyDestroyContentRecord(apply, options)).rejects.toThrow(
+        "Destroy confirmation",
+      );
+      expect(api.destroy).not.toHaveBeenCalled();
+      await restoreContentRecord({ ...target, deletedAt }, options);
+      expect(api.restore).toHaveBeenCalledWith({
+        id,
+        deletedAt,
+        options: sdkOptions,
+      });
+      const renewed = await previewDestroyContentRecord(target, options);
+      await expect(
+        applyDestroyContentRecord(
+          { ...apply, confirmationToken: renewed.confirmationToken },
+          options,
+        ),
+      ).resolves.toEqual({ id, destroyed: true });
+      expect(api.destroy).toHaveBeenCalledWith({
+        id,
+        deletedAt,
+        confirm: true,
+        options: sdkOptions,
+      });
+    },
+  );
+
+  /**
+   * BDD Scenario: No lifecycle changes through ordinary writes
+   * Given an entity whose insert schema allows extensions
+   * When a caller supplies deletedAt during create or update
+   * Then the SDK receives neither write
+   */
+  it("rejects deletedAt in ordinary writes despite a loose insert schema", async () => {
+    const api = createApi();
+    const registry = [createDescriptor(api)];
+    const input = {
+      module: "blog",
+      model: "widget",
+      data: { deletedAt: null },
+      dryRun: false,
+    };
+    await expect(createContentModelRecord(input, { registry })).rejects.toThrow(
+      "Use delete or restore",
+    );
+    await expect(
+      updateContentModelRecord({ ...input, id: "row-1" }, { registry }),
+    ).rejects.toThrow("Use delete or restore");
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.update).not.toHaveBeenCalled();
   });
 
   /**

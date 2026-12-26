@@ -26,6 +26,7 @@ export interface IRecord {
   state: string;
   result: JsonValue | null;
   providerRequestId: string | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

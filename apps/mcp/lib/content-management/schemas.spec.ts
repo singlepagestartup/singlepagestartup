@@ -7,6 +7,9 @@
 
 import {
   ContentModelDeleteApplyInputSchema,
+  ContentDestroyApplyInputSchema,
+  ContentRestoreInputSchema,
+  ContentRelationCountInputSchema,
   ContentModelFindInputSchema,
   ContentModelSelectorSchema,
 } from "./schemas";
@@ -68,6 +71,40 @@ describe("MCP content-management input schemas", () => {
         model: "widget",
         id: "widget-1",
         confirmationToken: "model:blog:widget:widget-1",
+      }).success,
+    ).toBe(false);
+  });
+  /**
+   * BDD Scenario: Deleted records require an explicit mode and version
+   * Given a caller can inspect deleted records
+   * When they try unsupported read modes or omit a version or token
+   * Then the input is rejected before an SDK request
+   */
+  it("accepts only explicit deleted reads and valid lifecycle inputs", () => {
+    const selector = { module: "blog", relation: "categories-to-articles" };
+    expect(
+      ContentRelationCountInputSchema.safeParse({ ...selector, deleted: "all" })
+        .success,
+    ).toBe(false);
+    const target = { ...selector, id: "row-1" };
+    expect(ContentRestoreInputSchema.safeParse(target).success).toBe(false);
+    expect(
+      ContentRestoreInputSchema.safeParse({ ...target, deletedAt: "yesterday" })
+        .success,
+    ).toBe(false);
+    const deletedAt = "2026-03-01T04:05:06.789Z";
+    expect(
+      ContentDestroyApplyInputSchema.safeParse({
+        ...target,
+        confirm: true,
+        deletedAt,
+      }).success,
+    ).toBe(false);
+    expect(
+      ContentDestroyApplyInputSchema.safeParse({
+        ...target,
+        confirm: true,
+        confirmationToken: "token",
       }).success,
     ).toBe(false);
   });

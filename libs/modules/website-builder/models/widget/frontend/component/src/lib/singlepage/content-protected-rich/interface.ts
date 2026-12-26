@@ -1,3 +1,4 @@
+import type { ISpsComponentBase } from "@sps/ui-adapter";
 import type { ReactNode } from "react";
 import type {
   IModel,
@@ -10,17 +11,27 @@ import type {
 
 export const variant = "content-protected-rich" as const;
 
-export interface IComponentProps extends IParentProps<IModel, typeof variant> {
+interface IRecordProps extends IParentProps<IModel, typeof variant> {
   language: string;
   material?: IPublicationMaterial;
   media?: IPublicationSectionProps["media"];
 }
 
-export interface IComponentPropsExtended extends IParentPropsExtended<
-  IModel,
-  typeof variant,
-  IComponentProps
-> {}
+interface IDraftProps extends ISpsComponentBase {
+  variant: typeof variant;
+  isServer: false;
+  dataSource: "draft";
+  draft: {
+    title: Partial<Record<string, string>>;
+    description: Partial<Record<string, string>>;
+    material?: IPublicationMaterial | null;
+  };
+  media?: IPublicationSectionProps["media"];
+}
+
+export type IComponentProps = IRecordProps | IDraftProps;
+export type IComponentPropsExtended =
+  IParentPropsExtended<IModel, typeof variant, IRecordProps> | IDraftProps;
 
 export interface IPublicationSectionProps {
   language: string;

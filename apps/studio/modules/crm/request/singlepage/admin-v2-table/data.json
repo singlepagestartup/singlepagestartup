@@ -35,6 +35,12 @@
         "kind": "jsonb",
         "nullable": true,
         "default": {}
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -44,21 +50,24 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "payload": {}
+      "payload": {},
+      "deletedAt": null
     },
     {
       "id": "27b77293-9695-4a42-aab1-d0b6c97783d3",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "payload": {}
+      "payload": {},
+      "deletedAt": null
     },
     {
       "id": "72acd77d-e1a3-4d58-a5fb-6d11102d2d45",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "payload": {}
+      "payload": {},
+      "deletedAt": null
     }
   ]
 }

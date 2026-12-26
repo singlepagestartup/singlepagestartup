@@ -22,4 +22,8 @@ export const fields = {
     .notNull()
     .default("legacy"),
   checkoutDispatchStartedAt: pgCore.timestamp("checkout_dispatch_started_at"),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

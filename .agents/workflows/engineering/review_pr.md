@@ -413,6 +413,12 @@ destination. Distinguish a traced path from a request observed in the browser.
 
 ### Blocking domain architecture findings
 
+Trace each new rule to the component that already owns the behavior. Block
+duplicate checks, writes and cleanup across layers, including database triggers.
+For RBAC Permission, check the agreed permission model and the scope of the
+task. Block changes to grant semantics or special handling in dump, seed or
+authorization unless the task explicitly calls for that change.
+
 For every changed relation, name its two endpoints and match them to the
 persisted columns, including references carried in text, arrays or JSON.
 Block a third participant on the row. When the association itself is an

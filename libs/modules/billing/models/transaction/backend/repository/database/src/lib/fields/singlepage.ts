@@ -44,4 +44,5 @@ export const fields = {
   providerChargeId: pg.text("provider_charge_id"),
   providerBalanceTransactionId: pg.text("provider_balance_transaction_id"),
   providerConfirmation: pg.text("provider_confirmation"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

@@ -14,6 +14,8 @@ jest.mock("@sps/shared-frontend-api", () => ({
     update: jest.fn(),
     create: jest.fn(),
     delete: jest.fn(),
+    restore: jest.fn(),
+    destroy: jest.fn(),
     findOrCreate: jest.fn(),
     bulkCreate: jest.fn(),
     bulkUpdate: jest.fn(),
@@ -26,6 +28,47 @@ import { factory } from "./index";
 describe("server api factory", () => {
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("sends a privileged delete to its own route with the caller's credentials", async () => {
+    const host = "https://api.example.test";
+    const route = "/api/blog/articles";
+    const id = "32f2a40f-10c8-4992-b29a-f37743c717ed";
+    const api = factory({ host, route });
+    const implementation = jest.requireActual("@sps/shared-frontend-api")
+      .actions.delete;
+    const remove = jest
+      .mocked(actions.delete)
+      .mockImplementation(implementation);
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({ data: { id } }));
+    try {
+      const options = { headers: { Authorization: "Bearer editor" } };
+      await api.delete({ id, options });
+      await api.delete({ id, options, cascade: false });
+      await api.delete({ id, options, cascade: true });
+      await expect(
+        api.delete({ id, params: { cascade: true } }),
+      ).rejects.toThrow("cascade");
+      await expect(api.delete({ id: "cascade/" + id })).rejects.toThrow(
+        "Invalid record ID",
+      );
+      expect(
+        request.mock.calls.map(([url, init]) => [
+          init?.method,
+          new URL(String(url)).pathname,
+          new Headers(init?.headers).get("Authorization"),
+        ]),
+      ).toEqual([
+        ["DELETE", route + "/" + id, "Bearer editor"],
+        ["DELETE", route + "/" + id, "Bearer editor"],
+        ["DELETE", route + "/cascade/" + id, "Bearer editor"],
+      ]);
+    } finally {
+      request.mockRestore();
+      remove.mockReset();
+    }
   });
 
   it("can request only metadata while retaining the caller's headers", async () => {
@@ -197,5 +240,28 @@ describe("server api factory", () => {
     expect(findOrCreateMock).toHaveBeenCalledTimes(1);
     expect(bulkCreateMock).toHaveBeenCalledTimes(1);
     expect(bulkUpdateMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("passes the deleted version and the operator credentials through the owning SDK", async () => {
+  const options = { headers: { Authorization: "Bearer operator" } };
+  const endpoint = { route: "/api/blog/categories", host: "http://api.test" };
+  const api = factory({ ...endpoint, options });
+  const args = {
+    id: "949918c4-a69d-4514-83d6-8a57ba5a6943",
+    deletedAt: "2026-01-02T03:04:05.000Z",
+  };
+  await api.restore(args);
+  expect(actions.restore).toHaveBeenCalledWith({
+    ...endpoint,
+    ...args,
+    options,
+  });
+  await api.destroy({ ...args, confirm: true });
+  expect(actions.destroy).toHaveBeenCalledWith({
+    ...endpoint,
+    ...args,
+    confirm: true,
+    options,
   });
 });

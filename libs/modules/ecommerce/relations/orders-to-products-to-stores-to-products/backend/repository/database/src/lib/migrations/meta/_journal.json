@@ -8,6 +8,13 @@
       "when": 1796338272540,
       "tag": "0000_wandering_wither",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151235123,
+      "tag": "0001_good_odin",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,7 @@
-import { publicationMaterialFileIds } from "@sps/shared-utils";
+import {
+  publicationMaterialFileIds,
+  publicationPrivateMaterialVariant,
+} from "@sps/shared-utils";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getHttpErrorType } from "@sps/backend-utils";
@@ -11,7 +14,10 @@ import {
   publicationAccessProductVariant,
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
-import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import {
+  publicationPrivateDownloadVariant,
+  route as filePlacementRoute,
+} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   route as placementRoute,
   type IModel as IPlacement,
@@ -21,8 +27,8 @@ import {
   privatePublicationFileVariant,
 } from "@sps/file-storage/models/file/sdk/model";
 import {
-  publicationInlineImageSources,
-  publicationMaterialSchema,
+  publicationInlineMediaSources,
+  samePublicationMaterial,
   type IPublicationCreateInput,
   type IPublicationDetail,
   type IPublicationFileInput,
@@ -50,6 +56,10 @@ interface IArticleScope extends IProfileScope {
   articleId: string;
 }
 
+interface IDeleteArticleScope extends IArticleScope {
+  cascade?: boolean;
+}
+
 function filter(fields: Record<string, string | string[]>) {
   return {
     params: {
@@ -73,24 +83,6 @@ function sameText(
   second?: Record<string, string | undefined> | null,
 ) {
   return JSON.stringify(localized(first)) === JSON.stringify(localized(second));
-}
-
-function normalizedMaterial(material?: IPublicationMaterial | null) {
-  if (!material) {
-    return null;
-  }
-  const parsed = publicationMaterialSchema.safeParse(material);
-  return parsed.success ? parsed.data : material;
-}
-
-function sameMaterial(
-  first?: IPublicationMaterial | null,
-  second?: IPublicationMaterial | null,
-) {
-  return (
-    JSON.stringify(normalizedMaterial(first)) ===
-    JSON.stringify(normalizedMaterial(second))
-  );
 }
 
 function articleUnavailable(): never {
@@ -282,7 +274,7 @@ export class Service {
     };
   }
 
-  private async files(subjectId: string, articleId: string) {
+  private async files(subjectId: string, articleId: string, cascade = false) {
     const links =
       await this.blog.articlesToFileStorageModuleFiles.privatePlacements(
         articleId,
@@ -293,16 +285,21 @@ export class Service {
       this.subject.module.subjectsToFileStorageModuleFiles.find(
         filter({ fileStorageModuleFileId: fileIds }),
       ),
-      this.blog.articlesToFileStorageModuleFiles.placementsForFiles(fileIds),
+      // Editing assumes one placement per file. A cascade only requires the
+      // author's ownership and must not stop at another article's placement.
+      cascade
+        ? undefined
+        : this.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+            fileIds,
+          ),
       this.subject.modules.fileStorage.file.privateContent.metadataByIds(
         fileIds,
       ),
     ]);
     const ownership = groupBy(owners, (owner) => owner.fileStorageModuleFileId);
-    const placements = groupBy(
-      allPlacements,
-      (placement) => placement.fileStorageModuleFileId,
-    );
+    const placements =
+      allPlacements &&
+      groupBy(allPlacements, (placement) => placement.fileStorageModuleFileId);
     const metadata = new Map(files.map((file) => [file.id, file]));
     return links
       .map((link) => {
@@ -312,7 +309,8 @@ export class Service {
           entries?.length !== 1 ||
           entries[0].subjectId !== subjectId ||
           entries[0].variant !== publicationFileOwnerVariant ||
-          placements.get(link.fileStorageModuleFileId)?.length !== 1 ||
+          (placements &&
+            placements.get(link.fileStorageModuleFileId)?.length !== 1) ||
           !file?.privateDigest
         ) {
           throw new Error("Conflict error. Publication file ownership changed");
@@ -334,6 +332,30 @@ export class Service {
     if (paths.some((path) => !allowed.has(path))) {
       return articleUnavailable();
     }
+  }
+
+  // Article ownership alone cannot authorize changing a widget attached by
+  // someone else. The author's personal role must cover both records.
+  private async assertOwnedWidgets(
+    subjectId: string,
+    placements: readonly IPlacement[],
+  ) {
+    const access = this.subject.protectedContent;
+    const owner = await access.existingPersonalRoleId(subjectId);
+    const paths = placements.flatMap(({ id, websiteBuilderModuleWidgetId }) => [
+      `${placementRoute}/${id}`,
+      `${widgetRoute}/${websiteBuilderModuleWidgetId}`,
+    ]);
+    const { permissions, links } = await access.grants(paths, ["GET"]);
+    const granted = new Set(
+      links
+        .filter((link) => link.roleId === owner)
+        .map((link) => link.permissionId),
+    );
+    const owned = new Set(
+      permissions.filter(({ id }) => granted.has(id)).map(({ path }) => path),
+    );
+    if (paths.some((path) => !owned.has(path))) return articleUnavailable();
   }
 
   private async detail(
@@ -380,15 +402,30 @@ export class Service {
         };
       }),
     );
+    const inlineFileIds = new Set(
+      privateWidgets.flatMap(({ material }) =>
+        material ? [...publicationMaterialFileIds(material)] : [],
+      ),
+    );
+    const description = await this.publicationImages.forEditor(
+      article.id,
+      localized(article.description),
+    );
     return {
       ...this.summary(article, linkedProductIds(access)),
-      description: localized(article.description),
+      description: localized(description),
       privateWidgets,
       privateFiles: files.map(({ file, placement }) => ({
         id: file.id,
         name: file.adminTitle,
         mimeType: file.mimeType || "application/octet-stream",
         orderIndex: placement.orderIndex,
+        ...(placement.variant === publicationPrivateDownloadVariant
+          ? { purpose: "download" as const }
+          : (placement.variant === publicationPrivateMaterialVariant ||
+              inlineFileIds.has(file.id)) && {
+              purpose: "material" as const,
+            }),
       })),
     };
   }
@@ -590,13 +627,13 @@ export class Service {
           });
         }
         const roles = await this.requireRoles(scope, productIds);
-        const hasPhotos =
-          publicationInlineImageSources(input.description).length > 0;
+        const hasMedia =
+          publicationInlineMediaSources(input.description).size > 0;
         const article = await this.blog.article.create({
           data: {
             slug,
             ...fields,
-            description: hasPhotos ? {} : fields.description,
+            description: hasMedia ? {} : fields.description,
           },
         });
         const resolved = await this.publicationImages.resolve(
@@ -605,7 +642,7 @@ export class Service {
           inlineImages,
           "create",
         );
-        const saved = hasPhotos
+        const saved = hasMedia
           ? await this.blog.article.update({
               id: article.id,
               data: { description: resolved.description },
@@ -695,38 +732,31 @@ export class Service {
     return roleIds;
   }
 
-  delete(scope: IArticleScope) {
+  delete(scope: IDeleteArticleScope) {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
       const [placements, files, access] = await Promise.all([
         this.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
           article.id,
         ),
-        this.files(scope.subjectId, article.id),
+        this.files(scope.subjectId, article.id, scope.cascade),
         this.accessProducts(article.id),
       ]);
       if (placements.length || files.length) {
-        const { roleIds } = await this.existingRoles(
+        await this.existingRoles(
           scope.subjectId,
           linkedProductIds(access),
           placements,
           files.map(({ placement }) => placement.id),
         );
-        await this.subject.publicationGrants.revokePlacementGrants(
-          placements,
-          roleIds,
-          article.id,
-        );
-        const fileIds = files.map(({ file }) => file.id);
-        for (const roleId of roleIds) {
-          await this.changeFileRole(fileIds, roleId, false);
-        }
-        await this.subject.repository.removeRecordPermissions(
-          files.map(({ placement }) => `${filePlacementRoute}/${placement.id}`),
-        );
       }
-      await this.publicationImages.remove(article.id);
-      await this.blog.article.delete({ id: article.id });
+      if (scope.cascade && placements.length) {
+        await this.assertOwnedWidgets(scope.subjectId, placements);
+      }
+      // The article and placement lifecycle hooks reconcile grants in this transaction.
+      await this.blog.article.delete(
+        scope.cascade ? { id: article.id, cascade: true } : { id: article.id },
+      );
       return { id: article.id };
     });
   }
@@ -753,9 +783,24 @@ export class Service {
         );
       }
       const productIds = requested ?? previousProductIds;
+      const requestedIds = new Set(input.removedPlacementIds);
+      const removedPlacements = placements.filter(({ id }) =>
+        requestedIds.has(id),
+      );
+      const retainedPlacements = placements.filter(
+        ({ id }) => !requestedIds.has(id),
+      );
+      const makePublic = input.visibility === "public";
+      // Removing the final block releases its dedicated file placements. Never
+      // discard a standalone attachment or a widget added by another editor.
+      const hasAttachments = files.some(
+        ({ placement }) =>
+          placement.variant !== publicationPrivateMaterialVariant &&
+          placement.variant !== publicationPrivateDownloadVariant,
+      );
       if (
-        input.visibility === "public" &&
-        (productIds.length || placements.length || files.length)
+        makePublic &&
+        (productIds.length || retainedPlacements.length || hasAttachments)
       ) {
         throw new Error(
           "Conflict error. Publications with protected content or an access product must remain private",
@@ -766,13 +811,7 @@ export class Service {
         input,
         inlineImages,
         "update",
-      );
-      const requestedIds = new Set(input.removedPlacementIds);
-      const removedPlacements = placements.filter(({ id }) =>
-        requestedIds.has(id),
-      );
-      const retainedPlacements = placements.filter(
-        ({ id }) => !requestedIds.has(id),
+        localized(article.description),
       );
       let roles: Map<string, string> | undefined;
       if (requested !== undefined) {
@@ -782,7 +821,18 @@ export class Service {
         (id) => !productIds.includes(id),
       );
       let removedRoles: string[] = [];
-      if (removedPlacements.length || removesProduct) {
+      const changedPlacements =
+        input.orderedPlacementIds !== undefined
+          ? placements
+          : removedPlacements;
+      if (changedPlacements.length) {
+        await this.assertOwnedWidgets(scope.subjectId, changedPlacements);
+      }
+      if (
+        removedPlacements.length ||
+        removesProduct ||
+        (makePublic && files.length)
+      ) {
         const { roleIds, productRoles } = await this.existingRoles(
           scope.subjectId,
           previousProductIds,
@@ -790,11 +840,19 @@ export class Service {
           files.map(({ placement }) => placement.id),
         );
         if (removedPlacements.length) {
+          await this.preserveMaterialFileScope(article.id, removedPlacements);
           await widgetGrants.revokePlacementGrants(removedPlacements, roleIds);
           await widgetService.removePrivatePlacements(
             article.id,
             removedPlacements.map(({ id }) => id),
           );
+        }
+        if (makePublic) {
+          for (const { placement } of files) {
+            await this.blog.articlesToFileStorageModuleFiles.delete({
+              id: placement.id,
+            });
+          }
         }
         if (roles) {
           const retainedRoles = new Set(roles.values());
@@ -802,7 +860,7 @@ export class Service {
         }
       }
       if (roles) {
-        const fileIds = files.map(({ file }) => file.id);
+        const fileIds = makePublic ? [] : files.map(({ file }) => file.id);
         await widgetGrants.setPlacementRoles(
           retainedPlacements,
           removedRoles,
@@ -836,6 +894,12 @@ export class Service {
           true,
         );
       }
+      if (input.orderedPlacementIds !== undefined) {
+        await widgetService.reorderPrivatePlacements(
+          article.id,
+          input.orderedPlacementIds,
+        );
+      }
       const updated = await this.blog.article.update({
         id: article.id,
         data: this.articleFields({
@@ -854,6 +918,41 @@ export class Service {
     if (article.variant !== privatePublicationArticleVariant)
       return articleUnavailable();
     return article;
+  }
+
+  // Legacy inline uploads used the standalone placement variant. Keep their
+  // material scope while the former widget still identifies their purpose.
+  private async preserveMaterialFileScope(
+    articleId: string,
+    placements: readonly IPlacement[],
+    previous?: IPublicationMaterial,
+  ) {
+    const ids = new Set<string>();
+    for (const placement of placements) {
+      const material =
+        previous ??
+        (await this.subject.modules.websiteBuilder.widget.publicationMaterial(
+          placement.websiteBuilderModuleWidgetId,
+        ));
+      if (material) {
+        for (const id of publicationMaterialFileIds(material)) {
+          ids.add(id);
+        }
+      }
+    }
+    if (!ids.size) {
+      return;
+    }
+    const links = this.blog.articlesToFileStorageModuleFiles;
+    const files = await links.privatePlacements(articleId);
+    for (const link of files) {
+      if (link.variant === "private" && ids.has(link.fileStorageModuleFileId)) {
+        await links.update({
+          id: link.id,
+          data: { variant: publicationPrivateMaterialVariant },
+        });
+      }
+    }
   }
 
   private async assertMaterialFiles(
@@ -899,7 +998,7 @@ export class Service {
           const currentMaterial = await widgetService.publicationMaterial(
             slot.websiteBuilderModuleWidgetId,
           );
-          if (sameMaterial(currentMaterial, input.material)) {
+          if (samePublicationMaterial(currentMaterial, input.material)) {
             return this.detail(scope.subjectId, article);
           }
         }
@@ -911,6 +1010,7 @@ export class Service {
       if (input.placementId && !previous) {
         throw new Error("Not Found error. Article Widget not found");
       }
+      if (previous) await this.assertOwnedWidgets(scope.subjectId, [previous]);
       const previousMaterial = previous
         ? await widgetService.publicationMaterial(
             previous.websiteBuilderModuleWidgetId,
@@ -918,7 +1018,25 @@ export class Service {
         : undefined;
       const material =
         input.material === undefined ? previousMaterial : input.material;
-      if (!material && !input.description.en && !input.description.ru) {
+      const hasBody = Boolean(input.description.en || input.description.ru);
+      const hasTitle = Boolean(input.title.en || input.title.ru);
+      if (material && (hasTitle || hasBody)) {
+        // Existing compositions can keep editing their original text fields.
+        const [saved] =
+          previous && previousMaterial
+            ? await service.privateWidgets([previous])
+            : [];
+        const { title, description } = saved?.widget ?? {};
+        if (
+          (hasTitle && !title?.ru && !title?.en) ||
+          (hasBody && !description?.ru && !description?.en)
+        ) {
+          throw new Error(
+            "Validation error. Add text in a separate publication block",
+          );
+        }
+      }
+      if (!material && !hasBody) {
         throw new Error(
           "Validation error. Publication widget requires text or material",
         );
@@ -939,7 +1057,7 @@ export class Service {
       const widgetId = placement.websiteBuilderModuleWidgetId;
       if (
         input.material !== undefined &&
-        !sameMaterial(previousMaterial, input.material)
+        !samePublicationMaterial(previousMaterial, input.material)
       ) {
         const previousPaths = previousMaterial
           ? await widgetService.publicationRecordPaths(widgetId)
@@ -970,6 +1088,13 @@ export class Service {
               "Conflict error. Review individual permissions before replacing publication material",
             );
           }
+        }
+        if (previous && previousMaterial) {
+          await this.preserveMaterialFileScope(
+            article.id,
+            [previous],
+            previousMaterial,
+          );
         }
         await widgetService.replacePublicationMaterial(
           widgetId,
@@ -1018,7 +1143,11 @@ export class Service {
           .digest("hex");
         if (
           slot.file.adminTitle === input.file.name.trim() &&
-          slot.file.privateDigest === digest
+          slot.file.privateDigest === digest &&
+          (slot.placement.variant === publicationPrivateMaterialVariant) ===
+            (input.purpose === "material") &&
+          (slot.placement.variant === publicationPrivateDownloadVariant) ===
+            (input.purpose === "download")
         ) {
           return this.detail(scope.subjectId, article);
         }
@@ -1040,6 +1169,7 @@ export class Service {
         input.file,
         input.orderIndex,
         privatePublicationFileVariant,
+        input.purpose,
       );
       await this.subject.module.subjectsToFileStorageModuleFiles.create({
         data: {

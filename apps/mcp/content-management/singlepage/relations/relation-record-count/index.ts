@@ -11,7 +11,8 @@ export const relationRecordCountTool = defineTool(
   "relation-record-count",
   {
     title: "Count SinglePageStartup relation records",
-    description: "Count records for one relation with optional filters.",
+    description:
+      "Count records for one relation with optional filters. Set deleted to only for deleted records.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

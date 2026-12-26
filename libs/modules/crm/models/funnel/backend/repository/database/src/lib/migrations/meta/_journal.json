@@ -50,6 +50,13 @@
       "when": 1796757230421,
       "tag": "0006_windy_caretaker",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798151211750,
+      "tag": "0007_spicy_betty_ross",
+      "breakpoints": true
     }
   ]
 }

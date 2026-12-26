@@ -12,7 +12,7 @@ export const relationRecordDeletePreviewTool = defineTool(
   {
     title: "Preview SinglePageStartup relation delete",
     description:
-      "Read a relation record and return the confirmation token required by relation-record-delete-apply.",
+      "Read an active relation record and return the confirmation token required by relation-record-delete-apply.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

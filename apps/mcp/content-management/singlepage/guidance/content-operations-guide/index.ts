@@ -39,7 +39,7 @@ export const contentOperationsGuideTool = defineTool(
   {
     title: "Read SinglePageStartup content operations guide",
     description:
-      "Read this before every SinglePageStartup create, update, or delete. Returns the required same-connector mutation protocol, ambiguity handling, verification statuses, operation flows, and anti-patterns.",
+      "Read this before every SinglePageStartup create, update, delete, restore or destroy operation. Returns the required same-connector mutation protocol, ambiguity handling, verification statuses, operation flows, and anti-patterns.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -45,6 +46,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.storeId, storeId),
           "id" in search
             ? eq(Table.funnelId, search.id)
@@ -54,10 +56,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row;
   }
   async lockStore(id: string) {
+    await trackRepositoryRead(Store, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [row] = await this.db
       .select({ id: Store.id })
       .from(Store)
-      .where(eq(Store.id, id))
+      .where(and(activeRecord(Store), eq(Store.id, id)))
       .for("key share");
     if (!row) throw new Error("Not Found error. Store does not exist");
   }
@@ -89,10 +94,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ count: countDistinct(Task.id) })
       .from(Table)
-      .innerJoin(FunnelTask, eq(FunnelTask.funnelId, Table.funnelId))
+      .innerJoin(
+        FunnelTask,
+        and(activeRecord(FunnelTask), eq(FunnelTask.funnelId, Table.funnelId)),
+      )
       .innerJoin(Task, eq(Task.id, FunnelTask.taskId))
       .where(
         and(
+          activeRecord(Table),
           eq(Table.storeId, storeId),
           eq(FunnelTask.variant, "primary"),
           notLike(Task.openingKey, `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}%`),
@@ -118,9 +127,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
         storeId: Table.storeId,
       })
       .from(FunnelTask)
-      .innerJoin(Table, eq(Table.funnelId, FunnelTask.funnelId))
+      .innerJoin(
+        Table,
+        and(activeRecord(Table), eq(Table.funnelId, FunnelTask.funnelId)),
+      )
       .where(
         and(
+          activeRecord(FunnelTask),
           criteria.primaryOnly ? eq(FunnelTask.variant, "primary") : undefined,
           criteria.taskIds
             ? inArray(FunnelTask.taskId, criteria.taskIds)
@@ -133,7 +146,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async list(input: IListFunnels) {
     const limit = input.limit ?? 50;
-    const predicates = [eq(Table.storeId, input.storeId)];
+    const predicates = [activeRecord(Table), eq(Table.storeId, input.storeId)];
     if (input.kind) {
       predicates.push(eq(Funnel.kind, input.kind));
     }
@@ -183,7 +196,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       and: [{ column: "storeId", method: "eq", value: storeId }],
     });
     const rows = await this.read().where(
-      and(eq(Table.storeId, storeId), eq(Funnel.kind, kind)),
+      and(
+        activeRecord(Table),
+        eq(Table.storeId, storeId),
+        eq(Funnel.kind, kind),
+      ),
     );
     return rows;
   }
@@ -194,7 +211,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       and: [{ column: "storeId", method: "eq", value: storeId }],
     });
     const rows = await this.read()
-      .where(eq(Table.storeId, storeId))
+      .where(and(activeRecord(Table), eq(Table.storeId, storeId)))
       .orderBy(desc(Funnel.updatedAt), desc(Funnel.id));
     return rows;
   }
@@ -207,7 +224,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .selectDistinct({ id: OfferFunnel.funnelId })
       .from(OfferFunnel)
-      .where(inArray(OfferFunnel.funnelId, funnelIds));
+      .where(
+        and(
+          activeRecord(OfferFunnel),
+          inArray(OfferFunnel.funnelId, funnelIds),
+        ),
+      );
     return new Set(rows.map(({ id }) => id));
   }
 
@@ -216,6 +238,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Table, this.db);
     const rows = await this.read().where(
       and(
+        activeRecord(Table),
         eq(Funnel.kind, "consultation"),
         sql`jsonb_exists(${Funnel.bindings}->'formIds', ${formId})`,
       ),

@@ -23,4 +23,5 @@ export const fields = {
     .references(() => OrdersToFileStorageModuleFilesLink.id, {
       onDelete: "restrict",
     }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

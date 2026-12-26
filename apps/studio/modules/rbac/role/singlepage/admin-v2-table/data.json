@@ -47,6 +47,12 @@
         "kind": "boolean",
         "nullable": false,
         "default": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -58,7 +64,8 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "availableOnRegistration": false
+      "availableOnRegistration": false,
+      "deletedAt": null
     },
     {
       "title": "role example 2",
@@ -67,7 +74,8 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "availableOnRegistration": false
+      "availableOnRegistration": false,
+      "deletedAt": null
     },
     {
       "title": "role example 3",
@@ -76,7 +84,8 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "availableOnRegistration": false
+      "availableOnRegistration": false,
+      "deletedAt": null
     }
   ]
 }

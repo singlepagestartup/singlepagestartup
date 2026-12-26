@@ -13,6 +13,7 @@ import {
 } from "../../../../output-schema";
 import {
   approveGuestMetadata,
+  recordCollectionQuery,
   isRecordCollection,
   recordRouteFor,
   withRecordReadScope,
@@ -35,21 +36,24 @@ export class Handler<
       if (!route && c.req?.path && isRecordCollection(c.req.path)) {
         throw new Error("Configuration error. Missing collection policy");
       }
-      const find = () => this.service.find({ params: c.var.parsedQuery });
+      const { deleted, params } = recordCollectionQuery(c, route);
+      const find = () => this.service.find({ params });
       if (config && route) {
         c.header("Cache-Control", "private, no-store");
         const rows = await withRecordReadScope(
           route,
           c,
           find,
-          false,
+          deleted,
           this.service.repository?.appAssembly,
         );
         const result = recordCollectionMetadata(
           rows,
           config.seed.type === "relation",
         );
-        if (!config.sensitive) approveGuestMetadata(c);
+        if (!deleted && !config.sensitive) {
+          approveGuestMetadata(c);
+        }
         return c.json(result);
       }
       const data = await find();

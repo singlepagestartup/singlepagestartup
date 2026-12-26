@@ -8,6 +8,13 @@
       "when": 1737754247984,
       "tag": "0000_opposite_warbound",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151190216,
+      "tag": "0001_great_mandroid",
+      "breakpoints": true
     }
   ]
 }

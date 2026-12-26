@@ -12,7 +12,10 @@ import { IComponentProps as IAdminSelectInputComponentProps } from "./admin/sele
 import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
 
+import type { IComponentProps as IPhotoComponentProps } from "./photo/interface";
+
 export type IComponentProps =
+  | IPhotoComponentProps
   | IHiddenComponentProps
   | IFindComponentProps
   | IAdminTableRowComponentProps

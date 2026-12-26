@@ -46,6 +46,7 @@ export function Component<M extends { id: string }, V>(
             />
           ) : (
             <TableController
+              records={props.clientApi}
               language={props.language}
               isServer={false}
               module={props.module}

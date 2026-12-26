@@ -1,0 +1,83 @@
+{
+  "id": "4d7a48c5-d536-4779-82d2-1f842099fd5d",
+  "prevId": "bcd36f3d-d799-4a8a-b741-5da2d4863117",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_bg_wallet": {
+      "name": "sps_bg_wallet",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "currency_mode": {
+          "name": "currency_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "allowed_currency_ids": {
+          "name": "allowed_currency_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sps_bg_wallet_currency_policy": {
+          "name": "sps_bg_wallet_currency_policy",
+          "value": "\n    (\"sps_bg_wallet\".\"currency_mode\" IS NULL AND \"sps_bg_wallet\".\"allowed_currency_ids\" IS NULL) OR\n    (\"sps_bg_wallet\".\"currency_mode\" IS NOT NULL AND \"sps_bg_wallet\".\"allowed_currency_ids\" IS NOT NULL AND\n      ((\"sps_bg_wallet\".\"currency_mode\" = 'single' AND cardinality(\"sps_bg_wallet\".\"allowed_currency_ids\") = 1) OR\n       (\"sps_bg_wallet\".\"currency_mode\" = 'multi' AND cardinality(\"sps_bg_wallet\".\"allowed_currency_ids\") >= 1)))\n  "
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

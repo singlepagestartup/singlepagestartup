@@ -15,6 +15,13 @@
       "when": 1784577741442,
       "tag": "0001_thankful_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151262245,
+      "tag": "0002_wide_post",
+      "breakpoints": true
     }
   ]
 }

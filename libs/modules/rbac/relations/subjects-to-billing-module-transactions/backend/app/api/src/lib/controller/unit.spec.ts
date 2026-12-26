@@ -26,7 +26,6 @@ function setup(...pages: unknown[][][]) {
     {
       visibility: async () => () => undefined,
       create: jest.fn(),
-      remove: jest.fn(),
     },
     assembly,
   );
@@ -86,7 +85,12 @@ it.each([
     const date = "2026-11-28 09:00:00+00";
     const stored = [id, "account", transactionId, date, date, subjectId];
     const { app, db } = setup(
-      ...Array.from({ length: reads + 1 }, () => [stored]),
+      ...Array.from({ length: reads }, () => [stored]),
+      // Creating or reassigning a relation locks both active endpoints.
+      ...(path === "/" || method === "PATCH"
+        ? [[[subjectId]], [[transactionId]]]
+        : []),
+      [stored],
     );
     const body = new FormData();
     body.set(

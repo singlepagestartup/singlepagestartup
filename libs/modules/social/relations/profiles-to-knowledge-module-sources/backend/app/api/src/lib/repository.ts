@@ -35,6 +35,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ],
       });
     }
+    await this.trackRead({
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
     await trackRepositoryRead(Offer, this.db);
     return this.db.execute<ISourceScope>(sql`
       select ${Table.id} as id,

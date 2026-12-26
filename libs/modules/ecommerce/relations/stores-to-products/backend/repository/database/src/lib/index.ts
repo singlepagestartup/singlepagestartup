@@ -1,3 +1,4 @@
+import type { RecordSelection } from "@sps/shared-utils";
 import { offerSettingsInputSchema } from "./settings";
 export { offerSettingsSchema } from "./settings";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
@@ -6,8 +7,10 @@ import { Table } from "./schema";
 
 export const insertSchema = createInsertSchema(Table, {
   settings: offerSettingsInputSchema.optional(),
+}).omit({ deletedAt: true });
+export const selectSchema = createSelectSchema(Table).partial({
+  deletedAt: true,
 });
-export const selectSchema = createSelectSchema(Table);
-export type ISelectSchema = typeof Table.$inferSelect;
-export type IInsertSchema = typeof Table.$inferInsert;
+export type ISelectSchema = RecordSelection<typeof Table.$inferSelect>;
+export type IInsertSchema = Omit<typeof Table.$inferInsert, "deletedAt">;
 export const dataDirectory = `${__dirname}/data`;

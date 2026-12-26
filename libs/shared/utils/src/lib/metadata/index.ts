@@ -160,6 +160,11 @@ export async function renderMetadataTemplate(
             ].join(", ")
           : raw;
       if (
+        reference.target !== "host.pages" &&
+        (value == null || (typeof value === "string" && !value.trim()))
+      )
+        return "";
+      if (
         (typeof value !== "string" && typeof value !== "number") ||
         !String(value).trim()
       )

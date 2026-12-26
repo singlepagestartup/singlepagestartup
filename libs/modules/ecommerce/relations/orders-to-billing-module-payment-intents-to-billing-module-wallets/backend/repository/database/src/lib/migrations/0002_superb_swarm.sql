@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_payment_deposit_wallet" ADD COLUMN "deleted_at" timestamp (3) with time zone;

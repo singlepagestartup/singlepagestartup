@@ -15,6 +15,8 @@ export const TableContextSchema = z.object({
   selectedRowIds: z.array(z.string()),
   visibleRowIds: z.array(z.string()),
   bulkDeletePending: z.boolean(),
+  deleted: z.boolean().optional(),
+  deletionNotice: z.string().optional(),
 });
 
 export type TableContextType = z.infer<typeof TableContextSchema>;

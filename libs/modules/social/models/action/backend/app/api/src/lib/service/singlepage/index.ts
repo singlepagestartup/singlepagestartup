@@ -1,7 +1,7 @@
 import { createModules } from "@sps/social/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type IDeleteRecord } from "@sps/shared-backend-api";
 import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model/src/lib/chat-action";
 import { Repository } from "../../repository";
 import { Table } from "@sps/social/models/action/backend/repository/database";
@@ -50,7 +50,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return super.update(props);
   }
 
-  override async delete(props: { id: string }) {
+  override async delete(props: IDeleteRecord) {
     this.assertOrdinary(await this.findById({ id: props.id }));
     return super.delete(props);
   }

@@ -1,1 +1,1 @@
-export const variants = ["hidden", "default"] as const;
+export const variants = ["hidden", "default", "photo"] as const;

@@ -276,11 +276,34 @@ it("runs publication deletion only for the authenticated Subject in the path", a
   });
   expect(mismatch.status).toBe(401);
   expect(remove).not.toHaveBeenCalled();
-  const result = await app.request(path, { method, headers });
-  expect(result.status).toBe(200);
-  expect(result.headers.get("cache-control")).toContain("no-store");
-  expect(await result.json()).toEqual({ data: { id: articleId } });
-  expect(remove).toHaveBeenCalledWith({ subjectId, profileId, articleId });
+  for (const query of [
+    "cascade",
+    "cascade=1",
+    "cascade=True",
+    "cascade=true&cascade=false",
+    "cascade=true&force=true",
+  ]) {
+    const invalid = await app.request(path + "?" + query, { method, headers });
+    expect({ query, status: invalid.status }).toEqual({ query, status: 422 });
+  }
+  const unexpectedBody = await app.request(path, {
+    method,
+    headers,
+    body: JSON.stringify({ cascade: true }),
+  });
+  expect(unexpectedBody.status).toBe(422);
+  expect(remove).not.toHaveBeenCalled();
+  for (const suffix of ["", "?cascade=false"]) {
+    const result = await app.request(path + suffix, { method, headers });
+    expect(result.status).toBe(200);
+    expect(result.headers.get("cache-control")).toContain("no-store");
+    expect(await result.json()).toEqual({ data: { id: articleId } });
+    expect(remove).toHaveBeenLastCalledWith({
+      subjectId,
+      profileId,
+      articleId,
+    });
+  }
 });
 
 describe("Given: the OpenRouter model catalog route of a chat", () => {

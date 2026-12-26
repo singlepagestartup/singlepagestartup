@@ -60,6 +60,12 @@
         "kind": "jsonb",
         "nullable": false,
         "default": {}
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -73,7 +79,8 @@
       "tokensValidAfter": null,
       "agentServicesSelections": {},
       "socialThreadReadsSince": "2026-01-01T00:00:00.000Z",
-      "socialThreadReadCursors": {}
+      "socialThreadReadCursors": {},
+      "deletedAt": null
     },
     {
       "id": "1327f822-3f06-4df7-a618-de56ee1ba282",
@@ -84,7 +91,8 @@
       "tokensValidAfter": null,
       "agentServicesSelections": {},
       "socialThreadReadsSince": "2026-01-01T00:00:00.000Z",
-      "socialThreadReadCursors": {}
+      "socialThreadReadCursors": {},
+      "deletedAt": null
     },
     {
       "id": "7eb64a61-5805-450e-a282-ae9e2615d510",
@@ -95,7 +103,8 @@
       "tokensValidAfter": null,
       "agentServicesSelections": {},
       "socialThreadReadsSince": "2026-01-01T00:00:00.000Z",
-      "socialThreadReadCursors": {}
+      "socialThreadReadCursors": {},
+      "deletedAt": null
     }
   ]
 }

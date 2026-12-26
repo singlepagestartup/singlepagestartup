@@ -1,0 +1,1 @@
+ALTER TABLE "sl_chat_to_ecommerce_order" ADD COLUMN "deleted_at" timestamp (3) with time zone;

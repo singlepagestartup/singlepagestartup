@@ -65,6 +65,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -79,7 +85,8 @@
       "symbol": "Symbol example 1",
       "title": "currency example 1",
       "adminTitle": "currency example 1",
-      "slug": "currency-example-1"
+      "slug": "currency-example-1",
+      "deletedAt": null
     },
     {
       "id": "fcb423e1-473f-4d43-a0ff-bb2dcf80727f",
@@ -91,7 +98,8 @@
       "symbol": "Symbol example 2",
       "title": "currency example 2",
       "adminTitle": "currency example 2",
-      "slug": "currency-example-2"
+      "slug": "currency-example-2",
+      "deletedAt": null
     },
     {
       "id": "fd2da6e6-3295-438f-a560-4fa26a309a6f",
@@ -103,7 +111,8 @@
       "symbol": "Symbol example 3",
       "title": "currency example 3",
       "adminTitle": "currency example 3",
-      "slug": "currency-example-3"
+      "slug": "currency-example-3",
+      "deletedAt": null
     }
   ]
 }

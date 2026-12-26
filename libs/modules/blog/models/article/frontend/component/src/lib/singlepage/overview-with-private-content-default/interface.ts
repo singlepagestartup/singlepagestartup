@@ -16,6 +16,7 @@ export interface IComponentProps extends IParentComponentProps<
   authorCard?: ReactNode;
   navigation?: ReactNode;
   articleWidgets?: ReactNode;
+  protectedBlocks?: Record<number, ReactNode>;
   commentsContent?: ReactNode;
 }
 

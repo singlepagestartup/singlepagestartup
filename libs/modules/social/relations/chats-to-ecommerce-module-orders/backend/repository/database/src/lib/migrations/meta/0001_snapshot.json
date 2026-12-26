@@ -1,0 +1,149 @@
+{
+  "id": "cd8cc9fa-cbda-4657-a982-b9515cfe1b7c",
+  "prevId": "c091ff35-2a99-48f5-954b-328c4ea0100e",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sl_chat_to_ecommerce_order": {
+      "name": "sl_chat_to_ecommerce_order",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "order_index": {
+          "name": "order_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "class_name": {
+          "name": "class_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ecommerce_order_id": {
+          "name": "ecommerce_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sl_chat_order_lookup": {
+          "name": "sl_chat_order_lookup",
+          "columns": [
+            {
+              "expression": "chat_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sl_order_chat_lookup": {
+          "name": "sl_order_chat_lookup",
+          "columns": [
+            {
+              "expression": "ecommerce_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sl_chat_to_ecommerce_order_chat_id_sl_chat_id_fk": {
+          "name": "sl_chat_to_ecommerce_order_chat_id_sl_chat_id_fk",
+          "tableFrom": "sl_chat_to_ecommerce_order",
+          "tableTo": "sl_chat",
+          "columnsFrom": [
+            "chat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sl_chat_to_ecommerce_order_ecommerce_order_id_sps_ee_order_id_fk": {
+          "name": "sl_chat_to_ecommerce_order_ecommerce_order_id_sps_ee_order_id_fk",
+          "tableFrom": "sl_chat_to_ecommerce_order",
+          "tableTo": "sps_ee_order",
+          "columnsFrom": [
+            "ecommerce_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

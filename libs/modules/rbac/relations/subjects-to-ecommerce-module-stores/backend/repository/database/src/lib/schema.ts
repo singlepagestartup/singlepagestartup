@@ -16,10 +16,12 @@ export const Table = pgTable(
     pgCore
       .uniqueIndex("rc_store_owner_unique")
       .on(table.ecommerceModuleStoreId)
-      .where(sql`${table.variant} = 'owner'`),
+      .where(sql`${table.variant} = 'owner' AND ${table.deletedAt} IS NULL`),
     pgCore
       .uniqueIndex("rc_store_assistant_subject")
       .on(table.subjectId)
-      .where(sql`${table.variant} = 'assistant'`),
+      .where(
+        sql`${table.variant} = 'assistant' AND ${table.deletedAt} IS NULL`,
+      ),
   ],
 );

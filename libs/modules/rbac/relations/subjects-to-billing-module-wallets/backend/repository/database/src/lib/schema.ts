@@ -13,6 +13,6 @@ export const Table = pg.pgTable(
     pg
       .uniqueIndex("sps_rc_default_wallet_owner")
       .on(t.subjectId)
-      .where(sql`${t.variant} = 'default'`),
+      .where(sql`${t.variant} = 'default' AND ${t.deletedAt} IS NULL`),
   ],
 );

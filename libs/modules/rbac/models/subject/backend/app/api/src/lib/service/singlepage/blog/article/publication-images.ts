@@ -1,57 +1,100 @@
-import { publicationDraftImageId } from "@sps/shared-utils";
+import {
+  publicPublicationImagePath,
+  publicationDraftImageId,
+} from "@sps/shared-utils";
 import { createHash } from "node:crypto";
 import {
   publicationInlineImagePlacementVariant,
+  publicationInlineVideoPlacementVariant,
+  publicationInlineDownloadPlacementVariant,
   type IModel as IPlacement,
 } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   publicPublicationImageId,
-  publicPublicationImagePath,
+  publicPublicationVideoId,
+  publicPublicationDownloadId,
+  publicPublicationVideoVariant,
+  publicPublicationDownloadVariant,
   publicPublicationImageVariant,
   type IModel as IFile,
 } from "@sps/file-storage/models/file/sdk/model";
 import {
   publicationInlineImageLimits,
-  publicationInlineImageSources,
+  publicationInlineMediaSources,
+  publicationUploadWithinLimits,
   resolvePublicationInlineImageSources,
   type IPublicationInlineImageInput,
+  type TPublicationMediaKind,
   type IPublicationUpdateInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as Subject } from "../../index";
 
-interface IStoredPhoto {
+interface ISliderBlock {
+  type: "slider";
+  attrs: { id?: string | null; photos?: string[]; orderIndex?: number };
+}
+
+type TDescription = IPublicationUpdateInput["description"];
+
+function unavailable(): never {
+  throw new Error("Conflict error. Publication carousel is unavailable");
+}
+
+const mediaKinds = {
+  image: {
+    file: publicPublicationImageVariant,
+    placement: publicationInlineImagePlacementVariant,
+    readId: publicPublicationImageId,
+  },
+  video: {
+    file: publicPublicationVideoVariant,
+    placement: publicationInlineVideoPlacementVariant,
+    readId: publicPublicationVideoId,
+  },
+  download: {
+    file: publicPublicationDownloadVariant,
+    placement: publicationInlineDownloadPlacementVariant,
+    readId: publicPublicationDownloadId,
+  },
+};
+
+interface IStoredMedia {
   placement: IPlacement;
   file: IFile;
   draftId: string;
+  kind: TPublicationMediaKind;
 }
 
-function slugPrefix(articleId: string) {
-  return `publication-image-${articleId}-`;
+function slugPrefix(articleId: string, kind: TPublicationMediaKind) {
+  return `publication-${kind}-${articleId}-`;
 }
 
 function uploadFiles(uploads: IPublicationInlineImageInput[]) {
-  const files = new Map<string, File>();
-  let total = 0;
+  const files = new Map<string, IPublicationInlineImageInput>();
   if (uploads.length > publicationInlineImageLimits.maxCount) {
-    throw new Error("Validation error. Too many publication photos");
+    throw new Error("Validation error. Too many publication media files");
   }
-  for (const { id, file } of uploads) {
+  for (const upload of uploads) {
+    const { id, file, kind } = upload;
     if (!publicationDraftImageId(`draft:${id}`) || files.has(id)) {
       throw new Error(
-        "Validation error. Invalid or duplicate publication photo id",
+        "Validation error. Invalid or duplicate publication file id",
       );
     }
-    if (!file.size || file.size > publicationInlineImageLimits.maxFileBytes) {
+    const limit =
+      kind === "video"
+        ? publicationInlineImageLimits.maxVideoBytes
+        : publicationInlineImageLimits.maxFileBytes;
+    if (!file.size || file.size > limit) {
       throw new Error(
-        "Validation error. Publication image size is out of range",
+        "Validation error. Publication file size is out of range",
       );
     }
-    total += file.size;
-    files.set(id, file);
+    files.set(id, upload);
   }
-  if (total > publicationInlineImageLimits.maxTotalBytes) {
+  if (!publicationUploadWithinLimits(uploads)) {
     throw new Error(
-      "Validation error. Publication photos exceed the combined upload limit",
+      "Validation error. Publication files exceed the combined upload limit",
     );
   }
   return files;
@@ -68,7 +111,7 @@ export class PublicationImages {
     return this.subject.modules.blog.articlesToFileStorageModuleFiles;
   }
 
-  private async stored(articleId: string): Promise<IStoredPhoto[]> {
+  private async stored(articleId: string): Promise<IStoredMedia[]> {
     const placements = await this.placements.find({
       params: {
         filters: {
@@ -76,8 +119,8 @@ export class PublicationImages {
             { column: "articleId", method: "eq", value: articleId },
             {
               column: "variant",
-              method: "eq",
-              value: publicationInlineImagePlacementVariant,
+              method: "inArray",
+              value: Object.values(mediaKinds).map((media) => media.placement),
             },
           ],
         },
@@ -99,34 +142,153 @@ export class PublicationImages {
             },
             {
               column: "variant",
-              method: "eq",
-              value: publicPublicationImageVariant,
+              method: "inArray",
+              value: Object.values(mediaKinds).map((media) => media.file),
             },
           ],
         },
       },
     });
     const byId = new Map(files.map((file) => [file.id, file]));
-    const prefix = slugPrefix(articleId);
-    const owned: IStoredPhoto[] = [];
+    const owned: IStoredMedia[] = [];
     for (const placement of placements) {
       const file = byId.get(placement.fileStorageModuleFileId);
+      if (!file) {
+        continue;
+      }
+      const kind = (
+        Object.keys(mediaKinds) as (keyof typeof mediaKinds)[]
+      ).find((key) => mediaKinds[key].placement === placement.variant);
       if (
-        !file ||
-        file.file !==
-          publicPublicationImagePath(file.id).slice("/public".length) ||
-        !file.slug.startsWith(prefix)
+        !kind ||
+        file.variant !== mediaKinds[kind].file ||
+        mediaKinds[kind].readId("/public" + file.file) !== file.id
       ) {
         continue;
       }
-      const draftId = publicationDraftImageId(
-        `draft:${file.slug.slice(prefix.length, prefix.length + 36)}`,
-      );
+      // The placement identifies the current article. The slug retains the source UUID after seed.
+      const match =
+        /^publication-(image|video|download)-([a-f0-9-]{36})-([a-f0-9-]{36})-([a-f0-9]{64})$/i.exec(
+          file.slug,
+        );
+      if (
+        !match ||
+        match[1] !== kind ||
+        !publicationDraftImageId("draft:" + match[2])
+      ) {
+        continue;
+      }
+      const draftId = publicationDraftImageId("draft:" + match[3]);
       if (draftId) {
-        owned.push({ placement, file, draftId });
+        owned.push({ placement, file, draftId, kind });
       }
     }
     return owned;
+  }
+
+  private get widgetPlacements() {
+    return this.subject.modules.blog.articlesToWebsiteBuilderModuleWidgets;
+  }
+
+  // Only article-local positions travel in the body. The editor uses the current installation's IDs.
+  private mapSlides(
+    description: TDescription,
+    visit: (block: ISliderBlock, index: number) => void,
+  ) {
+    const result = { ...description };
+    let index = 0;
+    for (const language of ["en", "ru"] as const) {
+      const text = description[language];
+      if (!text?.includes('"slider"')) {
+        continue;
+      }
+      const document: { content?: ISliderBlock[] } = JSON.parse(text);
+      for (const block of document.content ?? []) {
+        if (block.type === "slider") {
+          visit(block, index);
+          index++;
+        }
+      }
+      result[language] = JSON.stringify(document);
+    }
+    return result;
+  }
+
+  async forEditor(articleId: string, description: TDescription) {
+    if (
+      !Object.values(description).some((text) => text?.includes('"slider"'))
+    ) {
+      return description;
+    }
+    const placements =
+      await this.widgetPlacements.publicationSliders(articleId);
+    const media = await this.stored(articleId);
+    const owned = new Set(
+      media.filter((item) => item.kind === "image").map((item) => item.file.id),
+    );
+    return this.mapSlides(description, (block) => {
+      const { orderIndex } = block.attrs;
+      if (orderIndex === undefined) {
+        return unavailable();
+      }
+      const placement = placements.get(orderIndex);
+      if (!placement || placement.fileIds.some((id) => !owned.has(id))) {
+        return unavailable();
+      }
+      block.attrs = {
+        id: placement.id,
+        photos: placement.fileIds.map(publicPublicationImagePath),
+      };
+    });
+  }
+
+  private async saveSliders(
+    articleId: string,
+    description: TDescription,
+    mode: "create" | "update" | "replay",
+    previous?: TDescription,
+  ) {
+    const blocks: { id?: string | null; fileIds: string[] }[] = [];
+    const result = this.mapSlides(description, (block, orderIndex) => {
+      const { id, photos } = block.attrs;
+      const fileIds = photos?.map(
+        (src) => publicPublicationImageId(src) ?? unavailable(),
+      );
+      if (
+        !fileIds?.length ||
+        new Set(fileIds).size !== fileIds.length ||
+        (mode !== "update" && id)
+      ) {
+        return unavailable();
+      }
+      blocks.push({ id, fileIds });
+      block.attrs = { orderIndex };
+    });
+    if (
+      !blocks.length &&
+      !Object.values(previous ?? {}).some((text) => text?.includes('"slider"'))
+    ) {
+      return result;
+    }
+    if (mode === "replay") {
+      const saved = await this.widgetPlacements.publicationSliders(articleId);
+      if (saved.size !== blocks.length) {
+        return unavailable();
+      }
+      for (const [index, { fileIds }] of blocks.entries()) {
+        const ids = saved.get(index)?.fileIds;
+        if (
+          !ids ||
+          ids.length !== fileIds.length ||
+          ids.some((id, i) => id !== fileIds[i])
+        ) {
+          return unavailable();
+        }
+      }
+    } else {
+      await this.widgetPlacements.replacePublicationSliders(articleId, blocks);
+    }
+    return result;
   }
 
   async resolve(
@@ -134,55 +296,63 @@ export class PublicationImages {
     input: IPublicationUpdateInput,
     uploads: IPublicationInlineImageInput[],
     mode: "create" | "replay" | "update",
+    previous?: TDescription,
   ) {
-    const sources = publicationInlineImageSources(input.description);
-    if (sources.length > publicationInlineImageLimits.maxCount) {
-      throw new Error("Validation error. Too many publication photos");
+    const sources = publicationInlineMediaSources(input.description);
+    if (sources.size > publicationInlineImageLimits.maxCount) {
+      throw new Error("Validation error. Too many publication media files");
     }
     const files = uploadFiles(uploads);
-    const activeUploads = new Set(sources.map(publicationDraftImageId));
     for (const id of files.keys()) {
-      if (!activeUploads.has(id)) {
+      if (!sources.has(`draft:${id}`)) {
         throw new Error(
-          "Validation error. Publication photo is absent from the article body",
+          "Validation error. Publication file is absent from the article body",
         );
       }
     }
-    const existing = mode === "create" ? [] : await this.stored(articleId);
-    const byFileId = new Map(existing.map((photo) => [photo.file.id, photo]));
-    const byDraftId = new Map(existing.map((photo) => [photo.draftId, photo]));
+    let existing: IStoredMedia[] = [];
+    if (mode !== "create") {
+      existing = await this.stored(articleId);
+    }
+    const byFileId = new Map(existing.map((media) => [media.file.id, media]));
+    const byDraftId = new Map(existing.map((media) => [media.draftId, media]));
     const used = new Set<string>();
     const changes = new Map<string, string>();
-    const added: string[] = [];
-    for (const src of sources) {
+    const added: IFile[] = [];
+    for (const [src, kind] of sources) {
       const draftId = publicationDraftImageId(src);
       if (!draftId) {
-        const fileId = publicPublicationImageId(src);
-        if (!fileId || !byFileId.has(fileId)) {
+        const fileId = mediaKinds[kind].readId(src);
+        if (!fileId || byFileId.get(fileId)?.kind !== kind) {
           throw new Error(
-            "Not Found error. This publication photo is unavailable",
+            `Not Found error. This publication ${kind === "video" ? "video" : "photo"} is unavailable`,
           );
         }
         used.add(fileId);
         continue;
       }
       const upload = files.get(draftId);
-      if (!upload) {
-        throw new Error("Validation error. Missing publication photo upload");
+      if (!upload || (upload.kind ?? "image") !== kind) {
+        throw new Error(
+          "Validation error. Missing or mismatched publication file",
+        );
       }
       const digest = createHash("sha256")
-        .update(new Uint8Array(await upload.arrayBuffer()))
+        .update(new Uint8Array(await upload.file.arrayBuffer()))
         .digest("hex");
-      const slug = `${slugPrefix(articleId)}${draftId}-${digest}`;
-      const previous = byDraftId.get(draftId);
-      if (previous) {
-        if (previous.file.slug !== slug) {
+      const slug = `${slugPrefix(articleId, kind)}${draftId}-${digest}`;
+      const storedDraft = byDraftId.get(draftId);
+      if (storedDraft) {
+        if (
+          storedDraft.kind !== kind ||
+          !storedDraft.file.slug.endsWith("-" + draftId + "-" + digest)
+        ) {
           throw new Error(
-            "Conflict error. Publication photo upload cannot be replayed",
+            "Conflict error. Publication file upload cannot be replayed",
           );
         }
-        used.add(previous.file.id);
-        changes.set(src, publicPublicationImagePath(previous.file.id));
+        used.add(storedDraft.file.id);
+        changes.set(src, `/public${storedDraft.file.file}`);
         continue;
       }
       if (mode === "replay") {
@@ -190,15 +360,26 @@ export class PublicationImages {
           "Conflict error. Article creation request cannot be replayed",
         );
       }
-      const photo = await this.files.storePublicationImage(upload, slug);
-      added.push(photo.id);
-      changes.set(src, publicPublicationImagePath(photo.id));
+      const file = await this.files.storePublicationMedia(
+        upload.file,
+        slug,
+        kind,
+      );
+      added.push(file);
+      changes.set(src, `/public${file.file}`);
     }
+    const resolved = resolvePublicationInlineImageSources(
+      input.description,
+      changes,
+    );
+    const description = await this.saveSliders(
+      articleId,
+      resolved,
+      mode,
+      previous,
+    );
     return {
-      description: resolvePublicationInlineImageSources(
-        input.description,
-        changes,
-      ),
+      description,
       added,
       removed: existing.filter(({ file }) => !used.has(file.id)),
     };
@@ -211,24 +392,27 @@ export class PublicationImages {
 
   async apply(
     articleId: string,
-    { added, removed }: { added: string[]; removed: IStoredPhoto[] },
+    { added, removed }: { added: IFile[]; removed: IStoredMedia[] },
   ) {
-    for (const fileStorageModuleFileId of added) {
+    for (const file of added) {
+      const media = Object.values(mediaKinds).find(
+        (entry) => entry.file === file.variant,
+      );
+      if (!media) {
+        throw new Error("Validation error. Unknown publication file");
+      }
       await this.placements.create({
         data: {
           articleId,
-          fileStorageModuleFileId,
-          variant: publicationInlineImagePlacementVariant,
+          fileStorageModuleFileId: file.id,
+          variant: media.placement,
         },
       });
     }
     for (const { file, placement } of removed) {
       await this.files.lock([file.id], "update");
-      const associations = await this.placements.placementsForFiles([file.id]);
+      // Editing the article removes the placement. The File has its own lifecycle.
       await this.placements.delete({ id: placement.id });
-      if (associations.length === 1 && associations[0].id === placement.id) {
-        await this.files.removePublicationImage(file);
-      }
     }
   }
 }

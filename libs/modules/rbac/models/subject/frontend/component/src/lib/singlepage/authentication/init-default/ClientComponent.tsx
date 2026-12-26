@@ -100,7 +100,10 @@ export function Component(props: IComponentPropsExtended) {
   useEffect(() => {
     if (!jwtCookie || isOAuthCallbackPending) return;
     const verify = () => {
-      if (jwtCookie === readAuthenticationTokens().jwt) void me.refetch();
+      // Several readers can reject the same session at once. Share the
+      // pending check instead of restarting it for every response.
+      if (jwtCookie === readAuthenticationTokens().jwt)
+        void me.refetch({ cancelRefetch: false });
     };
     window.addEventListener(AUTHORIZATION_REJECTED_EVENT, verify);
     return () =>

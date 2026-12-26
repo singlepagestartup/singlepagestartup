@@ -1441,12 +1441,20 @@ paths:
                         properties:
                           submissionResult:
                             type: object
-                            required: [saved, requestId, formId, notificationStatus, replayed]
+                            required:
+                              [
+                                saved,
+                                requestId,
+                                formId,
+                                notificationStatus,
+                                replayed,
+                              ]
                             properties:
                               saved: { type: boolean }
                               requestId: { type: string, format: uuid }
                               formId: { type: string, format: uuid }
-                              notificationStatus: { type: string, enum: [queued, sent, failed] }
+                              notificationStatus:
+                                { type: string, enum: [queued, sent, failed] }
                               replayed: { type: boolean }
         "400":
           description: Missing JWT or invalid submission
@@ -4124,11 +4132,11 @@ paths:
               properties:
                 data:
                   type: string
-                  description: Serialized public article fields, including its creation request ID. Reference selected photos in standalone image blocks with a draft UUID as the source.
+                  description: Serialized public article fields, including its creation request ID. Reference each new file by its draft UUID.
               additionalProperties:
                 type: string
                 format: binary
-                description: Send active photos as inlineImage:<uuid> fields matching the draft UUIDs in the article. Accepted formats are PNG, JPEG and WebP.
+                description: Match each draft UUID in the body to an inlineImage:<uuid>, inlineVideo:<uuid> or inlineDownload:<uuid> part.
       responses:
         "201":
           description: Private response for this signed-in author.
@@ -4183,11 +4191,11 @@ paths:
               properties:
                 data:
                   type: string
-                  description: Serialized article updates. Existing photo sources belong to this article. Use a draft UUID for each new photo.
+                  description: Serialized article updates. Existing files must belong to this article. Use a draft UUID for each new file.
               additionalProperties:
                 type: string
                 format: binary
-                description: Send active photos as inlineImage:<uuid> fields matching the draft UUIDs in the article. Accepted formats are PNG, JPEG and WebP.
+                description: Match each draft UUID in the body to an inlineImage:<uuid>, inlineVideo:<uuid> or inlineDownload:<uuid> part.
       responses:
         "200":
           description: Private response for this signed-in author.
@@ -4204,8 +4212,16 @@ paths:
     delete:
       tags: [rbac-subject]
       operationId: deletePublication
-      summary: Delete an owned publication and revoke the access it granted
+      summary: Move an owned publication to the trash and revoke the access it granted
       security: [{ bearerAuth: [] }]
+      parameters:
+        - name: cascade
+          in: query
+          schema: { type: boolean, default: false }
+          description: |
+            Include the article's private section and file placements, along
+            with Widgets used only by those sections. Shared Widgets and files
+            remain intact. Supply at most one value, either true or false.
       responses:
         "200":
           description: The ID of the deleted article.

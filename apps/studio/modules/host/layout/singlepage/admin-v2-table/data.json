@@ -52,6 +52,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -64,7 +70,8 @@
       "title": "layout example 1",
       "className": null,
       "adminTitle": "layout example 1",
-      "slug": "layout-example-1"
+      "slug": "layout-example-1",
+      "deletedAt": null
     },
     {
       "id": "31e26cd9-5ea6-4245-a171-1379eeb49e91",
@@ -74,7 +81,8 @@
       "title": "layout example 2",
       "className": null,
       "adminTitle": "layout example 2",
-      "slug": "layout-example-2"
+      "slug": "layout-example-2",
+      "deletedAt": null
     },
     {
       "id": "7bb850d2-2eda-45df-a4f5-43413fdd2376",
@@ -84,7 +92,8 @@
       "title": "layout example 3",
       "className": null,
       "adminTitle": "layout example 3",
-      "slug": "layout-example-3"
+      "slug": "layout-example-3",
+      "deletedAt": null
     }
   ]
 }

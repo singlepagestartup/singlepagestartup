@@ -8,6 +8,13 @@
       "when": 1746380957474,
       "tag": "0000_familiar_norman_osborn",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151247152,
+      "tag": "0001_lowly_lightspeed",
+      "breakpoints": true
     }
   ]
 }

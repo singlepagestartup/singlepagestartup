@@ -1,3 +1,4 @@
+import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { internationalization } from "@sps/shared-configuration";
@@ -131,47 +132,70 @@ export function Component(props: IContentProps) {
     >
       {({ data }) => {
         if (data?.length === 0) notFound();
-        return data?.map((entity) => (
-          <Article
-            key={entity.id}
-            isServer={props.isServer}
-            variant={
-              props.articleVariant ??
-              ([
-                privateContentArticleVariant,
-                privatePublicationArticleVariant,
-              ].includes(entity.variant)
-                ? "overview-with-private-content-default"
-                : "overview-default")
-            }
-            dataSource="props"
-            data={entity}
-            language={props.language}
-            author={props.renderAuthor?.({
-              data: entity,
-              size: "sm",
-              inverse: false,
-            })}
-            authorCard={props.renderAuthorCard?.({
-              data: entity,
-              size: "sm",
-              inverse: false,
-            })}
-            articleWidgets={props.renderContent?.({ data: entity })}
-            commentsContent={props.renderCommentsContent?.({ data: entity })}
-            navigation={
-              props.renderNavigation ? (
-                props.renderNavigation({ data: entity })
-              ) : (
-                <Navigation
-                  isServer={props.isServer}
-                  language={props.language}
-                  data={entity}
-                />
-              )
-            }
-          />
-        ));
+        return data?.map((entity) => {
+          const body =
+            entity.description?.[props.language] || entity.description?.en;
+          const document = body?.includes('"protectedBlock"')
+            ? readRichTextContent(body)
+            : undefined;
+          const positions = (
+            !Array.isArray(document) ? (document?.content ?? []) : []
+          ).flatMap(({ type, attrs }) =>
+            type === "protectedBlock" && typeof attrs?.orderIndex === "number"
+              ? [attrs.orderIndex]
+              : [],
+          );
+          return (
+            <Article
+              key={entity.id}
+              isServer={props.isServer}
+              variant={
+                props.articleVariant ??
+                ([
+                  privateContentArticleVariant,
+                  privatePublicationArticleVariant,
+                ].includes(entity.variant)
+                  ? "overview-with-private-content-default"
+                  : "overview-default")
+              }
+              dataSource="props"
+              data={entity}
+              language={props.language}
+              author={props.renderAuthor?.({
+                data: entity,
+                size: "sm",
+                inverse: false,
+              })}
+              authorCard={props.renderAuthorCard?.({
+                data: entity,
+                size: "sm",
+                inverse: false,
+              })}
+              protectedBlocks={Object.fromEntries(
+                positions.map((orderIndex) => [
+                  orderIndex,
+                  props.renderContent?.({ data: entity, orderIndex }),
+                ]),
+              )}
+              articleWidgets={props.renderContent?.({
+                data: entity,
+                ...(positions.length ? { inlineIndices: positions } : {}),
+              })}
+              commentsContent={props.renderCommentsContent?.({ data: entity })}
+              navigation={
+                props.renderNavigation ? (
+                  props.renderNavigation({ data: entity })
+                ) : (
+                  <Navigation
+                    isServer={props.isServer}
+                    language={props.language}
+                    data={entity}
+                  />
+                )
+              }
+            />
+          );
+        });
       }}
     </Article>
   );

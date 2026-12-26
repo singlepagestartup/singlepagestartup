@@ -9,13 +9,19 @@ import { createService as createWalletService } from "@sps/billing/models/wallet
 import type { IAppAssembly } from "@sps/shared-backend-api";
 import { createService as createCurrencyService } from "@sps/billing/models/currency/backend/app/api/src/lib/bootstrap";
 import { createService as createInvoiceService } from "@sps/billing/models/invoice/backend/app/api/src/lib/bootstrap";
-import { createService as createPaymentIntentService } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/bootstrap";
+import {
+  configureTransaction,
+  createService as createPaymentIntentService,
+} from "@sps/billing/models/payment-intent/backend/app/api/src/lib/bootstrap";
 import { createService as createPaymentIntentsToCurrenciesService } from "@sps/billing/relations/payment-intents-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createPaymentIntentsToInvoicesService } from "@sps/billing/relations/payment-intents-to-invoices/backend/app/api/src/lib/bootstrap";
 import { createService as createWidgetService } from "@sps/billing/models/widget/backend/app/api/src/lib/bootstrap";
 
 export function configureCurrency(assembly: IAppAssembly) {
   const currency = createCurrencyService(assembly);
+  currency.configureRemovalCheck((id) =>
+    createTransactionService(assembly).assertUnusedAccount("currencyId", id),
+  );
   currency.configurePrecisionCheck(async (currencyId, digits) => {
     await createWalletsToCurrenciesService(assembly).checkBalancePrecision(
       currencyId,
@@ -44,7 +50,7 @@ export function createServices(assembly: IAppAssembly) {
       return createWalletsToCurrenciesService(assembly);
     },
     get transaction() {
-      return createTransactionService(assembly);
+      return assembly.getOrCreate(configureTransaction);
     },
     get wallet() {
       return createWalletService(assembly);

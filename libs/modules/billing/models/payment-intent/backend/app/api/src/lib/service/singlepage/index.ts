@@ -6,6 +6,13 @@ import {
 import { createModule } from "../module";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import { z } from "zod";
+import { WalletInvoices } from "../startup/wallet-invoices";
+import { ProviderPayments } from "../startup/provider-payments";
+import type {
+  IInvoiceSettlement,
+  IProviderCharge,
+  IProviderPayment,
+} from "@sps/billing/models/transaction/backend/app/api/src/lib/service";
 import { Service as Settlement } from "../startup/settlement";
 import { Service as PaykeeperSettlement } from "../startup/paykeeper-settlement";
 import type {
@@ -93,12 +100,61 @@ interface IValidateCheckoutProviderProps {
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.checkoutProvider === "wallet") {
+      throw new Error(
+        "Permission error. Wallet Payment Intents are server managed",
+      );
+    }
+    if (
+      record.status === "succeeded" ||
+      record.checkoutDispatchState === "dispatching"
+    ) {
+      throw new Error(
+        "Conflict error. A settled or pending payment cannot be removed",
+      );
+    }
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
 
   get module() {
     return this.appAssembly.getOrCreate(createModule);
+  }
+
+  // Invoice links and the ledger share the transaction opened by the caller.
+  attachWallet(...input: Parameters<IInvoiceSettlement["attachWallet"]>) {
+    const { transaction, invoice, invoicesToTransactions } = this.module;
+    return new WalletInvoices(
+      transaction,
+      invoice,
+      invoicesToTransactions,
+      (request) => this.recordWalletPayment(request),
+    ).attachWallet(...input);
+  }
+
+  private get providerPayments() {
+    const { transaction, invoice, invoicesToTransactions, currency } =
+      this.module;
+    return new ProviderPayments(
+      transaction,
+      invoice,
+      invoicesToTransactions,
+      currency,
+    );
+  }
+
+  enrichProviderPayment(input: IProviderCharge) {
+    return this.providerPayments.enrich(input);
+  }
+
+  recordProviderPayment(input: IProviderPayment) {
+    return this.providerPayments.record(input);
   }
 
   declare repository: Repository;
@@ -292,18 +348,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  override delete(props: { id: string }) {
-    return this.repository.withPaymentIntentLock(props.id, async () => {
-      const intent = await this.findById({ id: props.id });
-      if (intent?.checkoutProvider === "wallet") {
-        throw new Error(
-          "Permission error. Wallet Payment Intents are server managed",
-        );
-      }
-      return super.delete(props);
-    });
-  }
-
   private issueInvoice(
     intent: { checkoutMetadata?: Record<string, unknown> | null },
     data: Partial<IInvoice> & { amount: number },
@@ -456,18 +500,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               props.receiptId,
             );
         if (release && updated) {
-          const links = await this.module.paymentIntentsToInvoices.find({
-            params: {
-              filters: {
-                and: [
-                  { column: "paymentIntentId", method: "eq", value: intent.id },
-                  { column: "invoiceId", method: "eq", value: invoice.id },
-                ],
-              },
-            },
-          });
-          for (const link of links)
-            await this.module.paymentIntentsToInvoices.delete({ id: link.id });
+          await this.module.paymentIntentsToInvoices.releaseUnpaidCheckout(
+            intent.id,
+            invoice.id,
+          );
         }
         if (!updated) {
           throw new Error(
@@ -854,7 +890,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (invoices && invoices.length > 1) {
           throw new Error("Conflict error. Multiple Stripe invoices found");
         }
-        let invoice = invoices?.[0];
+        let invoice: IInvoice | undefined = invoices?.[0];
         if (
           props.firstPeriodOnly &&
           ["succeeded", "requires_reconciliation"].includes(intent.status) &&

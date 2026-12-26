@@ -14,7 +14,7 @@ export * from "./lib/publication-material-file-ids";
 export * from "./lib/chat-attachments";
 export * from "./lib/topics";
 export * from "./lib/routes";
-export type { NextRequestOptions } from "./lib/types";
+export type { NextRequestOptions, RecordSelection } from "./lib/types";
 export type * from "./lib/types/consistency";
 export * from "./lib/constants/consistency";
 export * from "./lib/constants/chat-scroll";
@@ -45,6 +45,10 @@ export * from "./lib/provider-models";
 export {
   richTextToPlainText,
   publicPublicationImageId,
+  publicPublicationVideoId,
+  publicPublicationVideoPath,
+  publicPublicationDownloadPath,
+  publicPublicationDownloadId,
   publicPublicationImagePath,
   publicationDraftImageId,
 } from "./lib/rich-text";

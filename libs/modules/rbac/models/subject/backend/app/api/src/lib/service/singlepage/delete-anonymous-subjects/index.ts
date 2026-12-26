@@ -20,7 +20,7 @@ export interface IRetentionBlocker {
 
 export interface IConstructorProps {
   find: (props?: any) => Promise<IModel[]>;
-  delete: (props: { id: string }) => Promise<any>;
+  delete: (props: { id: string }, candidate: IModel) => Promise<any>;
   blockers: IRetentionBlocker[];
 }
 
@@ -121,7 +121,7 @@ export class Service {
       }
 
       try {
-        await this.delete({ id: candidate.id });
+        await this.delete({ id: candidate.id }, candidate);
 
         result.deleted += 1;
       } catch (error: any) {

@@ -2,7 +2,7 @@ import { createModule } from "../module";
 import { createModules } from "@sps/social/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type IDeleteRecord } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/message/backend/repository/database";
 import type { Repository } from "../../repository";
 import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
@@ -172,7 +172,7 @@ export class Service extends CRUDService<Message> {
     return metadata;
   }
 
-  override async delete(props: { id: string }) {
+  override async delete(props: IDeleteRecord) {
     await this.assertEditable(props.id);
     return super.delete(props);
   }
@@ -184,12 +184,16 @@ export class Service extends CRUDService<Message> {
     }
   }
 
-  private assertOrdinary(data: { variant?: unknown; workReplyKey?: unknown }) {
-    if (
+  private isWorkMessage(data: { variant?: unknown; workReplyKey?: unknown }) {
+    return (
       data.variant === "customer-work" ||
       data.variant === PLACED_ORDER_SUPPORT_MESSAGE_VARIANT ||
-      data.workReplyKey
-    ) {
+      Boolean(data.workReplyKey)
+    );
+  }
+
+  private assertOrdinary(data: { variant?: unknown; workReplyKey?: unknown }) {
+    if (this.isWorkMessage(data)) {
       throw new Error(
         "Forbidden error. Work conversation messages use the assigned workflow",
       );

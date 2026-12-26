@@ -15,6 +15,13 @@
       "when": 1796339192374,
       "tag": "0001_equal_hulk",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151230387,
+      "tag": "0002_bent_the_leader",
+      "breakpoints": true
     }
   ]
 }

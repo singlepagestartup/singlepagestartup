@@ -13,17 +13,28 @@ try {
     // cleanup for direct SQL and cascades, inside the original transaction.
     await tx`CREATE OR REPLACE FUNCTION public.sps_rc_remove_record_permissions()
       RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $fn$
-      DECLARE record_id text;
+      DECLARE record_id text; record_path text; trash_path text; cascade_path text;
       BEGIN
         IF TG_ARGV[1] = 'id' THEN
           record_id := OLD.id::text;
         ELSE
           record_id := to_jsonb(OLD)->>TG_ARGV[1];
         END IF;
+        record_path := TG_ARGV[0] || record_id;
+        trash_path := TG_ARGV[0] || 'trash/' || record_id;
+        cascade_path := TG_ARGV[0] || 'cascade/' || record_id;
         DELETE FROM ${tx(getTableUniqueName(Table))}
           WHERE ${tx(Table.type.name)} = 'HTTP'
-            AND ${tx(Table.method.name)} IN ('GET', 'HEAD')
-            AND ${tx(Table.path.name)} = TG_ARGV[0] || record_id;
+            AND (${tx(Table.path.name)} = record_path
+              OR starts_with(${tx(Table.path.name)}, record_path || '/')
+              OR ${tx(Table.path.name)} = trash_path
+              OR starts_with(${tx(Table.path.name)}, trash_path || '/')
+              OR ${tx(Table.path.name)} = cascade_path
+              OR starts_with(${tx(Table.path.name)}, cascade_path || '/')
+              OR (TG_ARGV[0] = '/api/file-storage/files/' AND (
+                ${tx(Table.path.name)} ~ ('^/api/rbac/subjects/[^/]+/file-storage-module/files/' || record_id || '/content$')
+                OR ${tx(Table.path.name)} ~ ('^/api/rbac/subjects/[^/]+/ecommerce-module/orders/[^/]+/work/artifacts/' || record_id || '$')
+              )));
         RETURN NULL;
       END $fn$`;
     await tx`CREATE OR REPLACE FUNCTION public.sps_rc_bind_record_cleanup(

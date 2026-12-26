@@ -15,4 +15,5 @@ export const fields = {
     .uuid("billing_module_transaction_id")
     .notNull(),
   variant: pg.text("variant").notNull().default("default"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

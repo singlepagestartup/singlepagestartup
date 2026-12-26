@@ -8,6 +8,13 @@
       "when": 1796339847897,
       "tag": "0000_shocking_night_nurse",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151222327,
+      "tag": "0001_pretty_lady_deathstrike",
+      "breakpoints": true
     }
   ]
 }

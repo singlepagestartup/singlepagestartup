@@ -1,5 +1,8 @@
 import { Component as BlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
-import type { IModel as IBlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import {
+  publicationPrivateDownloadVariant,
+  type IModel as IBlogModuleArticlesToFileStorageModuleFiles,
+} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import type { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { FilePreview } from "@sps/ui-adapter";
 
@@ -13,7 +16,7 @@ interface IProps {
 }
 
 export function PrivateArticleFile(props: IProps) {
-  const image = props.inline && props.metadata.mimeType?.startsWith("image/");
+  const download = props.data.variant === publicationPrivateDownloadVariant;
   return (
     <BlogModuleArticlesToFileStorageModuleFiles
       isServer={false}
@@ -33,12 +36,10 @@ export function PrivateArticleFile(props: IProps) {
           name={props.metadata.adminTitle}
           mimeType={props.metadata.mimeType}
           language={props.language}
-          layout={image ? "gallery" : "rail"}
-          thumbnailClassName={
-            image ? "aspect-[4/3] min-h-24 max-h-[60vh]" : undefined
-          }
+          availability={download ? "download-only" : undefined}
+          layout={download ? "row" : props.inline ? "inline" : "rail"}
           streamSrc={props.streamSrc}
-          videoPlaybackOnly
+          videoPlaybackOnly={!download}
           onDownload={props.onDownload}
         />
       </div>

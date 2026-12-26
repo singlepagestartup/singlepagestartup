@@ -15,6 +15,13 @@
       "when": 1784666074881,
       "tag": "0001_conscious_ares",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151246213,
+      "tag": "0002_ordinary_black_queen",
+      "breakpoints": true
     }
   ]
 }

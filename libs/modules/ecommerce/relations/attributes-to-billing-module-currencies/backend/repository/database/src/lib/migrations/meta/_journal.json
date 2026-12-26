@@ -8,6 +8,13 @@
       "when": 1737754262519,
       "tag": "0000_pale_night_thrasher",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151231967,
+      "tag": "0001_striped_maggott",
+      "breakpoints": true
     }
   ]
 }

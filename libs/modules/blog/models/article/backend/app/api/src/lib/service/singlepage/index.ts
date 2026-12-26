@@ -2,7 +2,7 @@ import { createModule } from "../module";
 import { createModules } from "@sps/blog/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type IDeleteRecord } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/models/article/backend/repository/database";
 import type { Repository } from "../../repository";
 
@@ -26,7 +26,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  override delete(props: { id: string }) {
+  override delete(props: IDeleteRecord) {
     return this.withArticleWriteLock(props.id, () => super.delete(props));
   }
 }
