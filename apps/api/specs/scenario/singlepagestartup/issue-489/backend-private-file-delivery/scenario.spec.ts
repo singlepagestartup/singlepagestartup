@@ -550,6 +550,11 @@ it("serves one protected File UUID to two members and applies each role and meth
   await expectBytes(`${filesRoute}/${publicFile.id}/content`, {
     headers: operatorHeaders(),
   });
+  await expectStatus(`/public${publicFile.file}`, 404);
+  await subject.recordAccess.createPublicReadPermission(
+    filesRoute,
+    publicFile.id,
+  );
   await expectBytes(`/public${publicFile.file}`);
   await expectPrivateDenial(contentPath(publicFile.id), 404, first.headers);
   await subject.logout({
@@ -1475,6 +1480,11 @@ it("checks exact widget and placement grants on every ordinary read, search and 
         orderIndex: 0,
       },
     }),
+  );
+  await subject.recordAccess.createPublicReadPermission(widgetRoute, intro.id);
+  await subject.recordAccess.createPublicReadPermission(
+    placementRoute,
+    introLink.id,
   );
   const { placement, widget } = await createPrivate(
     first.id,

@@ -18,11 +18,13 @@ import { Table as Placement } from "@sps/blog/relations/articles-to-website-buil
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
+  route as subjectRoute,
   publicationWorkspacePath,
   publicationsPath,
   protectedFileContentPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import { route as filePlacementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
 import { route as pageRoute } from "@sps/host/models/page/sdk/model";
 import {
   authorDirectoryPath,
@@ -48,18 +50,19 @@ async function author() {
   const user = await subject.create({ data: { slug, variant: "default" } });
   cleanup.push(() => purgeFixture(subject.repository, user.id));
   cleanup.push(async () => {
-    const [personal] = await subject.module.role.find({
-      params: {
-        filters: {
-          and: [{ column: "slug", method: "eq", value: "subject-" + user.id }],
-        },
-      },
+    const { role, subjectsToRoles } = subject.module;
+    const assignments = await subjectsToRoles.storedAssignments({
+      subjectId: user.id,
     });
-    if (!personal || personal.variant !== "personal") return;
-    await purgeFixture(
-      subject.module.role.repository as RoleRepository,
-      personal.id,
-    );
+    for (const personal of await role.personalRoles(
+      assignments.map((item) => item.roleId),
+    )) {
+      const owners = await subjectsToRoles.storedAssignments({
+        roleId: personal.id,
+      });
+      if (owners.every((link) => link.subjectId === user.id))
+        await purgeFixture(role.repository as RoleRepository, personal.id);
+    }
   });
   const identity = await subject.module.identity.create({
     data: { email: slug + "@example.test" },
@@ -74,7 +77,7 @@ async function author() {
     data: {
       slug: "subject-" + user.id,
       variant: "default",
-      title: { en: slug },
+      title: { en: slug, ru: "Автор " + slug },
     },
   });
   cleanup.push(() =>
@@ -358,7 +361,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     expect(authorSeo.status).toBe(200);
     const seo = await authorSeo.json();
     expect(seo.data.page.routeParams["social.profiles.id"]).toBe(profileId);
-    expect(seo.data.metadata.title).toContain(authorView?.title?.en);
+    expect(seo.data.metadata.title).toContain(authorView?.title?.ru);
     expect(JSON.stringify(seo)).not.toContain(marker);
   }
   expect((await fetch(host + profileRoute + "/" + profileId)).status).toBe(403);
@@ -494,17 +497,30 @@ it("provisions a personal author profile on local account registration without a
         by("identityId", address.id),
       )) {
         const id = link.subjectId;
-        for (const personal of await role.find(
-          by("slug", `subject-${id}-profiles-owner`),
-        )) {
+        const profilePath = subjectRoute + "/" + id + "/social-module/profiles";
+        const grants = await permission.find(by("path", profilePath));
+        const get = grants.find(
+          (row) => row.method === "GET" && row.type === "HTTP",
+        );
+        for (const personal of get
+          ? await rolesToPermissions.find(by("permissionId", get.id))
+          : []) {
+          const owners = await subjectsToRoles.storedAssignments({
+            roleId: personal.roleId,
+          });
+          if (!owners.length || owners.some((link) => link.subjectId !== id))
+            continue;
           const links = await rolesToPermissions.find(
-            by("roleId", personal.id),
+            by("roleId", personal.roleId),
           );
-          await purgeFixture(role.repository as RoleRepository, personal.id);
+          await purgeFixture(
+            role.repository as RoleRepository,
+            personal.roleId,
+          );
           for (const grant of links) {
             const row = await permission.findById({ id: grant.permissionId });
             if (
-              row?.path.startsWith("/api/rbac/subjects/" + id) &&
+              row?.path.startsWith(subjectRoute + "/" + id + "/") &&
               !(await rolesToPermissions.find(by("permissionId", row.id)))
                 .length
             )
@@ -514,13 +530,15 @@ it("provisions a personal author profile on local account registration without a
               );
           }
         }
-        for (const profile of await subject.modules.social.profile.find(
-          by("slug", "subject-" + id),
-        ))
+        for (const profile of await subject.module.subjectsToSocialModuleProfiles.find(
+          by("subjectId", id),
+        )) {
+          if (profile.variant !== "default") continue;
           await purgeFixture(
             subject.modules.social.profile.repository,
-            profile.id,
+            profile.socialModuleProfileId,
           );
+        }
         await purgeFixture(subject.repository, id);
       }
       await purgeFixture(identity.repository, address.id);
@@ -550,9 +568,11 @@ it("provisions a personal author profile on local account registration without a
   expect(context.stores).toEqual([]);
   const grants = await subjectsToRoles.find(by("subjectId", id));
   for (const grant of grants)
-    expect((await role.findById({ id: grant.roleId }))?.slug).not.toMatch(
-      /^publication-product-/,
-    );
+    expect(
+      await role.module.rolesToEcommerceModuleProducts.find(
+        by("roleId", grant.roleId),
+      ),
+    ).toEqual([]);
 }, 30000);
 
 it("rechecks the exact record grant across guest and signed-in requests", async () => {
@@ -578,7 +598,7 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
     },
   });
   cleanup.push(() => purgeFixture(widget.repository, row.id));
-  const path = "/api/website-builder/widgets/" + row.id;
+  const path = widgetRoute + "/" + row.id;
   const { role, subjectsToRoles } = subject.module;
   const { permission, rolesToPermissions } = role.module;
   const closed = "private, no-store";
@@ -602,6 +622,8 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
       else expect(await response.text()).not.toContain(key);
     }
   };
+  await read([403, 403, 403], closed);
+  await subject.recordAccess.createPublicReadPermission(widgetRoute, row.id);
   const [initial] = await permission.find({
     params: {
       filters: {
