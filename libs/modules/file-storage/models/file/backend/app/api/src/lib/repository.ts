@@ -5,7 +5,6 @@ import {
   DatabaseRepository,
   consistencyContext,
   currentCascadeMemberId,
-  recordAccess,
   recordReadRequired,
   recordReadScope,
   trackRepositoryRead,
@@ -285,7 +284,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.inTransaction(async () => {
       // The URL contains a preallocated UUID. This insert preserves it instead of generating another ID.
       const [file] = await this.db.insert(Table).values(values).returning();
-      await recordAccess(this.appAssembly).create(route, file);
       return file;
     });
   }

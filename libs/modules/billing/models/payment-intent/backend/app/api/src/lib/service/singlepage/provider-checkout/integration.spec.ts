@@ -55,7 +55,6 @@ function fixtureServices() {
   const assembly = createAppAssembly();
   configureRecordAccess(
     {
-      create: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,

@@ -52,7 +52,18 @@ for(const [module,owner] of Object.entries(modules))for(const entry of owner.app
 const service=resource=>{assert(services[resource],"Missing effective owner: "+resource);return services[resource];};
 const subjectService = service("rbac/subjects");
 const paymentIntents = subjectService.modules.ecommerce.order.paymentIntent;
-const create=async(resource,data)=>{const row=await service(resource).create({data});assert(row?.id,resource+" did not persist an ID");return row;};
+const storefront = new Set([
+ "billing/currencies","ecommerce/products","ecommerce/stores","ecommerce/stores-to-products",
+ "ecommerce/attribute-keys","ecommerce/attributes","ecommerce/attribute-keys-to-attributes",
+ "ecommerce/attributes-to-billing-module-currencies","ecommerce/products-to-attributes",
+ "ecommerce/stores-to-attributes","ecommerce/stores-to-products-to-attributes",
+]);
+const create=async(resource,data)=>{
+ const row=await service(resource).create({data});
+ assert(row?.id,resource+" did not persist an ID");
+ if(storefront.has(resource))await subjectService.repository.issueRecordPermissions(["/api/"+resource+"/"+row.id]);
+ return row;
+};
 const find=(resource,and)=>service(resource).find({params:{filters:{and}}});
 const eq=(column,value)=>({column,method:"eq",value});
 const byId=(resource,id)=>service(resource).findById({id});
@@ -384,12 +395,21 @@ try{
   assert.equal((await byId("ecommerce/orders-to-products",foreignLine.id)).quantity,2);
   await subjectApi.ecommerceModuleOrderDelete({...ownerProps,orderId:removedCart.id});
   assert.equal((await carts()).length,0);
-  for(const [resource,id] of [["ecommerce/orders",removedCart.id],["ecommerce/orders-to-products",removedLine.id],["rbac/subjects-to-ecommerce-module-orders",cartOwnerLink.id],["ecommerce/orders-to-billing-module-currencies",cartCurrencyLink.id]])assert(!(await byId(resource,id)),"Delete must remove saved cart graph: "+resource);
+  // Archiving the cart retains its own lines and currency for restoration.
+  assert(!(await byId("ecommerce/orders",removedCart.id)));
+  const archived = await service("ecommerce/orders").findById({id:removedCart.id,params:{deleted:"only"}});
+  assert(archived?.deletedAt);
+  assert.equal((await byId("ecommerce/orders-to-products",removedLine.id)).orderId,removedCart.id);
+  assert.equal((await byId("rbac/subjects-to-ecommerce-module-orders",cartOwnerLink.id)).ecommerceModuleOrderId,removedCart.id);
+  assert.equal((await byId("ecommerce/orders-to-billing-module-currencies",cartCurrencyLink.id)).orderId,removedCart.id);
   await createCart();cartList=await carts();assert.equal(cartList.length,1);
   const checkoutCart=remember("ecommerce/orders",cartList[0]);assert.notEqual(checkoutCart.id,removedCart.id);
   const checkoutLine=cartList[0].cartDetails.lines[0];
   await subjectApi.ecommerceModuleOrderUpdate({...ownerProps,orderId:checkoutCart.id,data:{ordersToProducts:[{id:checkoutLine.id,quantity:4}]}});
   const checkoutCurrency=(await find("ecommerce/orders-to-billing-module-currencies",[eq("orderId",checkoutCart.id)]))[0];
+  assert.notEqual(checkoutCurrency.id,cartCurrencyLink.id);
+  assert.notEqual(checkoutLine.id,removedLine.id);
+  assert.equal(checkoutLine.quantity,2);
   await service("ecommerce/attributes").update({id:prices[0].id,data:{number:"125"}});
   await service("ecommerce/attributes").update({id:prices[1].id,data:{string:{ru:"225"}}});
   const email=prefix+"@example.test";

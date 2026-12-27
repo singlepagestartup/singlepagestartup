@@ -191,6 +191,32 @@ describe("author publications", () => {
   const second = "41ddab0f-27dc-4ba3-b42d-f56f1dde9ce9";
   const request = { ...input(), visibility: "private" };
 
+  it("preserves paragraph groups and only accepts ordered boundaries inside the publication body", () => {
+    const paragraph = {
+      type: "paragraph",
+      content: [{ type: "text", text: "Body" }],
+    };
+    const draft = (textBlockStarts: unknown) => ({
+      ...request,
+      description: {
+        en: JSON.stringify({
+          type: "doc",
+          attrs: { textBlockStarts },
+          content: [paragraph, { type: "paragraph" }, paragraph, paragraph],
+        }),
+      },
+    });
+    const data = draft([2, 3]);
+    expect(publicationCreateSchema.parse(data).description).toEqual(
+      data.description,
+    );
+    for (const invalid of [[0], [1, 1], [2, 1], [4], [1.5], ["2"]]) {
+      expect(publicationCreateSchema.safeParse(draft(invalid)).success).toBe(
+        false,
+      );
+    }
+  });
+
   it("accepts download blocks but never embeds private content or duplicate positions in the public body", () => {
     const file = {
       type: "download",
@@ -431,6 +457,7 @@ describe("author publications", () => {
         pasted.content[0].content[0].content[0].content[0].marks[0].attrs;
       link.class = "external-link text-underline ".repeat(8);
       link.rel = "opener ".repeat(20);
+      link.target = "_self";
       const translated = (v: string) =>
         Object.fromEntries(languages.map((lang) => [lang, v]));
       const text = translated(JSON.stringify(pasted));
@@ -462,6 +489,7 @@ describe("author publications", () => {
           expect(value).toContain("https://example.com/notes");
           expect(value).not.toContain("external-link");
           expect(value).toContain("noopener noreferrer nofollow");
+          expect(value).toContain('"target":"_blank"');
         }
       }
     },

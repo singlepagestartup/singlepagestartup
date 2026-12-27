@@ -210,10 +210,23 @@ try {
   assert.equal((await request(path, "POST", { transactionId: receipt.id, walletId: correctedWallet.id }, {})).status, 403);
   const publicLink = await walletLinks.create({ data:{transactionId:receipt.id,walletId:correctedWallet.id,variant:"public-test"}, params:{publicRead:true}, options });
   defer(() => purgeFixture(billing.transactionsToWallets.repository, publicLink.id));
+  const permissionTarget = {route:path,id:publicLink.id};
+  assert.equal((await request(path + "/" + publicLink.id, "GET", undefined, {})).status,403);
+  await assert.rejects(subjects.createPublicReadPermission({data:permissionTarget,options:guestOptions}));
+  assert.equal((await request(path + "/" + publicLink.id, "GET", undefined, {})).status,403);
+  const granted = await app.request("/api/rbac/subjects/permissions", {
+    method: "POST",
+    headers: {...options.headers, "Content-Type":"application/json"},
+    body: JSON.stringify({data:permissionTarget}),
+  });
+  assert.equal((await assertStatus(granted,200)).id, publicLink.id);
+  await subjects.createPublicReadPermission({data:permissionTarget,options});
   assert.equal((await assertStatus(await request(path + "/" + publicLink.id, "GET", undefined, {}), 200)).id, publicLink.id);
   await walletLinks.delete({ id:publicLink.id, options });
+  await assert.rejects(subjects.createPublicReadPermission({data:permissionTarget,options}));
+  await assert.rejects(subjects.createPublicReadPermission({data:{...permissionTarget,route:path+"/count"},options}));
 
-  const created = await walletLinks.create({ data: { transactionId: receipt.id, walletId: correctedWallet.id, variant: "admin-test" }, params:{publicRead:false}, options });
+  const created = await walletLinks.create({ data: { transactionId: receipt.id, walletId: correctedWallet.id, variant: "admin-test" }, options });
   defer(async () => {
     await purgeFixture(billing.transactionsToWallets.repository, created.id);
   });
@@ -325,14 +338,14 @@ try {
   await permission.delete({id:associationGrant.id});
 
   const stagePath = "/api/crm/stages";
-  const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, params: { publicRead:false }, options });
+  const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, options });
   defer(() => purgeFixture(crm.stage.repository, stage.id));
   const stageDetail = stagePath + "/" + stage.id;
   const missingDetail = await subject.protectedContent.grants([stageDetail], ["GET"]);
   assert.equal(missingDetail.permissions.length, 0);
   assert.equal((await request(stageDetail, "GET", undefined, {})).status, 403);
   assert.equal((await stages.findById({ id: stage.id, options })).name, "Draft");
-  const templateStage = await stages.create({data:{key:marker+"-template",name:"Draft",configuration:{actions:[]}},params:{publicRead:false},options});
+  const templateStage = await stages.create({data:{key:marker+"-template",name:"Draft",configuration:{actions:[]}},options});
   defer(() => purgeFixture(crm.stage.repository, templateStage.id));
 
   // Use the real Stage RESTController on a process-local route. A temporary

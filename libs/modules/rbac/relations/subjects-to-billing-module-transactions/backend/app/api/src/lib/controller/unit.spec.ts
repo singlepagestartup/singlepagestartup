@@ -25,7 +25,6 @@ function setup(...pages: unknown[][][]) {
   configureRecordAccess(
     {
       visibility: async () => () => undefined,
-      create: jest.fn(),
     },
     assembly,
   );

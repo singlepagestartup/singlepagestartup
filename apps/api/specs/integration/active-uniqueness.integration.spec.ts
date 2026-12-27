@@ -14,7 +14,6 @@ import {
   activeRecord,
   consistencyContext,
   withConsistencyTransaction,
-  withRecordCreationScope,
 } from "@sps/shared-backend-api";
 import {
   getDrizzle,
@@ -22,7 +21,6 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
-import { route as storeRoute } from "@sps/ecommerce/models/store/sdk/model";
 import { Configuration as StoreConfiguration } from "@sps/ecommerce/models/store/backend/app/api/src/lib/configuration";
 import { Repository as StoreRepository } from "@sps/ecommerce/models/store/backend/app/api/src/lib/repository";
 import { Service as StoreService } from "@sps/ecommerce/models/store/backend/app/api/src/lib/service";
@@ -75,9 +73,7 @@ it("allows restoring a primary store only after its replacement moves to trash",
       new StoreRepository(new StoreConfiguration()),
     );
     const createPrimary = () =>
-      withRecordCreationScope(storeRoute, false, () =>
-        stores.create({ data: { variant: "primary", slug: randomUUID() } }),
-      );
+      stores.create({ data: { variant: "primary", slug: randomUUID() } });
     const first = await createPrimary();
     const archived = await stores.delete({ id: first.id });
     const restore = () =>

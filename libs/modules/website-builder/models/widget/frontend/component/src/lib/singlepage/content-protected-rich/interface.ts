@@ -23,6 +23,7 @@ interface IDraftProps extends ISpsComponentBase {
   dataSource: "draft";
   draft: {
     title: Partial<Record<string, string>>;
+    subtitle?: Partial<Record<string, string>>;
     description: Partial<Record<string, string>>;
     material?: IPublicationMaterial | null;
   };

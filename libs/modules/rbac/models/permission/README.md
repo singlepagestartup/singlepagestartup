@@ -109,23 +109,26 @@ Subject checks access before Consistency can return a cached response.
 A server key is trusted only after verification. A claimed role, Subject ID
 or SDK option cannot set the operator flag.
 
-Set `repository.recordRoute` to the SDK route to issue an initial GET grant
-on insert, including inserts outside the admin panel. An ordinary insert
-without this configuration creates no exact grant. Wider permissions
-can still apply.
+The repository uses `recordRoute` to identify a collection for reads and
+lifecycle operations. Creating a model or relation writes the record only.
+A wider permission may still cover it.
 
-Both admin forms send `publicRead=true` or `publicRead=false` on a collection POST.
-The middleware requires a signed-in Subject whose role grants `HTTP * *`, or
-an operator credential, before applying the choice to that collection. A checked box requests a grant even for an
-opt-in resource. Clearing it suppresses the initial grant. A Widget's display variant
-does not determine its audience. The Article editor assigns permissions for
-private placements and files through Subject. Editing a record leaves
-its grants alone. To change the audience, edit the exact GET grant in
-**RBAC → Permissions**.
+Both admin forms save the record through its own SDK first. With public
+read checked, the form sends the returned ID and SDK collection route to
+`POST /api/rbac/subjects/permissions`. A signed-in administrator with
+`HTTP * *` can request an exact GET for an active record. Subject rejects
+protected content and preserves existing role assignments. A failed
+second request leaves the record saved. Retry the permission request with
+the same ID.
 
-The insert and its initial grant share a transaction. Repeating the grant
-preserves the existing permission and any role assignments. A soft deletion
-keeps those assignments for restoration. Physical deletion removes all HTTP
+Edits leave the audience unchanged. Manage the exact GET in
+**RBAC → Permissions** to change it. Author and seller operations decide
+which records and relations to share inside the Subject transaction that
+creates them. An article draft grants read access to the owner's role.
+Public storefront prices include the offer, price and currency links.
+
+Soft deletion preserves role assignments for restoration. Physical deletion
+removes all HTTP
 permissions for the record's active, trash and cascade paths, including the
 restore subroute. The same rule applies to each row removed by a
 foreign key cascade. Other records and route templates keep their permissions.

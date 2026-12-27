@@ -6,11 +6,25 @@ import {
   type IPublicationWidgetInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
   Button,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  ToggleGroup,
+  ToggleGroupItem,
+  buttonVariants,
+  settingsFormStyles,
 } from "@sps/shared-ui-shadcn";
+import { articleTitleStyle } from "@sps/ui-adapter/tiptap";
 import { TipTapEditor } from "@sps/shared-ui-shadcn/tiptap";
 import {
   isPublicationGallery,
@@ -65,6 +79,52 @@ export interface IArticleFields {
   description: TLocalizedText;
 }
 
+interface ILanguageSwitchProps {
+  language: string;
+  label: string;
+  locale: TPublicationLocale;
+  disabled: boolean;
+  onChange: (locale: TPublicationLocale) => void;
+}
+
+export function LanguageSwitch({
+  language,
+  label,
+  locale,
+  disabled,
+  onChange,
+}: ILanguageSwitchProps) {
+  const text = publicationText(language);
+  return (
+    <ToggleGroup
+      type="single"
+      size="sm"
+      aria-label={label}
+      className="w-fit gap-0.5 rounded-lg bg-muted p-0.5"
+      value={locale}
+      disabled={disabled}
+      onValueChange={(value) => {
+        if (value === "ru" || value === "en") onChange(value);
+      }}
+    >
+      {(["ru", "en"] as const).map((value) => {
+        const name = value === "ru" ? text.russian : text.english;
+        return (
+          <ToggleGroupItem
+            key={value}
+            value={value}
+            aria-label={name}
+            title={name}
+            className="h-8 min-w-10 px-2 text-xs font-medium text-muted-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+          >
+            {value.toUpperCase()}
+          </ToggleGroupItem>
+        );
+      })}
+    </ToggleGroup>
+  );
+}
+
 interface IContentFieldsProps {
   content: IArticleFields;
   language: string;
@@ -88,7 +148,8 @@ export function ContentFields({
         placeholder={text.title}
         className={
           titleField +
-          " resize-none text-4xl font-semibold leading-tight tracking-tight [field-sizing:content] sm:text-5xl"
+          " resize-none [field-sizing:content] " +
+          articleTitleStyle
         }
         rows={1}
         lang={locale}
@@ -105,10 +166,11 @@ export function ContentFields({
       <TipTapEditor
         appearance="inline"
         allowCopyButton={false}
+        autoFocus={false}
         key={locale + "-summary"}
         value={content.subtitle[locale] ?? ""}
-        className="text-xl leading-8 text-muted-foreground"
-        contentClassName="min-h-8 text-xl leading-8 text-muted-foreground [&>p]:my-0"
+        className="text-lg leading-8 text-muted-foreground"
+        contentClassName="text-lg leading-8 text-muted-foreground"
         label={text.summary}
         placeholder={text.summary}
         language={language}
@@ -126,9 +188,8 @@ export interface ISectionDraft extends IPublicationWidgetInput {
   fileKind?: TFileBlock;
   focusOnMount?: boolean;
   protected?: boolean;
-  publicLocale?: TPublicationLocale;
   downloadName?: string;
-  alt?: string;
+  caption?: TLocalizedText;
   sliderId?: string;
 
   removed?: true;
@@ -138,19 +199,21 @@ type TSectionId = string;
 
 interface IBlockFieldsProps {
   language: string;
-  locale: TPublicationLocale;
+  defaultLocale: TPublicationLocale;
+  blockLocales: Partial<Record<string, TPublicationLocale>>;
+  onLocaleChange: (sectionId: string, locale: TPublicationLocale) => void;
   locked: boolean;
   widgets: ISectionDraft[];
   onToggleAccess: (sectionId: string) => void;
   changingId?: string;
   paid: boolean;
-  onPhotoDescription: (sectionId: string, alt: string) => void;
   saved: IPublicationFile[];
   selected: ISelectedFile[];
   onSelectFiles: (files: ISelectedFile[]) => void;
   onChange: (
     sectionId: TSectionId,
-    field: "title" | "description",
+    locale: TPublicationLocale,
+    field: "title" | "description" | "caption",
     value: string,
   ) => void;
   onMaterialChange: (
@@ -233,7 +296,11 @@ function BlockChoice({
   );
 }
 
-interface ISectionFieldsProps extends Omit<IBlockFieldsProps, "widgets"> {
+interface ISectionFieldsProps extends Omit<
+  IBlockFieldsProps,
+  "widgets" | "defaultLocale" | "blockLocales"
+> {
+  locale: TPublicationLocale;
   widget: ISectionDraft;
   position: number;
 
@@ -260,11 +327,12 @@ const SectionFields = memo(function SectionFields({
   onToggleAccess,
   changingId,
   paid,
-  onPhotoDescription,
+  onLocaleChange,
   onMove,
 }: ISectionFieldsProps) {
   const text = publicationText(language);
   const titleId = useId();
+  const [confirming, setConfirming] = useState(false);
   const [showTitle] = useState(() => Object.values(widget.title).some(Boolean));
   const [showDescription] = useState(() =>
     Object.values(widget.description).some(Boolean),
@@ -275,6 +343,16 @@ const SectionFields = memo(function SectionFields({
     !showTitle &&
     values.length > 0 &&
     values.every((value) => value === publicationDivider);
+  const translatable =
+    !divider &&
+    (!widget.material ||
+      showTitle ||
+      showDescription ||
+      widget.fileKind === "photo" ||
+      (widget.material.kind !== "media" &&
+        !isPublicationGallery(widget.material)));
+  const translation =
+    widget.fileKind === "photo" ? widget.caption : widget.description;
   const block = kinds.find(
     ({ id }) =>
       id === (divider ? "divider" : (widget.fileKind ?? widget.material?.kind)),
@@ -332,7 +410,7 @@ const SectionFields = memo(function SectionFields({
       data-id={widget.placementId}
       data-variant={variant}
       aria-labelledby={titleId}
-      className="group relative grid min-h-9 min-w-0 items-center gap-2 pe-10 sm:pe-0"
+      className="group relative -my-1 grid min-h-9 min-w-0 items-center gap-2 border-y border-transparent py-2 pe-10 hover:border-foreground/30 focus-within:border-foreground/30 sm:pe-0"
     >
       <legend id={titleId} className="sr-only">
         {block ? text[block.label] + " " + position : label}
@@ -371,42 +449,87 @@ const SectionFields = memo(function SectionFields({
           )}
         </Button>
       </div>
-      <div className="flex items-center justify-end gap-1 text-muted-foreground lg:absolute lg:start-full lg:ps-13 lg:top-0 lg:opacity-0 lg:transition-opacity lg:focus-within:opacity-100 lg:group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-        {(canMoveUp || canMoveDown) && (
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {translatable && (
           <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={locked || !canMoveUp}
-              aria-label={text.moveBlockUp + " " + position}
-              onClick={() => onMove(sectionId, -1)}
-            >
-              <ArrowUp aria-hidden="true" className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={locked || !canMoveDown}
-              aria-label={text.moveBlockDown + " " + position}
-              onClick={() => onMove(sectionId, 1)}
-            >
-              <ArrowDown aria-hidden="true" className="size-4" />
-            </Button>
+            <LanguageSwitch
+              language={language}
+              label={text.blockLanguage.replace("{number}", String(position))}
+              locale={locale}
+              onChange={(value) => onLocaleChange(sectionId, value)}
+              disabled={locked}
+            />
+            {!translation?.[locale] &&
+              translation?.[locale === "ru" ? "en" : "ru"] && (
+                <span className="text-xs text-muted-foreground">
+                  {text.translationMissing}
+                </span>
+              )}
           </>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:text-destructive"
-          disabled={locked}
-          aria-label={text.removeBlock + " " + position}
-          onClick={toggle}
-        >
-          <Trash2 aria-hidden="true" className="size-4" />
-        </Button>
+        <div className="ms-auto flex shrink-0 items-center gap-1 text-muted-foreground lg:opacity-0 lg:transition-opacity lg:focus-within:opacity-100 lg:group-hover:opacity-100 lg:[&_button]:size-8 [@media(hover:none)]:opacity-100">
+          {(canMoveUp || canMoveDown) && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={locked || !canMoveUp}
+                aria-label={text.moveBlockUp + " " + position}
+                onClick={() => onMove(sectionId, -1)}
+              >
+                <ArrowUp aria-hidden="true" className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={locked || !canMoveDown}
+                aria-label={text.moveBlockDown + " " + position}
+                onClick={() => onMove(sectionId, 1)}
+              >
+                <ArrowDown aria-hidden="true" className="size-4" />
+              </Button>
+            </>
+          )}
+          <AlertDialog open={confirming} onOpenChange={setConfirming}>
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={locked}
+                aria-label={text.removeBlock + " " + position}
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className={settingsFormStyles.panel}>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {text.removeBlockQuestion.replace(
+                    "{number}",
+                    String(position),
+                  )}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {text.removeBlockWarning}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{text.cancel}</AlertDialogCancel>
+                <AlertDialogAction
+                  className={buttonVariants({ variant: "destructive" })}
+                  disabled={locked}
+                  onClick={toggle}
+                >
+                  {text.removeBlock}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       </div>
       {showTitle && (
         <input
@@ -417,7 +540,7 @@ const SectionFields = memo(function SectionFields({
           lang={locale}
           value={widget.title[locale] ?? ""}
           onChange={(event) =>
-            onChange(sectionId, "title", event.currentTarget.value)
+            onChange(sectionId, locale, "title", event.currentTarget.value)
           }
           onKeyDown={(event) => {
             if (event.key === "Enter") event.preventDefault();
@@ -432,7 +555,7 @@ const SectionFields = memo(function SectionFields({
           <TipTapEditor
             appearance="inline"
             allowCopyButton={false}
-            autoFocus={widget.focusOnMount}
+            autoFocus={widget.focusOnMount ?? false}
             blockMenu
             blockActions={kinds.map(({ id, Icon, label }) => ({
               id,
@@ -447,7 +570,7 @@ const SectionFields = memo(function SectionFields({
             language={language}
             disabled={locked}
             onValueChange={(value, empty) => {
-              onChange(sectionId, "description", empty ? "" : value);
+              onChange(sectionId, locale, "description", empty ? "" : value);
             }}
           />
         )
@@ -459,7 +582,7 @@ const SectionFields = memo(function SectionFields({
           locale={locale}
           locked={locked}
           material={widget.material}
-          onRemove={toggle}
+          onRemove={() => setConfirming(true)}
           downloadName={widget.downloadName}
           fileKind={widget.fileKind}
           saved={saved}
@@ -468,15 +591,16 @@ const SectionFields = memo(function SectionFields({
           onSelect={onSelectFiles}
         />
       )}
-      {widget.material && widget.fileKind === "photo" && !widget.protected && (
+      {widget.material && widget.fileKind === "photo" && (
         <input
           aria-label={text.photoDescription}
           placeholder={text.photoDescription}
-          value={widget.alt ?? ""}
+          lang={locale}
+          value={widget.caption?.[locale] ?? ""}
           maxLength={300}
           disabled={locked}
           onChange={(event) =>
-            onPhotoDescription(sectionId, event.currentTarget.value)
+            onChange(sectionId, locale, "caption", event.currentTarget.value)
           }
           className="min-w-0 border-0 bg-transparent text-sm text-muted-foreground outline-none focus-visible:underline"
         />
@@ -487,7 +611,8 @@ const SectionFields = memo(function SectionFields({
 
 export function BlockFields({
   language,
-  locale,
+  defaultLocale,
+  blockLocales,
   locked,
   widgets,
   onAdd,
@@ -501,7 +626,7 @@ export function BlockFields({
   onToggleAccess,
   changingId,
   paid,
-  onPhotoDescription,
+  onLocaleChange,
 }: IBlockFieldsProps) {
   const text = publicationText(language);
   const active = widgets.filter((widget) => !widget.removed);
@@ -573,11 +698,11 @@ export function BlockFields({
             paid={paid}
             changingId={changingId}
             onToggleAccess={onToggleAccess}
-            onPhotoDescription={onPhotoDescription}
+            onLocaleChange={onLocaleChange}
             canMoveUp={widget !== active[0]}
             canMoveDown={widget !== active.at(-1)}
             language={language}
-            locale={locale}
+            locale={blockLocales[widget.draftId] ?? defaultLocale}
             locked={locked}
             saved={saved}
             selected={selected}

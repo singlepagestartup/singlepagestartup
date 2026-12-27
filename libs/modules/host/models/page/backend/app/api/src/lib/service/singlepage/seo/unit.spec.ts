@@ -270,6 +270,44 @@ it.each([null, {}, { en: "English only" }, { ru: "  " }, { ru: "<p></p>" }])(
   },
 );
 
+it("uses the article's localized search text in the blog and social masks without changing the card subtitle", async () => {
+  find.mockResolvedValue([
+    {
+      id: "article",
+      title: { ru: "Статья" },
+      subtitle: { ru: "Карточка" },
+      metadata: {
+        seo: {
+          title: { ru: "Поиск" },
+          description: { ru: "Описание", en: "English" },
+        },
+      },
+    },
+  ]);
+  jest.mocked(metadataApi.find).mockResolvedValue([
+    metadataFixture({
+      title: "[blog.articles.title] — Блог",
+      description: "[blog.articles.subtitle]",
+      opengraphDescription: "[blog.articles.subtitle]",
+      twitterDescription: "[blog.articles.subtitle]",
+      opengraphImage: "https://example.com/image.jpg",
+    }),
+  ]);
+  const result = await seo.generate({
+    url: "/ru/blog/article",
+    page: page({
+      url: "/blog/[blog.articles.slug]",
+      routeParams: { "blog.articles.slug": "article" },
+    }),
+  });
+  expect(result.metadata).toMatchObject({
+    title: "Поиск — Блог",
+    description: "Описание",
+    openGraph: { description: "Описание" },
+    twitter: { description: "Описание" },
+  });
+});
+
 it("keeps a missing linked field empty even when the page has its own title", async () => {
   jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({

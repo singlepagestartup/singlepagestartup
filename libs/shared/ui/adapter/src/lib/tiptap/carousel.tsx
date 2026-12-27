@@ -1,5 +1,6 @@
 "use client";
 
+import { publicationPhotoAccept } from "@sps/shared-utils";
 import { type ReactNode, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -37,8 +38,10 @@ export function Carousel({
   if (!Array.isArray(photos) || !photos.length) return null;
   const index = Math.min(selected, photos.length - 1);
   const src = mediaSource(photos[index], "image", resolvePhotoSrc);
-  const button =
-    "grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30";
+  const control =
+    "grid size-10 shrink-0 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30";
+  const button = control + " hover:bg-muted";
+  const removeButton = control + " text-destructive hover:bg-destructive/10";
   const arrow =
     "absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-background/95 text-foreground shadow-sm hover:bg-background focus-visible:outline-2 focus-visible:outline-ring";
   const label = ru ? "Карусель фото" : "Photo carousel";
@@ -101,7 +104,7 @@ export function Carousel({
             hidden
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp"
+            accept={publicationPhotoAccept}
             aria-label={ru ? "Выбрать ещё фото" : "Choose more photos"}
             onChange={(event) => {
               const files = Array.from(event.currentTarget.files ?? []);
@@ -143,7 +146,7 @@ export function Carousel({
           {photos.length > 1 && (
             <button
               type="button"
-              className={button}
+              className={removeButton}
               aria-label={ru ? "Убрать слайд" : "Remove slide"}
               onClick={() => {
                 edit.update(photos.filter((_, i) => i !== index));
@@ -155,7 +158,7 @@ export function Carousel({
           )}
           <button
             type="button"
-            className={button + " text-destructive"}
+            className={removeButton}
             aria-label={ru ? "Удалить карусель" : "Remove carousel"}
             onClick={edit.remove}
           >

@@ -128,7 +128,9 @@ export class Service {
           rows = await service.find({});
         }
         const paths = rows
-          .filter((row) => this.subject.recordAccess.startsPublic(row))
+          .filter((row) =>
+            this.subject.recordAccess.canGrantPublicRead(route, row),
+          )
           .map((row) => {
             if (typeof row.id !== "string") {
               throw new Error("Missing record ID for " + route);

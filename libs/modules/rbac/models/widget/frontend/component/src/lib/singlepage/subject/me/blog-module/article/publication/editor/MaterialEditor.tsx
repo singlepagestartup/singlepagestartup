@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  isPublicationPhotoFile,
+  publicationPhotoAccept,
+} from "@sps/shared-utils";
 import { PhotoCarousel } from "@sps/shared-ui-shadcn/tiptap";
 import { useId, useState } from "react";
 import {
@@ -39,7 +43,7 @@ interface IAttachments {
 
 export type TFileBlock = "photo" | "video" | "file";
 export const blockAccept = {
-  photo: "image/png,image/jpeg,image/webp",
+  photo: publicationPhotoAccept,
   video: "video/mp4,video/webm",
   file: "",
 };
@@ -58,11 +62,13 @@ export function fileSelectionError(
   if (kind === "file") return undefined;
   if (files.length > limits.items)
     return text.tooManyPhotos.replace("{count}", String(limits.items));
-  const accepted = blockAccept[kind].split(",");
+  const videoTypes = blockAccept.video.split(",");
   if (
     files.some(
       (file) =>
-        (file.type && !accepted.includes(file.type)) ||
+        (kind === "photo"
+          ? !isPublicationPhotoFile(file)
+          : file.type && !videoTypes.includes(file.type)) ||
         fileBlockKind({ name: file.name, mimeType: file.type }) !== kind,
     )
   ) {
@@ -198,6 +204,7 @@ function FilePicker({
             type="button"
             variant="ghost"
             size="icon"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             aria-label={ru ? "Убрать файл из блока" : "Remove file from block"}
             onClick={() => onChange(undefined)}
           >
@@ -512,6 +519,7 @@ function MaterialFields(props: IMaterialEditorProps) {
                     type="button"
                     variant="ghost"
                     size="icon"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                     aria-label={(ru ? "Удалить" : "Remove") + " · " + label}
                     onClick={() => setPendingRemoval(index)}
                   >
@@ -608,6 +616,7 @@ function MaterialFields(props: IMaterialEditorProps) {
                       type="button"
                       variant="ghost"
                       size="icon"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                       aria-label={
                         (ru ? "Удалить кнопку" : "Remove button") +
                         " " +

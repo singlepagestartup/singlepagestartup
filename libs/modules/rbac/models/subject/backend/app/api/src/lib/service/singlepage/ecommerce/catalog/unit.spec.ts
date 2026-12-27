@@ -45,6 +45,7 @@ function setup(onCommit?: () => void) {
   const locks: string[][] = [];
   const dependencies: IConstructorProps = {
     repository: {
+      issueRecordPermissions: jest.fn().mockResolvedValue(undefined),
       async withCatalogLock(_keys, operation) {
         const previous = structuredClone(tables);
         try {
@@ -197,6 +198,7 @@ function newStoreProduct(onCommit?: () => void) {
     };
   });
   const subject = {
+    repository: dependencies.repository,
     ecommerceCatalog: service,
     crmWorkspace: {
       stores: async () => [

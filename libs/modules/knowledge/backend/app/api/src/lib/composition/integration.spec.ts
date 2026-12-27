@@ -52,7 +52,6 @@ import { PublicUpload } from "@sps/file-storage/models/file/backend/app/api/src/
 const assembly = createAppAssembly();
 configureRecordAccess(
   {
-    create: jest.fn(),
     visibility: async () => () => undefined,
   },
   assembly,

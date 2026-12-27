@@ -22,9 +22,10 @@ Shared layer separates infrastructure (server/client data loading) from pure UI 
   Startup may override its initial state with `defaultPublicRead`.
 
 The client provider scopes the choice to the form's SDK collection.
-The SDK sends `publicRead` as a query parameter on create. It never writes
-the choice to the entity. An edit leaves the existing RBAC permission
-unchanged. Server-side restrictions on private content still apply.
+The form saves the record first. With the box checked it passes the
+collection route and returned ID to the Subject SDK method
+`createPublicReadPermission`. If this request fails, Retry sends only that
+request. Editing a record leaves its existing RBAC permission unchanged.
 
 ### `isServer` + `onSubmit` contract
 

@@ -28,14 +28,15 @@ export class Service implements IRecordAccess {
     >,
   ) {}
 
-  /**
-   * Preserve legacy seed and admin creation defaults, including downstream
-   * private rows. New private commands disable initial public grants explicitly.
-   * Exact permissions take precedence when reading persisted records.
-   */
-  startsPublic(row: { variant?: unknown; privateDigest?: unknown }) {
+  /** Eligibility check for explicit administrative grants and migration. */
+  canGrantPublicRead(
+    route: string,
+    row: { variant?: unknown; privateDigest?: unknown },
+  ) {
     return (
       !row.privateDigest &&
+      row.variant !== "bank-price" &&
+      !(route === articleRoute && row.variant === "hidden") &&
       row.variant !== privateArticleWidgetPlacementVariant &&
       row.variant !== publicationPrivateMaterialVariant &&
       row.variant !== publicationPrivateDownloadVariant &&
@@ -43,16 +44,26 @@ export class Service implements IRecordAccess {
     );
   }
 
-  async create(route: string, record: Record<string, unknown>) {
-    if (typeof record.id !== "string") {
-      throw new Error("Missing record identifier");
-    }
-    if (!this.startsPublic(record)) {
-      return;
-    }
-    await this.subject.repository.issueRecordPermissions([
-      `${route}/${record.id}`,
-    ]);
+  async createPublicReadPermission(route: string, id: string) {
+    const repository = this.subject.repository;
+    return repository.inTransaction(async () => {
+      const row = await repository.lockPermissionTarget(route, id);
+      if (!row) throw new Error("Not Found error. Record not found");
+      if (!this.canGrantPublicRead(route, row)) {
+        throw new Error(
+          "Permission error. Protected content requires its owning operation",
+        );
+      }
+      const path = route + "/" + row.id;
+      await repository.issueRecordPermissions([path]);
+      const readable = await repository.readableRecordPaths(undefined, [path]);
+      if (!readable.has(path)) {
+        throw new Error(
+          "Conflict error. This record already has a restricted audience",
+        );
+      }
+      return { id: row.id };
+    });
   }
 
   async lifecycle(

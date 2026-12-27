@@ -1,7 +1,7 @@
 /**
  * BDD Suite: Publication access products.
- * Given: an author offering permanent and subscription access.
- * When: the author reorders the sections and a buyer selects an access product.
+ * Given: an author with several stores, physical goods, downloads and subscriptions.
+ * When: the author links store products to articles and a buyer pays for one.
  * Then: the catalogue sets the price and interval and the purchase unlocks only the selected material.
  */
 import { randomUUID } from "node:crypto";
@@ -199,13 +199,186 @@ it("creates independent paid audiences and applies the catalogue's price and int
       await expect(
         products.resolveRole({ ...otherScope, productId: permanent.productId }),
       ).rejects.toThrow("Publication product is unavailable");
-      expect((await products.list(channelScope)).products).toEqual([]);
+      const secondStore = await subject.ecommerceCatalog.mutation({
+        subjectId: scope.subjectId,
+        data: {
+          method: "POST",
+          entity: "stores",
+          data: { title: { en: "Books" } },
+        },
+      });
+      const prices = [{ currencyId: currency.id, amount: "12.50" }];
+      const book = await subject.ecommerceCatalog.createOffer({
+        subjectId: scope.subjectId,
+        data: {
+          storeId: secondStore.id,
+          product: {
+            title: { en: "Printed book" },
+            kind: "physical",
+            type: "one_off",
+          },
+          prices,
+          formula: "unit_price * quantity",
+        },
+      });
+      const download = await subject.ecommerceCatalog.createOffer({
+        subjectId: scope.subjectId,
+        data: {
+          storeId: store.id,
+          product: {
+            title: { en: "Download" },
+            kind: "digital",
+            type: "one_off",
+          },
+          prices,
+          formula: "unit_price * quantity",
+        },
+      });
+      await subject.ecommerceCatalog.createOffer({
+        subjectId: scope.subjectId,
+        data: {
+          storeId: secondStore.id,
+          productId: download.product.id,
+          prices,
+        },
+      });
+      const pass = await subject.ecommerceCatalog.createOffer({
+        subjectId: scope.subjectId,
+        data: {
+          storeId: store.id,
+          product: {
+            title: { en: "Book club" },
+            kind: "digital",
+            type: "subscription",
+          },
+          prices,
+          formula: "unit_price * quantity",
+        },
+      });
+      await subject.ecommerceCatalog.createProductInterval(
+        pass.product.id,
+        "month",
+      );
+      const channelProducts = await products.list(channelScope);
+      expect(channelProducts.products).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            productId: book.product.id,
+            storeId: secondStore.id,
+          }),
+          expect.objectContaining({
+            productId: download.product.id,
+            storeId: store.id,
+          }),
+          expect.objectContaining({
+            productId: download.product.id,
+            storeId: secondStore.id,
+          }),
+          expect.objectContaining({ productId: permanent.productId }),
+        ]),
+      );
+      const adminScope = await author();
+      const [existingAdmin] = await subject.module.role.find(
+        criteria({ slug: "admin" }),
+      );
+      const admin =
+        existingAdmin ??
+        (await subject.module.role.create({
+          data: {
+            slug: "admin",
+            title: "Administrator",
+            availableOnRegistration: false,
+          },
+        }));
+      await subject.module.subjectsToRoles.create({
+        data: { subjectId: adminScope.subjectId, roleId: admin.id },
+      });
+      const adminCatalog = await products.list(adminScope);
+      expect(adminCatalog.stores.map(({ id }) => id)).toEqual(
+        expect.arrayContaining([store.id, secondStore.id, competingStore.id]),
+      );
+      expect(adminCatalog.products).toEqual(
+        expect.arrayContaining(channelProducts.products),
+      );
+      const productRoles =
+        subject.module.role.module.rolesToEcommerceModuleProducts;
+      const bookRoles = () =>
+        productRoles.find(
+          criteria({ ecommerceModuleProductId: book.product.id }),
+        );
+      expect(await bookRoles()).toEqual([]);
+      const linked = {
+        title: { en: "Bonus chapter" },
+        description: { en: "" },
+        visibility: "private" as const,
+        productIds: [book.product.id, download.product.id, pass.product.id],
+      };
       await expect(
-        products.resolveRole({
-          ...channelScope,
-          productId: permanent.productId,
+        subject.authorPublications.create(otherScope, {
+          ...linked,
+          requestId: randomUUID(),
         }),
       ).rejects.toThrow("Publication product is unavailable");
+      expect(await bookRoles()).toEqual([]);
+      const otherRole = await subject.module.role.create({
+        data: {
+          slug: randomUUID(),
+          title: "Existing benefit",
+          availableOnRegistration: false,
+        },
+      });
+      await productRoles.create({
+        data: {
+          roleId: otherRole.id,
+          ecommerceModuleProductId: book.product.id,
+          variant: "permanent",
+        },
+      });
+      const fromAdmin = await subject.authorPublications.create(adminScope, {
+        ...linked,
+        requestId: randomUUID(),
+      });
+      expect(
+        (
+          await subject.authorPublications.workspace({
+            ...adminScope,
+            articleId: fromAdmin.id,
+          })
+        ).article?.productIds,
+      ).toEqual([...linked.productIds].sort());
+      const linkedArticle = await subject.authorPublications.create(
+        channelScope,
+        { ...linked, requestId: randomUUID() },
+      );
+      const linkedScope = { ...channelScope, articleId: linkedArticle.id };
+      await subject.authorPublications.update(linkedScope, linked);
+      expect(
+        (await subject.authorPublications.workspace(linkedScope)).article
+          ?.productIds,
+      ).toEqual([...linked.productIds].sort());
+      const bookRole = await products.resolveRole({
+        ...scope,
+        productId: book.product.id,
+      });
+      expect(bookRole).not.toBe(otherRole.id);
+      expect(await bookRoles()).toHaveLength(2);
+      const passRole = await products.resolveRole({
+        ...scope,
+        productId: pass.product.id,
+      });
+      const downloadRole = await products.resolveRole({
+        ...scope,
+        productId: download.product.id,
+      });
+      expect(downloadRole).not.toBe(bookRole);
+      await subject.authorPublications.update(linkedScope, {
+        ...linked,
+        productIds: [],
+      });
+      expect(
+        (await subject.authorPublications.workspace(linkedScope)).article
+          ?.productIds,
+      ).toEqual([]);
 
       const roleId = await products.resolveRole({
         ...scope,
@@ -273,10 +446,16 @@ it("creates independent paid audiences and applies the catalogue's price and int
         role: "revenue",
         currencyId: currency.id,
       });
+      await wallets.assign({
+        storeId: secondStore.id,
+        walletId: revenueWallet.id,
+        role: "revenue",
+        currencyId: currency.id,
+      });
       await billing.walletsToCurrencies.applyDelta(
         buyerWallet.id,
         currency.id,
-        "30",
+        "70",
       );
       const proceed = new Proceed({
         repository: subject.repository,
@@ -290,6 +469,30 @@ it("creates independent paid audiences and applies the catalogue's price and int
       for (const [product, purchasedRoleId] of [
         [permanent, roleId],
         [subscription, recurringRoleId],
+        [
+          {
+            productId: pass.product.id,
+            offerId: pass.offer.id,
+            interval: "month",
+          },
+          passRole,
+        ],
+        [
+          {
+            productId: book.product.id,
+            offerId: book.offer.id,
+            interval: undefined,
+          },
+          bookRole,
+        ],
+        [
+          {
+            productId: download.product.id,
+            offerId: download.offer.id,
+            interval: undefined,
+          },
+          downloadRole,
+        ],
       ] as const) {
         const text = (value: string) => ({
           en: JSON.stringify({
@@ -410,7 +613,7 @@ it("creates independent paid audiences and applies the catalogue's price and int
       }
       expect(
         await billing.walletsToCurrencies.total(revenueWallet.id, currency.id),
-      ).toBe("25");
+      ).toBe("62.5");
 
       await subject.module.role.module.rolesToEcommerceModuleProducts.create({
         data: {
@@ -421,8 +624,8 @@ it("creates independent paid audiences and applies the catalogue's price and int
       });
       await expect(
         products.resolveRole({ ...scope, productId: permanent.productId }),
-      ).rejects.toThrow("Publication product is unavailable");
+      ).rejects.toThrow("Publication product role is ambiguous");
       throw rollback;
     }),
   ).rejects.toBe(rollback);
-});
+}, 65000);

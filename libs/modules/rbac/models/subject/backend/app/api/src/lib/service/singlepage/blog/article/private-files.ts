@@ -1,4 +1,3 @@
-import { withRecordCreationScope } from "@sps/shared-backend-api";
 import {
   isPrivateArticleFileVariant,
   publicationPrivateDownloadVariant,
@@ -146,20 +145,18 @@ export class Service {
       variant,
       purpose === "download",
     );
-    await withRecordCreationScope(placementsRoute, false, () =>
-      this.subject.modules.blog.articlesToFileStorageModuleFiles.create({
-        data: {
-          articleId,
-          fileStorageModuleFileId: file.id,
-          variant: {
-            material: publicationPrivateMaterialVariant,
-            attachment: "private",
-            download: publicationPrivateDownloadVariant,
-          }[purpose ?? "attachment"],
-          orderIndex,
-        },
-      }),
-    );
+    await this.subject.modules.blog.articlesToFileStorageModuleFiles.create({
+      data: {
+        articleId,
+        fileStorageModuleFileId: file.id,
+        variant: {
+          material: publicationPrivateMaterialVariant,
+          attachment: "private",
+          download: publicationPrivateDownloadVariant,
+        }[purpose ?? "attachment"],
+        orderIndex,
+      },
+    });
     return file;
   }
 

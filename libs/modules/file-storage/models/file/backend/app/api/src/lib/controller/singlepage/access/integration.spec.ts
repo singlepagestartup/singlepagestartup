@@ -88,12 +88,6 @@ async function fixture() {
   const member = new Set<string>();
   const guest = new Set<string>();
   configureRecordAccess({
-    create: async (resource, record) => {
-      if (resource !== route) return;
-      member.add(String(record.id));
-      if (record.variant === publicPublicationImageVariant)
-        guest.add(String(record.id));
-    },
     visibility: async (c) => (resource, column) => {
       const granted =
         c?.req.header("Authorization") === "Bearer member" ? member : guest;
@@ -523,6 +517,8 @@ it("serves an inline publication image at its preallocated URL until its grant i
         size: image.length,
       });
       expect(inserted.id).toBe(file.id);
+      expect((await read(url, "GET", false)).status).toBe(404);
+      guest.add(file.id);
       const visible = await read(url, "GET", false);
       expect(visible.status).toBe(200);
       expect(Buffer.from(await visible.arrayBuffer())).toEqual(image);

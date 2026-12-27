@@ -109,7 +109,6 @@ describe("Database", () => {
           eq(id, readable);
       const visibility = jest.fn(readVisibility);
       configureRecordAccess({
-        create: jest.fn(),
         visibility,
       });
       const repository = new Database(

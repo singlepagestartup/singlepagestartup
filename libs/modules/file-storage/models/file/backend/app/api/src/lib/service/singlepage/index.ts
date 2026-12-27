@@ -32,6 +32,7 @@ import {
   FILE_STORAGE_PROVIDER,
   HOST_SERVICE_URL,
   UUID_VALUE_REGEX,
+  publicationPhotoMimeTypes,
 } from "@sps/shared-utils";
 import { Provider } from "@sps/providers-file-storage";
 import fs from "fs/promises";
@@ -923,11 +924,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   private async publicationImage(id: string, bytes: Buffer, mimeType?: string) {
-    if (
-      !mimeType ||
-      !["image/png", "image/jpeg", "image/webp"].includes(mimeType)
-    ) {
-      throw new Error("Validation error. Upload a PNG, JPEG or WebP image");
+    if (!mimeType || !publicationPhotoMimeTypes.includes(mimeType)) {
+      throw new Error(
+        "Validation error. Upload a PNG, JPEG, WebP or AVIF image",
+      );
     }
     const limits = publicationImageFileLimits;
     const { default: sharp } = await import("sharp");

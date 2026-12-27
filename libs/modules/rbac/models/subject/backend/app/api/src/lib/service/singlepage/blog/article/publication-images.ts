@@ -1,15 +1,24 @@
+import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
+import { route as sliderRoute } from "@sps/website-builder/models/slider/sdk/model";
+import { route as slideRoute } from "@sps/website-builder/models/slide/sdk/model";
+import { route as widgetSliderRoute } from "@sps/website-builder/relations/widgets-to-sliders/sdk/model";
+import { route as sliderSlideRoute } from "@sps/website-builder/relations/sliders-to-slides/sdk/model";
+import { route as slideFileRoute } from "@sps/website-builder/relations/slides-to-file-storage-module-files/sdk/model";
+import { route as placementRoute } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import {
   publicPublicationImagePath,
   publicationDraftImageId,
 } from "@sps/shared-utils";
 import { createHash } from "node:crypto";
 import {
+  route as filePlacementRoute,
   publicationInlineImagePlacementVariant,
   publicationInlineVideoPlacementVariant,
   publicationInlineDownloadPlacementVariant,
   type IModel as IPlacement,
 } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
+  route as fileRoute,
   publicPublicationImageId,
   publicPublicationVideoId,
   publicPublicationDownloadId,
@@ -111,6 +120,38 @@ export class PublicationImages {
     return this.subject.modules.blog.articlesToFileStorageModuleFiles;
   }
 
+  private async coverPlacement(articleId: string) {
+    const [placement] = await this.placements.find({
+      params: {
+        filters: {
+          and: [
+            { column: "articleId", method: "eq", value: articleId },
+            { column: "variant", method: "eq", value: "default" },
+          ],
+        },
+        orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
+        limit: 1,
+      },
+    });
+    return placement;
+  }
+
+  async cover(articleId: string) {
+    const placement = await this.coverPlacement(articleId);
+    if (!placement) return;
+    const file = await this.files.findById({
+      id: placement.fileStorageModuleFileId,
+    });
+    if (
+      file?.file?.startsWith("/file-storage/") &&
+      file.mimeType?.startsWith("image/") &&
+      !file.privateDigest
+    ) {
+      return "/public" + file.file;
+    }
+    return undefined;
+  }
+
   private async stored(articleId: string): Promise<IStoredMedia[]> {
     const placements = await this.placements.find({
       params: {
@@ -193,11 +234,11 @@ export class PublicationImages {
   // Only article-local positions travel in the body. The editor uses the current installation's IDs.
   private mapSlides(
     description: TDescription,
-    visit: (block: ISliderBlock, index: number) => void,
+    visit: (block: ISliderBlock, language: "en" | "ru", index: number) => void,
   ) {
     const result = { ...description };
-    let index = 0;
     for (const language of ["en", "ru"] as const) {
+      let index = 0;
       const text = description[language];
       if (!text?.includes('"slider"')) {
         continue;
@@ -205,7 +246,7 @@ export class PublicationImages {
       const document: { content?: ISliderBlock[] } = JSON.parse(text);
       for (const block of document.content ?? []) {
         if (block.type === "slider") {
-          visit(block, index);
+          visit(block, language, index);
           index++;
         }
       }
@@ -249,7 +290,9 @@ export class PublicationImages {
     previous?: TDescription,
   ) {
     const blocks: { id?: string | null; fileIds: string[] }[] = [];
-    const result = this.mapSlides(description, (block, orderIndex) => {
+    // A translated reference to the same carousel uses the same placement.
+    const shared = new Map<string, number>();
+    const result = this.mapSlides(description, (block, language, index) => {
       const { id, photos } = block.attrs;
       const fileIds = photos?.map(
         (src) => publicPublicationImageId(src) ?? unavailable(),
@@ -261,6 +304,14 @@ export class PublicationImages {
       ) {
         return unavailable();
       }
+      const key = JSON.stringify([index, id, fileIds]);
+      const sharedIndex = shared.get(key);
+      if (sharedIndex !== undefined) {
+        block.attrs = { orderIndex: sharedIndex };
+        return;
+      }
+      const orderIndex = blocks.length;
+      if (language === "en") shared.set(key, orderIndex);
       blocks.push({ id, fileIds });
       block.attrs = { orderIndex };
     });
@@ -286,7 +337,27 @@ export class PublicationImages {
         }
       }
     } else {
-      await this.widgetPlacements.replacePublicationSliders(articleId, blocks);
+      const { sliders, slides } =
+        await this.widgetPlacements.replacePublicationSliders(
+          articleId,
+          blocks,
+        );
+      await this.subject.protectedContent.issueRecordPermissions(
+        [
+          ...sliders.flatMap(({ widgetId, sliderId, linkId, placementId }) => [
+            placementRoute + "/" + placementId,
+            widgetRoute + "/" + widgetId,
+            widgetSliderRoute + "/" + linkId,
+            sliderRoute + "/" + sliderId,
+          ]),
+          ...slides.flatMap(({ slideId, linkId, fileLinkId }) => [
+            slideRoute + "/" + slideId,
+            sliderSlideRoute + "/" + linkId,
+            slideFileRoute + "/" + fileLinkId,
+          ]),
+        ],
+        [],
+      );
     }
     return result;
   }
@@ -299,6 +370,23 @@ export class PublicationImages {
     previous?: TDescription,
   ) {
     const sources = publicationInlineMediaSources(input.description);
+    const coverSrc = input.coverUploadId
+      ? "draft:" + input.coverUploadId
+      : undefined;
+    if (coverSrc) {
+      if (sources.has(coverSrc))
+        throw new Error("Validation error. Upload the cover separately");
+      sources.set(coverSrc, "image");
+    }
+    const previousCover =
+      mode !== "create" &&
+      (input.coverUploadId !== undefined || mode === "replay")
+        ? await this.coverPlacement(articleId)
+        : undefined;
+    if (mode === "replay" && Boolean(previousCover) !== Boolean(coverSrc)) {
+      throw new Error("Conflict error. Article cover changed");
+    }
+    let coverFileId: string | undefined;
     if (sources.size > publicationInlineImageLimits.maxCount) {
       throw new Error("Validation error. Too many publication media files");
     }
@@ -341,9 +429,22 @@ export class PublicationImages {
         .update(new Uint8Array(await upload.file.arrayBuffer()))
         .digest("hex");
       const slug = `${slugPrefix(articleId, kind)}${draftId}-${digest}`;
+      if (src === coverSrc && previousCover) {
+        const previousFile = await this.files.findById({
+          id: previousCover.fileStorageModuleFileId,
+        });
+        if (
+          previousFile?.variant === publicPublicationImageVariant &&
+          previousFile.slug.endsWith("-" + draftId + "-" + digest)
+        ) {
+          coverFileId = previousFile.id;
+          continue;
+        }
+      }
       const storedDraft = byDraftId.get(draftId);
       if (storedDraft) {
         if (
+          src === coverSrc ||
           storedDraft.kind !== kind ||
           !storedDraft.file.slug.endsWith("-" + draftId + "-" + digest)
         ) {
@@ -365,6 +466,7 @@ export class PublicationImages {
         slug,
         kind,
       );
+      if (src === coverSrc) coverFileId = file.id;
       added.push(file);
       changes.set(src, `/public${file.file}`);
     }
@@ -381,6 +483,11 @@ export class PublicationImages {
     return {
       description,
       added,
+      coverFileId,
+      replacedCover:
+        previousCover && previousCover.fileStorageModuleFileId !== coverFileId
+          ? previousCover
+          : undefined,
       removed: existing.filter(({ file }) => !used.has(file.id)),
     };
   }
@@ -392,8 +499,19 @@ export class PublicationImages {
 
   async apply(
     articleId: string,
-    { added, removed }: { added: IFile[]; removed: IStoredMedia[] },
+    {
+      added,
+      removed,
+      coverFileId,
+      replacedCover,
+    }: {
+      added: IFile[];
+      removed: IStoredMedia[];
+      coverFileId?: string;
+      replacedCover?: IPlacement;
+    },
   ) {
+    if (replacedCover) await this.placements.delete({ id: replacedCover.id });
     for (const file of added) {
       const media = Object.values(mediaKinds).find(
         (entry) => entry.file === file.variant,
@@ -401,13 +519,17 @@ export class PublicationImages {
       if (!media) {
         throw new Error("Validation error. Unknown publication file");
       }
-      await this.placements.create({
+      const placement = await this.placements.create({
         data: {
           articleId,
           fileStorageModuleFileId: file.id,
-          variant: media.placement,
+          variant: file.id === coverFileId ? "default" : media.placement,
         },
       });
+      await this.subject.protectedContent.issueRecordPermissions(
+        [fileRoute + "/" + file.id, filePlacementRoute + "/" + placement.id],
+        [],
+      );
     }
     for (const { file, placement } of removed) {
       await this.files.lock([file.id], "update");

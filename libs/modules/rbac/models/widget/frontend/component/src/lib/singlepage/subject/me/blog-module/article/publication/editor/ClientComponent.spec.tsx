@@ -7,17 +7,23 @@
  */
 import "@testing-library/jest-dom";
 import {
-  act,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IPublicationDetail } from "@sps/rbac/models/subject/sdk/model";
 
 import { ClientComponent } from "./ClientComponent";
+
+function blockLanguage(number: number, name: string) {
+  return within(
+    screen.getByRole("radiogroup", { name: "Block language " + number }),
+  ).getByRole("radio", { name });
+}
 
 const mockReplace = jest.fn();
 const profileId = "522f3c45-1e1e-4d38-acad-872f8abe7c9c";
@@ -117,6 +123,7 @@ const publication: IPublicationDetail = {
   id: articleId,
   title: { en: "Test publication", ru: "" },
   slug: "test-publication",
+  variant: "publication-with-private-content",
   subtitle: { en: "", ru: "" },
   description: { en: "", ru: "" },
   visibility: "private",
@@ -325,15 +332,17 @@ it("requires closed material before publishing a paid article", async () => {
   } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
 
-  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: /Paid blocks/ }));
   fireEvent.click(screen.getByRole("button", { name: "Choose products" }));
   const product = screen.getByRole("option", { name: /^Series pass/ });
   fireEvent.click(product);
   expect(product).toHaveAttribute("aria-checked", "true");
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Search products" }), {
-    key: "Escape",
-  });
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Search products or stores" }),
+    {
+      key: "Escape",
+    },
+  );
   expect(
     screen.getByRole("button", { name: /Remove.*Series pass/ }),
   ).toBeVisible();
@@ -344,6 +353,92 @@ it("requires closed material before publishing a paid article", async () => {
     "Use the lock on the right to restrict at least one block.",
   );
   expect(subjectApi.createPublication).not.toHaveBeenCalled();
+});
+
+it("shows an empty store only inside the product picker, without store navigation", async () => {
+  const user = userEvent.setup();
+  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
+    data: {
+      stores: [{ id: "empty", title: { ru: "Студия" }, slug: "studio" }],
+      products: [],
+    },
+  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+  render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
+  await user.click(screen.getByRole("radio", { name: "Платные блоки" }));
+  const group = within(
+    screen.getByRole("group", { name: "Товары для доступа" }),
+  );
+  expect(group.queryByRole("link")).toBeNull();
+  expect(group.queryByText(/В магазине пока нет товаров/)).toBeNull();
+  await user.click(group.getByRole("button", { name: "Выбрать товары" }));
+  expect(await screen.findByText("Ничего не найдено.")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByText("Ничего не найдено.")).toBeNull();
+});
+
+it("keeps products from multiple stores selected and lists a shared product only once", async () => {
+  const book = {
+    productId: "book",
+    title: { en: "Print edition" },
+    type: "one_off",
+  };
+  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
+    data: {
+      stores: [
+        { id: "a", title: { en: "Bookshop" }, slug: "books" },
+        { id: "b", title: { en: "Studio" }, slug: "studio" },
+      ],
+      products: [
+        { ...book, storeId: "a", offerId: "first" },
+        { ...book, storeId: "b", offerId: "second" },
+        {
+          productId: "download",
+          storeId: "a",
+          offerId: "third",
+          title: { en: "Digital edition" },
+          type: "one_off",
+        },
+        {
+          productId: "pass",
+          storeId: "b",
+          offerId: "fourth",
+          title: { en: "Monthly pass" },
+          type: "subscription",
+        },
+      ],
+    },
+  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+  render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Paid blocks" }));
+  const open = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Choose products" }));
+  const close = () =>
+    fireEvent.keyDown(
+      screen.getByRole("combobox", { name: "Search products or stores" }),
+      { key: "Escape" },
+    );
+  open();
+  expect(
+    screen.getAllByRole("option", { name: /^Print edition/ }),
+  ).toHaveLength(1);
+  fireEvent.click(
+    screen.getByRole("option", { name: /Digital edition.*Bookshop/ }),
+  );
+  close();
+  const select = screen.getByRole("combobox", { name: "Filter by store" });
+  fireEvent.keyDown(select, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "Studio" }));
+  open();
+  expect(screen.queryByRole("option", { name: /Digital edition/ })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: /Monthly pass/ }));
+  close();
+  expect(screen.getByText("Selected 2")).toBeVisible();
+  expect(screen.getByText("Digital edition")).toHaveAttribute(
+    "data-id",
+    "download",
+  );
+  expect(screen.getByText("Monthly pass")).toHaveAttribute("data-id", "pass");
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("filters access products in Russian and supports keyboard selection and removal", async () => {
@@ -368,16 +463,23 @@ it("filters access products in Russian and supports keyboard selection and remov
   } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
   render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
 
-  const access = screen.getByRole("button", { name: "Доступ к статье" });
-  await user.click(access);
-  const panel = screen.getByRole("dialog", { name: "Доступ к статье" });
-  expect(panel.closest("form")).toBeNull();
-  expect(access).toHaveAccessibleDescription("Открытая статья");
-  await user.click(screen.getByRole("radio", { name: /Платные блоки/ }));
-  const trigger = screen.getByRole("button", { name: "Выбрать продукты" });
+  const sidebar = screen.getByRole("complementary", {
+    name: "Управление статьёй",
+  });
+  const access = within(sidebar).getByRole("radiogroup", {
+    name: "Доступ к статье",
+  });
+  expect(
+    within(access).getByRole("radio", { name: "Открытая статья" }),
+  ).toBeChecked();
+  const paid = within(access).getByRole("radio", { name: "Платные блоки" });
+  await user.click(paid);
+  const trigger = screen.getByRole("button", { name: "Выбрать товары" });
   trigger.focus();
   await user.keyboard("{Enter}");
-  const search = screen.getByRole("combobox", { name: "Поиск продуктов" });
+  const search = screen.getByRole("combobox", {
+    name: "Поиск по товару или магазину",
+  });
   expect(search).toHaveFocus();
   await user.type(search, "нет номера");
   expect(await screen.findByText("Ничего не найдено.")).toBeVisible();
@@ -393,14 +495,9 @@ it("filters access products in Russian and supports keyboard selection and remov
   await user.keyboard("{Escape}");
   await waitFor(() => expect(trigger).toHaveFocus());
 
-  expect(panel).toBeVisible();
-  await user.keyboard("{Escape}");
-  await waitFor(() => expect(access).toHaveFocus());
-  expect(access).toHaveAttribute("aria-expanded", "false");
-  expect(access).toHaveAccessibleDescription("Платные блоки");
-  await user.click(access);
+  expect(access).toBeVisible();
+  expect(paid).toBeChecked();
   expect(screen.getByText("Выбрано 1")).toBeVisible();
-  act(() => screen.getByRole("button", { name: "Выбрать продукты" }).focus());
   const remove = screen.getByRole("button", {
     name: /Убрать.*Руководство по редактуре/,
   });
@@ -453,10 +550,16 @@ it("loads saved protected titles and edits their text without requiring the titl
   );
 
   expect(
-    screen.getByRole("tab", { name: "Английский", selected: true }),
-  ).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Доступ к статье" }));
-  expect(screen.getByRole("radio", { name: "Открытая статья" })).toBeDisabled();
+    within(screen.getByRole("radiogroup", { name: "Язык блока 2" })).getByRole(
+      "radio",
+      { name: "Английский" },
+    ),
+  ).toBeChecked();
+  const publicAccess = screen.getByRole("radio", { name: "Открытая статья" });
+  expect(publicAccess).toBeDisabled();
+  expect(publicAccess).toHaveAccessibleDescription(
+    "Снимите замки с блоков, чтобы открыть статью.",
+  );
   const heading = screen.getByRole("textbox", { name: "Заголовок раздела" });
   expect(heading).toHaveValue("Saved heading");
   const section = heading.closest(
@@ -490,6 +593,7 @@ it("loads saved protected titles and edits their text without requiring the titl
 function renderSavedEditor(
   options: {
     title?: string;
+    hidden?: boolean;
     material?: IPublicationDetail["privateWidgets"][number]["material"];
   } = {},
 ) {
@@ -504,6 +608,7 @@ function renderSavedEditor(
   const secondPlacement = "8e18b55c-146a-4f07-841d-461b62f284af";
   const savedArticle: IPublicationDetail = {
     ...publication,
+    variant: options.hidden ? "hidden" : publication.variant,
     visibility: "private",
     description: { en: rich, ru: "" },
     productIds: [],
@@ -564,6 +669,36 @@ function renderSavedEditor(
   );
   return { savedArticle, firstPlacement, secondPlacement };
 }
+
+it("keeps a draft private during a failed protected edit and publishes only after retry", async () => {
+  const user = userEvent.setup();
+  const { savedArticle } = renderSavedEditor({ hidden: true });
+  const update = jest
+    .mocked(subjectApi.updatePublication)
+    .mockResolvedValueOnce(savedArticle)
+    .mockResolvedValueOnce({ ...savedArticle, variant: publication.variant });
+  jest
+    .mocked(subjectApi.savePublicationWidget)
+    .mockRejectedValueOnce(new Error("Interrupted"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Text 3" }), {
+    target: { value: "Edited section" },
+  });
+  await user.click(screen.getByRole("radio", { name: "Published" }));
+  await user.click(screen.getByRole("button", { name: "Publish article" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("still a draft");
+  expect(screen.queryByRole("link", { name: "Open article" })).toBeNull();
+  expect(update.mock.calls.map(([request]) => request.data.hidden)).toEqual([
+    true,
+  ]);
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(
+    await screen.findByRole("link", { name: "Open article" }),
+  ).toBeVisible();
+  expect(update.mock.calls.map(([request]) => request.data.hidden)).toEqual([
+    true,
+    false,
+  ]);
+});
 
 it("uploads only the final selection to the existing media block", async () => {
   const user = userEvent.setup();
@@ -693,7 +828,6 @@ it("requires unavailable legacy products to be removed before saving several acc
       blogModuleArticleId={articleId}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   expect(screen.getByRole("radio", { name: "Paid blocks" })).toBeChecked();
   const removeUnavailable = screen.getByRole("button", {
     name: /Remove.*Unavailable product/,
@@ -702,9 +836,12 @@ it("requires unavailable legacy products to be removed before saving several acc
   fireEvent.click(screen.getByRole("button", { name: "Choose products" }));
   fireEvent.click(screen.getByRole("option", { name: /^Series pass/ }));
   fireEvent.click(screen.getByRole("option", { name: /^Studio subscription/ }));
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Search products" }), {
-    key: "Escape",
-  });
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Search products or stores" }),
+    {
+      key: "Escape",
+    },
+  );
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(update).not.toHaveBeenCalled();
 
@@ -719,6 +856,87 @@ it("requires unavailable legacy products to be removed before saving several acc
       }),
     ),
   );
+});
+
+it("previews the draft in the SEO language and falls back to the public title and summary", () => {
+  render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
+  const preview = screen.getByRole("figure", { name: "Превью" });
+  const fill = (name: string, value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name }), {
+      target: { value },
+    });
+  fill("Заголовок", "Город");
+  fill("Краткое описание", "Летние прогулки");
+  fill("Адрес статьи", "SUMMER");
+  fill("Текст статьи", "Внутри статьи");
+  expect(preview).toHaveTextContent("/ru/blog/articles/summer");
+  expect(preview).toHaveTextContent("Город — SinglePageStartup");
+  expect(preview).toHaveTextContent("Летние прогулки");
+  expect(preview).not.toHaveTextContent("Внутри статьи");
+  fill("Заголовок для поиска", "Маршруты");
+  fill("Метаописание", "Вдоль реки");
+  expect(preview).toHaveTextContent("Маршруты");
+  expect(preview).toHaveTextContent("Вдоль реки");
+  expect(preview).not.toHaveTextContent("Летние прогулки");
+  const languages = within(
+    screen.getByRole("radiogroup", { name: "Язык SEO" }),
+  );
+  fireEvent.click(languages.getByRole("radio", { name: "Английский" }));
+  expect(preview).toHaveTextContent("/en/blog/articles/summer");
+  expect(preview).not.toHaveTextContent(/Маршруты|Вдоль реки|Город/);
+  fill("Заголовок для поиска", "River walks");
+  expect(preview).toHaveTextContent("River walks");
+  fireEvent.click(languages.getByRole("radio", { name: "Русский" }));
+  expect(preview).toHaveTextContent("Вдоль реки");
+  fill("Заголовок для поиска", " ");
+  fill("Метаописание", "");
+  expect(preview).toHaveTextContent("Город — SinglePageStartup");
+  expect(preview).toHaveTextContent("Летние прогулки");
+  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+});
+
+it("limits new SEO text in each language without cutting a previously saved translation", async () => {
+  const user = userEvent.setup();
+  const old = {
+    ...publication,
+    seo: {
+      title: { en: "A".repeat(75) },
+      description: { en: "B".repeat(200) },
+    },
+  };
+  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+    data: {
+      profiles: [{ id: profileId, title: { en: "Writer" } }],
+      articles: [old],
+      article: old,
+    },
+  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  render(
+    <ClientComponent
+      language="en"
+      socialModuleProfileId={profileId}
+      blogModuleArticleId={articleId}
+    />,
+  );
+  const seo = within(screen.getByRole("group", { name: "SEO" }));
+  const title = seo.getByRole("textbox", { name: "Search title" });
+  const description = seo.getByRole("textbox", { name: "Meta description" });
+  expect(title).toHaveValue(old.seo.title.en);
+  expect(description).toHaveValue(old.seo.description.en);
+  expect(seo.getByText("75 / 60")).toBeVisible();
+  expect(seo.getByText("200 / 160")).toBeVisible();
+  await user.click(seo.getByRole("radio", { name: "Russian" }));
+  await user.click(title);
+  await user.paste("Я".repeat(61));
+  await user.click(description);
+  await user.paste("Т".repeat(161));
+  expect(title).toHaveValue("Я".repeat(60));
+  expect(description).toHaveValue("Т".repeat(160));
+  expect(seo.getByText("60 / 60")).toBeVisible();
+  expect(seo.getByText("160 / 160")).toBeVisible();
+  await user.click(seo.getByRole("radio", { name: "English" }));
+  expect(title).toHaveValue(old.seo.title.en);
+  expect(description).toHaveValue(old.seo.description.en);
 });
 
 it("points to the failing field in Russian and accepts the corrected single-language draft", async () => {
@@ -757,9 +975,17 @@ it("points to the failing field in Russian and accepts the corrected single-lang
   ).not.toHaveProperty("en");
 });
 
-it("drops empty sections immediately and restores typed ones without changing their neighbours", () => {
+function confirmRemoval(position: number) {
+  const dialog = screen.getByRole("alertdialog", {
+    name: "Remove section " + position + "?",
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Remove section" }),
+  );
+}
+
+it("leaves the draft intact on cancellation and restores a confirmed removal before saving", () => {
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
-  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: "Private blocks" }));
   function addText() {
     fireEvent.click(screen.getByRole("button", { name: "Add section" }));
@@ -770,11 +996,18 @@ it("drops empty sections immediately and restores typed ones without changing th
     screen.getAllByRole("textbox", { name: /^(Article body|Text [0-9]+)/ });
   fireEvent.change(fields()[0], { target: { value: "First" } });
   fireEvent.click(screen.getByRole("button", { name: "Remove section 2" }));
+  confirmRemoval(2);
   expect(fields()).toHaveLength(1);
   expect(fields()[0]).toHaveValue("First");
   addText();
   fireEvent.change(fields()[1], { target: { value: "Second" } });
-  fireEvent.click(screen.getByRole("button", { name: "Remove section 1" }));
+  const remove = screen.getByRole("button", { name: "Remove section 1" });
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(fields()).toHaveLength(2);
+  expect(fields()[0]).toHaveValue("First");
+  fireEvent.click(remove);
+  confirmRemoval(1);
   expect(fields()[0]).toHaveValue("Second");
   fireEvent.click(screen.getByRole("button", { name: "Restore section 1" }));
   expect(fields()[0]).toHaveValue("First");
@@ -826,8 +1059,8 @@ it("removes only the requested saved placement, even on a retry", async () => {
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Remove section 2" }));
+  confirmRemoval(2);
   expect(subjectApi.updatePublication).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   expect(screen.getByRole("radio", { name: "Public article" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "Section title" })).toHaveValue(
     "Last",
@@ -891,7 +1124,6 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
     target: { value: "A private slide" },
   });
-  await user.click(screen.getByRole("button", { name: "Article access" }));
   await user.click(screen.getByRole("radio", { name: "Private blocks" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Article body" }), {
     target: { value: "Public opening" },
@@ -904,6 +1136,11 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
     type: "image/png",
   });
   await user.upload(screen.getByLabelText("Select block file"), file);
+  await user.click(screen.getByRole("button", { name: "Remove carousel" }));
+  expect(
+    screen.getByRole("alertdialog", { name: "Remove section 2?" }),
+  ).toBeVisible();
+  await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: "Restrict block 2" }));
   expect(screen.queryByRole("textbox", { name: "Item title" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Publish article" }));
@@ -953,15 +1190,19 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
 
 it("chooses one block per action, rejects mixed carousel uploads and keeps the draft on cancel", async () => {
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
-  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: "Private blocks" }));
   const photo = new File(["photo"], "one.png", { type: "image/png" });
   const video = new File(["video"], "two.mp4", { type: "video/mp4" });
   const choose = (label: string, files: File[]) => {
     fireEvent.click(screen.getByRole("button", { name: "Insert " + label }));
-    fireEvent.change(screen.getByLabelText("Select block file"), {
-      target: { files },
-    });
+    const picker = screen.getByLabelText("Select block file");
+    if (label.startsWith("Photo")) {
+      expect(picker).toHaveAttribute(
+        "accept",
+        expect.stringContaining(".avif"),
+      );
+    }
+    fireEvent.change(picker, { target: { files } });
   };
   choose("Photo", []);
   expect(screen.getByRole("textbox", { name: "Article body" })).toBeVisible();
@@ -971,12 +1212,10 @@ it("chooses one block per action, rejects mixed carousel uploads and keeps the d
   );
   choose("Photo carousel", [photo, video]);
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Choose a JPG, PNG or WebP photo.",
+    "Choose a JPG, PNG, WebP or AVIF photo.",
   );
-  choose("Photo carousel", [
-    photo,
-    new File(["second"], "two.jpg", { type: "image/jpeg" }),
-  ]);
+  // A native picker can return an AVIF without a MIME type.
+  choose("Photo carousel", [photo, new File(["second"], "two.AVIF")]);
   expect(screen.getByText("1 / 2")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
   expect(screen.getByText("2 / 2")).toBeVisible();
@@ -1115,7 +1354,6 @@ it("sends a public photo and a locked photo to their respective storage operatio
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
     target: { value: "A private photo essay" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: "Private blocks" }));
   fireEvent.click(screen.getByRole("button", { name: "Insert Photo" }));
   await user.upload(screen.getByLabelText("Select block file"), publicPhoto);
@@ -1163,10 +1401,93 @@ it("sends a public photo and a locked photo to their respective storage operatio
   );
 });
 
+it("shows the same public blocks in both languages and keeps a missing translation in its original position", async () => {
+  const user = userEvent.setup();
+  const doc = (label: string) => ({
+    type: "paragraph",
+    content: [{ type: "text", text: label }],
+  });
+  const photo = (alt: string) => ({
+    type: "image",
+    attrs: {
+      src: "/public/file-storage/dynamic/publication-images/72b31919-637c-4a46-824c-c9f0873201d5.webp",
+      alt,
+    },
+  });
+  const article = {
+    ...publication,
+    visibility: "public" as const,
+    title: { en: "Title", ru: "Статья" },
+    description: {
+      ru: JSON.stringify({
+        type: "doc",
+        attrs: { textBlockStarts: [1] },
+        content: [doc("Раз"), doc("Два"), photo("Подпись")],
+      }),
+      en: JSON.stringify({
+        type: "doc",
+        attrs: { missingTextBlocks: [0] },
+        content: [doc("Two"), photo("Caption")],
+      }),
+    },
+  };
+  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+    data: {
+      profiles: [{ id: profileId, title: { en: "Author" } }],
+      articles: [article],
+      article,
+    },
+  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  jest
+    .mocked(subjectApi.updatePublication)
+    .mockImplementation(async ({ data }) => ({
+      ...article,
+      description: { ...article.description, ...data.description },
+    }));
+  render(
+    <ClientComponent
+      language="en"
+      socialModuleProfileId={profileId}
+      blogModuleArticleId={articleId}
+    />,
+  );
+  const body = () => screen.getByRole("textbox", { name: "Article body" });
+  expect(body()).toHaveValue("");
+  expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue("Two");
+  expect(screen.getByDisplayValue("Caption")).toBeVisible();
+  fireEvent.change(body(), { target: { value: "One" } });
+  await user.click(blockLanguage(1, "Russian"));
+  expect(body()).toHaveValue("Раз");
+  expect(screen.getByDisplayValue("Caption")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue("Two");
+  await user.click(blockLanguage(3, "Russian"));
+  expect(screen.getByDisplayValue("Подпись")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Preview" }));
+  await user.click(screen.getByRole("button", { name: "Back to editing" }));
+  expect(body()).toHaveValue("Раз");
+  expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue("Two");
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("Changes saved.");
+  expect(body()).toHaveValue("Раз");
+  expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue("Two");
+  expect(screen.getByDisplayValue("Подпись")).toBeVisible();
+  const data = jest.mocked(subjectApi.updatePublication).mock.calls[0][0].data
+    .description;
+  expect(JSON.parse(data.en!).content).toEqual([
+    doc("One"),
+    doc("Two"),
+    photo("Caption"),
+  ]);
+  expect(JSON.parse(data.ru!).content).toEqual([
+    doc("Раз"),
+    doc("Два"),
+    photo("Подпись"),
+  ]);
+});
+
 it("inserts media after the text and keeps both translations when reordered", async () => {
   const user = userEvent.setup();
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
-  await user.click(screen.getByRole("button", { name: "Article access" }));
   await user.click(screen.getByRole("radio", { name: "Private blocks" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Article body" }), {
     target: { value: "Original text" },
@@ -1189,18 +1510,23 @@ it("inserts media after the text and keeps both translations when reordered", as
   expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue(
     "Original text",
   );
-  await user.click(screen.getByRole("tab", { name: "Russian" }));
+  await user.click(blockLanguage(2, "Russian"));
   fireEvent.change(screen.getByRole("textbox", { name: "Text 2" }), {
     target: { value: "Перевод" },
   });
-  await user.click(screen.getByRole("tab", { name: "English" }));
+  await user.click(blockLanguage(2, "English"));
   expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue(
     "Original text",
   );
-  await user.click(screen.getByRole("tab", { name: "Russian" }));
+  await user.click(blockLanguage(2, "Russian"));
   expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue(
     "Перевод",
   );
+  await user.click(screen.getByRole("button", { name: "Move section up 2" }));
+  expect(screen.getByRole("textbox", { name: "Text 1" })).toHaveValue(
+    "Перевод",
+  );
+  expect(blockLanguage(2, "English")).toBeChecked();
 });
 
 it("persists contextual insertion and retries the final ordering without duplicating sections", async () => {

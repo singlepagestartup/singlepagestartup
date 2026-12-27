@@ -2,13 +2,10 @@ import { createModules } from "@sps/blog/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 
-import { CRUDService, withRecordCreationScope } from "@sps/shared-backend-api";
+import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 
-import {
-  route,
-  publicationSliderPlacementVariant,
-} from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { publicationSliderPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import type { Repository } from "../../repository";
 
 interface IPublicationSlider {
@@ -20,6 +17,7 @@ interface IPrivateTextWidget {
   articleId: string;
   orderIndex: number;
   title: Record<string, string>;
+  subtitle?: Record<string, string>;
   description: Record<string, string>;
 }
 
@@ -72,17 +70,24 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       const placements = await this.sliderPlacements(articleId);
       const remaining = new Map(placements.map((link) => [link.id, link]));
       const gallery = this.modules.websiteBuilder.widget.publicationSlider;
+      type Gallery = Awaited<ReturnType<typeof gallery.create>>;
+      const sliders: (Omit<Gallery, "slides"> & { placementId: string })[] = [];
+      const slides: Gallery["slides"] = [];
       for (const [orderIndex, block] of blocks.entries()) {
         if (!block.id) {
-          const widgetId = await gallery.create(block.fileIds);
-          await this.create({
+          const { slides: added, ...slider } = await gallery.create(
+            block.fileIds,
+          );
+          const created = await this.create({
             data: {
               articleId,
-              websiteBuilderModuleWidgetId: widgetId,
+              websiteBuilderModuleWidgetId: slider.widgetId,
               variant: publicationSliderPlacementVariant,
               orderIndex,
             },
           });
+          sliders.push({ ...slider, placementId: created.id });
+          slides.push(...added);
           continue;
         }
         const placement = remaining.get(block.id);
@@ -92,9 +97,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           );
         }
         remaining.delete(placement.id);
-        await gallery.replace(
-          placement.websiteBuilderModuleWidgetId,
-          block.fileIds,
+        slides.push(
+          ...(await gallery.replace(
+            placement.websiteBuilderModuleWidgetId,
+            block.fileIds,
+          )),
         );
         if (placement.orderIndex !== orderIndex) {
           await this.update({ id: placement.id, data: { orderIndex } });
@@ -104,6 +111,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         await gallery.replace(placement.websiteBuilderModuleWidgetId, []);
         await this.delete({ id: placement.id });
       }
+      return { sliders, slides };
     });
   }
 
@@ -140,21 +148,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     articleId,
     orderIndex,
     title,
+    subtitle,
     description,
   }: IPrivateTextWidget) {
     return this.repository.inTransaction(async () => {
       const widget =
         await this.modules.websiteBuilder.widget.createPublicationWidget({
           title,
+          ...(subtitle && { subtitle }),
           description,
         });
-      const placement = await withRecordCreationScope(route, false, () =>
-        this.repository.createPrivatePlacement({
-          articleId,
-          orderIndex,
-          websiteBuilderModuleWidgetId: widget.id,
-        }),
-      );
+      const placement = await this.repository.createPrivatePlacement({
+        articleId,
+        orderIndex,
+        websiteBuilderModuleWidgetId: widget.id,
+      });
       return { placement, widget };
     });
   }
@@ -164,6 +172,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     placementId,
     orderIndex,
     title,
+    subtitle,
     description,
     exclusive,
   }: IPrivateTextWidget & { placementId: string; exclusive?: boolean }) {
@@ -190,6 +199,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         id: placement.websiteBuilderModuleWidgetId,
         data: {
           title,
+          ...(subtitle && { subtitle }),
           description,
           adminTitle: title?.ru || title?.en || undefined,
         },

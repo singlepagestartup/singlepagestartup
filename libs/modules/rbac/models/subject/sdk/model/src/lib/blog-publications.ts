@@ -27,6 +27,7 @@ export interface IPublicationSummary {
   slug: string;
   title: TLocalizedText;
   subtitle: TLocalizedText;
+  variant: string;
   visibility: "public" | "private";
   productIds: string[];
   /** Legacy projection for articles with a single product. */
@@ -35,6 +36,7 @@ export interface IPublicationSummary {
 }
 
 export interface IPublicationWidget {
+  caption?: Partial<TLocalizedText>;
   placementId: string;
   orderIndex: number;
   title: TLocalizedText;
@@ -50,7 +52,14 @@ export interface IPublicationFile {
   purpose?: "attachment" | "material" | "download";
 }
 
+export interface IPublicationSeo {
+  title?: Partial<TLocalizedText>;
+  description?: Partial<TLocalizedText>;
+}
+
 export interface IPublicationDetail extends IPublicationSummary {
+  cover?: string;
+  seo?: IPublicationSeo;
   description: TLocalizedText;
   privateWidgets: IPublicationWidget[];
   privateFiles: IPublicationFile[];
@@ -63,6 +72,12 @@ export interface IPublicationWorkspace {
 }
 
 interface IPublicationFields extends IArticleContentInput {
+  slug?: string;
+  seo?: IPublicationSeo;
+  /** A new multipart image ID, null to detach, omitted to preserve. */
+  coverUploadId?: string | null;
+  /** Omit to keep the current publication status on update. */
+  hidden?: boolean;
   visibility: IPublicationSummary["visibility"];
   /** Omit to keep the current set or send [] for owner-only access. */
   productIds?: string[];
@@ -82,6 +97,7 @@ export interface IPublicationCreateInput extends IPublicationFields {
 }
 
 export interface IPublicationWidgetInput {
+  caption?: Partial<TLocalizedText>;
   placementId?: string;
   orderIndex: number;
   title: IArticleContentInput["title"];
@@ -236,6 +252,21 @@ export const publicationProductLimit = 100;
 
 const fields = {
   ...content,
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(160)
+    .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/)
+    .optional(),
+  seo: z
+    .strictObject({
+      title: materialText(500).optional(),
+      description: materialText(2000).optional(),
+    })
+    .optional(),
+  coverUploadId: uuid.nullable().optional(),
+  hidden: z.boolean().optional(),
   visibility: z.enum(["public", "private"]),
   productId: uuid.nullable().optional(),
   productIds: z
@@ -312,16 +343,24 @@ export const publicationUpdateSchema = z
   .transform(
     (
       {
+        hidden,
         visibility,
         productId,
         productIds,
         removedPlacementIds,
         orderedPlacementIds,
+        slug,
+        seo,
+        coverUploadId,
         ...text
       },
       context,
     ) => ({
-      ...parseContent({ ...text, visibility }, context),
+      ...parseContent({ ...text, hidden, visibility }, context),
+      hidden,
+      slug,
+      seo,
+      coverUploadId,
       visibility,
       productId,
       productIds,
@@ -336,6 +375,10 @@ export const publicationCreateSchema = z
   .transform(({ requestId, ...input }, context) => ({
     ...parseContent(input, context),
     requestId,
+    slug: input.slug,
+    seo: input.seo,
+    coverUploadId: input.coverUploadId,
+    hidden: input.hidden,
     visibility: input.visibility,
     productId: input.productId,
     productIds: input.productIds,
@@ -481,6 +524,12 @@ export const publicationWidgetSchema = z
     title: content.title.optional(),
     description: content.description.optional(),
     placementId: uuid.optional(),
+    caption: z
+      .strictObject({
+        ru: z.string().max(300).optional(),
+        en: z.string().max(300).optional(),
+      })
+      .optional(),
     orderIndex: publicationOrderIndexSchema,
     material: publicationMaterialSchema.nullable().optional(),
   })

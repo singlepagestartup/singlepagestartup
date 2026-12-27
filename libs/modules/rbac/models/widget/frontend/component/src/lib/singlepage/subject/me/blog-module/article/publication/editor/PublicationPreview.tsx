@@ -1,12 +1,11 @@
 "use client";
 
 import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
-import { Tabs, TabsList, TabsTrigger } from "@sps/shared-ui-shadcn";
 import type { ISelectedFile } from "./DraftFile";
 import type {
   IArticleFields,
@@ -15,31 +14,33 @@ import type {
 } from "./Fields";
 import { DraftFile } from "./DraftFile";
 
+export type TPreviewAudience = "reader" | "guest";
+
 interface IPreviewProps {
+  cover?: ReactNode;
   author: string;
   locale: TPublicationLocale;
   fields: IArticleFields;
   resolvePhotoSrc: (src: string) => string | undefined;
   widgets: ISectionDraft[];
   access: "public" | "private" | "paid";
-  language: string;
+  audience: TPreviewAudience;
   saved: IPublicationFile[];
   selected: ISelectedFile[];
 }
 
 export function PublicationPreview({
   author,
+  cover,
   fields,
   resolvePhotoSrc,
   widgets,
-  language,
+  audience,
   locale,
   saved,
   selected,
   access,
 }: IPreviewProps) {
-  const [audience, setAudience] = useState("reader");
-  const ru = language === "ru";
   const gated = access !== "public";
   const granted = audience === "reader";
   const sections =
@@ -112,6 +113,7 @@ export function PublicationPreview({
         dataSource="draft"
         draft={{
           title: section.title,
+          subtitle: section.caption,
           description: section.description,
           material: section.material,
         }}
@@ -135,36 +137,19 @@ export function PublicationPreview({
     </div>
   );
   return (
-    <div className="min-w-0">
-      {gated && (
-        <Tabs
-          value={audience}
-          onValueChange={setAudience}
-          className="mt-6 grid justify-center"
-        >
-          <TabsList
-            aria-label={ru ? "Аудитория предпросмотра" : "Preview audience"}
-          >
-            <TabsTrigger value="reader">
-              {ru ? "С доступом" : "With access"}
-            </TabsTrigger>
-            <TabsTrigger value="guest">{ru ? "Гость" : "Guest"}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      )}
-      <BlogModuleArticle
-        variant="overview-default"
-        isServer={false}
-        dataSource="draft"
-        draft={fields}
-        language={locale}
-        className="px-0 pt-0 lg:px-0 lg:pt-0"
-        author={author && <span className="font-medium">{author}</span>}
-        resolvePhotoSrc={resolvePhotoSrc}
-        articleWidgets={content}
-        protectedBlocks={slots}
-        downloads={downloads}
-      />
-    </div>
+    <BlogModuleArticle
+      variant="overview-default"
+      isServer={false}
+      dataSource="draft"
+      draft={fields}
+      cover={cover}
+      language={locale}
+      className="max-w-[54rem] px-0 pt-0 lg:px-0 lg:pt-0"
+      author={author && <span className="font-medium">{author}</span>}
+      resolvePhotoSrc={resolvePhotoSrc}
+      articleWidgets={content}
+      protectedBlocks={slots}
+      downloads={downloads}
+    />
   );
 }

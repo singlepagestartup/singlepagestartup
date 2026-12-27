@@ -21,6 +21,7 @@ interface IDraftComponentProps extends ISpsComponentBase, IArticleSlots {
   dataSource: "draft";
   isServer: false;
   draft: IArticleDraft;
+  cover?: ReactNode;
   downloads?: Record<string, ReactNode>;
   resolvePhotoSrc?: (src: string) => string | undefined;
 }

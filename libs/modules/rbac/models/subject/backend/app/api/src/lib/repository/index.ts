@@ -10,6 +10,7 @@ import {
   activeRecord,
   DatabaseRepository,
   consistencyContext,
+  recordTableForRoute,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -192,6 +193,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
+  async lockPermissionTarget(route: string, id: string) {
+    const target = recordTableForRoute(route);
+    if (!target) throw new Error("Validation error. Unknown record collection");
+    await trackRepositoryRead(target, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
+    const [row] = await this.db
+      .select({
+        id: target.id,
+        ...(target.variant && { variant: target.variant }),
+        ...(target.privateDigest && { privateDigest: target.privateDigest }),
+      })
+      .from(target)
+      .where(and(eq(target.id, id), activeRecord(target)))
+      .for("update");
+    return row;
+  }
+
   async issueRecordPermissions(
     paths: readonly string[],
     roleIds: readonly string[] = [],
@@ -211,7 +230,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ],
           where: isNull(RecordPermission.deletedAt),
         });
-      // Replaying the creation default must preserve any existing role restrictions.
+      // Repeating a grant preserves any existing role restrictions.
       if (!roles.length) return;
       await trackRepositoryRead(RecordRole, this.db, {
         and: [{ column: "id", method: "inArray", value: roles }],

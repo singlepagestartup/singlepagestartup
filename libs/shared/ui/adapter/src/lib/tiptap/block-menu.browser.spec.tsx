@@ -162,6 +162,10 @@ it("adds one photo carousel from slash, moves and removes slides independently o
   );
   const picker = screen.getByLabelText("Choose carousel photos");
   expect(picker).toHaveAttribute("multiple");
+  expect(picker).toHaveAttribute(
+    "accept",
+    expect.stringContaining("image/avif"),
+  );
   await act(async () => {
     fireEvent.change(picker, {
       target: {
@@ -179,6 +183,10 @@ it("adds one photo carousel from slash, moves and removes slides independently o
       resolvePhotoSrc(sources[index]),
     );
   current(0);
+  expect(screen.getByLabelText("Choose more photos")).toHaveAttribute(
+    "accept",
+    expect.stringContaining("image/avif"),
+  );
   expect(JSON.parse(JSON.stringify(editor.getJSON())).content[0].attrs).toEqual(
     { id: null, photos: sources },
   );
@@ -222,9 +230,14 @@ it("inserts a chosen photo between text, edits alt and accepts the saved source 
   const search = screen.getByRole("combobox");
   fireEvent.keyDown(search, { key: "ArrowDown" });
   fireEvent.keyDown(search, { key: "Enter" });
-  const file = new File(["photo"], "sample.png", { type: "image/png" });
+  const picker = screen.getByLabelText("Choose a photo");
+  expect(picker).toHaveAttribute(
+    "accept",
+    expect.stringContaining("image/avif"),
+  );
+  const file = new File(["photo"], "sample.avif", { type: "image/avif" });
   await act(async () => {
-    fireEvent.change(screen.getByLabelText("Choose a photo"), {
+    fireEvent.change(picker, {
       target: { files: [file] },
     });
   });

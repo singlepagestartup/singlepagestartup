@@ -20,6 +20,7 @@ import {
   NEXT_PUBLIC_HOST_SERVICE_URL,
   YANDEX_METRIKA_ID,
 } from "@sps/shared-utils";
+import { PublicReadPermission } from "../../src/components/admin/access";
 import { CookiesProvider } from "../../src/components/cookies-provider";
 import { Component as Revalidation } from "../../src/components/revalidation";
 import { WebMcp } from "../../src/components/webmcp";
@@ -70,7 +71,9 @@ export default async function RootLayout({
           />
           <Revalidation language={language} isServer={true} />
           <div className="relative">
-            {children}
+            <PublicReadPermission language={language}>
+              {children}
+            </PublicReadPermission>
             <Toaster />
           </div>
         </CookiesProvider>

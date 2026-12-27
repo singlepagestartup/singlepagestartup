@@ -4,7 +4,6 @@
  * When: an administrator creates, edits, retries or deletes it.
  * Then: grants follow the record through commits, rollbacks and cascaded deletions.
  */
-import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -44,7 +43,6 @@ import {
   registerRecordRoute,
   resourceIdentity,
   type IRepository,
-  withRecordCreationScope,
   withRecordReadScope,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -85,6 +83,10 @@ it("dispatches the SDK query to Subject and tracks its reads in the outer transa
       const article = await service.modules.blog.article.create({
         data: { slug: randomUUID() },
       });
+      await service.recordAccess.createPublicReadPermission(
+        articles,
+        article.id,
+      );
       const context = consistencyContext.getStore()!;
       context.isCovered = async () => true;
       context.dependencies.clear();
@@ -120,8 +122,7 @@ it("keeps record creation, visibility and deletion with each assembly without st
     withConsistencyTransaction(getDrizzle({}), async () => {
       const published = await article.create({ data: { slug: randomUUID() } });
       const hidden = await other.create({ data: { slug: randomUUID() } });
-      expect(provider.create).toHaveBeenCalledTimes(1);
-      expect(provider.create).toHaveBeenCalledWith(articles, hidden);
+      expect(provider.create).not.toHaveBeenCalled();
       for (const reader of [article, other]) {
         const rows = await withRecordReadScope(
           articles,
@@ -149,21 +150,39 @@ it("keeps record creation, visibility and deletion with each assembly without st
   ).rejects.toBe(rollback);
 });
 
-it("rolls back a managed insert when its own assembly has no provider", async () => {
-  configureSubjectRecordAccess(createAppAssembly());
+it("saves a record without a provider and only Subject grants the public read", async () => {
   const assembly = createAppAssembly();
   const article = createService(assembly).modules.blog.article;
-  const slug = randomUUID();
-  try {
-    await expect(article.create({ data: { slug } })).rejects.toThrow(
-      "Record access provider is missing",
-    );
-    expect(await article.repository.findByField("slug", slug)).toHaveLength(0);
-  } finally {
-    configureSubjectRecordAccess(assembly);
-    const row = await article.repository.findFirstByField("slug", slug);
-    if (row) await purgeFixture(article.repository, row.id);
-  }
+  const rollback = new Error("Rollback independent creation");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const row = await article.create({ data: { slug: randomUUID() } });
+      const subject = configureSubjectRecordAccess(assembly);
+      const path = articles + "/" + row.id;
+      expect(
+        (await subject.protectedContent.grants([path], ["GET"])).permissions,
+      ).toHaveLength(0);
+      const draft = await article.create({
+        data: { slug: randomUUID(), variant: "hidden" },
+      });
+      await expect(
+        subject.recordAccess.createPublicReadPermission(articles, draft.id),
+      ).rejects.toThrow("Protected content");
+      expect(
+        (
+          await subject.protectedContent.grants(
+            [articles + "/" + draft.id],
+            ["GET"],
+          )
+        ).permissions,
+      ).toHaveLength(0);
+      await subject.recordAccess.createPublicReadPermission(articles, row.id);
+      expect(
+        await subject.isAuthorizedService.canReadRecord(undefined, path),
+      ).toBe(true);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
 });
 
 it("converts legacy public lists before or after seed and leaves revoked grants absent on retry", async () => {
@@ -286,17 +305,17 @@ it("keeps a private admin insert closed after editing and tolerates a missing gr
   const rollback = new Error("Rollback admin insert");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
-      const row = await withRecordCreationScope(articles, false, () =>
-        article.create({ data: { slug: randomUUID() } }),
-      );
+      const row = await article.create({ data: { slug: randomUUID() } });
       const path = articles + "/" + row.id;
       await article.update({ id: row.id, data: { slug: randomUUID() } });
       expect(
         (await subject.protectedContent.grants([path], ["GET"])).permissions,
       ).toHaveLength(0);
       await article.delete({ id: row.id });
-      const published = await withRecordCreationScope(articles, true, () =>
-        article.create({ data: { slug: randomUUID() } }),
+      const published = await article.create({ data: { slug: randomUUID() } });
+      await subject.recordAccess.createPublicReadPermission(
+        articles,
+        published.id,
       );
       const publishedPath = articles + "/" + published.id;
       await subject.repository.issueRecordPermissions([
@@ -321,9 +340,11 @@ it("applies the exact GET choice to a Role and its row visibility independently 
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
       for (const checked of [true, false]) {
-        const row = await withRecordCreationScope(roles, checked, () =>
-          role.create({ data: { slug: randomUUID(), title: randomUUID() } }),
-        );
+        const row = await role.create({
+          data: { slug: randomUUID(), title: randomUUID() },
+        });
+        if (checked)
+          await subject.recordAccess.createPublicReadPermission(roles, row.id);
         const route = roles + "/" + row.id;
         const grants = await subject.protectedContent.grants([route], ["GET"]);
         expect(grants.permissions).toHaveLength(checked ? 1 : 0);
@@ -453,6 +474,9 @@ it("retains file permissions through delete and restore and revokes only this fi
         mimeType: "text/plain",
         bytes: Buffer.from("protected"),
       });
+      await expect(
+        subject.recordAccess.createPublicReadPermission(files, id),
+      ).rejects.toThrow("Protected content");
       const owner = randomUUID();
       const paths = [
         files + "/" + id,
@@ -545,6 +569,7 @@ it("preserves explicit roles on a retry and removes every HTTP grant for cascade
       const { repository } = subject;
       const { protectedContent } = subject;
       const reads = ["GET", "HEAD"];
+      await repository.issueRecordPermissions([articlePath, path]);
       const initial = await protectedContent.grants([path], reads);
       expect(initial.permissions).toHaveLength(1);
       const writer = await role.create({
@@ -558,6 +583,9 @@ it("preserves explicit roles on a retry and removes every HTTP grant for cascade
         [writer.id, writer.id],
       );
       await repository.issueRecordPermissions([path]);
+      await expect(
+        subject.recordAccess.createPublicReadPermission(bylines, relation.id),
+      ).rejects.toThrow("restricted audience");
       const restricted = await protectedContent.grants([path], reads);
       expect(restricted.links.map((row) => row.roleId)).toEqual([writer.id]);
       expect(restricted.permissions[0].id).toBe(initial.permissions[0].id);

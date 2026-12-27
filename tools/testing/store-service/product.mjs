@@ -2,20 +2,29 @@ import { expect } from "bun:test";
 import { button, link, visit } from "../authentication/session.mjs";
 
 export async function createService(page, { storeSlug, title, price }) {
+  return createProduct(page, { storeSlug, title, price, service: true });
+}
+
+export async function createPhysicalProduct(page, { storeSlug, title, price }) {
+  return createProduct(page, { storeSlug, title, price, service: false });
+}
+
+async function createProduct(page, { storeSlug, title, price, service }) {
   await visit(page, "/ru/ecommerce/stores/" + storeSlug + "/products");
   await link(page, "Добавить товар").click();
   await page.getByLabel("Название", { exact: true }).fill(title);
-  await page
-    .getByLabel("Краткое описание", { exact: true })
-    .fill("Проверю структуру фреймворка в GitHub и перечислю его модули.");
-  await page
-    .getByRole("combobox", { name: "Тип товара" })
-    .getByText("Услуга с оплатой после приёмки")
-    .waitFor();
+  const kind = page.getByRole("combobox", { name: "Тип товара" });
+  if (service) {
+    await page
+      .getByLabel("Краткое описание", { exact: true })
+      .fill("Проверю структуру фреймворка в GitHub и перечислю его модули.");
+    await kind.getByText("Услуга с оплатой после приёмки").waitFor();
+  } else {
+    await kind.click();
+    await page.getByRole("option", { name: "Физический товар" }).click();
+  }
   await page.getByRole("combobox", { name: "Валюта", exact: true }).click();
-  await page
-    .getByRole("option", { name: "Российский Рубль", exact: true })
-    .click();
+  await page.getByRole("option", { name: /^Российский Рубль/ }).click();
   await page.getByLabel(/^Цена · Российский Рубль/).fill(String(price));
   const [created] = await Promise.all([
     page.waitForResponse(
@@ -41,6 +50,95 @@ export async function createService(page, { storeSlug, title, price }) {
     price,
     productId: product.id,
     offerId: offer.id,
+  };
+}
+
+async function savePrices(page) {
+  await button(page, "Сохранить изменения").click();
+  await page.getByText("Изменения сохранены.", { exact: true }).waitFor();
+}
+
+export async function replaceRublePrice(page, product, price) {
+  await visit(page, product.path + "/edit");
+  await page.getByLabel(/^Цена · Российский Рубль/).waitFor();
+  await page.getByRole("combobox", { name: "Валюта", exact: true }).click();
+  await page.getByRole("option", { name: /^Euro/ }).click();
+  await page.getByLabel(/^Цена · Euro/).fill(price);
+  await savePrices(page);
+}
+
+export async function addRublePrice(page, product, price) {
+  await visit(page, product.path + "/edit");
+  await page.getByLabel(/^Цена · Euro/).waitFor();
+  await button(page, "Добавить цену в другой валюте").click();
+  await page
+    .getByRole("combobox", { name: "Валюта", exact: true })
+    .last()
+    .click();
+  await page.getByRole("option", { name: /^Российский Рубль/ }).click();
+  await page.getByLabel(/^Цена · Российский Рубль/).fill(price);
+  await savePrices(page);
+}
+
+export async function removeRublePrice(page, product) {
+  await visit(page, product.path + "/edit");
+  await page
+    .getByRole("button", { name: /^Удалить цену · Российский Рубль/ })
+    .click();
+  await savePrices(page);
+}
+
+export async function openStoreProduct(page, product) {
+  await visit(page, "/ru/ecommerce/products/" + product.slug);
+  await page
+    .getByRole("heading", { name: product.title, exact: true })
+    .waitFor();
+}
+
+export async function selectProductCurrency(page, currency, quantity) {
+  await page.getByRole("combobox", { name: "Валюта", exact: true }).click();
+  await page.getByRole("option", { name: currency, exact: true }).click();
+  if (quantity) {
+    await page.getByLabel("Количество", { exact: true }).fill(String(quantity));
+  }
+}
+
+export async function readRemovedCurrency(page) {
+  const form = page.getByRole("article").filter({
+    has: button(page, "Добавить в корзину"),
+  });
+  await form.getByText(/Выбранная валюта недоступна/).waitFor();
+  return {
+    errors: await form.getByRole("alert").allInnerTexts(),
+    canOrder: await button(form, "Добавить в корзину").isEnabled(),
+  };
+}
+
+export async function readProductPrice(page, currency) {
+  const form = page.getByRole("article").filter({
+    has: button(page, "Добавить в корзину"),
+  });
+  const field = form.getByRole("combobox", { name: "Валюта" });
+  await field.filter({ hasText: currency }).waitFor();
+  const unit = form.getByRole("status", { name: "Цена за 1 шт." });
+  await unit.filter({ hasText: /\d\s+[₽€]/ }).waitFor();
+  const unitPrice = await unit.innerText();
+  const details = form
+    .getByRole("heading", { name: "Характеристики" })
+    .locator("..");
+  const cardPrice = details.getByText(unitPrice, { exact: true });
+  await cardPrice.waitFor();
+  const summary = form.getByRole("region", { name: "Расчёт" });
+  return {
+    currency: await field.innerText(),
+    card: await cardPrice.innerText(),
+    unit: unitPrice,
+    total: await summary
+      .getByText("Итого", { exact: true })
+      .locator("..")
+      .getByRole("definition")
+      .innerText(),
+    canOrder: await button(form, "Добавить в корзину").isEnabled(),
   };
 }
 

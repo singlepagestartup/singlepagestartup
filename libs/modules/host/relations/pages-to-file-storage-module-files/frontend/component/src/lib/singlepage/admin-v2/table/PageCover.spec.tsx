@@ -220,7 +220,6 @@ describe("GIVEN a saved Page in Relations → Files", () => {
     create.mockImplementationOnce((_, callbacks) => callbacks.onSuccess());
     click("Apply image");
     expect(create.mock.calls[0][0]).toMatchObject({
-      params: { publicRead: true },
       data: {
         pageId: "page",
         variant: "cover",
@@ -259,7 +258,6 @@ describe("GIVEN a saved Page in Relations → Files", () => {
     });
     expect(upload.mock.calls[0][0]).toMatchObject({
       data: { file, adminTitle: "hero.png" },
-      params: { publicRead: true },
     });
     expect(create).not.toHaveBeenCalled();
     click("Apply image");

@@ -6,3 +6,20 @@ export const publicationMaterialLimits = {
   description: 4000,
   url: 2048,
 } as const;
+
+export const publicationPhotoMimeTypes: readonly string[] = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+];
+
+export const publicationPhotoExtensions = [
+  ".jpg",
+  ...publicationPhotoMimeTypes.map((type) => type.replace("image/", ".")),
+];
+
+export const publicationPhotoAccept = [
+  ...publicationPhotoMimeTypes,
+  ...publicationPhotoExtensions,
+].join(",");

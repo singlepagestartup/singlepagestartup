@@ -88,6 +88,7 @@ export function Component(props: IComponentPropsExtended) {
       subtitle={
         subtitle ? (
           <TipTap
+            typography="article"
             value={subtitle}
             className="text-lg leading-8 text-muted-foreground"
           />
@@ -98,7 +99,9 @@ export function Component(props: IComponentPropsExtended) {
       navigation={props.navigation}
       commentsContent={props.commentsContent}
       media={
-        !preview && (
+        preview ? (
+          props.cover
+        ) : (
           <ArticlesToFileStorageModuleFiles
             language={props.language}
             isServer={props.isServer}
@@ -117,7 +120,7 @@ export function Component(props: IComponentPropsExtended) {
           >
             {({ data }) =>
               data?.length ? (
-                <div className="mx-auto grid w-full max-w-lg min-w-0 gap-4 overflow-hidden rounded-2xl [&_[data-model=file]]:min-w-0 [&_img]:w-full">
+                <div className="grid w-full min-w-0 gap-4 overflow-hidden rounded-2xl [&_[data-model=file]]:min-w-0 [&_img]:w-full">
                   {data.map((link) => (
                     <ArticlesToFileStorageModuleFiles
                       key={link.id}
@@ -157,6 +160,7 @@ export function Component(props: IComponentPropsExtended) {
           >
             {({ data: placements }) => (
               <TipTap
+                typography="article"
                 value={description}
                 protectedBlocks={props.protectedBlocks}
                 downloads={downloads}
@@ -181,6 +185,7 @@ export function Component(props: IComponentPropsExtended) {
         ) : description ? (
           <TipTap
             language={props.language}
+            typography="article"
             value={description}
             protectedBlocks={props.protectedBlocks}
             downloads={downloads}

@@ -23,6 +23,11 @@ interface IFixtureReaderProps<T> {
 }
 
 jest.mock("client-only", () => ({}), { virtual: true });
+const mockCreatePublicReadPermission = jest.fn();
+const mockPermissionError = jest.fn();
+jest.mock("sonner", () => ({
+  toast: { error: (...args: unknown[]) => mockPermissionError(...args) },
+}));
 const mockRouter = { replace: jest.fn() };
 const mockQueryClient = { invalidateQueries: jest.fn() };
 let mockSubject: ISubjectFixture | undefined;
@@ -67,6 +72,9 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   Provider: ({ children }: { children: ReactNode }) => children,
   api: {
+    createPublicReadPermission: () => ({
+      mutateAsync: mockCreatePublicReadPermission,
+    }),
     authenticationInit: () => ({ isError: false, isFetching: false }),
     authenticationMe: (
       props: ISubjectClientProps["IAuthenticationMeProps"],
@@ -126,10 +134,15 @@ jest.mock("@sps/rbac/models/role/frontend/component", () => ({
 jest.mock("./assets/Dashboard", () => ({
   Component: () => <div>Admin content</div>,
 }));
+jest.mock("../admin-v2/relations/ClientComponent", () => ({
+  AdminRelationsProvider: ({ children }: { children: ReactNode }) => children,
+}));
 jest.mock("../admin-v2/Component", () => ({
   Component: () => <div>Admin content</div>,
 }));
 
+import { usePublicReadPermission } from "@sps/shared-frontend-client-api";
+import { PublicReadPermission } from "./access";
 import { Component as Admin } from "./ClientComponent";
 import { Component as AdminV2 } from "../admin-v2/ClientComponent";
 
@@ -242,4 +255,39 @@ describe("AdminV2 guest routes", () => {
       expect(screen.queryByText("Admin content")).toBeNull();
     },
   );
+});
+
+it("retries a failed GET grant for the same saved record without creating it again", async () => {
+  const record = { route: "/api/website-builder/widgets", id: "saved" };
+  const save = jest.fn(async () => record);
+  function Save() {
+    const grantPublicRead = usePublicReadPermission();
+    return (
+      <button
+        onClick={async () => {
+          await grantPublicRead!(await save());
+        }}
+      >
+        Save
+      </button>
+    );
+  }
+  mockCreatePublicReadPermission
+    .mockRejectedValueOnce(new Error("unavailable"))
+    .mockResolvedValueOnce({ id: record.id });
+  render(
+    <PublicReadPermission language="ru">
+      <Save />
+    </PublicReadPermission>,
+  );
+  await act(async () => screen.getByText("Save").click());
+  const [, notice] = mockPermissionError.mock.calls[0];
+  expect(notice.action.label).toBe("Повторить");
+  await act(async () => notice.action.onClick());
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(mockCreatePublicReadPermission.mock.calls).toEqual([
+    [record],
+    [record],
+  ]);
+  expect(mockPermissionError).toHaveBeenCalledTimes(1);
 });

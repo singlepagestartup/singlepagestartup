@@ -237,6 +237,20 @@ it("keeps a Website Builder carousel in place across replay, reorder, and remova
         .attrs.id;
       expect(created.description.en).toBe(description(photos, sourceId).en);
       const placements = blog.articlesToWebsiteBuilderModuleWidgets;
+      const translated = await publications.update(scope, {
+        ...input,
+        title: { en: "Carousel", ru: "Карусель" },
+        description: {
+          en: created.description.en,
+          ru: created.description.en
+            .replace("Before", "До")
+            .replace("After", "После"),
+        },
+      });
+      expect(JSON.parse(translated.description.ru).content[1].attrs.id).toEqual(
+        sourceId,
+      );
+      expect((await placements.publicationSliders(created.id)).size).toBe(1);
       const placement = await placements.findById({ id: sourceId });
       expect(placement).toMatchObject({
         articleId: created.id,
@@ -290,12 +304,12 @@ it("keeps a Website Builder carousel in place across replay, reorder, and remova
           description: description(photos, randomUUID()),
         }),
       ).rejects.toThrow("carousel is unavailable");
-      const reordered = description(photos.toReversed(), id);
+      const reordered = description([...photos].reverse(), id);
       await publications.update(scope, { ...input, description: reordered });
       expect(
         (await publications.workspace(scope)).article?.description.en,
       ).toBe(reordered.en);
-      expect(await slideIds()).toEqual(before.toReversed());
+      expect(await slideIds()).toEqual([...before].reverse());
       await expect(publications.create(author, input, uploads)).rejects.toThrow(
         "carousel is unavailable",
       );
@@ -368,10 +382,12 @@ it("publishes a validated photo in either article introduction, replays a save, 
         publications.create(author, input, [
           {
             id,
-            file: new File(["not a PNG"], "invalid.png", { type: "image/png" }),
+            file: new File(["not an AVIF"], "invalid.avif", {
+              type: "image/avif",
+            }),
           },
         ]),
-      ).rejects.toThrow("Upload a PNG, JPEG or WebP image");
+      ).rejects.toThrow("Upload a PNG, JPEG, WebP or AVIF image");
       const videoInput: IPublicationCreateInput = {
         ...input,
         requestId: randomUUID(),
@@ -461,6 +477,49 @@ it("publishes a validated photo in either article introduction, replays a save, 
         }),
       ).rejects.toThrow("publication photo is unavailable");
 
+      const coverId = randomUUID();
+      const slug = "cover-" + randomUUID();
+      const settings = {
+        ...input,
+        description: created.description,
+        slug,
+        seo: {
+          title: { en: "Search title" },
+          description: { en: "Search summary" },
+        },
+      };
+      const withCover = await publications.update(
+        scope,
+        { ...settings, coverUploadId: coverId },
+        [{ id: coverId, file }],
+      );
+      expect(withCover).toMatchObject({
+        slug,
+        seo: settings.seo,
+        cover: expect.stringMatching(/^\/public\//),
+      });
+      expect(withCover.cover).not.toEqual(src);
+      filePaths.push(join(process.cwd(), "apps/api", withCover.cover!));
+      expect((await publications.workspace(scope)).article).toEqual(withCover);
+      expect(
+        (
+          await publications.update(scope, {
+            ...input,
+            description: created.description,
+          })
+        ).cover,
+      ).toEqual(withCover.cover);
+      const noCover = await publications.update(scope, {
+        ...settings,
+        coverUploadId: null,
+      });
+      expect(noCover.cover).toBeFalsy();
+      expect(
+        await storage.findById({
+          id: publicPublicationImageId(withCover.cover!)!,
+        }),
+      ).toBeUndefined();
+      expect(publicationInlineImageSources(noCover.description)).toEqual([src]);
       const secondId = randomUUID();
       const replaced = await publications.update(
         scope,
@@ -526,7 +585,7 @@ it("publishes a validated photo in either article introduction, replays a save, 
       throw rollback;
     }),
   ).rejects.toThrow(rollback);
-  expect(filePaths).toHaveLength(2);
+  expect(filePaths).toHaveLength(3);
   for (const path of filePaths) {
     await expect(readFile(path)).rejects.toHaveProperty("code", "ENOENT");
   }
@@ -561,6 +620,13 @@ it("grants both audiences access to an article's body and files and revokes each
         type,
         title: { en: "Test publication access" },
       },
+    });
+    const store = await subject.ecommerceCatalog.mutation({
+      subjectId: scope.subjectId,
+      data: { method: "POST", entity: "stores", data: {} },
+    });
+    await ecommerce.storesToProducts.create({
+      data: { storeId: store.id, productId: item.id, sku: randomUUID() },
     });
     const profileProduct =
       await social.profilesToEcommerceModuleProducts.create({
@@ -637,7 +703,7 @@ it("grants both audiences access to an article's body and files and revokes each
         const unrelated = await account(subject, "Unrelated role");
         const firstProduct = await product(author);
         const nextProduct = await product(author, "subscription");
-        const foreignProduct = await product(second);
+        const foreignProduct = await product(unrelated);
         await roles.update({
           id: firstProduct.roleId,
           data: { slug: randomUUID() },
@@ -2101,7 +2167,7 @@ it("moves only the selected sections and their own widgets to the trash", async 
       expect(placementIndex.data).toHaveLength(2);
       expect(JSON.stringify(placementIndex)).not.toContain(article.id);
       expect(JSON.stringify(placementIndex)).not.toContain(firstWidgetId);
-      // Choosing this renderer alone must not change the default public grant.
+      // An ordinary placement can use this renderer with an explicit public grant.
       const ordinaryWidget = await widgets.create({
         data: { variant: protectedTextWidgetVariant },
       });
@@ -2112,6 +2178,9 @@ it("moves only the selected sections and their own widgets to the trash", async 
           variant: "default",
         },
       });
+      await subject.repository.issueRecordPermissions([
+        widgetRoute + "/" + ordinaryWidget.id,
+      ]);
       const mixed = byIds([...privateIds, ordinaryWidget.id]);
       const visible = await withRecordReadScope(
         widgetRoute,

@@ -28,6 +28,44 @@ function markup(value: string | object) {
 }
 
 describe("server-rendered rich text", () => {
+  it("shows a caption and opens external article links safely even for older pasted content", () => {
+    const link = (href: string) => ({
+      type: "text",
+      text: "Read",
+      marks: [{ type: "link", attrs: { href, target: "_self" } }],
+    });
+    const html = renderToStaticMarkup(
+      <TipTapContent
+        typography="article"
+        value={{
+          type: "doc",
+          content: [
+            {
+              type: "image",
+              attrs: {
+                src: "/public/file-storage/dynamic/publication-images/72b31919-637c-4a46-824c-c9f0873201d5.webp",
+                alt: "Photo credit",
+              },
+            },
+            {
+              type: "paragraph",
+              content: [
+                link("https://example.org/post"),
+                link("/blog"),
+                link("javascript:alert(1)"),
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toMatch(/<figcaption[^>]*>Photo credit<\/figcaption>/);
+    expect(html).toContain(
+      'href="https://example.org/post" target="_blank" rel="noopener noreferrer nofollow"',
+    );
+    expect(html).toContain('href="/blog">Read</a>');
+    expect(html).not.toContain("javascript:");
+  });
   it("preserves the shadcn read-only entry points without loading the editor", () => {
     const legacy = jest.requireActual("@sps/shared-ui-shadcn");
     expect(legacy.Button).toBe(

@@ -370,13 +370,18 @@ async function insertPublicVideo(page) {
 async function insertCarousel(page) {
   const { default: sharp } = await import("sharp");
   const photos = await Promise.all(
-    ["teal", "coral"].map(async (background, index) => ({
-      name: background + ".png",
-      mimeType: "image/png",
+    ["png", "avif"].map(async (format, index) => ({
+      name: "slide." + format,
+      mimeType: "image/" + format,
       buffer: await sharp({
-        create: { width: 96 + index * 32, height: 64, channels: 3, background },
+        create: {
+          width: 96 + index * 32,
+          height: 64,
+          channels: 3,
+          background: index ? "coral" : "teal",
+        },
       })
-        .png()
+        .toFormat(format)
         .toBuffer(),
     })),
   );
@@ -445,7 +450,7 @@ async function addSection(page, type, upload) {
   await picker.setFiles(upload);
 }
 
-async function openPublicationEditor(page, title) {
+export async function openPublicationEditor(page, title) {
   await visit(page, "/ru/rbac/subjects/publications");
   await link(page, "Новая статья").click();
   await page
@@ -456,7 +461,78 @@ async function openPublicationEditor(page, title) {
     .fill(title);
 }
 
-export async function publishHeadings(page, title, headings) {
+export async function selectPublicationStatus(page, name) {
+  const option = page
+    .getByRole("radiogroup", { name: "Статус статьи" })
+    .getByRole("radio", { name, exact: true });
+  await option.focus();
+  await option.press("Space");
+}
+
+async function saveAndReopen(page) {
+  await button(page, "Сохранить изменения").click();
+  await page.getByText("Изменения сохранены.", { exact: true }).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+}
+
+export async function publishIllustratedArticle(page, title, slug, photo) {
+  await openPublicationEditor(page, title);
+  await writeSection(page, "Текст статьи", "Первый абзац");
+  await addSection(page, "Фото", photo);
+  await page
+    .getByRole("textbox", { name: "Описание фото" })
+    .fill("Летнее утро");
+  await addSection(page, "Текст");
+  await writeSection(page, "Текст 3", "Конец статьи");
+  await page.getByRole("textbox", { name: "Адрес статьи" }).fill(slug);
+  await page
+    .getByRole("textbox", { name: "Метаописание" })
+    .fill("Лето в городе");
+  await page
+    .getByLabel("Выбрать обложку")
+    .setInputFiles({ ...photo, name: "cover.png" });
+  await page.getByRole("button", { name: "Убрать обложку" }).waitFor();
+  await button(page, "Опубликовать статью").click();
+  await page.waitForURL("**/edit/*");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await link(page, "Открыть статью").waitFor();
+}
+
+export async function translateIllustratedArticle(page, title, slug) {
+  const english = (name) =>
+    page
+      .getByRole("radiogroup", { name, exact: true })
+      .getByRole("radio", { name: "Английский" })
+      .click();
+  await english("Язык заголовка и описания");
+  await page
+    .getByRole("textbox", { name: "Заголовок", exact: true })
+    .fill(title);
+  await english("Язык блока 1");
+  await writeSection(page, "Текст статьи", "First paragraph");
+  await english("Язык блока 2");
+  await page
+    .getByRole("textbox", { name: "Описание фото" })
+    .fill("Summer morning");
+  await english("Язык блока 3");
+  await writeSection(page, "Текст 3", "End of the article");
+  await english("Язык SEO");
+  await page
+    .getByRole("textbox", { name: "Метаописание" })
+    .fill("Summer in the city");
+  await page.getByRole("textbox", { name: "Адрес статьи" }).fill(slug);
+  await saveAndReopen(page);
+}
+
+export async function deleteFromEditor(page, title) {
+  await button(page, "Удалить статью · " + title).click();
+  await button(page.getByRole("alertdialog"), "Удалить статью").click();
+  await page
+    .getByText("У этого профиля пока нет публикаций.", { exact: true })
+    .waitFor();
+}
+
+export async function publishHeadings(page, title, headings, paragraphs) {
   await openPublicationEditor(page, title);
   const editor = page.getByRole("textbox", {
     name: "Текст статьи",
@@ -472,9 +548,29 @@ export async function publishHeadings(page, title, headings) {
     await editor.getByRole("heading", { name, level, exact: true }).waitFor();
     await page.keyboard.press("Enter");
   }
+  async function writeParagraphs() {
+    for (const paragraph of paragraphs) {
+      if (paragraph) await page.keyboard.insertText(paragraph);
+      await page.keyboard.press("Enter");
+    }
+  }
+  await writeParagraphs();
+  await addSection(page, "Текст");
+  await writeSection(page, "Текст 2", "Отдельный блок");
+  await addSection(page, "Текст");
+  await page.getByRole("textbox", { name: "Текст 3", exact: true }).click();
+  await page.keyboard.press("/");
+  await page.getByRole("option", { name: "Заголовок H3", exact: true }).click();
+  await page.keyboard.insertText("Закрытая глава");
+  await page.keyboard.press("Enter");
+  await writeParagraphs();
+  await button(page, "Закрыть блок 3").click();
+  await button(page, "Открыть блок для всех 3").waitFor();
   await button(page, "Опубликовать статью").click();
   await page.waitForURL("**/edit/*");
   await page.reload({ waitUntil: "domcontentloaded" });
+  await editor.waitFor();
+  await saveAndReopen(page);
   return link(page, "Открыть статью").getAttribute("href");
 }
 
@@ -550,7 +646,7 @@ export async function publish(
   await insertPublicCarousel(page);
   await addSection(page, "Файл для скачивания", {
     ...attachment,
-    name: "public.png",
+    name: "public.avif",
   });
   await addSection(page, "Текст");
   await writeSection(page, "Текст 5", sections[2]);
@@ -574,6 +670,9 @@ export async function publish(
   await photo.setFiles({ ...attachment, name: "inline-" + attachment.name });
   const inline = page.getByRole("group", { name: "Фото 7", exact: true });
   await inline
+    .getByRole("textbox", { name: "Описание фото" })
+    .fill("Закрытая подпись");
+  await inline
     .getByRole("button", { name: "Открыть inline-" + attachment.name })
     .waitFor();
   await page
@@ -583,19 +682,15 @@ export async function publish(
   await button(page, "Разделитель").click();
   await addSection(page, "Текст");
   await writeSection(page, "Текст 11", "Послесловие");
-  async function saveAndReopen() {
-    await button(page, "Сохранить изменения").click();
-    await page.getByText("Изменения сохранены.", { exact: true }).waitFor();
-    await page.reload({ waitUntil: "domcontentloaded" });
-  }
-  await saveAndReopen();
+  await saveAndReopen(page);
   await button(page, "Открыть блок для всех 11").click();
-  await saveAndReopen();
+  await saveAndReopen(page);
   await button(page, "Закрыть блок 11").waitFor();
   await page
     .getByRole("group", { name: "Видео 2", exact: true })
     .locator("video")
     .waitFor();
+  await inline.scrollIntoViewIfNeeded();
   await inline.locator("img").waitFor();
   await page
     .getByRole("group", { name: "Разделитель 8", exact: true })

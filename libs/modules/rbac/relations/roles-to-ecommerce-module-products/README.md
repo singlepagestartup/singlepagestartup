@@ -19,6 +19,7 @@ Links roles to ecommerce products for access control.
 
 - `default`: renders the related product using its frontend variant.
 - `permanent`: a confirmed one-off digital purchase keeps this Role after delivery. Use this variant for one-off digital products. Recurring and physical purchases follow the ordinary order lifecycle.
+- `publication`: grants access to the articles linked to this product. A confirmed one-off purchase of any product kind keeps the role after delivery. Subscription access follows the paid period.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

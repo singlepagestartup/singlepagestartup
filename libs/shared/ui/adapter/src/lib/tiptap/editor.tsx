@@ -49,7 +49,7 @@ import {
 } from "lucide-react";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { toast } from "sonner";
-import { headingStyle } from "./content";
+import { articleTextStyle, headingStyle } from "./content";
 import { BlockMenu } from "./block-menu";
 import { DocumentWithMedia, Image, PhotoContext, Video, Slider } from "./image";
 import type { ITipTapEditorProps, ITipTapEditableProps } from "./view";
@@ -325,7 +325,11 @@ export function TipTapEditor(props: ITipTapEditorProps) {
       if (cursor) editor.commands.setTextSelection(cursor.from);
     },
     extensions: [
-      StarterKit.configure({ document: false, link: false }),
+      StarterKit.configure({
+        document: false,
+        link: false,
+        ...(blockMenu && { trailingNode: false }),
+      }),
       Link.configure({ openOnClick: false, autolink: true }),
       DocumentWithMedia,
       Image,
@@ -343,7 +347,7 @@ export function TipTapEditor(props: ITipTapEditorProps) {
         ...(props.disabled && { "aria-disabled": "true" }),
         class: cn(
           inline
-            ? "prose dark:prose-invert min-h-16 w-full max-w-none text-lg leading-8 text-foreground outline-none [&_p]:my-4 [&>p:first-child]:mt-0 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground"
+            ? [articleTextStyle, "min-h-8 outline-none"]
             : "prose dark:prose-invert w-full max-w-none min-h-32 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring",
           inline && headingStyle,
           inline ? props.contentClassName : props.className,

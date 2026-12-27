@@ -924,14 +924,21 @@ it("merges the latest complete Product selection, retaining independent orders a
       },
     },
   });
-  expect(
-    owners
-      .map(
-        (owner: { ecommerceModuleOrderId: string }) =>
-          owner.ecommerceModuleOrderId,
-      )
-      .sort(),
-  ).toEqual([guestFirst.order.id, guestSecond.order.id].sort());
+  // The archived cart keeps its owner link. Only active orders appear in the cart.
+  const ownedIds = owners.map(
+    (owner: { ecommerceModuleOrderId: string }) => owner.ecommerceModuleOrderId,
+  );
+  expect(ownedIds.sort()).toEqual(
+    [account.order.id, guestFirst.order.id, guestSecond.order.id].sort(),
+  );
+  const active = await f.services.order.find({
+    params: {
+      filters: { and: [{ column: "id", method: "inArray", value: ownedIds }] },
+    },
+  });
+  expect(active.map(({ id }: { id: string }) => id).sort()).toEqual(
+    [guestFirst.order.id, guestSecond.order.id].sort(),
+  );
   expect(await f.services.order.findById({ id: account.order.id })).toBeFalsy();
   for (const target of [guestFirst, guestSecond]) {
     const lines = await f.services.line.findSelection(

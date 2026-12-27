@@ -44,12 +44,14 @@ export * from "./lib/format-wallet-tokens";
 export * from "./lib/provider-models";
 export {
   richTextToPlainText,
+  isExternalArticleLink,
   publicPublicationImageId,
   publicPublicationVideoId,
   publicPublicationVideoPath,
   publicPublicationDownloadPath,
   publicPublicationDownloadId,
   publicPublicationImagePath,
+  isPublicationPhotoFile,
   publicationDraftImageId,
 } from "./lib/rich-text";
 

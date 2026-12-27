@@ -12,6 +12,7 @@ import {
 } from "@sps/blog/models/article/sdk/model";
 import {
   publicationAccessProductVariant,
+  route as productPlacementRoute,
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import {
@@ -38,6 +39,7 @@ import {
   type IPublicationWidgetInput,
   type IPublicationWorkspace,
 } from "@sps/rbac/models/subject/sdk/model";
+import { route as authorRoute } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
 import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
 import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
 import {
@@ -83,6 +85,19 @@ function sameText(
   second?: Record<string, string | undefined> | null,
 ) {
   return JSON.stringify(localized(first)) === JSON.stringify(localized(second));
+}
+
+function articleSeo(article: IArticle) {
+  const seo = article.metadata?.seo as IPublicationUpdateInput["seo"];
+  const result: NonNullable<IPublicationUpdateInput["seo"]> = {};
+  for (const field of ["title", "description"] as const) {
+    for (const locale of ["en", "ru"] as const) {
+      const value = seo?.[field]?.[locale];
+      if (typeof value === "string" && value.trim())
+        result[field] = { ...result[field], [locale]: value };
+    }
+  }
+  return result;
 }
 
 function articleUnavailable(): never {
@@ -212,14 +227,30 @@ export class Service {
     );
   }
 
+  private isPublication(article: IArticle) {
+    // A hidden article outside this workflow may have been withdrawn by an administrator.
+    if (article.variant === "hidden") {
+      const visibility = article.metadata?.publicationVisibility;
+      return visibility === "private" || visibility === "public";
+    }
+    return ["default", privatePublicationArticleVariant].includes(
+      article.variant,
+    );
+  }
+
+  private visibility(article: IArticle): IPublicationSummary["visibility"] {
+    const restricted =
+      article.variant === privatePublicationArticleVariant ||
+      (article.variant === "hidden" &&
+        article.metadata?.publicationVisibility === "private");
+    return restricted ? "private" : "public";
+  }
+
   private async managedArticle(scope: IArticleScope) {
     await this.assertProfile(scope);
     if (!(await this.ownsManagedArticle(scope))) return articleUnavailable();
     const article = await this.blog.article.findById({ id: scope.articleId });
-    if (
-      !article ||
-      !["default", privatePublicationArticleVariant].includes(article.variant)
-    ) {
+    if (!article || !this.isPublication(article)) {
       return articleUnavailable();
     }
     return article;
@@ -246,6 +277,10 @@ export class Service {
     if (!owner) {
       return new Set<string>();
     }
+    const article = await this.blog.article.findById({ id: articleId });
+    if (!article || article.variant === "hidden") {
+      return new Set<string>();
+    }
     return this.readProductRoles(owner, articleId);
   }
 
@@ -264,10 +299,8 @@ export class Service {
       slug: article.slug,
       title: localized(article.title),
       subtitle: localized(article.subtitle),
-      visibility:
-        article.variant === privatePublicationArticleVariant
-          ? "private"
-          : "public",
+      variant: article.variant,
+      visibility: this.visibility(article),
       productIds,
       productId: productIds.length === 1 ? productIds[0] : null,
       updatedAt: article.updatedAt.toISOString(),
@@ -397,6 +430,10 @@ export class Service {
           placementId: placement.id,
           orderIndex: placement.orderIndex,
           title: localized(widget.title),
+          ...(material?.kind === "media" &&
+            (widget.subtitle?.ru || widget.subtitle?.en) && {
+              caption: localized(widget.subtitle),
+            }),
           description: localized(widget.description),
           ...(material ? { material } : {}),
         };
@@ -407,13 +444,19 @@ export class Service {
         material ? [...publicationMaterialFileIds(material)] : [],
       ),
     );
-    const description = await this.publicationImages.forEditor(
-      article.id,
-      localized(article.description),
-    );
+    const [description, cover] = await Promise.all([
+      this.publicationImages.forEditor(
+        article.id,
+        localized(article.description),
+      ),
+      this.publicationImages.cover(article.id),
+    ]);
+    const seo = articleSeo(article);
     return {
       ...this.summary(article, linkedProductIds(access)),
       description: localized(description),
+      ...(cover && { cover }),
+      ...(Object.keys(seo).length && { seo }),
       privateWidgets,
       privateFiles: files.map(({ file, placement }) => ({
         id: file.id,
@@ -487,9 +530,7 @@ export class Service {
       const owner = ownersByArticle.get(article.id);
       const author = authorsByArticle.get(article.id);
       return (
-        ["default", privatePublicationArticleVariant].includes(
-          article.variant,
-        ) &&
+        this.isPublication(article) &&
         owner?.length === 1 &&
         owner[0].subjectId === props.subjectId &&
         owner[0].variant === publicationArticleOwnerVariant &&
@@ -525,10 +566,15 @@ export class Service {
     };
   }
 
-  private async requireRoles(scope: IProfileScope, productIds: string[]) {
-    const roles = await this.subject.authorPublicationProducts.resolveRoles(
+  private async requireRoles(
+    scope: IProfileScope,
+    productIds: string[],
+    added: string[] = [],
+  ) {
+    const roles = await this.subject.authorPublicationProducts.attachRoles(
       scope,
       productIds,
+      added,
     );
     if (roles.size !== productIds.length) {
       throw new Error("Not Found error. Publication product is unavailable");
@@ -542,13 +588,17 @@ export class Service {
     productId: string,
     roleId: string,
   ) {
-    await this.blog.articlesToEcommerceModuleProducts.create({
+    const placement = await this.blog.articlesToEcommerceModuleProducts.create({
       data: {
         articleId,
         ecommerceModuleProductId: productId,
         variant: publicationAccessProductVariant,
       },
     });
+    await this.subject.protectedContent.issueRecordPermissions(
+      [productPlacementRoute + "/" + placement.id],
+      [],
+    );
     await this.changeFileRole(fileIds, roleId, true);
   }
 
@@ -562,12 +612,66 @@ export class Service {
     }
   }
 
-  protected articleFields(input: IPublicationUpdateInput) {
+  private async setDraftAccess(
+    subjectId: string,
+    articleId: string,
+    hidden: boolean,
+  ) {
+    const path = articleRoute + "/" + articleId;
+    const access = this.subject.protectedContent;
+    const { permissions, links } = await access.grants([path], ["GET", "HEAD"]);
+    const owner = hidden
+      ? await access.personalRoleId(subjectId)
+      : await access.existingPersonalRoleId(subjectId);
+    // Never replace a custom policy with the author's publication defaults.
+    const expected = hidden
+      ? links.length === 0
+      : links.length === 1 && links[0].roleId === owner;
+    if (
+      permissions.length !== 1 ||
+      permissions[0].method !== "GET" ||
+      !expected
+    ) {
+      throw new Error("Conflict error. Article access has changed");
+    }
+    if (hidden) {
+      await access.issueRecordPermissions([path], [owner]);
+    } else {
+      await access.setRole(path, ["GET"], owner, false);
+      await access.issueRecordPermissions([path], []);
+    }
+  }
+
+  protected articleFields(input: IPublicationUpdateInput, article?: IArticle) {
+    const metadata = { ...article?.metadata };
+    if (input.seo) {
+      const seo = { ...(metadata.seo as Record<string, unknown>) };
+      for (const key of ["title", "description"] as const) {
+        const values = { ...(seo[key] as Record<string, string>) };
+        delete values.en;
+        delete values.ru;
+        Object.assign(values, input.seo[key]);
+        if (Object.keys(values).length) seo[key] = values;
+        else delete seo[key];
+      }
+      metadata.seo = seo;
+    }
+    let variant: string =
+      input.visibility === "private"
+        ? privatePublicationArticleVariant
+        : "default";
+    const wasHidden = article?.variant === "hidden";
+    const hidden = input.hidden ?? wasHidden;
+    if (hidden) {
+      variant = "hidden";
+      metadata.publicationVisibility = input.visibility;
+    } else if (wasHidden) {
+      delete metadata.publicationVisibility;
+    }
     return {
-      variant:
-        input.visibility === "private"
-          ? privatePublicationArticleVariant
-          : "default",
+      ...((input.seo || hidden || wasHidden) && { metadata }),
+      ...(input.slug && { slug: input.slug }),
+      variant,
       adminTitle: input.title.en || input.title.ru,
       title: input.title,
       subtitle: input.subtitle ?? {},
@@ -586,14 +690,19 @@ export class Service {
         "Validation error. Only private publications can use access products",
       );
     }
-    const slug = `article-${input.requestId}`;
+    const slug = input.slug ?? `article-${input.requestId}`;
     return this.subject.repository.withArticleFileLock(
-      [`publication-request:${input.requestId}`],
+      [`publication-request:${input.requestId}`, `publication-slug:${slug}`],
       async () => {
         await this.assertProfile(scope);
         const [existing] = await this.blog.article.find(filter({ slug }));
         const fields = this.articleFields(input);
         if (existing) {
+          if (
+            input.slug &&
+            existing.metadata?.publicationRequestId !== input.requestId
+          )
+            throw new Error("Conflict error. Article slug is already in use");
           return this.withArticleLock(existing.id, async () => {
             const [article, owned, access] = await Promise.all([
               this.blog.article.findById({ id: existing.id }),
@@ -603,7 +712,15 @@ export class Service {
             if (
               !article ||
               !owned ||
+              article.slug !== slug ||
+              !sameText(articleSeo(article).title, input.seo?.title) ||
+              !sameText(
+                articleSeo(article).description,
+                input.seo?.description,
+              ) ||
               article.variant !== fields.variant ||
+              !this.isPublication(article) ||
+              this.visibility(article) !== input.visibility ||
               !isDeepStrictEqual(linkedProductIds(access), productIds) ||
               !sameText(article.title, fields.title) ||
               !sameText(article.subtitle, fields.subtitle)
@@ -626,16 +743,30 @@ export class Service {
             return this.detail(scope.subjectId, article);
           });
         }
-        const roles = await this.requireRoles(scope, productIds);
+        const roles = await this.requireRoles(scope, productIds, productIds);
         const hasMedia =
           publicationInlineMediaSources(input.description).size > 0;
         const article = await this.blog.article.create({
           data: {
             slug,
             ...fields,
+            ...(input.slug && {
+              metadata: {
+                ...fields.metadata,
+                publicationRequestId: input.requestId,
+              },
+            }),
             description: hasMedia ? {} : fields.description,
           },
         });
+        const access = this.subject.protectedContent;
+        const readers = input.hidden
+          ? [await access.personalRoleId(scope.subjectId)]
+          : [];
+        await access.issueRecordPermissions(
+          [articleRoute + "/" + article.id],
+          readers,
+        );
         const resolved = await this.publicationImages.resolve(
           article.id,
           input,
@@ -658,13 +789,17 @@ export class Service {
             variant: publicationArticleOwnerVariant,
           },
         });
-        await this.authors.create({
+        const author = await this.authors.create({
           data: {
             profileId: scope.profileId,
             blogModuleArticleId: article.id,
             variant: "default",
           },
         });
+        await access.issueRecordPermissions(
+          [authorRoute + "/" + author.id],
+          [],
+        );
         for (const [productId, roleId] of roles) {
           await this.attachProduct(article.id, [], productId, roleId);
         }
@@ -707,6 +842,7 @@ export class Service {
 
   private async rolesForNewContent(
     scope: IArticleScope,
+    article: IArticle,
     placements: readonly IPlacement[],
     existingFilePlacementIds?: readonly string[],
   ) {
@@ -715,7 +851,10 @@ export class Service {
       (await this.files(scope.subjectId, scope.articleId)).map(
         ({ placement }) => placement.id,
       );
-    const access = await this.accessProducts(scope.articleId);
+    const access =
+      article.variant === "hidden"
+        ? []
+        : await this.accessProducts(scope.articleId);
     const roles = await this.requireRoles(scope, linkedProductIds(access));
     const grants = this.subject.protectedContent;
     if (!placements.length && !filePlacementIds.length) {
@@ -745,7 +884,7 @@ export class Service {
       if (placements.length || files.length) {
         await this.existingRoles(
           scope.subjectId,
-          linkedProductIds(access),
+          article.variant === "hidden" ? [] : linkedProductIds(access),
           placements,
           files.map(({ placement }) => placement.id),
         );
@@ -768,6 +907,13 @@ export class Service {
   ) {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
+      if (input.slug && input.slug !== article.slug) {
+        const [existing] = await this.blog.article.find(
+          filter({ slug: input.slug }),
+        );
+        if (existing)
+          throw new Error("Conflict error. Article slug is already in use");
+      }
       const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
       const widgetGrants = this.subject.publicationGrants;
       const [access, placements, files] = await Promise.all([
@@ -775,6 +921,9 @@ export class Service {
         widgetService.privatePlacements(article.id),
         this.files(scope.subjectId, article.id),
       ]);
+      const wasHidden = article.variant === "hidden";
+      const hidden = input.hidden ?? wasHidden;
+      const statusChanged = hidden !== wasHidden;
       const previousProductIds = linkedProductIds(access);
       const requested = requestedProductIds(input);
       if (input.productId !== undefined && previousProductIds.length > 1) {
@@ -814,8 +963,12 @@ export class Service {
         localized(article.description),
       );
       let roles: Map<string, string> | undefined;
-      if (requested !== undefined) {
-        roles = await this.requireRoles(scope, requested);
+      if (requested !== undefined || statusChanged) {
+        roles = await this.requireRoles(
+          scope,
+          productIds,
+          productIds.filter((id) => !previousProductIds.includes(id)),
+        );
       }
       const removesProduct = previousProductIds.some(
         (id) => !productIds.includes(id),
@@ -831,11 +984,12 @@ export class Service {
       if (
         removedPlacements.length ||
         removesProduct ||
+        statusChanged ||
         (makePublic && files.length)
       ) {
         const { roleIds, productRoles } = await this.existingRoles(
           scope.subjectId,
-          previousProductIds,
+          wasHidden ? [] : previousProductIds,
           placements,
           files.map(({ placement }) => placement.id),
         );
@@ -855,7 +1009,7 @@ export class Service {
           }
         }
         if (roles) {
-          const retainedRoles = new Set(roles.values());
+          const retainedRoles = new Set(hidden ? [] : roles.values());
           removedRoles = productRoles.filter((id) => !retainedRoles.has(id));
         }
       }
@@ -884,7 +1038,16 @@ export class Service {
         const addedRoleIds: string[] = [];
         for (const [productId, roleId] of roles) {
           if (!linksByProduct.has(productId)) {
-            await this.attachProduct(article.id, fileIds, productId, roleId);
+            await this.attachProduct(
+              article.id,
+              hidden ? [] : fileIds,
+              productId,
+              roleId,
+            );
+          } else if (wasHidden && !hidden) {
+            await this.changeFileRole(fileIds, roleId, true);
+          }
+          if (!hidden && (wasHidden || !linksByProduct.has(productId))) {
             addedRoleIds.push(roleId);
           }
         }
@@ -900,12 +1063,18 @@ export class Service {
           input.orderedPlacementIds,
         );
       }
+      if (statusChanged) {
+        await this.setDraftAccess(scope.subjectId, article.id, hidden);
+      }
       const updated = await this.blog.article.update({
         id: article.id,
-        data: this.articleFields({
-          ...input,
-          description: resolved.description,
-        }),
+        data: this.articleFields(
+          {
+            ...input,
+            description: resolved.description,
+          },
+          article,
+        ),
       });
       if (!updated) return articleUnavailable();
       await this.publicationImages.apply(article.id, resolved);
@@ -915,8 +1084,9 @@ export class Service {
 
   private async privateArticle(scope: IArticleScope) {
     const article = await this.managedArticle(scope);
-    if (article.variant !== privatePublicationArticleVariant)
+    if (this.visibility(article) !== "private") {
       return articleUnavailable();
+    }
     return article;
   }
 
@@ -993,6 +1163,7 @@ export class Service {
           !input.placementId &&
           saved &&
           sameText(saved.widget.title, input.title) &&
+          sameText(saved.widget.subtitle, input.caption) &&
           sameText(saved.widget.description, input.description)
         ) {
           const currentMaterial = await widgetService.publicationMaterial(
@@ -1018,6 +1189,8 @@ export class Service {
         : undefined;
       const material =
         input.material === undefined ? previousMaterial : input.material;
+      if (input.caption && material?.kind !== "media")
+        throw new Error("Validation error. Only media can have a caption");
       const hasBody = Boolean(input.description.en || input.description.ru);
       const hasTitle = Boolean(input.title.en || input.title.ru);
       if (material && (hasTitle || hasBody)) {
@@ -1045,6 +1218,7 @@ export class Service {
         articleId: article.id,
         orderIndex: input.orderIndex,
         title: input.title,
+        ...(input.caption && { subtitle: input.caption }),
         description: input.description,
       };
       const { placement } = input.placementId
@@ -1102,7 +1276,11 @@ export class Service {
         );
         await this.subject.repository.removeRecordPermissions(previousPaths);
         if (input.placementId && input.material) {
-          const eligible = await this.rolesForNewContent(scope, placements);
+          const eligible = await this.rolesForNewContent(
+            scope,
+            article,
+            placements,
+          );
           const { links } = await this.subject.protectedContent.grants(
             [`${widgetRoute}/${widgetId}`],
             ["GET"],
@@ -1119,7 +1297,7 @@ export class Service {
         }
       }
       if (!input.placementId) {
-        const roles = await this.rolesForNewContent(scope, placements);
+        const roles = await this.rolesForNewContent(scope, article, placements);
         await this.subject.publicationGrants.setPlacementRoles(
           [placement],
           roles,
@@ -1161,6 +1339,7 @@ export class Service {
         );
       const roles = await this.rolesForNewContent(
         scope,
+        article,
         placements,
         files.map(({ placement }) => placement.id),
       );

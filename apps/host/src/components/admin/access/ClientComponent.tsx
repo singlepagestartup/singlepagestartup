@@ -1,7 +1,13 @@
 "use client";
 import { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
 import { route } from "@sps/rbac/models/subject/sdk/model";
-import { isCurrentSubject } from "@sps/shared-frontend-client-api";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { toast } from "sonner";
+import { useCallback, type ReactNode } from "react";
+import {
+  PublicReadPermissionProvider,
+  isCurrentSubject,
+} from "@sps/shared-frontend-client-api";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
@@ -33,5 +39,43 @@ export function Component(props: IComponentProps) {
     >
       {props.children}
     </RbacModuleSubject>
+  );
+}
+
+export function PublicReadPermission({
+  language,
+  children,
+}: {
+  language: string;
+  children: ReactNode;
+}) {
+  const { mutateAsync } = rbacModuleSubjectApi.createPublicReadPermission();
+  const grantPublicRead = useCallback(
+    async function grant(record: { route: string; id: string }) {
+      try {
+        await mutateAsync(record);
+      } catch {
+        // The first request committed. Retrying must never insert another row.
+        toast.error(
+          language === "ru"
+            ? "Запись создана, но открыть доступ не удалось"
+            : "Record saved, but public access could not be granted",
+          {
+            description: record.route + "/" + record.id,
+            duration: Infinity,
+            action: {
+              label: language === "ru" ? "Повторить" : "Retry",
+              onClick: () => void grant(record),
+            },
+          },
+        );
+      }
+    },
+    [language, mutateAsync],
+  );
+  return (
+    <PublicReadPermissionProvider value={grantPublicRead}>
+      {children}
+    </PublicReadPermissionProvider>
   );
 }

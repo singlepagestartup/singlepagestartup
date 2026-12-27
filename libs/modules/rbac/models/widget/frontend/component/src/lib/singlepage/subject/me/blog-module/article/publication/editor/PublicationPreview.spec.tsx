@@ -7,10 +7,13 @@
  * remove the protected media when the preview represents a guest.
  */
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
 import type { ISectionDraft } from "./Fields";
-import { PublicationPreview } from "./PublicationPreview";
+import {
+  PublicationPreview,
+  type TPreviewAudience,
+} from "./PublicationPreview";
 
 const mockDownload = jest.fn();
 jest.mock("server-only", () => ({}));
@@ -94,7 +97,7 @@ afterEach(() => {
 });
 
 it("previews draft text and files only for the selected audience", async () => {
-  const { container } = render(
+  const preview = (audience: TPreviewAudience) => (
     <PublicationPreview
       author="Editor"
       access="private"
@@ -102,13 +105,14 @@ it("previews draft text and files only for the selected audience", async () => {
       widgets={widgets}
       saved={saved}
       selected={selected}
-      language="en"
+      audience={audience}
       locale="en"
       resolvePhotoSrc={(src) =>
         src === photo ? `blob:${window.location.origin}/photo` : undefined
       }
-    />,
+    />
   );
+  const { container, rerender } = render(preview("reader"));
   expect(container.querySelector("article[data-id]")).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Unsaved title" })).toBeVisible();
   expect(screen.getByText("Public introduction")).toBeVisible();
@@ -132,10 +136,7 @@ it("previews draft text and files only for the selected audience", async () => {
   expect(screen.queryByText("removed.txt")).not.toBeInTheDocument();
   expect(mockDownload).not.toHaveBeenCalled();
 
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Guest" }), {
-    button: 0,
-    ctrlKey: false,
-  });
+  rerender(preview("guest"));
   expect(screen.getByRole("heading", { name: "Unsaved title" })).toBeVisible();
   expect(screen.queryByText("Unsaved protected text")).not.toBeInTheDocument();
   expect(screen.queryByText("notes.txt")).not.toBeInTheDocument();

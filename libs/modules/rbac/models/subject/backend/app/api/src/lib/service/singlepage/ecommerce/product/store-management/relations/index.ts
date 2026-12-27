@@ -1,7 +1,15 @@
+import { route as productsToFileStorageModuleFilesRoute } from "@sps/ecommerce/relations/products-to-file-storage-module-files/sdk/model";
+import { route as categoriesToProductsRoute } from "@sps/ecommerce/relations/categories-to-products/sdk/model";
+import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import { route as storesToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
 import type { IModel as IAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
 import type { IModel as IAttributeKey } from "@sps/ecommerce/models/attribute-key/sdk/model";
 import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import type { IModel as IFile } from "@sps/file-storage/models/file/sdk/model";
+import {
+  route as filesRoute,
+  type IModel as IFile,
+} from "@sps/file-storage/models/file/sdk/model";
 import type {
   IStoreProductAttribute,
   IStoreProductAttributeOption,
@@ -142,14 +150,20 @@ export class Relations {
     const links = await this.mediaLinks(productId);
     const orderIndex =
       links.reduce((last, link) => Math.max(last, link.orderIndex), -1) + 1;
-    return this.ecommerce.productsToFileStorageModuleFiles.create({
-      data: {
-        productId,
-        fileStorageModuleFileId: fileId,
-        orderIndex,
-        variant: "default",
-      },
-    });
+    const placement =
+      await this.ecommerce.productsToFileStorageModuleFiles.create({
+        data: {
+          productId,
+          fileStorageModuleFileId: fileId,
+          orderIndex,
+          variant: "default",
+        },
+      });
+    await this.subject.repository.issueRecordPermissions([
+      productsToFileStorageModuleFilesRoute + "/" + placement.id,
+      filesRoute + "/" + fileId,
+    ]);
+    return placement;
   }
 
   async attachCategory(productId: string, categoryId: string) {
@@ -163,9 +177,12 @@ export class Relations {
       criteria({ productId, categoryId }),
     );
     if (!current) {
-      await this.ecommerce.categoriesToProducts.create({
+      const link = await this.ecommerce.categoriesToProducts.create({
         data: { productId, categoryId },
       });
+      await this.subject.repository.issueRecordPermissions([
+        categoriesToProductsRoute + "/" + link.id,
+      ]);
     }
   }
 
@@ -485,15 +502,20 @@ export class Relations {
         const attribute = await ecommerce.attribute.create({
           data: { ...featureValue(key, change.value), adminTitle: key.slug },
         });
-        await ecommerce.attributeKeysToAttributes.create({
+        const keyLink = await ecommerce.attributeKeysToAttributes.create({
           data: { attributeId: attribute.id, attributeKeyId: key.id },
         });
-        await ecommerce.storesToProductsToAttributes.create({
+        const offerLink = await ecommerce.storesToProductsToAttributes.create({
           data: {
             storesToProductsId: change.offerId,
             attributeId: attribute.id,
           },
         });
+        await this.subject.repository.issueRecordPermissions([
+          attributesRoute + "/" + attribute.id,
+          attributeKeysToAttributesRoute + "/" + keyLink.id,
+          storesToProductsToAttributesRoute + "/" + offerLink.id,
+        ]);
         return;
       }
       case "remove-attribute":

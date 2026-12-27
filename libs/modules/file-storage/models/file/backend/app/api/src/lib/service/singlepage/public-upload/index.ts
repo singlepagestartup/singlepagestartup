@@ -362,8 +362,12 @@ export class PublicUpload {
         schedule: {
           keys: [key],
           select: (states) =>
+            // Another writer may have committed between states() and reserve().
+            // Never replace a receipt that now identifies its saved file.
             states.flatMap((row) =>
-              row.finishedAt
+              row.finishedAt &&
+              row.receipt === state.receipt &&
+              row.payload === state.payload
                 ? [
                     {
                       key,

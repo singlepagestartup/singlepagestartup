@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
 import {
   publicPublicationImageId,
+  isExternalArticleLink,
+  NEXT_PUBLIC_HOST_SERVICE_URL,
   publicPublicationDownloadId,
   publicPublicationVideoId,
   publicationDraftImageId,
@@ -209,7 +211,38 @@ function richText(
     if (node.attrs !== undefined) {
       if (!record(node.attrs)) invalid("Invalid Article node attributes");
       const attributes = node.attrs;
-      if (node.type === "heading") {
+      if (node.type === "doc" && publicationMedia) {
+        exact(attributes, ["textBlockStarts", "missingTextBlocks"]);
+        const missing = attributes.missingTextBlocks;
+        if (
+          missing !== undefined &&
+          (!Array.isArray(missing) ||
+            missing.length > 2000 ||
+            missing.some(
+              (index, i) =>
+                !Number.isSafeInteger(index) ||
+                index < 0 ||
+                index >
+                  (Array.isArray(node.content) ? node.content.length : 0) + i ||
+                (i > 0 && index <= missing[i - 1]),
+            ))
+        )
+          invalid("Invalid translation positions");
+        const starts = attributes.textBlockStarts;
+        const length = Array.isArray(node.content) ? node.content.length : 0;
+        if (
+          starts !== undefined &&
+          (!Array.isArray(starts) ||
+            starts.some(
+              (index, i) =>
+                !Number.isSafeInteger(index) ||
+                index <= 0 ||
+                index >= length ||
+                (i > 0 && index <= starts[i - 1]),
+            ))
+        )
+          invalid("Invalid publication text block boundaries");
+      } else if (node.type === "heading") {
         exact(attributes, ["level"]);
         if (
           !Number.isInteger(attributes.level) ||
@@ -291,7 +324,13 @@ function richText(
           // Pasting a link also imports the source page's CSS classes and rel.
           // Keep the destination and title, never the source site's styling.
           delete mark.attrs.class;
-          mark.attrs.rel = "noopener noreferrer nofollow";
+          if (isExternalArticleLink(href, NEXT_PUBLIC_HOST_SERVICE_URL)) {
+            mark.attrs.target = "_blank";
+            mark.attrs.rel = "noopener noreferrer nofollow";
+          } else {
+            delete mark.attrs.target;
+            delete mark.attrs.rel;
+          }
         } else if (
           mark.attrs !== undefined &&
           (!record(mark.attrs) || Object.keys(mark.attrs).length)
@@ -383,14 +422,19 @@ export function parseArticleContent(
   );
   const subtitle =
     value.subtitle === undefined ? {} : localeMap(value.subtitle, "subtitle");
-  for (const locale of ["en", "ru"] as const) {
-    if (!title[locale] && !description[locale] && !subtitle[locale]) continue;
-    if (!title[locale] || !description[locale])
-      throw new ArticleContentError(
-        "A translation needs a title and body",
-        "required",
-        [title[locale] ? "description" : "title", locale],
-      );
+  if (!publicationMedia || value.hidden !== true) {
+    for (const locale of ["en", "ru"] as const) {
+      if (!title[locale] && !description[locale] && !subtitle[locale]) {
+        continue;
+      }
+      if (!title[locale] || !description[locale]) {
+        throw new ArticleContentError(
+          "A translation needs a title and body",
+          "required",
+          [title[locale] ? "description" : "title", locale],
+        );
+      }
+    }
   }
   if (!Object.keys(title).length)
     invalid("Article title and body are required", "required");

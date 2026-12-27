@@ -12,6 +12,10 @@ import {
 } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
+import {
+  NEXT_PUBLIC_HOST_SERVICE_URL,
+  isExternalArticleLink,
+} from "@sps/shared-utils";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
 import { Button } from "@sps/shared-ui-shadcn/button";
@@ -21,10 +25,25 @@ import { mediaSource, type TResolvePhotoSrc } from "./photo-source";
 export const headingStyle =
   "[&_:is(h2,h3,h4,h5)_a]:[font-weight:inherit] [&_:is(h2,h3,h4,h5)_a]:text-inherit [&_:is(h2,h3,h4,h5)_a]:no-underline [&_:is(h2,h3,h4,h5)_a:hover]:underline [&_h5]:font-semibold";
 
+export const articleTitleStyle =
+  "text-balance break-words text-3xl font-semibold leading-tight tracking-normal sm:text-4xl lg:text-5xl";
+
+// The same text can appear in the editor, the article or an access-controlled slot.
+// Scope typography to rich text so embedded widgets retain their own styles.
+export const articleTextStyle = [
+  "w-full min-w-0 break-words whitespace-pre-wrap text-sm leading-5 text-foreground lg:text-base lg:leading-6",
+  "[&>p]:my-0 [&>:is(h1,h2,h3,h4,h5,h6)]:mt-0 [&>:is(h1,h2,h3,h4,h5,h6)]:mb-3 [&>:is(h1,h2,h3,h4,h5,h6)]:font-semibold",
+  "[&>h1]:text-3xl [&>h2]:text-2xl [&>h3]:text-xl [&>h4]:text-lg [&>h5]:text-base [&>h6]:text-sm",
+  "[&>:is(p,ul,ol,blockquote)_a]:font-medium [&>:is(p,ul,ol,blockquote)_a]:underline [&>:is(p,ul,ol,blockquote)_a]:underline-offset-2",
+  "[&>ul]:list-disc [&>ol]:list-decimal [&>:is(ul,ol)]:ps-6 [&_li>ul]:list-disc [&_li>ol]:list-decimal [&_li>:is(ul,ol)]:ps-6",
+  "[&>blockquote]:border-s-2 [&>blockquote]:border-primary/40 [&>blockquote]:ps-4 [&>blockquote]:text-muted-foreground [&>blockquote]:italic",
+  "[&>pre]:overflow-x-auto [&>pre]:rounded-lg [&>pre]:bg-muted [&>pre]:p-4 [&>pre]:text-sm [&>hr]:my-4",
+].join(" ");
+
 export interface ITipTapContentProps {
   value: string | JSONContent | JSONContent[];
   className?: string;
-  typography?: "prose" | "inherit";
+  typography?: "prose" | "inherit" | "article";
   resolvePhotoSrc?: TResolvePhotoSrc;
   sliders?: Record<number, ReactNode>;
   protectedBlocks?: Record<number, ReactNode>;
@@ -82,7 +101,7 @@ function safeHref(value: unknown): string | undefined {
   }
 }
 
-function renderMarks(node: JSONContent): ReactNode {
+function renderMarks(node: JSONContent, article: boolean): ReactNode {
   let content: ReactNode = typeof node.text === "string" ? node.text : "";
 
   for (const mark of Array.isArray(node.marks) ? node.marks : []) {
@@ -107,7 +126,12 @@ function renderMarks(node: JSONContent): ReactNode {
       case "link": {
         const href = safeHref(mark.attrs?.href);
         if (!href) break;
-        const target = mark.attrs?.target === "_blank" ? "_blank" : undefined;
+        const external =
+          article && isExternalArticleLink(href, NEXT_PUBLIC_HOST_SERVICE_URL);
+        const target =
+          external || (!article && mark.attrs?.target === "_blank")
+            ? "_blank"
+            : undefined;
         const storedRel =
           typeof mark.attrs?.rel === "string"
             ? mark.attrs.rel.split(/\s+/)
@@ -124,6 +148,7 @@ function renderMarks(node: JSONContent): ReactNode {
               ].includes(value),
             ),
             ...(target ? ["noopener", "noreferrer"] : []),
+            ...(external ? ["nofollow"] : []),
           ]),
         ).join(" ");
         content = (
@@ -143,14 +168,20 @@ function renderNode(
   node: JSONContent,
   options: Pick<
     ITipTapContentProps,
-    "resolvePhotoSrc" | "sliders" | "language" | "protectedBlocks" | "downloads"
+    | "typography"
+    | "resolvePhotoSrc"
+    | "sliders"
+    | "language"
+    | "protectedBlocks"
+    | "downloads"
   >,
   depth = 0,
 ): ReactNode {
   if (!node || typeof node !== "object" || depth > 100) return null;
   const { resolvePhotoSrc, sliders, language, protectedBlocks, downloads } =
     options;
-  if (node.type === "text") return renderMarks(node);
+  if (node.type === "text")
+    return renderMarks(node, options.typography === "article");
 
   const children = Array.isArray(node.content)
     ? node.content.map((child, index) => (
@@ -258,15 +289,31 @@ function renderNode(
     }
     case "image": {
       const src = mediaSource(node.attrs?.src, "image", resolvePhotoSrc);
-      return src ? (
+      if (!src) return null;
+      const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
+      const caption = options.typography === "article" && alt.trim();
+      const image = (
         <img
           src={src}
-          alt={typeof node.attrs?.alt === "string" ? node.attrs.alt : ""}
+          alt={alt}
           loading="lazy"
           decoding="async"
-          className="not-prose mx-auto my-5 max-h-[60vh] w-full rounded-xl object-contain"
+          className={cn(
+            "not-prose mx-auto max-h-[60vh] w-full rounded-xl object-contain",
+            !caption && "my-5",
+          )}
         />
-      ) : null;
+      );
+      return caption ? (
+        <figure className="not-prose my-5">
+          {image}
+          <figcaption className="mt-2 text-sm leading-5 text-muted-foreground">
+            {caption}
+          </figcaption>
+        </figure>
+      ) : (
+        image
+      );
     }
     case "copyButton":
       return (
@@ -301,9 +348,11 @@ export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
       <div
         ref={ref}
         className={cn(
-          typography === "inherit"
-            ? "space-y-1 wrap-break-word [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-s [&_blockquote]:ps-3 [&_ol]:list-decimal [&_ol]:ps-5 [&_pre]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:ps-5"
-            : "w-full prose mx-auto focus:outline-hidden",
+          typography === "article"
+            ? articleTextStyle
+            : typography === "inherit"
+              ? "space-y-1 wrap-break-word [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-s [&_blockquote]:ps-3 [&_ol]:list-decimal [&_ol]:ps-5 [&_pre]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:ps-5"
+              : "w-full prose mx-auto focus:outline-hidden",
           headingStyle,
           className,
         )}
@@ -314,6 +363,7 @@ export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
           content.map((node, index) => (
             <Fragment key={index}>
               {renderNode(node, {
+                typography,
                 resolvePhotoSrc,
                 sliders,
                 language,
@@ -324,6 +374,7 @@ export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
           ))
         ) : (
           renderNode(content, {
+            typography,
             resolvePhotoSrc,
             sliders,
             language,

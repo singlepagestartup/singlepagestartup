@@ -31,8 +31,12 @@ export function action(props: IProps) {
       topics: [
         "ecommerce.products",
         "ecommerce.stores-to-products",
+        "ecommerce.stores-to-products-to-attributes",
         "ecommerce.stores-to-products-to-stores-to-products",
+        "ecommerce.stores-to-attributes",
         "ecommerce.attributes",
+        "ecommerce.attributes-to-billing-module-currencies",
+        "billing.currencies",
         "ecommerce.attribute-keys",
         "ecommerce.attribute-keys-to-attributes",
         "ecommerce.products-to-attributes",
@@ -43,12 +47,12 @@ export function action(props: IProps) {
         "rbac.roles",
       ],
     },
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const headers = saturateHeaders(props.options?.headers);
       return api.quote({
         ...props,
         host: clientHost,
-        options: { ...props.options, headers },
+        options: { ...props.options, headers, signal },
       });
     },
   });

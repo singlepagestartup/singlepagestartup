@@ -262,6 +262,13 @@ export function createMetadataContext(
           record.id,
           true,
         )) {
+          // Inline media and private attachments are never article covers.
+          if (
+            current === "blog.articles" &&
+            name === "blog.articles-to-file-storage-module-files" &&
+            link.variant !== "default"
+          )
+            continue;
           const id = link[relation.targetKey];
           if (typeof id === "string")
             linked.push(...(await read(relation.target, "id", id)));
@@ -317,6 +324,20 @@ export function createMetadataContext(
         const image = fileImage(records[0], language);
         if (image) images.set(image.url, image);
         return image?.url;
+      }
+      if (
+        source === "blog.articles" &&
+        reference.path.length === 1 &&
+        ["title", "subtitle"].includes(reference.path[0])
+      ) {
+        const field = reference.path[0] === "title" ? "title" : "description";
+        const override = metadataPathValue(
+          records[0],
+          ["metadata", "seo", field],
+          language,
+        );
+        if (typeof override === "string" && override.trim())
+          return plainText(override);
       }
       const value = metadataPathValue(records[0], reference.path, language);
       return typeof value === "string" ? plainText(value) : value;

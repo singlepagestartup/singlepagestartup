@@ -160,7 +160,7 @@ cannot represent. Cite the applicable shared component in the finding.
 
 ## Dependency boundaries
 
-For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
+Review backend changes against the [backend implementation contract](../../contracts/engineering/backend-code-style.md).
 
 Read `.agents/contracts/engineering/module-dependencies.md` and check changed
 modules against its confirmed top-to-bottom order. For each cross-module import

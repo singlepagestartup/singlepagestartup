@@ -1,15 +1,13 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import Link from "next/link";
-import { internationalization } from "@sps/shared-configuration";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import {
   NEXT_PUBLIC_API_SERVICE_URL,
   publicPublicationDownloadId,
-  saveLanguageContext,
 } from "@sps/shared-utils";
-import { FilePreview, Icon } from "@sps/ui-adapter";
+import { articleTitleStyle } from "@sps/ui-adapter/tiptap";
+import { FilePreview } from "@sps/ui-adapter";
 import type { IArticleHeading, IClientComponentProps } from "./interface";
 
 // Do not retain headings or offers from a previous reader after a session change.
@@ -84,74 +82,62 @@ export function Component(props: IClientComponentProps) {
       )}
     >
       <header className="min-w-0 max-w-4xl">
-        {!props.preview && (
+        {!props.preview && props.categories && (
           <nav
-            aria-label={ru ? "Навигация статьи" : "Article breadcrumb"}
-            className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
+            aria-label={ru ? "Категории статьи" : "Article categories"}
+            className="mb-6 empty:hidden"
           >
-            <Link
-              href={saveLanguageContext(
-                "/blog",
-                props.language,
-                internationalization.languages,
-              )}
-              className={`inline-flex min-h-11 items-center gap-2 rounded-lg hover:underline ${focus}`}
-            >
-              <Icon name="arrow-right" className="rotate-180" />
-              {ru ? "Блог фреймворка" : "The Framework journal"}
-            </Link>
             {props.categories}
           </nav>
         )}
-        <h1 className="mt-6 text-balance break-words text-3xl font-semibold leading-tight tracking-normal sm:text-4xl lg:text-5xl">
-          {props.title}
-        </h1>
+        <h1 className={articleTitleStyle}>{props.title}</h1>
         {props.subtitle && (
           <div className="mt-5 max-w-3xl">{props.subtitle}</div>
-        )}
-        {(props.author || props.dateLabel) && (
-          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-            {props.author}
-            {props.dateLabel && (
-              <time
-                dateTime={props.dateTime}
-                className="text-xs text-muted-foreground"
-              >
-                {props.dateLabel}
-              </time>
-            )}
-          </div>
         )}
       </header>
       <div
         className={cn(
-          "grid min-w-0 items-start gap-6 lg:gap-10",
-          (headings.length > 0 || props.authorCard) &&
+          "grid min-w-0 grid-cols-1 items-start gap-6 lg:gap-10",
+          !props.preview &&
+            (headings.length > 0 || props.authorCard) &&
             "lg:grid-cols-[minmax(0,1fr)_19.2rem]",
         )}
       >
-        <div className="group/article-content min-w-0 space-y-8 [&_a]:[overflow-wrap:anywhere]">
-          <div
-            ref={body}
-            className="min-w-0 space-y-8 [&_h2]:scroll-mt-28 [&_h3]:scroll-mt-28"
-          >
-            <div className="min-w-0 rounded-3xl border border-border bg-card p-5 sm:p-8">
-              {props.media}
+        <div className="group/article-content contents min-w-0 lg:block lg:space-y-8 [&_a]:[overflow-wrap:anywhere]">
+          {props.media}
+          <div className="order-1 min-w-0 space-y-8">
+            <div
+              ref={body}
+              className="min-w-0 space-y-8 [&_:is(h2,h3,h4,h5)]:scroll-mt-28"
+            >
               {props.body && (
-                <div className="mt-8 min-w-0 break-words [&_pre]:max-w-full [&_pre]:overflow-x-auto">
+                <div className="min-w-0 rounded-3xl border border-border bg-card p-5 break-words sm:p-8 [&>div>:first-child]:mt-0 [&>div>:last-child]:mb-0 [&_pre]:max-w-full [&_pre]:overflow-x-auto">
                   {props.body}
                 </div>
               )}
+              {props.publicContent}
             </div>
-            {props.publicContent}
+            {props.content}
+            {(props.author || props.dateLabel) && (
+              <footer className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-border bg-card px-5 py-4 text-sm sm:px-8">
+                {props.author}
+                {props.dateLabel && (
+                  <time
+                    dateTime={props.dateTime}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {props.dateLabel}
+                  </time>
+                )}
+              </footer>
+            )}
+            {props.commentsContent}
           </div>
-          {props.content}
-          {props.commentsContent}
         </div>
-        {(headings.length > 0 || props.authorCard) && (
+        {!props.preview && (headings.length > 0 || props.authorCard) && (
           <aside
             aria-label={ru ? "Материалы статьи" : "Article resources"}
-            className="order-first min-w-0 space-y-6 lg:order-last"
+            className="contents min-w-0 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:space-y-6 lg:overflow-y-auto"
           >
             {headings.length > 0 && (
               <section className="rounded-2xl border border-border bg-card p-5">
@@ -175,7 +161,11 @@ export function Component(props: IClientComponentProps) {
                 </nav>
               </section>
             )}
-            {props.authorCard}
+            {props.authorCard && (
+              <div className="order-2 min-w-0 empty:hidden">
+                {props.authorCard}
+              </div>
+            )}
           </aside>
         )}
       </div>

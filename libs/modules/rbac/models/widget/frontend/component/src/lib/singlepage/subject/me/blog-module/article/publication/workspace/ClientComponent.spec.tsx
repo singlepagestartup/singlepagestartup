@@ -15,7 +15,10 @@ import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 
 jest.mock("server-only", () => ({}), { virtual: true });
 jest.mock("client-only", () => ({}), { virtual: true });
-jest.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+const mockReplace = jest.fn();
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockReplace }),
+}));
 jest.mock(
   "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component",
   () => ({
@@ -78,23 +81,6 @@ function publicationApi(articles: string[]) {
         article: null,
       });
     }
-    if (method === "GET" && url === profile + "/publication-products") {
-      return respond({
-        products: [
-          {
-            productId: "product",
-            offerId: "offer",
-            storeId: "store",
-            title: { en: "Reader pass" },
-            type: "one_off",
-            slug: "pass",
-            prices: [],
-          },
-        ],
-        stores: [],
-        currencies: [],
-      });
-    }
     if (method === "DELETE") {
       requests.push(String(url));
       if (url === profile + "/publications/second?cascade=true") {
@@ -130,6 +116,9 @@ it("confirms the selected article and keeps the dialog open when access is ambig
   const trigger = await screen.findByRole("button", {
     name: "Delete article · second",
   });
+  expect(
+    screen.queryByRole("link", { name: "Publication products" }),
+  ).toBeNull();
   const article = trigger.closest('[data-module="blog"][data-model="article"]');
   expect(article).toHaveAttribute("data-id", "second");
   expect(article).toHaveAttribute("data-variant", variant);
@@ -157,7 +146,7 @@ it("confirms the selected article and keeps the dialog open when access is ambig
   ).toBeVisible();
 });
 
-it("distinguishes the publication product from its store offer", async () => {
+it("opens the store workspace for a bookmarked publication products page", async () => {
   publicationApi([]);
   const variant = "subject-me-blog-module-publication-products";
   render(
@@ -171,12 +160,7 @@ it("distinguishes the publication product from its store offer", async () => {
     />,
   );
 
-  const product = (await screen.findByText("Reader pass")).closest(
-    '[data-module="ecommerce"][data-model="product"]',
+  await waitFor(() =>
+    expect(mockReplace).toHaveBeenCalledWith("/en/crm/workspace"),
   );
-  expect(product).toHaveAttribute("data-id", "product");
-  expect(product).toHaveAttribute("data-variant", variant);
-  expect(
-    product?.closest('[data-relation="stores-to-products"]'),
-  ).toHaveAttribute("data-id", "offer");
 });

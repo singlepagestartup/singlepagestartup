@@ -1,3 +1,8 @@
+import { route as attributeKeysRoute } from "@sps/ecommerce/models/attribute-key/sdk/model";
+import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { route as categoriesRoute } from "@sps/ecommerce/models/category/sdk/model";
+import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import { route as storesToAttributesRoute } from "@sps/ecommerce/relations/stores-to-attributes/sdk/model";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   storeCatalogDirectoryCreateSchema,
@@ -355,11 +360,17 @@ export class Service {
         await ecommerce.attributeKey.create({
           data: { ...data, field: input.field, type: "feature" },
         });
+      await this.subject.repository.issueRecordPermissions([
+        attributeKeysRoute + "/" + id,
+      ]);
       return { id, slug, title, adminTitle, field };
     }
     const { id, slug, title, adminTitle } = await ecommerce.category.create({
       data,
     });
+    await this.subject.repository.issueRecordPermissions([
+      categoriesRoute + "/" + id,
+    ]);
     return { id, slug, title, adminTitle };
   }
 
@@ -425,12 +436,17 @@ export class Service {
               : { string: value }),
           },
         });
-        await ecommerce.attributeKeysToAttributes.create({
+        const keyLink = await ecommerce.attributeKeysToAttributes.create({
           data: { attributeKeyId: key.id, attributeId: attribute.id },
         });
-        await ecommerce.storesToAttributes.create({
+        const storeLink = await ecommerce.storesToAttributes.create({
           data: { storeId, attributeId: attribute.id },
         });
+        await this.subject.repository.issueRecordPermissions([
+          attributesRoute + "/" + attribute.id,
+          attributeKeysToAttributesRoute + "/" + keyLink.id,
+          storesToAttributesRoute + "/" + storeLink.id,
+        ]);
         return {
           id: attribute.id,
           slug: attribute.slug,

@@ -3,14 +3,9 @@ import { createModule } from "../module";
 import { createModules } from "@sps/website-builder/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import {
-  CRUDService,
-  withConsistencySnapshot,
-  withRecordCreationScope,
-} from "@sps/shared-backend-api";
+import { CRUDService, withConsistencySnapshot } from "@sps/shared-backend-api";
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
 import {
-  route,
   protectedTextWidgetVariant,
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
@@ -71,18 +66,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   createPublicationWidget({
     title,
+    subtitle,
     description,
-  }: Pick<typeof Table.$inferInsert, "title" | "description">) {
-    return withRecordCreationScope(route, false, () =>
-      this.create({
-        data: {
-          title,
-          description,
-          adminTitle: title?.ru || title?.en || undefined,
-          variant: protectedTextWidgetVariant,
-        },
-      }),
-    );
+  }: Pick<typeof Table.$inferInsert, "title" | "subtitle" | "description">) {
+    return this.create({
+      data: {
+        title,
+        ...(subtitle && { subtitle }),
+        description,
+        adminTitle: title?.ru || title?.en || undefined,
+        variant: protectedTextWidgetVariant,
+      },
+    });
   }
 
   async removePublicationWidget(id: string) {

@@ -42,7 +42,6 @@ import type { IBankQuoteRequest } from "@sps/ecommerce/relations/stores-to-produ
 const assembly = createAppAssembly();
 configureRecordAccess(
   {
-    create: jest.fn(),
     visibility: async () => () => undefined,
   },
   assembly,

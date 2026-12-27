@@ -9,11 +9,15 @@
 
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import { factory } from "./index";
-import { useRecordCreation } from "../provider/record-creation";
+import {
+  useRecordCreation,
+  usePublicReadPermission,
+} from "../provider/record-creation";
 import { mutation as createMutation } from "./mutations/create";
 
 jest.mock("../provider/record-creation", () => ({
   useRecordCreation: jest.fn(() => null),
+  usePublicReadPermission: jest.fn(() => null),
 }));
 jest.mock("./mutations/create", () => ({ mutation: jest.fn() }));
 
@@ -112,9 +116,11 @@ describe("factory mutation onSuccess merge", () => {
   });
 
   it.each([true, false])(
-    "passes publicRead=%s only to the current admin collection",
+    "requests a public GET permission only for the selected collection (checked=%s)",
     async (publicRead) => {
-      const send = jest.fn();
+      const send = jest.fn().mockResolvedValue({ id: "saved" });
+      const grantPublicRead = jest.fn();
+      jest.mocked(usePublicReadPermission).mockReturnValue(grantPublicRead);
       jest.mocked(createMutation).mockReturnValue(send);
       const client = makeClient();
       const api = makeApi(client);
@@ -123,10 +129,12 @@ describe("factory mutation onSuccess merge", () => {
       const choice = { route: ROUTE, publicRead, setPublicRead: jest.fn() };
       jest.mocked(useRecordCreation).mockReturnValueOnce(choice);
       await (api.create({ params }) as any).mutationFn({ data });
-      expect(send).toHaveBeenLastCalledWith({
-        data,
-        params: { ...params, publicRead },
-      });
+      expect(send).toHaveBeenLastCalledWith({ data });
+      if (publicRead)
+        expect(grantPublicRead).toHaveBeenCalledWith({
+          route: ROUTE,
+          id: "saved",
+        });
       jest
         .mocked(useRecordCreation)
         .mockReturnValueOnce({ ...choice, route: "/api/other" });
@@ -134,6 +142,7 @@ describe("factory mutation onSuccess merge", () => {
       expect(send).toHaveBeenLastCalledWith({ data });
       await (api.create() as any).mutationFn({ data });
       expect(send).toHaveBeenLastCalledWith({ data });
+      expect(grantPublicRead).toHaveBeenCalledTimes(publicRead ? 1 : 0);
     },
   );
 

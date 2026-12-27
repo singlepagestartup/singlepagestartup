@@ -164,8 +164,7 @@ const { app: linkApp } = await linkBootstrap.bootstrap(assembly);
 registerRecordRoute(linkRoute, linkConfiguration.repository);
 configureRecordAccess({
   visibility: async () => () => undefined,
-  create: unexpectedRepositoryCall,
-});
+  });
 
 const trashTargets = targets.map((path) => path.replace(/\/([^/]+)$/, "/trash/$1"));
 const authorizationChecks: unknown[] = [];

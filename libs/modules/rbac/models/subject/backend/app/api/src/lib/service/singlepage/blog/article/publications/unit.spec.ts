@@ -300,7 +300,7 @@ function fixture() {
     },
   );
   const findGrants = jest.fn(async (paths: string[], methods: string[]) => ({
-    permissions: paths.map((path) => ({ id: path, path })),
+    permissions: paths.map((path) => ({ id: path, path, method: "GET" })),
     links: [...grants].flatMap((entry) => {
       const [method, path, roleId] = entry.split(" ");
       if (methods.includes(method) && paths.includes(path)) {
@@ -371,7 +371,11 @@ function fixture() {
       subjectsToBlogModuleArticles: owners,
       subjectsToFileStorageModuleFiles: fileOwners,
     },
-    authorPublicationProducts: { resolveRoles, revocationRoles },
+    authorPublicationProducts: {
+      resolveRoles,
+      attachRoles: resolveRoles,
+      revocationRoles,
+    },
     blogArticlePrivateFiles: { createAttachment },
     protectedContent: {
       issueRecordPermissions: async (paths: string[], roleIds: string[]) => {
@@ -462,6 +466,134 @@ it("lists multiple owned author profiles and limits every edit to both ownership
     variant: "default",
   });
   expect((await f.service.workspace(owner)).articles).toEqual([]);
+});
+
+it("accepts unfinished translations only while saving a draft and still validates rich text", () => {
+  const request = {
+    ...initial,
+    productId: null,
+    hidden: true,
+    description: {},
+  };
+  expect(publicationCreateSchema.parse(request)).toMatchObject({
+    hidden: true,
+    description: {},
+  });
+  const update = {
+    title: initial.title,
+    visibility: "public",
+    description: {},
+    hidden: true,
+  };
+  expect(publicationUpdateSchema.parse(update)).toMatchObject(update);
+  expect(
+    publicationUpdateSchema.safeParse({ ...update, hidden: false }).success,
+  ).toBe(false);
+  expect(
+    publicationCreateSchema.safeParse({ ...request, title: {} }).success,
+  ).toBe(false);
+  expect(
+    publicationCreateSchema.safeParse({
+      ...request,
+      description: { en: "bad json" },
+    }).success,
+  ).toBe(false);
+});
+
+it("retains a draft's paid audience but grants access to the article and protected records only on publication", async () => {
+  const f = fixture();
+  const draft = { ...initial, hidden: true };
+  const saved = await f.service.create(owner, draft);
+  const scope = { ...owner, articleId: saved.id };
+  const articlePath = "/api/blog/articles/" + saved.id;
+  expect(f.grants).toContain("GET " + articlePath + " personal-owner");
+  expect(await f.service.create(owner, draft)).toEqual(saved);
+  expect((await f.service.workspace(scope)).articles).toMatchObject([
+    { variant: "hidden", visibility: "private", productIds: ["one"] },
+  ]);
+  await expect(
+    f.service.workspace({ ...other, articleId: saved.id }),
+  ).rejects.toThrow("Publication is unavailable");
+  await f.service.widget(scope, {
+    orderIndex: 0,
+    title: { en: "Paid" },
+    description: body,
+  });
+  const withFile = await f.service.file(scope, {
+    file: new File(["private"], "notes.txt"),
+    orderIndex: 0,
+  });
+  const paths = [
+    ...widgetPaths(withFile.privateWidgets[0].placementId),
+    "/api/file-storage/files/" + withFile.privateFiles[0].id,
+  ];
+  const checkReader = (allowed: boolean) => {
+    for (const path of paths) {
+      expect(f.grants.has("GET " + path + " role-one")).toBe(allowed);
+    }
+  };
+  checkReader(false);
+  expect(await f.service.privateWidgetProductRoles(saved.id)).toEqual(
+    new Set(),
+  );
+  expect(await f.service.update(scope, initial)).toMatchObject({
+    variant: "hidden",
+  });
+  const published = await f.service.update(scope, {
+    ...initial,
+    hidden: false,
+  });
+  expect(published).toMatchObject({
+    variant: "publication-with-private-content",
+    productIds: ["one"],
+  });
+  expect(f.grants).not.toContain("GET " + articlePath + " personal-owner");
+  checkReader(true);
+  await f.service.update(scope, draft);
+  checkReader(false);
+  expect((await f.service.workspace(scope)).article).toMatchObject({
+    variant: "hidden",
+    productIds: ["one"],
+  });
+  await f.setRole(articlePath, ["GET"], "manual", true);
+  await expect(
+    f.service.update(scope, { ...initial, hidden: false }),
+  ).rejects.toThrow("Article access has changed");
+});
+
+it("reopens the same custom URL on retry and keeps search settings separate from the article card", async () => {
+  const f = fixture();
+  const input = {
+    ...initial,
+    slug: "summer-in-town",
+    seo: {
+      title: { en: "Search title" },
+      description: { en: "Search summary" },
+    },
+  };
+  const article = await f.service.create(owner, input);
+  const scope = { ...owner, articleId: article.id };
+  expect(article).toMatchObject({
+    slug: input.slug,
+    title: initial.title,
+    seo: input.seo,
+  });
+  expect(await f.service.create(owner, input)).toEqual(article);
+  await expect(
+    f.service.create(owner, {
+      ...input,
+      requestId: "d65c5582-d379-41b8-8bc0-4081014e8096",
+    }),
+  ).rejects.toThrow("slug");
+  const renamed = await f.service.update(scope, { ...initial, slug: "summer" });
+  expect(renamed).toMatchObject({
+    id: article.id,
+    slug: "summer",
+    seo: input.seo,
+  });
+  expect(
+    (await f.service.update(scope, { ...initial, seo: {} })).seo,
+  ).toBeUndefined();
 });
 
 it("replays the same audience set, preserves omitted edits and requires explicit replacements of multiple products", async () => {

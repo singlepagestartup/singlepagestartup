@@ -1,26 +1,14 @@
 "use client";
 
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { DeleteArticle } from "../DeleteArticle";
 import {
   publicationHref,
   type IPublicationSummary,
 } from "@sps/rbac/models/subject/sdk/model";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-  Badge,
-  Button,
-  settingsFormStyles,
-} from "@sps/shared-ui-shadcn";
-import { ChevronRight, Newspaper, Plus, Trash2 } from "lucide-react";
+import { Badge, settingsFormStyles } from "@sps/shared-ui-shadcn";
+import { ChevronRight, Newspaper, Plus } from "lucide-react";
 import Link from "next/link";
-import { memo, useState } from "react";
+import { memo } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
 import { ProfilePicker, Scope, type IPublicationScope } from "../Scope";
 import { variant, type IComponentProps } from "./interface";
@@ -40,34 +28,6 @@ const ArticleRow = memo(function ArticleRow({
 }: IArticleRowProps) {
   const text = publicationText(language);
   const title = localizedTitle(article.title, language) || article.slug;
-  const [confirming, setConfirming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string>();
-  async function remove() {
-    if (deleting) {
-      return;
-    }
-    setDeleting(true);
-    setError(undefined);
-    try {
-      await subjectApi.deletePublication({
-        id: subjectId,
-        socialModuleProfileId,
-        articleId: article.id,
-        cascade: true,
-      });
-      setConfirming(false);
-    } catch (cause) {
-      const conflict =
-        cause &&
-        typeof cause === "object" &&
-        "status" in cause &&
-        cause.status === 409;
-      setError(conflict ? text.deleteArticleConflict : text.deleteArticleError);
-    } finally {
-      setDeleting(false);
-    }
-  }
   const isPaid = article.productIds
     ? article.productIds.length > 0
     : Boolean(article.productId);
@@ -102,7 +62,7 @@ const ArticleRow = memo(function ArticleRow({
           variant="outline"
           className="col-start-2 justify-self-start whitespace-normal text-muted-foreground sm:col-start-auto"
         >
-          {articleAccess}
+          {article.variant === "hidden" ? text.draft : articleAccess}
         </Badge>
         <time
           dateTime={article.updatedAt}
@@ -118,55 +78,13 @@ const ArticleRow = memo(function ArticleRow({
           aria-hidden="true"
         />
       </Link>
-      <AlertDialog
-        open={confirming}
-        onOpenChange={(open) => {
-          if (!deleting) {
-            setConfirming(open);
-            setError(undefined);
-          }
-        }}
-      >
-        <AlertDialogTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={`${text.deleteArticle} · ${title}`}
-            className="text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent className={settingsFormStyles.panel}>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="wrap-anywhere">
-              {text.deleteArticleQuestion.replace("{title}", () => title)}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {text.deleteArticleWarning}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>
-              {text.cancel}
-            </AlertDialogCancel>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deleting}
-              onClick={remove}
-            >
-              {deleting ? text.deletingArticle : text.deleteArticle}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteArticle
+        language={language}
+        title={title}
+        articleId={article.id}
+        subjectId={subjectId}
+        socialModuleProfileId={socialModuleProfileId}
+      />
     </li>
   );
 });
@@ -191,29 +109,17 @@ function Articles({
           profiles={profiles}
           socialModuleProfileId={socialModuleProfileId}
         />
-        <div className="flex flex-wrap gap-3">
-          <Link
-            className={settingsFormStyles.secondary}
-            href={publicationHref({
-              language,
-              socialModuleProfileId,
-              view: "products",
-            })}
-          >
-            {text.products}
-          </Link>
-          <Link
-            className={settingsFormStyles.primary}
-            href={publicationHref({
-              language,
-              socialModuleProfileId,
-              view: "new",
-            })}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            {text.newArticle}
-          </Link>
-        </div>
+        <Link
+          className={settingsFormStyles.primary + " ml-auto"}
+          href={publicationHref({
+            language,
+            socialModuleProfileId,
+            view: "new",
+          })}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {text.newArticle}
+        </Link>
       </div>
       {workspace.articles.length ? (
         <ul className="grid gap-2">

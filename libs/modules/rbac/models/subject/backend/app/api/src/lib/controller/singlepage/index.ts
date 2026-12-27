@@ -69,6 +69,7 @@ import { Handler as AuthenticationOAuthStart } from "../startup/authentication/o
 import { Handler as AuthenticationOAuthCallback } from "../startup/authentication/oauth/callback";
 import { Handler as AuthenticationOAuthExchange } from "../startup/authentication/oauth/exchange";
 
+import { Handler as CreatePublicReadPermission } from "../startup/permissions";
 import { Handler as PermissionDefaults } from "../startup/permission-defaults";
 import { Handler as Diagnostics } from "../startup/diagnostics";
 import { Handler as RevalidateHostCache } from "../startup/revalidate-host-cache";
@@ -597,6 +598,18 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
             this.service.authorPublicationProducts,
           ).create(c),
         middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: "/permissions",
+        handler: (c) => new CreatePublicReadPermission(this.service).execute(c),
+        middlewares: [
+          new RequestAuthenticatedAdmin().init({
+            authenticationMe: (props) => this.service.authenticationMe(props),
+            isAdmin: (id) =>
+              this.service.isAuthorizedService.hasRootPermission(id),
+          }),
+        ],
       },
       {
         method: "GET",

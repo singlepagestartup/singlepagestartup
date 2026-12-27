@@ -46,6 +46,7 @@ function fixture() {
   let tail = Promise.resolve();
   const dependencies = {
     repository: {
+      issueRecordPermissions: jest.fn().mockResolvedValue(undefined),
       withSubjectLock: jest.fn((_scope, operation) => {
         const next = tail.then(async () => {
           const snapshot = structuredClone(tables);

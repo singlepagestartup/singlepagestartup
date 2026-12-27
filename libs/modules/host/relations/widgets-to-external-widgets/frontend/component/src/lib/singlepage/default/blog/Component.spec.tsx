@@ -30,7 +30,7 @@ jest.mock("@sps/blog/models/widget/frontend/component", () => ({
     ) : (
       <section>
         {props.renderAuthor({ data: { id: "article-a" }, size: "xs" })}
-        {props.renderAuthorCard({ data: { id: "article-a" } })}
+        {props.renderAuthorCard?.({ data: { id: "article-a" } })}
         {props.renderContent({ data: { id: "article-a" } })}
       </section>
     );
@@ -77,8 +77,7 @@ it.each([true, false])(
       />,
     );
     expect(html).toContain(`profile-a:xs:${String(isServer)}`);
-    expect(html).toContain(`profile-a:author-card-default:${String(isServer)}`);
-    expect(html.match(/data-id="author-link"/g)).toHaveLength(2);
+    expect(html.match(/data-id="author-link"/g)).toHaveLength(1);
     expect(html).toContain("Scoped article:article-a");
     expect(
       mockSocialReads.mock.calls[0][0].apiProps.params.filters.and,
@@ -107,7 +106,6 @@ it("renders no invented author when the actual article has no Social link", () =
     />,
   );
   expect(mockSocialReads.mock.calls.map(([props]) => props.variant)).toEqual([
-    "find",
     "find",
   ]);
   expect(html).not.toContain("profile-a");

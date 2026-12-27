@@ -10,7 +10,7 @@ content:
   properties:
     title: { $ref: "#/localized" }
     description:
-      description: Localized serialized TipTap document. One language is sufficient. Include a title and body for each translation you submit. A protectedBlock stores only the orderIndex of a private widget placement. A download block stores src and name. The article body may interleave both with other top-level blocks.
+      description: Localized serialized TipTap document. One language is sufficient. Each translation needs a title and body for publication. A draft can have incomplete translations and needs at least one title. A protectedBlock stores only the orderIndex of a private widget placement. A download block stores src and name. The article body may interleave both with other top-level blocks.
       allOf: [{ $ref: "#/localized" }]
 article:
   allOf:
@@ -20,6 +20,25 @@ article:
       not: { required: [productId, productIds] }
       properties:
         subtitle: { $ref: "#/localized" }
+        slug:
+          {
+            type: string,
+            maxLength: 160,
+            pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$",
+          }
+        seo:
+          type: object
+          additionalProperties: false
+          properties:
+            title: { $ref: "#/localized" }
+            description: { $ref: "#/localized" }
+        coverUploadId:
+          type: [string, "null"]
+          format: uuid
+          description: ID of a new inlineImage multipart upload. Null removes the cover. Omit to keep the current cover.
+        hidden:
+          type: boolean
+          description: Save as an author-only draft. Omit on update to keep the current status. Set to false to publish.
         visibility: { type: string, enum: [public, private] }
         productIds:
           type: array
@@ -60,6 +79,7 @@ widget:
   additionalProperties: false
   required: [orderIndex]
   properties:
+    caption: { $ref: "#/localized" }
     placementId: { type: string, format: uuid }
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
     title: { $ref: "#/localized" }
@@ -75,6 +95,7 @@ widgetDetail:
   type: object
   required: [placementId, orderIndex, title, description]
   properties:
+    caption: { $ref: "#/localized" }
     placementId: { type: string, format: uuid }
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
     title: { $ref: "#/localized" }
@@ -230,6 +251,11 @@ summary:
     title: { $ref: "#/localized" }
     subtitle: { $ref: "#/localized" }
     updatedAt: { type: string, format: date-time }
+    variant:
+      {
+        type: string,
+        enum: [default, publication-with-private-content, hidden],
+      }
     visibility: { type: string, enum: [public, private] }
     productIds:
       type: array
@@ -249,6 +275,14 @@ detail:
     - type: object
       properties:
         description: { $ref: "#/localized" }
+        cover:
+          type: string
+          description: Public path of the saved cover image.
+        seo:
+          type: object
+          properties:
+            title: { $ref: "#/localized" }
+            description: { $ref: "#/localized" }
         privateWidgets:
           type: array
           items: { $ref: "#/widgetDetail" }

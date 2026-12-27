@@ -4,6 +4,20 @@ import {
   publicationDownloadDirectory,
   UUID_VALUE_REGEX,
 } from "../constants";
+import {
+  publicationPhotoExtensions,
+  publicationPhotoMimeTypes,
+} from "../constants/publication-material";
+
+export function isExternalArticleLink(href: string, site: string) {
+  const base = URL.canParse(site) ? site : "https://relative.invalid";
+  if (!URL.canParse(href, base)) return false;
+  const url = new URL(href, base);
+  return (
+    ["http:", "https:"].includes(url.protocol) &&
+    url.origin !== new URL(base).origin
+  );
+}
 
 interface IEditorNode {
   type?: string;
@@ -39,6 +53,14 @@ export function richTextToPlainText(value?: string | null): string {
   }
 
   return value;
+}
+
+export function isPublicationPhotoFile(file: { name: string; type: string }) {
+  if (file.type && file.type !== "application/octet-stream") {
+    return publicationPhotoMimeTypes.includes(file.type);
+  }
+  const name = file.name.toLowerCase();
+  return publicationPhotoExtensions.some((ext) => name.endsWith(ext));
 }
 
 export function publicPublicationImagePath(fileId: string) {

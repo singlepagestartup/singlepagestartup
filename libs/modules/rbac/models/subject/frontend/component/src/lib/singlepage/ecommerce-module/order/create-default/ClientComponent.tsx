@@ -333,6 +333,8 @@ export function Component(props: IClientProps) {
     (a, b) => Number(b.role === "delivery") - Number(a.role === "delivery"),
   );
   const currencyIds = metadata?.currencyIds ?? [];
+  const needsCurrency =
+    currencyIds.length > 0 && !currencyIds.includes(draft.currencyId);
   const currencies = billingModuleCurrencyApi.find({
     params: {
       filters: {
@@ -480,23 +482,21 @@ export function Component(props: IClientProps) {
     consultationQuery.isPending,
     newServiceOrder,
   ]);
+  // Follow changes to an automatic default, but let buyers replace an explicit choice.
+  const preferred = props.billingModule?.currency?.id;
+  const automaticCurrency =
+    resolvedQuote &&
+    needsCurrency &&
+    (!draft.currencyId || (!draft.manualPriceSelection && currentQuote))
+      ? preferred && currencyIds.includes(preferred)
+        ? preferred
+        : currencyIds[0]
+      : undefined;
   useEffect(() => {
-    if (metadata && !draft.currencyId && currencyIds.length) {
-      const preferred = props.billingModule?.currency?.id;
-      edit((value) => ({
-        ...value,
-        currencyId:
-          preferred && currencyIds.includes(preferred)
-            ? preferred
-            : currencyIds[0],
-      }));
+    if (automaticCurrency) {
+      edit((value) => ({ ...value, currencyId: automaticCurrency }));
     }
-  }, [
-    metadata?.offerId,
-    currencyIds.join(","),
-    draft.currencyId,
-    props.billingModule?.currency?.id,
-  ]);
+  }, [automaticCurrency]);
   useEffect(() => {
     if (!draft.transfer || !metadata) return;
     const services: Record<string, string> = {};
@@ -695,7 +695,10 @@ export function Component(props: IClientProps) {
     }
   }
   const currencyUnavailable = Boolean(
-    draft.currencyId && metadata && !currencyIds.includes(draft.currencyId),
+    currentQuote &&
+    draft.currencyId &&
+    draft.manualPriceSelection &&
+    needsCurrency,
   );
   const priceScope =
     metadata?.offerId === selected?.id &&
@@ -1178,7 +1181,15 @@ export function Component(props: IClientProps) {
                   </p>
                 ) : null}
                 {currentQuote?.issues
-                  .filter((issue) => !incompleteCodes.has(issue.code))
+                  .filter(
+                    (issue) =>
+                      !incompleteCodes.has(issue.code) &&
+                      !(
+                        needsCurrency &&
+                        issue.code === "unavailable" &&
+                        issue.offerId === selected?.id
+                      ),
+                  )
                   .map((issue) => (
                     <p
                       key={`${issue.offerId}-${issue.code}`}
@@ -1187,7 +1198,12 @@ export function Component(props: IClientProps) {
                     >
                       {ru && issue.code === "delivery_required"
                         ? "Для выбранных условий заказа нет доступного способа получения."
-                        : issue.message}
+                        : ru &&
+                            issue.code === "unavailable" &&
+                            issue.offerId === selected?.id &&
+                            !currencyIds.length
+                          ? "Для выбранных условий заказа нет доступной цены."
+                          : issue.message}
                     </p>
                   ))}
                 <dl className="space-y-1 text-xs">

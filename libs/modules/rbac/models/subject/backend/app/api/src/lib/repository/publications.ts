@@ -1,5 +1,6 @@
 import { Table as ArticleWidget } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { Table as ArticleFile } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
+import { publicPublicationImageVariant } from "@sps/file-storage/models/file/sdk/model";
 import { Table as StoredFile } from "@sps/file-storage/models/file/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import {
@@ -16,7 +17,16 @@ import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/da
 import { VisibilityQueries } from "./visibility";
 import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { activeRecord, trackRepositoryRead } from "@sps/shared-backend-api";
-import { and, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 export class PublicationQueries {
@@ -33,11 +43,17 @@ export class PublicationQueries {
           .where(
             and(
               activeRecord(ArticleFile),
-              inArray(ArticleFile.variant, [
-                publicationInlineImagePlacementVariant,
-                publicationInlineVideoPlacementVariant,
-                publicationInlineDownloadPlacementVariant,
-              ]),
+              or(
+                and(
+                  eq(ArticleFile.variant, "default"),
+                  eq(StoredFile.variant, publicPublicationImageVariant),
+                ),
+                inArray(ArticleFile.variant, [
+                  publicationInlineImagePlacementVariant,
+                  publicationInlineVideoPlacementVariant,
+                  publicationInlineDownloadPlacementVariant,
+                ]),
+              ),
               eq(ArticleFile.fileStorageModuleFileId, StoredFile.id),
             ),
           ),

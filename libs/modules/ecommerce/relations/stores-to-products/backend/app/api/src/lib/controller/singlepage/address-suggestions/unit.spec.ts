@@ -13,7 +13,6 @@ let readOnly: unknown;
 registerRecordRoute(route);
 configureRecordAccess({
   visibility: async () => () => undefined,
-  create: jest.fn(),
 });
 const app = new Hono<{
   Variables: Record<typeof READ_ONLY_OPERATION_CONTEXT_KEY, boolean>;

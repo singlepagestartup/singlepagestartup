@@ -1112,6 +1112,28 @@ it("uses only a quantity-one total for old quotes and never divides an old batch
   expect(screen.getByLabelText("Цена за 1 шт.").textContent).toBe("—");
 });
 
+it("explains an offer with no priced currency and keeps ordering disabled", () => {
+  mockCurrencyIds = [];
+  mockUnitAmount = null;
+  mockIssues = [
+    {
+      code: "unavailable",
+      offerId: "offer-a",
+      message: "Offer cannot be priced in the selected currency",
+    },
+  ];
+  render(<Component {...props} />);
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Для выбранных условий заказа нет доступной цены.",
+  );
+  expect(screen.getByLabelText("Валюта").hasAttribute("disabled")).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Добавить в корзину" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+});
+
 it("hides an explicitly unavailable unit quote and any amount belonging to an old currency", () => {
   mockUnitInput = "5000";
   mockUnitAmount = null;

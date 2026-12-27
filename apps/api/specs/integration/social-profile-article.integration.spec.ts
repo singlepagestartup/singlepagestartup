@@ -55,7 +55,7 @@ async function assemble() {
   const assembly = createAppAssembly();
   const filter = new ExceptionFilter();
   const rbac = new RbacApp(filter, assembly);
-  const creation = rbac.configureRecordAccess();
+  rbac.configureRecordAccess();
   const { app: subjectApp, service: subject } =
     await bootstrapSubject(assembly);
   rbac.hono.route("/subjects", subjectApp.hono);
@@ -67,7 +67,6 @@ async function assemble() {
       dispatchAuthorizationRequest: rbac.dispatchAuthorizationRequest,
     }).init(),
   );
-  app.use(creation);
   app.use(new ParseQueryMiddleware().init());
   app.route(route, links.hono);
   return { app, subject };

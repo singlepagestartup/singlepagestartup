@@ -15,7 +15,6 @@ import { RBAC_PUBLIC_CONTEXT_KEY, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { consistencyContext, publicReadAuthorized } from "./context";
 
 export interface IRecordAccess {
-  create(route: string, record: Record<string, unknown>): Promise<void>;
   lifecycle?(
     action: "delete" | "restore" | "destroy",
     route: string,
@@ -35,10 +34,6 @@ export function recordTableForRoute(route: string) {
   return tables.get(route);
 }
 const collections = new WeakMap<IRepositoryConfiguration, string>();
-const creation = new AsyncLocalStorage<{
-  route: string;
-  publicRead: boolean;
-}>();
 const scope = new AsyncLocalStorage<{
   required: boolean;
   visibility: () => ReturnType<IRecordAccess["visibility"]>;
@@ -85,25 +80,6 @@ export function recordRouteFor(config?: IRepositoryConfiguration) {
   return config?.recordRoute ?? (config && collections.get(config));
 }
 
-/** A form controls only its own collection, never incidental writes in other repositories. */
-export function withRecordCreationScope<T>(
-  route: string,
-  publicRead: boolean,
-  operation: () => Promise<T>,
-) {
-  if (!routes.has(route))
-    throw new Error("Validation error. Unknown record collection");
-  return creation.run({ route, publicRead }, operation);
-}
-
-export function recordCreationRouteFor(config?: IRepositoryConfiguration) {
-  const choice = creation.getStore();
-  if (!choice || choice.route !== recordRouteFor(config)) {
-    return config?.recordRoute;
-  }
-  return choice.publicRead ? choice.route : undefined;
-}
-
 /** Only a private grant on the actual trash resource can expose archived rows. */
 export function deletedRecordRead(c: Context, route?: string): boolean {
   if (
@@ -138,10 +114,6 @@ export function recordCollectionQuery(
   if (deleted) params.deleted = "only";
   else delete params.deleted;
   return { deleted, params };
-}
-
-export function isRecordCreationRoute(route: string) {
-  return routes.has(route);
 }
 
 export function isRecordRoute(path: string) {

@@ -1,11 +1,19 @@
+import { createAdministrator } from "../administrator-fixture";
 import { randomUUID } from "node:crypto";
 import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
+import { route as hostModulePageRoute } from "@sps/host/models/page/sdk/model";
 import { api as hostModuleLayoutApi } from "@sps/host/models/layout/sdk/server";
+import { route as hostModuleLayoutRoute } from "@sps/host/models/layout/sdk/model";
 import { api as hostModuleWidgetApi } from "@sps/host/models/widget/sdk/server";
+import { route as hostModuleWidgetRoute } from "@sps/host/models/widget/sdk/model";
 import { api as hostModulePagesToLayoutsApi } from "@sps/host/relations/pages-to-layouts/sdk/server";
+import { route as hostModulePagesToLayoutsRoute } from "@sps/host/relations/pages-to-layouts/sdk/model";
 import { api as hostModulePagesToWidgetsApi } from "@sps/host/relations/pages-to-widgets/sdk/server";
+import { route as hostModulePagesToWidgetsRoute } from "@sps/host/relations/pages-to-widgets/sdk/model";
 import { api as hostModuleWidgetsToExternalWidgetsApi } from "@sps/host/relations/widgets-to-external-widgets/sdk/server";
+import { route as hostModuleWidgetsToExternalWidgetsRoute } from "@sps/host/relations/widgets-to-external-widgets/sdk/model";
 import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/server";
+import { route as websiteBuilderModuleWidgetRoute } from "@sps/website-builder/models/widget/sdk/model";
 
 interface IFixtureRecord {
   id: string;
@@ -19,7 +27,6 @@ export async function createHelpPage() {
     cache: "no-store" as const,
     headers: { "X-RBAC-SECRET-KEY": process.env.RBAC_SECRET_KEY },
   };
-  const publicCreation = { params: { publicRead: true }, options };
   const filter = (column: string, value: string) => ({
     params: { filters: { and: [{ column, method: "eq" as const, value }] } },
     options,
@@ -45,7 +52,10 @@ export async function createHelpPage() {
   const suffix = `issue-481-${randomUUID()}`;
   const path = `/ru/${suffix}`;
   const cleanups: (() => Promise<void>)[] = [];
+  const admin = await createAdministrator();
+  cleanups.push(admin.cleanup);
   async function remember<T extends IFixtureRecord>(
+    route: string,
     record: T,
     remove: (id: string) => Promise<unknown>,
     read: (id: string) => Promise<IFixtureRecord[]>,
@@ -55,6 +65,7 @@ export async function createHelpPage() {
       if ((await read(record.id)).length)
         throw Error(`Fixture was not removed: ${record.id}`);
     });
+    await admin.createPublicReadPermission(route, record.id);
     return record;
   }
   async function cleanup() {
@@ -71,8 +82,9 @@ export async function createHelpPage() {
   }
   try {
     const page = await remember(
+      hostModulePageRoute,
       await hostModulePageApi.create({
-        ...publicCreation,
+        options,
         data: {
           title: "Issue 481 help",
           url: `/${suffix}`,
@@ -87,8 +99,9 @@ export async function createHelpPage() {
       (id) => hostModulePageApi.find(filter("id", id)),
     );
     const hostWidget = await remember(
+      hostModuleWidgetRoute,
       await hostModuleWidgetApi.create({
-        ...publicCreation,
+        options,
         data: {
           slug: `${suffix}-host`,
           adminTitle: "Issue 481 help host",
@@ -103,8 +116,9 @@ export async function createHelpPage() {
       (id) => hostModuleWidgetApi.find(filter("id", id)),
     );
     const help = await remember(
+      websiteBuilderModuleWidgetRoute,
       await websiteBuilderModuleWidgetApi.create({
-        ...publicCreation,
+        options,
         data: {
           slug: `${suffix}-help`,
           adminTitle: "Issue 481 help",
@@ -119,8 +133,9 @@ export async function createHelpPage() {
       (id) => websiteBuilderModuleWidgetApi.find(filter("id", id)),
     );
     await remember(
+      hostModuleWidgetsToExternalWidgetsRoute,
       await hostModuleWidgetsToExternalWidgetsApi.create({
-        ...publicCreation,
+        options,
         data: {
           widgetId: hostWidget.id,
           externalModule: "website-builder",
@@ -133,16 +148,18 @@ export async function createHelpPage() {
       (id) => hostModuleWidgetsToExternalWidgetsApi.find(filter("id", id)),
     );
     const primaryPlacement = await remember(
+      hostModulePagesToLayoutsRoute,
       await hostModulePagesToLayoutsApi.create({
-        ...publicCreation,
+        options,
         data: { pageId: page.id, layoutId, variant: "default", orderIndex: 0 },
       }),
       (id) => hostModulePagesToLayoutsApi.delete({ id, options }),
       (id) => hostModulePagesToLayoutsApi.find(filter("id", id)),
     );
     await remember(
+      hostModulePagesToWidgetsRoute,
       await hostModulePagesToWidgetsApi.create({
-        ...publicCreation,
+        options,
         data: {
           pageId: page.id,
           widgetId: hostWidget.id,
@@ -154,8 +171,9 @@ export async function createHelpPage() {
       (id) => hostModulePagesToWidgetsApi.find(filter("id", id)),
     );
     const secondLayout = await remember(
+      hostModuleLayoutRoute,
       await hostModuleLayoutApi.create({
-        ...publicCreation,
+        options,
         data: {
           slug: `${suffix}-secondary`,
           adminTitle: "Issue 481 secondary layout",
@@ -166,8 +184,9 @@ export async function createHelpPage() {
       (id) => hostModuleLayoutApi.find(filter("id", id)),
     );
     const secondaryPlacement = await remember(
+      hostModulePagesToLayoutsRoute,
       await hostModulePagesToLayoutsApi.create({
-        ...publicCreation,
+        options,
         data: {
           pageId: page.id,
           layoutId: secondLayout.id,

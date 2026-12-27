@@ -48,9 +48,7 @@ import {
 } from "../interface";
 import {
   registerRecordRoute,
-  recordCreationRouteFor,
   recordRouteFor,
-  recordAccess,
   notifyRecordLifecycle,
   recordReadRequired,
   recordReadScope,
@@ -518,17 +516,10 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
-    const route = recordCreationRouteFor(this.configuration?.repository);
-    if (!route && !this.Table.deletedAt) {
-      return this.insertRow(data);
-    }
+    if (!this.Table.deletedAt) return this.insertRow(data);
     return this.inTransaction(async () => {
       await this.lockEndpoints(data);
-      const row = await this.insertRow(data);
-      if (route) {
-        await recordAccess(this.appAssembly).create(route, row);
-      }
-      return row;
+      return this.insertRow(data);
     });
   }
 

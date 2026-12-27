@@ -51,7 +51,10 @@ import { createId } from "@paralleldrive/cuid2";
 import QueryString from "qs";
 import { useEffect } from "react";
 import { useQueryScope, scopedQueryOptions } from "../provider/query-scope";
-import { useRecordCreation } from "../provider/record-creation";
+import {
+  useRecordCreation,
+  usePublicReadPermission,
+} from "../provider/record-creation";
 import { queryConsistency, consistencyQueryKey } from "../consistency";
 import {
   appendToListQueries,
@@ -563,6 +566,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
       reactQueryOptions?: any;
     }) => {
       const creation = useRecordCreation();
+      const grantPublicRead = usePublicReadPermission();
       useEffect(() => {
         const unsubscribe = subscription(
           factoryProps.route,
@@ -577,8 +581,14 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
 
       return useMutation<T, DefaultError, ICreateMutationFunctionProps>({
         mutationKey: [`${factoryProps.route}`],
-        mutationFn: (mutationFunctionProps: ICreateMutationFunctionProps) => {
-          return createMutation<T>({
+        mutationFn: async (
+          mutationFunctionProps: ICreateMutationFunctionProps,
+        ) => {
+          const selected =
+            creation?.route === factoryProps.route && creation.publicRead;
+          if (selected && !grantPublicRead)
+            throw new Error("Missing public read permission provider");
+          const record = await createMutation<T>({
             ...factoryProps,
             cb: (data) => {
               addToGlobalStore({
@@ -589,19 +599,18 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
               });
             },
             ...props,
-          })(
-            creation?.route === factoryProps.route
-              ? {
-                  ...mutationFunctionProps,
-                  params: {
-                    ...(mutationFunctionProps.params ??
-                      props?.params ??
-                      factoryProps.params),
-                    publicRead: creation.publicRead,
-                  },
-                }
-              : mutationFunctionProps,
-          );
+          })(mutationFunctionProps);
+          if (selected && grantPublicRead) {
+            if (
+              !record ||
+              typeof record !== "object" ||
+              !("id" in record) ||
+              typeof record.id !== "string"
+            )
+              throw new Error("Missing created record ID");
+            await grantPublicRead({ route: factoryProps.route, id: record.id });
+          }
+          return record;
         },
         onSuccess: async (data, variables, onMutateResult, context) => {
           // 1. Internal cache handling - patch list cache before user callback.

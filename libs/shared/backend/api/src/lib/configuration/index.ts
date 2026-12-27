@@ -62,7 +62,7 @@ export interface IRepositoryConfiguration {
   Table: PgTableWithColumns<any>;
   insertSchema: ZodObject<any>;
   selectSchema: ZodObject<any>;
-  /** Issue initial GET grants for newly published records. */
+  /** Identify the collection for record reads and lifecycle operations. */
   recordRoute?: string;
   /** Applies a model-specific projection to responses. */
   outputSchema?: ZodObject<any>;

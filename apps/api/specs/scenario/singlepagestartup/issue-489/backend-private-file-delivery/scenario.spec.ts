@@ -138,8 +138,6 @@ function fixtures() {
   // The local fixtures and the API process each own a service assembly.
   configureRecordAccess(
     {
-      create: (route, row) =>
-        subject.repository.issueRecordPermissions([`${route}/${row.id}`]),
       visibility: () => subject.repository.recordVisibility(),
     },
     assembly,

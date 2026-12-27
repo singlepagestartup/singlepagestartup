@@ -789,6 +789,10 @@ test. Set `SPS_HEADED=1` to watch Chromium.
   `npm run test:browser:consultant:live` sends two billable text questions through
   the test provider, checks the price and the follow-up answer, and keeps the
   conversation and settlement records.
+- `npm run test:browser:store-currency` checks how a merchant's RUB and EUR
+  prices appear to a buyer on the product page. It covers a currency change
+  in an open tab, a reload, a two-item total and removal of the buyer's
+  selected currency. The test removes its temporary store and product.
 - `npm run test:browser:store-service:live` follows an administrator publishing
   a service and funding its store, then a different buyer ordering an answer
   for 5 RUB. The employee reads the public SPS module directory via a local

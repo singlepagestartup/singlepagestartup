@@ -334,8 +334,16 @@ export async function cleanPublication(
         )
         .where(eq(ArticleWidget.articleId, article.id));
       await withConsistencyTransaction(database, async () => {
-        // An interrupted UI run may not have reached the author's cascading delete.
+        // A replaced cover has no active placement. Limit this cleanup assembly
+        // to the media owned by this test article, including detached uploads.
         const files = subjects.modules.fileStorage.file;
+        files.configurePublicationImageScope({
+          ...subjects.repository.publicationImageScope(),
+          condition: inArray(
+            FileRecord.id,
+            media.map(({ id }) => id),
+          ),
+        });
         for (const item of media) {
           item.deletedAt ??= (await files.delete({ id: item.id })).deletedAt;
         }

@@ -1,3 +1,14 @@
+import { route as storesRoute } from "@sps/ecommerce/models/store/sdk/model";
+import { route as productsRoute } from "@sps/ecommerce/models/product/sdk/model";
+import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { route as attributeKeysRoute } from "@sps/ecommerce/models/attribute-key/sdk/model";
+import { route as storesToProductsRoute } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { route as storesToProductsToStoresToProductsRoute } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model";
+import { route as storesToAttributesRoute } from "@sps/ecommerce/relations/stores-to-attributes/sdk/model";
+import { route as productsToAttributesRoute } from "@sps/ecommerce/relations/products-to-attributes/sdk/model";
+import { route as storesToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
+import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import { route as attributesToBillingModuleCurrenciesRoute } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
 import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { randomUUID } from "node:crypto";
 import { compileTariffFormula } from "@sps/backend-utils";
@@ -33,6 +44,7 @@ export interface IEntityService {
 }
 export interface IConstructorProps {
   repository: {
+    issueRecordPermissions(paths: readonly string[]): Promise<void>;
     withCatalogLock<T>(keys: string[], operation: () => Promise<T>): Promise<T>;
   };
   entities: Record<string, IEntityService>;
@@ -69,10 +81,37 @@ interface IOfferPriceScope {
   language?: string;
 }
 
+const catalogReadRoutes = {
+  stores: storesRoute,
+  products: productsRoute,
+  attributes: attributesRoute,
+  "attribute-keys": attributeKeysRoute,
+  "stores-to-products": storesToProductsRoute,
+  "stores-to-products-to-stores-to-products":
+    storesToProductsToStoresToProductsRoute,
+  "stores-to-attributes": storesToAttributesRoute,
+  "products-to-attributes": productsToAttributesRoute,
+  "stores-to-products-to-attributes": storesToProductsToAttributesRoute,
+  "attribute-keys-to-attributes": attributeKeysToAttributesRoute,
+  "attributes-to-billing-module-currencies":
+    attributesToBillingModuleCurrenciesRoute,
+} as const;
+
 export class Service {
   constructor(readonly dependencies: IConstructorProps) {}
 
-  async context(subjectId: string) {
+  private async createPublic(
+    entity: keyof typeof catalogReadRoutes,
+    input: { data: Record<string, unknown> },
+  ) {
+    const row = await this.entity(entity).create(input);
+    await this.dependencies.repository.issueRecordPermissions([
+      catalogReadRoutes[entity] + "/" + row.id,
+    ]);
+    return row;
+  }
+
+  async storeScope(subjectId: string) {
     const admin = await this.dependencies.isAdmin(subjectId);
     const grants = await this.find("subjects-to-ecommerce-module-stores", {
       subjectId,
@@ -81,6 +120,11 @@ export class Service {
     const ids = new Set(
       grants.map((grant) => String(grant.ecommerceModuleStoreId)),
     );
+    return { admin, ids };
+  }
+
+  async context(subjectId: string) {
+    const { admin, ids } = await this.storeScope(subjectId);
     const stores = await this.entity("stores").find();
     const ownedStores = stores.filter((store) => admin || ids.has(store.id));
     const [products, currencies] = await Promise.all([
@@ -1443,7 +1487,7 @@ export class Service {
     if (matches[0]) {
       return matches[0];
     }
-    return this.entity("attribute-keys").create({
+    return this.createPublic("attribute-keys", {
       data: { slug, field, type, title: { en: slug }, adminTitle: slug },
     });
   }
@@ -1461,17 +1505,17 @@ export class Service {
     if (currencyId) {
       await this.record("currencies", currencyId);
     }
-    const attribute = await this.entity("attributes").create({
+    const attribute = await this.createPublic("attributes", {
       data: {
         [field]: field === "string" ? { en: value } : value,
         adminTitle,
       },
     });
-    await this.entity("attribute-keys-to-attributes").create({
+    await this.createPublic("attribute-keys-to-attributes", {
       data: { attributeId: attribute.id, attributeKeyId: key.id },
     });
     if (currencyId) {
-      await this.entity("attributes-to-billing-module-currencies").create({
+      await this.createPublic("attributes-to-billing-module-currencies", {
         data: {
           attributeId: attribute.id,
           billingModuleCurrencyId: currencyId,
@@ -1481,10 +1525,12 @@ export class Service {
     const relation =
       owner.type === "offer"
         ? "stores-to-products-to-attributes"
-        : `${owner.type}s-to-attributes`;
+        : owner.type === "product"
+          ? "products-to-attributes"
+          : "stores-to-attributes";
     const column =
       owner.type === "offer" ? "storesToProductsId" : `${owner.type}Id`;
-    await this.entity(relation).create({
+    await this.createPublic(relation, {
       data: { [column]: owner.id, attributeId: attribute.id },
     });
     return attribute;
@@ -1638,7 +1684,15 @@ export class Service {
       },
       async () => {
         if (input.method === "POST") {
-          return entity.create({ data });
+          // Ownership and order assignments never inherit catalog visibility.
+          if (
+            input.entity === "subjects-to-ecommerce-module-stores" ||
+            input.entity === "subjects-to-ecommerce-module-products" ||
+            input.entity === "subjects-to-ecommerce-module-orders"
+          ) {
+            return entity.create({ data });
+          }
+          return this.createPublic(input.entity, { data });
         }
         if (input.method === "PATCH") {
           return entity.update({ id: input.recordId!, data });
@@ -1702,7 +1756,7 @@ export class Service {
           if (formula) {
             await this.validateProductFormula(formula, []);
           }
-          product = await this.entity("products").create({ data });
+          product = await this.createPublic("products", { data });
           await this.entity("subjects-to-ecommerce-module-products").create({
             data: {
               subjectId: props.subjectId,
@@ -1711,7 +1765,7 @@ export class Service {
             },
           });
         }
-        const offer = await this.entity("stores-to-products").create({
+        const offer = await this.createPublic("stores-to-products", {
           data: {
             storeId,
             productId: product.id,

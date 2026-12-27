@@ -161,6 +161,9 @@ external RBAC Widget and Website Builder Widget.
 | `/rbac/subjects/publications/[social.profiles.id]/edit/[blog.articles.id]` | `subject-me-blog-module-publication-editor`    |
 | `/rbac/subjects/publications/[social.profiles.id]/products`                | `subject-me-blog-module-publication-products`  |
 
+The legacy `/products` page redirects to **My stores**. Authors manage products
+in the store catalog and select them in the article editor under **Paid blocks**.
+
 Follow **Page → Widgets → External Widgets**. Select the RBAC module and
 the functional Widget instance. Its default Website Builder relation must
 point to one presentation Widget with a children slot. The supplied

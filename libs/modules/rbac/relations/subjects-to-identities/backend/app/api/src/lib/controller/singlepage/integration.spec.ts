@@ -41,7 +41,6 @@ it("conceals private provider records and protects their history through standar
     {
       visibility: async (context) => () =>
         context?.req.header("authorization") ? undefined : sql`false`,
-      create: jest.fn(),
     },
     assembly,
   );

@@ -1,5 +1,11 @@
 import type { createServices } from "@sps/website-builder/backend/app/api/src/lib/services";
 
+export interface ICreatedSlide {
+  slideId: string;
+  linkId: string;
+  fileLinkId: string;
+}
+
 function unavailable(): never {
   throw new Error("Conflict error. Publication carousel is unavailable");
 }
@@ -19,27 +25,38 @@ export class PublicationSlider {
       data: { ...data, variant: "content-collection" },
     });
     const gallery = await slider.create({ data });
-    await widgetsToSliders.create({
+    const placement = await widgetsToSliders.create({
       data: { widgetId: owner.id, sliderId: gallery.id },
     });
+    const slides: ICreatedSlide[] = [];
     for (const [index, id] of fileIds.entries()) {
-      await this.add(gallery.id, id, index);
+      slides.push(await this.add(gallery.id, id, index));
     }
-    return owner.id;
+    return {
+      widgetId: owner.id,
+      sliderId: gallery.id,
+      linkId: placement.id,
+      slides,
+    };
   }
 
-  private async add(sliderId: string, fileId: string, orderIndex: number) {
+  private async add(
+    sliderId: string,
+    fileId: string,
+    orderIndex: number,
+  ): Promise<ICreatedSlide> {
     const { slide, slidersToSlides, slidesToFileStorageModuleFiles } =
       this.services;
     const photo = await slide.create({
       data: { variant: "photo", adminTitle: "Publication photo" },
     });
-    await slidesToFileStorageModuleFiles.create({
+    const fileLink = await slidesToFileStorageModuleFiles.create({
       data: { slideId: photo.id, fileStorageModuleFileId: fileId },
     });
-    await slidersToSlides.create({
+    const link = await slidersToSlides.create({
       data: { sliderId, slideId: photo.id, orderIndex },
     });
+    return { slideId: photo.id, linkId: link.id, fileLinkId: fileLink.id };
   }
 
   private async load(widgetId: string) {
@@ -143,9 +160,10 @@ export class PublicationSlider {
         await slidersToSlides.update({ id: link.id, data: { orderIndex } });
       }
     }
+    const added: ICreatedSlide[] = [];
     for (const [index, id] of fileIds.entries()) {
       if (!slides.some((item) => item.fileId === id)) {
-        await this.add(placement.sliderId, id, index);
+        added.push(await this.add(placement.sliderId, id, index));
       }
     }
     if (!fileIds.length) {
@@ -153,5 +171,6 @@ export class PublicationSlider {
       await slider.delete({ id: placement.sliderId });
       await widget.delete({ id: widgetId });
     }
+    return added;
   }
 }

@@ -1,3 +1,4 @@
+import { publicationRoleVariant } from "@sps/rbac/relations/roles-to-ecommerce-module-products/sdk/model";
 import { isDeepStrictEqual } from "node:util";
 import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import {
@@ -52,7 +53,7 @@ interface ILifecycleProps {
   existingRolesIds?: string[];
   productsRolesIds?: string[];
   subjectsToRoles?: ISubjectsToRoles[];
-  permanentDigitalRoleIds?: Set<string>;
+  permanentProductRoleIds?: Set<string>;
   productRolesDigest?: string;
 }
 
@@ -1000,7 +1001,7 @@ export class Service {
       props.order.type === "history" &&
       props.order.status === "paid" &&
       props.extendedOrder.checkoutAttributesByCurrency.type === "one_off"
-        ? props.permanentDigitalRoleIds
+        ? props.permanentProductRoleIds
         : undefined;
     const newRolesIds = props.productsRolesIds?.filter(
       (productRoleId) =>
@@ -1697,21 +1698,25 @@ export class Service {
     const productsRolesIds = paidRoles ?? [
       ...new Set(productRoles.map((link) => link.roleId).filter(Boolean)),
     ];
-    const digitalOneOffProducts = new Set(
+    const oneOffProducts = new Map(
       purchasedLines.flatMap((line) =>
-        line.product?.kind === "digital" && line.product.type === "one_off"
-          ? [line.productId]
+        line.product?.type === "one_off"
+          ? [[line.productId, line.product.kind] as const]
           : [],
       ),
     );
-    const permanentDigitalRoleIds = new Set(
-      productRoles.flatMap((link) =>
-        link.variant === "permanent" &&
-        digitalOneOffProducts.has(link.ecommerceModuleProductId)
-          ? [link.roleId]
-          : [],
-      ),
-    );
+    const permanentProductRoleIds = new Set<string>();
+    for (const link of productRoles) {
+      const productId = link.ecommerceModuleProductId;
+      if (
+        (link.variant === publicationRoleVariant &&
+          oneOffProducts.has(productId)) ||
+        (link.variant === "permanent" &&
+          oneOffProducts.get(productId) === "digital")
+      ) {
+        permanentProductRoleIds.add(link.roleId);
+      }
+    }
     return {
       ...props,
       order: extendedOrder,
@@ -1719,7 +1724,7 @@ export class Service {
       subjectsToRoles,
       existingRolesIds: subjectsToRoles.map((grant) => grant.roleId),
       productsRolesIds,
-      permanentDigitalRoleIds,
+      permanentProductRoleIds,
       productRolesDigest: productRolesDigest(productRoles),
     };
   }

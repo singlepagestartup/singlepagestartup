@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  isPublicationPhotoFile,
+  publicationPhotoAccept,
+} from "@sps/shared-utils";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
@@ -64,7 +68,6 @@ interface IBlockChoice {
 }
 
 const videoTypes = ["video/mp4", "video/webm"];
-const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 
 function isTextPosition(editor: Editor, position: number) {
   const parent = editor.state.doc.resolve(position).parent;
@@ -314,10 +317,10 @@ export function BlockMenu({
       error = ru
         ? "Выберите видео в формате MP4 или WebM."
         : "Choose an MP4 or WebM video.";
-    } else if (kind === "image" && !photoTypes.includes(file.type)) {
+    } else if (kind === "image" && !isPublicationPhotoFile(file)) {
       error = ru
-        ? "Выберите фото в формате JPG, PNG или WebP."
-        : "Choose a JPG, PNG, or WebP photo.";
+        ? "Выберите фото в формате JPG, PNG, WebP или AVIF."
+        : "Choose a JPG, PNG, WebP or AVIF photo.";
     } else {
       const src = insert(file);
       if (src === undefined) {
@@ -587,7 +590,7 @@ export function BlockMenu({
           multiple
           hidden
           disabled={disabled}
-          accept={photoTypes.join(",")}
+          accept={publicationPhotoAccept}
           aria-label={
             ru ? "Выбрать фотографии для карусели" : "Choose carousel photos"
           }
@@ -611,7 +614,7 @@ export function BlockMenu({
           type="file"
           hidden
           disabled={disabled}
-          accept={photoTypes.join(",")}
+          accept={publicationPhotoAccept}
           aria-label={ru ? "Выбрать фото" : "Choose a photo"}
           onChange={(event) => insertMedia(event, "image")}
         />
