@@ -4,6 +4,12 @@
 
 Permissions define allowed operations for resources (method/path pairs).
 
+Follow [One action, one route, one Permission](../../../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
+The HTTP resolver cannot distinguish commands in a request body. To grant
+history access independently of a transfer, register separate method and
+path pairs and attach the intended roles to each Permission. The Subject
+route then checks the session and the stored resource relationships.
+
 ## Fields
 
 - `id`: unique identifier (UUID).

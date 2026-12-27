@@ -7,6 +7,9 @@ model: sonnet
 
 Canonical source: `.agents/workflows/engineering/core/30-implement.md`.
 
+For Subject actions, follow [One action, one route, one Permission](../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+as directed by the canonical workflow.
+
 Read the canonical file completely and execute it in the current context. Keep
 all status gates, helper calls, artifact paths, comments, checkpoints, and failure
 handling exactly as defined there. Provider-specific slash-command invocation is

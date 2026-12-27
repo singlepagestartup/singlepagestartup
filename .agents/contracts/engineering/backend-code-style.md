@@ -75,6 +75,51 @@ Keep existing project overrides when regenerating a model or relation.
   adding a global URL rule, trace the mounted middleware and test the route
   with each applicable kind of caller.
 
+## One action, one route, one Permission
+
+Expose each independently grantable user action through RBAC Subject. Give
+it a distinct HTTP method and path, its own HTTP Permission, a typed method
+in each applicable SDK, and an independently replaceable handler and service
+operation. Two actions are independent if a project could allow one and
+deny the other, such as reading history and confirming a transfer.
+
+1. Put the acting Subject, the parent that scopes access, and the target
+   resource in the path. For example, the route for editing a chat thread is
+   `PATCH /api/rbac/subjects/:id/social-module/chats/:socialModuleChatId/threads/:socialModuleThreadId`.
+   Create a child on its parent's collection. Use literal kebab-case path
+   segments for actions. A body can supply values for that action. Never
+   select a different action, resource type or HTTP method from a command
+   envelope, query parameter or generic action segment.
+2. Register each method and path template with its intended role links.
+   The global resolver sees the method and path. A template parameter does
+   not prove ownership. A Permission without roles is public. Reuse existing
+   roles where appropriate and check both the installed grants and the
+   standard dump and seed. Never grant a user raw CRUD on a lower module
+   to perform a Subject action. Keep administrative CRUD and explicitly
+   public reads under their own permissions. MCP uses the caller's authority.
+3. Compose small, exported route middleware in order. Verify the signed-in
+   Subject against the path, check the required relation to the parent, then
+   check the child belongs to that same parent. Use the actual stored links
+   and active records. Give each check one purpose. A controller binds the
+   route, middleware and handler. Keep business policy in the effective
+   services that middleware calls, outside the global permission resolver.
+4. Put each policy and operation behind its own effective service or handler
+   entrypoint. A project can override one in Startup and inherit changes to
+   the others. Never route independent actions through one command switch
+   or bundle unrelated access rules in a single class. Share an individual
+   policy across its callers. Keep atomic work in one service transaction.
+   If access can change before a write or replay, repeat the same policy
+   under the relevant locks before committing or returning private results.
+5. When replacing a dispatcher, map every old operation and caller to a
+   route. Migrate SDKs, UI, consumers and permissions together. Preserve
+   narrower project grants and remove the old execution path and grants.
+   Verify that a caller allowed one action cannot invoke its sibling, that
+   an unrelated child fails even with route access, and that overriding one
+   operation in Startup leaves its sibling inherited.
+
+See [Subject authorization](../../../libs/modules/rbac/models/subject/README.md#authorization-layering)
+and [HTTP Permission matching](../../../libs/modules/rbac/models/permission/README.md#role-less-permissions).
+
 ## Service and repository boundaries
 
 Keep a repository responsible for stable reads and writes on its own table.

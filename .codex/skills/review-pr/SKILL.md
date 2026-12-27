@@ -14,6 +14,8 @@ and action boundaries.
 Apply [Public imports and environment names](../../../.agents/workflows/engineering/review_pr.md#public-imports-and-environment-names)
 when checking named library exports and new settings with an `SPS_` prefix.
 
+For authorization changes, apply [Subject action routes](../../../.agents/workflows/engineering/review_pr.md#subject-action-routes).
+
 ## Final editorial pass
 
 Use the project `unslop` skill and

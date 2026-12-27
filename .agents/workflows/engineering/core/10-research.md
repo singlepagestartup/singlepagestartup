@@ -27,6 +27,12 @@ Follow `.agents/contracts/engineering/knowledge-first.md`: consult the process l
 
 For MCP changes, trace an affected operation from its effective registration to the result the client receives. Use the [MCP development contract](../../../contracts/engineering/mcp.md) to identify its owner.
 
+For protected user actions, trace [each action and its Permission](../../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+from the UI and SDK to the mounted method and path, installed role links,
+middleware, handler and effective service. Record which actions share a route,
+which resource links are checked and what Startup can override independently.
+Distinguish a route decision from a later service denial.
+
 ## Status Gate
 
 **Entry**: Issue must be in "Research Needed" or "Research in Progress" status (the latter allows resuming an interrupted session)

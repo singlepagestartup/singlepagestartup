@@ -21,6 +21,12 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 
 ### Authorization layering:
 
+Follow [One action, one route, one Permission](../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+for Subject actions. Record the method and path of each action separately.
+Two permissions can share a role and still be changed independently.
+The [Subject controller](models/subject/README.md#authorization-layering)
+composes the checks for each resource in the path.
+
 - Server-side operator checks use `rbacSecretMatches`. An empty or missing
   configured key never matches. Each handler retains its credential source,
   JWT requirements and permission checks. MCP reads the current key from its
@@ -68,7 +74,7 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
   Use this setting if a project overrides the readers to use untracked
   sources or introduces additional scope such as a tenant or device.
   Include that scope in the key and track its dependencies before enabling
-  reuse. Keep ownership and session checks in their existing handlers.
+  reuse. Check the session and resource access on each protected route.
 - Manage permissions and role assignments in the database. In **Admin v2 → Settings → Public API permissions**, an administrator can select missing public permissions from the project's RBAC dump. See the [permission model](models/permission/README.md#role-less-permissions).
 - Add route access through `rbac.permissions`; keep resource ownership and module-specific checks in `backend/app/middlewares/src/lib/*` middleware for that module.
 - Controllers should compose exported middleware instances, not define middleware bodies inline.

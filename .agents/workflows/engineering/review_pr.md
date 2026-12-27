@@ -460,6 +460,33 @@ scoped exception. An unanswered evidence question remains open. Passing tests,
 an import scan or a reply in the review thread do not resolve a verified
 architectural finding.
 
+### Subject action routes
+
+Apply [One action, one route, one Permission](../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+to new or changed user actions. For each action trace the SDK request,
+mounted method and path, effective Permission and role links, route
+middleware, handler and service selected after Startup overrides.
+
+- Request changes if separately grantable actions share a command endpoint,
+  including a body-selected method, entity or operation, or if a client
+  gains raw CRUD access to perform a scoped action. Name two actions the
+  project cannot grant independently. Check old endpoints after migration.
+- Verify the caller against the path and each stored relationship in order.
+  Flag missing checks and handlers that trust a supplied parent or child ID.
+  Confirm a private template has the intended role links after seed and on
+  upgrade. A Permission without role links is public.
+- Block an access class or dispatcher that forces a project to copy other
+  checks or actions to change one. Trace a single override through the
+  effective entrypoint and verify a sibling still inherits Singlepage.
+  Distinct route names calling the same command switch do not satisfy this rule.
+- Require [behavioral evidence](../../contracts/engineering/testing.md#subject-action-permissions)
+  for independent permissions, cross-parent denial and revocation where
+  applicable. Reusing the same policy inside a transaction protects a write
+  against a concurrent change. Check that the policy has one implementation.
+
+Report a confirmed violation as **Changes requested** with the affected route,
+caller and evidence. Keep unrelated legacy routes outside the verdict.
+
 ### Service boundaries and grants
 
 - Trace cross-model operations through the effective services, including

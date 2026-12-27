@@ -65,6 +65,22 @@ names, component state, CSS classes, mock call order or generated SQL. A
 security-specific unit check of an internal constraint must identify the
 risk it prevents and why a public denial alone cannot expose it.
 
+## Subject action permissions
+
+For [independently grantable actions](backend-code-style.md#one-action-one-route-one-permission),
+exercise the mounted API with a non-root session. Keep ownership fixed and
+grant only one of two actions in the fixture. Verify its result and the
+other action's 403 before the handler runs. A role-less Permission is public,
+so keep a restricted action linked to a role the caller lacks. Repeat with
+the route granted and a child of a different parent. After a denial, read
+back the records to confirm that nothing changed.
+
+For multi-step writes, revoke access between preparation and confirmation.
+Verify that confirmation and replay respect the new access. For a route
+migration, check that the old request cannot perform the operation. Exercise
+one Startup override through the public entrypoint and verify that another
+action still uses the inherited behavior.
+
 ## Organize and extend a scenario
 
 - Keep one scenario per independent outcome, with a stable capability name.

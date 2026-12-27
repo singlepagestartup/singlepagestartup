@@ -306,6 +306,19 @@ keep `@injectFromBase()` when the subclass inherits its injected constructor.
 - Implements `IController` from `@sps/shared-backend-api`
 - Located under `backend/app/api/src/lib/controller/`
 
+#### One action, one route, one Permission
+
+For user actions with separate access rules, expose each action through
+RBAC Subject with its own method and path, Permission and SDK method.
+Put the parent and child in the URL. The global permission check cannot
+distinguish two commands sent in the body of the same POST. Compose small
+middleware checks for the session, access to the parent and the child's
+membership in it. A project must be able to override one check or operation
+in Startup and keep inheriting the rest.
+
+See the [backend rule and migration checks](.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+and the [Subject chat example](libs/modules/rbac/models/subject/README.md#authorization-layering).
+
 #### App Layer
 
 - Extends `DefaultApp` from `@sps/shared-backend-api`
@@ -519,6 +532,7 @@ before removing data permanently.
 | Middleware             | Purpose                                              |
 | ---------------------- | ---------------------------------------------------- |
 | RequestIdMiddleware    | Generates unique ID for each request                 |
+| IsAuthorizedMiddleware | Resolves HTTP permissions by method and path         |
 | ObserverMiddleware     | Runs configured pipelines after successful mutations |
 | ParseQueryMiddleware   | Parses complex query parameters                      |
 | ActionLoggerMiddleware | Records selected successful Subject actions          |
