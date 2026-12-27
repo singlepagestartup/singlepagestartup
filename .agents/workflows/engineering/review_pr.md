@@ -471,6 +471,10 @@ architectural finding.
 - Require stored Subject assignments and live Role and Permission links
   for protected access. Verify a renamed role still works and a matching
   slug or file variant alone gives no access.
+- When a public response depends on related records, exercise it as a guest
+  for both a newly created record and a restored one. Check each required
+  link after seed remaps IDs. For an offer, verify the available currencies
+  and the quoted amount while restricted tariffs stay private.
 - For each single-row constraint, identify the consumer that depends on
   it. Test multiple owners, assistants across stores and restore conflicts
   where they apply.

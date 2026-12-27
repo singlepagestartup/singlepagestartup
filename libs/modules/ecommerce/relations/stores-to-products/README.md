@@ -17,6 +17,21 @@ Each record is a seller’s offer for one Product. The generated `sku` identifie
 
 ## Price, delivery and inventory
 
+### Checking a public price
+
+The quote uses the buyer's read permissions. A product and its offer can
+both be visible while the currency selector stays empty. Check the exact
+`GET` permission for the `stores-to-products-to-attributes` row that connects
+the offer to its price. Check the attribute, its key, the currency and their
+links too. For a formula, include the expression and version links it uses.
+
+The Subject catalog service grants access when it creates public records.
+For imported offers, export the intended RBAC permissions with the records.
+Seed resolves the IDs in those paths on the destination. Keep bank tariffs
+private. Verify the quote as a guest before placing an order.
+
+### One-time services
+
 To price a one-time service, select its SKU in **Products → Edit → Details and prices → Store offer**. Open **Pricing formula** and select **Per action** or **Fixed price for the result**. The offer saves the mode in `settings.workPaymentMode`. Select the service funnel on the store product. The selection applies to its open SKUs in that store.
 
 For **Fixed price for the result**, choose the currency and enter one positive result price. The price and its currency come from the SKU's existing price attribute. If the SKU has several prices, use **Details and prices** to retain the one for the result. The invoice stage sends the customer a protected draft and opens checkout at the current SKU price. Subsequent catalog edits leave the issued invoice amount intact. The store pays for revisions after settlement.

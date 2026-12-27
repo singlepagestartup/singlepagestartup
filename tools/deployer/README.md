@@ -1557,6 +1557,14 @@ existing installation. Use step 5 to verify the rollout.
    verify that the authenticated cron request returns 204 and the configured
    Agent runs.
 
+For storefront or RBAC changes, check an existing offer on the restored
+installation and again after rollout. Open the storefront in a guest session,
+choose a currency and change the quantity or deposit amount. Check the total
+and stop before checkout. A quote can return HTTP 200 with an empty
+`currencyIds` array and a null `amount`. If that happens, check the
+[price and its links](../../libs/modules/ecommerce/relations/stores-to-products/README.md#checking-a-public-price)
+against the local IDs. Verify that restricted tariffs still require authorization.
+
 If migrations have changed the database and an image rollback cannot use the
 new schema, [restore the pre-upgrade backup](#nightly-database-dumps) into a
 separate PostgreSQL instance. Validate the restored schema and data. Switch to
