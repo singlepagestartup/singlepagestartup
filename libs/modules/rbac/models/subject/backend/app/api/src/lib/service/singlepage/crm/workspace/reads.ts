@@ -68,7 +68,7 @@ export class Service {
         "broadcast_channel_records",
       ),
       delivery:
-        subject.modules.broadcast.channelsToMessages.readProjection(
+        subject.modules.broadcast.channelsToMessages.deliveryProjection(
           "delivery_records",
         ),
     };
@@ -567,7 +567,7 @@ export class Service {
       : sql`${this.sources.threadMessage.records.createdAt} <= ${through!.toISOString()}::timestamptz`;
     return this.subject.readQueries
       .select({
-        message: this.sources.message.records,
+        message: this.sources.message.records._.selectedFields,
         linkedAt: this.sources.threadMessage.records.createdAt,
         profileId: sql<string | null>`(
           SELECT min(${this.sources.profileMessage.records.profileId}::text) FROM ${this.sources.profileMessage.records}

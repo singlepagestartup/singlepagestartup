@@ -1,4 +1,5 @@
 import { createModule } from "../module";
+import type { Repository } from "../../repository";
 import { createModules } from "@sps/broadcast/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
@@ -8,6 +9,12 @@ import type { ISelectSchema } from "@sps/broadcast/relations/channels-to-message
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<ISelectSchema> {
+  declare repository: Repository;
+
+  deliveryProjection(alias: string) {
+    return this.repository.deliveryProjection(alias);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
