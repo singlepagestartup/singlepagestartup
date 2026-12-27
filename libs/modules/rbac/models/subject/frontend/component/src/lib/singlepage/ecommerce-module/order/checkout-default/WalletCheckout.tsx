@@ -9,7 +9,7 @@ import { Select } from "@sps/ui-adapter";
 import { subscriptionIntervalLabel } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IAccountPayment,
-  IWalletCommandResults,
+  IWalletResults,
 } from "@sps/rbac/models/subject/sdk/model";
 
 export function WalletCheckout({
@@ -28,43 +28,73 @@ export function WalletCheckout({
   disabled?: boolean;
 }) {
   const ru = language === "ru";
-  const reading = api.walletRead({
+  const reading = api.checkoutWalletOptions({
     id: subjectId,
-    data: { operation: "checkoutOptions", orderId, currencyId },
+    data: { orderId, currencyId },
   });
   const options = reading.data;
+  const sourceKey = (source: { walletId: string; storeId?: string }) =>
+    source.storeId
+      ? [source.storeId, source.walletId].join("/")
+      : source.walletId;
+
   const [selected, setSelected] = useState("");
   const [offerId, setOfferId] = useState("");
   const account =
-    options?.wallets.find((w) => w.walletId === selected) ??
+    options?.wallets.find((w) => sourceKey(w) === selected) ??
     options?.wallets[0];
+  const sourceAccounts = api.storeWallets({
+    id: subjectId,
+    data: { storeId: account?.storeId ?? "" },
+    enabled: Boolean(account?.storeId),
+  });
   const service = account?.bankOffers?.find(
     (offer) => offer.offerId === offerId,
   );
-  const priced = api.walletRead({
+  const priced = api.checkoutWalletOptions({
     id: subjectId,
-    data: {
-      operation: "checkoutOptions",
-      orderId,
-      currencyId,
-      offerId: service?.offerId,
-    },
+    data: { orderId, currencyId, offerId: service?.offerId },
     enabled: Boolean(service),
   });
-  const overview = api.walletAccounts({
+  const overview = api.wallets({
     id: subjectId,
     enabled: Boolean(options?.wallets.length),
   });
   const [pending, setPending] = useState(false),
     [error, setError] = useState("");
   const [prepared, setPrepared] = useState<
-    | (IWalletCommandResults["preparePayment"] & {
+    | (IWalletResults["preparePayment"] & {
+        sourceStoreId?: string;
         version: string;
         service?: { offerId: string; sku: string };
       })
     | null
   >(null);
-  const accepted = prepared?.version === checkoutVersion ? prepared : null;
+  const selectedSource =
+    prepared &&
+    options?.wallets.find(
+      (source) =>
+        source.walletId === prepared.walletId &&
+        source.storeId === prepared.sourceStoreId,
+    );
+  const sourceBalances = account?.storeId
+    ? sourceAccounts.data
+    : overview.data?.wallets;
+  const stillAvailable = Boolean(
+    prepared &&
+    selectedSource &&
+    sourceBalances?.some(
+      (source) =>
+        source.id === prepared.walletId &&
+        source.storeId === prepared.sourceStoreId,
+    ) &&
+    (!prepared.service ||
+      priced.data?.wallets.some(
+        (source) => sourceKey(source) === sourceKey(selectedSource),
+      )),
+  );
+  const accepted =
+    stillAvailable && prepared?.version === checkoutVersion ? prepared : null;
   const [readyVersion, setReadyVersion] = useState(checkoutVersion);
   const [failedVersion, setFailedVersion] = useState<string | null>(null);
   const latestVersion = useRef(checkoutVersion);
@@ -80,6 +110,19 @@ export function WalletCheckout({
     walletId: string;
     operationKey: string;
   } | null>(null);
+  useEffect(() => {
+    if (prepared && !stillAvailable && !reading.isPending) {
+      setPrepared(null);
+      retry.current = null;
+      setSelected("");
+      setOfferId("");
+      setError(
+        ru
+          ? "Счёт больше недоступен. Выберите другой счёт."
+          : "This wallet is no longer available. Choose another wallet.",
+      );
+    }
+  }, [prepared, stillAvailable, reading.isPending, ru]);
   const submitting = useRef(false);
   const [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -151,14 +194,14 @@ export function WalletCheckout({
       </p>
     );
   if (refreshing) {
-    if (!options?.wallets.length && !prepared && !refreshFailed) {
+    if (!options?.wallets.length && !accepted && !refreshFailed) {
       return null;
     }
     return (
       <details className="rounded-md border p-4 text-sm">
         <summary className="cursor-pointer font-semibold">
           {ru ? "С кошелька" : "Pay from wallet"} ·{" "}
-          {options?.storeTitle ?? prepared?.storeTitle}
+          {options?.storeTitle ?? accepted?.storeTitle}
         </summary>
         {refreshFailed ? (
           <div className="mt-4 grid gap-2">
@@ -195,7 +238,9 @@ export function WalletCheckout({
   const chosen =
     accepted ??
     (service
-      ? priced.data?.wallets.find((w) => w.walletId === account?.walletId)
+      ? priced.data?.wallets.find(
+          (w) => account && sourceKey(w) === sourceKey(account),
+        )
       : account);
   const terms = accepted ?? options;
   const walletId = accepted?.walletId ?? account?.walletId;
@@ -206,7 +251,8 @@ export function WalletCheckout({
   const code = (id: string) =>
     accounts.currencies.find((c) => c.id === id)?.code ?? id;
   const wallet = (id: string) => accounts.wallets.find((w) => w.id === id);
-  const available = wallet(walletId)?.balances.find(
+  const sourceWallet = sourceBalances?.find((row) => row.id === walletId);
+  const available = sourceWallet?.balances.find(
     (b) => b.currencyId === currencyId,
   )?.available;
   const insufficient =
@@ -215,24 +261,31 @@ export function WalletCheckout({
     new Decimal(available).lt(chosen.totalDebit);
   async function pay() {
     if (submitting.current || refreshing) return;
-    if (!chosen || (insufficient && !retry.current)) return;
+    if (!chosen || !sourceWallet || (insufficient && !retry.current)) return;
     submitting.current = true;
     setPending(true);
     setError("");
     try {
       if (!accepted) {
-        const quote = await api.walletCommand({
-          id: subjectId,
-          data: {
-            operation: "preparePayment",
-            walletId: chosen.walletId,
-            offerId: service?.offerId,
-            orderId,
-            currencyId,
-          },
-        });
+        const data = {
+          walletId: chosen.walletId,
+          offerId: service?.offerId,
+          orderId,
+          currencyId,
+        };
+        const quote = chosen.storeId
+          ? await api.prepareStoreWalletPayment({
+              id: subjectId,
+              data: { ...data, storeId: chosen.storeId },
+            })
+          : await api.prepareWalletPayment({ id: subjectId, data });
         if (latestVersion.current === checkoutVersion) {
-          setPrepared({ ...quote, service, version: checkoutVersion });
+          setPrepared({
+            ...quote,
+            sourceStoreId: chosen.storeId,
+            service,
+            version: checkoutVersion,
+          });
         }
         return;
       }
@@ -241,12 +294,22 @@ export function WalletCheckout({
         paymentIntentId: accepted.paymentIntentId,
         operationKey: crypto.randomUUID(),
       };
-      const result = await api.walletCommand({
-        id: subjectId,
-        data: { operation: "pay", orderId, currencyId, ...retry.current },
-      });
+      const data = { orderId, currencyId, ...retry.current };
+      const result = accepted.sourceStoreId
+        ? await api.confirmStoreWalletPayment({
+            id: subjectId,
+            data: { ...data, storeId: accepted.sourceStoreId },
+          })
+        : await api.confirmWalletPayment({ id: subjectId, data });
       setPayment(result);
     } catch (e) {
+      const status = (e as { status?: number } | null)?.status;
+      if (status === 401 || status === 403) {
+        setPrepared(null);
+        retry.current = null;
+        setSelected("");
+        setOfferId("");
+      }
       if (latestVersion.current !== checkoutVersion) {
         return;
       }
@@ -274,7 +337,7 @@ export function WalletCheckout({
         <Select
           ui="shadcn"
           aria-label={ru ? "Счёт оплаты" : "Payment account"}
-          value={walletId}
+          value={account ? sourceKey(account) : ""}
           disabled={pending || Boolean(accepted)}
           onValueChange={(id) => {
             setSelected(id);
@@ -283,8 +346,16 @@ export function WalletCheckout({
           }}
           options={(options?.wallets ?? (accepted ? [accepted] : [])).map(
             (w) => ({
-              value: w.walletId,
-              label: wallet(w.walletId)?.title || w.walletId,
+              value: sourceKey(w),
+              label: w.storeId
+                ? (accounts.stores.find((s) => s.id === w.storeId)?.title ??
+                    w.storeId) +
+                  " · " +
+                  (sourceAccounts.data?.find(
+                    (source) =>
+                      source.id === w.walletId && source.storeId === w.storeId,
+                  )?.title || w.walletId)
+                : wallet(w.walletId)?.title || w.walletId,
             }),
           )}
         />
@@ -434,6 +505,7 @@ export function WalletCheckout({
             pending ||
             disabled ||
             !chosen ||
+            !sourceWallet ||
             ((expired || Boolean(insufficient)) && !retry.current)
           }
           onClick={() => void pay()}

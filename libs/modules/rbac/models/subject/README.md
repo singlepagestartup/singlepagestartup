@@ -4,6 +4,18 @@
 
 Subjects represent visitors, registered accounts and actors, and connect identities, roles and application-specific flows.
 
+## Wallet operations
+
+Use the [Subject wallet SDK](../../relations/subjects-to-billing-module-wallets/README.md) for customer requests. Each action has its own HTTP method and path in the [Subject routes](./sdk/model/src/lib/paths.yaml). For a Store, start at `/api/rbac/subjects/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId`. A personal wallet uses `/api/rbac/subjects/:id/billing-module/wallets/:walletId`.
+
+For example, `GET …/history`, `POST …/transfers/quote` and `POST …/transfers/confirm` each need a separate Permission. The Subject verifies the session, current owner and settlement assignment. Confirmation checks the source again under lock. A lost session or denied request clears the active view and pending confirmation. Administrative CRUD and MCP retain the caller's own permissions.
+
+### Upgrading wallet access
+
+Replace the former accounts dispatcher and its SDK calls with the action methods before rolling out the updated API and client together. Apply the Permission and role-link snapshots using the standard seed. The two previous HTTP entries and their default role links are archived. The supplied `user` role covers all 43 action routes. For customized deployments, map existing restrictions to individual method and path pairs before exposing the API. Keep a role on every restricted Permission. An unlinked Permission can make a route public.
+
+Move project-specific checks to the matching Startup action or middleware. Confirm that a history-only owner can read a receipt and receives 403 on transfer confirmation. Remove the owner and verify both paths deny access. Existing Store assignments and historical personal links need no rewrite.
+
 ## Layering Boundary
 
 - RBAC subject is the orchestration layer for authenticated ecommerce cart/product flows.
@@ -305,13 +317,21 @@ to calculate against the saved Order currency and current server offer quotes.
 
 ## Authorization Layering
 
+Apply [One action, one route, one Permission](../../../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
+For example, the [chat routes](backend/app/api/src/lib/controller/singlepage/index.ts)
+separate creating a thread from editing one. Editing requires a matching
+Subject, ownership of the chat and membership of the thread in that chat.
+Each middleware checks one fact. For a new operation, select the effective
+handler and service so a Startup override of that operation leaves other
+routes and checks inherited.
+
 - `backend/app/api/src/lib/service/singlepage/is-authorized/index.ts` must stay thin: it accepts an unrevoked access token (see Session Tokens) and resolves `rbac.permission` and role access only.
 - Permission and relation lookups are injected through Subject DI and use the
   startup-exported backend services. Child projects can override those
   services or the main Subject Service method without a loopback API request.
 - Do not add domain ownership, membership, chat, thread, profile, billing, or module-specific checks to `is-authorized/index.ts`.
 - For concrete subject routes, add the route to `rbac.permissions` first, then enforce resource ownership with route-level middleware from `backend/app/middlewares/src/lib/*`.
-- Subject-owned routes must keep `RequestSubjectIdOwner` or `RequestProfileSubjectIdOwner` as the first ownership guard.
+- Check the caller against the path before checking any child. Use `RequestSignedInSubject` for routes requiring a signed-in Subject. Preserve the existing `RequestSubjectIdOwner` or `RequestProfileSubjectIdOwner` checks on routes with those session or profile requirements.
 - Domain-specific guards must live in the module middleware package and be exported from `backend/app/middlewares/src/index.ts`; do not define middleware bodies inside controllers.
 - Thread reads check the caller’s access to the chat and the thread’s membership in it. Chat settings, participant management and thread mutations also require the calling Subject’s `subjects-to-social-module-chats` relation with `variant="owner"`. The creation service writes this relation in the same transaction as the chat.
 - Handlers may keep the same assertions as a defense-in-depth check, but the access model must not depend on custom route exceptions inside the global authorization service.
@@ -1543,7 +1563,8 @@ relevant offers and retain outstanding reservations. Used offers stop new sales
 with `variant="hidden"`; their invoices and purchase history remain available.
 Physical deletion of a referenced offer is refused.
 
-`ecommerceModuleCatalogMutation` creates, updates or deletes a catalogue model
+The existing `ecommerceModuleCatalogMutation` is a legacy dispatcher. Use
+separate Subject routes for new actions. This dispatcher creates, updates or deletes a catalogue model
 or relation through `POST /:id/ecommerce-module/catalogue-mutations`. Its input
 names the entity, operation and record ID; record values follow that entity's
 SDK schema. Creating a Store through this operation assigns the current

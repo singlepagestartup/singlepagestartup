@@ -1,14 +1,19 @@
+/**
+ * BDD Scenario: a store owner funds a settlement account from a personal wallet.
+ * Given a transfer offer and two pending quotes for the same store
+ * When the owner confirms one quote twice and the store changes accounts
+ * Then the bank returns the accepted receipt once and refuses the other quote.
+ */
 import { randomUUID } from "node:crypto";
-import { signJwt } from "@sps/backend-utils";
+import { walletSessions } from "../../../test-utils/wallet-session";
+import type { IAccountQuote } from "@sps/rbac/models/subject/sdk/model";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
-import { createScenarioAssembly } from "../../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { KV_PROVIDER } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { workAccounts } from "../../../test-utils/work-accounts";
 
@@ -23,19 +28,9 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
   const rollback = new Error("Roll back the store transfer fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
-      const subject = createService(createScenarioAssembly());
+      const { subject, session } = await walletSessions();
       const { ecommerce, billing } = subject.modules;
-      const owner = await subject.create({ data: {} });
-      const identity = await subject.module.identity.create({
-        data: { email: randomUUID() + "@example.test" },
-      });
-      await subject.module.subjectsToIdentities.create({
-        data: { subjectId: owner.id, identityId: identity.id },
-      });
-      const token = await signJwt(
-        { subjectId: owner.id, type: "access", lifetimeInSeconds: 300 },
-        RBAC_JWT_SECRET!,
-      );
+      const owner = await session();
       const store = await ecommerce.store.create({
         data: { slug: randomUUID() },
       });
@@ -72,12 +67,7 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
         quoteSeconds: 60,
       });
 
-      const accounts = subject.walletAccounts;
-      const read = () =>
-        accounts.execute(owner.id, token, {
-          operation: "storeWallets",
-          storeId: store.id,
-        });
+      const read = () => owner.read(owner.store(store.id) + "/wallets");
       await expect(read()).resolves.toEqual([
         expect.objectContaining({
           id: storeWallet,
@@ -92,12 +82,10 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
         }),
       ]);
 
-      const createQuote = async () => {
-        const quote = await accounts.execute(owner.id, token, {
-          operation: "quote",
-          kind: "transfer",
-          fundingStoreId: store.id,
-          walletId: source,
+      const funding =
+        owner.wallets + "/" + source + "/store-funding/" + store.id;
+      const createQuote = () =>
+        owner.read<IAccountQuote>(funding + "/quote", "POST", {
           recipientWalletId: storeWallet,
           currencyId: usd.id,
           targetCurrencyId: usd.id,
@@ -106,16 +94,6 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
           quantity: "1.00000001",
           purpose: "Fund the store wallet",
         });
-        if (
-          !quote ||
-          !("id" in quote) ||
-          typeof quote.id !== "string" ||
-          !("credit" in quote)
-        ) {
-          throw new Error("Expected a transfer quote");
-        }
-        return quote;
-      };
       const quote = await createQuote();
       const pendingQuote = await createQuote();
       expect(quote.credit).toMatchObject({
@@ -123,16 +101,14 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
         amount: "1.00000001",
       });
       const confirm = {
-        operation: "confirm",
-        walletId: source,
         quoteId: quote.id,
         operationKey: randomUUID(),
       } as const;
-      const receipt = await accounts.execute(owner.id, token, confirm);
+      const receipt = await owner.read(funding + "/confirm", "POST", confirm);
       expect(receipt).toHaveProperty("receiptId");
-      await expect(accounts.execute(owner.id, token, confirm)).resolves.toEqual(
-        receipt,
-      );
+      await expect(
+        owner.read(funding + "/confirm", "POST", confirm),
+      ).resolves.toEqual(receipt);
       await expect(read()).resolves.toEqual([
         expect.objectContaining({
           id: storeWallet,
@@ -155,15 +131,15 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
         });
       }
       await expect(
-        accounts.execute(owner.id, token, {
+        owner.read(funding + "/confirm", "POST", {
           ...confirm,
           quoteId: pendingQuote.id,
           operationKey: randomUUID(),
         }),
       ).rejects.toThrow(/assignment|destination|settlement wallet/i);
-      await expect(accounts.execute(owner.id, token, confirm)).resolves.toEqual(
-        receipt,
-      );
+      await expect(
+        owner.read(funding + "/confirm", "POST", confirm),
+      ).resolves.toEqual(receipt);
       expect(
         (await billing.transaction.availableBalance(replacement, usd.id))
           .available,

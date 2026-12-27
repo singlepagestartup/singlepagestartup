@@ -1722,7 +1722,7 @@ export class Service extends CRUDService<IModel> {
             funding.payer === "store-owner" && funding.reserveUsd
               ? Money.max(estimatedCharge, funding.reserveUsd)
               : estimatedCharge;
-          let payerId = binding.ownerId;
+          let payerId: string | null = binding.ownerId;
           let recipientId = assigneeId;
           let workFunding: IWorkFundingSnapshot | undefined;
           let originalRequesterId: string | undefined;
@@ -1757,14 +1757,17 @@ export class Service extends CRUDService<IModel> {
             payerId = selected.payerId;
             workFunding = selected.workFunding;
           }
-          if (isStoreTest(task.openingKey) && payerId !== task.customerId) {
+          if (
+            isStoreTest(task.openingKey) &&
+            binding.ownerId !== task.customerId
+          ) {
             throw new Error(
               "Permission error. A store test must use the initiating owner's balance",
             );
           }
           if (
             isStoreEmployeeTraining(task.openingKey) &&
-            payerId !== task.customerId
+            binding.ownerId !== task.customerId
           ) {
             throw new Error(
               "Permission error. Employee training must use the initiating owner's balance",

@@ -1,0 +1,10 @@
+{
+  "id": "f97d43fb-0e0f-4cfd-b45e-88ec61e1b02b",
+  "createdAt": "2026-12-27T19:34:40.805Z",
+  "updatedAt": "2026-12-27T19:34:40.805Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/orders/[ecommerce.orders.id]/payout-allocations",
+  "deletedAt": null
+}

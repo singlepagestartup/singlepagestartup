@@ -149,6 +149,7 @@ it("reserves the primary or sole eligible personal USD account at the merchant's
     modules: {
       ecommerce: {
         storesToBillingModuleWallets: {
+          find: async () => [revenue],
           settlement: async () => revenue,
           current: servicing,
         },

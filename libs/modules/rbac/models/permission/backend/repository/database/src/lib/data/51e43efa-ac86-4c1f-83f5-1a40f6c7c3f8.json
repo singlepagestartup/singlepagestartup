@@ -1,0 +1,10 @@
+{
+  "id": "51e43efa-ac86-4c1f-83f5-1a40f6c7c3f8",
+  "createdAt": "2026-12-27T19:34:40.805Z",
+  "updatedAt": "2026-12-27T19:34:40.805Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/billing-module/wallets/[billing.wallets.id]/exchanges/quote",
+  "deletedAt": null
+}

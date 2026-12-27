@@ -1,55 +1,94 @@
-import { walletCommandSchema } from "@sps/rbac/models/subject/sdk/model";
-import { WalletAccess, type AccountServices } from "./index";
+/**
+ * BDD Suite: selecting a debit account.
+ * Given an account list containing old merchant links, bank customers and archived wallets
+ * When a customer chooses the personal route or a store owner selects a currency
+ * Then only a live source in that scope and currency is available.
+ */
+import { PersonalWallet } from "../../../../startup/billing/accounts/access/personal-wallet";
+import { StoreWallet } from "../../../../startup/billing/accounts/access/store-wallet";
+import { type AccountServices } from "../../../../startup/billing/accounts/access";
 
-it("allows only platform administrators and owners of the selected store to read its wallets", async () => {
-  const find = jest.fn().mockImplementation(({ params }) => {
-    const values = params.filters.and.map(
-      ({ value }: { value: string }) => value,
-    );
-    return Promise.resolve(
-      values.join(":") === "store-owner:store:owner" ? [{}] : [],
-    );
-  });
-  const access = new WalletAccess({
-    isAdmin: async (id: string) => id === "admin",
-    module: { subjectsToEcommerceModuleStores: { find } },
-  } as unknown as AccountServices);
-
-  await expect(access.storeWallets("admin", "store")).resolves.toBeUndefined();
-  await expect(
-    access.storeWallets("store-owner", "store"),
-  ).resolves.toBeUndefined();
-  await expect(
-    access.storeWallets("store-owner", "other-store"),
-  ).rejects.toThrow("Store ownership required");
-  for (const actor of ["customer", "catalog-manager", "finance-manager"]) {
-    await expect(access.storeWallets(actor, "store")).rejects.toThrow(
-      "Store ownership required",
-    );
-  }
-  await expect(access.store("admin", "store")).rejects.toThrow(
-    "Store ownership required",
-  );
+it("keeps a bank customer personal and excludes dormant and former store accounts", async () => {
+  const ids = ["bank-customer", "store", "former", "archived", "removed"];
+  const subject = {
+    module: {
+      subjectsToBillingModuleWallets: {
+        accessible: async () =>
+          ids.map((billingModuleWalletId) => ({
+            billingModuleWalletId,
+            subjectId: "creator",
+          })),
+      },
+    },
+    modules: {
+      billing: {
+        wallet: {
+          find: async () =>
+            ids.filter((id) => id !== "removed").map((id) => ({ id })),
+        },
+      },
+      ecommerce: {
+        storesToBillingModuleWallets: {
+          find: async ({ params }: { params: { deleted?: string } }) =>
+            params.deleted === "only"
+              ? [{ walletId: "archived", variant: "work-funding" }]
+              : [
+                  { walletId: "store", variant: "revenue" },
+                  { walletId: "bank-customer", variant: "servicing" },
+                  {
+                    walletId: "former",
+                    variant: "bank-settlement",
+                    endsAt: new Date(),
+                  },
+                ],
+        },
+      },
+    },
+  } as unknown as AccountServices;
+  const personal = new PersonalWallet(subject);
+  expect(await personal.read("creator")).toMatchObject([
+    { billingModuleWalletId: "bank-customer" },
+  ]);
+  for (const id of ids.slice(1))
+    await expect(personal.check("creator", id)).rejects.toThrow("Permission");
 });
 
-it("only lets the owner act for a wallet, including rows from the draft delegate format", async () => {
-  const row = { subjectId: "owner", delegateIds: ["relative"] };
-  const access = new WalletAccess({
-    module: { subjectsToBillingModuleWallets: { forWallet: async () => row } },
-  } as unknown as AccountServices);
-  await expect(access.wallet("owner", "wallet")).resolves.toBe(row);
-  await expect(access.wallet("relative", "wallet")).rejects.toThrow(
-    "Permission",
-  );
-  await expect(access.wallet("recipient", "wallet")).rejects.toThrow(
-    "Permission",
-  );
-  expect(
-    walletCommandSchema.safeParse({
-      operation: "delegate",
-      walletId: "22a9303f-188a-4325-b019-ee52858bd1a2",
-      subjectId: "ef9efa05-c6a0-4fe8-af97-af5cb317bb27",
-      granted: true,
-    }).success,
-  ).toBe(false);
+it("excludes bank customers, future assignments and inactive endpoints from settlement balances", async () => {
+  const assignments = [
+    "store",
+    "future",
+    "closed",
+    "unavailable",
+    "customer",
+    "foreign",
+  ].map((walletId) => ({
+    walletId,
+    storeId: "shop",
+    role: walletId === "customer" ? "servicing" : "revenue",
+    startsAt: new Date(walletId === "future" ? Date.now() + 86400000 : 0),
+    currencyId: walletId === "unavailable" ? "old" : "usd",
+  }));
+  const service = {
+    modules: {
+      billing: {
+        wallet: {
+          find: async () =>
+            assignments
+              .filter((row) => row.walletId !== "closed")
+              .map(({ walletId }) => ({
+                id: walletId,
+                allowedCurrencyIds:
+                  walletId === "foreign" ? ["rub"] : ["usd", "old"],
+              })),
+        },
+        currency: { find: async () => [{ id: "usd" }] },
+      },
+      ecommerce: {
+        storesToBillingModuleWallets: { current: async () => assignments },
+      },
+    },
+  } as unknown as AccountServices;
+  expect(await new StoreWallet(service).read("shop")).toMatchObject([
+    { walletId: "store", currencyId: "usd" },
+  ]);
 });

@@ -11,7 +11,7 @@ import { Component } from "./ClientComponent";
 
 const mockWalletRead = jest.fn();
 const mockWalletAccounts = jest.fn();
-const mockWalletCommand = jest.fn();
+const mockFunding = jest.fn();
 const mockRefetch = jest.fn();
 
 jest.mock("next/navigation", () => ({
@@ -20,9 +20,12 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    walletAccounts: () => mockWalletAccounts(),
-    walletRead: (request: unknown) => mockWalletRead(request),
-    walletCommand: (request: unknown) => mockWalletCommand(request),
+    wallets: () => mockWalletAccounts(),
+    storeWallets: (request: unknown) => mockWalletRead(request),
+    walletHistory: (request: unknown) => mockWalletRead(request),
+    storeWalletHistory: () => ({ data: undefined }),
+    quoteWalletFunding: (request: unknown) => mockFunding(request),
+    confirmWalletFunding: (request: unknown) => mockFunding(request),
   },
 }));
 
@@ -81,7 +84,11 @@ const usdBalance = {
 };
 const wallet: IAccountWallet = {
   id: "personal",
-  ownerId: "customer",
+  actions: [
+    "history",
+    "store-funding:" + storeId,
+    "store-funding-confirm:" + storeId,
+  ],
   primary: false,
   title: "Personal USD and RUB",
   bank,
@@ -105,7 +112,7 @@ const overview: IWalletOverview = {
       ...wallet,
       id: "foreign-wallet",
       title: "Another subject",
-      ownerId: "another-subject",
+      actions: ["history"],
     },
     {
       ...wallet,
@@ -138,9 +145,13 @@ const overview: IWalletOverview = {
       ask: null,
     },
   ],
-  receipts: [],
+  stores: [{ id: storeId, title: "Store" }],
 };
 const storeWallet: IStoreSettlementWallet = {
+  storeId,
+  actions: ["history"],
+  primary: false,
+  mode: "single",
   id: "store-wallet",
   title: "Store USD wallet",
   bank,
@@ -175,7 +186,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockWalletAccounts.mockReturnValue({ data: overview, refetch: mockRefetch });
   mockWalletRead.mockImplementation(({ data }) => ({
-    data: data.operation === "storeWallets" ? [storeWallet] : { items: [] },
+    data: data.storeId === storeId ? [storeWallet] : { items: [] },
     refetch: mockRefetch,
   }));
 });
@@ -271,7 +282,7 @@ it.each([
 );
 
 it("preselects the funded personal account and only transfers after confirming the quote", async () => {
-  mockWalletCommand
+  mockFunding
     .mockResolvedValueOnce({
       id: "quote",
       storeId: bank.id,
@@ -285,7 +296,7 @@ it("preselects the funded personal account and only transfers after confirming t
   renderLink();
   expect(mockWalletRead).toHaveBeenCalledWith({
     id: "customer",
-    data: { operation: "storeWallets", storeId },
+    data: { storeId },
     enabled: true,
   });
   expect(
@@ -303,7 +314,7 @@ it("preselects the funded personal account and only transfers after confirming t
   expect(
     screen.getByRole("textbox", { name: "Store account" }),
   ).toHaveAttribute("readonly");
-  expect(mockWalletCommand).not.toHaveBeenCalled();
+  expect(mockFunding).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByRole("textbox", { name: /Amount.*USD/ }), {
     target: { value: "2" },
@@ -311,12 +322,10 @@ it("preselects the funded personal account and only transfers after confirming t
   fireEvent.click(screen.getByRole("button", { name: "Get quote" }));
   const confirm = await screen.findByRole("button", { name: "Confirm" });
   expect(screen.queryByText("version-usd")).toBeNull();
-  expect(mockWalletCommand).toHaveBeenCalledTimes(1);
-  expect(mockWalletCommand).toHaveBeenCalledWith({
+  expect(mockFunding).toHaveBeenCalledTimes(1);
+  expect(mockFunding).toHaveBeenCalledWith({
     id: "customer",
     data: {
-      operation: "quote",
-      kind: "transfer",
       fundingStoreId: storeId,
       walletId: wallet.id,
       recipientWalletId: storeWallet.id,
@@ -330,10 +339,10 @@ it("preselects the funded personal account and only transfers after confirming t
   });
   fireEvent.click(confirm);
   await waitFor(() =>
-    expect(mockWalletCommand).toHaveBeenLastCalledWith({
+    expect(mockFunding).toHaveBeenLastCalledWith({
       id: "customer",
       data: {
-        operation: "confirm",
+        fundingStoreId: storeId,
         walletId: wallet.id,
         quoteId: "quote",
         operationKey: expect.any(String),
@@ -351,7 +360,7 @@ it("does not start a transfer when the linked wallet lacks an assignment for the
     "The store settlement account is unavailable.",
   );
   expect(screen.queryByRole("button", { name: "Get quote" })).toBeNull();
-  expect(mockWalletCommand).not.toHaveBeenCalled();
+  expect(mockFunding).not.toHaveBeenCalled();
 });
 
 it("shows the missing transfer offer for a valid revenue wallet", () => {
@@ -360,7 +369,7 @@ it("shows the missing transfer offer for a valid revenue wallet", () => {
   });
   mockWalletRead.mockImplementation(({ data }) => ({
     data:
-      data.operation === "storeWallets"
+      data.storeId === storeId
         ? [
             {
               ...storeWallet,
@@ -374,7 +383,7 @@ it("shows the missing transfer offer for a valid revenue wallet", () => {
     "Bank has no transfer offer in USD.",
   );
   expect(screen.queryByRole("button", { name: "Get quote" })).toBeNull();
-  expect(mockWalletCommand).not.toHaveBeenCalled();
+  expect(mockFunding).not.toHaveBeenCalled();
 });
 
 it("keeps a linked settlement account unavailable when the wallet stops accepting its assigned currency", () => {
@@ -383,22 +392,21 @@ it("keeps a linked settlement account unavailable when the wallet stops acceptin
     balances: [{ ...storeWallet.balances[0], acceptsTransfers: false }],
   };
   mockWalletRead.mockImplementation(({ data }) => ({
-    data:
-      data.operation === "storeWallets" ? [unavailableWallet] : { items: [] },
+    data: data.storeId === storeId ? [unavailableWallet] : { items: [] },
   }));
   renderLink();
   expect(screen.getByRole("alert")).toHaveTextContent(
     "The store settlement account is unavailable.",
   );
   expect(screen.queryByRole("button", { name: "Get quote" })).toBeNull();
-  expect(mockWalletCommand).not.toHaveBeenCalled();
+  expect(mockFunding).not.toHaveBeenCalled();
 });
 
 it("keeps cached store wallets out of the funding form when access is revoked", () => {
   mockWalletRead.mockImplementation(({ data }) => ({
-    data: data.operation === "storeWallets" ? [storeWallet] : { items: [] },
+    data: data.storeId === storeId ? [storeWallet] : { items: [] },
     error:
-      data.operation === "storeWallets"
+      data.storeId === storeId
         ? Object.assign(new Error("Forbidden"), { status: 403 })
         : null,
   }));
@@ -407,5 +415,5 @@ it("keeps cached store wallets out of the funding form when access is revoked", 
     "The store settlement account is unavailable.",
   );
   expect(screen.queryByRole("textbox", { name: "Store account" })).toBeNull();
-  expect(mockWalletCommand).not.toHaveBeenCalled();
+  expect(mockFunding).not.toHaveBeenCalled();
 });

@@ -3,7 +3,7 @@
 import { variant as widgetVariant } from "./interface";
 import type {
   IStoreSettlementWallet,
-  IWalletCommandResults,
+  IWalletResults,
 } from "@sps/rbac/models/subject/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Button } from "@sps/shared-ui-shadcn/button";
@@ -14,7 +14,7 @@ import {
   secondaryClass,
 } from "../../../../../subject-me-crm-module-store-workspace/primitives";
 
-export type TStoreAssignment = IWalletCommandResults["storeAccounts"][number];
+export type TStoreAssignment = IWalletResults["storeAccounts"][number];
 
 export const storeAccountRoleLabels: Record<
   "ru" | "en",
@@ -49,7 +49,8 @@ export interface IStoreAccountItem {
   bank?: IStoreSettlementWallet["bank"];
   balances: IStoreSettlementWallet["balances"];
   assignments: IAccountAssignment[];
-  canManageServicing?: boolean;
+  canOpenWallet?: boolean;
+  actions: string[];
 }
 
 interface IStoreAccountRowProps {
@@ -60,12 +61,14 @@ interface IStoreAccountRowProps {
 }
 
 interface IAssignmentProps extends IAccountAssignment {
+  canDisconnect: boolean;
   language: string;
   onDisconnect: IStoreAccountRowProps["onDisconnect"];
 }
 
 const AccountAssignment = memo(function AccountAssignment({
   assignment,
+  canDisconnect,
   code,
   language,
   onDisconnect,
@@ -118,7 +121,7 @@ const AccountAssignment = memo(function AccountAssignment({
         variant="outline"
         className={secondaryClass}
         aria-label={[disconnectLabel, label, code].filter(Boolean).join(" · ")}
-        disabled={disconnecting}
+        disabled={disconnecting || !canDisconnect}
         onClick={disconnect}
       >
         {disconnecting
@@ -165,17 +168,17 @@ export const StoreAccountRow = memo(function StoreAccountRow({
             </p>
           )}
         </div>
-        {account.canManageServicing && (
+        {account.canOpenWallet && (
           <Link
             className={secondaryClass}
             href={
               "/" +
               language +
               "/rbac/subjects/wallets?" +
-              new URLSearchParams({ walletId: account.id })
+              new URLSearchParams({ walletId: account.id, storeId })
             }
           >
-            {roles.servicing}
+            {ru ? "Открыть счёт" : "Open account"}
           </Link>
         )}
       </div>
@@ -205,6 +208,9 @@ export const StoreAccountRow = memo(function StoreAccountRow({
                   <AccountAssignment
                     key={assignment.id}
                     assignment={assignment}
+                    canDisconnect={account.actions.includes(
+                      "end-assignment:" + assignment.id,
+                    )}
                     code={balance.code}
                     language={language}
                     onDisconnect={onDisconnect}
@@ -259,6 +265,9 @@ export const StoreAccountRow = memo(function StoreAccountRow({
             <AccountAssignment
               key={assignment.id}
               assignment={assignment}
+              canDisconnect={account.actions.includes(
+                "end-assignment:" + assignment.id,
+              )}
               code={code}
               language={language}
               onDisconnect={onDisconnect}

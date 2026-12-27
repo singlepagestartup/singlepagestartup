@@ -51,8 +51,8 @@ export type IWorkReceipt = Omit<
   providerWork: IProviderWork | null;
   actorId: string;
   operationKey: string;
-  senderId: string;
-  recipientId: string;
+  senderId: string | null;
+  recipientId: string | null;
   advanceRecipientId: string | null;
   reservationId: string | null;
   taskId: string;

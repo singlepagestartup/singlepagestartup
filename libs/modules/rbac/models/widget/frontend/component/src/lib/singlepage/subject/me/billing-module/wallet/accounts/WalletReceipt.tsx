@@ -48,6 +48,11 @@ export function WalletReceipt({
       <p>
         {new Date(receipt.createdAt).toLocaleString(language)} · {status}
       </p>
+      {receipt.initiatorId && (
+        <p>
+          {ru ? "Инициатор" : "Initiator"} · {receipt.initiatorId}
+        </p>
+      )}
       {reservation && (
         <div>
           <p>

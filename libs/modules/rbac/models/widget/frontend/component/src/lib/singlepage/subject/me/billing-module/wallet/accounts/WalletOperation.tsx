@@ -23,7 +23,7 @@ const primary =
 interface IProps {
   subjectId: string;
   language: string;
-  kind: "transfer" | "exchange";
+  kind: "transfer" | "exchange" | "payout";
   wallet: IAccountWallet;
   wallets: IAccountWallet[];
   currencyId: string;
@@ -66,14 +66,16 @@ export function WalletOperation(props: IProps) {
           {code(quote.debit.currencyId)} · {ru ? "Поступило" : "Credited"}{" "}
           {amount(quote.credit.amount)} {code(quote.credit.currencyId)}
         </p>
-        <Button
-          variant="ghost"
-          type="button"
-          className="w-fit rounded-md border px-3 py-2"
-          onClick={() => onReceipt(receipt.receiptId)}
-        >
-          {ru ? "Открыть квитанцию" : "View receipt"}
-        </Button>
+        {wallet.actions.includes("history") && (
+          <Button
+            variant="ghost"
+            type="button"
+            className="w-fit rounded-md border px-3 py-2"
+            onClick={() => onReceipt(receipt.receiptId)}
+          >
+            {ru ? "Открыть квитанцию" : "View receipt"}
+          </Button>
+        )}
         {receipt.orderId && (
           <Link
             className="underline"
@@ -105,6 +107,7 @@ function WalletTransfer({
   language,
   wallet,
   wallets,
+  kind,
   currencyId,
   offers,
   currencies,
@@ -135,15 +138,26 @@ function WalletTransfer({
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const canConfirm = Boolean(quote) && (!expired || sent);
+  const payout = kind === "payout";
+  const confirmRight = funding
+    ? "store-funding-confirm:" + funding.storeId
+    : kind + "-confirm";
+  const mayConfirm = wallet.actions.includes(confirmRight);
   const canSubmit =
-    Boolean(offer) && (canConfirm || funding?.hasAvailableFunds !== false);
-  const title = funding
+    (!canConfirm || mayConfirm) &&
+    Boolean(offer) &&
+    (canConfirm || funding?.hasAvailableFunds !== false);
+  const title = payout
     ? ru
-      ? "Пополнить счёт магазина"
-      : "Fund store account"
-    : ru
-      ? "Перевести"
-      : "Transfer";
+      ? "Выплатить со счёта магазина"
+      : "Pay out from store"
+    : funding
+      ? ru
+        ? "Пополнить счёт магазина"
+        : "Fund store account"
+      : ru
+        ? "Перевести"
+        : "Transfer";
   const key = useRef("");
   const form = useRef<HTMLFormElement>(null);
   const [refreshQuote, setRefreshQuote] = useState(false);
@@ -186,39 +200,103 @@ function WalletTransfer({
     try {
       if (canConfirm && quote) {
         setSent(true);
-        const result = await subjectApi.walletCommand({
-          id: subjectId,
-          data: {
-            operation: "confirm",
-            quoteId: quote.id,
-            walletId: wallet.id,
-            operationKey: key.current,
-          },
-        });
+        const data = {
+          quoteId: quote.id,
+          walletId: wallet.id,
+          operationKey: key.current,
+        };
+        const confirmTransfer = async () => {
+          const id = subjectId;
+          const storeId = wallet.storeId;
+          if (payout) {
+            if (!storeId)
+              throw new Error(
+                ru
+                  ? "Не выбран магазин для выплаты."
+                  : "Choose a store to make a payout.",
+              );
+            return subjectApi.confirmStoreWalletPayout({
+              id,
+              data: { ...data, storeId },
+            });
+          }
+          if (funding) {
+            const request = { ...data, fundingStoreId: funding.storeId };
+            if (storeId)
+              return subjectApi.confirmStoreWalletFunding({
+                id,
+                data: { ...request, storeId },
+              });
+            return subjectApi.confirmWalletFunding({ id, data: request });
+          }
+          if (storeId)
+            return subjectApi.confirmStoreWalletTransfer({
+              id,
+              data: { ...data, storeId },
+            });
+          return subjectApi.confirmWalletTransfer({ id, data });
+        };
+        const result = await confirmTransfer();
         onConfirmed(quote, result);
       } else {
-        const result = await subjectApi.walletCommand({
-          id: subjectId,
-          data: {
-            operation: "quote",
-            kind: "transfer",
-            ...(funding ? { fundingStoreId: funding.storeId } : {}),
-            walletId: wallet.id,
-            recipientWalletId: knownRecipient?.id ?? recipient.trim(),
-            offerId: offer?.id,
-            currencyId,
-            targetCurrencyId: currencyId,
-            quantity: quantity.trim().replace(",", "."),
-            mode,
-            purpose: funding ? fundingPurpose : purpose.trim(),
-          },
-        });
+        const data = {
+          walletId: wallet.id,
+          recipientWalletId: knownRecipient?.id ?? recipient.trim(),
+          offerId: offer?.id,
+          currencyId,
+          targetCurrencyId: currencyId,
+          quantity: quantity.trim().replace(",", "."),
+          mode,
+          purpose: funding ? fundingPurpose : purpose.trim(),
+        };
+        const quoteTransfer = async () => {
+          const id = subjectId;
+          const storeId = wallet.storeId;
+          if (payout) {
+            if (!storeId)
+              throw new Error(
+                ru
+                  ? "Не выбран магазин для выплаты."
+                  : "Choose a store to make a payout.",
+              );
+            return subjectApi.quoteStoreWalletPayout({
+              id,
+              data: { ...data, storeId, purpose: "payout" },
+            });
+          }
+          if (funding) {
+            const request = { ...data, fundingStoreId: funding.storeId };
+            if (storeId)
+              return subjectApi.quoteStoreWalletFunding({
+                id,
+                data: { ...request, storeId },
+              });
+            return subjectApi.quoteWalletFunding({ id, data: request });
+          }
+          if (storeId)
+            return subjectApi.quoteStoreWalletTransfer({
+              id,
+              data: { ...data, storeId },
+            });
+          return subjectApi.quoteWalletTransfer({ id, data });
+        };
+        const result = await quoteTransfer();
         key.current = crypto.randomUUID();
         setQuote(result);
         setSent(false);
         setExpired(Date.parse(result.expiresAt) <= Date.now());
       }
     } catch (e) {
+      const status = (e as { status?: number } | null)?.status;
+      if (status === 401 || status === 403) {
+        setRecipientChoice("external");
+        setQuote(null);
+        setSent(false);
+        setQuantity("");
+        setRecipient("");
+        setPurpose("");
+        key.current = "";
+      }
       const message =
         e instanceof Error
           ? e.message
@@ -376,7 +454,7 @@ function WalletTransfer({
             }}
           />
         </label>
-        {!funding && (
+        {!funding && !payout && (
           <label className={field}>
             {ru ? "Основание" : "Purpose"}
             <input
@@ -525,6 +603,13 @@ function WalletTransfer({
               ? "Получить котировку"
               : "Get quote"}
       </Button>
+      {canConfirm && !mayConfirm && (
+        <p role="status">
+          {ru
+            ? "Нет права подтвердить операцию."
+            : "You cannot confirm this operation."}
+        </p>
+      )}
       {sent && error && (
         <Button
           variant="ghost"

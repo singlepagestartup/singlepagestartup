@@ -1,3 +1,7 @@
+import {
+  CreateWallet,
+  StartWalletServicing,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/accounts";
 import { randomUUID } from "node:crypto";
 import { signJwt } from "@sps/backend-utils";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
@@ -22,7 +26,7 @@ function by(column: string, value: string) {
   };
 }
 
-async function makeAccount(
+export async function makeAccount(
   subjects: SubjectService,
   email: string,
   roleId: string,
@@ -108,24 +112,17 @@ export async function createDepositFixture() {
         signingSecret,
       );
       async function createWallet(title: string) {
-        const wallet = await subjects.walletAccounts.execute(
-          buyer.id,
-          buyerJwt,
-          {
-            operation: "create",
-            title,
-            mode: "single",
-            currencyIds: [currency.id],
-          },
-        );
+        const wallet = await new CreateWallet(subjects).execute(buyer.id, {
+          title,
+          mode: "single",
+          currencyIds: [currency.id],
+        });
         if (!wallet || !("id" in wallet) || typeof wallet.id !== "string") {
           throw new Error("The buyer's RUB wallet was not created");
         }
-        await subjects.walletAccounts.execute(buyer.id, buyerJwt, {
-          operation: "assign",
-          role: "servicing",
+        await new StartWalletServicing(subjects).execute(buyer.id, {
           walletId: wallet.id,
-          storeId: bank.id,
+          bankId: bank.id,
         });
         return wallet.id;
       }

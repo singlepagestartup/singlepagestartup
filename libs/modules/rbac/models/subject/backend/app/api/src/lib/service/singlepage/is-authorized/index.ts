@@ -28,7 +28,8 @@ interface IAuthorizationServices {
   permission: Pick<
     PermissionService,
     "resolveByRoute" | "resolveRootPermission"
-  >;
+  > &
+    Partial<Pick<PermissionService, "resolveHttpActions">>;
   rolesToPermissions: Pick<RolesToPermissionsService, "find">;
   subjectsToRoles: Pick<SubjectsToRolesService, "assignmentsForAccess">;
 }
@@ -127,31 +128,101 @@ export class Service {
     if (props.authorization.value) {
       subjectId = await this.getSubjectId(props.authorization.value);
     }
-    const { type, method, route } = props.permission;
-    const resolution = await this.routeRoles(
-      JSON.stringify([type, method, route]),
-      async () => {
-        const { permission, rootPermission } =
-          await this.services.permission.resolveByRoute({
-            permission: props.permission,
-          });
-        const permissionRoles = await this.getRoleIdsByPermissionId(
-          permission?.id,
-        );
-        return {
-          permission: permission && { id: permission.id },
-          rootPermission: rootPermission && { id: rootPermission.id },
-          permissionRoles,
-        };
-      },
-    );
-    const decision = await this.decide(subjectId, resolution);
+    const decision = await this.canPerform(subjectId, props.permission);
     if (!decision) {
       throw new Error(
         `Permission error. You do not have access to this resource: ${JSON.stringify(props.permission)}`,
       );
     }
     return decision;
+  }
+
+  async canPerform(
+    subjectId: string | undefined,
+    permission: IExecuteProps["permission"],
+  ) {
+    const resolution = await this.resolveRoles(permission);
+    return this.decide(subjectId, resolution);
+  }
+
+  async allowedActions(
+    subjectId: string,
+    actions: readonly IExecuteProps["permission"][],
+  ) {
+    if (!actions.length) {
+      return [];
+    }
+    if (!this.services.permission.resolveHttpActions) {
+      return Promise.all(
+        actions.map(async (permission) =>
+          Boolean(await this.canPerform(subjectId, permission)),
+        ),
+      );
+    }
+    const resolved = await this.services.permission.resolveHttpActions(actions);
+    const ids = new Set(
+      resolved.flatMap(({ permission, rootPermission }) =>
+        [permission?.id, rootPermission?.id].filter((id): id is string =>
+          Boolean(id),
+        ),
+      ),
+    );
+    const links = ids.size
+      ? await this.services.rolesToPermissions.find({
+          params: {
+            filters: {
+              and: [
+                { column: "permissionId", method: "inArray", value: [...ids] },
+              ],
+            },
+          },
+        })
+      : [];
+    const rolesByPermission = new Map<string, string[]>();
+    for (const { permissionId, roleId } of links) {
+      const current = rolesByPermission.get(permissionId) ?? [];
+      current.push(roleId);
+      rolesByPermission.set(permissionId, current);
+    }
+    const roles = await this.getSubjectRoleIds(subjectId);
+    return Promise.all(
+      resolved.map(async ({ permission, rootPermission }) => {
+        const decision = await this.decide(
+          subjectId,
+          {
+            permission,
+            rootPermission,
+            permissionRoles: permission
+              ? (rolesByPermission.get(permission.id) ?? [])
+              : [],
+          },
+          false,
+          roles,
+          rootPermission
+            ? (rolesByPermission.get(rootPermission.id) ?? [])
+            : [],
+        );
+        return Boolean(decision);
+      }),
+    );
+  }
+
+  private resolveRoles(permission: IExecuteProps["permission"]) {
+    const { type, method, route } = permission;
+    return this.routeRoles(JSON.stringify([type, method, route]), async () => {
+      const { permission, rootPermission } =
+        await this.services.permission.resolveByRoute({
+          permission: { type, method, route },
+        });
+      const permissionRoles = await this.getRoleIdsByPermissionId(
+        permission?.id,
+      );
+      return {
+        permission: permission && { id: permission.id },
+        rootPermission: rootPermission && { id: rootPermission.id },
+        permissionRoles,
+      };
+    });
   }
 
   /** Explicit grant for an already identified caller and a private stream. */
@@ -213,6 +284,8 @@ export class Service {
       permissionRoles?: string[];
     },
     requireRole = false,
+    subjectRoles?: ReadonlySet<string>,
+    rootRoles?: string[],
   ) {
     const { permission, rootPermission } = resolution;
     const permissionRoles =
@@ -227,11 +300,16 @@ export class Service {
     if (!subjectId) {
       return;
     }
-    const roles = await this.getSubjectRoleIds(subjectId);
+    const roles = subjectRoles ?? (await this.getSubjectRoleIds(subjectId));
     if (permissionRoles.some((id) => roles.has(id))) {
       return { ok: true, public: false };
     }
-    if (rootPermission && (await this.hasRootRole(rootPermission.id, roles))) {
+    if (
+      rootPermission &&
+      (rootRoles
+        ? rootRoles.some((id) => roles.has(id))
+        : await this.hasRootRole(rootPermission.id, roles))
+    ) {
       return { ok: true, public: false };
     }
     return;

@@ -40,3 +40,5 @@ export {
 export { Middleware as RequestPasswordAttempts } from "./lib/request-password-attempts";
 export { Middleware as RequestSignedInSubject } from "./lib/request-signed-in-subject";
 export { Middleware as RequestCustomerWorkChat } from "./lib/request-customer-work-chat";
+
+export { Middleware as RequestWalletResource } from "./lib/request-wallet-resource";

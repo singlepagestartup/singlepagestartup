@@ -25,6 +25,8 @@ export function AccountOperationPreview(props: {
   symbol: string;
   available: string;
   lostResponse?: boolean;
+  canConfirm?: boolean;
+  revokeAccess?: () => void;
   onComplete?: (result: {
     id: string;
     debit: bigint;
@@ -123,6 +125,7 @@ export function AccountOperationPreview(props: {
     }
   }
   function confirm() {
+    if (props.canConfirm === false) return;
     if (!committed && Date.now() >= expires) {
       if (exchange) {
         setExpires(Date.now() + 60_000);
@@ -344,10 +347,19 @@ export function AccountOperationPreview(props: {
             variant="ghost"
             type="button"
             className={button}
+            disabled={props.canConfirm === false}
             onClick={confirm}
           >
             {committed ? "Проверить операцию" : "Подтвердить"}
           </Button>
+          {props.canConfirm === false && (
+            <p role="status">У вас нет права подтвердить перевод.</p>
+          )}
+          {props.revokeAccess && (
+            <Button variant="ghost" type="button" onClick={props.revokeAccess}>
+              Отозвать доступ
+            </Button>
+          )}
         </div>
       ) : (
         <Button

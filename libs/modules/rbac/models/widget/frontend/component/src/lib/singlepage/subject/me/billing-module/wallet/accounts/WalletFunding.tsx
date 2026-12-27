@@ -5,7 +5,7 @@ import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Select } from "@sps/ui-adapter";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
-  walletCommandSchema,
+  storeWalletsSchema,
   type IAccountOffer,
   type IAccountWallet,
   type IStoreSettlementWallet,
@@ -20,7 +20,7 @@ interface IProps extends IWalletFundingRequest {
   overview: IWalletOverview;
   onSourceChange: (walletId: string, currencyId: string) => void;
   onSuccess: () => void;
-  onReceipt: (receiptId: string) => void;
+  onReceipt: (storeId: string, walletId: string, receiptId: string) => void;
 }
 
 export function WalletFunding({
@@ -35,16 +35,26 @@ export function WalletFunding({
   onReceipt,
 }: IProps) {
   const ru = language === "ru";
-  const request = { operation: "storeWallets", storeId } as const;
+  const [selectedStoreId, setSelectedStoreId] = useState("");
+  const stores = overview.stores.filter((store) => store.id !== storeId);
+  const sourceStoreId = stores.find(
+    (store) => store.id === selectedStoreId,
+  )?.id;
+  const request = { storeId } as const;
   const canRead = Boolean(
     recipientWalletId &&
     currencyId &&
-    walletCommandSchema.safeParse(request).success,
+    storeWalletsSchema.safeParse(request).success,
   );
-  const storeWallets = subjectApi.walletRead({
+  const storeWallets = subjectApi.storeWallets({
     id: subjectId,
     data: request,
     enabled: canRead,
+  });
+  const sourceWallets = subjectApi.storeWallets({
+    id: subjectId,
+    data: { storeId: sourceStoreId ?? "" },
+    enabled: Boolean(sourceStoreId && canRead),
   });
   const status = (storeWallets.error as { status?: number } | null)?.status;
   const accessDenied = status === 401 || status === 403;
@@ -81,20 +91,42 @@ export function WalletFunding({
       </p>
     );
   }
-  const sources = overview.wallets.filter(
+  const selector = stores.length > 0 && (
+    <Select
+      ui="shadcn"
+      aria-label={ru ? "Источник пополнения" : "Funding source"}
+      className="w-fit rounded-md"
+      value={sourceStoreId ?? "personal"}
+      onValueChange={(value) =>
+        setSelectedStoreId(value === "personal" ? "" : value)
+      }
+      options={[
+        { value: "personal", label: ru ? "Личные счета" : "Personal accounts" },
+        ...stores.map((store) => ({ value: store.id, label: store.title })),
+      ]}
+    />
+  );
+  const possibleSources = sourceStoreId
+    ? (sourceWallets.data ?? [])
+    : overview.wallets;
+  const sources = possibleSources.filter(
     (wallet) =>
-      wallet.ownerId === subjectId &&
+      wallet.actions.includes("store-funding:" + storeId) &&
       wallet.id !== recipient.id &&
       wallet.bank?.id === bank.id &&
       wallet.allowedCurrencyIds?.includes(currencyId),
   );
   if (!sources.length) {
     return (
-      <p role="status">
-        {ru
-          ? `Для пополнения нужен личный счёт в ${currency.code} в банке «${bank.title}».`
-          : `Funding requires a personal ${currency.code} account at ${bank.title}.`}
-      </p>
+      <>
+        {" "}
+        {selector}
+        <p role="status">
+          {ru
+            ? `Для пополнения нужен счёт в ${currency.code} в банке «${bank.title}».`
+            : `Choose an account in ${currency.code} at ${bank.title}.`}
+        </p>
+      </>
     );
   }
   const offers = overview.offers.filter(
@@ -113,20 +145,24 @@ export function WalletFunding({
     );
   }
   return (
-    <FundingTransfer
-      subjectId={subjectId}
-      storeId={storeId}
-      language={language}
-      recipient={recipient}
-      currencyId={currencyId}
-      currencyCode={currency.code}
-      overview={overview}
-      sources={sources}
-      offers={offers}
-      onSourceChange={onSourceChange}
-      onSuccess={onSuccess}
-      onReceipt={onReceipt}
-    />
+    <>
+      {selector}
+      <FundingTransfer
+        key={sourceStoreId ?? subjectId}
+        subjectId={subjectId}
+        storeId={storeId}
+        language={language}
+        recipient={recipient}
+        currencyId={currencyId}
+        currencyCode={currency.code}
+        overview={overview}
+        sources={sources}
+        offers={offers}
+        onSourceChange={onSourceChange}
+        onSuccess={onSuccess}
+        onReceipt={onReceipt}
+      />
+    </>
   );
 }
 
@@ -183,7 +219,7 @@ function FundingTransfer({
   const sourceLabel = ru ? "Списать со счёта" : "Pay from account";
   return (
     <WalletOperation
-      key={source.id}
+      key={JSON.stringify([source.id, source.actions])}
       subjectId={subjectId}
       language={language}
       wallet={source}
@@ -214,7 +250,9 @@ function FundingTransfer({
         ),
       }}
       onSuccess={onSuccess}
-      onReceipt={onReceipt}
+      onReceipt={(receiptId) =>
+        onReceipt(source.storeId ?? "", source.id, receiptId)
+      }
     />
   );
 }

@@ -140,7 +140,7 @@ export function Component(props: IComponentPropsExtended) {
   const liveConfiguration = props.purchaseConfiguration;
   const configuration = submittedConfiguration ?? liveConfiguration;
   const depositRequired = Boolean(configuration?.quote.walletDeposit);
-  const accounts = api.walletAccounts({
+  const accounts = api.wallets({
     id: props.data.id,
     enabled: depositRequired,
   });
@@ -148,7 +148,6 @@ export function Component(props: IComponentPropsExtended) {
   const depositWallets =
     accounts.data?.wallets.filter(
       (w) =>
-        w.ownerId === props.data.id &&
         w.bank?.id === configuration?.storeId &&
         configuration &&
         w.allowedCurrencyIds?.includes(configuration.selection.currencyId),

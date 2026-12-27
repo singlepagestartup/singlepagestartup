@@ -4,7 +4,7 @@ import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { BankOfferEditor } from "./BankOfferEditor";
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { walletRead: jest.fn(), walletCommand: jest.fn() },
+  api: { offerPriceHistory: jest.fn(), publishOfferPrice: jest.fn() },
 }));
 
 beforeAll(() => {
@@ -17,7 +17,7 @@ beforeAll(() => {
 
 it("publishes a replacement bid in the offer's currencies and reloads its dated attributes", async () => {
   const refetch = jest.fn();
-  jest.mocked(subjectApi.walletRead).mockReturnValue({
+  jest.mocked(subjectApi.offerPriceHistory).mockReturnValue({
     data: [
       {
         id: "offer",
@@ -44,9 +44,9 @@ it("publishes a replacement bid in the offer's currencies and reloads its dated 
       },
     ],
     refetch,
-  } as unknown as ReturnType<typeof subjectApi.walletRead>);
+  } as unknown as ReturnType<typeof subjectApi.offerPriceHistory>);
   jest
-    .mocked(subjectApi.walletCommand)
+    .mocked(subjectApi.publishOfferPrice)
     .mockResolvedValue({ id: "replacement" });
   render(
     <BankOfferEditor
@@ -67,10 +67,9 @@ it("publishes a replacement bid in the offer's currencies and reloads its dated 
   fireEvent.change(bid, { target: { value: "91,5" } });
   fireEvent.click(screen.getByRole("button", { name: "Publish terms" }));
   await screen.findByText("Published version replacement");
-  expect(subjectApi.walletCommand).toHaveBeenCalledWith({
+  expect(subjectApi.publishOfferPrice).toHaveBeenCalledWith({
     id: "staff",
     data: {
-      operation: "publish",
       storeId: "bank",
       offerId: "offer",
       baseCurrencyId: "usd",

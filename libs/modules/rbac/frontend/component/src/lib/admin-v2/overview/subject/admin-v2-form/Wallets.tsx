@@ -27,7 +27,7 @@ function WalletAccountForm({
   walletId,
   language,
 }: IWalletAccountFormProps) {
-  const accounts = subjectApi.walletAccounts({ id: subjectId });
+  const accounts = subjectApi.wallets({ id: subjectId });
   const refresh = useCallback(() => {
     void invalidateRouteQueries(queryClient, ownershipRoute);
     void invalidateRouteQueries(queryClient, walletPopulateRoute);
@@ -41,13 +41,21 @@ function WalletAccountForm({
     return <p role="status">Loading wallet settings…</p>;
   }
   const wallet = accounts.data.wallets.find(
-    (account) => account.id === walletId && account.ownerId === subjectId,
+    (account) => account.id === walletId,
   );
   if (walletId && !wallet) {
     return null;
   }
   return (
     <AccountPolicy
+      key={JSON.stringify([
+        subjectId,
+        wallet?.id,
+        wallet?.actions,
+        wallet?.bank?.assignmentId,
+        wallet?.mode,
+        wallet?.allowedCurrencyIds,
+      ])}
       variant="admin-v2-form"
       subjectId={subjectId}
       language={language}

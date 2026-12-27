@@ -1,0 +1,10 @@
+{
+  "id": "1369d33e-568f-49ef-a129-cf620dc345dd",
+  "createdAt": "2026-12-27T19:34:40.805Z",
+  "updatedAt": "2026-12-27T19:34:40.805Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/billing-module/wallets/[billing.wallets.id]/currency-policy",
+  "deletedAt": null
+}

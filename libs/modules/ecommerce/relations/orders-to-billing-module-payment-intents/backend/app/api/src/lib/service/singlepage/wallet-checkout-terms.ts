@@ -106,6 +106,13 @@ export class WalletCheckoutTerms {
           orderIndex: 0,
         },
       ];
+      if (quote.payerAssignmentId) {
+        assignments.push({
+          variant: "payer-settlement",
+          assignmentId: quote.payerAssignmentId,
+          orderIndex: 0,
+        });
+      }
       if (bank) {
         if (!tariff?.price)
           throw new Error(
@@ -208,7 +215,15 @@ export class WalletCheckoutTerms {
       return matches[0];
     };
     const revenue = assigned("revenue").assignment;
+    const source = assignments.some(
+      (row) => row.link.variant === "payer-settlement",
+    )
+      ? assigned("payer-settlement").assignment
+      : undefined;
     const sender = assigned("payer-servicing").assignment;
+    if (source && source.walletId !== sender.walletId) {
+      throw new Error("Conflict error. The payer assignment changed");
+    }
     const recipient = assigned("recipient-servicing").assignment;
     const lineLinks = facts.lines.filter(
       (l) => l.orderPaymentAllocationId === linkId,
@@ -327,6 +342,8 @@ export class WalletCheckoutTerms {
       storeId: revenue.storeId,
       storeTitle: terms.storeTitle,
       payerWalletId: sender.walletId,
+      payerAssignmentId: source?.id,
+      payerStoreId: source?.storeId,
       recipientWalletId: revenue.walletId,
       assignmentId: revenue.id,
       servicing: {

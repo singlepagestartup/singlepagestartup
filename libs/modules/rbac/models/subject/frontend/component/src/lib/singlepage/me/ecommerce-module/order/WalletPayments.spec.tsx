@@ -6,8 +6,9 @@ import { WalletPayments } from "./WalletPayments";
 const mockRead = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    walletRead: (input: unknown) => mockRead(input),
-    walletAccounts: () => ({
+    orderPayments: (input: unknown) => mockRead(input),
+    storeOrderPayments: (input: unknown) => mockRead(input),
+    wallets: () => ({
       data: {
         currencies: [
           { id: "usd", code: "USD" },
@@ -123,7 +124,8 @@ it("shows the seller the amount previously refunded, partial expense allocations
   expect(screen.getByText("Refunded · 20 USD")).toBeInTheDocument();
   expect(mockRead).toHaveBeenLastCalledWith({
     id: "seller",
-    data: { operation: "orderPayments", orderId: "order", storeId: "shop" },
+    data: { orderId: "order", storeId: "shop" },
+    enabled: true,
   });
 });
 it("keeps an exchange order's accepted side, rate and amounts visible to the buyer after the offer changes", () => {

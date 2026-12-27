@@ -28,9 +28,9 @@ export function WalletRenewal({
     setPending(true);
     setFailed(false);
     try {
-      await api.walletCommand({
+      await api.cancelSubscriptionRenewal({
         id: subjectId,
-        data: { operation: "cancelSubscriptionRenewal", orderId },
+        data: { orderId },
       });
       setStopped(true);
     } catch {

@@ -29,6 +29,8 @@ const orderFilter = (orderId: string) => ({
   },
 });
 interface IPrepare {
+  payerAssignmentId?: string;
+  payerStoreId?: string;
   customerId: string;
   payerWalletId: string;
   orderId: string;
@@ -97,11 +99,13 @@ export class WalletSettlement {
 
   async hasPostedPurchase(
     orderId: string,
-    ownsWallet: (walletId: string) => Promise<boolean>,
+    acceptedByBuyer: (transactionId: string) => Promise<boolean>,
   ) {
     const rows = await this.attempts.walletCheckouts({ orderIds: [orderId] });
     const payment = rows.find((row) => row.receiptId);
-    return Boolean(payment && (await ownsWallet(payment.terms.payerWalletId)));
+    return Boolean(
+      payment?.receiptId && (await acceptedByBuyer(payment.receiptId)),
+    );
   }
 
   async paidPurchase(orderId: string, invoiceId?: string) {
@@ -456,6 +460,8 @@ export class WalletSettlement {
         ? bank.expiresAt
         : purchase.expiresAt;
     const quote: IWalletPurchaseQuote = {
+      payerAssignmentId: input.payerAssignmentId,
+      payerStoreId: input.payerStoreId,
       payerWalletId: input.payerWalletId,
       orderId: input.orderId,
       currencyId: input.currencyId,
@@ -537,6 +543,8 @@ export class WalletSettlement {
         await this.assertUnpaid(input.orderId);
         await this.verifyDraftInvoice(terms, input.customerId);
         if (
+          terms.payerAssignmentId !== input.payerAssignmentId ||
+          terms.payerStoreId !== input.payerStoreId ||
           terms.payerWalletId !== input.payerWalletId ||
           terms.currencyId !== input.currencyId ||
           terms.bank?.offerId !== input.offerId
@@ -570,6 +578,8 @@ export class WalletSettlement {
           continue;
         }
         const sameMethod =
+          terms.payerAssignmentId === input.payerAssignmentId &&
+          terms.payerStoreId === input.payerStoreId &&
           terms.payerWalletId === input.payerWalletId &&
           terms.currencyId === input.currencyId &&
           terms.bank?.offerId === input.offerId;
@@ -731,7 +741,7 @@ export class WalletSettlement {
     input: IPay,
     callbacks: {
       authorize?: (quote: IWalletPurchaseQuote) => Promise<void>;
-      onPaid?: (orderId: string) => Promise<void>;
+      onPaid?: (orderId: string, transactionId: string) => Promise<void>;
     } = {},
   ) {
     return this.order.repository.withLifecycleLock(input.orderId, async () => {
@@ -922,7 +932,7 @@ export class WalletSettlement {
             id: q.orderId,
             data: { type: "history", status: "paid" },
           });
-          await callbacks.onPaid?.(q.orderId);
+          await callbacks.onPaid?.(q.orderId, receipt.id);
           return receipt;
         };
         if (q.bank) {

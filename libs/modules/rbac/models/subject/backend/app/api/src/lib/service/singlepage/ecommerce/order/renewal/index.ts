@@ -33,6 +33,7 @@ interface IConstructorProps {
     "fulfillPaidOrderInTransaction" | "dispatchPaidEffects"
   >;
   service: SubjectServiceDependencies<
+    | "findById"
     | "ecommerceModuleOrderStripePayment"
     | "ecommerceModuleOrderAssertAccess"
     | "ecommerceModuleOrderRepeat"

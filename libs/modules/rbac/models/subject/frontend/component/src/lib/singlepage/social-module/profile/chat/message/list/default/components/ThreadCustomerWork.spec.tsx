@@ -32,7 +32,8 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     changeCustomerWork: () => ({ mutateAsync: mockChatCheckout }),
     identityFind: () => ({}),
     ecommerceModuleOrderCheckout: () => ({ mutateAsync: jest.fn() }),
-    walletRead: () => ({
+    storeWallets: () => ({ data: [] }),
+    checkoutWalletOptions: () => ({
       data: {
         storeId: "store",
         storeTitle: "Cover studio",
@@ -43,7 +44,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
         ],
       },
     }),
-    walletAccounts: () => ({
+    wallets: () => ({
       data: {
         wallets: [
           {

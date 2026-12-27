@@ -22,7 +22,7 @@ import { privateMediaResponse } from "./private-media";
 export { privateMediaTarget, type TPrivateMediaTarget } from "./private-media";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
-import { walletAccounts, walletCommand } from "./wallet-accounts";
+import * as walletOperations from "./wallet-accounts";
 import {
   providerConnections,
   providerAssociationSettings,
@@ -857,8 +857,7 @@ export const api = {
   providerConnections,
   providerAssociationSettings,
   changeProviderConnection,
-  walletAccounts,
-  walletCommand,
+  ...walletOperations,
   ecommerceModuleOrderPaymentProvider,
   ecommerceModuleOrderPaymentCheck,
   ecommerceModuleOrderPaymentWebhook,

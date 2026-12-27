@@ -195,7 +195,7 @@ import {
   ProviderConnections,
   type IProviderConnectionOperations,
 } from "../startup/provider-connections";
-import { WalletAccounts } from "../startup/billing/accounts";
+
 import { Service as CustomerWork } from "../startup/ecommerce/customer-work";
 import { Service as Storefront } from "../startup/ecommerce/customer-work/storefront";
 import { WorkLedger } from "../startup/billing/work-ledger";
@@ -344,10 +344,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get providerConnections() {
     return new ProviderConnections(this);
-  }
-
-  get walletAccounts() {
-    return new WalletAccounts(this, this.ecommerceOrderProceedService);
   }
 
   get storefront() {
@@ -499,7 +495,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     @inject(SubjectDI.IIsAuthorizedService)
     readonly isAuthorizedService: IsAuthorized,
     @inject(SubjectDI.IEcommerceOrderProceedService)
-    private readonly ecommerceOrderProceedService: EcommerceOrderProceed,
+    readonly ecommerceOrderProceedService: EcommerceOrderProceed,
     @inject(SubjectDI.IEcommerceCatalogService)
     readonly ecommerceCatalog: EcommerceCatalog,
   ) {

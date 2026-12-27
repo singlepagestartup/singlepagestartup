@@ -1,3 +1,4 @@
+import { PersonalWallet } from "../../../startup/billing/accounts/access/personal-wallet";
 import Decimal from "decimal.js";
 import { currencyPrecision } from "@sps/shared-utils";
 import type {
@@ -33,7 +34,9 @@ interface IStoreWork {
 
 export class WorkPayment {
   constructor(
-    private readonly subject: SubjectServiceDependencies<"repository">,
+    private readonly subject: SubjectServiceDependencies<
+      "repository" | "findById"
+    >,
   ) {}
 
   private async eligibleWallets(
@@ -42,11 +45,7 @@ export class WorkPayment {
     bankStoreId: string,
   ) {
     const { billing, ecommerce } = this.subject.modules;
-    const owned = (
-      await this.subject.module.subjectsToBillingModuleWallets.accessible(
-        subjectId,
-      )
-    ).filter((row) => row.subjectId === subjectId);
+    const owned = await new PersonalWallet(this.subject).read(subjectId);
     if (!owned.length) return [];
     const ids = owned.map((row) => row.billingModuleWalletId);
     const [wallets, assignments] = await Promise.all([
@@ -220,7 +219,6 @@ export class WorkPayment {
   ) {
     const { ecommerce, billing } = this.subject.modules;
     const assignments = ecommerce.storesToBillingModuleWallets;
-    const ownership = this.subject.module.subjectsToBillingModuleWallets;
     const revenue = await assignments.settlement(
       storeId,
       "revenue",
@@ -231,15 +229,13 @@ export class WorkPayment {
         "Configuration error. The store has no revenue wallet for work in this currency",
       );
     }
-    const [recipient, [bank], merchantWallet, currency] = await Promise.all([
-      ownership.forWallet(revenue.walletId),
+    const [[bank], merchantWallet, currency] = await Promise.all([
       assignments.current({ walletId: revenue.walletId, role: "servicing" }),
       billing.wallet.findById({ id: revenue.walletId }),
       billing.currency.findById({ id: currencyId }),
     ]);
     if (
       currency?.slug !== "usd" ||
-      !recipient ||
       !bank ||
       !merchantWallet?.allowedCurrencyIds?.includes(currencyId)
     ) {
@@ -262,7 +258,6 @@ export class WorkPayment {
     return {
       payerWalletId: payer.billingModuleWalletId,
       recipientWalletId: revenue.walletId,
-      recipientSubjectId: recipient.subjectId,
       revenueAssignmentId: revenue.id,
       precision: currencyPrecision(currency),
     };
@@ -296,7 +291,7 @@ export class WorkPayment {
       taskId: input.taskId,
       eventId: input.eventId,
       senderId: input.customerId,
-      recipientId: accepted.recipientSubjectId,
+      recipientId: null,
       actorId: input.customerId,
       currencyId: input.currencyId,
       amount: input.amount,
@@ -314,7 +309,6 @@ export class WorkPayment {
   async storePayment(input: IStoreWork) {
     const { billing, ecommerce } = this.subject.modules;
     const assignments = ecommerce.storesToBillingModuleWallets;
-    const owners = this.subject.module.subjectsToBillingModuleWallets;
     const fundingScope = {
       storeId: input.storeId,
       role: "work-funding" as const,
@@ -354,12 +348,18 @@ export class WorkPayment {
           "Configuration error. Assign a USD work-funding account to the paying store",
         );
       }
-      const [payer, wallet, [bank]] = await Promise.all([
-        owners.forWallet(walletId),
+      const accepted = orders[0]?.workFundingWallets?.find(
+        (row) => row.currencyId === currency.id,
+      );
+      const assignmentId = accepted?.assignmentId ?? current?.id;
+      if (!assignmentId) {
+        throw new Error("Conflict error. Store work has no funding assignment");
+      }
+      const [wallet, [bank]] = await Promise.all([
         billing.wallet.findById({ id: walletId }),
         assignments.current({ walletId, role: "servicing" }),
       ]);
-      if (!payer || !bank || !wallet?.allowedCurrencyIds?.includes(currency.id))
+      if (!bank || !wallet?.allowedCurrencyIds?.includes(currency.id))
         throw new Error(
           "Configuration error. Configure a bank-serviced work-funding USD account for the store",
         );
@@ -372,9 +372,6 @@ export class WorkPayment {
         throw new Error(
           "Configuration error. The assigned agent needs a distinct receiving USD account",
         );
-      const accepted = orders[0]?.workFundingWallets?.find(
-        (row) => row.currencyId === currency.id,
-      );
       const workFunding: IWorkFundingSnapshot = {
         payer: "store-owner",
         ...(input.actualCost && { actualCost: true }),
@@ -382,11 +379,11 @@ export class WorkPayment {
         payerWalletId: walletId,
         recipientWalletId: agent.walletId,
         precision: currencyPrecision(currency),
-        assignmentId: accepted?.assignmentId ?? current?.id,
+        assignmentId,
         ...(input.orderIds.length === 1 && { orderId: input.orderIds[0] }),
       };
       return {
-        payerId: payer.subjectId,
+        payerId: null,
         recipientId: agent.subjectId,
         workFunding,
       };

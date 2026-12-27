@@ -46,6 +46,7 @@ import {
   RequestSubjectCanManageChatAgentProfile,
   RequestSubjectIdOwner,
   RequestSignedInSubject,
+  RequestWalletResource,
   RequestOperatorSecret,
   RequestAuthenticatedAdmin,
   RequestPrivatePermission,
@@ -152,7 +153,12 @@ import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowle
 import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdReindex } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/reindex";
 import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/delete";
 import { Handler as TelegramStorefront } from "../startup/telegram/storefront";
-import { Handler as WalletAccounts } from "../startup/billing-module/accounts";
+import * as Accounts from "../startup/billing-module/accounts";
+import { PersonalWallet } from "../../service/startup/billing/accounts/access/personal-wallet";
+import { StoreOwner } from "../../service/startup/billing/accounts/access/store-owner";
+import { StoreWallet } from "../../service/startup/billing/accounts/access/store-wallet";
+import { Buyer } from "../../service/startup/billing/accounts/access/buyer";
+import { Seller } from "../../service/startup/billing/accounts/access/seller";
 import { Handler as TelegramBootstrap } from "../startup/telegram/bootstrap";
 import { Handler as TelegramSyncMembership } from "../startup/telegram/sync-membership";
 
@@ -191,6 +197,38 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           (await this.service.authenticationMe({ subjectId }))?.authenticated,
         ),
     });
+    const access = new RequestWalletResource();
+    const personal = access.init(
+      (actorId, walletId) =>
+        new PersonalWallet(this.service).check(actorId, walletId),
+      "walletId",
+    );
+    const owner = access.init(
+      (actorId, storeId) =>
+        new StoreOwner(this.service).check(actorId, storeId),
+      "storeId",
+    );
+    const settlement = access.init(
+      (actorId, storeId, walletId) =>
+        new StoreWallet(this.service).check(actorId, storeId, walletId),
+      "storeId",
+      "walletId",
+    );
+    const target = access.init(
+      (actorId, fundingStoreId) =>
+        new StoreOwner(this.service).check(actorId, fundingStoreId),
+      "fundingStoreId",
+    );
+    const buyer = access.init(
+      (actorId, orderId) => new Buyer(this.service).check(actorId, orderId),
+      "orderId",
+    );
+    const seller = access.init(
+      (actorId, storeId, orderId) =>
+        new Seller(this.service).check(actorId, storeId, orderId),
+      "storeId",
+      "orderId",
+    );
     const crmSignedInSubject = signedInSubject;
     const profilePath = "/:id/social-module/profiles/:profileId";
     const publications = profilePath + "/publications";
@@ -398,12 +436,304 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [customerSession],
       })),
       crmStores,
-      ...(["GET", "POST"] as const).map((method) => ({
-        method,
-        path: "/:id/billing-module/accounts",
-        middlewares: [],
-        handler: (c: Context) => new WalletAccounts(this.service).execute(c),
-      })),
+      // The app registers middleware by path for every method. Bind each shared chain once.
+      {
+        method: "GET",
+        path: "/:id/billing-module/wallets",
+        middlewares: [signedInSubject],
+        handler: (c: Context) => new Accounts.Wallets(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets",
+        handler: (c: Context) =>
+          new Accounts.CreateWallet(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets",
+        middlewares: [signedInSubject, owner],
+        handler: (c: Context) =>
+          new Accounts.StoreWallets(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallet-assignments",
+        middlewares: [signedInSubject, owner],
+        handler: (c: Context) =>
+          new Accounts.StoreWalletAssignments(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/revenue-accounts",
+        middlewares: [signedInSubject, owner],
+        handler: (c: Context) =>
+          new Accounts.CreateStoreRevenueAccount(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallet-assignments",
+        handler: (c: Context) =>
+          new Accounts.AssignStoreWallet(this.service).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallet-assignments/:assignmentId/end",
+        middlewares: [signedInSubject, owner],
+        handler: (c: Context) =>
+          new Accounts.EndStoreWalletAssignment(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/prices",
+        middlewares: [signedInSubject, owner],
+        handler: (c: Context) =>
+          new Accounts.PublishOfferPrice(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/price-history",
+        middlewares: [signedInSubject],
+        handler: (c: Context) =>
+          new Accounts.OfferPriceHistory(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/billing-module/wallets/:walletId",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) => new Accounts.Wallet(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/billing-module/wallets/:walletId/history",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.WalletHistory(this.service).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/billing-module/wallets/:walletId/currency-policy",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.UpdateWalletCurrencyPolicy(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/servicing",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.StartWalletServicing(this.service).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/billing-module/wallets/:walletId/servicing/:assignmentId/end",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.EndWalletServicing(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/transfers/quote",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.QuoteWalletTransfer(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/transfers/confirm",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.ConfirmWalletTransfer(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/exchanges/quote",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.QuoteWalletExchange(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/exchanges/confirm",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new Accounts.ConfirmWalletExchange(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/store-funding/:fundingStoreId/quote",
+        middlewares: [signedInSubject, personal, target],
+        handler: (c: Context) =>
+          new Accounts.QuoteWalletFunding(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/store-funding/:fundingStoreId/confirm",
+        middlewares: [signedInSubject, personal, target],
+        handler: (c: Context) =>
+          new Accounts.ConfirmWalletFunding(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/orders/:orderId/payments/prepare",
+        middlewares: [signedInSubject, personal, buyer],
+        handler: (c: Context) =>
+          new Accounts.PrepareWalletPayment(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/orders/:orderId/payments/confirm",
+        middlewares: [signedInSubject, personal, buyer],
+        handler: (c: Context) =>
+          new Accounts.ConfirmWalletPayment(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.StoreWallet(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/history",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.StoreWalletHistory(this.service).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/currency-policy",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.UpdateStoreWalletCurrencyPolicy(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/servicing",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.StartStoreWalletServicing(this.service).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/servicing/:assignmentId/end",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.EndStoreWalletServicing(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/transfers/quote",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.QuoteStoreWalletTransfer(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/transfers/confirm",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.ConfirmStoreWalletTransfer(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/exchanges/quote",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.QuoteStoreWalletExchange(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/exchanges/confirm",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.ConfirmStoreWalletExchange(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/store-funding/:fundingStoreId/quote",
+        middlewares: [signedInSubject, owner, settlement, target],
+        handler: (c: Context) =>
+          new Accounts.QuoteStoreWalletFunding(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/store-funding/:fundingStoreId/confirm",
+        middlewares: [signedInSubject, owner, settlement, target],
+        handler: (c: Context) =>
+          new Accounts.ConfirmStoreWalletFunding(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/payouts/quote",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.QuoteStoreWalletPayout(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/payouts/confirm",
+        middlewares: [signedInSubject, owner, settlement],
+        handler: (c: Context) =>
+          new Accounts.ConfirmStoreWalletPayout(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/orders/:orderId/payments/prepare",
+        middlewares: [signedInSubject, owner, settlement, buyer],
+        handler: (c: Context) =>
+          new Accounts.PrepareStoreWalletPayment(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/orders/:orderId/payments/confirm",
+        middlewares: [signedInSubject, owner, settlement, buyer],
+        handler: (c: Context) =>
+          new Accounts.ConfirmStoreWalletPayment(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/orders/:orderId/wallet-options",
+        middlewares: [signedInSubject, buyer],
+        handler: (c: Context) =>
+          new Accounts.CheckoutWalletOptions(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/orders/:orderId/subscription-renewal/cancel",
+        middlewares: [signedInSubject, buyer],
+        handler: (c: Context) =>
+          new Accounts.CancelSubscriptionRenewal(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/orders/:orderId/payments",
+        middlewares: [signedInSubject, buyer],
+        handler: (c: Context) =>
+          new Accounts.OrderPayments(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/orders/:orderId/payments",
+        middlewares: [signedInSubject, owner, seller],
+        handler: (c: Context) =>
+          new Accounts.StoreOrderPayments(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/orders/:orderId/payout-allocations",
+        middlewares: [signedInSubject, owner, seller],
+        handler: (c: Context) =>
+          new Accounts.AllocateOrderPayout(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/orders/:orderId/work-expenses",
+        middlewares: [signedInSubject, owner, seller],
+        handler: (c: Context) =>
+          new Accounts.RecordOrderWorkExpense(this.service).execute(c),
+      },
       crmOptions,
       crmOverview,
       ...customerRoutes,

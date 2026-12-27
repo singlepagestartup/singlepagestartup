@@ -471,6 +471,13 @@ function walletFixture() {
   };
   const ecommerce = f.service.modules.ecommerce;
   ecommerce.order.walletSettlement = settlement;
+  ecommerce.storesToBillingModuleWallets = {
+    find: async () => [],
+    lockWalletAssignments: async () => {},
+  };
+  f.service.modules.billing.wallet = {
+    find: async () => [{ id: "original-wallet" }],
+  };
   ecommerce.order.deliverConfirmedWork = jest.fn();
   ecommerce.ordersToProducts.findSelection.mockResolvedValue([
     { orderId: f.source.id, parentLineId: null, destination: {} },
@@ -484,11 +491,15 @@ function walletFixture() {
         },
       },
     },
+    subjectsToEcommerceModuleStores: { lockMemberships: async () => {} },
     subjectsToEcommerceModuleOrders: {
+      lockBuyer: async () => {},
       find: jest.fn().mockResolvedValue([{ subjectId: "buyer" }]),
     },
     subjectsToBillingModuleWallets: {
-      forWallet: jest.fn().mockResolvedValue({ subjectId: "buyer" }),
+      accessible: async () => [
+        { subjectId: "buyer", billingModuleWalletId: "original-wallet" },
+      ],
     },
   };
   f.proceed.fulfillPaidOrderInTransaction.mockResolvedValue({ accepted: true });

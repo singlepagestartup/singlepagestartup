@@ -59,7 +59,7 @@ function AccountFunds({
   subjectId: string;
   language: string;
 }) {
-  const { data } = api.walletAccounts({ id: subjectId });
+  const { data } = api.wallets({ id: subjectId });
   const wallet = data?.wallets.find(
     (wallet) => wallet.id === data.preferredWalletId,
   );

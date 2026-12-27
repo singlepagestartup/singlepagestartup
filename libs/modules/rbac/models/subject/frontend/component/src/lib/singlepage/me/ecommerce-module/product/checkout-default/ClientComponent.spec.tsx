@@ -33,7 +33,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     }),
     changeCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
     identityFind: () => ({ data: [] }),
-    walletAccounts: () => mockAccounts(),
+    wallets: () => mockAccounts(),
     ecommerceModuleProductCheckout: () => ({
       mutateAsync: mockCheckout,
       isPending: false,
@@ -1073,12 +1073,6 @@ it.each([
           },
           {
             ...wallet,
-            id: "foreign",
-            title: "Another owner's wallet",
-            ownerId: "another-subject",
-          },
-          {
-            ...wallet,
             id: "eur",
             title: "EUR only",
             allowedCurrencyIds: ["currency-eur"],
@@ -1130,8 +1124,12 @@ it.each([
     } else expect(screen.queryByRole("option", { name: /^dummy$/ })).toBeNull();
     expect(screen.queryByRole("option", { name: "Different bank" })).toBeNull();
     expect(
-      screen.queryByRole("option", { name: "Another owner's wallet" }),
-    ).toBeNull();
+      screen
+        .getAllByRole("option")
+        .filter((option) =>
+          ["Main", "Savings"].includes(option.textContent ?? ""),
+        ),
+    ).toHaveLength(2);
     expect(screen.queryByRole("option", { name: "EUR only" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Wallet to receive RUB"), {
       target: { value: "two" },

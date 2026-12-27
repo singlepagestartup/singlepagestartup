@@ -1,76 +1,87 @@
 /**
- * Given a client watching wallet accounts,
- * when it repeats a checkout query and then prepares payment,
- * only the payment request should notify the client.
+ * BDD Suite: wallet subscription updates.
+ * Given a browser listening for revalidation
+ * When it requests payment options twice and prepares a payment
+ * Then only the payment preparation sends an update.
  */
 import { Hono } from "hono";
+import { randomUUID } from "node:crypto";
 import { websocketManager } from "@sps/backend-utils";
 import { Middleware as RevalidationMiddleware } from "@sps/revalidation";
 import type { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
-import { Handler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/billing-module/accounts";
+import {
+  CheckoutWalletOptions,
+  PrepareWalletPayment,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/billing-module/accounts";
+import * as Payments from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/accounts/orders";
 
-const id = "b61d691e-78ff-491c-8a17-80da98a22dfa";
-const currencyId = "5c37701c-e5e2-4395-a9f0-56a2692e0c29";
-
-it("marks repeated account reads as read-only and leaves explicit payment preparation visible to mutation middleware", async () => {
+it("publishes the accepted preparation path without broadcasting private reads", async () => {
   const notifications: unknown[] = [];
-  let execution = 0;
-  const accounts = {
-    execute: async (
-      _actor: string,
-      _token: string,
-      command: { operation: string },
-    ) => {
-      return { operation: command.operation, execution: ++execution };
-    },
-  };
-  const handler = new Handler({
-    walletAccounts: accounts,
-  } as unknown as Service);
+  const service = {} as Service;
+  const options = new CheckoutWalletOptions(service);
+  const prepare = new PrepareWalletPayment(service);
+  const currencyId = randomUUID(),
+    orderId = randomUUID(),
+    walletId = randomUUID(),
+    id = randomUUID();
+  const intent = randomUUID();
+  // Only the settlement provider is controlled in this transport test.
+  jest
+    .spyOn(Payments.CheckoutWalletOptions.prototype, "execute")
+    .mockResolvedValue(null);
+  jest
+    .spyOn(Payments.PrepareWalletPayment.prototype, "execute")
+    .mockResolvedValue({
+      paymentIntentId: intent,
+      walletId,
+      orderId,
+      currencyId,
+      netCredit: "10",
+      totalDebit: "10",
+      fees: [],
+      amount: "10",
+      storeId: randomUUID(),
+      storeTitle: "Shop",
+      expiresAt: new Date().toISOString(),
+    });
   const app = new Hono();
   app.use(new RevalidationMiddleware().init());
-  app.post("/api/rbac/subjects/:id/billing-module/accounts", (ctx) =>
-    handler.execute(ctx),
+  app.get(
+    "/api/rbac/subjects/:id/ecommerce-module/orders/:orderId/wallet-options",
+    (c) => options.execute(c),
   );
-  const path = `/api/rbac/subjects/${id}/billing-module/accounts`;
-  const read = { operation: "checkoutOptions", orderId: id, currencyId };
-  const prepare = { ...read, operation: "preparePayment", walletId: id };
+  app.post(
+    "/api/rbac/subjects/:id/billing-module/wallets/:walletId/orders/:orderId/payments/prepare",
+    (c) => prepare.execute(c),
+  );
+  const subject = `/api/rbac/subjects/${id}`;
+  const path = `${subject}/billing-module/wallets/${walletId}/orders/${orderId}/payments/prepare`;
   websocketManager.addClient("wallet-accounts-test", {
     readyState: 1,
     send: (message: string) => notifications.push(JSON.parse(message)),
   });
   try {
-    for (const [index, { data, notificationCount }] of [
-      { data: read, notificationCount: 0 },
-      { data: read, notificationCount: 0 },
-      {
-        data: { operation: "orderPayments", orderId: id },
-        notificationCount: 0,
-      },
-      {
-        data: { operation: "storeWallets", storeId: id },
-        notificationCount: 0,
-      },
-      { data: prepare, notificationCount: 1 },
-    ].entries()) {
-      const response = await app.request(path, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer session",
-        },
-        body: JSON.stringify({ data }),
-      });
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({
-        data: { operation: data.operation, execution: index + 1 },
-      });
-      expect(notifications).toHaveLength(notificationCount);
+    for (let i = 0; i < 2; i++) {
+      const read = await app.request(
+        `${subject}/ecommerce-module/orders/${orderId}/wallet-options?currencyId=${currencyId}`,
+      );
+      expect(read.status).toBe(200);
+      expect(read.headers.get("Cache-Control")).toContain("no-store");
+      expect(notifications).toEqual([]);
     }
+    const response = await app.request(path, {
+      method: "POST",
+      body: JSON.stringify({ currencyId }),
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(await response.json()).toMatchObject({
+      data: { paymentIntentId: intent },
+    });
     expect(notifications).toEqual([
       expect.objectContaining({ slug: "revalidation", payload: path }),
     ]);
   } finally {
     websocketManager.removeClient("wallet-accounts-test");
+    jest.restoreAllMocks();
   }
 });

@@ -36,6 +36,7 @@ import {
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 
+import { Table as StoreAccounts } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as Owners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 const Sender = alias(Owners, "work_sender");
 const Recipient = alias(Owners, "work_recipient");
@@ -53,10 +54,25 @@ const AdvanceRecipient = alias(Owners, "work_advance_recipient");
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  // Legacy creator links describe the original administrator, not the Store.
+  // Read the accepted assignment even after that account has been retired.
+  private personalParty(walletId: SQLWrapper, transactionId: SQLWrapper) {
+    return sql`not exists (
+      select 1 from ${FundingAssignments}
+      join ${StoreAccounts} on ${StoreAccounts.id} = ${FundingAssignments.storesToBillingModuleWalletsId}
+      where ${FundingAssignments.billingModuleTransactionId} = ${transactionId}
+        and ${FundingAssignments.variant} = 'work-funding'
+        and ${StoreAccounts.walletId} = ${walletId}
+        and ${StoreAccounts.variant} in ('revenue', 'work-funding')
+    )`;
+  }
+
   private async taskContext(transactionId: SQLWrapper) {
     for (const table of [
       Transaction,
       Reservations,
+      FundingAssignments,
+      StoreAccounts,
       FundingOrders,
       Order,
       TaskStage,
@@ -187,6 +203,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .as("work_task_context");
   }
 
+  // A legacy creator link must never identify the Store as a person.
+  private nonSettlementAccount(walletId: SQLWrapper) {
+    return sql`not exists (
+      select 1 from ${StoreAccounts}
+      where ${StoreAccounts.walletId} = ${walletId}
+        and ${StoreAccounts.variant} <> 'servicing'
+    )`;
+  }
+
   async transactionParticipants(transactionIds: string[]) {
     if (!transactionIds.length) {
       return [];
@@ -196,6 +221,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       Transaction,
       WalletLinks,
       Owners,
+      StoreAccounts,
       FunnelTasks,
       StoreFunnels,
     ]) {
@@ -213,10 +239,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(Transaction)
       .leftJoin(Wallets, eq(Wallets.transactionId, Transaction.id))
+      .leftJoinLateral(context, sql`true`)
       .leftJoin(
         Sender,
         and(
           activeRecord(Sender),
+          this.nonSettlementAccount(Wallets.senderWalletId),
           eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
         ),
       )
@@ -224,6 +252,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         Recipient,
         and(
           activeRecord(Recipient),
+          this.nonSettlementAccount(Wallets.recipientWalletId),
           eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
         ),
       )
@@ -237,7 +266,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ),
         ),
       )
-      .leftJoinLateral(context, sql`true`)
       .leftJoin(
         FunnelTasks,
         and(
@@ -401,18 +429,26 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(RequestHolds.variant, "request-hold"),
           ),
         )
-        .innerJoin(
+        .leftJoin(
           Sender,
           and(
             activeRecord(Sender),
             eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+            this.personalParty(
+              Wallets.senderWalletId,
+              sql`coalesce(${context.reservationId},${Wallets.transactionId})`,
+            ),
           ),
         )
-        .innerJoin(
+        .leftJoin(
           Recipient,
           and(
             activeRecord(Recipient),
             eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+            this.personalParty(
+              Wallets.recipientWalletId,
+              sql`coalesce(${context.reservationId},${Wallets.transactionId})`,
+            ),
           ),
         )
         .leftJoin(
@@ -456,6 +492,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         providerSubjectId: FundingProvider.subjectId,
       })
       .from(Wallets)
+      .innerJoinLateral(context, sql`true`)
       .leftJoin(
         FundingProvider,
         and(
@@ -463,21 +500,28 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(FundingProvider.billingModuleWalletId, Wallets.providerWalletId),
         ),
       )
-      .innerJoin(
+      .leftJoin(
         Sender,
         and(
           activeRecord(Sender),
           eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+          this.personalParty(
+            Wallets.senderWalletId,
+            sql`coalesce(${context.reservationId},${Wallets.transactionId})`,
+          ),
         ),
       )
-      .innerJoin(
+      .leftJoin(
         Recipient,
         and(
           activeRecord(Recipient),
           eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+          this.personalParty(
+            Wallets.recipientWalletId,
+            sql`coalesce(${context.reservationId},${Wallets.transactionId})`,
+          ),
         ),
       )
-      .innerJoinLateral(context, sql`true`)
       .innerJoin(
         FunnelTasks,
         and(
@@ -494,7 +538,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .where(eq(Wallets.transactionId, transactionId))
-      .for("key share", { of: [Sender, Recipient] });
+      .for("key share", { of: [StoreFunnels] });
     return row;
   }
 

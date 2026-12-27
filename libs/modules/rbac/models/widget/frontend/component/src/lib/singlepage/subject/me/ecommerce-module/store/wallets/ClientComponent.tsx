@@ -1,7 +1,7 @@
 "use client";
 
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { IWalletCommand } from "@sps/rbac/models/subject/sdk/model";
+import { Select } from "@sps/ui-adapter";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useCallback, useMemo, useState } from "react";
 import { storeList } from "../../../../../subject-me-crm-module-store-workspace/primitives";
@@ -21,11 +21,6 @@ import {
   type TStoreAssignment,
 } from "./StoreAccountRow";
 
-type TStoreAccountCommand = Extract<
-  IWalletCommand,
-  { operation: "createStoreRevenueAccount" | "assign" | "endAssignment" }
->;
-
 interface IStoreAccountsProps {
   subjectId: string;
   storeId: string;
@@ -41,18 +36,18 @@ interface IStoreWalletsScope {
 }
 
 function useStoreWallets({ subjectId, storeId, enabled }: IStoreWalletsScope) {
-  const accounts = subjectApi.walletRead({
+  const accounts = subjectApi.storeWallets({
     id: subjectId,
-    data: { operation: "storeWallets", storeId },
+    data: { storeId },
   });
-  const overview = subjectApi.walletAccounts({
+  const overview = subjectApi.wallets({
     id: subjectId,
     enabled,
   });
-  const assignments = subjectApi.walletRead({
+  const assignments = subjectApi.storeWalletAssignments({
     id: subjectId,
     enabled,
-    data: { operation: "storeAccounts", storeId },
+    data: { storeId },
   });
   return { accounts, overview, assignments };
 }
@@ -87,13 +82,46 @@ function StoreAccounts({
   const storeAssignments =
     canManage && !managementDenied ? assignments.data : undefined;
   const canEdit = Boolean(managementOverview && storeAssignments);
+  const [selectedSource, setSelectedSource] = useState("");
+  const otherStores = (managementOverview?.stores ?? []).filter(
+    (store) => store.id !== storeId,
+  );
+  const sourceStoreId = otherStores.find(
+    (store) => store.id === selectedSource,
+  )?.id;
+  const sourceAccounts = subjectApi.storeWallets({
+    id: subjectId,
+    data: { storeId: sourceStoreId ?? "" },
+    enabled: Boolean(sourceStoreId && canEdit),
+  });
+  const sourceSelector = otherStores.length > 0 && (
+    <Select
+      ui="shadcn"
+      aria-label={ru ? "Счета для подключения" : "Accounts to connect"}
+      className="w-full rounded-md"
+      value={sourceStoreId ?? "personal"}
+      onValueChange={(id) => setSelectedSource(id === "personal" ? "" : id)}
+      options={[
+        { value: "personal", label: ru ? "Личные счета" : "Personal accounts" },
+        ...otherStores.map((store) => ({
+          value: store.id,
+          label: store.title,
+        })),
+      ]}
+    />
+  );
   const ownedWallets = useMemo(
     () =>
-      managementOverview?.wallets.filter(
-        ({ ownerId }) => ownerId === subjectId,
+      managementOverview?.wallets.filter((wallet) =>
+        wallet.actions.includes("assign:" + storeId),
       ) ?? [],
-    [managementOverview, subjectId],
+    [managementOverview, storeId],
   );
+  const assignable = sourceStoreId
+    ? (sourceAccounts.data?.filter((wallet) =>
+        wallet.actions.includes("assign:" + storeId),
+      ) ?? [])
+    : ownedWallets;
   const items = useMemo(() => {
     const owned = new Map(ownedWallets.map((wallet) => [wallet.id, wallet]));
     const codes = new Map(
@@ -104,7 +132,7 @@ function StoreAccounts({
       rows.set(account.id, {
         ...account,
         assignments: [],
-        canManageServicing: canEdit && owned.has(account.id),
+        canOpenWallet: true,
       });
     }
     for (const assignment of storeAssignments ?? []) {
@@ -115,7 +143,8 @@ function StoreAccounts({
         bank: ownedWallet?.bank,
         balances: [],
         assignments: [],
-        canManageServicing: canEdit && Boolean(ownedWallet),
+        canOpenWallet: false,
+        actions: ownedWallet?.actions ?? [],
       };
       row.assignments.push({
         assignment,
@@ -126,20 +155,14 @@ function StoreAccounts({
       rows.set(assignment.walletId, row);
     }
     return [...rows.values()];
-  }, [
-    accounts.data,
-    canEdit,
-    managementOverview,
-    ownedWallets,
-    storeAssignments,
-  ]);
+  }, [accounts.data, managementOverview, ownedWallets, storeAssignments]);
 
   const save = useCallback(
-    async (data: TStoreAccountCommand, success: string) => {
+    async (persist: () => Promise<{ id: string }>, success: string) => {
       setMessage("");
       try {
         // The SDK refreshes the subject's account, assignment and balance queries.
-        await subjectApi.walletCommand({ id: subjectId, data });
+        await persist();
         setMessage(success);
       } catch (error) {
         if (hasStatus(error, 401)) setCommandDenial(401);
@@ -147,20 +170,23 @@ function StoreAccounts({
         throw error;
       }
     },
-    [subjectId],
+    [],
   );
   const disconnect = useCallback(
     (assignment: TStoreAssignment) =>
       save(
-        {
-          operation: "endAssignment",
-          id: assignment.id,
-          walletId: assignment.walletId,
-          storeId,
-        },
+        () =>
+          subjectApi.endStoreWalletAssignment({
+            id: subjectId,
+            data: {
+              assignmentId: assignment.id,
+              walletId: assignment.walletId,
+              storeId,
+            },
+          }),
         ru ? "Счёт отключён." : "Account disconnected.",
       ),
-    [ru, save, storeId],
+    [ru, save, storeId, subjectId],
   );
 
   if (accessDenied) {
@@ -203,7 +229,11 @@ function StoreAccounts({
             currencies={revenueCurrencies}
             onCreate={(currencyId) =>
               save(
-                { operation: "createStoreRevenueAccount", storeId, currencyId },
+                () =>
+                  subjectApi.createStoreRevenueAccount({
+                    id: subjectId,
+                    data: { storeId, currencyId },
+                  }),
                 ru
                   ? "Счёт для выручки подключён."
                   : "Revenue account connected.",
@@ -275,15 +305,30 @@ function StoreAccounts({
                 ? "Подключите счёт для выручки, чтобы принимать оплату с баланса."
                 : "Connect a revenue account to accept wallet payments."}
           </p>
-          {ownedWallets.length > 0 && (
+          {sourceSelector}
+          {assignable.length > 0 && (
             <AssignStoreAccount
               language={language}
-              wallets={ownedWallets}
+              key={JSON.stringify([
+                sourceStoreId,
+                assignable.map((wallet) => wallet.id),
+              ])}
+              wallets={assignable}
               currencies={currencies}
               roles={storeAccountRoleLabels[ru ? "ru" : "en"]}
               onAssign={(walletId, currencyId, role) =>
                 save(
-                  { operation: "assign", storeId, walletId, currencyId, role },
+                  () =>
+                    subjectApi.assignStoreWallet({
+                      id: subjectId,
+                      data: {
+                        storeId,
+                        sourceStoreId,
+                        walletId,
+                        currencyId,
+                        role,
+                      },
+                    }),
                   ru ? "Назначение сохранено." : "Assignment saved.",
                 )
               }

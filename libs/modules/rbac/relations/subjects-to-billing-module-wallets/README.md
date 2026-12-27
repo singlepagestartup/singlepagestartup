@@ -2,17 +2,15 @@
 
 The default relation links a subject to its primary Billing wallet. Each subject has at most one default wallet, and each wallet belongs to one subject. Creating a default wallet for the first time locks the subject so concurrent operations use the same wallet.
 
-The relation stores the display title. Only the Subject identified by `subjectId` can use the account to initiate an operation.
+The relation stores a personal account's display title. A historical link to a Store account's creator conveys no personal access, even if its settlement assignment has ended or was archived. A bank's `servicing` assignment alone leaves the wallet personal. See [Store wallet assignments](../../../ecommerce/relations/stores-to-billing-module-wallets/README.md) for shared access.
 
 For an assigned agent, the shop owner can set a USD payout account in the employee’s profile. The `workPayout` field on this relation identifies the agent’s selected personal account at the shop’s bank. A sole eligible account can receive payments automatically. Multiple eligible accounts require an explicit selection. Posted receipts and active reservations retain their original wallet IDs.
 
 ## Account operations through the Subject SDK
 
-Use the signed-in Subject's ID for `api.walletAccounts({ id })` and `api.walletCommand({ id, data })`. On the server, pass the caller's bearer token in `options.headers.Authorization`. The user role has permission for the accounts endpoint. The Subject verifies ownership before debiting the account. Store operations also require access to that Store.
+Use `api.wallets({ id })` for the personal overview and `api.storeWallets({ id, data: { storeId } })` for a Store. Each card lists the actions the caller may use. Load receipts separately through `walletHistory` or `storeWalletHistory`. On the server, supply the caller's bearer token in `options.headers.Authorization`.
 
-For a bank transfer, request a quote with `kind: "transfer"`, the two wallet IDs, source and target currency IDs, and a decimal string such as `quantity: "29.90"`. With `mode: "debit"` the input specifies the total to debit the sender. With `mode: "credit"` it specifies the net amount the recipient should receive. The quote returns the debit, credit, fees, expiration and bank offer version. To execute it, send `confirm` with the source wallet ID, the quote ID and an operation key. Reuse that key to recover the receipt after a lost response.
-
-For a purchase, `checkoutOptions` returns the eligible wallets and estimated amounts. When the buyer selects a wallet, send `preparePayment` with the order, currency and wallet IDs. The response includes the Payment Intent ID, saved terms and expiry. Display the terms for review, then send `pay` with the same IDs, `paymentIntentId` and an operation key. Refreshing `checkoutOptions` only reads the estimates.
+For purchases, `checkoutWalletOptions` returns estimates. Prepare and confirm the selected source through `prepareWalletPayment` and `confirmWalletPayment`, or `prepareStoreWalletPayment` and `confirmStoreWalletPayment` with the paying Store's ID. Keep the payment intent and operation key on retry. Changing the account requires new terms.
 
 ## Transfer and exchange examples
 
@@ -24,7 +22,6 @@ import { api } from "@sps/rbac/models/subject/sdk/server";
 const options = { headers: { Authorization: `Bearer ${accessToken}` } };
 const account = { id: subjectId, options };
 const transfer = {
-  kind: "transfer",
   walletId: checkingId,
   recipientWalletId: savingsId,
   currencyId: usdId,
@@ -33,25 +30,27 @@ const transfer = {
   purpose: "Savings",
 } as const;
 
-const debit = await api.walletCommand({
+const debit = await api.quoteWalletTransfer({
   ...account,
-  data: { operation: "quote", ...transfer, mode: "debit", quantity: "29.90" },
+  data: { ...transfer, mode: "debit", quantity: "29.90" },
 });
-const credit = await api.walletCommand({
+const credit = await api.quoteWalletTransfer({
   ...account,
-  data: { operation: "quote", ...transfer, mode: "credit", quantity: "29.90" },
+  data: { ...transfer, mode: "credit", quantity: "29.90" },
 });
 ```
 
 With a fixed sender-paid fee of 1 USD, the debit quote takes 29.90 USD and delivers 28.90 USD. The credit quote takes 30.90 USD and delivers 29.90 USD. Both quotes name the servicing Store and accepted tariff version. The user confirms one quote. Persist the operation key with that confirmation and reuse it when retrying.
 
 ```ts
-const receipt = await api.walletCommand({
+const receipt = await api.confirmWalletTransfer({
   ...account,
-  data: { operation: "confirm", walletId: checkingId, quoteId: credit.id, operationKey },
+  data: { walletId: checkingId, quoteId: credit.id, operationKey },
 });
 ```
 
-For RUB and a token, publish a one-off service SKU at the bank with the two currencies and the bank’s prices. The customer requests `kind: "exchange"`, supplies the same multicurrency wallet on both sides, the two distinct currency IDs, and the offer ID. The quote returns the entered `quantity`, its `mode`, the principal `sourceAmount` and `targetAmount`, and the final `debit` and `credit`. Confirming returns both `receiptId` and `orderId`. Use `priceHistory` with the Store and offer IDs and either `at` or the time range `from`, `to` to look up that bank's published prices.
+For a Store transfer, use `quoteStoreWalletTransfer` and `confirmStoreWalletTransfer` with `storeId` on both requests. Only an authorized owner may confirm. The transaction records the confirming Subject as its [initiator](../subjects-to-billing-module-transactions/README.md).
+
+For RUB and a token, publish a one-off service SKU at the bank with the two currencies and the bank’s prices. The customer calls `quoteWalletExchange`, supplies the same multicurrency wallet on both sides, the two distinct currency IDs, and the offer ID. The quote returns the entered `quantity`, its `mode`, the principal `sourceAmount` and `targetAmount`, and the final `debit` and `credit`. Confirming returns both `receiptId` and `orderId`. Use `offerPriceHistory` with the Store and offer IDs and either `at` or the time range `from`, `to` to look up that bank's published prices.
 
 The Subject admin form lists these links through the standard SDK `api.find`, which hydrates authorized records from `GET /api/rbac/subjects-to-billing-module-wallets`. The standard RBAC read permissions control access. Wallet operations use the authorized Subject operations.

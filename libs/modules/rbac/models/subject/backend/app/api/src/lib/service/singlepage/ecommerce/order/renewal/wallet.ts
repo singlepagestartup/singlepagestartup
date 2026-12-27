@@ -1,3 +1,7 @@
+import {
+  SettlementSource,
+  WalletLocks,
+} from "../../../../startup/billing/accounts/orders/locks";
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import type {
@@ -18,7 +22,7 @@ const renewableStatuses = ["delivering", "delivered", "expired"];
 
 interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock" | "withWalletLocks">;
-  service: SubjectServiceDependencies;
+  service: SubjectServiceDependencies<"findById">;
   proceed: Pick<
     Proceed,
     "fulfillPaidOrderInTransaction" | "dispatchPaidEffects"
@@ -181,6 +185,8 @@ function sameTerms(previous: IWalletPurchaseQuote, next: IWalletPurchaseQuote) {
   return (
     previous.currencyId === next.currencyId &&
     previous.payerWalletId === next.payerWalletId &&
+    previous.payerAssignmentId === next.payerAssignmentId &&
+    previous.payerStoreId === next.payerStoreId &&
     previous.interval === next.interval &&
     previous.storeId === next.storeId &&
     previous.recipientWalletId === next.recipientWalletId &&
@@ -252,11 +258,24 @@ export class WalletRenewal {
       return;
     }
     const { service } = this.dependencies;
-    const owner = await service.module.subjectsToBillingModuleWallets.forWallet(
-      payment.payerWalletId,
-    );
-    if (owner?.subjectId !== subjectId) {
-      return;
+    try {
+      const current = await new SettlementSource(service).check(
+        subjectId,
+        payment.payerWalletId,
+        payment.payerStoreId,
+        payment.currencyId,
+      );
+      if (current !== payment.payerAssignmentId) {
+        return;
+      }
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith("Permission error.")
+      ) {
+        return;
+      }
+      throw error;
     }
 
     let order = source;
@@ -286,6 +305,8 @@ export class WalletRenewal {
       const paid = await this.findOwnedPayment(subjectId, parent);
       if (
         paid?.payerWalletId !== payment.payerWalletId ||
+        paid.payerAssignmentId !== payment.payerAssignmentId ||
+        paid.payerStoreId !== payment.payerStoreId ||
         paid.currencyId !== payment.currencyId
       ) {
         return;
@@ -346,6 +367,8 @@ export class WalletRenewal {
     const input = {
       customerId: subjectId,
       payerWalletId: payment.payerWalletId,
+      payerAssignmentId: payment.payerAssignmentId,
+      payerStoreId: payment.payerStoreId,
       orderId: next.id,
       currencyId: payment.currencyId,
       offerId: payment.bank?.offerId,
@@ -411,10 +434,26 @@ export class WalletRenewal {
       effect?: IPaidFulfillmentEffect;
     };
     try {
-      result = await repository.withWalletLocks(
-        [payment.payerWalletId],
+      result = await new WalletLocks({
+        module: service.module,
+        modules: service.modules,
+        repository,
+      }).withLocks(
+        {
+          actorId: subjectId,
+          walletIds: [payment.payerWalletId],
+          storeIds: payment.payerStoreId ? [payment.payerStoreId] : [],
+        },
         () =>
           repository.withSubjectLock({ subjectId }, async () => {
+            await service.module.subjectsToEcommerceModuleOrders.lockBuyer(
+              subjectId,
+              source.id,
+            );
+            await service.module.subjectsToEcommerceModuleOrders.lockBuyer(
+              subjectId,
+              orderId,
+            );
             await orders.lockForLifecycle({ id: source.id });
             await orders.lockForLifecycle({ id: orderId });
             const current = await orders.findById({ id: source.id });
@@ -495,7 +534,6 @@ export class WalletRenewal {
             );
             return { effect };
           }),
-        true,
       );
     } catch (error) {
       if (

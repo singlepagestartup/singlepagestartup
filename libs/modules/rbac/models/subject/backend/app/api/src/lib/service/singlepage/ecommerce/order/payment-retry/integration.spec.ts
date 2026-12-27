@@ -4,6 +4,8 @@
  * When the buyer retries checkout or the provider confirms payment again.
  * Then the buyer sees the right cart, charges and access for that purchase.
  */
+import { route as offerRoute } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { route as productRoute } from "@sps/ecommerce/models/product/sdk/model";
 import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Table as AssignmentCurrency } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database";
 import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
@@ -90,12 +92,17 @@ import { Service as ProductCheckout } from "../../../../startup/ecommerce/produc
 import { Repository as SubjectRepository } from "../../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../../configuration";
 import { Service as Proceed } from "../../../../startup/ecommerce/order/proceed";
+import { Service as BuyerLinks } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/service";
 import { Service as Grants } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
 import { Handler as PaymentCheck } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 import { Handler as OrderUpdate } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/update";
 import { db } from "@sps/providers-db";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { WalletAccounts } from "../../../../startup/billing/accounts";
+import {
+  ConfirmWalletPayment,
+  CheckoutWalletOptions,
+  OrderPayments,
+} from "../../../../startup/billing/accounts/orders";
 import { Table as AttributeKeyTable } from "@sps/ecommerce/models/attribute-key/backend/repository/database";
 import { createService as createOfferService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/bootstrap";
 import { Repository as OfferAttributeRepository } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/app/api/src/lib/repository";
@@ -213,6 +220,7 @@ async function fixture(
     );
     const repository = new Repository(new Configuration());
     let service: any = new CRUDService(repository);
+    if (key === "owners") service = new BuyerLinks(repository);
     if (key === "grants") {
       service = new Grants(repository);
     }
@@ -388,6 +396,13 @@ async function fixture(
       data: { productId: item.id, attributeId: value.id },
     });
   }
+  async function publish(productId: string, offerId: string) {
+    // The test storefront is published to guests as well as signed-in buyers.
+    const paths = [productRoute + "/" + productId, offerRoute + "/" + offerId];
+    const permissions = services.role.module.permission;
+    await permissions.ensureRecordReads(paths);
+    cleanup.push(() => permissions.removeRecordPermissions(paths));
+  }
   const attachOffer = async (productId: string) => {
     const offer = await offers.create({
       data: {
@@ -400,6 +415,7 @@ async function fixture(
     await offerAttributes.create({
       data: { storesToProductsId: offer.id, attributeId: price.id },
     });
+    await publish(productId, offer.id);
     return offer;
   };
   await attachOffer(item.id);
@@ -616,6 +632,7 @@ async function fixture(
     stranger,
     subject,
     createFixtureSubject,
+    publish,
     proceed,
     services,
     order,
@@ -925,9 +942,8 @@ it("rejects a changed or removed purchase cart before reaching the provider", as
   expect(operation?.expiresAt?.getTime()).toBeLessThanOrEqual(
     Date.now() + purchaseRetentionMs,
   );
-  expect(
-    await f.services.owners.find(where("subjectId", f.buyer.id)),
-  ).toHaveLength(0);
+  expect(await f.order.findById({ id: cart.id })).toBeUndefined();
+  expect(await f.cartsFor()).toHaveLength(0);
   expect(provider).not.toHaveBeenCalled();
 });
 
@@ -951,6 +967,8 @@ it("replays inherited and overridden Startup checkout without changing the saved
   await f.offerAttributes.create({
     data: { storesToProductsId: configuredOffer.id, attributeId: f.price.id },
   });
+
+  await f.publish(f.item.id, configuredOffer.id);
 
   class ConfiguredProductCheckout extends ProductCheckout {
     override async execute(input: Parameters<ProductCheckout["execute"]>[0]) {
@@ -1230,15 +1248,13 @@ it.each([
         ).rejects.toThrow("eligible wallet");
       }
     }
-    const accounts =
-      configureSubjectRecordAccess(createAppAssembly()).walletAccounts;
+    const accountSubject = configureSubjectRecordAccess(createAppAssembly());
     const identity = await track(f.subject.module.identity).create({
       data: { email: randomUUID() + "@example.test" },
     });
     await f.services.identities.create({
       data: { subjectId: f.buyer.id, identityId: identity.id },
     });
-    const token = await accessToken(f.buyer.id);
     const revenue = () =>
       ecommerce.storesToBillingModuleWallets.current({
         storeId: f.store.id,
@@ -1247,11 +1263,13 @@ it.each([
       });
     expect(await revenue()).toEqual([]);
     expect(
-      await accounts.execute(f.buyer.id, token, {
-        operation: "checkoutOptions",
-        orderId: order.id,
-        currencyId: f.money.id,
-      }),
+      await new CheckoutWalletOptions(accountSubject, f.proceed).execute(
+        f.buyer.id,
+        {
+          orderId: order.id,
+          currencyId: f.money.id,
+        },
+      ),
     ).toBeNull();
 
     const sessionId = "cs_" + randomUUID().replaceAll("-", "");
@@ -1466,8 +1484,7 @@ it.each([
     expect(await f.grantRows()).toHaveLength(1);
     expect((await f.invoices.findById({ id: invoice.id })).status).toBe("paid");
     expect(
-      await accounts.execute(f.buyer.id, token, {
-        operation: "orderPayments",
+      await new OrderPayments(accountSubject, f.proceed).execute(f.buyer.id, {
         orderId: order.id,
       }),
     ).toEqual([
@@ -1793,20 +1810,18 @@ async function verifyWalletCheckout(abortFirstAttempt: boolean) {
     await f.services.identities.create({
       data: { subjectId: f.buyer.id, identityId: identity.id },
     });
-    const accounts = new WalletAccounts(
+    const accounts = new ConfirmWalletPayment(
       configureSubjectRecordAccess(createAppAssembly()),
       f.proceed,
     );
-    const token = await accessToken(f.buyer.id);
     const command = {
-      operation: "pay" as const,
       orderId: order.id,
       walletId: buyerWallet.id,
       currencyId: f.money.id,
       paymentIntentId: quotes[0].id,
       operationKey: randomUUID(),
     };
-    const pay = () => accounts.execute(f.buyer.id, token, command);
+    const pay = () => accounts.execute(f.buyer.id, command);
     jest
       .spyOn(broadcastModuleChannelApi, "pushMessage")
       .mockResolvedValue({} as any);
@@ -3953,6 +3968,7 @@ it.each(["first", "each"] as const)(
         settings: { receiptMethod: "electronic" },
       },
     });
+    await f.publish(delivery.id, receipt.id);
     await f.offerAttributes.create({
       data: { storesToProductsId: receipt.id, attributeId: f.price.id },
     });
@@ -4106,6 +4122,7 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
           settings: { receiptMethod: "electronic" },
         },
       });
+      await f.publish(delivery.id, receipt.id);
       await f.offerAttributes.create({
         data: { storesToProductsId: receipt.id, attributeId: f.price.id },
       });

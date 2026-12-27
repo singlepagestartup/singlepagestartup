@@ -318,10 +318,8 @@ it("saves one clarification, waits for the buyer and leaves the earlier preview 
               withOrderLock: async (_id: string, run: () => Promise<unknown>) =>
                 run(),
             },
-            repository: {
-              patchFulfillment: async (_id: string, patch: unknown) => {
-                payments.push(patch);
-              },
+            patchFulfillment: async (_id: string, patch: unknown) => {
+              payments.push(patch);
             },
           },
         },

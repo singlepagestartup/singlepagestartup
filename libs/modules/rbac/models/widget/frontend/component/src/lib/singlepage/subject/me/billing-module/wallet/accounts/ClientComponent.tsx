@@ -63,7 +63,13 @@ function AccountsRoute(props: IAccountsRouteProps) {
     : undefined;
   return (
     <Accounts
-      key={JSON.stringify([props.subjectId, walletId, funding])}
+      key={JSON.stringify([
+        props.subjectId,
+        walletId,
+        search?.get("storeId"),
+        funding,
+      ])}
+      initialStoreId={funding ? "" : (search?.get("storeId") ?? "")}
       subjectId={props.subjectId}
       widgetId={props.widgetId}
       language={props.language}
@@ -74,26 +80,69 @@ function AccountsRoute(props: IAccountsRouteProps) {
 }
 
 interface IAccountsProps extends IAccountsRouteProps {
+  initialStoreId: string;
   initialWalletId: string;
   funding?: IWalletFundingRequest;
 }
 
 function Accounts(props: IAccountsProps) {
-  const reading = subjectApi.walletAccounts({ id: props.subjectId });
+  const reading = subjectApi.wallets({ id: props.subjectId });
+  const [storeId, setStoreId] = useState(props.initialStoreId);
+  const stores = reading.data?.stores ?? [];
+  const allowed = stores.some((store) => store.id === storeId);
+  const settlement = subjectApi.storeWallets({
+    id: props.subjectId,
+    data: { storeId },
+    enabled: allowed,
+  });
+  const accounts = storeId ? settlement.data : reading.data?.wallets;
+  const [receipt, setReceipt] = useState<{
+    storeId: string;
+    walletId: string;
+    id: string;
+  }>();
+  function openFundingReceipt(storeId: string, walletId: string, id: string) {
+    setReceipt({ storeId, walletId, id });
+    setStoreId(storeId);
+  }
+  function changeStore(next: string) {
+    setReceipt(undefined);
+    setStoreId(next);
+  }
   return (
     <AccountsView
+      key={JSON.stringify([
+        storeId,
+        receipt?.id,
+        accounts
+          ?.map((wallet) => [wallet.id, wallet.actions])
+          .sort(([a], [b]) => String(a).localeCompare(String(b))),
+      ])}
+      storeId={storeId}
+      onStoreChange={changeStore}
+      onFundingReceipt={openFundingReceipt}
+      initialReceiptId={receipt?.id}
+      settlement={settlement}
       subjectId={props.subjectId}
       widgetId={props.widgetId}
       language={props.language}
-      initialWalletId={props.initialWalletId}
-      funding={props.funding}
+      initialWalletId={
+        receipt?.walletId ??
+        (props.initialStoreId === storeId ? props.initialWalletId : "")
+      }
+      funding={receipt ? undefined : props.funding}
       reading={reading}
     />
   );
 }
 
-interface IAccountsViewProps extends IAccountsProps {
-  reading: ReturnType<typeof subjectApi.walletAccounts>;
+interface IAccountsViewProps extends Omit<IAccountsProps, "initialStoreId"> {
+  reading: ReturnType<typeof subjectApi.wallets>;
+  settlement: ReturnType<typeof subjectApi.storeWallets>;
+  storeId: string;
+  onStoreChange: (storeId: string) => void;
+  onFundingReceipt: (storeId: string, walletId: string, id: string) => void;
+  initialReceiptId?: string;
 }
 
 function AccountsView({
@@ -101,16 +150,53 @@ function AccountsView({
   widgetId,
   language,
   initialWalletId,
+  storeId,
+  settlement,
+  onStoreChange,
+  initialReceiptId,
+  onFundingReceipt,
   funding,
   reading,
 }: IAccountsViewProps) {
-  const data = reading.data;
+  const overview = reading.data;
+  const stores = overview?.stores ?? [];
+  const currentStore = stores.find((store) => store.id === storeId);
+  const storeAccounts = currentStore ? settlement.data : undefined;
+  const data =
+    overview && storeId
+      ? {
+          ...overview,
+          wallets: storeAccounts ?? [],
+          preferredWalletId: storeAccounts?.[0]?.id,
+        }
+      : overview;
+  const storeSelector =
+    !funding && (stores.length > 0 || Boolean(storeId)) ? (
+      <Select
+        ui="shadcn"
+        aria-label={language === "ru" ? "Магазин" : "Store"}
+        className="w-fit rounded-md bg-white"
+        value={currentStore?.id ?? (storeId ? "" : "personal")}
+        options={[
+          {
+            value: "personal",
+            label: language === "ru" ? "Личные счета" : "Personal accounts",
+          },
+          ...stores.map((store) => ({ value: store.id, label: store.title })),
+        ]}
+        onValueChange={(value) =>
+          onStoreChange(value === "personal" ? "" : value)
+        }
+      />
+    ) : null;
   const [selected, setSelected] = useState(initialWalletId),
     [selectedCurrency, setCurrency] = useState(""),
-    [detail, setDetail] = useState(funding ? "fund-store" : "");
-  const wallet =
-    data?.wallets.find((w) => w.id === selected) ??
-    data?.wallets.find((wallet) => wallet.id === data.preferredWalletId);
+    [detail, setDetail] = useState(
+      initialReceiptId ?? (funding ? "fund-store" : ""),
+    );
+  const wallet = data?.wallets.find(
+    (w) => w.id === (selected || data.preferredWalletId),
+  );
   const [historyPages, setHistoryPages] = useState<string[]>([]);
   const selectFundingSource = useCallback(
     (walletId: string, currencyId: string) => {
@@ -120,16 +206,23 @@ function AccountsView({
     },
     [],
   );
-  const history = subjectApi.walletRead({
+  const historyPage = {
+    walletId: wallet?.id ?? "",
+    before: historyPages.at(-1),
+    limit: 10,
+  };
+  const canReadHistory = Boolean(wallet?.actions.includes("history"));
+  const personalHistory = subjectApi.walletHistory({
     id: subjectId,
-    data: {
-      operation: "history",
-      walletId: wallet?.id ?? "",
-      before: historyPages.at(-1),
-      limit: 10,
-    },
-    enabled: Boolean(wallet),
+    data: historyPage,
+    enabled: !storeId && canReadHistory,
   });
+  const storeHistory = subjectApi.storeWalletHistory({
+    id: subjectId,
+    data: { ...historyPage, storeId },
+    enabled: Boolean(storeId) && canReadHistory,
+  });
+  const history = storeId ? storeHistory : personalHistory;
   const activeCurrencies =
     data?.currencies.filter(({ code }) => code.toUpperCase() !== "TOKEN") ?? [];
   const activeBalances =
@@ -144,18 +237,8 @@ function AccountsView({
   const amount = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) =>
     data?.currencies.find((c) => c.id === id)?.code ?? id;
-  const receipts =
-    history.data?.items ??
-    (historyPages.length || history.isError
-      ? []
-      : (data?.receipts.filter(
-          (r) => wallet && r.walletIds.includes(wallet.id),
-        ) ?? []));
-  const receipt =
-    receipts.find((r) => r.id === detail) ??
-    data?.receipts.find(
-      (r) => r.id === detail && wallet && r.walletIds.includes(wallet.id),
-    );
+  const receipts = canReadHistory ? (history.data?.items ?? []) : [];
+  const receipt = receipts.find((item) => item.id === detail);
   const bankOffers =
     data?.offers.filter((o) => wallet?.bank?.id === o.storeId) ?? [];
   const offers = bankOffers.filter(
@@ -184,7 +267,8 @@ function AccountsView({
     (c) => c.code.toUpperCase() === "RUB",
   )?.id;
   const acceptsDeposit =
-    wallet?.ownerId === subjectId &&
+    wallet &&
+    !storeId &&
     wallet?.bank &&
     rubId &&
     wallet.allowedCurrencyIds?.includes(rubId);
@@ -215,7 +299,9 @@ function AccountsView({
   function refreshAccounts() {
     setHistoryPages([]);
     void reading.refetch();
-    if (!historyPages.length && wallet) void history.refetch();
+    if (storeId) void settlement.refetch();
+    if (!historyPages.length && wallet && canReadHistory)
+      void history.refetch();
   }
   const closeDetails = (
     <Button
@@ -238,28 +324,34 @@ function AccountsView({
         overview={data}
         onSuccess={refreshAccounts}
         onSourceChange={selectFundingSource}
-        onReceipt={setDetail}
+        onReceipt={onFundingReceipt}
       />
     </div>
   );
   let slots: IWalletPresentationSlots | undefined;
-  if (wallet && data && !reading.isError)
+  if (wallet && data && !(reading.isError && !reading.data))
     slots = {
       walletAccounts: {
         selector: (
-          <Select
-            ui="shadcn"
-            aria-label={ru ? "Счёт" : "Account"}
-            value={wallet.id}
-            className="w-fit rounded-md bg-white"
-            onValueChange={(v) => {
-              setSelected(v);
-              setHistoryPages([]);
-              setCurrency("");
-              setDetail("");
-            }}
-            options={data.wallets.map((w) => ({ value: w.id, label: w.title }))}
-          />
+          <div className="flex flex-wrap gap-2">
+            {storeSelector}
+            <Select
+              ui="shadcn"
+              aria-label={ru ? "Счёт" : "Account"}
+              value={wallet.id}
+              className="w-fit rounded-md bg-white"
+              onValueChange={(v) => {
+                setSelected(v);
+                setHistoryPages([]);
+                setCurrency("");
+                setDetail("");
+              }}
+              options={data.wallets.map((w) => ({
+                value: w.id,
+                label: w.title,
+              }))}
+            />
+          </div>
         ),
         balance: (
           <div
@@ -300,17 +392,32 @@ function AccountsView({
                 variant="ghost"
                 type="button"
                 className={action + " bg-[#173b26] text-white"}
-                disabled={!transfers.length}
+                disabled={
+                  !wallet.actions.includes("transfer") || !transfers.length
+                }
                 onClick={() => setDetail("transfer")}
               >
                 <Icon name="paper-plane-tilt" className="size-5" />
                 {ru ? "Перевести" : "Transfer"}
               </Button>
+              {wallet.storeId && wallet.actions.includes("payout") && (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className={action + " bg-white text-[#203722]"}
+                  disabled={!transfers.length}
+                  onClick={() => setDetail("payout")}
+                >
+                  {ru ? "Выплатить" : "Pay out"}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 type="button"
                 className={action + " bg-white text-[#203722]"}
-                disabled={!tradable.length}
+                disabled={
+                  !wallet.actions.includes("exchange") || !tradable.length
+                }
                 onClick={() => setDetail("exchange")}
               >
                 <Icon name="currency-circle-dollar" className="size-5" />
@@ -361,82 +468,87 @@ function AccountsView({
             </strong>
           </Button>
         )),
-        history: (
-          <>
-            {receipts.length ? (
-              receipts.map((r) => (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  key={r.id}
-                  data-module="billing"
-                  data-model="transaction"
-                  data-id={r.id}
-                  data-variant={variant}
-                  onClick={() => setDetail(r.id)}
-                  className="flex min-h-12 w-full px-0 whitespace-normal items-center justify-between gap-3 border-b border-[#e8ebe4] py-3 text-left text-sm last:border-0"
-                >
-                  <span>
-                    <strong>{name(r)}</strong>
-                    <small className="block">
-                      {new Date(r.createdAt).toLocaleDateString(language)}
-                    </small>
-                  </span>
-                  <span className="text-right">
-                    {r.reservationAmounts
-                      ?.filter((line) => line.walletId === wallet.id)
-                      .map((line) => (
-                        <span key={line.walletId} className="block">
-                          {line.advance && (ru ? "Аванс · " : "Advance · ")}
-                          {amount(line.amount)} {code(line.currencyId)}
-                        </span>
-                      ))}
-                    {r.movements
-                      .filter((m) => m.walletId === wallet.id)
-                      .map((m, i) => (
-                        <span key={i} className="block">
-                          {amount(m.amount)} {code(m.currencyId)}
-                        </span>
-                      ))}
-                  </span>
-                </Button>
-              ))
-            ) : (
-              <p className="py-4 text-sm">
-                {ru ? "Операций пока нет." : "No activity yet."}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2 text-sm">
-              {historyPages.length > 0 && (
-                <Button
-                  variant="ghost"
-                  className="w-fit rounded-md border px-3 py-2"
-                  onClick={() => {
-                    setHistoryPages(historyPages.slice(0, -1));
-                    setDetail("");
-                  }}
-                >
-                  {ru ? "Назад" : "Back"}
-                </Button>
+        history:
+          !canReadHistory || (history.isError && !history.data) ? (
+            <p role="status">
+              {ru ? "История недоступна." : "History unavailable."}
+            </p>
+          ) : (
+            <>
+              {receipts.length ? (
+                receipts.map((r) => (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    key={r.id}
+                    data-module="billing"
+                    data-model="transaction"
+                    data-id={r.id}
+                    data-variant={variant}
+                    onClick={() => setDetail(r.id)}
+                    className="flex min-h-12 w-full px-0 whitespace-normal items-center justify-between gap-3 border-b border-[#e8ebe4] py-3 text-left text-sm last:border-0"
+                  >
+                    <span>
+                      <strong>{name(r)}</strong>
+                      <small className="block">
+                        {new Date(r.createdAt).toLocaleDateString(language)}
+                      </small>
+                    </span>
+                    <span className="text-right">
+                      {r.reservationAmounts
+                        ?.filter((line) => line.walletId === wallet.id)
+                        .map((line) => (
+                          <span key={line.walletId} className="block">
+                            {line.advance && (ru ? "Аванс · " : "Advance · ")}
+                            {amount(line.amount)} {code(line.currencyId)}
+                          </span>
+                        ))}
+                      {r.movements
+                        .filter((m) => m.walletId === wallet.id)
+                        .map((m, i) => (
+                          <span key={i} className="block">
+                            {amount(m.amount)} {code(m.currencyId)}
+                          </span>
+                        ))}
+                    </span>
+                  </Button>
+                ))
+              ) : (
+                <p className="py-4 text-sm">
+                  {ru ? "Операций пока нет." : "No activity yet."}
+                </p>
               )}
-              {history.data?.nextCursor && (
-                <Button
-                  variant="ghost"
-                  className="w-fit rounded-md border px-3 py-2"
-                  onClick={() => {
-                    setHistoryPages([
-                      ...historyPages,
-                      history.data!.nextCursor!,
-                    ]);
-                    setDetail("");
-                  }}
-                >
-                  {ru ? "Предыдущие операции" : "Older activity"}
-                </Button>
-              )}
-            </div>
-          </>
-        ),
+              <div className="flex flex-wrap gap-2 text-sm">
+                {historyPages.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    className="w-fit rounded-md border px-3 py-2"
+                    onClick={() => {
+                      setHistoryPages(historyPages.slice(0, -1));
+                      setDetail("");
+                    }}
+                  >
+                    {ru ? "Назад" : "Back"}
+                  </Button>
+                )}
+                {history.data?.nextCursor && (
+                  <Button
+                    variant="ghost"
+                    className="w-fit rounded-md border px-3 py-2"
+                    onClick={() => {
+                      setHistoryPages([
+                        ...historyPages,
+                        history.data!.nextCursor!,
+                      ]);
+                      setDetail("");
+                    }}
+                  >
+                    {ru ? "Предыдущие операции" : "Older activity"}
+                  </Button>
+                )}
+              </div>
+            </>
+          ),
         offers: offers.length ? (
           offers.map((o) => (
             <article
@@ -509,52 +621,68 @@ function AccountsView({
         ),
         operation:
           fundingPanel ||
-          (detail && (
-            <div className="space-y-3">
-              {closeDetails}
-              {receipt ? (
-                <WalletReceipt
-                  receipt={receipt}
-                  walletId={wallet.id}
-                  status={
-                    receipt.kind === "reserve" ? name(receipt) : receipt.status
-                  }
-                  language={language}
-                  currencyCode={code}
-                  bankTitle={
-                    bankOffers.find((o) => o.storeId === receipt.storeId)
-                      ?.storeTitle ?? receipt.storeId
-                  }
-                />
-              ) : detail !== "transfer" && detail !== "exchange" ? (
-                <p role="status">
-                  {history.isFetching
-                    ? ru
-                      ? "Загружаем квитанцию…"
-                      : "Loading receipt…"
-                    : ru
-                      ? "Квитанция недоступна."
-                      : "Receipt unavailable."}
-                </p>
-              ) : (
-                balance && (
-                  <WalletOperation
-                    key={wallet.id + balance.currencyId + detail}
-                    subjectId={subjectId}
-                    wallet={wallet}
-                    wallets={data.wallets}
-                    currencyId={balance.currencyId}
-                    kind={detail}
+          (detail &&
+            (!["exchange", "transfer", "payout"].includes(detail) ||
+              wallet.actions.includes(detail)) && (
+              <div className="space-y-3">
+                {closeDetails}
+                {receipt ? (
+                  <WalletReceipt
+                    receipt={receipt}
+                    walletId={wallet.id}
+                    status={
+                      receipt.kind === "reserve"
+                        ? name(receipt)
+                        : receipt.status
+                    }
                     language={language}
-                    currencies={data.currencies}
-                    offers={detail === "exchange" ? tradable : transfers}
-                    onSuccess={refreshAccounts}
-                    onReceipt={setDetail}
+                    currencyCode={code}
+                    bankTitle={
+                      bankOffers.find((o) => o.storeId === receipt.storeId)
+                        ?.storeTitle ?? receipt.storeId
+                    }
                   />
-                )
-              )}
-            </div>
-          )),
+                ) : detail !== "transfer" &&
+                  detail !== "exchange" &&
+                  detail !== "payout" ? (
+                  <p role="status">
+                    {history.isFetching
+                      ? ru
+                        ? "Загружаем квитанцию…"
+                        : "Loading receipt…"
+                      : ru
+                        ? "Квитанция недоступна."
+                        : "Receipt unavailable."}
+                  </p>
+                ) : (
+                  balance && (
+                    <WalletOperation
+                      key={JSON.stringify([
+                        wallet.storeId,
+                        wallet.id,
+                        wallet.actions,
+                        balance.currencyId,
+                        detail,
+                      ])}
+                      subjectId={subjectId}
+                      wallet={wallet}
+                      wallets={
+                        storeId
+                          ? [...(overview?.wallets ?? []), ...data.wallets]
+                          : data.wallets
+                      }
+                      currencyId={balance.currencyId}
+                      kind={detail}
+                      language={language}
+                      currencies={data.currencies}
+                      offers={detail === "exchange" ? tradable : transfers}
+                      onSuccess={refreshAccounts}
+                      onReceipt={setDetail}
+                    />
+                  )
+                )}
+              </div>
+            )),
       },
     };
   return (
@@ -580,7 +708,7 @@ function AccountsView({
             data={frames[0]}
             slots={slots}
           >
-            {reading.isError ? (
+            {reading.isError && !reading.data ? (
               <p role="alert">
                 {ru
                   ? "Не удалось загрузить счета."
@@ -600,6 +728,23 @@ function AccountsView({
               </p>
             ) : (
               <>
+                {!wallet && storeSelector}
+                {!wallet && selected && !storeId && !funding && (
+                  <p role="alert">
+                    {ru ? "Счёт недоступен." : "This wallet is unavailable."}
+                  </p>
+                )}
+                {!wallet &&
+                  storeId &&
+                  (!currentStore ||
+                    settlement.isError ||
+                    (initialWalletId && settlement.data)) && (
+                    <p role="alert">
+                      {ru
+                        ? "Счёт магазина недоступен."
+                        : "The store account is unavailable."}
+                    </p>
+                  )}
                 {!wallet && fundingPanel}
                 {!wallet && data.wallets.length > 0 && (
                   <Select
@@ -614,24 +759,37 @@ function AccountsView({
                     }))}
                   />
                 )}
-                <AccountPolicy
-                  variant={variant}
-                  key={wallet?.id ?? subjectId}
-                  wallet={wallet}
-                  subjectId={subjectId}
-                  currencies={activeCurrencies}
-                  servicingBanks={data.servicingBanks ?? []}
-                  language={language}
-                  onSuccess={(createdWalletId) => {
-                    if (createdWalletId) {
-                      setSelected(createdWalletId);
-                      setCurrency("");
-                      setHistoryPages([]);
-                      setDetail("");
-                    }
-                    void reading.refetch();
-                  }}
-                />
+                {(!storeId || wallet) && (
+                  <AccountPolicy
+                    allowAdditionalAccount={!storeId}
+                    variant={variant}
+                    key={JSON.stringify([
+                      wallet?.storeId,
+                      wallet?.id,
+                      wallet?.actions,
+                      wallet?.bank?.id,
+                      wallet?.bank?.assignmentId,
+                      wallet?.mode,
+                      wallet?.allowedCurrencyIds,
+                      subjectId,
+                    ])}
+                    wallet={wallet}
+                    subjectId={subjectId}
+                    currencies={activeCurrencies}
+                    servicingBanks={data.servicingBanks ?? []}
+                    language={language}
+                    onSuccess={(createdWalletId) => {
+                      if (createdWalletId) {
+                        setSelected(createdWalletId);
+                        setCurrency("");
+                        setHistoryPages([]);
+                        setDetail("");
+                      }
+                      void reading.refetch();
+                      if (storeId) void settlement.refetch();
+                    }}
+                  />
+                )}
               </>
             )}
           </Frames>

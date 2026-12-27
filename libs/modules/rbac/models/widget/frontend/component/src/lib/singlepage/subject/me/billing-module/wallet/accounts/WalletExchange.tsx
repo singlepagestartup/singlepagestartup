@@ -9,7 +9,6 @@ import type {
   IAccountPayment,
   IAccountQuote,
   IAccountWallet,
-  IWalletCommand,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 
@@ -24,7 +23,7 @@ interface IExchangeProps {
 }
 
 interface IQuoteRequest {
-  data: Extract<IWalletCommand, { operation: "quote" }>;
+  data: Parameters<typeof subjectApi.quoteWalletExchange>[0]["data"];
   version: string;
   refresh: number;
 }
@@ -93,8 +92,6 @@ export function WalletExchange({
       version,
       refresh,
       data: {
-        operation: "quote",
-        kind: "exchange",
         walletId: wallet.id,
         recipientWalletId: wallet.id,
         offerId,
@@ -122,13 +119,24 @@ export function WalletExchange({
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const quote = await subjectApi.walletCommand({
-          id: subjectId,
-          data: request.data,
-        });
+        const quote = wallet.storeId
+          ? await subjectApi.quoteStoreWalletExchange({
+              id: subjectId,
+              data: { ...request.data, storeId: wallet.storeId },
+            })
+          : await subjectApi.quoteWalletExchange({
+              id: subjectId,
+              data: request.data,
+            });
         if (current) setResponse({ request, quote });
       } catch (error) {
         if (!current) return;
+        const status = (error as { status?: number } | null)?.status;
+        if (status === 401 || status === 403) {
+          setEntry({ mode: "debit", value: "" });
+          setResponse(undefined);
+          return;
+        }
         const exact =
           error instanceof Error &&
           /exact amount cannot be settled/i.test(error.message);
@@ -151,7 +159,7 @@ export function WalletExchange({
       current = false;
       clearTimeout(timer);
     };
-  }, [request, subjectId, sourceCode, ru]);
+  }, [request, subjectId, sourceCode, ru, wallet.storeId]);
   const current = response?.request === request ? response : undefined;
   const quote = current?.quote;
   const deadline = quote ? Date.parse(quote.expiresAt) : 0;
@@ -167,7 +175,12 @@ export function WalletExchange({
     quote && (expiredId === quote.id || !(deadline > Date.now())),
   );
   async function confirm() {
-    if (!quote || submitting.current) return;
+    if (
+      !quote ||
+      submitting.current ||
+      !wallet.actions.includes("exchange-confirm")
+    )
+      return;
     if (!unconfirmed && !(deadline > Date.now())) {
       setExpiredId(quote.id);
       return;
@@ -178,17 +191,25 @@ export function WalletExchange({
     try {
       if (operation.current?.quoteId !== quote.id)
         operation.current = { quoteId: quote.id, key: crypto.randomUUID() };
-      const receipt = await subjectApi.walletCommand({
-        id: subjectId,
-        data: {
-          operation: "confirm",
-          walletId: wallet.id,
-          quoteId: quote.id,
-          operationKey: operation.current.key,
-        },
-      });
+      const data = {
+        walletId: wallet.id,
+        quoteId: quote.id,
+        operationKey: operation.current.key,
+      };
+      const receipt = wallet.storeId
+        ? await subjectApi.confirmStoreWalletExchange({
+            id: subjectId,
+            data: { ...data, storeId: wallet.storeId },
+          })
+        : await subjectApi.confirmWalletExchange({ id: subjectId, data });
       onConfirmed(quote, receipt);
     } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 401 || status === 403) {
+        setResponse(undefined);
+        operation.current = null;
+        setEntry({ mode: "debit", value: "" });
+      }
       submitting.current = false;
       setConfirming(false);
       const message = error instanceof Error ? error.message : "";
@@ -399,7 +420,9 @@ export function WalletExchange({
           variant="ghost"
           type="button"
           className={primary}
-          disabled={!quote || confirming}
+          disabled={
+            !quote || confirming || !wallet.actions.includes("exchange-confirm")
+          }
           onClick={() => void confirm()}
         >
           {unconfirmed

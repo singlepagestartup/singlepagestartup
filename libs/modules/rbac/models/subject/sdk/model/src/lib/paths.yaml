@@ -183,7 +183,8 @@ paths:
                   additionalProperties: false
                   required: [route, id]
                   properties:
-                    route: { type: string, example: "/api/website-builder/widgets" }
+                    route:
+                      { type: string, example: "/api/website-builder/widgets" }
                     id: { type: string, format: uuid }
       responses:
         "200":
@@ -2756,87 +2757,1490 @@ paths:
             application/json:
               schema:
                 $ref: "../../../../../../../../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/billing-payment-intent.yaml"
-  /rbac/subjects/{id}/billing-module/accounts:
+  /rbac/subjects/{id}/billing-module/wallets:
     parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          description: Authenticated Subject ID,
-          schema: { type: string, format: uuid },
-        }
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
     get:
-      tags: [rbac-subject]
-      summary: Read the Subject's wallet overview
-      security: [{ bearerAuth: [] }]
+      tags:
+        - rbac-subject
+      operationId: wallets
+      security:
+        - {bearerAuth: []}
       responses:
-        "200":
-          {
-            description: The Subject's wallets,
-            available currencies,
-            bank offers and payment history,
-          }
-        "403": { description: The signed-in Subject must match the path }
+        "200": {description: "Personal balances, permitted wallet actions, store choices and bank offers. Read receipts through walletHistory."}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
     post:
-      tags: [rbac-subject]
-      summary: Run a wallet account command
-      description: To open a revenue account in a settlement currency, send createStoreRevenueAccount with storeId and currencyId. Only a Store owner can run this command. Its response is the revenue assignment ID. Repeating the command while an assignment is active returns the same ID. The storeAccounts command returns the requested Store's assignments and reports whether a revenue wallet also receives revenue for another Store.
-      security: [{ bearerAuth: [] }]
+      tags:
+        - rbac-subject
+      operationId: createWallet
+      security:
+        - {bearerAuth: []}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [data]
               properties:
-                data:
-                  oneOf:
-                    - type: object
-                      additionalProperties: false
-                      required: [operation, storeId, currencyId]
-                      properties:
-                        operation:
-                          { type: string, enum: [createStoreRevenueAccount] }
-                        storeId: { type: string, format: uuid }
-                        currencyId:
-                          {
-                            type: string,
-                            format: uuid,
-                            description: A settlement currency other than TOKEN,
-                          }
-                    - type: object
-                      required: [operation]
-                      properties:
-                        operation:
-                          type: string
-                          enum:
-                            [
-                              create,
-                              policy,
-                              assign,
-                              endAssignment,
-                              quote,
-                              confirm,
-                              publish,
-                              priceHistory,
-                              history,
-                              storeAccounts,
-                              storeWallets,
-                              allocate,
-                              checkoutOptions,
-                              preparePayment,
-                              pay,
-                              cancelSubscriptionRenewal,
-                              orderPayments,
-                            ]
+                title: {type: string, minLength: 1, maxLength: 120}
+                mode: {type: string, enum: [single, multi]}
+                currencyIds: {minItems: 1, maxItems: 256, type: array, items: {type: string, format: uuid}}
+              required:
+                - title
+                - mode
+                - currencyIds
+              additionalProperties: false
       responses:
-        "200": { description: Command result in the data property }
-        "400": { description: Invalid command or settlement currency }
-        "403":
-          {
-            description: The signed-in Subject must match the path and hold the required permissions,
-          }
+        "200": {description: Created personal wallet ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: storeWallets
+      security:
+        - {bearerAuth: []}
+      responses:
+        "200": {description: Settlement accounts in this store. Each wallet ID occurs once. Balances include their currency roles and allowed actions.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallet-assignments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: storeWalletAssignments
+      security:
+        - {bearerAuth: []}
+      responses:
+        "200": {description: "Active assignment IDs, wallet IDs, roles and currency IDs in this store"}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+    post:
+      tags:
+        - rbac-subject
+      operationId: assignStoreWallet
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                walletId: {type: string, format: uuid}
+                sourceStoreId: {type: string, format: uuid}
+                role: {type: string, enum: [revenue, work-funding, bank-settlement, exchange, commission]}
+                currencyId: {type: string, format: uuid}
+              required:
+                - walletId
+                - role
+              additionalProperties: false
+      responses:
+        "200": {description: The new store settlement assignment ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/revenue-accounts:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: createStoreRevenueAccount
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currencyId: {type: string, format: uuid}
+              required:
+                - currencyId
+              additionalProperties: false
+      responses:
+        "200": {description: "Revenue assignment ID, including a previous active assignment for this currency"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallet-assignments/{assignmentId}/end:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: assignmentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      tags:
+        - rbac-subject
+      operationId: endStoreWalletAssignment
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                walletId: {type: string, format: uuid}
+              required:
+                - walletId
+              additionalProperties: false
+      responses:
+        "200": {description: The ended settlement assignment ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/prices:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: offerId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: publishOfferPrice
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                baseCurrencyId: {type: string, format: uuid}
+                quoteCurrencyId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                bid: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$, nullable: true}
+                ask: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$, nullable: true}
+                fees: {maxItems: 16, type: array, items: {type: object, properties: {side: {type: string, enum: [bid, ask]}, kind: {type: string, enum: [fixed, percentage]}, value: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}, payer: {type: string, enum: [sender, recipient]}, basis: {type: string, enum: [source, target]}, refundable: {type: boolean}, recipientStoreId: {type: string, format: uuid}, offerId: {type: string, format: uuid}}, required: [kind, value, payer, basis, refundable], additionalProperties: false}}
+                quoteSeconds: {type: integer, minimum: 1}
+                validUntil: {type: string, format: date-time}
+              required:
+                - fees
+                - quoteSeconds
+              additionalProperties: false
+      responses:
+        "200": {description: Published offer price version ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/price-history:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: offerId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: offerPriceHistory
+      security:
+        - {bearerAuth: []}
+      parameters:
+        - {name: at, in: query, required: false, schema: {type: string, format: date-time}}
+        - {name: from, in: query, required: false, schema: {type: string, format: date-time}}
+        - {name: to, in: query, required: false, schema: {type: string, format: date-time}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 1000}}
+      responses:
+        "200": {description: Price versions visible to the bank customer or store owner}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: wallet
+      security:
+        - {bearerAuth: []}
+      responses:
+        "200": {description: "Current balances, bank and allowed wallet actions"}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/history:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: walletHistory
+      security:
+        - {bearerAuth: []}
+      parameters:
+        - {name: before, in: query, required: false, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, required: false, schema: {default: 50, type: integer, minimum: 1, maximum: 100}}
+      responses:
+        "200": {description: Wallet receipts with initiatorId when recorded. Pass nextCursor in the before parameter.}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/currency-policy:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      tags:
+        - rbac-subject
+      operationId: updateWalletCurrencyPolicy
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: {type: string, enum: [single, multi]}
+                currencyIds: {minItems: 1, maxItems: 256, type: array, items: {type: string, format: uuid}}
+              required:
+                - mode
+                - currencyIds
+              additionalProperties: false
+      responses:
+        "200": {description: Updated wallet ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/servicing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: startWalletServicing
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bankId: {type: string, format: uuid}
+              required:
+                - bankId
+              additionalProperties: false
+      responses:
+        "200": {description: Bank servicing assignment ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/servicing/{assignmentId}/end:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: assignmentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      tags:
+        - rbac-subject
+      operationId: endWalletServicing
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        "200": {description: Bank servicing assignment ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/transfers/quote:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: quoteWalletTransfer
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                targetCurrencyId: {type: string, format: uuid}
+                quantity: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                mode: {type: string, enum: [debit, credit]}
+                purpose: {type: string, minLength: 1, maxLength: 180}
+              required:
+                - recipientWalletId
+                - currencyId
+                - targetCurrencyId
+                - quantity
+                - mode
+                - purpose
+              additionalProperties: false
+      responses:
+        "200": {description: "Quote ID, expiration, debit, credit and bank fees"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/transfers/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmWalletTransfer
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+              required:
+                - quoteId
+                - operationKey
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/exchanges/quote:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: quoteWalletExchange
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                targetCurrencyId: {type: string, format: uuid}
+                quantity: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                mode: {type: string, enum: [debit, credit]}
+                purpose: {type: string, minLength: 1, maxLength: 180}
+              required:
+                - recipientWalletId
+                - currencyId
+                - targetCurrencyId
+                - quantity
+                - mode
+                - purpose
+              additionalProperties: false
+      responses:
+        "200": {description: "Quote ID, expiration, debit, credit and bank fees"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/exchanges/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmWalletExchange
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+              required:
+                - quoteId
+                - operationKey
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/quote:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: fundingStoreId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: quoteWalletFunding
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                targetCurrencyId: {type: string, format: uuid}
+                quantity: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                mode: {type: string, enum: [debit, credit]}
+                purpose: {type: string, minLength: 1, maxLength: 180}
+              required:
+                - recipientWalletId
+                - currencyId
+                - targetCurrencyId
+                - quantity
+                - mode
+                - purpose
+              additionalProperties: false
+      responses:
+        "200": {description: "Quote ID, expiration, debit, credit and bank fees"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: fundingStoreId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmWalletFunding
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+              required:
+                - quoteId
+                - operationKey
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/orders/{orderId}/payments/prepare:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: prepareWalletPayment
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currencyId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+              required:
+                - currencyId
+              additionalProperties: false
+      responses:
+        "200": {description: "Payment intent, amount, expiration, bank terms and currency"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/orders/{orderId}/payments/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmWalletPayment
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currencyId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+                paymentIntentId: {type: string, format: uuid}
+              required:
+                - currencyId
+                - operationKey
+                - paymentIntentId
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: storeWallet
+      security:
+        - {bearerAuth: []}
+      responses:
+        "200": {description: "Current balances, bank and allowed wallet actions"}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/history:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: storeWalletHistory
+      security:
+        - {bearerAuth: []}
+      parameters:
+        - {name: before, in: query, required: false, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, required: false, schema: {default: 50, type: integer, minimum: 1, maximum: 100}}
+      responses:
+        "200": {description: Wallet receipts with initiatorId when recorded. Pass nextCursor in the before parameter.}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/currency-policy:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      tags:
+        - rbac-subject
+      operationId: updateStoreWalletCurrencyPolicy
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: {type: string, enum: [single, multi]}
+                currencyIds: {minItems: 1, maxItems: 256, type: array, items: {type: string, format: uuid}}
+              required:
+                - mode
+                - currencyIds
+              additionalProperties: false
+      responses:
+        "200": {description: Updated wallet ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/servicing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: startStoreWalletServicing
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bankId: {type: string, format: uuid}
+              required:
+                - bankId
+              additionalProperties: false
+      responses:
+        "200": {description: Bank servicing assignment ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/servicing/{assignmentId}/end:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: assignmentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      tags:
+        - rbac-subject
+      operationId: endStoreWalletServicing
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        "200": {description: Bank servicing assignment ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/transfers/quote:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: quoteStoreWalletTransfer
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                targetCurrencyId: {type: string, format: uuid}
+                quantity: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                mode: {type: string, enum: [debit, credit]}
+                purpose: {type: string, minLength: 1, maxLength: 180}
+              required:
+                - recipientWalletId
+                - currencyId
+                - targetCurrencyId
+                - quantity
+                - mode
+                - purpose
+              additionalProperties: false
+      responses:
+        "200": {description: "Quote ID, expiration, debit, credit and bank fees"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/transfers/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmStoreWalletTransfer
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+              required:
+                - quoteId
+                - operationKey
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/exchanges/quote:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: quoteStoreWalletExchange
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                targetCurrencyId: {type: string, format: uuid}
+                quantity: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                mode: {type: string, enum: [debit, credit]}
+                purpose: {type: string, minLength: 1, maxLength: 180}
+              required:
+                - recipientWalletId
+                - currencyId
+                - targetCurrencyId
+                - quantity
+                - mode
+                - purpose
+              additionalProperties: false
+      responses:
+        "200": {description: "Quote ID, expiration, debit, credit and bank fees"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/exchanges/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmStoreWalletExchange
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+              required:
+                - quoteId
+                - operationKey
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/quote:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: fundingStoreId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: quoteStoreWalletFunding
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                targetCurrencyId: {type: string, format: uuid}
+                quantity: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                mode: {type: string, enum: [debit, credit]}
+                purpose: {type: string, minLength: 1, maxLength: 180}
+              required:
+                - recipientWalletId
+                - currencyId
+                - targetCurrencyId
+                - quantity
+                - mode
+                - purpose
+              additionalProperties: false
+      responses:
+        "200": {description: "Quote ID, expiration, debit, credit and bank fees"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: fundingStoreId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmStoreWalletFunding
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+              required:
+                - quoteId
+                - operationKey
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/payouts/quote:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: quoteStoreWalletPayout
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+                currencyId: {type: string, format: uuid}
+                targetCurrencyId: {type: string, format: uuid}
+                quantity: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                mode: {type: string, enum: [debit, credit]}
+                purpose: {type: string, enum: [payout]}
+              required:
+                - recipientWalletId
+                - currencyId
+                - targetCurrencyId
+                - quantity
+                - mode
+                - purpose
+              additionalProperties: false
+      responses:
+        "200": {description: "Quote ID, expiration, debit, credit and bank fees"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/payouts/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmStoreWalletPayout
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+              required:
+                - quoteId
+                - operationKey
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/orders/{orderId}/payments/prepare:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: prepareStoreWalletPayment
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currencyId: {type: string, format: uuid}
+                offerId: {type: string, format: uuid}
+              required:
+                - currencyId
+              additionalProperties: false
+      responses:
+        "200": {description: "Payment intent, amount, expiration, bank terms and currency"}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/orders/{orderId}/payments/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: walletId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: confirmStoreWalletPayment
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currencyId: {type: string, format: uuid}
+                operationKey: {type: string, minLength: 1, maxLength: 160}
+                paymentIntentId: {type: string, format: uuid}
+              required:
+                - currencyId
+                - operationKey
+                - paymentIntentId
+              additionalProperties: false
+      responses:
+        "200": {description: Receipt ID for the confirmed operation or its authorized retry}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/wallet-options:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: checkoutWalletOptions
+      security:
+        - {bearerAuth: []}
+      parameters:
+        - {name: currencyId, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: offerId, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Eligible payment sources. A shared account appears once with its selected source store ID.}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/subscription-renewal/cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: cancelSubscriptionRenewal
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        "200": {description: Order with automatic renewal disabled}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/payments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: orderPayments
+      security:
+        - {bearerAuth: []}
+      responses:
+        "200": {description: Purchases and refunds visible to the buyer}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders/{orderId}/payments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags:
+        - rbac-subject
+      operationId: storeOrderPayments
+      security:
+        - {bearerAuth: []}
+      responses:
+        "200": {description: "Store payments, refunds and authorized allocations for this order"}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders/{orderId}/payout-allocations:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: allocateOrderPayout
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transactionId: {type: string, format: uuid}
+                orderLineId: {type: string, format: uuid}
+                amount: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                currencyId: {type: string, format: uuid}
+              required:
+                - transactionId
+                - amount
+                - currencyId
+              additionalProperties: false
+      responses:
+        "200": {description: Payout allocation ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders/{orderId}/work-expenses:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: storeId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags:
+        - rbac-subject
+      operationId: recordOrderWorkExpense
+      security:
+        - {bearerAuth: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transactionId: {type: string, format: uuid}
+                orderLineId: {type: string, format: uuid}
+                amount: {type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$}
+                currencyId: {type: string, format: uuid}
+              required:
+                - transactionId
+                - amount
+                - currencyId
+              additionalProperties: false
+      responses:
+        "200": {description: Work expense ID}
+        "400": {description: Invalid request fields or path identifiers.}
+        "401": {description: Sign in as the subject specified in the path.}
+        "403": {description: Permission or resource access denied}
   /rbac/subjects/{id}/provider-connections:
     parameters:
       - {

@@ -44,10 +44,12 @@ export function AssignStoreAccount({
   const roleCurrencies = currencies.filter(
     ({ code }) => role !== "work-funding" || code === "USD",
   );
-  const eligibleWallets = wallets.filter((wallet) =>
-    roleCurrencies.some((currency) =>
-      wallet.allowedCurrencyIds?.includes(currency.id),
-    ),
+  const eligibleWallets = wallets.filter(
+    (wallet) =>
+      wallet.actions.includes("assign") &&
+      roleCurrencies.some((currency) =>
+        wallet.allowedCurrencyIds?.includes(currency.id),
+      ),
   );
   const wallet = eligibleWallets.find(({ id }) => id === walletId);
   const walletCurrencies = roleCurrencies.filter(({ id }) =>

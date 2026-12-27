@@ -79,11 +79,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.trackRead({
       and: [{ column: "walletId", method: "eq", value: walletId }],
     });
+    await trackRepositoryRead(Wallet, this.db, {
+      and: [{ column: "id", method: "eq", value: walletId }],
+    });
     const [row] = await this.db
       .select({
         amount: sql<string>`trim_scale(coalesce(sum(${Table.amount}), 0))::text`,
       })
       .from(Table)
+      .innerJoin(
+        Wallet,
+        and(activeRecord(Wallet), eq(Wallet.id, Table.walletId)),
+      )
       .where(
         and(
           activeRecord(Table),

@@ -16,6 +16,8 @@ import type { Service as Offers } from "../index";
 
 export interface IBankConfirmCallbacks {
   authorize?: (quote: IBankQuote) => Promise<void>;
+  beforePosting?: (q: IBankQuote) => Promise<void>;
+  onPosted?: (transactionId: string) => Promise<void>;
   onExchangeOrder?: (orderId: string) => Promise<void>;
 }
 export class BankOffers {
@@ -363,16 +365,24 @@ export class BankOffers {
         this.assignments.current({ ...scope, walletId }),
       ),
     );
-    if (!assignments.some((rows) => rows.length > 0)) {
+    const assignment = assignments
+      .flat()
+      .find((row) => row.startsAt <= new Date());
+    if (!assignment) {
       throw new Error(
         "Conflict error. The recipient is not an active Store settlement wallet in this currency",
       );
     }
+    return assignment.id;
   }
 
   async quote(
     input: IBankQuoteRequest,
     fixPrincipal = false,
+    source?: Pick<
+      IBankQuote,
+      "sourceAssignmentId" | "sourceStoreId" | "targetAssignmentId"
+    >,
   ): Promise<IBankQuote> {
     const request = z
       .object({
@@ -448,13 +458,14 @@ export class BankOffers {
         "Validation error. A payout Store applies only to payouts",
       );
     }
+    let fundingAssignmentId: string | undefined;
     if (request.fundingStoreId) {
       if (!transfer || request.payoutStoreId) {
         throw new Error(
           "Validation error. Store funding requires a transfer to the Store",
         );
       }
-      await this.verifyFundingRecipient(
+      fundingAssignmentId = await this.verifyFundingRecipient(
         request.fundingStoreId,
         request.recipientWalletId,
         request.targetCurrencyId,
@@ -585,6 +596,8 @@ export class BankOffers {
     }
     const terms: IBankQuote = {
       ...request,
+      ...source,
+      fundingAssignmentId,
       ...amounts,
       charges,
       id: randomUUID(),
@@ -672,11 +685,14 @@ export class BankOffers {
         );
       }
       if (quote.fundingStoreId) {
-        await this.verifyFundingRecipient(
+        const currentId = await this.verifyFundingRecipient(
           quote.fundingStoreId,
           quote.recipientWalletId,
           quote.targetCurrencyId,
         );
+        if (currentId !== quote.fundingAssignmentId) {
+          throw new Error("Conflict error. Funding assignment changed");
+        }
       }
       const source = active.get(quote.exchangeSourceAssignmentId!);
       const target = active.get(quote.exchangeTargetAssignmentId!);
@@ -807,6 +823,10 @@ export class BankOffers {
           "payoutStoreId",
           "payoutAssignmentId",
           "fundingStoreId",
+          "sourceAssignmentId",
+          "sourceStoreId",
+          "targetAssignmentId",
+          "fundingAssignmentId",
           "senderAssignmentId",
           "recipientAssignmentId",
           "exchangeSourceAssignmentId",
@@ -834,6 +854,7 @@ export class BankOffers {
       }
 
       return this.lockedPosting(q, input.operationKey, async (posting) => {
+        await callbacks.beforePosting?.(q);
         let orderId: string | undefined;
         if (q.operationType === "exchange") {
           orderId = q.id;
@@ -862,6 +883,7 @@ export class BankOffers {
         }
         const receipt =
           await this.billing.transaction.postWalletOperation(posting);
+        await callbacks.onPosted?.(receipt.id);
         await orders.repository.acceptBankQuote(q.id, receipt.id);
         return { receipt, orderId: orderId ?? null, quote: q };
       });

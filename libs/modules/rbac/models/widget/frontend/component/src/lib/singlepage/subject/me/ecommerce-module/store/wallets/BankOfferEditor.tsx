@@ -104,9 +104,9 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
   const { subjectId, storeId, offer, language, currencies } = props;
   const ru = language === "ru";
   const [published, setPublished] = useState("");
-  const history = subjectApi.walletRead({
+  const history = subjectApi.offerPriceHistory({
     id: subjectId,
-    data: { operation: "priceHistory", storeId, offerId: offer.id },
+    data: { storeId, offerId: offer.id },
   });
   if (history.isError)
     return (
@@ -273,10 +273,9 @@ function BankTerms({
     setPending(true);
     setError("");
     try {
-      const saved = await subjectApi.walletCommand({
+      const saved = await subjectApi.publishOfferPrice({
         id: subjectId,
         data: {
-          operation: "publish",
           storeId,
           offerId: offer.id,
           ...(kind === "exchange"

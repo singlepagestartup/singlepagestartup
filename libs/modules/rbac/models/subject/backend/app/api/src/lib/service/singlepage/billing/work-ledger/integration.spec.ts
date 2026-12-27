@@ -6,8 +6,11 @@ import { AccountOverview } from "../../../startup/billing/accounts/overview";
 import { WorkRate } from "../../../startup/billing/work-rate";
 import { inArray, eq, and } from "drizzle-orm";
 import type { TTaskEventKind } from "@sps/crm/relations/tasks-to-stages/sdk/model";
-import { signJwt } from "@sps/backend-utils";
-import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import {
+  OrderPayments,
+  StoreOrderPayments,
+} from "../../../startup/billing/accounts/orders";
+import { KV_PROVIDER } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
@@ -199,11 +202,15 @@ async function addParticipants(
   });
 }
 
+function fixtureExecutor(terms: Reservation) {
+  const id = terms.workFunding?.provider?.subjectId ?? terms.recipientId;
+  if (!id) throw new Error("Missing executor for a synthetic reservation");
+  return id;
+}
 const fixtureIdentityIds: string[] = [];
 async function fixtureBinding(terms: Reservation) {
   const db = consistencyContext.getStore()?.database ?? getDrizzle({});
-  const executorId =
-    terms.workFunding?.provider?.subjectId ?? terms.recipientId;
+  const executorId = fixtureExecutor(terms);
   await db
     .update(Subject)
     .set({ variant: "agent" })
@@ -348,11 +355,7 @@ async function createFixtureExecution(terms: Reservation) {
     crmModuleTaskStageId: stage.id,
     crmModuleTaskStageEventId: eventId,
   });
-  await addParticipants(
-    execution.id,
-    terms.actorId,
-    terms.workFunding?.provider?.subjectId ?? terms.recipientId,
-  );
+  await addParticipants(execution.id, terms.actorId, fixtureExecutor(terms));
   return { eventId, executionId: execution.id };
 }
 
@@ -438,8 +441,14 @@ async function saveHistoricalReservation(
     storeId: terms.storeId,
     data: {
       subjectId: terms.actorId,
-      senderId: terms.senderId,
-      recipientId: terms.recipientId,
+      senderId:
+        funding.assignmentId && funding.payer === "store-owner"
+          ? null
+          : terms.senderId,
+      recipientId:
+        funding.assignmentId && funding.payer === "customer"
+          ? null
+          : terms.recipientId,
       providerSubjectId: funding.provider?.subjectId,
       transactionId: receipt.id,
       operationKey: terms.operationKey,
@@ -2225,25 +2234,18 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
           variant: "owner",
         },
       });
-      async function session(subjectId: string) {
-        const identity = await service.module.identity.create({
-          data: { email: randomUUID() + "@example.test" },
-        });
-        await service.module.subjectsToIdentities.create({
-          data: { subjectId, identityId: identity.id },
-        });
-        return signJwt(
-          { subjectId, type: "access", lifetimeInSeconds: 300 },
-          RBAC_JWT_SECRET!,
-        );
-      }
-      const command = { operation: "orderPayments", orderId } as const;
-      const accounts = service.walletAccounts;
-      const sellerHistory = await accounts.execute(
-        senderId,
-        await session(senderId),
-        { ...command, storeId },
+      const seller = new StoreOrderPayments(
+        service,
+        service.ecommerceOrderProceedService,
       );
+      const buyer = new OrderPayments(
+        service,
+        service.ecommerceOrderProceedService,
+      );
+      const sellerHistory = await seller.execute(senderId, {
+        orderId,
+        storeId,
+      });
       const [invoicePayment] =
         await billing.paymentIntent.module.invoicesToTransactions.find({
           params: {
@@ -2274,20 +2276,15 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
           }),
         ]),
       );
-      const buyerToken = await session(recipientId);
-      expect(await accounts.execute(recipientId, buyerToken, command)).toEqual([
+      expect(await buyer.execute(recipientId, { orderId })).toEqual([
         purchaseRow,
       ]);
       await expect(
-        accounts.execute(recipientId, buyerToken, { ...command, storeId }),
+        seller.execute(recipientId, { orderId, storeId }),
       ).rejects.toThrow("Store ownership required");
       await expect(
-        accounts.execute(
-          providerSubjectId,
-          await session(providerSubjectId),
-          command,
-        ),
-      ).rejects.toThrow("Purchase is unavailable");
+        buyer.execute(providerSubjectId, { orderId }),
+      ).rejects.toThrow(/Purchase .*unavailable/);
       throw complete;
     }),
   ).rejects.toBe(complete);

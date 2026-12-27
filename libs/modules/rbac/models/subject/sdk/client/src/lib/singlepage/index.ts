@@ -22,7 +22,7 @@ export { privateMediaPath, type TPrivateMediaTarget } from "./private-media";
 import { queueWorkKnowledgeIndex } from "./work-knowledge-index";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
-import { walletAccounts, walletCommand, walletRead } from "./wallet-accounts";
+import * as walletOperations from "./wallet-accounts";
 import {
   providerConnections,
   useSubjectProviderConnection,
@@ -772,9 +772,7 @@ export const api = {
   providerConnections,
   useSubjectProviderConnection,
   changeProviderConnection,
-  walletAccounts,
-  walletCommand,
-  walletRead,
+  ...walletOperations,
   storeCatalogDirectories,
   storeProducts,
   ecommerceModuleCatalogMutation,

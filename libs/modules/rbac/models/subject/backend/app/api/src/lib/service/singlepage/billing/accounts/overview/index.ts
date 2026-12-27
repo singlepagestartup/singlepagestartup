@@ -7,17 +7,21 @@ import type {
   IWalletOverview,
   IAccountWallet,
   IAccountOffer,
-  IAccountReceipt,
-  IWalletCommandResults,
+  IWalletResults,
   IStoreSettlementWallet,
   TStoreSettlementWalletRole,
 } from "@sps/rbac/models/subject/sdk/model";
-import type { AccountServices } from "../access";
+import { PersonalWallet } from "../../../../startup/billing/accounts/access/personal-wallet";
+import { StoreOwner } from "../../../../startup/billing/accounts/access/store-owner";
+import { StoreWallet } from "../../../../startup/billing/accounts/access/store-wallet";
+import { type AccountServices } from "../../../../startup/billing/accounts/access";
 import { inIds } from "../../../ecommerce/customer-work/utils";
 
+import { AccountHistory } from "../../../../startup/billing/accounts/overview/history";
+import { WalletActions } from "../../../../startup/billing/accounts/overview/actions";
 export class AccountOverview {
-  constructor(private readonly subject: AccountServices) {}
-  private get ecommerce() {
+  constructor(protected readonly subject: AccountServices) {}
+  protected get ecommerce() {
     return this.subject.modules.ecommerce;
   }
 
@@ -78,7 +82,7 @@ export class AccountOverview {
         (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
       );
   }
-  private async servicingBank(walletId: string) {
+  async servicingBank(walletId: string) {
     const [assignment] =
       await this.ecommerce.storesToBillingModuleWallets.current({
         walletId,
@@ -103,11 +107,9 @@ export class AccountOverview {
 
   async storeAccounts(
     storeId: string,
-  ): Promise<IWalletCommandResults["storeAccounts"]> {
+  ): Promise<IWalletResults["storeAccounts"]> {
     const assignments = this.ecommerce.storesToBillingModuleWallets;
-    const current = (await assignments.current({ storeId })).filter(
-      ({ role }) => role !== "servicing",
-    );
+    const current = await new StoreWallet(this.subject).read(storeId);
     const walletIds = [
       ...new Set(
         current
@@ -133,29 +135,29 @@ export class AccountOverview {
     }));
   }
 
-  async storeWallets(storeId: string): Promise<IStoreSettlementWallet[]> {
+  async storeWallets(
+    actorId: string,
+    storeId: string,
+    walletId?: string,
+  ): Promise<IStoreSettlementWallet[]> {
     const { billing } = this.subject.modules;
-    const ownership = this.subject.module.subjectsToBillingModuleWallets;
-    const roles: TStoreSettlementWalletRole[] = ["revenue", "work-funding"];
-    const assignments = await Promise.all(
-      roles.map(async (role) => {
-        const rows = await this.ecommerce.storesToBillingModuleWallets.current({
-          storeId,
-          role,
-        });
-        return rows.map(({ walletId, currencyId }) => ({
-          walletId,
-          currencyId,
-          role,
-        }));
-      }),
+    const stores = await new StoreOwner(this.subject).read(actorId);
+    const store = stores.find((row) => row.id === storeId);
+    if (!store) {
+      throw new Error("Permission error. Store ownership required");
+    }
+    const assignments = await new StoreWallet(this.subject).read(
+      storeId,
+      walletId,
     );
+    const title =
+      store.title?.ru || store.title?.en || store.adminTitle || store.slug;
     const wallets = new Map<
       string,
       Map<string, Set<TStoreSettlementWalletRole>>
     >();
-    for (const { walletId, currencyId, role } of assignments.flat()) {
-      if (!currencyId) {
+    for (const { walletId, currencyId, role } of assignments) {
+      if (!currencyId || role === "servicing") {
         continue;
       }
       const byCurrency =
@@ -183,11 +185,10 @@ export class AccountOverview {
     const accountsById = new Map(
       accounts.map((account) => [account.id, account]),
     );
-    return Promise.all(
+    const result: IStoreSettlementWallet[] = await Promise.all(
       [...wallets].map(async ([id, byCurrency]) => {
         const account = accountsById.get(id);
-        const [owner, bank, balances] = await Promise.all([
-          ownership.forWallet(id),
+        const [bank, balances] = await Promise.all([
           this.servicingBank(id),
           Promise.all(
             [...byCurrency].map(async ([currencyId, currencyRoles]) => {
@@ -217,22 +218,31 @@ export class AccountOverview {
         ]);
         return {
           id,
-          title:
-            owner?.title ||
-            (owner?.variant === "default" ? "Основной счёт" : "Счёт"),
-          bank: bank ? { id: bank.id, title: bank.title } : null,
+          title: title + " · " + balances.map((row) => row.code).join(", "),
+          bank,
+          actions: [],
+          storeId,
+          primary: false,
+          mode: account?.currencyMode ?? null,
+          allowedCurrencyIds: [...byCurrency.keys()],
           balances,
         };
       }),
     );
+    await new WalletActions(this.subject).populate(
+      actorId,
+      result,
+      stores.map((row) => row.id),
+      assignments,
+    );
+    return result;
   }
 
   preferredPersonalWallet(
     wallets: IWalletOverview["wallets"],
     currencies: IWalletOverview["currencies"],
-    subjectId: string,
   ) {
-    const personal = wallets.filter((wallet) => wallet.ownerId === subjectId);
+    const personal = wallets.filter((wallet) => !wallet.storeId);
     const rub = currencies.find((c) => c.code === "RUB")?.id;
     const usd = currencies.find((c) => c.code === "USD")?.id;
     const accepts = (wallet: IAccountWallet, id?: string) =>
@@ -258,21 +268,24 @@ export class AccountOverview {
     );
   }
 
-  async read(actorId: string): Promise<IWalletOverview> {
+  async read(actorId: string, walletId?: string): Promise<IWalletOverview> {
     const billing = this.subject.modules.billing;
-    const ownerships =
-      await this.subject.module.subjectsToBillingModuleWallets.accessible(
-        actorId,
-      );
+    const [owners, stores] = await Promise.all([
+      new PersonalWallet(this.subject).read(actorId),
+      new StoreOwner(this.subject).read(actorId),
+    ]);
+    const ownerships = owners.filter(
+      (row) => !walletId || row.billingModuleWalletId === walletId,
+    );
     const ownedIds = new Set(ownerships.map((x) => x.billingModuleWalletId));
-    const [currencies, accounts, balanceRows, history, servicingBanks] =
+    const [currencies, accounts, balanceRows, servicingBanks] =
       await Promise.all([
         billing.currency.find(),
         ownedIds.size ? billing.wallet.find(inIds("id", ownedIds)) : [],
         ownedIds.size
           ? billing.walletsToCurrencies.find(inIds("walletId", ownedIds))
           : [],
-        this.history(ownedIds),
+
         this.servicingBanks(),
       ]);
     const visibleCurrencies = currencies.map((c) => this.currency(c));
@@ -308,6 +321,7 @@ export class AccountOverview {
               owner.title ||
               (owner.variant === "default" ? "Основной счёт" : "Счёт"),
             ownerId: owner.subjectId,
+            actions: [],
             primary: owner.variant === "default",
             mode: wallet.currencyMode,
             allowedCurrencyIds: wallet.allowedCurrencyIds,
@@ -318,15 +332,43 @@ export class AccountOverview {
         };
       }),
     );
+    const wallets: IAccountWallet[] = memberships.map(({ wallet }) => wallet);
+    const storeIds = stores.map((store) => store.id);
+    await new WalletActions(this.subject).populate(actorId, wallets, storeIds);
     const versions = new Map(
       memberships.flatMap((m) => m.versions).map((v) => [v.id, v]),
     );
-    const wallets = memberships.map(({ wallet }) => wallet);
+    if (!walletId && storeIds.length) {
+      const permitted = await this.subject.isAuthorizedService.allowedActions(
+        actorId,
+        storeIds.map((storeId) => ({
+          type: "HTTP",
+          method: "GET",
+          route:
+            "/api/rbac/subjects/" +
+            actorId +
+            "/ecommerce-module/stores/" +
+            storeId +
+            "/billing-module/wallets",
+        })),
+      );
+      const grants = await new StoreWallet(this.subject).forStores(
+        storeIds.filter((_, index) => permitted[index]),
+      );
+      const walletIds = [...new Set(grants.map((row) => row.walletId))];
+      const available = await Promise.all(
+        walletIds.map((id) =>
+          this.ecommerce.storesToProducts.bank.available({ walletId: id }),
+        ),
+      );
+      for (const row of available.flat()) {
+        versions.set(row.id, row);
+      }
+    }
     return {
       preferredWalletId: this.preferredPersonalWallet(
         wallets,
         visibleCurrencies,
-        actorId,
       )?.id,
       depositPaymentProviders: billing.paymentIntent.walletDepositProviders(
         orderCheckoutProviders,
@@ -335,221 +377,26 @@ export class AccountOverview {
       wallets,
       currencies: visibleCurrencies,
       offers: await this.offers([...versions.values()]),
-      receipts: history.items,
+      stores: stores.map((store) => ({
+        id: store.id,
+        title:
+          store.title?.ru || store.title?.en || store.adminTitle || store.slug,
+      })),
     };
   }
-  async history(ownedIds: Set<string>, before?: string, limit = 50) {
-    const history =
-      await this.subject.modules.billing.transaction.listWalletOperations(
-        [...ownedIds],
-        { before, limit },
-      );
-    const receiptIds = history.items.map((row) => row.id);
-    if (!receiptIds.length)
-      return { items: [], nextCursor: history.nextCursor };
-    const [refunds, work] = await Promise.all([
-      this.ecommerce.ordersToBillingModuleTransactions.refundOrigins(
-        receiptIds,
-      ),
-      this.subject.module.subjectsToBillingModuleTransactions.forWalletHistory([
-        ...new Set(
-          history.items.flatMap((row) =>
-            row.reservationId ? [row.id, row.reservationId] : [row.id],
-          ),
-        ),
-      ]),
-    ]);
-    const originals = new Map(
-      history.items.map((row) => [row.id, row.walletPosting]),
+  history(
+    ownedIds: Set<string>,
+    before?: string,
+    limit?: number,
+    currencies?: ReadonlySet<string>,
+  ) {
+    return new AccountHistory(this.subject).history(
+      ownedIds,
+      before,
+      limit,
+      currencies,
     );
-    const missing = new Set(
-      [...refunds.values()].filter((id) => !originals.has(id)),
-    );
-    const acceptedIds = [...new Set([...receiptIds, ...refunds.values()])];
-    const [checkouts, quotes, earlierReceipts] = await Promise.all([
-      this.ecommerce.order.walletSettlement.acceptedForReceipts(acceptedIds),
-      this.ecommerce.storesToProducts.bank.acceptedForReceipts(acceptedIds),
-      missing.size
-        ? this.subject.modules.billing.transaction.findReceipt(
-            inIds("id", missing),
-          )
-        : [],
-    ]);
-    for (const receipt of earlierReceipts) {
-      originals.set(receipt.id, receipt.walletPosting);
-    }
-    const workByTransaction = new Map(work.map((row) => [row.id, row]));
-    const supplierIds = new Set(work.map((row) => row.storeId));
-    const supplierStores = supplierIds.size
-      ? await this.ecommerce.store.find(inIds("id", supplierIds))
-      : [];
-    const supplierNames = new Map(
-      supplierStores.map((store) => [
-        store.id,
-        store.title?.ru || store.title?.en || store.adminTitle || store.slug,
-      ]),
-    );
-    const receipts: IAccountReceipt[] = [];
-    for (const row of history.items) {
-      const post = row.walletPosting;
-      if (!post) {
-        const walletIds = [row.senderWalletId, row.recipientWalletId].filter(
-          (id): id is string => Boolean(id && ownedIds.has(id)),
-        );
-        const movements: IAccountReceipt["movements"] = [];
-        if (row.kind === "transfer" && row.state === "posted") {
-          if (row.senderWalletId && ownedIds.has(row.senderWalletId))
-            movements.push({
-              walletId: row.senderWalletId,
-              amount: "-" + row.amount,
-              currencyId: row.currencyId,
-            });
-          if (row.recipientWalletId && ownedIds.has(row.recipientWalletId))
-            movements.push({
-              walletId: row.recipientWalletId,
-              amount: row.amount,
-              currencyId: row.currencyId,
-            });
-        }
-        const workRecord = workByTransaction.get(row.id);
-        const reservation = row.reservationId
-          ? workByTransaction.get(row.reservationId)
-          : workRecord;
-        const storeId = reservation?.storeId ?? workRecord?.storeId;
-        const agentPayout =
-          row.purpose === "agent-work-payout" ||
-          (reservation?.workFunding?.payer === "store-owner" &&
-            row.purpose === "agent-work" &&
-            row.kind === "transfer" &&
-            Boolean(reservation.workFunding.assignmentId));
-        let reservationAmounts: IAccountReceipt["reservationAmounts"];
-        if (row.kind === "reserve") {
-          const chargedAmount =
-            row.purpose === "customer-work-hold" && row.state === "settled"
-              ? row.settlement?.workAmount
-              : undefined;
-          reservationAmounts = walletIds.map((walletId) => ({
-            walletId,
-            amount: row.amount,
-            currencyId: row.currencyId,
-            chargedAmount,
-          }));
-          const advanceWallet = row.advanceRecipientWalletId;
-          if (
-            advanceWallet &&
-            ownedIds.has(advanceWallet) &&
-            !walletIds.includes(advanceWallet)
-          ) {
-            walletIds.push(advanceWallet);
-            reservationAmounts.push({
-              walletId: advanceWallet,
-              amount: row.advanceAmount,
-              currencyId: row.currencyId,
-              advance: true,
-            });
-          }
-        }
-        receipts.push({
-          id: row.id,
-          storeId,
-          storeTitle: storeId ? supplierNames.get(storeId) : undefined,
-          workPayer: agentPayout
-            ? "store-owner"
-            : reservation?.workFunding?.payer,
-          agentSubjectId: agentPayout ? workRecord?.recipientId : undefined,
-          createdAt: new Date(row.createdAt).toISOString(),
-          kind: row.kind,
-          status: row.state,
-          reservationAmounts,
-          purpose: row.purpose,
-          walletIds,
-          movements,
-          historicalTerms: reservation?.workFunding ? "recorded" : "unknown",
-        });
-        continue;
-      }
-      const movements: IAccountReceipt["movements"] = post.movements.flatMap(
-        (movement) => [
-          ...(ownedIds.has(movement.fromWalletId)
-            ? [
-                {
-                  walletId: movement.fromWalletId,
-                  currencyId: movement.currencyId,
-                  amount: "-" + movement.amount,
-                },
-              ]
-            : []),
-          ...(ownedIds.has(movement.toWalletId)
-            ? [
-                {
-                  walletId: movement.toWalletId,
-                  currencyId: movement.currencyId,
-                  amount: movement.amount,
-                },
-              ]
-            : []),
-        ],
-      );
-      if (post.operationType === "deposit") {
-        for (const credit of post.totals) {
-          if (ownedIds.has(credit.walletId)) {
-            movements.push({
-              walletId: credit.walletId,
-              currencyId: credit.currencyId,
-              amount: credit.credited,
-            });
-          }
-        }
-      }
-      const originalId = refunds.get(row.id) ?? row.id;
-      const checkout = checkouts.get(originalId);
-      const bank = quotes.get(originalId) ?? checkout?.bank;
-      const acceptedFees = checkout?.charges ?? bank?.charges ?? [];
-      const fees = post.charges.flatMap((charge) => {
-        if (
-          !(charge.payerWalletId && ownedIds.has(charge.payerWalletId)) &&
-          !(charge.recipientWalletId && ownedIds.has(charge.recipientWalletId))
-        )
-          return [];
-        const fee = this.ecommerce.storesToProducts.bank.chargeForLabel(
-          acceptedFees,
-          charge.id,
-          originals.get(originalId)?.charges ?? [],
-        );
-        return [
-          {
-            id: charge.id,
-            amount: charge.amount,
-            currencyId: charge.currencyId,
-            refundable: fee?.refundable ?? null,
-            formula: fee?.formula,
-            payer: fee?.payer,
-            recipientStoreId: fee?.recipientStoreId,
-          },
-        ];
-      });
-      if (movements.length)
-        receipts.push({
-          id: row.id,
-          kind: post.operationType,
-          createdAt: new Date(row.createdAt).toISOString(),
-          storeId: bank?.storeId ?? checkout?.servicing?.storeId,
-          purpose: post.purpose,
-          status: row.state,
-          historicalTerms:
-            bank || checkout || post.operationType === "deposit"
-              ? "recorded"
-              : "unknown",
-          versionId: bank?.versionId,
-          offerId: bank?.offerId,
-          rate: bank?.rate,
-          monetaryQuantity: bank?.quantity,
-          fees,
-          totals: post.totals?.filter((t) => ownedIds.has(t.walletId)),
-          walletIds: [...new Set(movements.map((m) => m.walletId))],
-          movements,
-        });
-    }
-    return { items: receipts, nextCursor: history.nextCursor };
   }
 }
+export { AccountHistory } from "./history";
+export { WalletActions } from "./actions";

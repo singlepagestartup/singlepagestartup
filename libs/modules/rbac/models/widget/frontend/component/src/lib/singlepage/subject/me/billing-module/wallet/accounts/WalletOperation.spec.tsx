@@ -5,9 +5,12 @@ import type { ComponentProps } from "react";
 import type { IAccountQuote } from "@sps/rbac/models/subject/sdk/model";
 import { WalletOperation } from "./WalletOperation";
 
-const mockWalletCommand = jest.fn();
+const mockExchange = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { walletCommand: (request: unknown) => mockWalletCommand(request) },
+  api: {
+    quoteWalletExchange: (request: unknown) => mockExchange(request),
+    confirmWalletExchange: (request: unknown) => mockExchange(request),
+  },
 }));
 
 const props: ComponentProps<typeof WalletOperation> = {
@@ -17,7 +20,7 @@ const props: ComponentProps<typeof WalletOperation> = {
   currencyId: "rub",
   wallet: {
     id: "personal",
-    ownerId: "customer",
+    actions: ["exchange", "exchange-confirm"],
     bank: { id: "bank", title: "Банк" },
     title: "Мой счёт",
     primary: true,
@@ -88,7 +91,7 @@ async function advance(ms = 500) {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  mockWalletCommand.mockReset();
+  mockExchange.mockReset();
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -96,17 +99,15 @@ afterEach(() => {
 
 it("quotes an exact total as the customer types and confirms only on request", async () => {
   const quote = bankQuote();
-  mockWalletCommand
+  mockExchange
     .mockResolvedValueOnce(quote)
     .mockResolvedValueOnce({ receiptId: "receipt" });
   render(<WalletOperation {...props} />);
   expect(screen.queryByLabelText("Основание")).not.toBeInTheDocument();
   change(give(), "10000");
   await advance();
-  expect(mockWalletCommand).toHaveBeenCalledTimes(1);
-  expect(mockWalletCommand.mock.calls[0][0].data).toMatchObject({
-    operation: "quote",
-    kind: "exchange",
+  expect(mockExchange).toHaveBeenCalledTimes(1);
+  expect(mockExchange.mock.calls[0][0].data).toMatchObject({
     quantity: "10000",
     mode: "debit",
     walletId: "personal",
@@ -125,8 +126,7 @@ it("quotes an exact total as the customer types and confirms only on request", a
   await act(async () => {
     fireEvent.click(confirm());
   });
-  expect(mockWalletCommand.mock.calls[1][0].data).toMatchObject({
-    operation: "confirm",
+  expect(mockExchange.mock.calls[1][0].data).toMatchObject({
     quoteId: quote.id,
     walletId: "personal",
   });
@@ -141,7 +141,7 @@ it("keeps the latest quote when an older request finishes afterwards", async () 
     debit: { currencyId: "rub", amount: "8854.47" },
     credit: { currencyId: "usd", amount: "100" },
   };
-  mockWalletCommand
+  mockExchange
     .mockReturnValueOnce(
       new Promise<IAccountQuote>((resolve) => {
         finishOld = resolve;
@@ -153,7 +153,7 @@ it("keeps the latest quote when an older request finishes afterwards", async () 
   await advance();
   change(receive(), "100");
   await advance();
-  expect(mockWalletCommand.mock.calls[1][0].data).toMatchObject({
+  expect(mockExchange.mock.calls[1][0].data).toMatchObject({
     mode: "credit",
     quantity: "100",
   });
@@ -165,7 +165,7 @@ it("keeps the latest quote when an older request finishes afterwards", async () 
 });
 
 it("refreshes expired terms without submitting an exchange", async () => {
-  mockWalletCommand.mockImplementation(async () => bankQuote());
+  mockExchange.mockImplementation(async () => bankQuote());
   render(<WalletOperation {...props} />);
   change(give(), "10000");
   await advance();
@@ -180,12 +180,12 @@ it("refreshes expired terms without submitting an exchange", async () => {
   });
   await advance();
   expect(
-    mockWalletCommand.mock.calls.map(([request]) => request.data.operation),
-  ).toEqual(["quote", "quote"]);
+    mockExchange.mock.calls.map(([request]) => request.data.quantity),
+  ).toEqual(["10000", "10000"]);
 });
 
 it("reuses the same operation when the confirmation response is lost", async () => {
-  mockWalletCommand
+  mockExchange
     .mockResolvedValueOnce(bankQuote())
     .mockRejectedValueOnce(new Error("Connection lost"))
     .mockResolvedValueOnce({ receiptId: "receipt" });
@@ -195,15 +195,14 @@ it("reuses the same operation when the confirmation response is lost", async () 
   await act(async () => {
     fireEvent.click(confirm());
   });
-  const first = mockWalletCommand.mock.calls[1][0];
+  const first = mockExchange.mock.calls[1][0];
   await advance(31000);
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Проверить операцию" }));
   });
   expect(first.data).toMatchObject({
-    operation: "confirm",
     operationKey: expect.any(String),
     quoteId: "quote",
   });
-  expect(mockWalletCommand.mock.calls[2][0]).toEqual(first);
+  expect(mockExchange.mock.calls[2][0]).toEqual(first);
 });

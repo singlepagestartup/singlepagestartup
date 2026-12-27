@@ -6,7 +6,6 @@ import { useId, useState } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountWallet,
-  IWalletCommand,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Select } from "@sps/ui-adapter";
@@ -33,7 +32,7 @@ export function AccountPolicy({
   const ru = language === "ru";
   const currencyGroupId = useId();
   const [creating, setCreating] = useState(!wallet);
-  const own = wallet?.ownerId === subjectId;
+  const storeId = wallet?.storeId;
   const policyCurrencies = (
     wallet?.allowedCurrencyIds ??
     wallet?.balances.map((b) => b.currencyId) ??
@@ -57,24 +56,17 @@ export function AccountPolicy({
       (servicingBanks.length === 1 ? servicingBanks[0].id : ""),
   );
   async function submit(
-    command: Extract<
-      IWalletCommand,
-      {
-        operation: "create" | "policy" | "assign" | "endAssignment";
-      }
-    >,
+    save: () => Promise<{ id: string }>,
+    newAccount = false,
   ) {
     if (busy) return;
     setBusy(true);
     setMessage("");
     try {
-      const result = await subjectApi.walletCommand({
-        id: subjectId,
-        data: command,
-      });
+      const result = await save();
       setMessage(ru ? "Сохранено." : "Saved.");
-      if (command.operation === "create") setCreating(false);
-      onSuccess(command.operation === "create" ? result.id : undefined);
+      if (newAccount) setCreating(false);
+      onSuccess(newAccount ? result.id : undefined);
     } catch (e) {
       setMessage(
         e instanceof Error
@@ -143,7 +135,8 @@ export function AccountPolicy({
           className="my-4 space-y-1 break-all text-sm"
         >
           <div>
-            {ru ? "Владелец" : "Owner"} · {wallet.ownerId}
+            {storeId ? (ru ? "Магазин" : "Store") : ru ? "Владелец" : "Owner"} ·{" "}
+            {storeId ?? wallet.ownerId}
           </div>
           <div>
             {ru ? "Номер счёта" : "Account ID"} · {wallet.id}
@@ -154,7 +147,7 @@ export function AccountPolicy({
           </div>
         </dl>
       )}
-      {wallet && allowAdditionalAccount && (
+      {wallet && !storeId && allowAdditionalAccount && (
         <Button
           variant="ghost"
           type="button"
@@ -176,26 +169,35 @@ export function AccountPolicy({
               : "Open another account"}
         </Button>
       )}
-      {(creating || own) && (
+      {(creating || wallet?.actions.includes("currency-policy")) && (
         <form
           className="my-4 grid max-w-xl gap-3 text-sm"
           onSubmit={(e) => {
             e.preventDefault();
-            void submit(
-              creating || !wallet
-                ? {
-                    operation: "create",
-                    title: title.trim(),
-                    mode,
-                    currencyIds: ids,
-                  }
-                : {
-                    operation: "policy",
-                    walletId: wallet.id,
-                    mode,
-                    currencyIds: ids,
-                  },
-            );
+            const policy = { mode, currencyIds: ids };
+            if (creating || !wallet) {
+              void submit(
+                () =>
+                  subjectApi.createWallet({
+                    id: subjectId,
+                    data: { title: title.trim(), ...policy },
+                  }),
+                true,
+              );
+            } else {
+              const data = { walletId: wallet.id, ...policy };
+              void submit(() =>
+                storeId
+                  ? subjectApi.updateStoreWalletCurrencyPolicy({
+                      id: subjectId,
+                      data: { ...data, storeId },
+                    })
+                  : subjectApi.updateWalletCurrencyPolicy({
+                      id: subjectId,
+                      data,
+                    }),
+              );
+            }
           }}
         >
           {creating && (
@@ -262,60 +264,74 @@ export function AccountPolicy({
           </Button>
         </form>
       )}
-      {wallet && own && !creating && (
+      {wallet && !creating && (
         <>
-          <form
-            className="grid max-w-xl gap-2 text-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit({
-                operation: "assign",
-                role: "servicing",
-                storeId: bank.trim(),
-                walletId: wallet.id,
-              });
-            }}
-          >
-            <label>
-              {ru ? "Обслуживающий банк" : "Servicing bank"}
-              <Select
-                ui="shadcn"
-                aria-label={ru ? "Обслуживающий банк" : "Servicing bank"}
-                value={bank}
-                onValueChange={setBank}
-                options={servicingBanks.map((b) => ({
-                  value: b.id,
-                  label: b.title,
-                }))}
-              />
-            </label>
-            <Button
-              variant="ghost"
-              className="w-fit rounded-md border px-3 py-2"
-              disabled={busy || !bank.trim() || bank.trim() === wallet.bank?.id}
-            >
-              {ru ? "Подключить банк" : "Connect bank"}
-            </Button>
-          </form>
-          {wallet.bank?.assignmentId && (
-            <Button
-              type="button"
-              className="mt-2 w-fit rounded-md"
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                if (wallet.bank?.assignmentId)
-                  void submit({
-                    operation: "endAssignment",
-                    walletId: wallet.id,
-                    storeId: wallet.bank.id,
-                    id: wallet.bank.assignmentId,
-                  });
+          {wallet.actions.includes("servicing") && (
+            <form
+              className="grid max-w-xl gap-2 text-sm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const data = { walletId: wallet.id, bankId: bank.trim() };
+                void submit(() =>
+                  storeId
+                    ? subjectApi.startStoreWalletServicing({
+                        id: subjectId,
+                        data: { ...data, storeId },
+                      })
+                    : subjectApi.startWalletServicing({ id: subjectId, data }),
+                );
               }}
             >
-              {ru ? "Отключить обслуживание" : "Disconnect servicing bank"}
-            </Button>
+              <label>
+                {ru ? "Обслуживающий банк" : "Servicing bank"}
+                <Select
+                  ui="shadcn"
+                  aria-label={ru ? "Обслуживающий банк" : "Servicing bank"}
+                  value={bank}
+                  onValueChange={setBank}
+                  options={servicingBanks.map((b) => ({
+                    value: b.id,
+                    label: b.title,
+                  }))}
+                />
+              </label>
+              <Button
+                variant="ghost"
+                className="w-fit rounded-md border px-3 py-2"
+                disabled={
+                  busy || !bank.trim() || bank.trim() === wallet.bank?.id
+                }
+              >
+                {ru ? "Подключить банк" : "Connect bank"}
+              </Button>
+            </form>
           )}
+          {wallet.actions.includes("servicing-end") &&
+            wallet.bank?.assignmentId && (
+              <Button
+                type="button"
+                className="mt-2 w-fit rounded-md"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  if (!wallet.bank?.assignmentId) return;
+                  const data = {
+                    walletId: wallet.id,
+                    assignmentId: wallet.bank.assignmentId,
+                  };
+                  void submit(() =>
+                    storeId
+                      ? subjectApi.endStoreWalletServicing({
+                          id: subjectId,
+                          data: { ...data, storeId },
+                        })
+                      : subjectApi.endWalletServicing({ id: subjectId, data }),
+                  );
+                }}
+              >
+                {ru ? "Отключить обслуживание" : "Disconnect servicing bank"}
+              </Button>
+            )}
         </>
       )}
       {message && (

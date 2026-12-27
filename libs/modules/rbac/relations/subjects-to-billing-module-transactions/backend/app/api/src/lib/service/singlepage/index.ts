@@ -32,6 +32,33 @@ export class Service extends CRUDService<IModel> {
     super(repository);
   }
 
+  async recordInitiator(subjectId: string, transactionId: string) {
+    return this.create({
+      data: { variant: "initiator", transactionId, subjectId },
+    });
+  }
+
+  async initiators(transactionIds: string[]) {
+    if (!transactionIds.length) {
+      return new Map<string, string>();
+    }
+    const rows = await this.find({
+      params: {
+        filters: {
+          and: [
+            { column: "variant", method: "eq", value: "initiator" },
+            {
+              column: "transactionId",
+              method: "inArray",
+              value: transactionIds,
+            },
+          ],
+        },
+      },
+    });
+    return new Map(rows.map((row) => [row.transactionId, row.subjectId]));
+  }
+
   async findParticipants(
     props?: FindServiceProps,
   ): Promise<ISubjectTransactionParticipants[]> {
@@ -43,12 +70,13 @@ export class Service extends CRUDService<IModel> {
       const rows = new Map(associations.map((row) => [row.transactionId, row]));
       return records.map((record) => {
         const row = rows.get(record.transactionId);
+        const work = record.variant === "work" ? row : undefined;
         return {
           ...selectSchema.parse(record),
-          storeId: row?.storeId ?? null,
+          storeId: work?.storeId ?? null,
           senderId: row?.senderId ?? null,
           recipientId: row?.recipientId ?? null,
-          advanceRecipientId: row?.advanceRecipientId ?? null,
+          advanceRecipientId: work?.advanceRecipientId ?? null,
         };
       });
     });
@@ -60,8 +88,8 @@ export class Service extends CRUDService<IModel> {
     storeId: string;
     data: typeof Table.$inferInsert & {
       operationKey: string;
-      senderId: string;
-      recipientId: string;
+      senderId: string | null;
+      recipientId: string | null;
       providerSubjectId?: string;
     };
   }) {

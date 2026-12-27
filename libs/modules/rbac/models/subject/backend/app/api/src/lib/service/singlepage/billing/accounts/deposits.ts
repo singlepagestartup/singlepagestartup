@@ -10,6 +10,34 @@ export class DepositWallets {
     readonly assignments: Dependencies["modules"]["ecommerce"]["storesToBillingModuleWallets"],
   ) {}
 
+  private async settlements(ids: string[]) {
+    const filter = {
+      params: {
+        filters: {
+          and: [{ column: "walletId", method: "inArray" as const, value: ids }],
+        },
+      },
+    };
+    const [history, archived] = await Promise.all([
+      this.assignments.find(filter),
+      this.assignments.find({ params: { ...filter.params, deleted: "only" } }),
+    ]);
+    return new Set(
+      [...history, ...archived]
+        .filter((a) => a.variant !== "servicing")
+        .map((a) => a.walletId),
+    );
+  }
+
+  async accepts(actorId: string, walletId: string) {
+    const owner = await this.owners.forWallet(walletId);
+    if (owner?.subjectId !== actorId) {
+      return false;
+    }
+    const settlements = await this.settlements([walletId]);
+    return !settlements.has(walletId);
+  }
+
   async eligible(subjectId: string, storeId: string, currencyId: string) {
     const owners = await this.owners.accessible(subjectId);
     const ids = owners
@@ -18,21 +46,19 @@ export class DepositWallets {
     if (!ids.length) {
       return [];
     }
-    const [wallets, assignments] = await Promise.all([
+    const [wallets, assignments, settlementAccounts] = await Promise.all([
       this.billing.wallet.find({
         params: {
           filters: { and: [{ column: "id", method: "inArray", value: ids }] },
         },
       }),
       this.assignments.current({ walletIds: ids }),
+      this.settlements(ids),
     ]);
     const accounts = new Set(
       assignments
         .filter((a) => a.role === "servicing" && a.storeId === storeId)
         .map((a) => a.walletId),
-    );
-    const settlementAccounts = new Set(
-      assignments.filter((a) => a.role !== "servicing").map((a) => a.walletId),
     );
     return wallets
       .filter(

@@ -1,6 +1,8 @@
 # Subjects to Billing transactions
 
-The `work` variant records the acting Subject and the accepted funding terms. The wallet links identify the sender, recipient, funding provider and advance recipient through their owners. The `settlement-provider` and `reconciler` variants identify the settlement provider and the operator who confirmed a provider statement.
+The `initiator` variant identifies the signed-in Subject who confirmed a manual payment, transfer, exchange, funding operation or payout. Wallet movements identify the source and destination. The Store assignment identifies the business account. A retry returns the posted receipt without changing its initiator. Automated renewals and older receipts may have no initiator. Do not infer one from current ownership.
+
+The `work` variant records the acting Subject and the accepted funding terms. The wallet links identify the sender, recipient, funding provider and advance recipient through their recorded wallet IDs. The accepted funding assignment identifies the Store even after its owners change. The `settlement-provider` and `reconciler` variants identify the settlement provider and the operator who confirmed a provider statement.
 
 The linked execution identifies the provider connection used for the call and its original executor, including after a credential rotation. Reconciliation checks both under the reservation lock. The CRM task’s primary funnel identifies the Store. The Store and operation key identify the receipt on retry. For a metered order, the `request-hold` link between Billing transactions identifies the buyer’s hold for the request. Each provider execution has its own reservation.
 

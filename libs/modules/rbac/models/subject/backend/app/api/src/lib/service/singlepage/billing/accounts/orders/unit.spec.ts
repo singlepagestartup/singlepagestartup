@@ -1,7 +1,30 @@
-import { AccountOrders } from "./index";
+/**
+ * BDD Suite: order settlements paid from wallets.
+ * Given an authenticated buyer and a store with a payout account
+ * When a buyer previews, prepares and confirms payment or a seller allocates funds
+ * Then payment terms belong to one account and only committed orders reach delivery.
+ */
+import {
+  ConfirmWalletPayment,
+  CheckoutWalletOptions,
+  PrepareWalletPayment,
+  AllocateOrderPayout,
+} from "../../../../startup/billing/accounts/orders";
 import { WalletSettlement } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/wallet-settlement";
 import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
-import type { AccountServices, WalletAccess } from "../access";
+import type { AccountServices } from "../access";
+
+const lockMemberships = async () => {};
+const lockWalletAssignments = async () => {};
+const buyerOrders = {
+  lockBuyer: async () => {},
+  find: async () => [{ subjectId: "buyer" }],
+};
+const activeOrder = async () => ({ id: "order" });
+const proceed = {
+  fulfillPaidOrderInTransaction: jest.fn(),
+  dispatchPaidEffects: jest.fn(),
+};
 
 it("dispatches paid work after wallet settlement commits, including a payment retry", async () => {
   const pay = jest.fn(async () => ({ id: "receipt" }));
@@ -12,6 +35,13 @@ it("dispatches paid work after wallet settlement commits, including a payment re
     deliveryRequests.push({ orderId, receipt: committedReceipt });
   };
   const service = {
+    module: {
+      subjectsToEcommerceModuleStores: { lockMemberships },
+      subjectsToBillingModuleWallets: {
+        accessible: async () => [{ billingModuleWalletId: "wallet" }],
+      },
+      subjectsToEcommerceModuleOrders: buyerOrders,
+    },
     repository: {
       withWalletLocks: async (_: string[], run: () => Promise<unknown>) => {
         const receipt = await run();
@@ -25,19 +55,26 @@ it("dispatches paid work after wallet settlement commits, including a payment re
       ) => run(),
     },
     modules: {
-      ecommerce: { order: { walletSettlement: { pay }, deliverConfirmedWork } },
+      billing: { wallet: { find: async () => [{ id: "wallet" }] } },
+      ecommerce: {
+        storesToBillingModuleWallets: {
+          lockWalletAssignments,
+          find: async () => [],
+        },
+        order: {
+          findById: activeOrder,
+          walletSettlement: { pay },
+          deliverConfirmedWork,
+        },
+        deliverConfirmedWork,
+      },
     },
   };
-  const orders = new AccountOrders(
+  const orders = new ConfirmWalletPayment(
     service as unknown as AccountServices,
-    { buyer: jest.fn(), wallet: jest.fn() } as unknown as WalletAccess,
-    {
-      fulfillPaidOrderInTransaction: jest.fn(),
-      dispatchPaidEffects: jest.fn(),
-    },
+    proceed,
   );
   const command = {
-    operation: "pay",
     orderId: "order",
     walletId: "wallet",
     currencyId: "USD",
@@ -51,7 +88,9 @@ it("dispatches paid work after wallet settlement commits, including a payment re
     "Insufficient funds",
   );
   expect(deliveryRequests).toEqual([]);
-  await expect(orders.execute("buyer", command)).rejects.toThrow("Commit failed");
+  await expect(orders.execute("buyer", command)).rejects.toThrow(
+    "Commit failed",
+  );
   expect(committedReceipt).toBeUndefined();
   expect(deliveryRequests).toEqual([]);
 
@@ -75,7 +114,8 @@ it("dispatches paid work after wallet settlement commits, including a payment re
 it("recomputes checkout options without saving quotes and prepares only the selected account", async () => {
   const currencyId = "usd";
   const wallets = ["first", "second", "another-bank"];
-  const paymentIntents: { id: string; amount: string; currencyId: string }[] = [];
+  const paymentIntents: { id: string; amount: string; currencyId: string }[] =
+    [];
   const checkouts: IWalletPurchaseQuote[] = [];
   const expiresAt = new Date(Date.now() + 60000).toISOString();
   const billing = {
@@ -84,12 +124,20 @@ it("recomputes checkout options without saving quotes and prepares only the sele
         wallets.map((id) => ({ id, allowedCurrencyIds: [currencyId] })),
       findById: async () => ({ allowedCurrencyIds: [currencyId] }),
     },
-    currency: { findById: async () => ({ id: currencyId, minorUnitDigits: 2 }) },
+    currency: {
+      findById: async () => ({ id: currencyId, minorUnitDigits: 2 }),
+    },
   };
   const storesToBillingModuleWallets = {
+    find: async () => [],
     settlement: async () => ({ id: "revenue", walletId: "shop" }),
     current: async () => [
-      { id: "merchant-account", walletId: "shop", ownerId: "merchant", storeId: "bank" },
+      {
+        id: "merchant-account",
+        walletId: "shop",
+        ownerId: "merchant",
+        storeId: "bank",
+      },
       {
         id: "foreign-account",
         walletId: "another-bank",
@@ -142,7 +190,8 @@ it("recomputes checkout options without saving quotes and prepares only the sele
     },
     repository: {
       fulfillmentForOrder: async () => undefined,
-      withLifecycleLock: async (_: string, run: () => Promise<unknown>) => run(),
+      withLifecycleLock: async (_: string, run: () => Promise<unknown>) =>
+        run(),
     },
     ordersToBillingModulePaymentIntents: {
       findSelection: async () => [],
@@ -152,8 +201,14 @@ it("recomputes checkout options without saving quotes and prepares only the sele
       },
     },
     paymentIntent: {
-      prepareWalletPayment: async (input: { amount: string; currencyId: string }) => {
-        const intent = { ...input, id: "intent-" + (paymentIntents.length + 1) };
+      prepareWalletPayment: async (input: {
+        amount: string;
+        currencyId: string;
+      }) => {
+        const intent = {
+          ...input,
+          id: "intent-" + (paymentIntents.length + 1),
+        };
         paymentIntents.push(intent);
         return intent;
       },
@@ -161,18 +216,25 @@ it("recomputes checkout options without saving quotes and prepares only the sele
     module: {
       product: { findById: async () => ({ type: "one_off" }) },
       ordersToProducts: {
-        findSelection: async () => [{ id: "line", productId: "goods", offerId: "goods-offer" }],
+        findSelection: async () => [
+          { id: "line", productId: "goods", offerId: "goods-offer" },
+        ],
         offerSelection: () => ({ lineId: "line", offerId: "goods-offer" }),
       },
       ordersToBillingModuleTransactions: { findAllocations: async () => [] },
-      storeService: async () => ({ findById: async () => ({ adminTitle: "Shop" }) }),
+      storeService: async () => ({
+        findById: async () => ({ adminTitle: "Shop" }),
+      }),
       storesToBillingModuleWallets,
       storesToProducts,
     },
     modules: { billing },
   };
   const service = {
+    isAuthorizedService: { canPerform: async () => true },
     module: {
+      subjectsToEcommerceModuleOrders: buyerOrders,
+      subjectsToEcommerceModuleStores: { find: async () => [] },
       subjectsToBillingModuleWallets: {
         accessible: async () =>
           wallets.map((id) => ({
@@ -187,27 +249,25 @@ it("recomputes checkout options without saving quotes and prepares only the sele
         storesToBillingModuleWallets,
         storesToProducts,
         order: {
+          findById: activeOrder,
           walletSettlement: new WalletSettlement(
-            order as unknown as ConstructorParameters<typeof WalletSettlement>[0],
+            order as unknown as ConstructorParameters<
+              typeof WalletSettlement
+            >[0],
           ),
         },
       },
     },
   };
-  const access = {
-    buyer: async () => {},
-    wallet: async () => ({ subjectId: "buyer" }),
-  };
-  const orders = new AccountOrders(
+  const orders = new CheckoutWalletOptions(
     service as unknown as AccountServices,
-    access as unknown as WalletAccess,
-    {
-      fulfillPaidOrderInTransaction: async () => undefined,
-      dispatchPaidEffects: async () => {},
-    },
+    proceed,
+  );
+  const preparation = new PrepareWalletPayment(
+    service as unknown as AccountServices,
+    proceed,
   );
   const read = {
-    operation: "checkoutOptions",
     orderId: "order",
     currencyId,
   } as const;
@@ -224,7 +284,9 @@ it("recomputes checkout options without saving quotes and prepares only the sele
       { walletId: "second", netCredit: "10", fees: [] },
     ],
   });
-  expect(await orders.execute("buyer", { ...read, offerId: "instrument" })).toMatchObject({
+  expect(
+    await orders.execute("buyer", { ...read, offerId: "instrument" }),
+  ).toMatchObject({
     wallets: ["first", "second"].map((walletId) => ({
       walletId,
       totalDebit: "11",
@@ -234,23 +296,27 @@ it("recomputes checkout options without saving quotes and prepares only the sele
   });
   expect(paymentIntents).toEqual([]);
   expect(checkouts).toEqual([]);
-  await expect(orders.execute("buyer", {
-    ...read,
-    operation: "preparePayment",
-    walletId: "another-bank",
-  })).rejects.toThrow("Both selected wallets must have active service at the same bank");
+  await expect(
+    preparation.execute("buyer", {
+      ...read,
+      walletId: "another-bank",
+    }),
+  ).rejects.toThrow(
+    "Both selected wallets must have active service at the same bank",
+  );
   expect(paymentIntents).toEqual([]);
   expect(checkouts).toEqual([]);
-  const prepared = await orders.execute("buyer", {
+  const prepared = await preparation.execute("buyer", {
     ...read,
-    operation: "preparePayment",
     walletId: "second",
   });
   expect(prepared).toMatchObject({
     paymentIntentId: "intent-1",
     walletId: "second",
   });
-  expect(paymentIntents).toEqual([{ id: "intent-1", amount: "10", currencyId }]);
+  expect(paymentIntents).toEqual([
+    { id: "intent-1", amount: "10", currencyId },
+  ]);
   expect(checkouts).toMatchObject([
     { id: "intent-1", orderId: "order", payerWalletId: "second" },
   ]);
@@ -266,9 +332,29 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
     currencyId: string;
   }[] = [];
   const subject = {
+    repository: {
+      withWalletLocks: async (_keys: string[], run: () => Promise<unknown>) =>
+        run(),
+    },
     modules: {
       ecommerce: {
-        order: { walletSettlement: {} },
+        store: { find: async () => [{ id: "issuer" }, { id: "broker" }] },
+        storesToOrders: { find: async () => [{ orderId: "holder-order" }] },
+        storesToBillingModuleWallets: {
+          lockWalletAssignments,
+          find: async () => [],
+          current: async () => [
+            {
+              id: "issuer-account",
+              storeId: "issuer",
+              walletId: "issuer-wallet",
+              role: "revenue",
+              startsAt: new Date(0),
+              currencyId: "rub",
+            },
+          ],
+        },
+        order: { findById: activeOrder, walletSettlement: {} },
         storesToProducts: {
           bank: {
             acceptedForReceipts: async () =>
@@ -292,6 +378,13 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
         },
       },
       billing: {
+        currency: { find: async () => [{ id: "rub" }] },
+        wallet: {
+          find: async () => [
+            { id: "issuer-wallet", allowedCurrencyIds: ["rub"] },
+            { id: "holder-wallet" },
+          ],
+        },
         transaction: {
           findByIdReceipt: async () => ({
             id: "paid",
@@ -306,8 +399,20 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
       },
     },
     module: {
+      subjectsToEcommerceModuleStores: {
+        lockMemberships,
+        find: async ({
+          params,
+        }: {
+          params: { filters: { and: { value: string }[] } };
+        }) =>
+          params.filters.and.some((row) => row.value === "operator")
+            ? [{ ecommerceModuleStoreId: "issuer" }]
+            : [],
+      },
       subjectsToBillingModuleWallets: {
-        forWallet: async () => ({ subjectId: "holder" }),
+        accessible: async (id: string) =>
+          id === "holder" ? [{ billingModuleWalletId: "holder-wallet" }] : [],
       },
       subjectsToEcommerceModuleOrders: {
         find: async (query: {
@@ -316,32 +421,16 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
           query.params.filters.and.some(
             (filter) => filter.value === "holder-order",
           )
-            ? [{ id: "link" }]
+            ? [{ id: "link", subjectId: "holder" }]
             : [],
       },
     },
   };
-  const orders = new AccountOrders(
+  const orders = new AllocateOrderPayout(
     subject as unknown as AccountServices,
-    {
-      store: async () => {},
-      buyer: async (id: string, order: string) => {
-        if (id !== "holder" || order !== "holder-order")
-          throw Error("Purchase is unavailable to the subject");
-      },
-      wallet: async (actor: string, id: string) => {
-        if (actor !== "operator" || id !== "issuer-wallet")
-          throw Error("Wallet unavailable");
-      },
-    } as unknown as WalletAccess,
-    {
-      fulfillPaidOrderInTransaction: async () => undefined,
-      dispatchPaidEffects: async () => {},
-    },
+    proceed,
   );
   const input = {
-    operation: "allocate",
-    purpose: "payout",
     storeId: "issuer",
     orderId: "holder-order",
     transactionId: "paid",
@@ -366,10 +455,10 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
   expect(allocations).toEqual(expected);
   await expect(
     orders.execute("operator", { ...input, orderId: "foreign" }),
-  ).rejects.toThrow("unavailable to the subject");
+  ).rejects.toThrow("recipient must be the buyer");
   expect(allocations).toEqual(expected);
   await expect(orders.execute("foreign-operator", input)).rejects.toThrow(
-    "Wallet unavailable",
+    "Store ownership required",
   );
   expect(allocations).toEqual(expected);
 });

@@ -1,9 +1,36 @@
+/**
+ * BDD Suite: wallet actions in Studio.
+ * Given an account with separate rights for history and transfers
+ * When a customer opens a quote and loses access
+ * Then private amounts disappear and the former customer cannot confirm.
+ */
 import { expect, mock, test } from "bun:test";
 import { JSDOM } from "jsdom";
 import { AccountOperationPreview } from "./AccountOperationPreview";
 
-test("quotes both currency fields at the demo rate and books an exchange only on confirmation", async () => {
+async function inBrowser(
+  run: (testing: typeof import("@testing-library/react/pure")) => Promise<void>,
+) {
   const dom = new JSDOM("<body></body>", { url: "http://localhost/" });
+  const keys = [
+    "HTMLFormElement",
+    "HTMLElement",
+    "Node",
+    "DocumentFragment",
+    "MutationObserver",
+    "CustomEvent",
+    "Event",
+    "HTMLSelectElement",
+    "getComputedStyle",
+  ] as const;
+  const before = keys.map((key) =>
+    Object.getOwnPropertyDescriptor(globalThis, key),
+  );
+  for (const key of keys)
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: dom.window[key],
+    });
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const previousDocument = Object.getOwnPropertyDescriptor(
     globalThis,
@@ -17,9 +44,27 @@ test("quotes both currency fields at the demo rate and books an exchange only on
     configurable: true,
     value: dom.window.document,
   });
-  const { render, fireEvent, cleanup } =
-    await import("@testing-library/react/pure");
+  const testing = await import("@testing-library/react/pure");
   try {
+    await run(testing);
+  } finally {
+    testing.cleanup();
+    if (previousWindow)
+      Object.defineProperty(globalThis, "window", previousWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+    if (previousDocument)
+      Object.defineProperty(globalThis, "document", previousDocument);
+    else Reflect.deleteProperty(globalThis, "document");
+    keys.forEach((key, index) => {
+      const descriptor = before[index];
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+    dom.window.close();
+  }
+}
+test("quotes both currency fields at the demo rate and books an exchange only on confirmation", () =>
+  inBrowser(async ({ render, fireEvent }) => {
     const onComplete = mock(() => {});
     const form = render(
       <AccountOperationPreview
@@ -56,14 +101,42 @@ test("quotes both currency fields at the demo rate and books an exchange only on
       expect.objectContaining({ credit: 1000n, debit: 91000n, fee: 0n }),
     );
     expect(form.getByRole("article", { name: "Квитанция" })).toBeTruthy();
-  } finally {
-    cleanup();
-    if (previousWindow)
-      Object.defineProperty(globalThis, "window", previousWindow);
-    else Reflect.deleteProperty(globalThis, "window");
-    if (previousDocument)
-      Object.defineProperty(globalThis, "document", previousDocument);
-    else Reflect.deleteProperty(globalThis, "document");
-    dom.window.close();
-  }
-});
+  }));
+
+test("closes a pending transfer on removal and keeps the history-only viewer from confirming", () =>
+  inBrowser(async ({ render, fireEvent }) => {
+    const { Component: Widget } = await import("../..");
+    const account = render(
+      <Widget variant="subject-me-wallet-accounts" scenario="access-revoked" />,
+    );
+    const quote = () => {
+      fireEvent.change(account.getByLabelText("Основание"), {
+        target: { value: "Оплата" },
+      });
+      fireEvent.click(
+        account.getByRole("button", { name: "Получить котировку" }),
+      );
+      return account.getByRole("button", {
+        name: "Подтвердить",
+      }) as HTMLButtonElement;
+    };
+    expect(quote().disabled).toBe(false);
+    fireEvent.click(account.getByRole("button", { name: "Отозвать доступ" }));
+    expect(account.getByRole("alert").textContent).toContain(
+      "Доступ к счёту магазина закрыт",
+    );
+    expect(account.queryByRole("region", { name: "Остаток счёта" })).toBeNull();
+    expect(
+      account.queryByRole("region", { name: "Последние операции" }),
+    ).toBeNull();
+    expect(account.queryByRole("button", { name: "Подтвердить" })).toBeNull();
+    account.unmount();
+    const limited = render(
+      <Widget variant="subject-me-wallet-accounts" scenario="history-only" />,
+    );
+    expect(
+      limited.getByRole("region", { name: "Последние операции" }),
+    ).toBeTruthy();
+    fireEvent.click(limited.getByRole("button", { name: "Перевести" }));
+    expect(quote().disabled).toBe(true);
+  }));
