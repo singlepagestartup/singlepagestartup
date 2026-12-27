@@ -714,13 +714,9 @@ function ProductEditForm({
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {data.sharedProduct
-                    ? ru
-                      ? "Этот товар используется в нескольких магазинах. Здесь доступны настройки предложений вашего магазина."
-                      : "Several stores use this product. You can edit your store's offers here."
-                    : ru
-                      ? "Название и описание доступны владельцу товара."
-                      : "The product owner can edit its name and description."}
+                  {ru
+                    ? "Владельцы магазина могут редактировать название и описание товара."
+                    : "Store owners can edit the product name and description."}
                 </p>
               )}
               {offer && (

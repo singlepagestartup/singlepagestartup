@@ -374,7 +374,7 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
               Limit to one unit per order
             </label>
             <p className="text-xs text-muted-foreground">
-              This setting applies to every store that offers this product.
+              This limit applies to all SKUs of this product.
             </p>
             <button type="submit" className={button}>
               Save product quantity limit
@@ -660,7 +660,7 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
               {createLink.isPending ? "Saving…" : "Add service link"}
             </button>
             <p className="text-xs text-muted-foreground sm:col-span-2">
-              Delivery methods and add-ons apply to this product in every store.
+              Delivery methods and add-ons apply to all SKUs of this product.
               Choose the service offer from the contractor who supplies it.
             </p>
           </form>

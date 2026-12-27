@@ -138,28 +138,42 @@ export class Service {
       }),
       this.entity("currencies").find(),
     ]);
-    const [grants, offers] = await Promise.all([
+    const [grants, { offers, archived }] = await Promise.all([
       this.find("subjects-to-ecommerce-module-products", {
         subjectId,
         variant: "owner",
       }),
-      this.entity("stores-to-products").find(),
+      this.productOffers(),
     ]);
     const activeStoreIds = new Set(ownedStores.map((store) => store.id));
-    const writableOffers = offers.filter(
-      (offer) =>
-        activeStoreIds.has(String(offer.storeId)) &&
-        (admin ||
-          !(offer.settings as IOffer["settings"] | undefined)?.walletDeposit),
+    const writable = (offer: IRecord) =>
+      activeStoreIds.has(String(offer.storeId)) &&
+      (admin ||
+        !(offer.settings as IOffer["settings"] | undefined)?.walletDeposit);
+    const writableOffers = offers.filter(writable);
+    const writableOfferIds = new Set(writableOffers.map((offer) => offer.id));
+    const editableProducts = new Set(
+      admin
+        ? products.map((product) => product.id)
+        : grants.map((grant) => String(grant.ecommerceModuleProductId)),
     );
-    const ownedProductIds = admin
-      ? products.map((product) => product.id)
-      : await this.ownedProductIds(
-          activeStoreIds,
-          offers,
-          writableOffers,
-          grants,
-        );
+    // An archived SKU retains the product's store without making the SKU visible.
+    const unavailableProducts = new Set<string>();
+    const storeIdByProductId: Record<string, string> = {};
+    for (const offer of [...offers, ...archived]) {
+      const productId = String(offer.productId);
+      if (!writable(offer)) {
+        unavailableProducts.add(productId);
+      } else if (!admin || editableProducts.has(productId)) {
+        editableProducts.add(productId);
+        storeIdByProductId[productId] = String(offer.storeId);
+      }
+    }
+    for (const id of unavailableProducts) {
+      editableProducts.delete(id);
+      delete storeIdByProductId[id];
+    }
+    const ownedProductIds = [...editableProducts];
     const references: {
       relationId: string;
       attributeId: string;
@@ -318,7 +332,7 @@ export class Service {
           offer.variant === "provider" ||
           (offer.variant === "default" &&
             serviceProductIds.has(String(offer.productId))) ||
-          writableOffers.some((owned) => owned.id === offer.id),
+          writableOfferIds.has(offer.id),
       ),
       links: allLinks.flatMap((link) => {
         const source = offersById.get(String(link.sourceStoresToProductsId));
@@ -327,12 +341,13 @@ export class Service {
         }
         const visible =
           link.variant === "fulfilled-by"
-            ? writableOffers.some((offer) => offer.id === source.id)
+            ? writableOfferIds.has(source.id)
             : productIds.has(String(source.productId));
         return visible ? [{ ...link, sourceProductId: source.productId }] : [];
       }),
       attributes,
       ownedProductIds,
+      storeIdByProductId,
     };
   }
 
@@ -501,100 +516,33 @@ export class Service {
     }
   }
 
-  private async ownedProductIds(
-    storeIds: Set<string>,
-    offers: IRecord[],
-    writableOffers: IRecord[],
-    grants: IRecord[],
-  ) {
-    const direct = new Set(
-      grants.map((grant) => String(grant.ecommerceModuleProductId)),
-    );
-    const candidates = new Set([
-      ...direct,
-      ...writableOffers.map((offer) => String(offer.productId)),
+  private async productOffers(productId?: string) {
+    const service = this.entity("stores-to-products");
+    const filters = productId
+      ? {
+          and: [
+            { column: "productId", method: "eq" as const, value: productId },
+          ],
+        }
+      : undefined;
+    const [offers, archived] = await Promise.all([
+      service.find({ params: { filters } }),
+      service.find({ params: { filters, deleted: "only" } }),
     ]);
-    const grouped = new Map<string, IRecord[]>();
-    for (const offer of offers) {
-      const id = String(offer.productId);
-      if (candidates.has(id)) {
-        const rows = grouped.get(id) ?? [];
-        rows.push(offer);
-        grouped.set(id, rows);
-      }
-    }
-    const legacy = [...candidates].filter(
-      (id) =>
-        !direct.has(id) &&
-        grouped
-          .get(id)
-          ?.some(
-            (offer) =>
-              (offer.settings as IOffer["settings"] | undefined)
-                ?.managesProduct === undefined,
-          ),
-    );
-    const previousOwners = legacy.length
-      ? await this.entity("subjects-to-ecommerce-module-products").find({
-          params: {
-            filters: {
-              and: [
-                { column: "variant", method: "eq", value: "owner" },
-                {
-                  column: "ecommerceModuleProductId",
-                  method: "inArray",
-                  value: legacy,
-                },
-              ],
-            },
-          },
-        })
-      : [];
-    const standalone = new Set(
-      previousOwners.map((grant) => String(grant.ecommerceModuleProductId)),
-    );
-    return [...candidates].filter((id) => {
-      const rows = grouped.get(id) ?? [];
-      if (
-        rows.some(
-          (offer) =>
-            (offer.settings as IOffer["settings"] | undefined)?.walletDeposit,
-        )
-      ) {
-        return false;
-      }
-      const parent = this.managingStoreId(
-        rows,
-        direct.has(id) || standalone.has(id),
-      );
-      return parent
-        ? storeIds.has(parent)
-        : parent === undefined && direct.has(id);
-    });
+    return { offers, archived };
   }
 
-  // New resale offers are explicitly excluded from the legacy single-store rule.
-  private managingStoreId(offers: IRecord[], hasOwner: boolean) {
-    const marked = new Set<string>();
-    const legacy = new Set<string>();
-    for (const offer of offers) {
-      const settings = offer.settings as IOffer["settings"] | undefined;
-      if (settings?.managesProduct === true) {
-        marked.add(String(offer.storeId));
-      } else if (settings?.managesProduct === undefined) {
-        legacy.add(String(offer.storeId));
-      }
+  private assertSellerOffers(offers: IRecord[]) {
+    if (
+      offers.some(
+        (offer) =>
+          (offer.settings as IOffer["settings"] | undefined)?.walletDeposit,
+      )
+    ) {
+      throw new Error(
+        "Permission error. Wallet deposits require an administrator",
+      );
     }
-    if (marked.size > 1) {
-      return null;
-    }
-    if (marked.size) {
-      return [...marked][0];
-    }
-    if (!hasOwner && legacy.size === 1) {
-      return [...legacy][0];
-    }
-    return undefined;
   }
 
   async assertOwner(
@@ -618,45 +566,39 @@ export class Service {
       }
       return;
     }
-    const offers =
-      type === "offer"
-        ? [await this.record("stores-to-products", id)]
-        : await this.find("stores-to-products", { productId: id });
-    if (
-      offers.some(
-        (offer) =>
-          (offer.settings as IOffer["settings"] | undefined)?.walletDeposit,
-      )
-    ) {
-      throw new Error(
-        "Permission error. Wallet deposits require an administrator",
-      );
-    }
     if (type === "offer") {
-      await this.assertOwner(
-        subjectId,
-        "store",
-        String(offers[0].storeId),
-        false,
-      );
+      const offer = await this.record("stores-to-products", id);
+      this.assertSellerOffers([offer]);
+      await this.assertOwner(subjectId, "store", String(offer.storeId), false);
       return;
     }
-    const owners = await this.find("subjects-to-ecommerce-module-products", {
-      ecommerceModuleProductId: id,
-      variant: "owner",
-    });
-    const parent = this.managingStoreId(offers, owners.length > 0);
-    if (parent === null) {
-      this.denied();
-    }
-    if (parent) {
-      if (storeId && storeId !== parent) {
+    const { offers, archived } = await this.productOffers(id);
+    const links = [...offers, ...archived];
+    this.assertSellerOffers(links);
+    if (links.length) {
+      const parent = String(links[0].storeId);
+      if (
+        (storeId && storeId !== parent) ||
+        links.some((offer) => offer.storeId !== parent)
+      ) {
         this.denied();
       }
       await this.assertOwner(subjectId, "store", parent, false);
       return;
     }
-    if (storeId || !owners.some((owner) => owner.subjectId === subjectId)) {
+    if (storeId) {
+      this.denied();
+    }
+    await this.assertStandaloneProductOwner(subjectId, id);
+  }
+
+  private async assertStandaloneProductOwner(subjectId: string, id: string) {
+    const owners = await this.find("subjects-to-ecommerce-module-products", {
+      subjectId,
+      ecommerceModuleProductId: id,
+      variant: "owner",
+    });
+    if (!owners.length) {
       this.denied();
     }
   }
@@ -669,11 +611,30 @@ export class Service {
     return links.length > 0;
   }
 
-  private async assertProductSupportsNewOffer(productId: string) {
+  private async assertProductSupportsNewOffer(
+    subjectId: string,
+    storeId: string,
+    productId: string,
+    admin?: boolean,
+  ) {
     if (await this.isPublicationProduct(productId)) {
       throw new Error(
         "Permission error. Publication products only use their original store offer",
       );
+    }
+    const { offers, archived } = await this.productOffers(productId);
+    const links = [...offers, ...archived];
+    if (links.some((offer) => offer.storeId !== storeId)) {
+      throw new Error(
+        "Conflict error. This product already belongs to another store",
+      );
+    }
+    if (admin ?? (await this.dependencies.isAdmin(subjectId))) {
+      return;
+    }
+    this.assertSellerOffers(links);
+    if (!links.length) {
+      await this.assertStandaloneProductOwner(subjectId, productId);
     }
   }
 
@@ -941,14 +902,12 @@ export class Service {
       }
       await this.record("products", String(data.productId));
       if (creating) {
-        await this.assertProductSupportsNewOffer(String(data.productId));
-        props.data.settings = { ...settings, managesProduct: false };
-      } else if (props.data.settings !== undefined) {
-        const { managesProduct: _ignored, ...editable } = settings ?? {};
-        props.data.settings =
-          previousSettings?.managesProduct === undefined
-            ? editable
-            : { ...editable, managesProduct: previousSettings.managesProduct };
+        await this.assertProductSupportsNewOffer(
+          subjectId,
+          String(data.storeId),
+          String(data.productId),
+          admin,
+        );
       }
       return;
     }
@@ -1887,7 +1846,11 @@ export class Service {
         let product: IRecord;
         if (input.productId) {
           product = await this.record("products", input.productId);
-          await this.assertProductSupportsNewOffer(product.id);
+          await this.assertProductSupportsNewOffer(
+            props.subjectId,
+            storeId,
+            product.id,
+          );
         } else {
           const { formula, formulaVersion, ...data } = input.product!;
           if (formula) {
@@ -1901,7 +1864,7 @@ export class Service {
             productId: product.id,
             variant: input.variant,
             configurationKey: input.configurationKey,
-            settings: { ...input.settings, managesProduct: !input.productId },
+            settings: input.settings,
             sku: randomUUID(),
           },
         });

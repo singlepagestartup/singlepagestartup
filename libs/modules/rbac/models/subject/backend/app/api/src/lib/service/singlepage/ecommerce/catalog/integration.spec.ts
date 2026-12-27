@@ -68,7 +68,7 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-async function fixture() {
+async function fixture(personalOwner: "alice" | "bob" = "alice") {
   const suffix = randomUUID();
   const assembly = createAppAssembly();
   const subject = configureSubjectRecordAccess(assembly);
@@ -167,7 +167,7 @@ async function fixture() {
   });
   await entities["subjects-to-ecommerce-module-products"].create({
     data: {
-      subjectId: people.bob.id,
+      subjectId: people[personalOwner].id,
       ecommerceModuleProductId: product.id,
       variant: "owner",
     },
@@ -256,8 +256,8 @@ async function fixture() {
   };
 }
 
-it("rolls back a real new Product/owner/offer/price graph and preserves separate seller ownership", async () => {
-  const f = await fixture();
+it("rolls back a failed product creation and refuses to attach a different person’s standalone product", async () => {
+  const f = await fixture("bob");
   const slug = `issue414-rollback-${f.suffix}`;
   const fail = jest
     .spyOn(f.entities["stores-to-products-to-attributes"], "create")
@@ -285,19 +285,25 @@ it("rolls back a real new Product/owner/offer/price graph and preserves separate
     }),
   ).toHaveLength(0);
   fail.mockRestore();
-  const result = await f.service.createOffer({
-    subjectId: f.people.alice.id,
-    data: {
-      storeId: f.store.id,
-      productId: f.product.id,
-      prices: [{ currencyId: f.currency.id, amount: "5000" }],
-      stockQuantity: 3,
+  await expect(
+    f.service.createOffer({
+      subjectId: f.people.alice.id,
+      data: {
+        storeId: f.store.id,
+        productId: f.product.id,
+        prices: [{ currencyId: f.currency.id, amount: "5000" }],
+        stockQuantity: 3,
+      },
+    }),
+  ).rejects.toThrow("another owner");
+  const offers = await f.entities["stores-to-products"].find({
+    params: {
+      filters: {
+        and: [{ column: "productId", method: "eq", value: f.product.id }],
+      },
     },
   });
-  expect(result.offer.productId).toBe(f.product.id);
-  await expect(
-    f.service.assertOwner(f.people.alice.id, "offer", result.offer.id),
-  ).resolves.toBeUndefined();
+  expect(offers).toEqual([]);
   await expect(
     f.service.assertOwner(f.people.alice.id, "product", f.product.id),
   ).rejects.toThrow("another owner");

@@ -1668,10 +1668,13 @@ it("serializes parallel confirmations, publications and servicing periods while 
     const feeWallet = await billing.wallet.create({
       data: { currencyMode: "single", allowedCurrencyIds: [initial.base.id] },
     });
+    const feeProduct = await commerce.product.create({
+      data: { kind: "service", type: "one_off", slug: randomUUID() },
+    });
     const feeOffer = await commerce.storesToProducts.create({
       data: {
         storeId: nextBank.id,
-        productId: initial.product.id,
+        productId: feeProduct.id,
         sku: randomUUID(),
         settings: { standalone: true },
       },
@@ -1880,7 +1883,9 @@ it("serializes parallel confirmations, publications and servicing periods while 
       await tx
         .delete(Offer)
         .where(inArray(Offer.id, [f.service.id, f.feeOffer.id]));
-      await tx.delete(Product).where(eq(Product.id, f.product.id));
+      await tx
+        .delete(Product)
+        .where(inArray(Product.id, [f.product.id, f.feeOffer.productId]));
       await tx
         .delete(Store)
         .where(inArray(Store.id, [f.store.id, f.nextBank.id]));

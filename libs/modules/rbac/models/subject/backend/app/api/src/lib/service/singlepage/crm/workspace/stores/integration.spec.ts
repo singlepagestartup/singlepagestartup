@@ -894,14 +894,17 @@ it("assigns the store product's funnel to every open SKU and keeps other stores 
         const product = await ecommerce.product.create({
           data: { kind: "service", type: "one_off", slug: randomUUID() },
         });
-        async function offer(storeId: string) {
+        const otherProduct = await ecommerce.product.create({
+          data: { kind: "service", type: "one_off", slug: randomUUID() },
+        });
+        async function offer(storeId: string, productId = product.id) {
           return ecommerce.storesToProducts.create({
-            data: { storeId, productId: product.id, sku: randomUUID() },
+            data: { storeId, productId, sku: randomUUID() },
           });
         }
         const first = await offer(store.id);
         const second = await offer(store.id);
-        const foreign = await offer(other.id);
+        const foreign = await offer(other.id, otherProduct.id);
         const createFunnel = (storeId: string) =>
           ecommerce.storesToCrmModuleFunnels.save({
             storeId,

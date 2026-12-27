@@ -401,11 +401,11 @@ async function fixture(
     await permissions.ensureRecordReads(paths);
     cleanup.push(() => permissions.removeRecordPermissions(paths));
   }
-  const attachOffer = async (productId: string) => {
+  const attachOffer = async (productId: string, storeId = store.id) => {
     const offer = await offers.create({
       data: {
         productId,
-        storeId: store.id,
+        storeId,
         sku: `retry-offer-${randomUUID()}`,
         ...(walletDeposit && { settings: { walletDeposit: true } }),
       },
@@ -599,7 +599,7 @@ async function fixture(
       amount: invoice.amount,
     });
   };
-  const createAlternativeProduct = async () => {
+  const createAlternativeProduct = async (storeId = store.id) => {
     const alternative = await product.create({
       data: {
         slug: `retry-alternative-${randomUUID()}`,
@@ -618,7 +618,7 @@ async function fixture(
     await services.productRoles.create({
       data: { roleId: role.id, ecommerceModuleProductId: alternative.id },
     });
-    await attachOffer(alternative.id);
+    await attachOffer(alternative.id, storeId);
     return alternative;
   };
   return {
@@ -955,18 +955,12 @@ it("replays inherited and overridden Startup checkout without changing the saved
       variant: requiredRequestId,
     },
   });
-  const configuredOffer = await f.offers.create({
-    data: {
-      productId: f.item.id,
-      storeId: configuredStore.id,
-      sku: `retry-configured-offer-${randomUUID()}`,
-    },
-  });
-  await f.offerAttributes.create({
-    data: { storesToProductsId: configuredOffer.id, attributeId: f.price.id },
-  });
-
-  await f.publish(f.item.id, configuredOffer.id);
+  const configuredProduct = await f.createAlternativeProduct(
+    configuredStore.id,
+  );
+  const [configuredOffer] = await f.offers.find(
+    where("productId", configuredProduct.id),
+  );
 
   class ConfiguredProductCheckout extends ProductCheckout {
     override async execute(input: Parameters<ProductCheckout["execute"]>[0]) {
@@ -1031,6 +1025,7 @@ it("replays inherited and overridden Startup checkout without changing the saved
   };
   const configuredInput = {
     ...inheritedInput,
+    productId: configuredProduct.id,
     data: {
       ...inheritedInput.data,
       requestId: randomUUID(),

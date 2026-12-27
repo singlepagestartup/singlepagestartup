@@ -351,7 +351,6 @@ beforeEach(() => {
     data: {
       ...managedProduct,
       canEditProduct: true,
-      sharedProduct: false,
       funnels: [{ id: "funnel-1", slug: "covers", title: "Дизайн обложки" }],
       orders: {
         items: [

@@ -2,25 +2,47 @@
 
 ## Purpose
 
-Each record is a seller’s offer for one Product. The generated `sku` identifies the offer. `configurationKey` groups comparable offers for the same product configuration.
+Each record is an offer for one Product in one Store. The generated `sku` identifies the offer. A Store may sell several SKUs of the same Product, such as a transfer service priced in different currencies.
 
 ## Product management
 
-When a seller creates the Product with an offer, the Subject service sets
-`settings.managesProduct` on that offer. Current owners of the Store can
-edit the Product and its attributes. Listing an existing Product sets the
-flag to `false`. That Store controls its offer and price. Replacing offer
-settings preserves the original authority. Changing either endpoint clears it.
+A Product belongs to at most one Store. All of its offers, including hidden
+and archived SKUs, must have the same `storeId`. A second Store needs its own
+Product. This also applies when one person manages both Stores.
+Every current owner of the Store can edit the Product and its attributes.
+A personal link to the original creator grants no control over a Store's Product.
+A Product without offers can have a direct Subject owner.
 
-Legacy offers without a flag retain single-store management when the
-Product has no personal owner and the offers identify one Store.
-A standalone Product keeps its Subject ownership. When a legacy store product
-also has a direct creator link, verify the product, store and offer IDs with
-the operator. Use the administrative relation SDK to update that offer's
-settings with `{ ...offer.settings, managesProduct: true }`. For other
-legacy sellers of the same product, set `managesProduct: false`. Check the
-saved prices and try editing as a second owner. A seller cannot claim
-control by passing this flag in a Subject request.
+The seller API returns HTTP 409 for a conflicting Store. The PostgreSQL
+exclusion constraint `sps_ee_one_store_per_product` enforces the same rule
+for imports, direct CRUD and concurrent writers that can both pass an
+initial lookup. It rejects equal `pt_id` with different `se_id`.
+Each SKU keeps its own prices, settings, stock and order history.
+
+### Upgrade an existing catalogue
+
+Check the installed data and the seed records before updating. Include
+archived offers in this query.
+
+```sql
+SELECT pt_id, array_agg(DISTINCT se_id) AS stores
+FROM sps_ee_ss_to_ps_vn7
+GROUP BY pt_id
+HAVING count(DISTINCT se_id) > 1;
+```
+
+If the query returns rows, review the affected SKUs with the catalogue
+owner. Identify the Product each Store should use and reconcile the
+associated prices, service links and orders before retrying. Accepted payments
+and published bank prices can prevent reassignment. The migration stops on a
+conflict and leaves the data intact.
+
+Run `npx nx run @sps/ecommerce:relations:stores-to-products:repository-migrate`
+or the standard `api:db:migrate`. The relation target installs `btree_gist`
+and the constraint after the Drizzle migrations. If the migration account
+cannot install extensions, have the database administrator enable
+`btree_gist` first. Verify that a second SKU for the original Store succeeds
+and that an offer in a different Store fails.
 
 ## Fields
 
@@ -89,13 +111,13 @@ for the selected currency takes precedence. Divide a percentage rate by
 
 ### Delivery and inventory
 
-Delivery and add-on options belong to the Product. The quote reads links attached to any offer for the same Product, including archived source offers, and returns the same contractor choices across sellers. Active service targets remain subject to their stock, currency, provider and region rules. Offers with the same contractor, service configuration and tariff share one option with `compatibleOfferIds`. Distinct contractors, configurations or tariffs give the buyer separate choices. Existing selections keep their exact accepted service offer IDs when the main seller changes.
+Delivery and add-on options belong to the Product. The quote reads links attached to any offer for the same Product, including archived source offers, and returns the same contractor choices across its SKUs. Active service targets remain subject to their stock, currency, provider and region rules. Offers with the same contractor, service configuration and tariff share one option with `compatibleOfferIds`. Distinct contractors, configurations or tariffs give the buyer separate choices. Existing selections keep their exact accepted service offer IDs when the buyer changes the main SKU.
 
 Service options include `pricePreview` in the requested currency. A fixed preview gives the exact charge. A variable preview gives a starting amount for the current merchandise quantity, package and applicable rate. The server publishes it when the tariff inputs establish a lower bound and a valid selection attains that amount. With insufficient inputs, the cart shows “Calculated” until an exact charge is available. Selecting a service displays its actual server charge beside its name and adds it to the itemized receipt.
 
 A shipping option includes its tariff basis. For a fixed tariff, the quote also gives its charge in the requested currency before an address is entered. A distance tariff uses the verified road distance in the selected delivery charge. Other formulas can depend on product quantity, value or packaging. The offer’s configured regions describe its delivery area. An empty list leaves coverage unspecified.
 
-For store pickup, the buyer collects the order at the store selected for the primary product. Changing the seller changes the collection store. A pickup quote requires no destination address.
+For store pickup, the buyer collects the order at the store selected for the primary product. A pickup quote requires no destination address.
 
 Offer settings hold the delivery method, regions, origin, quote lifetime and package list. Each package has a count per unit and outside dimensions in centimetres, with gross weight in kilograms. Missing inputs disable the affected tariff. Set `DELIVERY_ROUTING_PROVIDER` on the API and supply the adapter credential (`GEOAPIFY_API_KEY` for Geoapify). A project can override `resolveDeliveryRouting()` in the relation’s `startup` service. Pass its named adapter map to `deliveryRouting(adapters)` to select a provider from the same environment setting. Each adapter implements `geocode(address)` and `distance(origin, destination, profile)` and returns road distance in metres.
 

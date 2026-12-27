@@ -161,7 +161,6 @@ function detail(): IStoreProductDetail {
       updatedAt: "2026-11-01T00:00:00Z",
     },
     canEditProduct: true,
-    sharedProduct: false,
     offers: [
       {
         id: "offer-a",
@@ -515,10 +514,9 @@ it("preserves translation drafts across tabs and sends only the edited locales a
   );
 });
 
-it("selects the exact offer for attributes while keeping shared product characteristics visible", async () => {
+it("selects the exact offer for attributes while keeping the product characteristics visible across SKUs", async () => {
   const data = detail();
   data.canEditProduct = false;
-  data.sharedProduct = true;
   data.offers.push({ ...data.offers[0], id: "offer-b", sku: "SKU-B" });
   mockRead.mockReturnValue({ data });
   await renderEditor();
@@ -1322,7 +1320,6 @@ it.each(["unit_price * quantity", null])(
 
 it("shows a read-only offer formula when the seller has view access", async () => {
   const data = detail();
-  data.sharedProduct = true;
   data.canEditProduct = false;
   data.offers[0].priceFormula = {
     expression: "unit_price * quantity",

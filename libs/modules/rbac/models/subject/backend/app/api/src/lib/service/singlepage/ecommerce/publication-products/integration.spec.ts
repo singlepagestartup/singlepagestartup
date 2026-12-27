@@ -234,14 +234,16 @@ it("creates independent paid audiences and applies the catalogue's price and int
           formula: "unit_price * quantity",
         },
       });
-      await subject.ecommerceCatalog.createOffer({
-        subjectId: scope.subjectId,
-        data: {
-          storeId: secondStore.id,
-          productId: download.product.id,
-          prices,
-        },
-      });
+      await expect(
+        subject.ecommerceCatalog.createOffer({
+          subjectId: scope.subjectId,
+          data: {
+            storeId: secondStore.id,
+            productId: download.product.id,
+            prices,
+          },
+        }),
+      ).rejects.toThrow("Conflict error.");
       const pass = await subject.ecommerceCatalog.createOffer({
         subjectId: scope.subjectId,
         data: {
@@ -270,13 +272,14 @@ it("creates independent paid audiences and applies the catalogue's price and int
             productId: download.product.id,
             storeId: store.id,
           }),
-          expect.objectContaining({
-            productId: download.product.id,
-            storeId: secondStore.id,
-          }),
           expect.objectContaining({ productId: permanent.productId }),
         ]),
       );
+      expect(
+        channelProducts.products.filter(
+          ({ productId }) => productId === download.product.id,
+        ),
+      ).toHaveLength(1);
       const adminScope = await author();
       const [existingAdmin] = await subject.module.role.find(
         criteria({ slug: "admin" }),

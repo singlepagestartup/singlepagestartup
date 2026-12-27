@@ -318,22 +318,10 @@ it("updates the selected funnel from a one-off service product in the active sto
   ).toHaveBeenCalledTimes(1);
 });
 
-function asReseller(f: ReturnType<typeof fixture>) {
-  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
-  f.assertOwner.mockImplementation(async (_actorId, kind) => {
-    if (kind === "product")
-      throw new Error(
-        "Permission error. The original store manages the product",
-      );
-  });
-}
-
-it("returns orders for the exact scoped product and keeps another store's prices out", async () => {
+it("returns the scoped product with its prices and orders", async () => {
   const f = fixture();
-  asReseller(f);
   const detail = await f.service.detail(f.actorId, f.scope, 0);
-  expect(detail.sharedProduct).toBe(true);
-  expect(detail.canEditProduct).toBe(false);
+  expect(detail.canEditProduct).toBe(true);
   expect(detail.offers).toEqual([
     expect.objectContaining({
       id: f.offerId,
@@ -484,23 +472,12 @@ it("initializes the version before validating an unchanged legacy formula", asyn
   expect(f.patchAttribute).not.toHaveBeenCalled();
 });
 
-it("prevents formula saves for wallet deposits and as a reseller", async () => {
+it("prevents formula saves for wallet deposits", async () => {
   const f = fixture();
   f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
   const input = {
     priceFormula: { expected: "unit_price", expression: "unit_price * 2" },
   };
-  asReseller(f);
-  const otherStoreOffer = { ...f.otherOffer, variant: "hidden" };
-  f.findOffers.mockResolvedValue([f.offer, otherStoreOffer]);
-  await expect(f.service.detail(f.actorId, f.scope)).resolves.toMatchObject({
-    priceFormula: { expression: "unit_price", editable: false },
-  });
-  await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
-    "price formula cannot be edited",
-  );
-
-  f.assertOwner.mockResolvedValue(undefined);
   f.findOffers.mockResolvedValue([
     { ...f.offer, settings: { walletDeposit: true } },
   ]);
@@ -540,12 +517,13 @@ it("merges localized fields for a legacy single-store product and refuses a stal
   );
 });
 
-it("rejects reseller edits to the product and isolates the selected offer's shared price", async () => {
+it("rejects product edits by a viewer and lets the owner change only the selected SKU's shared price", async () => {
   const f = fixture();
-  asReseller(f);
+  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
   await expect(
     f.service.update(f.actorId, f.scope, { product: f.localizedEdit }),
   ).rejects.toThrow("description cannot be edited");
+  f.stores.mockResolvedValue([f.storeGrant]);
   await f.service.update(f.actorId, f.scope, {
     offer: {
       id: f.offerId,
@@ -914,9 +892,9 @@ it("validates the final USD price before committing a metered offer update", asy
   );
 });
 
-it("rejects reseller uploads to the Product before writing bytes", async () => {
+it("rejects image uploads from a viewer before writing bytes", async () => {
   const f = fixture();
-  asReseller(f);
+  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
   await expect(
     f.service.uploadImage(f.actorId, f.scope, new File([], "image.png")),
   ).rejects.toThrow("Product images cannot be edited for this store");

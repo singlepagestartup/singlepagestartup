@@ -56,6 +56,7 @@ export interface ICatalogContext {
   links: (IOfferLink & { sourceProductId?: string })[];
   attributes: ICatalogAttributeValue[];
   ownedProductIds: string[];
+  storeIdByProductId: Record<string, string>;
 }
 
 const money = z
@@ -290,7 +291,6 @@ export interface IStoreProductOrder {
 
 export interface IStoreProductDetail extends IStoreProduct {
   canEditProduct: boolean;
-  sharedProduct: boolean;
   priceFormula?: { expression: string | null; editable: boolean };
   orders?: { items: IStoreProductOrder[]; nextOffset?: number };
   funnels?: IStoreProductFunnel[];

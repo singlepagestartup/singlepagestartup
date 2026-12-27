@@ -1,8 +1,11 @@
 /**
- * BDD Scenario: access follows the store throughout a wallet's lifetime.
+ * BDD Scenario: access follows the store throughout the lifetime of its wallets and products.
  * Given two owners, a worker, a bank, and a store with a revenue wallet
  * When ownership changes while transfers are open, including a period without owners
  * Then only current owners may see or spend the same balance.
+ * Given a product with several SKUs in one store
+ * When a seller tries to list it in a second store through either catalogue route
+ * Then the product and every SKU stay in the original store under its current owners.
  */
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -14,6 +17,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import type {
+  ICatalogContext,
   IAccountWallet,
   IWalletOverview,
   IWalletResults,
@@ -435,7 +439,7 @@ it("lets either signed-in owner manage a store account without assigning a role"
   ).rejects.toBe(rollback);
 }, 120000);
 
-it("gives all current owners the store's product and attributes while a reseller controls only its offer", async () => {
+it("keeps all SKUs in one store and lets only current owners manage their product and attributes", async () => {
   const { subject, session } = await walletSessions();
   const rollback = new Error("Discard store catalogue");
   await expect(
@@ -480,11 +484,40 @@ it("gives all current owners the store's product and attributes while a reseller
         },
         prices,
       });
-      const resale = await create(seller, {
-        storeId: second.id,
+      const secondSku = await create(b, {
+        storeId: store.id,
         productId: product.id,
         prices,
       });
+      const link = { storeId: second.id, productId: product.id };
+      const response = await seller.request(shop(seller) + "/offers", "POST", {
+        data: { ...link, prices },
+      });
+      expect(response.status).toBe(409);
+      // The product still belongs to one store when the same person owns both.
+      await join(b, second.id);
+      const direct = await b.request(shop(b) + "/catalogue-mutations", "POST", {
+        data: {
+          entity: "stores-to-products",
+          method: "POST",
+          data: { ...link, sku: randomUUID() },
+        },
+      });
+      expect(direct.status).toBe(409);
+      const savedOffers = await ecommerce.storesToProducts.find({
+        params: {
+          filters: {
+            and: [{ column: "productId", method: "eq", value: product.id }],
+          },
+        },
+      });
+      expect(savedOffers.map((row) => row.id).sort()).toEqual(
+        [offer.id, secondSku.offer.id].sort(),
+      );
+      expect(savedOffers.map((row) => row.storeId)).toEqual([
+        store.id,
+        store.id,
+      ]);
       const update = async (who: Session, storeId: string, title: string) => {
         const saved = await ecommerce.product.findById({ id: product.id });
         return who.request(
@@ -515,11 +548,11 @@ it("gives all current owners the store's product and attributes while a reseller
       expect((await update(b, store.id, "Revised")).status).toBe(200);
       expect((await attribute(b, "product", product.id)).status).toBe(200);
       expect((await attribute(b, "offer", offer.id)).status).toBe(200);
-      expect((await attribute(seller, "offer", resale.offer.id)).status).toBe(
-        200,
-      );
+      expect(
+        (await attribute(seller, "offer", secondSku.offer.id)).status,
+      ).toBe(403);
       expect((await attribute(seller, "product", product.id)).status).toBe(403);
-      expect((await attribute(a, "offer", resale.offer.id)).status).toBe(403);
+      expect((await update(b, second.id, "Wrong store")).status).toBe(404);
       await members.delete({ id: first.id });
       expect((await update(a, store.id, "Stale")).status).toBe(403);
       expect((await attribute(a, "product", product.id)).status).toBe(403);
@@ -533,23 +566,19 @@ it("gives all current owners the store's product and attributes while a reseller
   ).rejects.toBe(rollback);
 }, 120000);
 
-it("keeps a legacy product under its confirmed store after the creator leaves and an offer is edited", async () => {
+it("gives the store's successor access to a legacy product even when its creator has a personal link", async () => {
   const { subject, session } = await walletSessions();
   const rollback = new Error("Discard legacy catalogue");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
       const owner = await session(),
-        successor = await session(),
-        reseller = await session();
+        successor = await session();
       const { ecommerce } = subject.modules;
       const {
         subjectsToEcommerceModuleStores: members,
         subjectsToEcommerceModuleProducts: products,
       } = subject.module;
       const store = await ecommerce.store.create({
-        data: { slug: randomUUID() },
-      });
-      const other = await ecommerce.store.create({
         data: { slug: randomUUID() },
       });
       const join = (who: Session, storeId: string) =>
@@ -562,7 +591,6 @@ it("keeps a legacy product under its confirmed store after the creator leaves an
         });
       const original = await join(owner, store.id);
       await join(successor, store.id);
-      await join(reseller, other.id);
       const item = await ecommerce.product.create({
         data: { slug: randomUUID(), kind: "digital", type: "one_off" },
       });
@@ -574,17 +602,14 @@ it("keeps a legacy product under its confirmed store after the creator leaves an
         },
       });
       const offers = ecommerce.storesToProducts;
-      const legacy = (storeId: string) =>
-        offers.create({
-          data: {
-            storeId,
-            productId: item.id,
-            sku: randomUUID(),
-            settings: { standalone: true },
-          },
-        });
-      const source = await legacy(store.id),
-        sale = await legacy(other.id);
+      const source = await offers.create({
+        data: {
+          storeId: store.id,
+          productId: item.id,
+          sku: randomUUID(),
+          settings: { standalone: true },
+        },
+      });
       const edit = (who: Session) =>
         who.request(
           who.path + "/ecommerce-module/catalogue-attributes",
@@ -598,33 +623,26 @@ it("keeps a legacy product under its confirmed store after the creator leaves an
             },
           },
         );
-      const changes = { settings: { standalone: true, managesProduct: true } };
-      const claim = await reseller.request(
-        reseller.path + "/ecommerce-module/catalogue-mutations",
-        "POST",
-        {
-          data: {
-            entity: "stores-to-products",
-            recordId: sale.id,
-            method: "PATCH",
-            data: changes,
-          },
-        },
-      );
-      expect(claim.status).toBe(200);
-      expect((await edit(reseller)).status).toBe(403);
-      expect((await edit(successor)).status).toBe(403);
-      await offers.update({ id: source.id, data: changes });
-      await expect(
-        offers.update({ id: sale.id, data: changes }),
-      ).rejects.toThrow("Another store manages this product");
+      expect((await edit(successor)).status).toBe(200);
       await offers.update({
         id: source.id,
         data: { settings: { standalone: true, closedForNewOrders: true } },
       });
       await members.delete({ id: original.id });
       expect((await edit(owner)).status).toBe(403);
-      expect((await edit(reseller)).status).toBe(403);
+      expect((await edit(successor)).status).toBe(200);
+      await offers.delete({ id: source.id });
+      const catalogue = (who: Session) =>
+        who.read<ICatalogContext>(
+          who.path + "/ecommerce-module/catalogue-context",
+        );
+      const current = await catalogue(successor);
+      expect(current.storeIdByProductId[item.id]).toBe(store.id);
+      expect(current.offers.map((row) => row.id)).not.toContain(source.id);
+      const former = await catalogue(owner);
+      expect(former.storeIdByProductId[item.id]).toBeUndefined();
+      expect(former.ownedProductIds).not.toContain(item.id);
+      expect((await edit(owner)).status).toBe(403);
       expect((await edit(successor)).status).toBe(200);
       throw rollback;
     }),

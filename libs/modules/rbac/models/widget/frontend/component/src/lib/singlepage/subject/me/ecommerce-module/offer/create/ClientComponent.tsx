@@ -22,7 +22,7 @@ export function Component(props: IClientProps) {
   const language = props.language ?? "en";
   const context = props.context;
   const create = subjectApi.ecommerceModuleOfferCreate();
-  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [requestedMode, setMode] = useState<"new" | "existing">("new");
   const [kind, setKind] = useState("physical");
   const [type, setType] = useState("one_off");
   const [productId, setProductId] = useState("");
@@ -76,10 +76,22 @@ export function Component(props: IClientProps) {
     );
   }
 
-  const selectedProduct =
-    mode === "new"
-      ? { kind, type }
-      : context.data.products.find((product) => product.id === productId);
+  const { products, ownedProductIds, storeIdByProductId } = context.data;
+  const ownedIds = new Set(ownedProductIds);
+  const availableProducts = storeId
+    ? products.filter((product) => {
+        const linkedStoreId = storeIdByProductId[product.id];
+        return (
+          ownedIds.has(product.id) &&
+          (!linkedStoreId || linkedStoreId === storeId)
+        );
+      })
+    : [];
+  const mode = availableProducts.length ? requestedMode : "new";
+  const existingProduct = availableProducts.find(
+    (product) => product.id === productId,
+  );
+  const selectedProduct = mode === "new" ? { kind, type } : existingProduct;
   const physical = kind.trim() === "physical";
   const showFormula = !physical || customFormula;
 
@@ -111,7 +123,7 @@ export function Component(props: IClientProps) {
     const parsed = catalogCreateOfferSchema.safeParse({
       formula: expression || undefined,
       storeId,
-      productId: mode === "existing" ? value("productId") : undefined,
+      productId: mode === "existing" ? existingProduct?.id : undefined,
       product:
         mode === "new"
           ? {
@@ -144,9 +156,7 @@ export function Component(props: IClientProps) {
         id: props.subjectId,
         data: parsed.data,
       });
-      setMessage(
-        `Offer created. SKU: ${result.offer.sku}. ${mode === "new" ? "You own the new product and this offer." : "The shared product keeps its current owner."}`,
-      );
+      setMessage(`Offer created. SKU: ${result.offer.sku}.`);
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -183,7 +193,10 @@ export function Component(props: IClientProps) {
                 Boolean(props.ecommerceModuleStoreId) ||
                 context.data.stores.length === 1
               }
-              onChange={(event) => setStoreSelection(event.target.value)}
+              onChange={(event) => {
+                setStoreSelection(event.target.value);
+                setProductId("");
+              }}
             >
               <option value="">Choose a writable store</option>
               {context.data.stores.map((store) => (
@@ -203,29 +216,30 @@ export function Component(props: IClientProps) {
               }
             >
               <option value="new">Create a new product</option>
-              <option value="existing">Use an existing product</option>
+              {availableProducts.length > 0 && (
+                <option value="existing">Use an existing product</option>
+              )}
             </select>
           </label>
           {mode === "existing" ? (
             <label className={label}>
-              Shared product
+              Existing product
               <select
                 className={field}
                 name="productId"
                 required
-                value={productId}
+                value={existingProduct?.id ?? ""}
                 onChange={(event) => setProductId(event.target.value)}
               >
                 <option value="">Choose a product</option>
-                {context.data.products.map((product) => (
+                {availableProducts.map((product) => (
                   <option key={product.id} value={product.id}>
                     {product.title?.en || product.adminTitle || product.slug}
                   </option>
                 ))}
               </select>
               <span className="text-xs font-normal text-muted-foreground">
-                The product owner manages its description. You control your
-                offer’s prices, formula, stock and services.
+                Each SKU can have its own prices, formula and stock.
               </span>
             </label>
           ) : (

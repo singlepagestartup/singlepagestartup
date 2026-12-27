@@ -12,10 +12,10 @@ A Product’s `kind` is an extensible text classification. Built-in behavior rec
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
 - `variant`: display variant.
-- `kind`: nonempty product classification (default: `physical`). The admin Product form saves the Product through its model SDK. Administrators
-  assign an account through the Subject–Product relation and add an offer through
-  the Store–Product relation. The seller’s Store operation creates the Product,
-  ownership grant and offer together.
+- `kind`: nonempty product classification (default: `physical`). The admin Product form saves the Product through its model SDK.
+  A seller can create a Product and its first offer together. All SKUs belong to
+  [one Store](../../relations/stores-to-products/README.md#product-management).
+  Each current owner of that Store can manage the Product.
 
 Both admin forms accept custom values.
 

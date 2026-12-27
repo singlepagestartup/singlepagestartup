@@ -24,10 +24,10 @@ An ordinary seller cannot transfer a Store by changing the Subject or Store end.
 The `default` and `hidden` variants remain presentation associations and grant no
 new catalogue ownership.
 
-Creating an offer for another seller’s Product does not transfer Product
-ownership. The [Subject seller API](../../models/subject/README.md) checks the
-Store grant independently of the Product grant and writes the complete offer
-graph in one transaction.
+All SKUs of one Product belong to the same Store. The
+[Subject seller API](../../models/subject/README.md#seller-catalogue) checks
+the Store and Product before creating the offer. PostgreSQL rejects a
+second Store even when the caller owns both Stores.
 
 `crm-manager` grants access to the selected Store’s CRM workspace. A
 `crm-manager-finance` grant includes permission to read task costs. `owner`

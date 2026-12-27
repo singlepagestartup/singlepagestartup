@@ -389,9 +389,6 @@ export class Service {
     const canEdit =
       access.canManageCatalog &&
       (await this.canOwn(subjectId, "store", scope.storeId));
-    const sharedProduct = allOffers.some(
-      ({ storeId }) => storeId !== scope.storeId,
-    );
     const canEditProduct =
       canEdit &&
       (await this.canOwn(subjectId, "product", product.id, scope.storeId));
@@ -459,7 +456,6 @@ export class Service {
         productPrices.get(product.id) ?? [],
       ),
       canEditProduct,
-      sharedProduct,
       ...(canEdit && {
         priceFormula: {
           expression:

@@ -99,6 +99,7 @@ const context = {
   ],
   links: [],
   ownedProductIds: [],
+  storeIdByProductId: {},
   attributes: [
     {
       id: "price",
@@ -326,7 +327,7 @@ test("unlimited stock removes the stock attribute while archiving only changes a
   expect(deleteAttribute).not.toHaveBeenCalled();
 });
 
-test("a store selling another owner's product cannot edit its delivery and add-on links", () => {
+test("a viewer without product access cannot edit delivery and add-on links", () => {
   openEditor();
   expect(screen.queryByRole("button", { name: "Add service link" })).toBeNull();
   expect(screen.getByRole("combobox", { name: "Owner" })).toHaveTextContent(

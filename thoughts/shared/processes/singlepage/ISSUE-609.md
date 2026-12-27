@@ -3,7 +3,7 @@ issue_number: 609
 issue_title: "RBAC. Разрешить нескольким Subject работать с одним Wallet по явно выданным правам"
 repository: singlepagestartup
 created_at: 2026-12-26T01:18:31Z
-last_updated: 2026-12-27T20:22:53Z
+last_updated: 2026-12-27T23:03:35Z
 status: active
 current_phase: complete
 ---
@@ -66,7 +66,7 @@ RBAC. Разрешить нескольким Subject работать с одн
 
 ## Incident Log
 
-<!-- incident-count: 9 -->
+<!-- incident-count: 11 -->
 
 ### Incident 1 — База миграции связи
 
@@ -167,6 +167,16 @@ RBAC. Разрешить нескольким Subject работать с одн
 - **Fix**: Очистка удаляет тестовые разрешения и роли. Проверки выдачи и отзыва роли купленного продукта сверяют покупателя и ID этой роли. В повторном прогоне прошли все 308 проверок RBAC. Дамп подтвердил отсутствие временных ролей и прав на счета.
 - **Preventive Action**: При выдаче прав в тестах проверять и результат операции, и удаление созданных записей RBAC.
 - **References**: [Проверка повторной оплаты](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/payment-retry/integration.spec.ts).
+
+### Incident 11 — Один товар в двух магазинах
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Каталог позволял добавить товар в другой магазин. При прямой вставке PostgreSQL тоже принимал вторую связь.
+- **Root Cause**: Строка `stores-to-products` обозначает отдельный SKU. При проверке доступа к карточке учитывался дополнительный флаг в предложении, и магазины могли разделять карточку.
+- **Fix**: По требованию пользователя у одного `productId` может быть только один `storeId`. Оба маршрута каталога проверяют принадлежность. Ограничение PostgreSQL действует и при импорте, и при одновременных записях. У одного магазина сохраняются все SKU этого товара.
+- **Preventive Action**: При проверке каталога создать два SKU в одном магазине и попытаться привязать тот же товар ко второму. Повторить с архивным SKU. Для двух магазинов создавать отдельные карточки товаров.
+- **References**: [Правило и порядок обновления](../../../../libs/modules/ecommerce/relations/stores-to-products/README.md#product-management), [интеграционный тест](../../../../libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/integration.spec.ts).
 
 ## Reusable Learnings
 

@@ -229,8 +229,8 @@ comes from the server quote; clients cannot change it.
 Product-only request resolves one eligible retail offer; zero or several offers
 require an explicit choice. Repeating an offer already on a primary line returns
 HTTP 409. A delivery or add-on service attached to another product can also be
-bought separately if its offer supports standalone purchase. Another store's
-offer for the same Product can have its own Order. Writes share the
+bought separately if its offer supports standalone purchase. Different Stores
+sell separate Products. Writes share the
 Subject lock and transaction, including stock checks across the buyer's other
 editable lines. Opening a cart does not reserve stock.
 
@@ -239,7 +239,7 @@ editable lines. Opening a cart does not reserve stock.
 contains `offerId`, quantity, `currencyId`, destination and selected service offer
 IDs with quantities. Each request accepts one selection and one destination for
 the entire quantity. Previously saved orders remain individually editable. The cart uses
-`save` when a buyer changes a service, store, quantity, currency or destination.
+`save` when a buyer changes a service, SKU, quantity, currency or destination.
 If the saved quote is out of date, an open cart automatically saves the complete
 selection at the current price. Checkout waits for the updated order total.
 The server quotes that selection, checks `expectedSelectionUpdatedAt` and writes
@@ -287,7 +287,7 @@ The compact price displays the server's `unitAmount`. The receipt includes
 quantity totals and selected services.
 
 Retail offers for the same product share the product's delivery methods and
-add-ons. Changing the selling store preserves eligible service offers, their
+add-ons. Changing the SKU preserves eligible service offers, their
 quantities and the destination. The server recalculates the receipt for the
 new retail offer. A service can have a different provider from the seller.
 
@@ -1563,11 +1563,14 @@ affected records and writes the offer and its relations in one transaction.
 A signed-in Subject creates an offer through `ecommerceModuleOfferCreate`
 (`POST /:id/ecommerce-module/offers`). The operation accepts either an existing
 Product or a new Product, its formula, prices, stock and offer settings.
-For a new Product, the creating Store manages the card through the
-[offer relationship](../../../ecommerce/relations/stores-to-products/README.md).
+Each Product can have several SKUs in [one Store](../../../ecommerce/relations/stores-to-products/README.md#product-management).
 Every current owner of that Store may edit the Product and its attributes.
-A reseller controls the offer, price and stock in its own Store. Changing the
-price formula checks the saved expression and reports concurrent edits.
+A seller can add a SKU in the same Store or list a standalone Product they own.
+The offer and catalogue mutation routes reject a second Store with HTTP 409.
+The catalogue context returns `storeIdByProductId` for the seller's managed
+Products with a Store. The editor uses it to keep each Product in the right
+Store even if all its SKUs are archived. The archived offers stay private.
+Formula updates check the saved expression and report concurrent edits.
 
 The store product form links each selected directory attribute to the new
 offer through `stores-to-products-to-attributes`. The editor uses the offer ID
@@ -1591,16 +1594,15 @@ Subject as its owner.
 Ownership grants require an administrator. All seller routes pass the normal
 permission check, require a signed-in caller matching `:id`, then verify
 catalogue ownership in the Subject service. Sellers create a Product through the
-Store offer operation, which saves the Product, offer, prices and ownership
-links in one transaction.
+Store offer operation, which saves the Product, offer and prices in one transaction.
 
 Admin v2 uses the SDK of the model or relation being edited. The API checks
 the permission for the HTTP method and path. An exact CRUD permission with
 no roles makes that operation public, including catalogue and ownership
 writes. Assign a role to restrict the operation. In the default configuration
 the admin role holds the wildcard grant. Saving the Product form creates one
-Product. An administrator can assign
-its owner later through the Subject–Product relation form. Direct Attribute
+Product. An administrator can assign a standalone Product to a Subject
+through the Subject–Product relation form. Direct Attribute
 edits use the model’s validation. The seller’s stock operation also checks
 outstanding reservations.
 
@@ -1679,7 +1681,7 @@ existing policies.
    You can select physical goods, downloads, services and subscriptions
    from several stores. Changing the filter keeps your selections.
    The article stays with its author profile and links directly to the
-   selected products. A product sold in several stores appears only once.
+   selected products. Each product appears once regardless of the number of SKUs.
 3. A reader needs any one of the selected products. For example, select
    Basic and Advanced for articles 1 and 2, then only Advanced for 3 and 4.
    Basic opens the first two articles. Advanced opens all four. A one-time

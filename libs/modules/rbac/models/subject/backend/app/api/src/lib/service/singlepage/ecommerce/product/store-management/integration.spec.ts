@@ -290,7 +290,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
       subjectId: owner.id,
       data: {
         storeId: otherStore.id,
-        productId,
+        product: { title: { en: "Other desk" }, kind: "physical" },
         prices,
       },
     });
@@ -464,7 +464,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
     );
     const otherDetail = await subject.storeProducts.detail(
       owner.id,
-      { storeId: otherStore.id, productId },
+      { storeId: otherStore.id, productId: foreign.product.id },
       undefined,
       true,
     );
