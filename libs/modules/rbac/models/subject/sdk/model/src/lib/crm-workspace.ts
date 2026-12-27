@@ -288,7 +288,6 @@ export interface ICrmWorkspaceStore {
   canManageTasks?: boolean;
   canManageEmployees: boolean;
   canManageProviderSettings?: boolean;
-  canViewStoreWallets?: boolean;
 }
 export interface ICrmWorkspaceStoreListItem extends ICrmWorkspaceStore {
   productCount: number;

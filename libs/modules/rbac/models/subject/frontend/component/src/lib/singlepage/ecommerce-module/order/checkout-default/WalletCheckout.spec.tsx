@@ -86,7 +86,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
           {
             id: mockIds.wallet,
             title: "Everyday",
-            actions: ["payment", "payment-confirm"],
             primary: true,
             bank: null,
             mode: "single",

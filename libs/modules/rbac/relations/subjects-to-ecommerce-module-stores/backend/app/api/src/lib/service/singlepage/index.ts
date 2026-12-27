@@ -5,9 +5,42 @@ import { createService as createCustomers } from "@sps/rbac/relations/subjects-t
 import type { Repository } from "../../repository";
 import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
 
+type IStoreMembership = Pick<
+  typeof Table.$inferSelect,
+  "subjectId" | "ecommerceModuleStoreId" | "variant"
+>;
+type TOwnerChange = (storeId: string, subjectId: string) => Promise<void>;
+
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  // CRUDService.withRepository shares this binding with scoped service instances.
+  private readonly ownerBinding: { change?: TOwnerChange } = {};
+
+  configureOwnerChange(callback: TOwnerChange) {
+    this.ownerBinding.change = callback;
+  }
+
+  async ownerChanged(row: IStoreMembership) {
+    if (row.variant === "owner") {
+      await this.ownerBinding.change?.(
+        row.ecommerceModuleStoreId,
+        row.subjectId,
+      );
+    }
+  }
+
+  protected override insert(data: Record<string, unknown>) {
+    if (data.variant !== "owner" || !this.ownerBinding.change) {
+      return super.insert(data);
+    }
+    return this.repository.inTransaction(async () => {
+      const membership = await super.insert(data);
+      await this.ownerChanged(membership);
+      return membership;
+    });
+  }
+
   protected override async beforeLifecycleChange(
     _action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
@@ -152,11 +185,28 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     data: Partial<typeof Table.$inferSelect>;
   }) {
     this.assertOrdinaryRole(props.data);
-    const current = await this.findById({ id: props.id });
-    if (current) {
+    return this.repository.inTransaction(async () => {
+      const locked = await this.repository.lockRecord(props.id);
+      if (!locked) {
+        return null;
+      }
+      const current = await this.findById({ id: props.id });
+      if (!current) {
+        return null;
+      }
       this.assertOrdinaryRole(current);
-    }
-    return super.update(props);
+      const next = await super.update(props);
+      if (
+        next &&
+        (current.variant !== next.variant ||
+          current.subjectId !== next.subjectId ||
+          current.ecommerceModuleStoreId !== next.ecommerceModuleStoreId)
+      ) {
+        await this.ownerChanged(current);
+        await this.ownerChanged(next);
+      }
+      return next;
+    });
   }
 
   override async delete(props: IDeleteRecord) {

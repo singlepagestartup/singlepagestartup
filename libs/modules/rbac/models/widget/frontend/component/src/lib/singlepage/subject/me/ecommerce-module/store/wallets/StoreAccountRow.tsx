@@ -49,8 +49,7 @@ export interface IStoreAccountItem {
   bank?: IStoreSettlementWallet["bank"];
   balances: IStoreSettlementWallet["balances"];
   assignments: IAccountAssignment[];
-  canOpenWallet?: boolean;
-  actions: string[];
+  settlement?: boolean;
 }
 
 interface IStoreAccountRowProps {
@@ -61,14 +60,12 @@ interface IStoreAccountRowProps {
 }
 
 interface IAssignmentProps extends IAccountAssignment {
-  canDisconnect: boolean;
   language: string;
   onDisconnect: IStoreAccountRowProps["onDisconnect"];
 }
 
 const AccountAssignment = memo(function AccountAssignment({
   assignment,
-  canDisconnect,
   code,
   language,
   onDisconnect,
@@ -121,7 +118,7 @@ const AccountAssignment = memo(function AccountAssignment({
         variant="outline"
         className={secondaryClass}
         aria-label={[disconnectLabel, label, code].filter(Boolean).join(" · ")}
-        disabled={disconnecting || !canDisconnect}
+        disabled={disconnecting}
         onClick={disconnect}
       >
         {disconnecting
@@ -168,7 +165,7 @@ export const StoreAccountRow = memo(function StoreAccountRow({
             </p>
           )}
         </div>
-        {account.canOpenWallet && (
+        {account.settlement && (
           <Link
             className={secondaryClass}
             href={
@@ -208,9 +205,6 @@ export const StoreAccountRow = memo(function StoreAccountRow({
                   <AccountAssignment
                     key={assignment.id}
                     assignment={assignment}
-                    canDisconnect={account.actions.includes(
-                      "end-assignment:" + assignment.id,
-                    )}
                     code={balance.code}
                     language={language}
                     onDisconnect={onDisconnect}
@@ -265,9 +259,6 @@ export const StoreAccountRow = memo(function StoreAccountRow({
             <AccountAssignment
               key={assignment.id}
               assignment={assignment}
-              canDisconnect={account.actions.includes(
-                "end-assignment:" + assignment.id,
-              )}
               code={code}
               language={language}
               onDisconnect={onDisconnect}

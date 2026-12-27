@@ -1,7 +1,7 @@
 /**
- * BDD Scenario: a store owner funds a settlement account from a personal wallet.
+ * BDD Scenario: a customer funds a settlement account from a personal wallet.
  * Given a transfer offer and two pending quotes for the same store
- * When the owner confirms one quote twice and the store changes accounts
+ * When the customer confirms one quote twice and the store changes accounts
  * Then the bank returns the accepted receipt once and refuses the other quote.
  */
 import { randomUUID } from "node:crypto";
@@ -24,7 +24,7 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-it("credits the selected store payout wallet once from the signed-in owner's USD wallet", async () => {
+it("credits the selected store payout wallet once from the non-owner's USD wallet", async () => {
   const rollback = new Error("Roll back the store transfer fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
@@ -46,7 +46,11 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
         store.id,
         owner.id,
       );
-      const source = await open(owner.id);
+      const sender = await session();
+      const source = await open(sender.id);
+      expect(
+        (await sender.request(sender.store(store.id) + "/wallets")).status,
+      ).toBe(403);
       await billing.walletsToCurrencies.applyDelta(source, usd.id, "3");
       const product = await ecommerce.product.create({
         data: { kind: "service", type: "one_off", slug: randomUUID() },
@@ -83,9 +87,9 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
       ]);
 
       const funding =
-        owner.wallets + "/" + source + "/store-funding/" + store.id;
+        sender.wallets + "/" + source + "/store-funding/" + store.id;
       const createQuote = () =>
-        owner.read<IAccountQuote>(funding + "/quote", "POST", {
+        sender.read<IAccountQuote>(funding + "/quote", "POST", {
           recipientWalletId: storeWallet,
           currencyId: usd.id,
           targetCurrencyId: usd.id,
@@ -104,10 +108,10 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
         quoteId: quote.id,
         operationKey: randomUUID(),
       } as const;
-      const receipt = await owner.read(funding + "/confirm", "POST", confirm);
+      const receipt = await sender.read(funding + "/confirm", "POST", confirm);
       expect(receipt).toHaveProperty("receiptId");
       await expect(
-        owner.read(funding + "/confirm", "POST", confirm),
+        sender.read(funding + "/confirm", "POST", confirm),
       ).resolves.toEqual(receipt);
       await expect(read()).resolves.toEqual([
         expect.objectContaining({
@@ -131,14 +135,14 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
         });
       }
       await expect(
-        owner.read(funding + "/confirm", "POST", {
+        sender.read(funding + "/confirm", "POST", {
           ...confirm,
           quoteId: pendingQuote.id,
           operationKey: randomUUID(),
         }),
       ).rejects.toThrow(/assignment|destination|settlement wallet/i);
       await expect(
-        owner.read(funding + "/confirm", "POST", confirm),
+        sender.read(funding + "/confirm", "POST", confirm),
       ).resolves.toEqual(receipt);
       expect(
         (await billing.transaction.availableBalance(replacement, usd.id))

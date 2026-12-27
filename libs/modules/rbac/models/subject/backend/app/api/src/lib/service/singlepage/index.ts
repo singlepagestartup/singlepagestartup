@@ -9,6 +9,8 @@ import { createService as createExecutionStages } from "@sps/rbac/relations/exec
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "../startup/billing/work-payment";
+import { Service as StoreAdministrators } from "../startup/billing/store-administrators";
+import { Service as WalletPermissions } from "../startup/billing/wallet-permissions";
 import { Service as ProtectedContent } from "../startup/protected-content";
 import { Service as RecordAccess } from "../startup/record-access";
 import { Service as RecordPermissionsMigration } from "../startup/record-permissions-migration";
@@ -18,6 +20,49 @@ import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { Service as OrderPaymentDispatch } from "../startup/ecommerce/order/payment-dispatch";
 import { Service as Notify } from "../startup/notify";
 import type { IExecuteProps as INotifyProps } from "./notify";
+import { Service as Wallets } from "../startup/billing-module/wallet/find";
+import { Service as CreateWallet } from "../startup/billing-module/wallet/create";
+import { Service as StoreWallets } from "../startup/ecommerce-module/store/id/billing-module/wallet/find";
+import { Service as StoreWalletAssignments } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/find";
+import { Service as CreateStoreRevenueAccount } from "../startup/ecommerce-module/store/id/billing-module/revenue-account/create";
+import { Service as AssignStoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/create";
+import { Service as EndStoreWalletAssignment } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/id/end";
+import { Service as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
+import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
+import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
+import { Service as WalletHistory } from "../startup/billing-module/wallet/id/history";
+import { Service as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
+import { Service as StartWalletServicing } from "../startup/billing-module/wallet/id/servicing/start";
+import { Service as EndWalletServicing } from "../startup/billing-module/wallet/id/servicing/id/end";
+import { Service as QuoteWalletTransfer } from "../startup/billing-module/wallet/id/transfer/quote";
+import { Service as ConfirmWalletTransfer } from "../startup/billing-module/wallet/id/transfer/confirm";
+import { Service as QuoteWalletExchange } from "../startup/billing-module/wallet/id/exchange/quote";
+import { Service as ConfirmWalletExchange } from "../startup/billing-module/wallet/id/exchange/confirm";
+import { Service as QuoteWalletFunding } from "../startup/billing-module/wallet/id/store-funding/id/quote";
+import { Service as ConfirmWalletFunding } from "../startup/billing-module/wallet/id/store-funding/id/confirm";
+import { Service as PrepareWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/prepare";
+import { Service as ConfirmWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/confirm";
+import { Service as StoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet/find-by-id";
+import { Service as StoreWalletHistory } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/history";
+import { Service as UpdateStoreWalletCurrencyPolicy } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/currency-policy/update";
+import { Service as StartStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/start";
+import { Service as EndStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/id/end";
+import { Service as QuoteStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/quote";
+import { Service as ConfirmStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/confirm";
+import { Service as QuoteStoreWalletExchange } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/exchange/quote";
+import { Service as ConfirmStoreWalletExchange } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/exchange/confirm";
+import { Service as QuoteStoreWalletFunding } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/store-funding/id/quote";
+import { Service as ConfirmStoreWalletFunding } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/store-funding/id/confirm";
+import { Service as QuoteStoreWalletPayout } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/payout/quote";
+import { Service as ConfirmStoreWalletPayout } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/payout/confirm";
+import { Service as PrepareStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/prepare";
+import { Service as ConfirmStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/confirm";
+import { Service as CheckoutWalletOptions } from "../startup/ecommerce-module/order/id/wallet-option";
+import { Service as CancelSubscriptionRenewal } from "../startup/ecommerce-module/order/id/subscription-renewal/cancel";
+import { Service as OrderPayments } from "../startup/ecommerce-module/order/id/payment/find";
+import { Service as StoreOrderPayments } from "../startup/ecommerce-module/store/id/order/id/payment/find";
+import { Service as AllocateOrderPayout } from "../startup/ecommerce-module/store/id/order/id/payout-allocation/create";
+import { Service as RecordOrderWorkExpense } from "../startup/ecommerce-module/store/id/order/id/work-expense/create";
 import { Service as OrderPaymentCheck } from "../startup/ecommerce/order/payment-check";
 import { Service as StripeOrderPayment } from "../startup/ecommerce/order/stripe-payment";
 import { Service as ProviderPeriod } from "../startup/ecommerce/order/provider-period";
@@ -289,6 +334,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       if (await link.hasStoredLink("subjectId", id)) return true;
     }
     return false;
+  }
+
+  get storeAdministrators() {
+    return new StoreAdministrators(this);
+  }
+
+  get walletPermissions() {
+    return new WalletPermissions(this);
   }
 
   get protectedContent() {
@@ -1019,6 +1072,181 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get ecommerceModuleOrderPaymentDispatch() {
     return new OrderPaymentDispatch(this.modules.ecommerce.order.paymentIntent);
+  }
+
+  get billingModuleWalletFind() {
+    return new Wallets(this);
+  }
+
+  get billingModuleWalletCreate() {
+    return new CreateWallet(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletFind() {
+    return new StoreWallets(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletAssignmentFind() {
+    return new StoreWalletAssignments(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleRevenueAccountCreate() {
+    return new CreateStoreRevenueAccount(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletAssignmentCreate() {
+    return new AssignStoreWallet(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletAssignmentIdEnd() {
+    return new EndStoreWalletAssignment(this);
+  }
+
+  get ecommerceModuleStoreIdOfferIdPriceCreate() {
+    return new PublishOfferPrice(this);
+  }
+
+  get ecommerceModuleStoreIdOfferIdPriceHistory() {
+    return new OfferPriceHistory(this);
+  }
+
+  get billingModuleWalletFindById() {
+    return new Wallet(this);
+  }
+
+  get billingModuleWalletIdHistory() {
+    return new WalletHistory(this);
+  }
+
+  get billingModuleWalletIdCurrencyPolicyUpdate() {
+    return new UpdateWalletCurrencyPolicy(this);
+  }
+
+  get billingModuleWalletIdServicingStart() {
+    return new StartWalletServicing(this);
+  }
+
+  get billingModuleWalletIdServicingIdEnd() {
+    return new EndWalletServicing(this);
+  }
+
+  get billingModuleWalletIdTransferQuote() {
+    return new QuoteWalletTransfer(this);
+  }
+
+  get billingModuleWalletIdTransferConfirm() {
+    return new ConfirmWalletTransfer(this);
+  }
+
+  get billingModuleWalletIdExchangeQuote() {
+    return new QuoteWalletExchange(this);
+  }
+
+  get billingModuleWalletIdExchangeConfirm() {
+    return new ConfirmWalletExchange(this);
+  }
+
+  get billingModuleWalletIdStoreFundingIdQuote() {
+    return new QuoteWalletFunding(this);
+  }
+
+  get billingModuleWalletIdStoreFundingIdConfirm() {
+    return new ConfirmWalletFunding(this);
+  }
+
+  get billingModuleWalletIdOrderIdPaymentPrepare() {
+    return new PrepareWalletPayment(this);
+  }
+
+  get billingModuleWalletIdOrderIdPaymentConfirm() {
+    return new ConfirmWalletPayment(this, this.ecommerceOrderProceedService);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletFindById() {
+    return new StoreWallet(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdHistory() {
+    return new StoreWalletHistory(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdCurrencyPolicyUpdate() {
+    return new UpdateStoreWalletCurrencyPolicy(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdServicingStart() {
+    return new StartStoreWalletServicing(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdServicingIdEnd() {
+    return new EndStoreWalletServicing(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdTransferQuote() {
+    return new QuoteStoreWalletTransfer(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdTransferConfirm() {
+    return new ConfirmStoreWalletTransfer(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdExchangeQuote() {
+    return new QuoteStoreWalletExchange(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdExchangeConfirm() {
+    return new ConfirmStoreWalletExchange(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdStoreFundingIdQuote() {
+    return new QuoteStoreWalletFunding(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdStoreFundingIdConfirm() {
+    return new ConfirmStoreWalletFunding(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdPayoutQuote() {
+    return new QuoteStoreWalletPayout(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdPayoutConfirm() {
+    return new ConfirmStoreWalletPayout(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdOrderIdPaymentPrepare() {
+    return new PrepareStoreWalletPayment(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdOrderIdPaymentConfirm() {
+    return new ConfirmStoreWalletPayment(
+      this,
+      this.ecommerceOrderProceedService,
+    );
+  }
+
+  get ecommerceModuleOrderIdWalletOption() {
+    return new CheckoutWalletOptions(this);
+  }
+
+  get ecommerceModuleOrderIdSubscriptionRenewalCancel() {
+    return new CancelSubscriptionRenewal(this);
+  }
+
+  get ecommerceModuleOrderIdPaymentFind() {
+    return new OrderPayments(this);
+  }
+
+  get ecommerceModuleStoreIdOrderIdPaymentFind() {
+    return new StoreOrderPayments(this);
+  }
+
+  get ecommerceModuleStoreIdOrderIdPayoutAllocationCreate() {
+    return new AllocateOrderPayout(this);
+  }
+
+  get ecommerceModuleStoreIdOrderIdWorkExpenseCreate() {
+    return new RecordOrderWorkExpense(this);
   }
 
   get ecommerceModuleOrderPaymentCheck() {

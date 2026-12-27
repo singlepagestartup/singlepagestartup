@@ -82,7 +82,6 @@ async function request<T>(
     credentials: "include",
     method,
     headers,
-    cache: "no-store",
     body: method === "GET" ? undefined : JSON.stringify(fields),
   });
   const payload = await responsePipe<{ data: T }>({ res });

@@ -22,6 +22,7 @@ interface IStoreAccess {
 }
 
 export interface IStoreSession {
+  subjectId?: string;
   access?: IStoreAccess;
   pending?: boolean;
   retry?: () => void;
@@ -78,6 +79,7 @@ function ResolvedAccess({
     ? undefined
     : stores.data?.find(({ id }) => id === storeId);
   return children({
+    subjectId: subject.id,
     access: store ? { subjectId: subject.id, subject, store } : undefined,
     pending: stores.isPending,
     retry: stores.isError && !denied ? () => void stores.refetch() : undefined,
@@ -130,7 +132,7 @@ export function StoreSection({
       language={language}
       isServer={false}
       variant="authentication-me-default"
-      waitForAuthenticationInit={Boolean(canOpen)}
+      waitForAuthenticationInit={section === "wallets" || Boolean(canOpen)}
       fallback={render({}, false)}
       skeleton={render({ pending: true })}
     >

@@ -10,9 +10,6 @@ import {
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   new RegExp(`^/api/rbac/subjects${UUID_PATH_SUFFIX_REGEX.source}`),
   /^\/api\/rbac\/subjects\/authentication\/me\/?$/i,
-  /^\/api\/rbac\/subjects\/[^/]+\/(?:ecommerce-module\/stores\/[^/]+\/)?billing-module\/wallets(?:\/[^/]+(?:\/history)?)?\/?$/i,
-  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/(?:billing-module\/wallet-assignments|offers\/[^/]+\/price-history)\/?$/i,
-  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/(?:stores\/[^/]+\/)?orders\/[^/]+\/(?:wallet-options|payments)\/?$/i,
   RBAC_DIAGNOSTICS_READ_PATH,
   /^\/api\/rbac\/subjects\/[^/]+\/blog-module\/publications\/?$/i,
   /^\/api\/rbac\/subjects\/blog-module\/articles\/[^/]+\/private-files\/?$/i,

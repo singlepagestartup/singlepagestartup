@@ -6,9 +6,7 @@ import { Select } from "@sps/ui-adapter";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   storeWalletsSchema,
-  type IAccountOffer,
   type IAccountWallet,
-  type IStoreSettlementWallet,
   type IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import { WalletOperation } from "./WalletOperation";
@@ -19,6 +17,7 @@ interface IProps extends IWalletFundingRequest {
   language: string;
   overview: IWalletOverview;
   onSourceChange: (walletId: string, currencyId: string) => void;
+  onDenied?: (message: string) => void;
   onSuccess: () => void;
   onReceipt: (storeId: string, walletId: string, receiptId: string) => void;
 }
@@ -31,63 +30,34 @@ export function WalletFunding({
   language,
   overview,
   onSourceChange,
+  onDenied,
   onSuccess,
   onReceipt,
 }: IProps) {
   const ru = language === "ru";
   const [selectedStoreId, setSelectedStoreId] = useState("");
-  const stores = overview.stores.filter((store) => store.id !== storeId);
+  const stores = (overview.stores ?? []).filter(
+    (store) => store.id !== storeId,
+  );
   const sourceStoreId = stores.find(
     (store) => store.id === selectedStoreId,
   )?.id;
-  const request = { storeId } as const;
-  const canRead = Boolean(
-    recipientWalletId &&
-    currencyId &&
-    storeWalletsSchema.safeParse(request).success,
-  );
-  const storeWallets = subjectApi.storeWallets({
-    id: subjectId,
-    data: request,
-    enabled: canRead,
-  });
   const sourceWallets = subjectApi.storeWallets({
     id: subjectId,
     data: { storeId: sourceStoreId ?? "" },
-    enabled: Boolean(sourceStoreId && canRead),
+    enabled: Boolean(sourceStoreId),
   });
-  const status = (storeWallets.error as { status?: number } | null)?.status;
-  const accessDenied = status === 401 || status === 403;
-  const recipient = storeWallets.data?.find(
-    (wallet) => wallet.id === recipientWalletId,
-  );
-  const currency = recipient?.balances.find(
-    (balance) => balance.currencyId === currencyId && balance.roles.length > 0,
-  );
-  if (canRead && storeWallets.isPending) {
-    return (
-      <p role="status">
-        {ru ? "Загружаем счёт магазина…" : "Loading store account…"}
-      </p>
-    );
-  }
-  if (!canRead || accessDenied || !recipient || !currency?.acceptsTransfers) {
+  const currency = overview.currencies.find((row) => row.id === currencyId);
+  if (
+    !recipientWalletId ||
+    !currency ||
+    !storeWalletsSchema.safeParse({ storeId }).success
+  ) {
     return (
       <p role="alert">
         {ru
-          ? "Расчётный счёт магазина недоступен."
-          : "The store settlement account is unavailable."}
-      </p>
-    );
-  }
-
-  const bank = recipient.bank;
-  if (!bank) {
-    return (
-      <p role="status">
-        {ru
-          ? "У счёта магазина нет обслуживающего банка."
-          : "The store account has no servicing bank."}
+          ? "Проверьте реквизиты для пополнения счёта магазина."
+          : "Check the store funding details."}
       </p>
     );
   }
@@ -109,39 +79,73 @@ export function WalletFunding({
   const possibleSources = sourceStoreId
     ? (sourceWallets.data ?? [])
     : overview.wallets;
-  const sources = possibleSources.filter(
+  const candidates = possibleSources.filter(
     (wallet) =>
-      wallet.actions.includes("store-funding:" + storeId) &&
-      wallet.id !== recipient.id &&
-      wallet.bank?.id === bank.id &&
+      wallet.id !== recipientWalletId &&
+      wallet.bank &&
       wallet.allowedCurrencyIds?.includes(currencyId),
   );
-  if (!sources.length) {
+  if (sourceStoreId && sourceWallets.isError)
     return (
       <>
-        {" "}
         {selector}
-        <p role="status">
+        <p role="alert">
           {ru
-            ? `Для пополнения нужен счёт в ${currency.code} в банке «${bank.title}».`
-            : `Choose an account in ${currency.code} at ${bank.title}.`}
+            ? "Не удалось открыть счета для списания."
+            : "Could not read the source accounts."}
         </p>
       </>
     );
-  }
+  if (sourceStoreId && sourceWallets.isPending)
+    return (
+      <>
+        {selector}
+        <p role="status">{ru ? "Загружаем счета…" : "Loading accounts…"}</p>
+      </>
+    );
+  if (!candidates.length)
+    return (
+      <>
+        {selector}
+        <p role="status">
+          {ru
+            ? `Выберите другой источник или подключите к банку счёт в ${currency.code}.`
+            : `Choose another source or connect a ${currency.code} account to a bank.`}
+        </p>
+      </>
+    );
   const offers = overview.offers.filter(
     (offer) =>
-      offer.storeId === bank.id &&
       offer.baseCurrencyId === currencyId &&
       offer.quoteCurrencyId === currencyId,
   );
-  if (!offers.length) {
+  const sources = candidates.filter((wallet) =>
+    offers.some((offer) => offer.storeId === wallet.bank?.id),
+  );
+  if (!sources.length) {
+    const matchingBank = candidates.find((wallet) =>
+      overview.offers.some((offer) => offer.storeId === wallet.bank?.id),
+    )?.bank;
+    if (matchingBank)
+      return (
+        <>
+          {selector}
+          <p role="status">
+            {ru
+              ? `У банка «${matchingBank.title}» нет тарифа на перевод в ${currency.code}.`
+              : `${matchingBank.title} has no transfer offer in ${currency.code}.`}
+          </p>
+        </>
+      );
     return (
-      <p role="status">
-        {ru
-          ? `Банк «${bank.title}» не предлагает переводы в ${currency.code}.`
-          : `${bank.title} has no transfer offer in ${currency.code}.`}
-      </p>
+      <>
+        {selector}
+        <p role="status">
+          {ru
+            ? `У выбранных банков нет тарифа на перевод в ${currency.code}.`
+            : `No transfer offer is available in ${currency.code} from these banks.`}
+        </p>
+      </>
     );
   }
   return (
@@ -152,12 +156,12 @@ export function WalletFunding({
         subjectId={subjectId}
         storeId={storeId}
         language={language}
-        recipient={recipient}
+        recipientWalletId={recipientWalletId}
         currencyId={currencyId}
-        currencyCode={currency.code}
         overview={overview}
         sources={sources}
         offers={offers}
+        onDenied={onDenied}
         onSourceChange={onSourceChange}
         onSuccess={onSuccess}
         onReceipt={onReceipt}
@@ -174,26 +178,26 @@ interface IFundingTransferProps extends Pick<
   | "currencyId"
   | "overview"
   | "onSourceChange"
+  | "onDenied"
   | "onSuccess"
   | "onReceipt"
 > {
-  recipient: IStoreSettlementWallet;
-  currencyCode: string;
+  recipientWalletId: string;
   sources: IAccountWallet[];
-  offers: IAccountOffer[];
+  offers: IWalletOverview["offers"];
 }
 
 function FundingTransfer({
   subjectId,
   storeId,
   language,
-  recipient,
+  recipientWalletId,
   currencyId,
-  currencyCode,
   overview,
   sources,
   offers,
   onSourceChange,
+  onDenied,
   onSuccess,
   onReceipt,
 }: IFundingTransferProps) {
@@ -216,10 +220,17 @@ function FundingTransfer({
     () => onSourceChange(sourceId, currencyId),
     [sourceId, currencyId, onSourceChange],
   );
+  const bankOffers = offers.filter(
+    (offer) => offer.storeId === source.bank?.id,
+  );
+  const currencyCode = overview.currencies.find(
+    (currency) => currency.id === currencyId,
+  )?.code;
   const sourceLabel = ru ? "Списать со счёта" : "Pay from account";
   return (
     <WalletOperation
-      key={JSON.stringify([source.id, source.actions])}
+      key={source.id}
+      onDenied={onDenied}
       subjectId={subjectId}
       language={language}
       wallet={source}
@@ -227,10 +238,10 @@ function FundingTransfer({
       currencyId={currencyId}
       currencies={overview.currencies}
       kind="transfer"
-      offers={offers}
+      offers={bankOffers}
       funding={{
         storeId,
-        recipient,
+        recipient: { id: recipientWalletId, title: recipientWalletId },
         hasAvailableFunds: Number(available(source)) > 0,
         sourceSelector: (
           <label className="grid min-w-0 content-start gap-1 text-sm font-medium">

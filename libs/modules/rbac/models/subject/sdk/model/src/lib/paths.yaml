@@ -2770,7 +2770,7 @@ paths:
       security:
         - {bearerAuth: []}
       responses:
-        "200": {description: "Personal balances, permitted wallet actions, store choices and bank offers. Read receipts through walletHistory."}
+        "200": {description: "Personal balances, store choices and bank offers. Read receipts through walletHistory."}
         "401": {description: Sign in as the subject specified in the path.}
         "403": {description: Permission or resource access denied}
     post:
@@ -2816,7 +2816,7 @@ paths:
       security:
         - {bearerAuth: []}
       responses:
-        "200": {description: Settlement accounts in this store. Each wallet ID occurs once. Balances include their currency roles and allowed actions.}
+        "200": {description: Settlement accounts in this store. Each wallet ID occurs once. Rows include settlement roles by currency.}
         "401": {description: Sign in as the subject specified in the path.}
         "403": {description: Permission or resource access denied}
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallet-assignments:
@@ -3024,7 +3024,7 @@ paths:
       security:
         - {bearerAuth: []}
       responses:
-        "200": {description: "Current balances, bank and allowed wallet actions"}
+        "200": {description: "Current balances and servicing bank"}
         "401": {description: Sign in as the subject specified in the path.}
         "403": {description: Permission or resource access denied}
   /rbac/subjects/{id}/billing-module/wallets/{walletId}/history:
@@ -3487,7 +3487,7 @@ paths:
       security:
         - {bearerAuth: []}
       responses:
-        "200": {description: "Current balances, bank and allowed wallet actions"}
+        "200": {description: "Current balances and servicing bank"}
         "401": {description: Sign in as the subject specified in the path.}
         "403": {description: Permission or resource access denied}
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/history:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, type ComponentProps } from "react";
+import { useCallback, useState, type ComponentProps } from "react";
 import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
 import {
   route as walletRoute,
@@ -28,14 +28,28 @@ function WalletAccountForm({
   language,
 }: IWalletAccountFormProps) {
   const accounts = subjectApi.wallets({ id: subjectId });
+  const [denial, setDenial] = useState("");
   const refresh = useCallback(() => {
+    setDenial("");
     void invalidateRouteQueries(queryClient, ownershipRoute);
     void invalidateRouteQueries(queryClient, walletPopulateRoute);
     void invalidateRouteQueries(queryClient, walletRoute);
   }, []);
 
   if (accounts.isError) {
-    return <p role="alert">Couldn’t load wallet settings.</p>;
+    const status = (accounts.error as { status?: number } | null)?.status;
+    const ru = language === "ru";
+    return (
+      <p role="alert">
+        {status === 401 || status === 403
+          ? ru
+            ? "Доступ к настройкам счёта запрещён."
+            : "Access denied to account settings."
+          : ru
+            ? "Не удалось загрузить настройки счёта."
+            : "Could not load account settings."}
+      </p>
+    );
   }
   if (!accounts.data) {
     return <p role="status">Loading wallet settings…</p>;
@@ -47,24 +61,28 @@ function WalletAccountForm({
     return null;
   }
   return (
-    <AccountPolicy
-      key={JSON.stringify([
-        subjectId,
-        wallet?.id,
-        wallet?.actions,
-        wallet?.bank?.assignmentId,
-        wallet?.mode,
-        wallet?.allowedCurrencyIds,
-      ])}
-      variant="admin-v2-form"
-      subjectId={subjectId}
-      language={language}
-      wallet={wallet}
-      currencies={accounts.data.currencies}
-      servicingBanks={accounts.data.servicingBanks ?? []}
-      allowAdditionalAccount={false}
-      onSuccess={refresh}
-    />
+    <>
+      {denial && <p role="alert">{denial}</p>}
+      <AccountPolicy
+        onDenied={setDenial}
+        key={JSON.stringify([
+          subjectId,
+          wallet?.id,
+
+          wallet?.bank?.assignmentId,
+          wallet?.mode,
+          wallet?.allowedCurrencyIds,
+        ])}
+        variant="admin-v2-form"
+        subjectId={subjectId}
+        language={language}
+        wallet={wallet}
+        currencies={accounts.data.currencies}
+        servicingBanks={accounts.data.servicingBanks ?? []}
+        allowAdditionalAccount={false}
+        onSuccess={refresh}
+      />
+    </>
   );
 }
 

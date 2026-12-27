@@ -1,3 +1,4 @@
+import { route } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
   Table,
@@ -12,6 +13,7 @@ export class Configuration extends ParentConfiguration {
   constructor() {
     super({
       repository: {
+        recordRoute: route,
         type: "database",
         Table: Table,
         insertSchema,

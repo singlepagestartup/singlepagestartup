@@ -78,8 +78,6 @@ function useWalletQuery<T>(
   const result = useQuery({
     queryKey,
     enabled,
-    gcTime: 0,
-    staleTime: 0,
     meta: { topics: [...accessTopics, ...topics] },
     retry: (count, error) => !denied(error) && count < 2,
     queryFn: async ({ signal }) => {
@@ -100,7 +98,12 @@ function useWalletQuery<T>(
     if (!enabled) return;
     return subscription(location, queryClient);
   }, [enabled, location]);
-  if (!enabled || denied(result.error)) return { ...result, data: undefined };
+  if (
+    !enabled ||
+    denied(result.error) ||
+    (!result.isFetchedAfterMount && result.isFetching)
+  )
+    return { ...result, data: undefined };
   return result;
 }
 

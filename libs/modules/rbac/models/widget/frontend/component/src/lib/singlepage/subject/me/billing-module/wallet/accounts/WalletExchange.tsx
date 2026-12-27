@@ -19,6 +19,7 @@ interface IExchangeProps {
   currencyId: string;
   offers: IAccountOffer[];
   currencies: IWalletOverview["currencies"];
+  onDenied?: (message: string) => void;
   onConfirmed: (quote: IAccountQuote, receipt: IAccountPayment) => void;
 }
 
@@ -48,6 +49,7 @@ export function WalletExchange({
   offers,
   currencies,
   onConfirmed,
+  onDenied,
 }: IExchangeProps) {
   const ru = language === "ru";
   const code = (id?: string) => currencies.find((c) => c.id === id)?.code ?? "";
@@ -70,6 +72,7 @@ export function WalletExchange({
   const [confirming, setConfirming] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [confirmationError, setConfirmationError] = useState("");
+  const reportDenial = onDenied ?? setConfirmationError;
   const submitting = useRef(false);
   const operation = useRef<{ quoteId: string; key: string } | null>(null);
   const quantity = entry.value
@@ -130,13 +133,19 @@ export function WalletExchange({
             });
         if (current) setResponse({ request, quote });
       } catch (error) {
-        if (!current) return;
+        if (!current && !onDenied) return;
         const status = (error as { status?: number } | null)?.status;
         if (status === 401 || status === 403) {
           setEntry({ mode: "debit", value: "" });
           setResponse(undefined);
+          reportDenial(
+            ru
+              ? "Не удалось получить котировку. Доступ запрещён."
+              : "Access denied when requesting this quote.",
+          );
           return;
         }
+        if (!current) return;
         const exact =
           error instanceof Error &&
           /exact amount cannot be settled/i.test(error.message);
@@ -159,7 +168,15 @@ export function WalletExchange({
       current = false;
       clearTimeout(timer);
     };
-  }, [request, subjectId, sourceCode, ru, wallet.storeId]);
+  }, [
+    request,
+    subjectId,
+    sourceCode,
+    ru,
+    wallet.storeId,
+    reportDenial,
+    onDenied,
+  ]);
   const current = response?.request === request ? response : undefined;
   const quote = current?.quote;
   const deadline = quote ? Date.parse(quote.expiresAt) : 0;
@@ -175,12 +192,7 @@ export function WalletExchange({
     quote && (expiredId === quote.id || !(deadline > Date.now())),
   );
   async function confirm() {
-    if (
-      !quote ||
-      submitting.current ||
-      !wallet.actions.includes("exchange-confirm")
-    )
-      return;
+    if (!quote || submitting.current) return;
     if (!unconfirmed && !(deadline > Date.now())) {
       setExpiredId(quote.id);
       return;
@@ -209,6 +221,15 @@ export function WalletExchange({
         setResponse(undefined);
         operation.current = null;
         setEntry({ mode: "debit", value: "" });
+        setUnconfirmed(false);
+        reportDenial(
+          ru
+            ? "Банк отклонил подтверждение обмена. Доступ запрещён."
+            : "Access denied when confirming this exchange.",
+        );
+        submitting.current = false;
+        setConfirming(false);
+        return;
       }
       submitting.current = false;
       setConfirming(false);
@@ -420,9 +441,7 @@ export function WalletExchange({
           variant="ghost"
           type="button"
           className={primary}
-          disabled={
-            !quote || confirming || !wallet.actions.includes("exchange-confirm")
-          }
+          disabled={!quote || confirming}
           onClick={() => void confirm()}
         >
           {unconfirmed

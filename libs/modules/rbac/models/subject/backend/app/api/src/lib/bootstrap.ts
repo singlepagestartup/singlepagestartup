@@ -108,6 +108,24 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
   (container, assembly) => {
     const modules = assembly.getOrCreate(createModules);
     const module = assembly.getOrCreate(createModule);
+    module.subjectsToEcommerceModuleStores.configureOwnerChange(
+      (storeId, subjectId) =>
+        container
+          .get<Service>(DI.IService)
+          .storeAdministrators.membership(storeId, subjectId),
+    );
+    module.subjectsToBillingModuleWallets.configureWalletCreated(
+      (subjectId, walletId) =>
+        container
+          .get<Service>(DI.IService)
+          .walletPermissions.personal(subjectId, walletId),
+    );
+    modules.ecommerce.storesToBillingModuleWallets.configureSettlementChange(
+      (storeId, walletId) =>
+        container
+          .get<Service>(DI.IService)
+          .storeAdministrators.settlement(storeId, walletId),
+    );
     modules.ecommerce.order.configureDeletionGuard((orderId) =>
       container.get<Service>(DI.IService).purchaseAttempts.hasOrder(orderId),
     );

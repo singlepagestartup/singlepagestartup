@@ -694,6 +694,22 @@ cache dependencies requires its own route/404/cache verification.
 
 ## Client state, cache and realtime
 
+Compose the intended interface for each audience in frontend code. Keep
+role-specific presentation inside the owning variant. A denied API request
+shows an error in the section the user opened. Keep navigation available,
+clear data rejected by the server, and keep independent successful reads
+visible. Never request a server-generated menu of allowed actions to hide
+controls. An account's balance or accepted currencies are domain data.
+
+Use the normal SDK and Consistency cache policies for permission-dependent
+reads. A view can briefly retain the previous result while a change to a
+role, assignment or Permission is being revalidated. Verify the corrected
+result after revalidation, including another open session. Keep credentials
+and principals isolated. Mutations check current authority on the server.
+Reserve a new exclusion or forced `no-store` for an identified requirement
+that standard invalidation cannot meet. Keep inherited private-response
+headers and never put private data into a shared public cache.
+
 Client data has separate owners:
 
 - The model/relation SDK uses the shared React Query cache for API results.

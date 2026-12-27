@@ -50,7 +50,6 @@ const overview = {
   wallets: [
     {
       id: "wallet",
-      actions: ["currency-policy"],
       mode: "single",
       allowedCurrencyIds: ["usd"],
       bank: null,

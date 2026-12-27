@@ -85,17 +85,21 @@ interface IAccountsProps extends IAccountsRouteProps {
   funding?: IWalletFundingRequest;
 }
 
+function refused(error: unknown) {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 401 || status === 403;
+}
+
 function Accounts(props: IAccountsProps) {
   const reading = subjectApi.wallets({ id: props.subjectId });
   const [storeId, setStoreId] = useState(props.initialStoreId);
-  const stores = reading.data?.stores ?? [];
-  const allowed = stores.some((store) => store.id === storeId);
   const settlement = subjectApi.storeWallets({
     id: props.subjectId,
     data: { storeId },
-    enabled: allowed,
+    enabled: Boolean(storeId),
   });
   const accounts = storeId ? settlement.data : reading.data?.wallets;
+  const [denial, setDenial] = useState("");
   const [receipt, setReceipt] = useState<{
     storeId: string;
     walletId: string;
@@ -106,33 +110,47 @@ function Accounts(props: IAccountsProps) {
     setStoreId(storeId);
   }
   function changeStore(next: string) {
+    setDenial("");
     setReceipt(undefined);
     setStoreId(next);
   }
+
   return (
-    <AccountsView
-      key={JSON.stringify([
-        storeId,
-        receipt?.id,
-        accounts
-          ?.map((wallet) => [wallet.id, wallet.actions])
-          .sort(([a], [b]) => String(a).localeCompare(String(b))),
-      ])}
-      storeId={storeId}
-      onStoreChange={changeStore}
-      onFundingReceipt={openFundingReceipt}
-      initialReceiptId={receipt?.id}
-      settlement={settlement}
-      subjectId={props.subjectId}
-      widgetId={props.widgetId}
-      language={props.language}
-      initialWalletId={
-        receipt?.walletId ??
-        (props.initialStoreId === storeId ? props.initialWalletId : "")
-      }
-      funding={receipt ? undefined : props.funding}
-      reading={reading}
-    />
+    <>
+      {denial && (
+        <p
+          role="alert"
+          className="flex items-center justify-between gap-2 text-sm text-destructive"
+        >
+          {denial}
+          <Button type="button" variant="ghost" onClick={() => setDenial("")}>
+            {props.language === "ru" ? "Закрыть" : "Dismiss"}
+          </Button>
+        </p>
+      )}
+      <AccountsView
+        onDenied={setDenial}
+        key={JSON.stringify([
+          storeId,
+          receipt?.id,
+          accounts?.map((wallet) => wallet.id).sort(),
+        ])}
+        storeId={storeId}
+        onStoreChange={changeStore}
+        onFundingReceipt={openFundingReceipt}
+        initialReceiptId={receipt?.id}
+        settlement={settlement}
+        subjectId={props.subjectId}
+        widgetId={props.widgetId}
+        language={props.language}
+        initialWalletId={
+          receipt?.walletId ??
+          (props.initialStoreId === storeId ? props.initialWalletId : "")
+        }
+        funding={receipt ? undefined : props.funding}
+        reading={reading}
+      />
+    </>
   );
 }
 
@@ -141,6 +159,7 @@ interface IAccountsViewProps extends Omit<IAccountsProps, "initialStoreId"> {
   settlement: ReturnType<typeof subjectApi.storeWallets>;
   storeId: string;
   onStoreChange: (storeId: string) => void;
+  onDenied: (message: string) => void;
   onFundingReceipt: (storeId: string, walletId: string, id: string) => void;
   initialReceiptId?: string;
 }
@@ -153,15 +172,16 @@ function AccountsView({
   storeId,
   settlement,
   onStoreChange,
+  onDenied,
   initialReceiptId,
   onFundingReceipt,
   funding,
   reading,
 }: IAccountsViewProps) {
-  const overview = reading.data;
+  const overview = refused(reading.error) ? undefined : reading.data;
   const stores = overview?.stores ?? [];
   const currentStore = stores.find((store) => store.id === storeId);
-  const storeAccounts = currentStore ? settlement.data : undefined;
+  const storeAccounts = refused(settlement.error) ? undefined : settlement.data;
   const data =
     overview && storeId
       ? {
@@ -211,16 +231,15 @@ function AccountsView({
     before: historyPages.at(-1),
     limit: 10,
   };
-  const canReadHistory = Boolean(wallet?.actions.includes("history"));
   const personalHistory = subjectApi.walletHistory({
     id: subjectId,
     data: historyPage,
-    enabled: !storeId && canReadHistory,
+    enabled: !storeId && Boolean(wallet),
   });
   const storeHistory = subjectApi.storeWalletHistory({
     id: subjectId,
     data: { ...historyPage, storeId },
-    enabled: Boolean(storeId) && canReadHistory,
+    enabled: Boolean(storeId && wallet),
   });
   const history = storeId ? storeHistory : personalHistory;
   const activeCurrencies =
@@ -237,7 +256,7 @@ function AccountsView({
   const amount = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) =>
     data?.currencies.find((c) => c.id === id)?.code ?? id;
-  const receipts = canReadHistory ? (history.data?.items ?? []) : [];
+  const receipts = refused(history.error) ? [] : (history.data?.items ?? []);
   const receipt = receipts.find((item) => item.id === detail);
   const bankOffers =
     data?.offers.filter((o) => wallet?.bank?.id === o.storeId) ?? [];
@@ -300,8 +319,7 @@ function AccountsView({
     setHistoryPages([]);
     void reading.refetch();
     if (storeId) void settlement.refetch();
-    if (!historyPages.length && wallet && canReadHistory)
-      void history.refetch();
+    if (!historyPages.length && wallet) void history.refetch();
   }
   const closeDetails = (
     <Button
@@ -325,11 +343,12 @@ function AccountsView({
         onSuccess={refreshAccounts}
         onSourceChange={selectFundingSource}
         onReceipt={onFundingReceipt}
+        onDenied={onDenied}
       />
     </div>
   );
   let slots: IWalletPresentationSlots | undefined;
-  if (wallet && data && !(reading.isError && !reading.data))
+  if (wallet && data)
     slots = {
       walletAccounts: {
         selector: (
@@ -392,15 +411,13 @@ function AccountsView({
                 variant="ghost"
                 type="button"
                 className={action + " bg-[#173b26] text-white"}
-                disabled={
-                  !wallet.actions.includes("transfer") || !transfers.length
-                }
+                disabled={!transfers.length}
                 onClick={() => setDetail("transfer")}
               >
                 <Icon name="paper-plane-tilt" className="size-5" />
                 {ru ? "Перевести" : "Transfer"}
               </Button>
-              {wallet.storeId && wallet.actions.includes("payout") && (
+              {wallet.storeId && (
                 <Button
                   variant="ghost"
                   type="button"
@@ -415,9 +432,7 @@ function AccountsView({
                 variant="ghost"
                 type="button"
                 className={action + " bg-white text-[#203722]"}
-                disabled={
-                  !wallet.actions.includes("exchange") || !tradable.length
-                }
+                disabled={!tradable.length}
                 onClick={() => setDetail("exchange")}
               >
                 <Icon name="currency-circle-dollar" className="size-5" />
@@ -469,9 +484,15 @@ function AccountsView({
           </Button>
         )),
         history:
-          !canReadHistory || (history.isError && !history.data) ? (
-            <p role="status">
-              {ru ? "История недоступна." : "History unavailable."}
+          history.isError && (refused(history.error) || !history.data) ? (
+            <p role="alert">
+              {refused(history.error)
+                ? ru
+                  ? "Доступ к истории счёта запрещён."
+                  : "Access denied to the account history."
+                : ru
+                  ? "Не удалось загрузить историю."
+                  : "Could not load account history."}
             </p>
           ) : (
             <>
@@ -621,68 +642,65 @@ function AccountsView({
         ),
         operation:
           fundingPanel ||
-          (detail &&
-            (!["exchange", "transfer", "payout"].includes(detail) ||
-              wallet.actions.includes(detail)) && (
-              <div className="space-y-3">
-                {closeDetails}
-                {receipt ? (
-                  <WalletReceipt
-                    receipt={receipt}
-                    walletId={wallet.id}
-                    status={
-                      receipt.kind === "reserve"
-                        ? name(receipt)
-                        : receipt.status
+          (detail && (
+            <div className="space-y-3">
+              {closeDetails}
+              {receipt ? (
+                <WalletReceipt
+                  receipt={receipt}
+                  walletId={wallet.id}
+                  status={
+                    receipt.kind === "reserve" ? name(receipt) : receipt.status
+                  }
+                  language={language}
+                  currencyCode={code}
+                  bankTitle={
+                    bankOffers.find((o) => o.storeId === receipt.storeId)
+                      ?.storeTitle ?? receipt.storeId
+                  }
+                />
+              ) : detail !== "transfer" &&
+                detail !== "exchange" &&
+                detail !== "payout" ? (
+                <p role="status">
+                  {history.isFetching
+                    ? ru
+                      ? "Загружаем квитанцию…"
+                      : "Loading receipt…"
+                    : ru
+                      ? "Квитанция недоступна."
+                      : "Receipt unavailable."}
+                </p>
+              ) : (
+                balance && (
+                  <WalletOperation
+                    key={JSON.stringify([
+                      wallet.storeId,
+                      wallet.id,
+
+                      balance.currencyId,
+                      detail,
+                    ])}
+                    subjectId={subjectId}
+                    wallet={wallet}
+                    wallets={
+                      storeId
+                        ? [...(overview?.wallets ?? []), ...data.wallets]
+                        : data.wallets
                     }
+                    currencyId={balance.currencyId}
+                    kind={detail}
                     language={language}
-                    currencyCode={code}
-                    bankTitle={
-                      bankOffers.find((o) => o.storeId === receipt.storeId)
-                        ?.storeTitle ?? receipt.storeId
-                    }
+                    currencies={data.currencies}
+                    offers={detail === "exchange" ? tradable : transfers}
+                    onSuccess={refreshAccounts}
+                    onReceipt={setDetail}
+                    onDenied={onDenied}
                   />
-                ) : detail !== "transfer" &&
-                  detail !== "exchange" &&
-                  detail !== "payout" ? (
-                  <p role="status">
-                    {history.isFetching
-                      ? ru
-                        ? "Загружаем квитанцию…"
-                        : "Loading receipt…"
-                      : ru
-                        ? "Квитанция недоступна."
-                        : "Receipt unavailable."}
-                  </p>
-                ) : (
-                  balance && (
-                    <WalletOperation
-                      key={JSON.stringify([
-                        wallet.storeId,
-                        wallet.id,
-                        wallet.actions,
-                        balance.currencyId,
-                        detail,
-                      ])}
-                      subjectId={subjectId}
-                      wallet={wallet}
-                      wallets={
-                        storeId
-                          ? [...(overview?.wallets ?? []), ...data.wallets]
-                          : data.wallets
-                      }
-                      currencyId={balance.currencyId}
-                      kind={detail}
-                      language={language}
-                      currencies={data.currencies}
-                      offers={detail === "exchange" ? tradable : transfers}
-                      onSuccess={refreshAccounts}
-                      onReceipt={setDetail}
-                    />
-                  )
-                )}
-              </div>
-            )),
+                )
+              )}
+            </div>
+          )),
       },
     };
   return (
@@ -708,11 +726,15 @@ function AccountsView({
             data={frames[0]}
             slots={slots}
           >
-            {reading.isError && !reading.data ? (
+            {reading.isError && !overview ? (
               <p role="alert">
-                {ru
-                  ? "Не удалось загрузить счета."
-                  : "Could not load accounts."}{" "}
+                {refused(reading.error)
+                  ? ru
+                    ? "Доступ к счетам запрещён."
+                    : "Access to these accounts was denied."
+                  : ru
+                    ? "Не удалось загрузить счета."
+                    : "Could not load accounts."}{" "}
                 <Button
                   variant="ghost"
                   type="button"
@@ -736,13 +758,16 @@ function AccountsView({
                 )}
                 {!wallet &&
                   storeId &&
-                  (!currentStore ||
-                    settlement.isError ||
+                  (settlement.isError ||
                     (initialWalletId && settlement.data)) && (
                     <p role="alert">
-                      {ru
-                        ? "Счёт магазина недоступен."
-                        : "The store account is unavailable."}
+                      {refused(settlement.error)
+                        ? ru
+                          ? "Доступ к счетам магазина запрещён."
+                          : "Access denied to the store accounts."
+                        : ru
+                          ? "Счёт магазина недоступен."
+                          : "The store account is unavailable."}
                     </p>
                   )}
                 {!wallet && fundingPanel}
@@ -766,7 +791,7 @@ function AccountsView({
                     key={JSON.stringify([
                       wallet?.storeId,
                       wallet?.id,
-                      wallet?.actions,
+
                       wallet?.bank?.id,
                       wallet?.bank?.assignmentId,
                       wallet?.mode,
@@ -774,6 +799,7 @@ function AccountsView({
                       subjectId,
                     ])}
                     wallet={wallet}
+                    onDenied={onDenied}
                     subjectId={subjectId}
                     currencies={activeCurrencies}
                     servicingBanks={data.servicingBanks ?? []}

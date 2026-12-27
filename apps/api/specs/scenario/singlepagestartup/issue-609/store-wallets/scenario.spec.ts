@@ -19,6 +19,7 @@ import type {
   IWalletResults,
   IAccountQuote,
 } from "@sps/rbac/models/subject/sdk/model";
+import { Service as WalletPermissionsMigration } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/wallet-permissions-migration";
 import { walletSessions } from "../../../test-utils/wallet-session";
 import { workAccounts } from "../../../test-utils/work-accounts";
 
@@ -60,7 +61,42 @@ it("preserves one store balance, history and the confirming subject after both o
         });
       const linkA = await membership(a),
         linkB = await membership(b);
-      await membership(worker, storeId, "crm-worker");
+      const admins = async (who: Session) => {
+        const links = await subject.module.subjectsToRoles.assignmentsForAccess(
+          who.id,
+        );
+        const roles = await subject.module.role.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "id",
+                  method: "inArray",
+                  value: links.map((link) => link.roleId),
+                },
+                { column: "variant", method: "eq", value: "store-admin" },
+              ],
+            },
+          },
+        });
+        return roles.map(({ id }) => id);
+      };
+      const shared = await admins(a);
+      expect(shared).toHaveLength(1);
+      expect(await admins(b)).toEqual(shared);
+      await subject.module.role.update({
+        id: shared[0],
+        data: { slug: randomUUID(), title: "Local shop administrators" },
+      });
+      const employee = await membership(worker, storeId, "crm-worker");
+      expect(await admins(worker)).toEqual([]);
+      await members.update({ id: employee.id, data: { variant: "owner" } });
+      expect(await admins(worker)).toEqual(shared);
+      await members.update({
+        id: employee.id,
+        data: { variant: "crm-worker" },
+      });
+      expect(await admins(worker)).toEqual([]);
       const {
         open,
         bank,
@@ -68,6 +104,9 @@ it("preserves one store balance, history and the confirming subject after both o
         storeWallet: legacy,
       } = await workAccounts(subject, storeId, a.id);
       await membership(worker, bank.id);
+      const bankAdmins = await admins(worker);
+      expect(bankAdmins).toHaveLength(1);
+      expect(bankAdmins).not.toEqual(shared);
       const recipientWalletId = await open(successor.id);
       const currencyId = usd.id;
 
@@ -94,6 +133,13 @@ it("preserves one store balance, history and the confirming subject after both o
       expect(
         await successor.read(personal(successor, recipientWalletId)),
       ).toMatchObject({ id: recipientWalletId });
+      const legacyPermission = () =>
+        subject.module.role.module.permission.resolveByRoute({
+          permission: { type: "HTTP", route: source(a, legacy), method: "GET" },
+        });
+      expect((await legacyPermission()).permission?.path).toContain(
+        "/stores/" + storeId + "/billing-module/wallets/" + legacy,
+      );
       for (const row of await assignments.current({
         walletId: legacy,
         storeId,
@@ -101,6 +147,7 @@ it("preserves one store balance, history and the confirming subject after both o
         await assignments.endAssignment({ id: row.id });
       await denied(a, personal(a, legacy));
       await denied(a, source(a, legacy));
+      expect((await legacyPermission()).permission).toBeFalsy();
 
       const create = (who: Session) =>
         who.read<{ id: string }>(
@@ -239,13 +286,24 @@ it("preserves one store balance, history and the confirming subject after both o
       expect(before.items).toMatchObject([
         { id: receipt.receiptId, initiatorId: b.id },
       ]);
-      await members.delete({ id: linkB.id });
+      const removed = await members.delete({ id: linkB.id });
       for (const former of [a, b]) {
         await denied(former, source(former));
         await denied(former, confirm(former), "POST", approved);
       }
       await denied(successor, source(successor));
+      expect(await admins(a)).toEqual([]);
+      expect(await admins(b)).toEqual([]);
+      await members.restore({
+        id: linkB.id,
+        deletedAt: removed.deletedAt!.toISOString(),
+      });
+      expect(await admins(b)).toEqual(shared);
+      expect(await history(b)).toEqual(before);
+      await members.delete({ id: linkB.id });
+      expect(await admins(b)).toEqual([]);
       await membership(successor);
+      expect(await admins(successor)).toEqual(shared);
       expect(await history(successor)).toEqual(before);
       expect(await list(successor)).toMatchObject([
         { id: walletId, balances: [{ available: "80" }] },
@@ -347,10 +405,22 @@ it("separates reading history from confirming a transfer for two owners", async 
             variant: "owner",
           },
         });
+        // A narrower role replaces the full administrator role. Membership
+        // alone cannot authorize an HTTP action.
+        const memberships =
+          await subject.module.subjectsToRoles.assignmentsForAccess(owner.id);
+        const admin = memberships.filter((link) => link.roleId !== access.id);
+        expect(admin).toHaveLength(1);
+        await subject.module.subjectsToRoles.delete({ id: admin[0].id });
         const grant = async (method: string, route: string) => {
           const match = await permission.resolveByRoute({
             permission: { type: "HTTP", route, method },
           });
+          if (route.includes("/wallets/")) {
+            expect(match.permission?.path).toContain(
+              "/stores/" + store.id + "/billing-module/wallets/" + storeWallet,
+            );
+          }
           if (!match.permission)
             throw new Error("Missing grant for " + method + " " + route);
           await rolesToPermissions.create({
@@ -376,11 +446,12 @@ it("separates reading history from confirming a transfer for two owners", async 
       }
       await reader.grant("GET", history(reader.owner));
       await signer.grant("POST", confirm(signer.owner));
+      // Replaying the data conversion must preserve both custom access levels.
+      await new WalletPermissionsMigration(subject).execute(true);
       for (const { owner } of [reader, signer]) {
         const mayRead = owner === reader.owner;
         const card = await owner.read<IAccountWallet>(path(owner));
-        expect(card.actions.includes("history")).toBe(mayRead);
-        expect(card.actions.includes("transfer-confirm")).toBe(!mayRead);
+        expect(card).not.toHaveProperty("actions");
         expect(card).not.toHaveProperty("receipts");
         expect(await owner.read(owner.wallets)).not.toHaveProperty("receipts");
         expect((await owner.request(history(owner))).status).toBe(

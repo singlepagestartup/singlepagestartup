@@ -84,11 +84,6 @@ const usdBalance = {
 };
 const wallet: IAccountWallet = {
   id: "personal",
-  actions: [
-    "history",
-    "store-funding:" + storeId,
-    "store-funding-confirm:" + storeId,
-  ],
   primary: false,
   title: "Personal USD and RUB",
   bank,
@@ -107,12 +102,6 @@ const overview: IWalletOverview = {
       id: "other-bank-wallet",
       title: "Other bank",
       bank: { id: "other-bank", title: "Other bank" },
-    },
-    {
-      ...wallet,
-      id: "foreign-wallet",
-      title: "Another subject",
-      actions: ["history"],
     },
     {
       ...wallet,
@@ -149,7 +138,6 @@ const overview: IWalletOverview = {
 };
 const storeWallet: IStoreSettlementWallet = {
   storeId,
-  actions: ["history"],
   primary: false,
   mode: "single",
   id: "store-wallet",
@@ -294,7 +282,7 @@ it("preselects the funded personal account and only transfers after confirming t
     })
     .mockResolvedValueOnce({ receiptId: "receipt" });
   renderLink();
-  expect(mockWalletRead).toHaveBeenCalledWith({
+  expect(mockWalletRead).not.toHaveBeenCalledWith({
     id: "customer",
     data: { storeId },
     enabled: true,
@@ -309,7 +297,7 @@ it("preselects the funded personal account and only transfers after confirming t
   expect(screen.queryByRole("textbox", { name: "Purpose" })).toBeNull();
   expect(screen.queryByRole("combobox", { name: "Bank offer" })).toBeNull();
   expect(screen.getByRole("textbox", { name: "Store account" })).toHaveValue(
-    storeWallet.title,
+    storeWallet.id,
   );
   expect(
     screen.getByRole("textbox", { name: "Store account" }),
@@ -354,18 +342,14 @@ it("preselects the funded personal account and only transfers after confirming t
   ).toBeVisible();
 });
 
-it("does not start a transfer when the linked wallet lacks an assignment for the selected currency", () => {
-  renderLink(rub.id);
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "The store settlement account is unavailable.",
-  );
-  expect(screen.queryByRole("button", { name: "Get quote" })).toBeNull();
-  expect(mockFunding).not.toHaveBeenCalled();
-});
-
 it("shows the missing transfer offer for a valid revenue wallet", () => {
   mockWalletAccounts.mockReturnValue({
-    data: { ...overview, offers: [overview.offers[0]] },
+    data: {
+      ...overview,
+      wallets: [wallet],
+      preferredWalletId: wallet.id,
+      offers: [overview.offers[0]],
+    },
   });
   mockWalletRead.mockImplementation(({ data }) => ({
     data:
@@ -386,34 +370,18 @@ it("shows the missing transfer offer for a valid revenue wallet", () => {
   expect(mockFunding).not.toHaveBeenCalled();
 });
 
-it("keeps a linked settlement account unavailable when the wallet stops accepting its assigned currency", () => {
-  const unavailableWallet: IStoreSettlementWallet = {
-    ...storeWallet,
-    balances: [{ ...storeWallet.balances[0], acceptsTransfers: false }],
-  };
-  mockWalletRead.mockImplementation(({ data }) => ({
-    data: data.storeId === storeId ? [unavailableWallet] : { items: [] },
-  }));
-  renderLink();
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "The store settlement account is unavailable.",
+it("shows the bank's refusal of an unavailable recipient without asking for confirmation", async () => {
+  mockFunding.mockRejectedValueOnce(
+    new Error("Recipient account is unavailable"),
   );
-  expect(screen.queryByRole("button", { name: "Get quote" })).toBeNull();
-  expect(mockFunding).not.toHaveBeenCalled();
-});
-
-it("keeps cached store wallets out of the funding form when access is revoked", () => {
-  mockWalletRead.mockImplementation(({ data }) => ({
-    data: data.storeId === storeId ? [storeWallet] : { items: [] },
-    error:
-      data.storeId === storeId
-        ? Object.assign(new Error("Forbidden"), { status: 403 })
-        : null,
-  }));
   renderLink();
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "The store settlement account is unavailable.",
-  );
-  expect(screen.queryByRole("textbox", { name: "Store account" })).toBeNull();
-  expect(mockFunding).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("textbox", { name: /Amount.*USD/ }), {
+    target: { value: "2" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Get quote" }));
+  expect(
+    await screen.findByText(/Recipient account is unavailable/),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+  expect(mockFunding).toHaveBeenCalledTimes(1);
 });

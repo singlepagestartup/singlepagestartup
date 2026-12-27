@@ -467,6 +467,20 @@ to new or changed user actions. For each action trace the SDK request,
 mounted method and path, effective Permission and role links, route
 middleware, handler and service selected after Startup overrides.
 
+- Compare the new route with an existing action in its model. For Subject
+  use `OrderPaymentCheck` as a reference. Follow the [action structure](../../contracts/engineering/backend-code-style.md#follow-the-existing-action-structure)
+  through the individual Singlepage and Startup handler and service files.
+  Request changes for a second dispatch convention, a grouped override file,
+  or extra authorization checks without a business requirement. Distinguish
+  duplicate middleware from a necessary recheck under a write lock.
+- Inspect actual Permission paths for two records and two stores. A grant
+  for one wallet needs its literal UUID. Show that a second owner gets the
+  same store role and losing membership removes it without affecting anyone
+  else. Check different access levels through different role assignments.
+- Follow a denied request into the rendered section. Reject new API flags,
+  action lists and extra queries whose purpose is to hide frontend controls.
+  Confirm the error is visible and stale denied data disappears. Keep the
+  section and unrelated successful results available.
 - Request changes if separately grantable actions share a command endpoint,
   including a body-selected method, entity or operation, or if a client
   gains raw CRUD access to perform a scoped action. Name two actions the
@@ -551,9 +565,12 @@ by the API: it has no outer HTTP middleware by default.
 1. **Read identity and access.** Trace authorization before a response-cache
    hit. The consistency cache partitions full URL/params, host, credentials,
    locale/representation and epoch, then checks PostgreSQL generations.
-   Redis is disposable. The legacy HTTP cache remains identity-blind and needs
-   private-route exclusions or `Cache-Control: no-store`. A fetch `cache`
-   option alone does not bypass an API cache.
+   Keep the default SDK and API cache policies. Require a concrete reason
+   for every new exception or forced `no-store`. Warm the read, change a role
+   or ownership link, and verify the result after revalidation in two sessions.
+   A brief stale display during revalidation is acceptable. A cross-user
+   response, stale data after revalidation or a write authorized by an old
+   view is a defect. Respect inherited private-response headers.
 2. **Capture and read coverage.** Check the generated catalog and deployed row
    and TRUNCATE triggers for each changed Table, including cascades, direct SQL,
    CLI and jobs. Reads record candidate scopes before SQL, including empty

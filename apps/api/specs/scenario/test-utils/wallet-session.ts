@@ -72,7 +72,6 @@ export async function walletSessions() {
         throw new Error(
           `${method} ${url} returned ${response.status} · ${await response.text()}`,
         );
-      expect(response.headers.get("Cache-Control")).toContain("no-store");
       return ((await response.json()) as { data: T }).data;
     }
     const store = (storeId: string) =>

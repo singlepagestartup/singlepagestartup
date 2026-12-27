@@ -11,7 +11,7 @@ Roles group permissions and can be assigned to subjects.
 - `slug`: role slug.
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
-- `variant`: display variant.
+- `variant`: stored role variant.
 - `availableOnRegistration`: flag for default registration roles.
 
 ## Assignment and ownership
@@ -22,7 +22,13 @@ new grant. The slug names the role and can change. Role membership and
 access follow stored IDs. Only the Subject lifecycle can retire an unused
 personal role automatically after checking retained links.
 
-## Variants
+Store owners share one `store-admin` role per store. The Subject service
+identifies the role by the exact GET Permission for the store's wallet
+collection. It grants the role to each owner and revokes it when the owner
+loses the last active `owner` link to that store. The service creates the role
+with `availableOnRegistration: false`, so registration skips it.
+
+## View variants
 
 - `default`: placeholder role view.
 - `find`: data-fetch wrapper for querying roles.

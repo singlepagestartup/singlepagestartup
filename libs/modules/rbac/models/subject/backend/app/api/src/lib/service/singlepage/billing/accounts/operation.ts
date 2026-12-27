@@ -1,7 +1,7 @@
 import { AccountOverview } from "../../../startup/billing/accounts/overview";
 import { WalletSource } from "../../../startup/billing/accounts/access/wallet-source";
 import { type AccountServices } from "../../../startup/billing/accounts/access";
-import { WalletLocks } from "../../../startup/billing/accounts/orders/locks";
+import { Service as WalletLocks } from "../../../startup/billing/accounts/orders/wallet-locks";
 
 export interface IWalletScope {
   walletId: string;

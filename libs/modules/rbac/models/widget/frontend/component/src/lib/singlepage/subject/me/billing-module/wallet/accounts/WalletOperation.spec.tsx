@@ -20,7 +20,6 @@ const props: ComponentProps<typeof WalletOperation> = {
   currencyId: "rub",
   wallet: {
     id: "personal",
-    actions: ["exchange", "exchange-confirm"],
     bank: { id: "bank", title: "Банк" },
     title: "Мой счёт",
     primary: true,

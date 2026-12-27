@@ -17,6 +17,7 @@ interface IProps {
   storeId: string;
   language: string;
   currencies: Currencies;
+  onDenied?: (message: string) => void;
   offer?: { id: string; sku: string };
 }
 const field = "grid min-w-0 content-start gap-1 text-sm";
@@ -108,23 +109,20 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
     id: subjectId,
     data: { storeId, offerId: offer.id },
   });
-  if (history.isError)
-    return (
-      <p role="alert">
-        {ru
-          ? "Не удалось загрузить условия банка."
-          : "Could not load bank terms."}
-      </p>
-    );
-  if (!history.data)
+  const historyStatus = (history.error as { status?: number } | null)?.status;
+  const terms =
+    historyStatus === 401 || historyStatus === 403
+      ? []
+      : (history.data ?? (history.isError ? [] : undefined));
+  if (!terms)
     return <p role="status">{ru ? "Загружаем условия…" : "Loading terms…"}</p>;
   const code = (id: string) => currencies.find((c) => c.id === id)?.code ?? id;
   return (
     <div className="mt-4 space-y-4">
       <BankTerms
-        key={offer.id + (history.data[0]?.versionId ?? "")}
+        key={offer.id + (terms[0]?.versionId ?? "")}
         {...props}
-        latest={history.data[0]}
+        latest={terms[0]}
         refresh={(id) => {
           setPublished(id);
           void history.refetch();
@@ -135,12 +133,23 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
           {ru ? "Опубликована версия" : "Published version"} {published}
         </p>
       )}
-      {history.data.length > 0 && (
+      {history.isError && (
+        <p role="alert">
+          {historyStatus === 401 || historyStatus === 403
+            ? ru
+              ? "Доступ к истории тарифов запрещён."
+              : "Access denied to the pricing history."
+            : ru
+              ? "Не удалось загрузить историю условий банка."
+              : "Could not read the bank’s pricing history."}
+        </p>
+      )}
+      {terms.length > 0 && (
         <section className="space-y-2">
           <h3 className="font-semibold">
             {ru ? "История условий" : "Terms history"}
           </h3>
-          {history.data.map((v) => {
+          {terms.map((v) => {
             const endsAt = [v.endsAt, v.validUntil]
               .filter((end): end is string => Boolean(end))
               .sort()[0];
@@ -230,6 +239,7 @@ function BankTerms({
   offer,
   latest,
   refresh,
+  onDenied,
 }: IProps & {
   offer: { id: string; sku: string };
   latest?: IAccountOffer;
@@ -299,6 +309,15 @@ function BankTerms({
       });
       refresh(saved.id);
     } catch (e) {
+      const status = (e as { status?: number } | null)?.status;
+      if (status === 401 || status === 403) {
+        (onDenied ?? setError)(
+          ru
+            ? "Сервер отклонил публикацию тарифа. Доступ запрещён."
+            : "Access denied when publishing these prices.",
+        );
+        return;
+      }
       setError(
         e instanceof Error
           ? e.message

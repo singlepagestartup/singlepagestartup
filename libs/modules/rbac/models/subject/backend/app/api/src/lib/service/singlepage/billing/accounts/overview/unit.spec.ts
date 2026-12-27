@@ -156,10 +156,6 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
     return { total: "0", held: "0", available: "0" };
   });
   const overview = new AccountOverview({
-    isAuthorizedService: {
-      allowedActions: async (_actor: string, routes: unknown[]) =>
-        routes.map(() => true),
-    },
     module: {
       subjectsToEcommerceModuleStores: {
         find: async () => [{ ecommerceModuleStoreId: "store" }],
@@ -249,7 +245,6 @@ it("opens the customer's bank wallet for RUB deposits and USD payments ahead of 
   const personal: IAccountWallet = {
     id: "personal",
     title: "Personal",
-    actions: [],
     bank: { id: "bank", title: "Bank" },
     primary: false,
     mode: "multi",

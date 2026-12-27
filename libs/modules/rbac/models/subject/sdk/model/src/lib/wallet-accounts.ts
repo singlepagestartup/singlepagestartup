@@ -245,7 +245,6 @@ export interface IAccountWallet {
   id: string;
   ownerId?: string;
   storeId?: string;
-  actions: string[];
   primary: boolean;
   title: string;
   bank: { id: string; title: string; assignmentId?: string } | null;

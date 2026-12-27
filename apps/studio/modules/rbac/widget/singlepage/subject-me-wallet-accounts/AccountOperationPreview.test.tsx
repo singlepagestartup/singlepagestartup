@@ -103,7 +103,7 @@ test("quotes both currency fields at the demo rate and books an exchange only on
     expect(form.getByRole("article", { name: "Квитанция" })).toBeTruthy();
   }));
 
-test("closes a pending transfer on removal and keeps the history-only viewer from confirming", () =>
+test("removes a revoked balance and shows a denied transfer only after confirmation", () =>
   inBrowser(async ({ render, fireEvent }) => {
     const { Component: Widget } = await import("../..");
     const account = render(
@@ -138,5 +138,15 @@ test("closes a pending transfer on removal and keeps the history-only viewer fro
       limited.getByRole("region", { name: "Последние операции" }),
     ).toBeTruthy();
     fireEvent.click(limited.getByRole("button", { name: "Перевести" }));
-    expect(quote().disabled).toBe(true);
+    const confirm = quote();
+    expect(confirm.disabled).toBe(false);
+    expect(limited.queryByRole("alert")).toBeNull();
+    fireEvent.click(confirm);
+    expect(limited.getByRole("alert").textContent).toContain(
+      "У вас нет права подтвердить перевод.",
+    );
+    expect(limited.queryByRole("article", { name: "Квитанция" })).toBeNull();
+    expect(
+      limited.getByRole("region", { name: "Последние операции" }),
+    ).toBeTruthy();
   }));

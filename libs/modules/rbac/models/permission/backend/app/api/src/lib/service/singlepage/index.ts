@@ -28,13 +28,6 @@ export type IResolveByRouteResult = {
   permissionsToBillingModuleCurrencies: IPermissionsToBillingModuleCurrencies[];
 };
 
-type RoutePermission = NonNullable<IResolveByRouteResult["permission"]>;
-interface IRouteCandidates {
-  templates: RoutePermission[];
-  exact: Map<string, RoutePermission>;
-  revoked: Set<string>;
-}
-
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
@@ -162,12 +155,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     matchesTemplate: (path: string) => boolean;
     uuidPath?: string;
     privateResource?: string;
-    candidates?: IRouteCandidates;
   }) {
     const { method, type, matchesTemplate, uuidPath } = props;
-    const permissions =
-      props.candidates?.templates ??
-      (await this.getTemplatePermissions({ method, type }));
+    const permissions = await this.getTemplatePermissions({ method, type });
     const template = permissions.find(
       (permission) =>
         permission.type === type &&
@@ -181,13 +171,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return template;
     }
     if (uuidPath) {
-      const uuid = props.candidates
-        ? props.candidates.exact.get(uuidPath)
-        : await this.findExactPermission({
-            path: uuidPath,
-            method,
-            type,
-          });
+      const uuid = await this.findExactPermission({
+        path: uuidPath,
+        method,
+        type,
+      });
       if (uuid) {
         return uuid;
       }
@@ -195,9 +183,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     // Broad grants cannot authorize a lifecycle operation.
     // Root permissions are resolved independently.
     if (props.privateResource) return undefined;
-    return props.candidates
-      ? props.candidates.exact.get("*")
-      : this.findExactPermission({ path: "*", method, type });
+    return this.findExactPermission({ path: "*", method, type });
   }
 
   /** Resolve the fallback shared by UUIDs of one collection for a batched read. */
@@ -258,16 +244,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return Array.isArray(fetched) ? fetched : [];
   }
 
-  protected async findRoutePermission(
-    { route, method, type }: IResolveByRouteProps["permission"],
-    candidates?: IRouteCandidates,
-  ) {
+  protected async findRoutePermission({
+    route,
+    method,
+    type,
+  }: IResolveByRouteProps["permission"]) {
     const uuidPath = route
       .split("/")
       .map((segment) => (UUID_VALUE_REGEX.test(segment) ? ":uuid" : segment))
       .join("/");
     return this.findFallbackPermission({
-      candidates,
       method,
       type,
       matchesTemplate: (path) => this.matchTemplate(path, route),
@@ -280,64 +266,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.findExactPermission({ path: "*", method: "*", type });
   }
 
-  async resolveHttpActions(
-    actions: readonly IResolveByRouteProps["permission"][],
-  ) {
-    const methods = new Set(actions.map((row) => row.method.toUpperCase()));
-    const lookup = new Map<string, IRouteCandidates>();
-    const root = await this.resolveRootPermission("HTTP");
-    for (const method of methods) {
-      const paths = new Set<string>(["*"]);
-      for (const row of actions) {
-        if (row.type !== "HTTP") {
-          throw new Error("Validation error. Expected HTTP routes");
-        }
-        if (row.method.toUpperCase() === method) {
-          const path = normalizeRoutePath(row.route).replace(/\/$/, "");
-          paths.add(path);
-          paths.add(
-            path
-              .split("/")
-              .map((segment) =>
-                UUID_VALUE_REGEX.test(segment) ? ":uuid" : segment,
-              )
-              .join("/"),
-          );
-        }
-      }
-      const filters = {
-        and: [
-          { column: "type", method: "eq" as const, value: "HTTP" },
-          { column: "method", method: "eq" as const, value: method },
-          { column: "path", method: "inArray" as const, value: [...paths] },
-        ],
-      };
-      const [templates, exact, revoked] = await Promise.all([
-        this.getTemplatePermissions({ method, type: "HTTP" }),
-        this.find({ params: { filters } }),
-        this.find({ params: { filters, deleted: "only" } }),
-      ]);
-      lookup.set(method, {
-        templates,
-        exact: new Map(exact.map((row) => [row.path, row])),
-        revoked: new Set(revoked.map((row) => row.path)),
-      });
-    }
-    return Promise.all(
-      actions.map((permission) =>
-        this.resolveByRoute(
-          { permission },
-          lookup.get(permission.method.toUpperCase()),
-          root,
-        ),
-      ),
-    );
-  }
-
   async resolveByRoute(
     props: IResolveByRouteProps,
-    candidates?: IRouteCandidates,
-    root?: IResolveByRouteResult["rootPermission"],
   ): Promise<IResolveByRouteResult> {
     const { route, type } = props.permission;
     const method = props.permission.method.toUpperCase();
@@ -347,38 +277,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       .some((segment) => segment === ":uuid" || /^\[[^/]+\]$/.test(segment));
     let matchedPermission: IResolveByRouteResult["permission"];
     if (!literalMask) {
-      matchedPermission = candidates
-        ? candidates.exact.get(path)
-        : await this.findExactPermission({
-            path,
-            method,
-            type,
-          });
+      matchedPermission = await this.findExactPermission({
+        path,
+        method,
+        type,
+      });
     }
     if (!literalMask && !matchedPermission && !props.exactOnly) {
       // A revoked exact grant must still mask a wider public template.
-      const revoked = candidates
-        ? candidates.revoked.has(path)
-        : await this.findExactPermission({
-            path,
-            method,
-            type,
-            deleted: "only",
-          });
+      const revoked = await this.findExactPermission({
+        path,
+        method,
+        type,
+        deleted: "only",
+      });
       if (!revoked) {
-        matchedPermission = await this.findRoutePermission(
-          {
-            route: path,
-            method,
-            type,
-          },
-          candidates,
-        );
+        matchedPermission = await this.findRoutePermission({
+          route: path,
+          method,
+          type,
+        });
       }
     }
-    const rootPermission = candidates
-      ? root
-      : await this.resolveRootPermission(type);
+    const rootPermission = await this.resolveRootPermission(type);
 
     let permissionsToBillingModuleCurrencies;
     if (props.includeBillingRequirements && matchedPermission?.id) {

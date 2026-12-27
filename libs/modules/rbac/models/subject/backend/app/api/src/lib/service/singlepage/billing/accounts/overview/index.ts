@@ -18,7 +18,6 @@ import { type AccountServices } from "../../../../startup/billing/accounts/acces
 import { inIds } from "../../../ecommerce/customer-work/utils";
 
 import { AccountHistory } from "../../../../startup/billing/accounts/overview/history";
-import { WalletActions } from "../../../../startup/billing/accounts/overview/actions";
 export class AccountOverview {
   constructor(protected readonly subject: AccountServices) {}
   protected get ecommerce() {
@@ -220,7 +219,6 @@ export class AccountOverview {
           id,
           title: title + " · " + balances.map((row) => row.code).join(", "),
           bank,
-          actions: [],
           storeId,
           primary: false,
           mode: account?.currencyMode ?? null,
@@ -228,12 +226,6 @@ export class AccountOverview {
           balances,
         };
       }),
-    );
-    await new WalletActions(this.subject).populate(
-      actorId,
-      result,
-      stores.map((row) => row.id),
-      assignments,
     );
     return result;
   }
@@ -321,7 +313,6 @@ export class AccountOverview {
               owner.title ||
               (owner.variant === "default" ? "Основной счёт" : "Счёт"),
             ownerId: owner.subjectId,
-            actions: [],
             primary: owner.variant === "default",
             mode: wallet.currencyMode,
             allowedCurrencyIds: wallet.allowedCurrencyIds,
@@ -334,27 +325,11 @@ export class AccountOverview {
     );
     const wallets: IAccountWallet[] = memberships.map(({ wallet }) => wallet);
     const storeIds = stores.map((store) => store.id);
-    await new WalletActions(this.subject).populate(actorId, wallets, storeIds);
     const versions = new Map(
       memberships.flatMap((m) => m.versions).map((v) => [v.id, v]),
     );
     if (!walletId && storeIds.length) {
-      const permitted = await this.subject.isAuthorizedService.allowedActions(
-        actorId,
-        storeIds.map((storeId) => ({
-          type: "HTTP",
-          method: "GET",
-          route:
-            "/api/rbac/subjects/" +
-            actorId +
-            "/ecommerce-module/stores/" +
-            storeId +
-            "/billing-module/wallets",
-        })),
-      );
-      const grants = await new StoreWallet(this.subject).forStores(
-        storeIds.filter((_, index) => permitted[index]),
-      );
+      const grants = await new StoreWallet(this.subject).forStores(storeIds);
       const walletIds = [...new Set(grants.map((row) => row.walletId))];
       const available = await Promise.all(
         walletIds.map((id) =>
@@ -399,4 +374,3 @@ export class AccountOverview {
   }
 }
 export { AccountHistory } from "./history";
-export { WalletActions } from "./actions";

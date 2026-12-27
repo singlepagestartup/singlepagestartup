@@ -7,10 +7,8 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import {
-  StoreWalletAssignments,
-  CreateStoreRevenueAccount,
-} from "../../../../startup/billing/accounts";
+import { Service as StoreWalletAssignments } from "../../../../startup/ecommerce-module/store/id/billing-module/wallet-assignment/find";
+import { Service as CreateStoreRevenueAccount } from "../../../../startup/ecommerce-module/store/id/billing-module/revenue-account/create";
 import {
   createAppAssembly,
   withConsistencyDatabase,

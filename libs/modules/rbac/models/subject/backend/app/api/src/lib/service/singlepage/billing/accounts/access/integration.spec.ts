@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
-import { WalletOperationKey } from "../../../../startup/billing/accounts/orders/locks";
+import { Service as WalletOperationKey } from "../../../../startup/billing/accounts/orders/wallet-operation-key";
 import {
   createAppAssembly,
   withConsistencyDatabase,

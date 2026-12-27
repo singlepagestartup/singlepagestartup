@@ -12,7 +12,9 @@ For example, `GET …/history`, `POST …/transfers/quote` and `POST …/transfe
 
 ### Upgrading wallet access
 
-Replace the former accounts dispatcher and its SDK calls with the action methods before rolling out the updated API and client together. Apply the Permission and role-link snapshots using the standard seed. The two previous HTTP entries and their default role links are archived. The supplied `user` role covers all 43 action routes. For customized deployments, map existing restrictions to individual method and path pairs before exposing the API. Keep a role on every restricted Permission. An unlinked Permission can make a route public.
+Replace the former accounts dispatcher and its SDK calls with the action methods before rolling out the updated API and client together. Apply the Permission and role-link snapshots using the standard seed. The two previous HTTP entries and their default role links are archived. The supplied `user` role covers the personal collection and the buyer's order routes. Each personal wallet has grants on its owner's personal role. One `store-admin` role per Store covers its accounts. Its members come from `owner` links. A wallet grant stores the actual Store and wallet UUIDs. The caller segment can vary because the owners share that role. The API checks the signed-in Subject and the stored assignments on every action.
+
+For existing installations, run `bun src/db/wallet-permissions.ts` from `apps/api` to preview the conversion in a transaction that rolls back. Run it with `--apply` after loading the standard permissions and roles. The conversion skips previously configured records. Check any custom role assignments and remove previous blanket wallet grants before exposing the API. Keep a role on every restricted Permission. An unlinked Permission can make a route public.
 
 Move project-specific checks to the matching Startup action or middleware. Confirm that a history-only owner can read a receipt and receives 403 on transfer confirmation. Remove the owner and verify both paths deny access. Existing Store assignments and historical personal links need no rewrite.
 

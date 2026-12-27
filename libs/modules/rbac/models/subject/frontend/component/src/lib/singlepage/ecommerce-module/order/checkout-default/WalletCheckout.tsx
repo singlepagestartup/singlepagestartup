@@ -193,6 +193,26 @@ export function WalletCheckout({
         </Link>
       </p>
     );
+  const rejected = [
+    reading.error,
+    overview.error,
+    sourceAccounts.error,
+    priced.error,
+  ].some((error) => {
+    const status = (error as { status?: number } | null)?.status;
+    return status === 401 || status === 403;
+  });
+  if (rejected || (error && !options?.wallets.length)) {
+    return (
+      <p role="alert" className="mt-4 text-sm text-destructive">
+        {rejected
+          ? ru
+            ? "Доступ к оплате со счёта запрещён."
+            : "Access denied for wallet payments."
+          : error}
+      </p>
+    );
+  }
   if (refreshing) {
     if (!options?.wallets.length && !accepted && !refreshFailed) {
       return null;
@@ -309,6 +329,12 @@ export function WalletCheckout({
         retry.current = null;
         setSelected("");
         setOfferId("");
+        setError(
+          ru
+            ? "Сервер отклонил оплату. Доступ запрещён."
+            : "Access denied when submitting this payment.",
+        );
+        return;
       }
       if (latestVersion.current !== checkoutVersion) {
         return;

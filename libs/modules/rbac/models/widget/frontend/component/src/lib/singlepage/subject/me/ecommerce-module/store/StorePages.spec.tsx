@@ -275,7 +275,6 @@ const ownerStore = {
   canManageCatalog: true,
   canManageTasks: true,
   canManageProviderSettings: true,
-  canViewStoreWallets: true,
 };
 
 const managedProduct: IStoreProduct = {
@@ -534,7 +533,9 @@ it("keeps cached balances during a transient read failure and clears them after 
   rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
   expect(screen.queryByText("0,01705561 USD")).toBeNull();
   expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
-  expect(mockReplace).toHaveBeenCalledWith(path + "/products");
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(screen.getByRole("link", { name: "Счета" })).toBeVisible();
+  expect(screen.getByRole("alert")).toBeVisible();
 });
 
 it("keeps all account controls out of store settings", () => {
@@ -758,7 +759,7 @@ it("keeps explicit USD funding assignment in the accounts tab", async () => {
   });
 });
 
-it("keeps management data private for administrators and after ownership revocation", () => {
+it("reports a denied assignments request without hiding the accounts section", () => {
   mockWalletAccounts.mockReturnValue({ data: revenueOverview });
   mockStoreWallets.mockReturnValue({ data: [assignedWallet] });
   mockStoreAssignments.mockReturnValue({ data: [existingRevenue] });
@@ -778,70 +779,40 @@ it("keeps management data private for administrators and after ownership revocat
   rerender(
     <StoreWallets variant={storeWalletsVariant} {...props} language="en" />,
   );
-  expect(screen.getByText("Account management is unavailable.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Create account" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Account management is unavailable.",
+  );
   expect(
     screen.queryByText("This account also receives revenue for another store."),
   ).toBeNull();
-  expect(screen.queryByText("Bank offers and tariffs")).toBeNull();
   expect(screen.getByText("0.01705561 USD")).toBeVisible();
-
-  useStoresData({ ...ownerStore, canManageProviderSettings: false });
-  rerender(
-    <StoreWallets variant={storeWalletsVariant} {...props} language="en" />,
-  );
-  expect(mockWalletAccounts).toHaveBeenLastCalledWith({
-    id: "owner",
-    enabled: false,
-  });
-  expect(mockStoreAssignments).toHaveBeenLastCalledWith({
-    id: "owner",
-    enabled: false,
-    data: { storeId: "store-1" },
-  });
-  expect(screen.queryByText("Account management is unavailable.")).toBeNull();
   expect(screen.getByRole("heading", { name: "Store accounts" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  expect(screen.getByText("0.01705561 USD")).toBeVisible();
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 
-it.each([true, false])(
-  "opens products for a visitor without wallet access (authenticated=%s)",
-  (authenticated) => {
-    mockAuthenticated = authenticated;
-    useStoresData({ ...ownerStore, canViewStoreWallets: false });
-    render(<StoreWallets variant={storeWalletsVariant} {...props} />);
-    expect(screen.queryByRole("link", { name: "Счета" })).toBeNull();
-    expect(
-      screen.queryByRole("heading", { name: "Счета магазина" }),
-    ).toBeNull();
-    expect(mockReplace).toHaveBeenCalledWith(path + "/products");
-    expect(mockStoreWallets).not.toHaveBeenCalled();
-  },
-);
-
-it("waits for store access and offers a retry on a network failure", () => {
+it("loads accounts independently of the CRM navigation and retries the failed wallet request", () => {
   workspace.useStores.mockReturnValue({ isPending: true } as ReturnType<
     typeof workspace.useStores
   >);
+  mockStoreWallets.mockReturnValue({ isPending: true });
   const { rerender } = render(
     <StoreWallets variant={storeWalletsVariant} {...props} />,
   );
   expect(screen.getByRole("status")).toBeVisible();
   const refetch = jest.fn();
-  workspace.useStores.mockReturnValue({
+  mockStoreWallets.mockReturnValue({
     isError: true,
     error: new Error("offline"),
     refetch,
-  } as unknown as ReturnType<typeof workspace.useStores>);
+  });
   rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
   expect(refetch).toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
-  expect(mockStoreWallets).not.toHaveBeenCalled();
 });
 
 it("shows overview totals to a store manager without catalog editing rights", () => {

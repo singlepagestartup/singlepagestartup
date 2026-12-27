@@ -203,7 +203,11 @@ describe("paid order atomic fulfillment", () => {
     );
     const suffix = randomUUID();
     const subject = await subjects.insert({ slug: `issue-376-${suffix}` });
-    cleanup.push(() => purgeFixture(subjects, subject.id));
+    let walletRoleId: string | undefined;
+    cleanup.push(async () => {
+      await purgeFixture(subjects, subject.id);
+      if (walletRoleId) await purgeFixture(roles, walletRoleId);
+    });
     const role = await roles.insert({
       slug: `issue-376-${suffix}`,
       title: `Issue 376 ${suffix}`,
@@ -338,6 +342,9 @@ describe("paid order atomic fulfillment", () => {
       },
     });
     cleanup.push(() => purgeFixture(owners.repository, owner.id));
+    walletRoleId = await subjectService.protectedContent.existingPersonalRoleId(
+      subject.id,
+    );
     await walletsToCurrencies.applyDelta(account.id, currency.id, "37.125");
     const [balance] = await walletsToCurrencies.find({
       params: {
@@ -424,6 +431,8 @@ describe("paid order atomic fulfillment", () => {
         } as any,
         subjectsToRoles: grants,
         subjectsToBillingModuleWallets: owners,
+        subjectsToBillingModuleTransactions:
+          subjectService.module.subjectsToBillingModuleTransactions,
         subjectsToIdentities: {} as any,
       },
       modules: {
@@ -481,6 +490,17 @@ describe("paid order atomic fulfillment", () => {
         (key) => rows.find((row) => row.key === key)?.version ?? "0",
       );
     };
+    const productGrants = () =>
+      grants.find({
+        params: {
+          filters: {
+            and: [
+              { column: "subjectId", method: "eq", value: subject.id },
+              { column: "roleId", method: "eq", value: role.id },
+            ],
+          },
+        },
+      });
     const before = await versions();
     const total = () => walletsToCurrencies.total(account.id, currency.id);
     const acceptPeriod = jest
@@ -495,15 +515,7 @@ describe("paid order atomic fulfillment", () => {
     const failed = await orders.findFirstByField("id", order.id);
     expect(failed.status).toBe("paid");
     expect(failed.subscriptionPeriodInvoiceId).toBeNull();
-    expect(
-      await grants.find({
-        params: {
-          filters: {
-            and: [{ column: "subjectId", method: "eq", value: subject.id }],
-          },
-        },
-      }),
-    ).toHaveLength(0);
+    expect(await productGrants()).toHaveLength(0);
     expect(await total()).toBe("37.125");
     expect(await versions()).toEqual(before);
     expect(await paymentJobs()).toEqual([]);
@@ -520,15 +532,7 @@ describe("paid order atomic fulfillment", () => {
         .subscriptionPeriodInvoiceId,
     ).toBe(invoice.id);
     expect(await total()).toBe("37.125");
-    expect(
-      await grants.find({
-        params: {
-          filters: {
-            and: [{ column: "subjectId", method: "eq", value: subject.id }],
-          },
-        },
-      }),
-    ).toHaveLength(1);
+    expect(await productGrants()).toHaveLength(1);
     await expectQueuedNotifications([order.id]);
     const after = await versions();
     expect(BigInt(after[0])).toBeGreaterThan(BigInt(before[0]));

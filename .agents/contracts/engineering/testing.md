@@ -81,6 +81,18 @@ migration, check that the old request cannot perform the operation. Exercise
 one Startup override through the public entrypoint and verify that another
 action still uses the inherited behavior.
 
+For a role shared by the owners of a store, exercise a second owner and a
+different store. Give each store a wallet and check that its grants name
+the concrete store and wallet IDs. Add and remove an owner, restore the
+membership and verify that the other owner's access remains unchanged.
+When a sender funds another store, confirm that a successful transfer
+does not depend on reading the recipient's accounts.
+
+Warm a protected read in two browser sessions using the standard cache.
+After revocation and revalidation, verify that the affected section shows
+the API error, clears the denied data and keeps unrelated navigation and
+successful reads available. Verify access again after reassignment.
+
 ## Organize and extend a scenario
 
 - Keep one scenario per independent outcome, with a stable capability name.

@@ -117,6 +117,34 @@ deny the other, such as reading history and confirming a transfer.
    an unrelated child fails even with route access, and that overriding one
    operation in Startup leaves its sibling inherited.
 
+### Follow the existing action structure
+
+Before adding an action, trace a sibling from its registered route to the
+effective service. In RBAC Subject, follow the order payment check. Each
+action has its own `Handler` and `Service` under the matching Singlepage
+paths and a matching Startup subclass for each. The controller supplies
+the specific operation through the Subject service. Keep the route, its
+middleware and that binding together. A handler validates the HTTP input,
+calls its operation and returns the response. Share parsing and calculations
+where the contract matches. Avoid a second dispatch layer, grouped Startup
+classes and handlers that construct a second service registry. A project
+changing one action should edit only that action's override.
+
+Grant access to a particular record through a Permission containing its
+literal ID. Include the parent's ID when it scopes access. Keep the caller
+parameter for a shared role and leave unrelated IDs variable only where
+the operation requires them. Never substitute a wallet wildcard for its ID.
+Use different roles and Permission links for different levels of access.
+Creating and ending an assignment must update those links in the same
+transaction. Check the last remaining assignment before revoking a grant.
+An actor spending from a source needs authority over that source. Sending
+money to another account does not require managing the recipient.
+
+The backend enforces each request and returns domain data or an error.
+The frontend owns which sections and controls it renders for its audience.
+Do not add an actions list, visibility flags or an endpoint for choosing
+which controls the frontend should draw. See [client state and caching](frontend-components.md#client-state-cache-and-realtime).
+
 See [Subject authorization](../../../libs/modules/rbac/models/subject/README.md#authorization-layering)
 and [HTTP Permission matching](../../../libs/modules/rbac/models/permission/README.md#role-less-permissions).
 

@@ -35,6 +35,7 @@ interface IProps {
     sourceSelector: ReactNode;
     hasAvailableFunds: boolean;
   };
+  onDenied?: (message: string) => void;
   onSuccess: () => void;
   onReceipt: (id: string) => void;
 }
@@ -66,16 +67,14 @@ export function WalletOperation(props: IProps) {
           {code(quote.debit.currencyId)} · {ru ? "Поступило" : "Credited"}{" "}
           {amount(quote.credit.amount)} {code(quote.credit.currencyId)}
         </p>
-        {wallet.actions.includes("history") && (
-          <Button
-            variant="ghost"
-            type="button"
-            className="w-fit rounded-md border px-3 py-2"
-            onClick={() => onReceipt(receipt.receiptId)}
-          >
-            {ru ? "Открыть квитанцию" : "View receipt"}
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          type="button"
+          className="w-fit rounded-md border px-3 py-2"
+          onClick={() => onReceipt(receipt.receiptId)}
+        >
+          {ru ? "Открыть квитанцию" : "View receipt"}
+        </Button>
         {receipt.orderId && (
           <Link
             className="underline"
@@ -96,6 +95,7 @@ export function WalletOperation(props: IProps) {
         currencyId={props.currencyId}
         offers={props.offers}
         currencies={props.currencies}
+        onDenied={props.onDenied}
         onConfirmed={confirmed}
       />
     );
@@ -113,6 +113,7 @@ function WalletTransfer({
   currencies,
   funding,
   onConfirmed,
+  onDenied,
 }: IProps & {
   onConfirmed: (quote: IAccountQuote, receipt: IAccountPayment) => void;
 }) {
@@ -139,14 +140,8 @@ function WalletTransfer({
   const [sent, setSent] = useState(false);
   const canConfirm = Boolean(quote) && (!expired || sent);
   const payout = kind === "payout";
-  const confirmRight = funding
-    ? "store-funding-confirm:" + funding.storeId
-    : kind + "-confirm";
-  const mayConfirm = wallet.actions.includes(confirmRight);
   const canSubmit =
-    (!canConfirm || mayConfirm) &&
-    Boolean(offer) &&
-    (canConfirm || funding?.hasAvailableFunds !== false);
+    Boolean(offer) && (canConfirm || funding?.hasAvailableFunds !== false);
   const title = payout
     ? ru
       ? "Выплатить со счёта магазина"
@@ -296,6 +291,12 @@ function WalletTransfer({
         setRecipient("");
         setPurpose("");
         key.current = "";
+        const message = ru
+          ? "Сервер отклонил операцию. Доступ запрещён."
+          : "Access denied for this operation.";
+        if (onDenied) onDenied(message);
+        else setError(message);
+        return;
       }
       const message =
         e instanceof Error
@@ -603,13 +604,7 @@ function WalletTransfer({
               ? "Получить котировку"
               : "Get quote"}
       </Button>
-      {canConfirm && !mayConfirm && (
-        <p role="status">
-          {ru
-            ? "Нет права подтвердить операцию."
-            : "You cannot confirm this operation."}
-        </p>
-      )}
+
       {sent && error && (
         <Button
           variant="ghost"

@@ -31,7 +31,9 @@ Follow `.agents/contracts/engineering/code-placement.md`: before creating any fi
 
 Apply the [backend implementation contract](../../../contracts/engineering/backend-code-style.md).
 For user actions, follow [One action, one route, one Permission](../../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
-Check the mounted routes, role links and middleware through the effective SDK.
+Trace a sibling action and follow its [handler and service structure](../../../contracts/engineering/backend-code-style.md#follow-the-existing-action-structure).
+Check the mounted routes, literal record grants, role links and middleware through the effective SDK.
+Exercise a denied request and [revalidation in the frontend](../../../contracts/engineering/frontend-components.md#client-state-cache-and-realtime).
 Run the [permission and override scenarios](../../../contracts/engineering/testing.md#subject-action-permissions).
 
 For changes to an MCP operation or the API it calls, follow the [MCP development contract](../../../contracts/engineering/mcp.md) for registration placement, SDK calls and client verification.

@@ -14,7 +14,6 @@ import { getDrizzle } from "@sps/shared-backend-database-config";
 import { RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { signJwt } from "@sps/backend-utils";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { CreateStoreRevenueAccount } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/accounts";
 import { api as rbacModuleSubjectsToEcommerceModuleStoresApi } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/server";
 import {
   cleanAccount,
@@ -63,10 +62,11 @@ async function setup() {
     const link = await members.create({ data: owner(first.id) });
     await members.create({ data: owner(second.id) });
     const [currency] = await billing.currency.find(bySlug("rub"));
-    const { id } = await new CreateStoreRevenueAccount(subjects).execute(
-      first.id,
-      { storeId, currencyId: currency.id },
-    );
+    const { id } =
+      await subjects.ecommerceModuleStoreIdBillingModuleRevenueAccountCreate.execute(
+        first.id,
+        { storeId, currencyId: currency.id },
+      );
     const { walletId } = await ecommerce.storesToBillingModuleWallets.findById({
       id,
     });
@@ -93,6 +93,23 @@ async function setup() {
         }),
       cleanup: () =>
         withConsistencyTransaction(db, async () => {
+          const { role } = subjects.module;
+          const { permission, rolesToPermissions } = role.module;
+          const [adminRole] = await role.find(bySlug("store-admin-" + storeId));
+          const links = await rolesToPermissions.find({
+            params: {
+              filters: {
+                and: [{ column: "roleId", method: "eq", value: adminRole.id }],
+              },
+            },
+          });
+          await purgeFixtureRecord(role, adminRole.id);
+          for (const { permissionId } of links) {
+            const grant = await permission.findById({ id: permissionId });
+            if (grant?.path.includes("/stores/" + storeId + "/")) {
+              await purgeFixtureRecord(permission, permissionId);
+            }
+          }
           await cleanWallet(walletId);
           await purgeFixtureRecord(ecommerce.store, storeId);
           for (const account of [first, second, admin])
@@ -128,13 +145,13 @@ test("revokes a balance in one open store session without interrupting the other
     const b = await open(fixture.second, 1440);
     await fixture.revoke();
     await a.page
-      .getByText("Счёт магазина недоступен.", { exact: true })
+      .getByText("Доступ к счетам магазина запрещён.", { exact: true })
       .waitFor();
     expect(await a.balance.count()).toBe(0);
     expect(await b.balance.isVisible()).toBe(true);
     await a.page.reload({ waitUntil: "domcontentloaded" });
     await a.page
-      .getByText("Счёт магазина недоступен.", { exact: true })
+      .getByText("Доступ к счетам магазина запрещён.", { exact: true })
       .waitFor();
     expect(await a.balance.count()).toBe(0);
     await fixture.restore();

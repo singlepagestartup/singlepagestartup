@@ -6,10 +6,8 @@ import { AccountOverview } from "../../../startup/billing/accounts/overview";
 import { WorkRate } from "../../../startup/billing/work-rate";
 import { inArray, eq, and } from "drizzle-orm";
 import type { TTaskEventKind } from "@sps/crm/relations/tasks-to-stages/sdk/model";
-import {
-  OrderPayments,
-  StoreOrderPayments,
-} from "../../../startup/billing/accounts/orders";
+import { Service as OrderPayments } from "../../../startup/ecommerce-module/order/id/payment/find";
+import { Service as StoreOrderPayments } from "../../../startup/ecommerce-module/store/id/order/id/payment/find";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
@@ -511,6 +509,13 @@ async function openTestWallet(subjectId: string, amount?: string) {
 
 async function deleteTestSubjects(ids: string[]) {
   const db = getDrizzle({});
+  const { role, subjectsToRoles } = service.module;
+  const links = await Promise.all(
+    ids.map((id) => subjectsToRoles.assignmentsForAccess(id)),
+  );
+  const personal = await role.personalRoles(
+    links.flat().map((row) => row.roleId),
+  );
   const wallets = await db
     .select({ id: WalletOwners.billingModuleWalletId })
     .from(WalletOwners)
@@ -521,6 +526,12 @@ async function deleteTestSubjects(ids: string[]) {
     const walletIds = wallets.map(({ id }) => id);
     await db.delete(Funds).where(inArray(Funds.walletId, walletIds));
     await db.delete(Wallet).where(inArray(Wallet.id, walletIds));
+  }
+  for (const entry of personal) {
+    const retained = await subjectsToRoles.storedAssignments({
+      roleId: entry.id,
+    });
+    await role.removePersonalRole(entry, retained.length > 0);
   }
 }
 
@@ -2234,14 +2245,8 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
           variant: "owner",
         },
       });
-      const seller = new StoreOrderPayments(
-        service,
-        service.ecommerceOrderProceedService,
-      );
-      const buyer = new OrderPayments(
-        service,
-        service.ecommerceOrderProceedService,
-      );
+      const seller = new StoreOrderPayments(service);
+      const buyer = new OrderPayments(service);
       const sellerHistory = await seller.execute(senderId, {
         orderId,
         storeId,

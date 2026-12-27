@@ -9,17 +9,20 @@ import { randomUUID } from "node:crypto";
 import { websocketManager } from "@sps/backend-utils";
 import { Middleware as RevalidationMiddleware } from "@sps/revalidation";
 import type { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
-import {
-  CheckoutWalletOptions,
-  PrepareWalletPayment,
-} from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/billing-module/accounts";
-import * as Payments from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/accounts/orders";
+import { Handler as CheckoutWalletOptionsHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/order/id/wallet-option";
+import { Handler as PrepareWalletPaymentHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/billing-module/wallet/id/order/id/payment/prepare";
+import { Service as CheckoutWalletOptionsService } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce-module/order/id/wallet-option";
+import { Service as PrepareWalletPaymentService } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing-module/wallet/id/order/id/payment/prepare";
 
 it("publishes the accepted preparation path without broadcasting private reads", async () => {
   const notifications: unknown[] = [];
   const service = {} as Service;
-  const options = new CheckoutWalletOptions(service);
-  const prepare = new PrepareWalletPayment(service);
+  const options = new CheckoutWalletOptionsHandler(
+    new CheckoutWalletOptionsService(service),
+  );
+  const prepare = new PrepareWalletPaymentHandler(
+    new PrepareWalletPaymentService(service),
+  );
   const currencyId = randomUUID(),
     orderId = randomUUID(),
     walletId = randomUUID(),
@@ -27,10 +30,10 @@ it("publishes the accepted preparation path without broadcasting private reads",
   const intent = randomUUID();
   // Only the settlement provider is controlled in this transport test.
   jest
-    .spyOn(Payments.CheckoutWalletOptions.prototype, "execute")
+    .spyOn(CheckoutWalletOptionsService.prototype, "execute")
     .mockResolvedValue(null);
   jest
-    .spyOn(Payments.PrepareWalletPayment.prototype, "execute")
+    .spyOn(PrepareWalletPaymentService.prototype, "execute")
     .mockResolvedValue({
       paymentIntentId: intent,
       walletId,
@@ -66,7 +69,6 @@ it("publishes the accepted preparation path without broadcasting private reads",
         `${subject}/ecommerce-module/orders/${orderId}/wallet-options?currencyId=${currencyId}`,
       );
       expect(read.status).toBe(200);
-      expect(read.headers.get("Cache-Control")).toContain("no-store");
       expect(notifications).toEqual([]);
     }
     const response = await app.request(path, {

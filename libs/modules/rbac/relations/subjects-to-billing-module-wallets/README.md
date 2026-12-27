@@ -8,7 +8,7 @@ For an assigned agent, the shop owner can set a USD payout account in the employ
 
 ## Account operations through the Subject SDK
 
-Use `api.wallets({ id })` for the personal overview and `api.storeWallets({ id, data: { storeId } })` for a Store. Each card lists the actions the caller may use. Load receipts separately through `walletHistory` or `storeWalletHistory`. On the server, supply the caller's bearer token in `options.headers.Authorization`.
+Use `api.wallets({ id })` for the personal overview and `api.storeWallets({ id, data: { storeId } })` for a Store. The frontend composes the section for its audience. The requested operation returns an error when the caller lacks its Permission. Load receipts separately through `walletHistory` or `storeWalletHistory`. On the server, supply the caller's bearer token in `options.headers.Authorization`.
 
 For purchases, `checkoutWalletOptions` returns estimates. Prepare and confirm the selected source through `prepareWalletPayment` and `confirmWalletPayment`, or `prepareStoreWalletPayment` and `confirmStoreWalletPayment` with the paying Store's ID. Keep the payment intent and operation key on retry. Changing the account requires new terms.
 

@@ -39,6 +39,57 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   constructor(@inject(DI.IRepository) readonly repository: Repository) {
     super(repository);
   }
+  private onSettlementChange?: (
+    storeId: string,
+    walletId: string,
+  ) => Promise<void>;
+
+  configureSettlementChange(
+    callback: (storeId: string, walletId: string) => Promise<void>,
+  ) {
+    this.onSettlementChange = callback;
+  }
+
+  async settlementChanged(
+    row: Pick<typeof Table.$inferSelect, "storeId" | "walletId" | "variant">,
+  ) {
+    if (row.variant !== "servicing")
+      await this.onSettlementChange?.(row.storeId, row.walletId);
+  }
+
+  protected override insert(data: Record<string, unknown>) {
+    if (!this.onSettlementChange || data.variant === "servicing")
+      return super.insert(data);
+    return this.repository.inTransaction(async () => {
+      const row = await super.insert(data);
+      await this.settlementChanged(row);
+      return row;
+    });
+  }
+
+  override update(props: {
+    id: string;
+    data: Partial<typeof Table.$inferSelect>;
+  }) {
+    if (!this.onSettlementChange) return super.update(props);
+    return this.repository.inTransaction(async () => {
+      const before = await this.findById({ id: props.id });
+      const after = await super.update(props);
+      if (
+        before &&
+        after &&
+        (before.storeId !== after.storeId ||
+          before.walletId !== after.walletId ||
+          before.variant !== after.variant ||
+          Boolean(before.endsAt) !== Boolean(after.endsAt))
+      ) {
+        if (!before.endsAt) await this.settlementChanged(before);
+        if (!after.endsAt) await this.settlementChanged(after);
+      }
+      return after;
+    });
+  }
+
   private get currencyLinks() {
     return createCurrencyLinks(this.appAssembly);
   }

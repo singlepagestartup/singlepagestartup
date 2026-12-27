@@ -353,8 +353,10 @@ export function Component({
                   kind={isExchange ? "exchange" : "transfer"}
                   currency={active.code}
                   available={active.available}
-                  canConfirm={
-                    detail !== "transfer" || scenario !== "history-only"
+                  confirmationError={
+                    scenario === "history-only" && detail === "transfer"
+                      ? "У вас нет права подтвердить перевод."
+                      : undefined
                   }
                   revokeAccess={
                     scenario === "access-revoked"

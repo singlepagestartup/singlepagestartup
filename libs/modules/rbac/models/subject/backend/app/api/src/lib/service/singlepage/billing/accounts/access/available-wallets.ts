@@ -12,10 +12,7 @@ interface ISourceWallet {
 export class AvailableWallets {
   constructor(protected readonly subject: AccessServices) {}
 
-  async read(
-    actorId: string,
-    eligible?: (wallet: ISourceWallet) => Promise<boolean>,
-  ) {
+  async read(actorId: string) {
     const [personal, stores] = await Promise.all([
       new PersonalWallet(this.subject).read(actorId),
       new StoreOwner(this.subject).read(actorId),
@@ -35,7 +32,7 @@ export class AvailableWallets {
     const known = new Set<string>();
     for (const option of options) {
       const key = option.walletId + ":" + option.currencyId;
-      if (known.has(key) || (eligible && !(await eligible(option)))) {
+      if (known.has(key)) {
         continue;
       }
       result.push(option);

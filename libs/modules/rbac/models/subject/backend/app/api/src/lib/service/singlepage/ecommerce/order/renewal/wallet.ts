@@ -1,7 +1,5 @@
-import {
-  SettlementSource,
-  WalletLocks,
-} from "../../../../startup/billing/accounts/orders/locks";
+import { Service as SettlementSource } from "../../../../startup/billing/accounts/orders/settlement-source";
+import { Service as WalletLocks } from "../../../../startup/billing/accounts/orders/wallet-locks";
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import type {

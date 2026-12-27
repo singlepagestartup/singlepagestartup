@@ -77,7 +77,7 @@ async function scenario(
   }
 }
 
-it("lets an administrator open a store beyond the first 100 without gaining wallet access", () =>
+it("lets an administrator open a store by exact slug outside the first 100 results", () =>
   scenario(async (subject) => {
     const admin = await subject.create({ data: {} });
     jest
@@ -98,7 +98,6 @@ it("lets an administrator open a store beyond the first 100 without gaining wall
     expect(list[0]).toMatchObject({
       productCount: expect.any(Number),
       employeeCount: expect.any(Number),
-      canViewStoreWallets: false,
     });
     const hidden = stores.find(
       (store) => !list.some((row) => row.id === store.id),
@@ -112,19 +111,8 @@ it("lets an administrator open a store beyond the first 100 without gaining wall
         canManageCatalog: true,
         canManageEmployees: true,
         canManageProviderSettings: false,
-        canViewStoreWallets: false,
         canReadCosts: true,
       },
-    ]);
-    await subject.module.subjectsToEcommerceModuleStores.create({
-      data: {
-        subjectId: admin.id,
-        ecommerceModuleStoreId: hidden.id,
-        variant: "owner",
-      },
-    });
-    await expect(client.stores(hidden.slug)).resolves.toMatchObject([
-      { id: hidden.id, canViewStoreWallets: true },
     ]);
   }));
 
@@ -159,14 +147,12 @@ it("keeps worker, finance and owner rights scoped to the requested store and cal
         canReadCosts: true,
         canManageEmployees: false,
         canManageProviderSettings: false,
-        canViewStoreWallets: false,
       },
     ]);
     await expect(client.stores(second.slug)).resolves.toMatchObject([
       {
         id: second.id,
         canManageProviderSettings: true,
-        canViewStoreWallets: true,
       },
     ]);
     await expect(client.stores(first.slug + "-missing")).resolves.toEqual([]);

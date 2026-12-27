@@ -4,12 +4,10 @@
  * When a buyer previews, prepares and confirms payment or a seller allocates funds
  * Then payment terms belong to one account and only committed orders reach delivery.
  */
-import {
-  ConfirmWalletPayment,
-  CheckoutWalletOptions,
-  PrepareWalletPayment,
-  AllocateOrderPayout,
-} from "../../../../startup/billing/accounts/orders";
+import { Service as ConfirmWalletPayment } from "../../../../startup/billing-module/wallet/id/order/id/payment/confirm";
+import { Service as CheckoutWalletOptions } from "../../../../startup/ecommerce-module/order/id/wallet-option";
+import { Service as PrepareWalletPayment } from "../../../../startup/billing-module/wallet/id/order/id/payment/prepare";
+import { Service as AllocateOrderPayout } from "../../../../startup/ecommerce-module/store/id/order/id/payout-allocation/create";
 import { WalletSettlement } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/wallet-settlement";
 import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import type { AccountServices } from "../access";
@@ -231,7 +229,6 @@ it("recomputes checkout options without saving quotes and prepares only the sele
     modules: { billing },
   };
   const service = {
-    isAuthorizedService: { canPerform: async () => true },
     module: {
       subjectsToEcommerceModuleOrders: buyerOrders,
       subjectsToEcommerceModuleStores: { find: async () => [] },
@@ -261,11 +258,9 @@ it("recomputes checkout options without saving quotes and prepares only the sele
   };
   const orders = new CheckoutWalletOptions(
     service as unknown as AccountServices,
-    proceed,
   );
   const preparation = new PrepareWalletPayment(
     service as unknown as AccountServices,
-    proceed,
   );
   const read = {
     orderId: "order",
@@ -426,10 +421,7 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
       },
     },
   };
-  const orders = new AllocateOrderPayout(
-    subject as unknown as AccountServices,
-    proceed,
-  );
+  const orders = new AllocateOrderPayout(subject as unknown as AccountServices);
   const input = {
     storeId: "issuer",
     orderId: "holder-order",

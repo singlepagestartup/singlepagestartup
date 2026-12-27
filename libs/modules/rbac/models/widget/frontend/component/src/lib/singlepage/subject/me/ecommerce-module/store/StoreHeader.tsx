@@ -27,10 +27,7 @@ interface IStoreHeaderProps {
   ecommerceModuleStore?: IEcommerceModuleStore;
   section: TStoreSection;
   directory?: TStoreCatalogDirectoryKind;
-  access?: Pick<
-    ICrmWorkspaceStore,
-    "canManageCatalog" | "canManageTasks" | "canViewStoreWallets"
-  >;
+  access?: Pick<ICrmWorkspaceStore, "canManageCatalog" | "canManageTasks">;
 }
 
 export function StoreHeader({
@@ -93,7 +90,7 @@ export function StoreHeader({
       section: "wallets",
       label: ru ? "Счета" : "Accounts",
       Icon: Wallet,
-      show: access?.canViewStoreWallets,
+      show: true,
     },
     {
       section: "settings",
