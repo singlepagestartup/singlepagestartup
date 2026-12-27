@@ -1,14 +1,16 @@
 # Subject–Store ownership
 
-`variant="owner"` identifies a Subject that can edit the Store, its offers,
-prices, rates, service links and stock after the route permission check. A Store may have several owners. Each owner can manage it independently. A charge against an owner requires an explicit payer when ownership is shared.
-The first owner or settlement assignment creates one Store administrator
-Role. Its Permission for the Store wallet collection links the role to
-that Store. Each active `owner` receives the same role. Removing an owner
-revokes their membership when the last matching link ends. A new owner
-inherits the current wallet grants. The role stays with the Store if all
-owners leave. Project administrators have a separate administrative API. The seller’s Subject operation creates the grant from the
-authenticated caller when creating a Store; request data cannot choose its owner.
+Each active `owner` can manage the Store and its accounts, catalogue,
+staff, funnels and task discussions. The Subject checks the caller and the
+stored link from the Store to the requested record. The creator has the
+same access as any other owner. Removing the last matching link ends this
+Subject's management access. A Store without owners retains its data.
+Assigning a new owner restores management without issuing roles or grants.
+
+Creating a Store through the seller operation connects the authenticated
+caller. Request data cannot choose the owner. A charge against one of
+several owners requires an explicit payer. Project administrators retain
+their administrative API.
 
 The relation contains `subjectId` and `ecommerceModuleStoreId`, plus the standard
 relation ID, timestamps and presentation fields. Its API, client/server SDKs,

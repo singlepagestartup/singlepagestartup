@@ -243,9 +243,6 @@ async function fixture(
     service.withAppAssembly(assembly);
   }
   services.role = track(assembly.getOrCreate(createModule).role);
-  // The factory also creates concrete permissions for fixture wallets.
-  // Purging a role alone removes its links but leaves the routes public.
-  track(services.role.module.permission);
   orderAppBootstrap = createOrderBootstrap(createReservationService(assembly));
   configureSubjectRecordAccess(assembly);
   const { app: orderApp } = await orderAppBootstrap.bootstrap(assembly);
@@ -481,17 +478,8 @@ async function fixture(
     });
     expect(response.status).toBe(200);
   };
-  const productGrants = (subjectId = buyer.id) =>
-    services.grants.find({
-      params: {
-        filters: {
-          and: [
-            { column: "subjectId", method: "eq", value: subjectId },
-            { column: "roleId", method: "eq", value: role.id },
-          ],
-        },
-      },
-    });
+  const grantRows = (subjectId = buyer.id) =>
+    services.grants.find(where("subjectId", subjectId));
   const cartsFor = async (subjectId = buyer.id) => {
     const owners = await services.owners.find(where("subjectId", subjectId));
     return order.find({
@@ -654,7 +642,7 @@ async function fixture(
     invoices,
     createCart,
     attachPayment,
-    productGrants,
+    grantRows,
     check,
     settle,
     createAlternativeProduct,
@@ -1488,7 +1476,7 @@ it.each([
     expect(mockStripeClient.events.retrieve).toHaveBeenCalledTimes(
       provider === "stripe" ? 2 : 0,
     );
-    expect(await f.productGrants()).toHaveLength(1);
+    expect(await f.grantRows()).toHaveLength(1);
     expect((await f.invoices.findById({ id: invoice.id })).status).toBe("paid");
     expect(
       await new OrderPayments(accountSubject).execute(f.buyer.id, {
@@ -2044,14 +2032,14 @@ it.each([
           status: "requested_cancelation",
         });
         await verifyAccess(true);
-        await expect(f.productGrants()).resolves.toMatchObject([
+        await expect(f.grantRows()).resolves.toMatchObject([
           { roleId: f.role.id },
         ]);
 
         jest.setSystemTime(new Date(end));
         await check();
         await verifyAccess(false);
-        await expect(f.productGrants()).resolves.toEqual([]);
+        await expect(f.grantRows()).resolves.toEqual([]);
         await expect(read()).resolves.toMatchObject({
           ...period,
           status: "canceled",
@@ -2157,7 +2145,7 @@ it("renews paid subscriptions once from the original wallet, respects cancellati
         status: "delivering",
         subscriptionPeriodInvoiceId: expect.any(String),
       });
-      expect(await f.productGrants()).toHaveLength(1);
+      expect(await f.grantRows()).toHaveLength(1);
       await verifyAccess(true);
       const scope = { subjectId: f.buyer.id, orderId: source.id };
       const before = await f.subject.ecommerceModuleOrderRenewal(scope);
@@ -2201,7 +2189,7 @@ it("renews paid subscriptions once from the original wallet, respects cancellati
       expect(await ecommerce.order.findById({ id: source.id })).toMatchObject({
         status: "expired",
       });
-      expect(await f.productGrants()).toHaveLength(0);
+      expect(await f.grantRows()).toHaveLength(0);
       await verifyAccess(false);
       await f.services.productRoles.create({
         data: { ecommerceModuleProductId: f.item.id, roleId: f.role.id },
@@ -2227,7 +2215,7 @@ it("renews paid subscriptions once from the original wallet, respects cancellati
           f.subject.ecommerceModuleOrderRenewal(scope),
         ).resolves.toMatchObject({ orderId: successorId });
       }
-      expect(await f.productGrants()).toHaveLength(1);
+      expect(await f.grantRows()).toHaveLength(1);
       await verifyAccess(true);
       expect(await ecommerce.order.findById({ id: successorId })).toMatchObject(
         {
@@ -2258,7 +2246,7 @@ it("renews paid subscriptions once from the original wallet, respects cancellati
       await expect(
         f.subject.ecommerceModuleOrderCancelSubscriptionRenewal(successor),
       ).resolves.toEqual({ orderId: successorId });
-      expect(await f.productGrants()).toHaveLength(1);
+      expect(await f.grantRows()).toHaveLength(1);
       await verifyAccess(true);
       expect(
         await ecommerce.order.findById({ id: following.orderId! }),
@@ -2636,8 +2624,8 @@ it.each(["processing", "failed"])(
     );
     await f.check(cart.id);
     await f.proceed.execute({ subjectId: f.buyer.id });
-    expect(await f.productGrants()).toHaveLength(0);
-    expect(await f.productGrants(f.stranger.id)).toHaveLength(0);
+    expect(await f.grantRows()).toHaveLength(0);
+    expect(await f.grantRows(f.stranger.id)).toHaveLength(0);
     const current = await f.order.findById({ id: cart.id });
     expect(current.status).toBe(
       paymentStatus === "failed" ? "canceled" : "paying",
@@ -2736,7 +2724,7 @@ it("keeps an existing one-off Role when an unpaid purchase is canceled", async (
   await f.check(cart.id);
   await f.proceed.execute({ subjectId: f.buyer.id });
   expect((await f.order.findById({ id: cart.id })).status).toBe("canceled");
-  expect((await f.productGrants()).map((grant: any) => grant.id)).toEqual([
+  expect((await f.grantRows()).map((grant: any) => grant.id)).toEqual([
     membership.id,
   ]);
 });
@@ -2754,7 +2742,7 @@ it.each(["one_off", "subscription"])(
     );
     const sourceIntent = await f.intents.findById({ id: failed.intent.id });
     const sourceInvoice = await f.invoices.findById({ id: failed.invoice.id });
-    expect(await f.productGrants()).toHaveLength(0);
+    expect(await f.grantRows()).toHaveLength(0);
     const repeated = await f.subject.ecommerceModuleOrderRepeat({
       subjectId: f.buyer.id,
       orderId: original.id,
@@ -2775,7 +2763,7 @@ it.each(["one_off", "subscription"])(
     const next = await f.attachPayment(orderId);
     await f.check(orderId);
     await f.proceed.execute({ subjectId: f.buyer.id });
-    expect(await f.productGrants()).toHaveLength(0);
+    expect(await f.grantRows()).toHaveLength(0);
     await f.settle(next.invoice.id);
     await f.check(orderId);
     const paid = await f.order.findById({ id: orderId });
@@ -2794,13 +2782,13 @@ it.each(["one_off", "subscription"])(
     await f.settle(next.invoice.id);
     await f.check(orderId);
     await f.proceed.execute({ subjectId: f.buyer.id });
-    const grants = await f.productGrants();
+    const grants = await f.grantRows();
     expect(grants).toHaveLength(1);
     expect(grants[0]).toMatchObject({
       subjectId: f.buyer.id,
       roleId: f.role.id,
     });
-    expect(await f.productGrants(f.stranger.id)).toHaveLength(0);
+    expect(await f.grantRows(f.stranger.id)).toHaveLength(0);
     expect((await f.order.findById({ id: original.id })).status).toBe(
       "canceled",
     );
@@ -3079,10 +3067,10 @@ it("rejects repeat after Billing confirms payment before the Order check runs", 
       orderId: original.id,
     }),
   ).rejects.toThrow("Only an unpaid history order can be repeated");
-  expect(await f.productGrants()).toHaveLength(0);
+  expect(await f.grantRows()).toHaveLength(0);
   await f.check(original.id);
   await f.proceed.execute({ subjectId: f.buyer.id });
-  expect(await f.productGrants()).toHaveLength(1);
+  expect(await f.grantRows()).toHaveLength(1);
 });
 
 it("preserves the successful one-off retry Role when late confirmation precedes failed-source cleanup", async () => {
@@ -3107,16 +3095,14 @@ it("preserves the successful one-off retry Role when late confirmation precedes 
       ecommerceModuleOrderId: orderId,
     },
   });
-  const [grant] = await f.productGrants();
+  const [grant] = await f.grantRows();
   expect(grant).toBeTruthy();
   await f.settle(failed.invoice.id);
   await f.check(source.id);
   await f.proceed.execute({ subjectId: f.buyer.id });
   expect((await f.order.findById({ id: source.id })).status).toBe("approving");
-  expect((await f.productGrants()).map((row: any) => row.id)).toEqual([
-    grant.id,
-  ]);
-  expect(await f.productGrants(f.stranger.id)).toHaveLength(0);
+  expect((await f.grantRows()).map((row: any) => row.id)).toEqual([grant.id]);
+  expect(await f.grantRows(f.stranger.id)).toHaveLength(0);
   await expect(
     f.subject.ecommerceModuleOrderRepeat({
       subjectId: f.buyer.id,
@@ -3145,7 +3131,7 @@ it.each([
       cleanupBeforeConfirmation ? "canceled" : "canceling",
     );
     expect(failedSource.paymentFailureCanceledAt).toBeTruthy();
-    expect(await f.productGrants()).toHaveLength(0);
+    expect(await f.grantRows()).toHaveLength(0);
     await f.settle(failed.invoice.id);
     await Promise.all([
       f.check(source.id),
@@ -3158,13 +3144,13 @@ it.each([
       type === "subscription" ? "delivering" : "approving",
     );
     expect(delivered.paymentFailureCanceledAt).toBeNull();
-    expect(await f.productGrants()).toHaveLength(1);
-    expect(await f.productGrants(f.stranger.id)).toHaveLength(0);
+    expect(await f.grantRows()).toHaveLength(1);
+    expect(await f.grantRows(f.stranger.id)).toHaveLength(0);
     await f.settle(failed.invoice.id);
     await f.check(source.id);
     await f.proceed.execute({ subjectId: f.buyer.id });
     expect(await f.order.findById({ id: source.id })).toEqual(delivered);
-    expect(await f.productGrants()).toHaveLength(1);
+    expect(await f.grantRows()).toHaveLength(1);
     if (type === "subscription") {
       expect(delivered.subscriptionPeriodInvoiceId).toBe(failed.invoice.id);
     }
@@ -3186,7 +3172,7 @@ it.each(["canceling", "canceled"])(
     await f.check(source.id);
     await f.proceed.execute({ subjectId: f.buyer.id });
     expect((await f.order.findById({ id: source.id })).status).toBe("canceled");
-    expect(await f.productGrants()).toHaveLength(0);
+    expect(await f.grantRows()).toHaveLength(0);
   },
 );
 
@@ -3209,7 +3195,7 @@ it("preserves explicit cancellation when a stale late-payment check tries to pub
   await f.check(source.id);
   await f.proceed.execute({ subjectId: f.buyer.id });
   expect((await f.order.findById({ id: source.id })).status).toBe("canceled");
-  expect(await f.productGrants()).toHaveLength(0);
+  expect(await f.grantRows()).toHaveLength(0);
   expect(hook).not.toHaveBeenCalled();
   expect(receipts).not.toHaveBeenCalled();
 });
@@ -3299,7 +3285,7 @@ it("runs one successful project hook and receipt pass for simultaneous late-paym
       .where(eq(ChannelMessage.deliveryKey, `receipt:${source.id}`)),
   ).toEqual([{ id: expect.any(String), finished: expect.any(Date) }]);
   await f.proceed.execute({ subjectId: f.buyer.id });
-  expect(await f.productGrants()).toHaveLength(1);
+  expect(await f.grantRows()).toHaveLength(1);
 });
 
 it("allows the project hook to create an Order child through an independent database connection", async () => {
@@ -3353,7 +3339,7 @@ it("retains automatically canceled payment history during cleanup and rejects st
   await f.order.deleteCanceledWithoutPayment(cleanup);
   expect((await f.order.findById({ id: source.id })).status).toBe("paid");
   await f.proceed.execute({ subjectId: f.buyer.id });
-  expect(await f.productGrants()).toHaveLength(1);
+  expect(await f.grantRows()).toHaveLength(1);
 });
 
 it("does not restore an unpaid subscription revoked before its late payment", async () => {
@@ -3373,7 +3359,7 @@ it("does not restore an unpaid subscription revoked before its late payment", as
   await f.check(source.id);
   await f.proceed.execute({ subjectId: f.buyer.id });
   expect((await f.order.findById({ id: source.id })).status).toBe("canceled");
-  expect(await f.productGrants()).toHaveLength(0);
+  expect(await f.grantRows()).toHaveLength(0);
 });
 
 it("keeps opted-in digital purchase access through completion and honors explicit Role revocation", async () => {
@@ -3396,7 +3382,7 @@ it("keeps opted-in digital purchase access through completion and honors explici
       await f.settle(payment.invoice.id);
       await f.check(order.id);
       await f.proceed.execute({ subjectId: f.buyer.id });
-      const [grant] = await f.productGrants();
+      const [grant] = await f.grantRows();
       expect(grant).toMatchObject({ roleId: f.role.id, variant: "permanent" });
       await verifyAccess(true);
       await f.order.update({ id: order.id, data: { status: "delivered" } });
@@ -3411,14 +3397,14 @@ it("keeps opted-in digital purchase access through completion and honors explici
       expect(await f.order.findById({ id: order.id })).toMatchObject({
         status: "completed",
       });
-      expect(await f.productGrants()).toEqual([
+      expect(await f.grantRows()).toEqual([
         expect.objectContaining({ id: grant.id, variant: "permanent" }),
       ]);
       await verifyAccess(true);
       await f.services.grants.delete({ id: grant.id });
       await f.check(order.id);
       await f.proceed.execute({ subjectId: f.buyer.id });
-      expect(await f.productGrants()).toEqual([]);
+      expect(await f.grantRows()).toEqual([]);
       await verifyAccess(false);
       throw rollback;
     }),
@@ -3451,7 +3437,7 @@ it.each([false, true])(
     await f.check(attempted.id);
     await f.proceed.execute({ subjectId: f.buyer.id });
     expect(await f.order.findById({ id: original.id })).toEqual(active);
-    expect(await f.productGrants()).toHaveLength(1);
+    expect(await f.grantRows()).toHaveLength(1);
     const repeated = await f.subject.ecommerceModuleOrderRepeat({
       subjectId: f.buyer.id,
       orderId: attempted.id,
@@ -3473,7 +3459,7 @@ it.each([false, true])(
     await f.proceed.execute({ subjectId: f.buyer.id });
     expect(await f.order.findById({ id: original.id })).toEqual(canceledPlan);
     expect((await f.order.findById({ id: orderId })).status).toBe("delivering");
-    expect(await f.productGrants()).toHaveLength(1);
+    expect(await f.grantRows()).toHaveLength(1);
   },
 );
 
@@ -3484,12 +3470,10 @@ it("removes the buyer's temporary role when one-off delivery completes", async (
   await f.settle(payment.invoice.id);
   await f.check(cart.id);
   await f.proceed.execute({ subjectId: f.buyer.id });
-  await expect(f.productGrants()).resolves.toMatchObject([
-    { roleId: f.role.id },
-  ]);
+  await expect(f.grantRows()).resolves.toMatchObject([{ roleId: f.role.id }]);
   await f.order.update({ id: cart.id, data: { status: "delivered" } });
   await f.proceed.execute({ subjectId: f.buyer.id });
-  await expect(f.productGrants()).resolves.toEqual([]);
+  await expect(f.grantRows()).resolves.toEqual([]);
   await expect(f.order.findById({ id: cart.id })).resolves.toMatchObject({
     status: "completed",
   });
@@ -3631,7 +3615,7 @@ it.each(["source-first", "retry-first"])(
     expect(retry.subscriptionPeriodInvoiceId).toBe(retryPayment.invoice.id);
     expect(original.subscriptionRevokedAt).toBeNull();
     expect(retry.subscriptionRevokedAt).toBeNull();
-    expect(await f.productGrants()).toHaveLength(1);
+    expect(await f.grantRows()).toHaveLength(1);
     expect(await billing.walletsToCurrencies.total(walletId, f.money.id)).toBe(
       "37",
     );
@@ -3752,7 +3736,7 @@ it("leaves a guest's payment with its owner while transferring an independent op
   });
   expect((await f.graph(history.id)).owners[0].subjectId).toBe(f.stranger.id);
   expect((await f.graph(open.id)).owners[0].subjectId).toBe(f.buyer.id);
-  expect(await f.productGrants()).toHaveLength(0);
+  expect(await f.grantRows()).toHaveLength(0);
 });
 
 it("keeps a direct purchase request scoped to the guest when its cart changes owner", async () => {
@@ -4319,7 +4303,7 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
     }
     const original = await f.order.findById({ id: cart.id });
     expect(original.subscriptionPeriodInvoiceId).toBe(payment.invoice.id);
-    expect(await f.productGrants()).toHaveLength(1);
+    expect(await f.grantRows()).toHaveLength(1);
     const provider = jest.spyOn(api, "ecommerceModuleOrderPaymentProvider");
     const preparations = await Promise.all([
       f.subject.ecommerceModuleOrderRenewal({
@@ -4439,7 +4423,7 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
     expect(accepted.subscriptionPeriodStartsAt).toEqual(
       new Date(cycle.lines.data[0].period.start * 1000),
     );
-    expect(await f.productGrants()).toHaveLength(1);
+    expect(await f.grantRows()).toHaveLength(1);
     if (stockAttributeId) {
       expect(
         (

@@ -4,6 +4,24 @@
 
 Each record is a seller’s offer for one Product. The generated `sku` identifies the offer. `configurationKey` groups comparable offers for the same product configuration.
 
+## Product management
+
+When a seller creates the Product with an offer, the Subject service sets
+`settings.managesProduct` on that offer. Current owners of the Store can
+edit the Product and its attributes. Listing an existing Product sets the
+flag to `false`. That Store controls its offer and price. Replacing offer
+settings preserves the original authority. Changing either endpoint clears it.
+
+Legacy offers without a flag retain single-store management when the
+Product has no personal owner and the offers identify one Store.
+A standalone Product keeps its Subject ownership. When a legacy store product
+also has a direct creator link, verify the product, store and offer IDs with
+the operator. Use the administrative relation SDK to update that offer's
+settings with `{ ...offer.settings, managesProduct: true }`. For other
+legacy sellers of the same product, set `managesProduct: false`. Check the
+saved prices and try editing as a second owner. A seller cannot claim
+control by passing this flag in a Subject request.
+
 ## Fields
 
 - `id`: unique identifier (UUID).

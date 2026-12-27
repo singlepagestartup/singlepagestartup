@@ -1,5 +1,3 @@
-import { route as storeOwnerRoute } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/model";
-import { route as settlementRoute } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
 import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
 import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
 import { authorization } from "@sps/backend-utils";
@@ -97,22 +95,6 @@ export class Service implements IRecordAccess {
     row: Record<string, any>,
   ) {
     if (action === "destroy") return;
-    if (route === storeOwnerRoute) {
-      return this.subject.module.subjectsToEcommerceModuleStores.ownerChanged({
-        variant: row.variant,
-        subjectId: row.subjectId,
-        ecommerceModuleStoreId: row.ecommerceModuleStoreId,
-      });
-    }
-    if (route === settlementRoute) {
-      return this.subject.modules.ecommerce.storesToBillingModuleWallets.settlementChanged(
-        {
-          variant: row.variant,
-          storeId: row.storeId,
-          walletId: row.walletId,
-        },
-      );
-    }
     const restore = action === "restore";
     // A cascade hides placements before their article. Its other placements
     // are still visible here but cannot retain access on behalf of this article.

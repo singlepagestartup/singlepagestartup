@@ -365,15 +365,12 @@ export class BankOffers {
         this.assignments.current({ ...scope, walletId }),
       ),
     );
-    const assignment = assignments
-      .flat()
-      .find((row) => row.startsAt <= new Date());
-    if (!assignment) {
+    const now = new Date();
+    if (!assignments.flat().some((row) => row.startsAt <= now)) {
       throw new Error(
         "Conflict error. The recipient is not an active Store settlement wallet in this currency",
       );
     }
-    return assignment.id;
   }
 
   async quote(
@@ -458,14 +455,13 @@ export class BankOffers {
         "Validation error. A payout Store applies only to payouts",
       );
     }
-    let fundingAssignmentId: string | undefined;
     if (request.fundingStoreId) {
       if (!transfer || request.payoutStoreId) {
         throw new Error(
           "Validation error. Store funding requires a transfer to the Store",
         );
       }
-      fundingAssignmentId = await this.verifyFundingRecipient(
+      await this.verifyFundingRecipient(
         request.fundingStoreId,
         request.recipientWalletId,
         request.targetCurrencyId,
@@ -597,7 +593,6 @@ export class BankOffers {
     const terms: IBankQuote = {
       ...request,
       ...source,
-      fundingAssignmentId,
       ...amounts,
       charges,
       id: randomUUID(),
@@ -685,14 +680,11 @@ export class BankOffers {
         );
       }
       if (quote.fundingStoreId) {
-        const currentId = await this.verifyFundingRecipient(
+        await this.verifyFundingRecipient(
           quote.fundingStoreId,
           quote.recipientWalletId,
           quote.targetCurrencyId,
         );
-        if (currentId !== quote.fundingAssignmentId) {
-          throw new Error("Conflict error. Funding assignment changed");
-        }
       }
       const source = active.get(quote.exchangeSourceAssignmentId!);
       const target = active.get(quote.exchangeTargetAssignmentId!);
@@ -826,7 +818,6 @@ export class BankOffers {
           "sourceAssignmentId",
           "sourceStoreId",
           "targetAssignmentId",
-          "fundingAssignmentId",
           "senderAssignmentId",
           "recipientAssignmentId",
           "exchangeSourceAssignmentId",

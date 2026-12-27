@@ -681,71 +681,76 @@ it("withholds training tasks from CRM detail and assignments", async () => {
   expect(f.task).toEqual(trainingTask);
 });
 
-it("scopes every independent funnel command and returns its saved configuration", async () => {
-  const f = fixture();
-  jest.mocked(f.service.options).mockRestore();
-  jest.mocked(f.service.subject.isAdmin).mockResolvedValue(false);
-  const base = {
-    storeId: f.task.storeId,
-    funnelId: randomUUID(),
-    expectedRevision: 3,
-  };
-  const product = { id: randomUUID(), title: { ru: "Товар" } };
-  const offer = { id: randomUUID(), productId: product.id };
-  const saved = {
-    ...base,
-    id: base.funnelId,
-    bindings: { productIds: [], offerIds: [offer.id], ...f.originalBindings },
-    definition: {
-      initialStageId: "brief",
-      stages: [{ id: "brief", name: "Бриф", actions: [] }],
-    },
-  };
-  let persisted: typeof saved | undefined;
-  f.editFunnel.mockImplementation(async () => {
-    persisted = saved;
-    return persisted;
-  });
-  const grant = {
-    subjectId: f.actorId,
-    ecommerceModuleStoreId: base.storeId,
-    variant: "crm-worker",
-  };
-  const findGrants = jest.fn().mockResolvedValue([grant]);
-  Object.assign(f.service.subject.module.subjectsToEcommerceModuleStores, {
-    find: findGrants,
-  });
-  f.findOffers.mockResolvedValue([offer]);
-  f.findProducts.mockResolvedValue([product]);
-  const commands: TCrmWorkspaceCommand[] = [
-    { kind: "save-funnel-settings", funnel: { ...base, name: "Воронка" } },
-    {
-      kind: "save-funnel-stage",
-      funnel: { ...base, stage: saved.definition.stages[0] },
-    },
-    {
-      kind: "move-funnel-stage",
-      funnel: { ...base, stageId: "brief", targetStageId: "review" },
-    },
-    {
-      kind: "delete-funnel-stage",
-      funnel: { ...base, stageId: "review", targetStageId: "brief" },
-    },
-  ];
-  for (const command of commands) {
-    await expect(f.service.execute(f.actorId, command)).rejects.toThrow(
-      "Store CRM access",
-    );
-    expect(persisted).toBeUndefined();
-  }
-  findGrants.mockResolvedValue([{ ...grant, variant: "crm-manager" }]);
-  for (const command of commands) {
-    await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
-      kind: command.kind,
-      data: saved,
+it.each(["owner", "crm-manager"])(
+  "lets a %s manage every stage only in their store",
+  async (variant) => {
+    const f = fixture();
+    jest.mocked(f.service.options).mockRestore();
+    jest.mocked(f.service.subject.isAdmin).mockResolvedValue(false);
+    const base = {
+      storeId: f.task.storeId,
+      funnelId: randomUUID(),
+      expectedRevision: 3,
+    };
+    const product = { id: randomUUID(), title: { ru: "Товар" } };
+    const offer = { id: randomUUID(), productId: product.id };
+    const saved = {
+      ...base,
+      id: base.funnelId,
+      bindings: { productIds: [], offerIds: [offer.id], ...f.originalBindings },
+      definition: {
+        initialStageId: "brief",
+        stages: [{ id: "brief", name: "Бриф", actions: [] }],
+      },
+    };
+    let persisted: typeof saved | undefined;
+    f.editFunnel.mockImplementation(async () => {
+      persisted = saved;
+      return persisted;
     });
-  }
-});
+    const grant = {
+      subjectId: f.actorId,
+      ecommerceModuleStoreId: base.storeId,
+      variant: "crm-worker",
+    };
+    const findGrants = jest.fn().mockResolvedValue([grant]);
+    Object.assign(f.service.subject.module.subjectsToEcommerceModuleStores, {
+      find: findGrants,
+    });
+    f.findOffers.mockResolvedValue([offer]);
+    f.findProducts.mockResolvedValue([product]);
+    const commands: TCrmWorkspaceCommand[] = [
+      { kind: "save-funnel-settings", funnel: { ...base, name: "Воронка" } },
+      {
+        kind: "save-funnel-stage",
+        funnel: { ...base, stage: saved.definition.stages[0] },
+      },
+      {
+        kind: "move-funnel-stage",
+        funnel: { ...base, stageId: "brief", targetStageId: "review" },
+      },
+      {
+        kind: "delete-funnel-stage",
+        funnel: { ...base, stageId: "review", targetStageId: "brief" },
+      },
+    ];
+    for (const command of commands) {
+      await expect(f.service.execute(f.actorId, command)).rejects.toThrow(
+        "Store CRM access",
+      );
+      expect(persisted).toBeUndefined();
+    }
+    findGrants.mockResolvedValue([{ ...grant, variant }]);
+    for (const command of commands) {
+      await expect(
+        f.service.execute(f.actorId, command),
+      ).resolves.toMatchObject({
+        kind: command.kind,
+        data: saved,
+      });
+    }
+  },
+);
 
 it("validates the saved stage employee in the selected store", async () => {
   const f = fixture();
@@ -929,7 +934,9 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
         find: jest.fn(async () => [{ socialModuleProfileId: profile.id }]),
       },
       subjectsToEcommerceModuleStores: {
-        find: jest.fn(async () => [{ variant }]),
+        find: jest.fn(async () => [
+          { variant, subjectId: actorId, ecommerceModuleStoreId: task.storeId },
+        ]),
       },
     },
     modules: {
@@ -961,6 +968,12 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
     hasGrant,
   };
 }
+
+it("lets the store owner read a task discussion without a personal chat grant", async () => {
+  const { service, actorId, scope, hasGrant } = conversation("owner");
+  hasGrant.mockResolvedValue(false);
+  await expect(service.thread(actorId, scope)).resolves.toBeDefined();
+});
 
 it("denies the current manager's conversation after its exact scope is revoked", async () => {
   const { service, actorId, scope, hasGrant } = conversation("crm-manager");

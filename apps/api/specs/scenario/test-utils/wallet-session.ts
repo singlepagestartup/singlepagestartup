@@ -28,7 +28,7 @@ export async function walletSessions() {
   );
   api.route(route, app.hono);
 
-  async function session(slug = "user") {
+  async function session(slug: string | null = "user") {
     const { id } = await subject.create({ data: {} });
     const { identity, subjectsToIdentities, role, subjectsToRoles } =
       subject.module;
@@ -38,16 +38,20 @@ export async function walletSessions() {
     await subjectsToIdentities.create({
       data: { subjectId: id, identityId: login.id },
     });
-    const [access] = await role.find({
-      params: {
-        filters: { and: [{ column: "slug", method: "eq", value: slug }] },
-      },
-    });
-    if (!access)
-      throw new Error(`Seed the ${slug} role before exercising wallet routes`);
-    await subjectsToRoles.create({
-      data: { subjectId: id, roleId: access.id },
-    });
+    if (slug) {
+      const [access] = await role.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+        },
+      });
+      if (!access)
+        throw new Error(
+          `Seed the ${slug} role before exercising wallet routes`,
+        );
+      await subjectsToRoles.create({
+        data: { subjectId: id, roleId: access.id },
+      });
+    }
     const token = await signJwt(
       { subjectId: id, type: "access", lifetimeInSeconds: 600 },
       RBAC_JWT_SECRET!,
@@ -68,7 +72,7 @@ export async function walletSessions() {
       body?: unknown,
     ): Promise<T> {
       const response = await request(url, method, body);
-      if (response.status !== 200)
+      if (!response.ok)
         throw new Error(
           `${method} ${url} returned ${response.status} · ${await response.text()}`,
         );

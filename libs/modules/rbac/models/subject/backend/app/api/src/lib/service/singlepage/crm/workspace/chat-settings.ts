@@ -75,9 +75,6 @@ export class Service {
   }
 
   async scope(subjectId: string, chatId: string): Promise<IScope | null> {
-    if (!(await this.subject.chatOwnership.isOwner(subjectId, chatId))) {
-      return null;
-    }
     const links = await this.subject.modules.social.chatsToCrmModuleTasks.find(
       criteria({ chatId }),
     );
@@ -99,6 +96,21 @@ export class Service {
     );
     if (sharedCustomerChannel && task.customerId !== subjectId) {
       return null;
+    }
+    const workspace = this.subject.crmWorkspace;
+    const storeOwner =
+      !sharedCustomerChannel &&
+      (await workspace.isStoreOwner(subjectId, task.storeId));
+    if (!storeOwner) {
+      if (!(await this.subject.chatOwnership.isOwner(subjectId, chatId))) {
+        return null;
+      }
+      if (
+        task.customerId !== subjectId &&
+        !(await workspace.canParticipateInChat(subjectId, task, chatId))
+      ) {
+        return null;
+      }
     }
     const funnel = await this.subject.modules.crm.task.getFunnel({
       storeId: task.storeId,

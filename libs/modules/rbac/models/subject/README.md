@@ -12,11 +12,31 @@ For example, `GET …/history`, `POST …/transfers/quote` and `POST …/transfe
 
 ### Upgrading wallet access
 
-Replace the former accounts dispatcher and its SDK calls with the action methods before rolling out the updated API and client together. Apply the Permission and role-link snapshots using the standard seed. The two previous HTTP entries and their default role links are archived. The supplied `user` role covers the personal collection and the buyer's order routes. Each personal wallet has grants on its owner's personal role. One `store-admin` role per Store covers its accounts. Its members come from `owner` links. A wallet grant stores the actual Store and wallet UUIDs. The caller segment can vary because the owners share that role. The API checks the signed-in Subject and the stored assignments on every action.
+Replace the accounts dispatcher and its SDK calls with the action methods.
+Load the standard Permission and role-link snapshots. They archive the two
+old entries and register 43 actions. The `user` role covers the 18 personal
+wallet and buyer actions. The 25 store routes have no role links, so the
+global Permission check alone allows any caller through. Each route checks
+the signed-in Subject against the path. For 24 management
+actions the API also checks the current `owner` relationship and the
+requested store resource. The remaining GET lets signed-in customers
+read the bank's published price history. Publishing a price requires
+ownership. Test the mounted API with an anonymous caller, a different
+Subject and two owners with no assigned role.
 
-For existing installations, run `bun src/db/wallet-permissions.ts` from `apps/api` to preview the conversion in a transaction that rolls back. Run it with `--apply` after loading the standard permissions and roles. The conversion skips previously configured records. Check any custom role assignments and remove previous blanket wallet grants before exposing the API. Keep a role on every restricted Permission. An unlinked Permission can make a route public.
+Existing wallet assignments, balances and receipts stay in place. A former
+creator's personal link never grants access to a settlement account. Adding
+or removing an owner changes access through the relationship alone. Owners
+also manage products created in the store, offer attributes, employees,
+funnels and the store's task discussions. Employee training conversations
+remain private to each trainer. A customer's purchase can grant separate
+reading rights through a role.
 
-Move project-specific checks to the matching Startup action or middleware. Confirm that a history-only owner can read a receipt and receives 403 on transfer confirmation. Remove the owner and verify both paths deny access. Existing Store assignments and historical personal links need no rewrite.
+If an experimental revision of PR #614 provisioned wallet roles, compare its
+generated permissions, links and roles with the installation's own records.
+Retire only the generated entries. Archived exact permissions still mask the
+template, and archived role links still restrict it. Verify the effective
+routes before rollout. Keep custom restrictions and unrelated personal grants.
 
 ## Layering Boundary
 
@@ -1542,15 +1562,12 @@ affected records and writes the offer and its relations in one transaction.
 
 A signed-in Subject creates an offer through `ecommerceModuleOfferCreate`
 (`POST /:id/ecommerce-module/offers`). The operation accepts either an existing
-Product or a new Product, its formula, prices, stock and offer settings. It assigns
-new ownership from the caller and writes the graph in one transaction. A Store
-owner can sell another owner's Product. The service offer's Store owner controls
-its price and provider. For a Product sold by one Store, its catalogue manager
-can edit the price formula under **Products → Edit → Pricing formula**.
-The store-product update checks the manager's store access and the saved
-expression. A different saved expression returns a conflict so the manager
-can reload it. The Product owner and administrators manage shared Product
-settings in the catalogue.
+Product or a new Product, its formula, prices, stock and offer settings.
+For a new Product, the creating Store manages the card through the
+[offer relationship](../../../ecommerce/relations/stores-to-products/README.md).
+Every current owner of that Store may edit the Product and its attributes.
+A reseller controls the offer, price and stock in its own Store. Changing the
+price formula checks the saved expression and reports concurrent edits.
 
 The store product form links each selected directory attribute to the new
 offer through `stores-to-products-to-attributes`. The editor uses the offer ID

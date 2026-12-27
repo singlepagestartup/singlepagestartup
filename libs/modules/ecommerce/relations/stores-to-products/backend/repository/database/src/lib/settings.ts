@@ -6,6 +6,7 @@ const measurement = z
   .regex(/^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/);
 export const offerSettingsSchema = z
   .object({
+    managesProduct: z.boolean().optional(),
     workPaymentMode: z.enum(["metered", "fixed-result"]).optional(),
     closedForNewOrders: z.boolean().optional(),
     walletDeposit: z.literal(true).optional(),

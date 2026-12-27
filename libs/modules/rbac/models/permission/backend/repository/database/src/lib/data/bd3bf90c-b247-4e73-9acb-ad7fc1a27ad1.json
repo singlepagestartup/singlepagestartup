@@ -1,0 +1,10 @@
+{
+  "id": "bd3bf90c-b247-4e73-9acb-ad7fc1a27ad1",
+  "createdAt": "2026-12-27T22:05:32.437Z",
+  "updatedAt": "2026-12-27T22:05:32.437Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallet-assignments/[ecommerce.stores-to-billing-module-wallets.id]/end",
+  "deletedAt": null
+}

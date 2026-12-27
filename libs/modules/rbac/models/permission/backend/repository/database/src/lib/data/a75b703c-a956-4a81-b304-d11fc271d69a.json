@@ -1,0 +1,10 @@
+{
+  "id": "a75b703c-a956-4a81-b304-d11fc271d69a",
+  "createdAt": "2026-12-27T22:05:32.437Z",
+  "updatedAt": "2026-12-27T22:05:32.437Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/offers/[ecommerce.stores-to-products.id]/price-history",
+  "deletedAt": null
+}

@@ -9,8 +9,6 @@ import { createService as createExecutionStages } from "@sps/rbac/relations/exec
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "../startup/billing/work-payment";
-import { Service as StoreAdministrators } from "../startup/billing/store-administrators";
-import { Service as WalletPermissions } from "../startup/billing/wallet-permissions";
 import { Service as ProtectedContent } from "../startup/protected-content";
 import { Service as RecordAccess } from "../startup/record-access";
 import { Service as RecordPermissionsMigration } from "../startup/record-permissions-migration";
@@ -334,14 +332,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       if (await link.hasStoredLink("subjectId", id)) return true;
     }
     return false;
-  }
-
-  get storeAdministrators() {
-    return new StoreAdministrators(this);
-  }
-
-  get walletPermissions() {
-    return new WalletPermissions(this);
   }
 
   get protectedContent() {
@@ -742,10 +732,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     socialModuleThreadId: string;
     modelId: string;
   }): Promise<ISocialModuleThread> {
-    await this.chatOwnership.assertOwner(
-      props.subjectId,
-      props.socialModuleChatId,
-    );
+    await this.customerWork.assertChatAccess({
+      subjectId: props.subjectId,
+      chatId: props.socialModuleChatId,
+      threadId: props.socialModuleThreadId,
+      edit: true,
+      settingsOperation: "update-thread",
+    });
     await this.socialModuleChatLifecycleAssertThreadBelongsToChat({
       socialModuleChatId: props.socialModuleChatId,
       socialModuleThreadId: props.socialModuleThreadId,

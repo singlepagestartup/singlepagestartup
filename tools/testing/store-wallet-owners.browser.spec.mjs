@@ -93,23 +93,6 @@ async function setup() {
         }),
       cleanup: () =>
         withConsistencyTransaction(db, async () => {
-          const { role } = subjects.module;
-          const { permission, rolesToPermissions } = role.module;
-          const [adminRole] = await role.find(bySlug("store-admin-" + storeId));
-          const links = await rolesToPermissions.find({
-            params: {
-              filters: {
-                and: [{ column: "roleId", method: "eq", value: adminRole.id }],
-              },
-            },
-          });
-          await purgeFixtureRecord(role, adminRole.id);
-          for (const { permissionId } of links) {
-            const grant = await permission.findById({ id: permissionId });
-            if (grant?.path.includes("/stores/" + storeId + "/")) {
-              await purgeFixtureRecord(permission, permissionId);
-            }
-          }
           await cleanWallet(walletId);
           await purgeFixtureRecord(ecommerce.store, storeId);
           for (const account of [first, second, admin])

@@ -6,7 +6,7 @@ The relation stores the assignment role in `variant`. [Assignment currencies](..
 
 Each active `owner` in `subjects-to-ecommerce-module-stores` may use the Store's settlement wallets within the assigned currencies and their HTTP Permissions. Removing the last owner leaves the Store accounts inaccessible until another owner is assigned. No balance, receipt or assignment needs to change. CRM employment and bank servicing grant no management access.
 
-A new settlement assignment adds the actions for that wallet ID to the Store administrator role. A second currency can use the same wallet. Ending the last assignment for this Store and wallet retires the role's grants for that pair. Funding another Store only requires authority over the source. The sender supplies the destination Store and wallet IDs without fetching its balance. The bank verifies that the receiving account still accepts that currency for the Store.
+An active settlement assignment lets all current owners use that account. The same wallet may serve several currencies. Ending its last settlement assignment to the Store closes that path for everyone. No roles or Permission links change. Funding another Store only requires authority over the source. The sender supplies the destination Store and wallet IDs without fetching its balance. The bank verifies that the receiving account still accepts that currency for the Store.
 
 The account owner uses the Subject SDK to request an assignment. The banking Store publishes an offer before clients can enroll. A merchant can continue using its external provider without configuring a revenue wallet.
 

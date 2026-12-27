@@ -473,10 +473,14 @@ middleware, handler and service selected after Startup overrides.
   Request changes for a second dispatch convention, a grouped override file,
   or extra authorization checks without a business requirement. Distinguish
   duplicate middleware from a necessary recheck under a write lock.
-- Inspect actual Permission paths for two records and two stores. A grant
-  for one wallet needs its literal UUID. Show that a second owner gets the
-  same store role and losing membership removes it without affecting anyone
-  else. Check different access levels through different role assignments.
+- Distinguish [ownership and purchased access](../../contracts/engineering/backend-code-style.md#ownership-and-purchased-access).
+  For store management trace the signed-in Subject, the active `owner` link
+  and the link to the requested child. Check a second owner, a former creator,
+  a foreign store and a store with no owners. Flag generated management roles,
+  per-child grants or access that survives through a creator link. A seller
+  listing another store's product can edit its own offer. Verify separately
+  who controls the shared product. For subscriptions trace the purchased
+  role and its read permissions and verify that editing still requires ownership.
 - Follow a denied request into the rendered section. Reject new API flags,
   action lists and extra queries whose purpose is to hide frontend controls.
   Confirm the error is visible and stale denied data disappears. Keep the
@@ -509,8 +513,8 @@ caller and evidence. Keep unrelated legacy routes outside the verdict.
   even if both entities belong to the same module.
 - Check every fixed variant key is a literal string and each SDK registry
   is an array of strings. Keep business variants out of shared helpers.
-- Require stored Subject assignments and live Role and Permission links
-  for protected access. Verify a renamed role still works and a matching
+- For role-based access, require stored Subject assignments and live
+  Role and Permission links. Verify a renamed role still works and a matching
   slug or file variant alone gives no access.
 - When a public response depends on related records, exercise it as a guest
   for both a newly created record and a restored one. Check each required

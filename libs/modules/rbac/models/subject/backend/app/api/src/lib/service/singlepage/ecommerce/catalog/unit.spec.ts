@@ -562,7 +562,8 @@ describe("seller catalogue ownership and atomic writes", () => {
     });
     expect(result.offer.storeId).toBe(storeId);
     expect(result.offer.productId).toBe(productId);
-    expect(result.offer.settings).toEqual({ receiptMethod: "pickup" });
+    expect(result.offer.settings).toMatchObject({ receiptMethod: "pickup" });
+    expect(result.offer.settings).not.toHaveProperty("pickupPointIds");
     expect(
       tables["subjects-to-ecommerce-module-products"].map(
         (row) => row.subjectId,
@@ -574,7 +575,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     ).rejects.toThrow("another owner");
   });
 
-  test("new Product, owner grant, offer and prices roll back when a currency is missing", async () => {
+  test("new Product, offer and prices roll back when a currency is missing", async () => {
     const { service, tables } = setup();
     const before = structuredClone(tables);
     await expect(
@@ -646,7 +647,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     ]);
   });
 
-  test("new Product creation assigns ownership to the caller and validates its formula", async () => {
+  test("a new product follows the store and validates its formula", async () => {
     const { service, tables } = setup();
     const result = await service.createOffer({
       subjectId: owner,
@@ -659,11 +660,12 @@ describe("seller catalogue ownership and atomic writes", () => {
         prices: [{ currencyId, amount: "5000" }],
       },
     });
-    expect(
-      tables["subjects-to-ecommerce-module-products"].find(
-        (row) => row.ecommerceModuleProductId === result.product.id,
-      )?.subjectId,
-    ).toBe(owner);
+    await expect(
+      service.assertOwner(owner, "product", result.product.id),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.assertOwner(other, "product", result.product.id),
+    ).rejects.toThrow("another owner");
     expect(tables["attribute-keys"]).toContainEqual(
       expect.objectContaining({ slug: "price_formula", field: "formula" }),
     );

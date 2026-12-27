@@ -78,16 +78,22 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     id: string;
     data: Partial<typeof Table.$inferSelect>;
   }) {
-    if (!props.data.storeId && !props.data.productId) {
+    if (
+      !props.data.storeId &&
+      !props.data.productId &&
+      props.data.settings === undefined
+    ) {
       return super.update(props);
     }
     return this.repository.atomic(async () => {
       const offer = await this.repository.lockOffer(props.id);
-      if (
-        offer &&
-        ((props.data.storeId && props.data.storeId !== offer.storeId) ||
-          (props.data.productId && props.data.productId !== offer.productId))
-      ) {
+      if (!offer) {
+        return null;
+      }
+      const reassigned =
+        (props.data.storeId && props.data.storeId !== offer.storeId) ||
+        (props.data.productId && props.data.productId !== offer.productId);
+      if (reassigned) {
         if (await this.repository.hasAcceptedPayment(offer.id)) {
           throw new Error(
             "Conflict error. An offer used in an accepted payment must keep its store and product",
@@ -98,7 +104,39 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
             "Conflict error. A published bank offer must keep its issuing Store and service",
           );
       }
-      return super.update(props);
+      if (!reassigned && props.data.settings === undefined) {
+        return super.update(props);
+      }
+      const settings = { ...(props.data.settings ?? offer.settings) };
+      if (reassigned) {
+        settings.managesProduct = false;
+      } else if (offer.settings.managesProduct !== undefined) {
+        settings.managesProduct = offer.settings.managesProduct;
+      } else if (settings.managesProduct === true) {
+        // Serialize competing assignments even when they target different offers.
+        if (!(await this.module.product.lockRecord(offer.productId))) {
+          throw new Error("Conflict error. The product is no longer available");
+        }
+        const offers = await this.find({
+          params: {
+            filters: {
+              and: [
+                { column: "productId", method: "eq", value: offer.productId },
+              ],
+            },
+          },
+        });
+        if (
+          offers.some(
+            (row) =>
+              row.storeId !== offer.storeId &&
+              row.settings.managesProduct === true,
+          )
+        ) {
+          throw new Error("Conflict error. Another store manages this product");
+        }
+      }
+      return super.update({ ...props, data: { ...props.data, settings } });
     });
   }
 

@@ -74,9 +74,16 @@ export class Service {
     subjectId: string,
     kind: "store" | "product" | "offer",
     id: string,
+    storeId?: string,
   ) {
     try {
-      await this.subject.ecommerceCatalog.assertOwner(subjectId, kind, id);
+      await this.subject.ecommerceCatalog.assertOwner(
+        subjectId,
+        kind,
+        id,
+        false,
+        storeId,
+      );
       return true;
     } catch (error) {
       if (getHttpErrorType(error).status !== 403) {
@@ -387,8 +394,7 @@ export class Service {
     );
     const canEditProduct =
       canEdit &&
-      !sharedProduct &&
-      (await this.canEditStoreProduct(subjectId, product.id, allOffers));
+      (await this.canOwn(subjectId, "product", product.id, scope.storeId));
     const editableOffers = new Set<string>();
     if (canEdit) {
       const permissions = await Promise.all(
@@ -439,8 +445,7 @@ export class Service {
     const [formula] = formulas;
     const [formulaVersion] = versions;
     const canEditFormula =
-      canEdit &&
-      !sharedProduct &&
+      canEditProduct &&
       !allOffers.some(({ settings }) => settings.walletDeposit) &&
       formulas.length <= 1 &&
       (!formula ||
@@ -470,25 +475,6 @@ export class Service {
       relations,
     };
     return { detail, allOffers, formula, formulaVersion, offerAttributes };
-  }
-
-  private async canEditStoreProduct(
-    subjectId: string,
-    productId: string,
-    offers: IOffer[],
-  ) {
-    if (await this.canOwn(subjectId, "product", productId)) {
-      return true;
-    }
-    if (offers.some(({ settings }) => settings.walletDeposit)) {
-      return false;
-    }
-    // Older single-store products have no separate product owner grant.
-    const grants =
-      await this.subject.module.subjectsToEcommerceModuleProducts.find(
-        criteria({ ecommerceModuleProductId: productId, variant: "owner" }),
-      );
-    return grants.length === 0;
   }
 
   private async updateAttributeValue(
@@ -1074,7 +1060,7 @@ export class Service {
         (changes.priceFormula && !formulaOfferId) ||
         productCommerce ||
         (relation && !relationOfferId);
-      const scopedOffers = changes.priceFormula ? allOffers : current.offers;
+      const scopedOffers = affectsProductOffers ? allOffers : current.offers;
       const offerIds = affectsProductOffers
         ? scopedOffers.map(({ id }) => id)
         : [offer?.id, relationOffer?.id, formulaOfferId].filter(

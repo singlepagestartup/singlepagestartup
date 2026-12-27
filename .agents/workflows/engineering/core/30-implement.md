@@ -32,7 +32,9 @@ Follow `.agents/contracts/engineering/code-placement.md`: before creating any fi
 Apply the [backend implementation contract](../../../contracts/engineering/backend-code-style.md).
 For user actions, follow [One action, one route, one Permission](../../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
 Trace a sibling action and follow its [handler and service structure](../../../contracts/engineering/backend-code-style.md#follow-the-existing-action-structure).
-Check the mounted routes, literal record grants, role links and middleware through the effective SDK.
+Check the mounted routes and middleware through the effective SDK. Apply
+[ownership and purchased access](../../../contracts/engineering/backend-code-style.md#ownership-and-purchased-access).
+Follow active relationships for management. Keep subscription roles separate.
 Exercise a denied request and [revalidation in the frontend](../../../contracts/engineering/frontend-components.md#client-state-cache-and-realtime).
 Run the [permission and override scenarios](../../../contracts/engineering/testing.md#subject-action-permissions).
 

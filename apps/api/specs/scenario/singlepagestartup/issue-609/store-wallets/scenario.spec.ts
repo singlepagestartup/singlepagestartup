@@ -2,7 +2,7 @@
  * BDD Scenario: access follows the store throughout a wallet's lifetime.
  * Given two owners, a worker, a bank, and a store with a revenue wallet
  * When ownership changes while transfers are open, including a period without owners
- * Then only current owners with the corresponding HTTP grants may see or spend the same balance.
+ * Then only current owners may see or spend the same balance.
  */
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -19,7 +19,6 @@ import type {
   IWalletResults,
   IAccountQuote,
 } from "@sps/rbac/models/subject/sdk/model";
-import { Service as WalletPermissionsMigration } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/wallet-permissions-migration";
 import { walletSessions } from "../../../test-utils/wallet-session";
 import { workAccounts } from "../../../test-utils/work-accounts";
 
@@ -59,44 +58,16 @@ it("preserves one store balance, history and the confirming subject after both o
         members.create({
           data: { subjectId: who.id, ecommerceModuleStoreId: store, variant },
         });
+      const currentRoles = async (who: Session) =>
+        (await subject.module.subjectsToRoles.assignmentsForAccess(who.id))
+          .map((row) => row.roleId)
+          .sort();
+      const originalRoles = await Promise.all(
+        [a, b, successor, worker].map(currentRoles),
+      );
       const linkA = await membership(a),
         linkB = await membership(b);
-      const admins = async (who: Session) => {
-        const links = await subject.module.subjectsToRoles.assignmentsForAccess(
-          who.id,
-        );
-        const roles = await subject.module.role.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "inArray",
-                  value: links.map((link) => link.roleId),
-                },
-                { column: "variant", method: "eq", value: "store-admin" },
-              ],
-            },
-          },
-        });
-        return roles.map(({ id }) => id);
-      };
-      const shared = await admins(a);
-      expect(shared).toHaveLength(1);
-      expect(await admins(b)).toEqual(shared);
-      await subject.module.role.update({
-        id: shared[0],
-        data: { slug: randomUUID(), title: "Local shop administrators" },
-      });
       const employee = await membership(worker, storeId, "crm-worker");
-      expect(await admins(worker)).toEqual([]);
-      await members.update({ id: employee.id, data: { variant: "owner" } });
-      expect(await admins(worker)).toEqual(shared);
-      await members.update({
-        id: employee.id,
-        data: { variant: "crm-worker" },
-      });
-      expect(await admins(worker)).toEqual([]);
       const {
         open,
         bank,
@@ -104,9 +75,6 @@ it("preserves one store balance, history and the confirming subject after both o
         storeWallet: legacy,
       } = await workAccounts(subject, storeId, a.id);
       await membership(worker, bank.id);
-      const bankAdmins = await admins(worker);
-      expect(bankAdmins).toHaveLength(1);
-      expect(bankAdmins).not.toEqual(shared);
       const recipientWalletId = await open(successor.id);
       const currencyId = usd.id;
 
@@ -133,13 +101,15 @@ it("preserves one store balance, history and the confirming subject after both o
       expect(
         await successor.read(personal(successor, recipientWalletId)),
       ).toMatchObject({ id: recipientWalletId });
-      const legacyPermission = () =>
-        subject.module.role.module.permission.resolveByRoute({
-          permission: { type: "HTTP", route: source(a, legacy), method: "GET" },
-        });
-      expect((await legacyPermission()).permission?.path).toContain(
-        "/stores/" + storeId + "/billing-module/wallets/" + legacy,
-      );
+      await members.update({ id: employee.id, data: { variant: "owner" } });
+      expect(await worker.read(source(worker, legacy))).toMatchObject({
+        id: legacy,
+      });
+      await members.update({
+        id: employee.id,
+        data: { variant: "crm-worker" },
+      });
+      await denied(worker, source(worker, legacy));
       for (const row of await assignments.current({
         walletId: legacy,
         storeId,
@@ -147,7 +117,6 @@ it("preserves one store balance, history and the confirming subject after both o
         await assignments.endAssignment({ id: row.id });
       await denied(a, personal(a, legacy));
       await denied(a, source(a, legacy));
-      expect((await legacyPermission()).permission).toBeFalsy();
 
       const create = (who: Session) =>
         who.read<{ id: string }>(
@@ -188,7 +157,7 @@ it("preserves one store balance, history and the confirming subject after both o
         { id: walletId, balances: [{ available: "100" }] },
       ]);
       expect((await history(b)).items).toEqual([]);
-      expect((await api.request(source(a))).status).toBe(403);
+      expect((await api.request(source(a))).status).toBe(401);
       expect((await b.request(source(a))).status).toBe(401);
       await denied(worker, source(worker) + "/history");
       await denied(a, personal(a, walletId));
@@ -292,18 +261,13 @@ it("preserves one store balance, history and the confirming subject after both o
         await denied(former, confirm(former), "POST", approved);
       }
       await denied(successor, source(successor));
-      expect(await admins(a)).toEqual([]);
-      expect(await admins(b)).toEqual([]);
       await members.restore({
         id: linkB.id,
         deletedAt: removed.deletedAt!.toISOString(),
       });
-      expect(await admins(b)).toEqual(shared);
       expect(await history(b)).toEqual(before);
       await members.delete({ id: linkB.id });
-      expect(await admins(b)).toEqual([]);
       await membership(successor);
-      expect(await admins(successor)).toEqual(shared);
       expect(await history(successor)).toEqual(before);
       expect(await list(successor)).toMatchObject([
         { id: walletId, balances: [{ available: "80" }] },
@@ -368,6 +332,9 @@ it("preserves one store balance, history and the confirming subject after both o
       expect(items.find((row) => row.id === receipt.receiptId)).toEqual(
         before.items[0],
       );
+      expect(
+        await Promise.all([a, b, successor, worker].map(currentRoles)),
+      ).toEqual(originalRoles);
       throw rollback;
     }),
   ).rejects.toBe(rollback);
@@ -384,88 +351,281 @@ it("preserves one store balance, history and the confirming subject after both o
   }
 }, 120000);
 
-it("separates reading history from confirming a transfer for two owners", async () => {
+it("lets either signed-in owner manage a store account without assigning a role", async () => {
   const { subject, session } = await walletSessions();
-  const rollback = new Error("Discard permissions");
+  const rollback = new Error("Discard account permissions fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
+      const owner = await session(null),
+        other = await session(null);
+      const { subjectsToEcommerceModuleStores: members, subjectsToRoles } =
+        subject.module;
       const store = await subject.modules.ecommerce.store.create({
         data: { slug: randomUUID() },
       });
-      const { role, subjectsToEcommerceModuleStores } = subject.module;
-      const { permission, rolesToPermissions } = role.module;
-      async function restricted() {
-        const slug = randomUUID();
-        const access = await role.create({ data: { slug, title: slug } });
-        const owner = await session(slug);
-        await subjectsToEcommerceModuleStores.create({
+      const join = (who: Session) =>
+        members.create({
           data: {
-            subjectId: owner.id,
+            subjectId: who.id,
             ecommerceModuleStoreId: store.id,
             variant: "owner",
           },
         });
-        // A narrower role replaces the full administrator role. Membership
-        // alone cannot authorize an HTTP action.
-        const memberships =
-          await subject.module.subjectsToRoles.assignmentsForAccess(owner.id);
-        const admin = memberships.filter((link) => link.roleId !== access.id);
-        expect(admin).toHaveLength(1);
-        await subject.module.subjectsToRoles.delete({ id: admin[0].id });
-        const grant = async (method: string, route: string) => {
-          const match = await permission.resolveByRoute({
-            permission: { type: "HTTP", route, method },
-          });
-          if (route.includes("/wallets/")) {
-            expect(match.permission?.path).toContain(
-              "/stores/" + store.id + "/billing-module/wallets/" + storeWallet,
-            );
-          }
-          if (!match.permission)
-            throw new Error("Missing grant for " + method + " " + route);
-          await rolesToPermissions.create({
-            data: { roleId: access.id, permissionId: match.permission.id },
-          });
-        };
-        return { owner, grant };
-      }
-      const reader = await restricted(),
-        signer = await restricted();
-      const { storeWallet } = await workAccounts(
+      const first = await join(owner);
+      const { storeWallet, usd } = await workAccounts(
         subject,
         store.id,
-        reader.owner.id,
+        owner.id,
       );
-      const path = (owner: Session) =>
-        owner.store(store.id) + "/wallets/" + storeWallet;
-      const history = (owner: Session) => path(owner) + "/history";
-      const confirm = (owner: Session) => path(owner) + "/transfers/confirm";
-      for (const { owner, grant } of [reader, signer]) {
-        await grant("GET", path(owner));
-        await grant("GET", owner.wallets);
-      }
-      await reader.grant("GET", history(reader.owner));
-      await signer.grant("POST", confirm(signer.owner));
-      // Replaying the data conversion must preserve both custom access levels.
-      await new WalletPermissionsMigration(subject).execute(true);
-      for (const { owner } of [reader, signer]) {
-        const mayRead = owner === reader.owner;
-        const card = await owner.read<IAccountWallet>(path(owner));
+      const path = (who: Session) =>
+        who.store(store.id) + "/wallets/" + storeWallet;
+      expect((await other.request(path(other))).status).toBe(403);
+      await join(other);
+      for (const who of [owner, other]) {
+        const card = await who.read<IAccountWallet>(path(who));
+        expect(card.id).toBe(storeWallet);
         expect(card).not.toHaveProperty("actions");
         expect(card).not.toHaveProperty("receipts");
-        expect(await owner.read(owner.wallets)).not.toHaveProperty("receipts");
-        expect((await owner.request(history(owner))).status).toBe(
-          mayRead ? 200 : 403,
-        );
-        // The authorized request reaches validation. The other never reaches it.
-        expect(
-          (
-            await owner.request(confirm(owner), "POST", {
-              operation: "history",
-            })
-          ).status,
-        ).toBe(mayRead ? 403 : 400);
+        expect(await who.read(path(who) + "/history")).toMatchObject({
+          items: [],
+        });
+        await who.read(path(who) + "/currency-policy", "PATCH", {
+          mode: "multi",
+          currencyIds: [usd.id],
+        });
+        expect(await subjectsToRoles.assignmentsForAccess(who.id)).toEqual([]);
       }
+      await members.delete({ id: first.id });
+      expect((await owner.request(path(owner) + "/history")).status).toBe(403);
+      expect(
+        (
+          await owner.request(path(owner) + "/currency-policy", "PATCH", {
+            mode: "single",
+            currencyIds: [usd.id],
+          })
+        ).status,
+      ).toBe(403);
+      expect(await other.read(path(other))).toMatchObject({ id: storeWallet });
+      expect(
+        (await subject.modules.billing.wallet.findById({ id: storeWallet }))
+          ?.currencyMode,
+      ).toBe("multi");
+
+      // A project may restrict a single HTTP operation independently of store membership.
+      const { role } = subject.module;
+      const { permission, rolesToPermissions } = role.module;
+      const [admin] = await role.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
+        },
+      });
+      const confirm = path(other) + "/transfers/confirm";
+      const route = await permission.resolveByRoute({
+        permission: { type: "HTTP", route: confirm, method: "POST" },
+      });
+      await rolesToPermissions.create({
+        data: { roleId: admin.id, permissionId: route.permission!.id },
+      });
+      expect((await other.request(confirm, "POST", {})).status).toBe(403);
+      expect(await other.read(path(other) + "/history")).toMatchObject({
+        items: [],
+      });
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 120000);
+
+it("gives all current owners the store's product and attributes while a reseller controls only its offer", async () => {
+  const { subject, session } = await walletSessions();
+  const rollback = new Error("Discard store catalogue");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const a = await session(),
+        b = await session(),
+        seller = await session();
+      const { ecommerce, billing } = subject.modules;
+      const { subjectsToEcommerceModuleStores: members } = subject.module;
+      const store = await ecommerce.store.create({
+          data: { slug: randomUUID() },
+        }),
+        second = await ecommerce.store.create({ data: { slug: randomUUID() } });
+      const join = (who: Session, storeId = store.id) =>
+        members.create({
+          data: {
+            subjectId: who.id,
+            ecommerceModuleStoreId: storeId,
+            variant: "owner",
+          },
+        });
+      const first = await join(a);
+      await join(b);
+      await join(seller, second.id);
+      const money = await billing.currency.create({
+        data: { slug: randomUUID(), title: "test", symbol: "X" },
+      });
+      const prices = [{ currencyId: money.id, amount: "12.50" }];
+      const shop = (who: Session) => who.path + "/ecommerce-module";
+      const create = (who: Session, data: unknown) =>
+        who.read<{ product: { id: string }; offer: { id: string } }>(
+          shop(who) + "/offers",
+          "POST",
+          { data },
+        );
+      const { product, offer } = await create(a, {
+        storeId: store.id,
+        product: {
+          title: { en: "Test" },
+          kind: "digital",
+          formula: "unit_price * quantity",
+        },
+        prices,
+      });
+      const resale = await create(seller, {
+        storeId: second.id,
+        productId: product.id,
+        prices,
+      });
+      const update = async (who: Session, storeId: string, title: string) => {
+        const saved = await ecommerce.product.findById({ id: product.id });
+        return who.request(
+          shop(who) + "/stores/" + storeId + "/products/" + product.id,
+          "PATCH",
+          {
+            data: {
+              product: {
+                expectedUpdatedAt: saved!.updatedAt.toISOString(),
+                language: "en",
+                title,
+                shortDescription: "",
+                description: "",
+              },
+            },
+          },
+        );
+      };
+      const attribute = (who: Session, type: "product" | "offer", id: string) =>
+        who.request(shop(who) + "/catalogue-attributes", "POST", {
+          data: {
+            owner: { type, id },
+            key: "test-" + randomUUID(),
+            field: "string",
+            string: "x",
+          },
+        });
+      expect((await update(b, store.id, "Revised")).status).toBe(200);
+      expect((await attribute(b, "product", product.id)).status).toBe(200);
+      expect((await attribute(b, "offer", offer.id)).status).toBe(200);
+      expect((await attribute(seller, "offer", resale.offer.id)).status).toBe(
+        200,
+      );
+      expect((await attribute(seller, "product", product.id)).status).toBe(403);
+      expect((await attribute(a, "offer", resale.offer.id)).status).toBe(403);
+      await members.delete({ id: first.id });
+      expect((await update(a, store.id, "Stale")).status).toBe(403);
+      expect((await attribute(a, "product", product.id)).status).toBe(403);
+      expect((await attribute(a, "offer", offer.id)).status).toBe(403);
+      expect(
+        await ecommerce.product.findById({ id: product.id }),
+      ).toMatchObject({ title: { en: "Revised" } });
+      expect((await update(b, store.id, "Still managed")).status).toBe(200);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 120000);
+
+it("keeps a legacy product under its confirmed store after the creator leaves and an offer is edited", async () => {
+  const { subject, session } = await walletSessions();
+  const rollback = new Error("Discard legacy catalogue");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const owner = await session(),
+        successor = await session(),
+        reseller = await session();
+      const { ecommerce } = subject.modules;
+      const {
+        subjectsToEcommerceModuleStores: members,
+        subjectsToEcommerceModuleProducts: products,
+      } = subject.module;
+      const store = await ecommerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      const other = await ecommerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      const join = (who: Session, storeId: string) =>
+        members.create({
+          data: {
+            subjectId: who.id,
+            ecommerceModuleStoreId: storeId,
+            variant: "owner",
+          },
+        });
+      const original = await join(owner, store.id);
+      await join(successor, store.id);
+      await join(reseller, other.id);
+      const item = await ecommerce.product.create({
+        data: { slug: randomUUID(), kind: "digital", type: "one_off" },
+      });
+      await products.create({
+        data: {
+          subjectId: owner.id,
+          ecommerceModuleProductId: item.id,
+          variant: "owner",
+        },
+      });
+      const offers = ecommerce.storesToProducts;
+      const legacy = (storeId: string) =>
+        offers.create({
+          data: {
+            storeId,
+            productId: item.id,
+            sku: randomUUID(),
+            settings: { standalone: true },
+          },
+        });
+      const source = await legacy(store.id),
+        sale = await legacy(other.id);
+      const edit = (who: Session) =>
+        who.request(
+          who.path + "/ecommerce-module/catalogue-attributes",
+          "POST",
+          {
+            data: {
+              owner: { type: "product", id: item.id },
+              key: "test-" + randomUUID(),
+              field: "string",
+              string: "x",
+            },
+          },
+        );
+      const changes = { settings: { standalone: true, managesProduct: true } };
+      const claim = await reseller.request(
+        reseller.path + "/ecommerce-module/catalogue-mutations",
+        "POST",
+        {
+          data: {
+            entity: "stores-to-products",
+            recordId: sale.id,
+            method: "PATCH",
+            data: changes,
+          },
+        },
+      );
+      expect(claim.status).toBe(200);
+      expect((await edit(reseller)).status).toBe(403);
+      expect((await edit(successor)).status).toBe(403);
+      await offers.update({ id: source.id, data: changes });
+      await expect(
+        offers.update({ id: sale.id, data: changes }),
+      ).rejects.toThrow("Another store manages this product");
+      await offers.update({
+        id: source.id,
+        data: { settings: { standalone: true, closedForNewOrders: true } },
+      });
+      await members.delete({ id: original.id });
+      expect((await edit(owner)).status).toBe(403);
+      expect((await edit(reseller)).status).toBe(403);
+      expect((await edit(successor)).status).toBe(200);
       throw rollback;
     }),
   ).rejects.toBe(rollback);

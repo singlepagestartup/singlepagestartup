@@ -130,15 +130,28 @@ where the contract matches. Avoid a second dispatch layer, grouped Startup
 classes and handlers that construct a second service registry. A project
 changing one action should edit only that action's override.
 
-Grant access to a particular record through a Permission containing its
-literal ID. Include the parent's ID when it scopes access. Keep the caller
-parameter for a shared role and leave unrelated IDs variable only where
-the operation requires them. Never substitute a wallet wildcard for its ID.
-Use different roles and Permission links for different levels of access.
-Creating and ending an assignment must update those links in the same
-transaction. Check the last remaining assignment before revoking a grant.
-An actor spending from a source needs authority over that source. Sending
-money to another account does not require managing the recipient.
+### Ownership and purchased access
+
+For management, follow the active relationships from the signed-in Subject
+to the parent and then to the child. Every `owner` in
+`subjects-to-ecommerce-module-stores` can manage that store's accounts,
+catalogue, employees, funnels and task discussions. Verify the child belongs
+to the same store. Who created the record does not decide access. Removing
+the last owner leaves the records intact until someone is assigned again.
+
+Register one HTTP Permission per action. A route template with no role links
+passes the global check for any caller. Require a signed-in Subject matching
+the path and enforce the ownership checks before returning data or writing.
+Adding a store, an owner or a child needs no new role, membership or
+record-specific Permission. Never copy a parent's rights to each child.
+For a transfer check authority over the source. Receiving a payment requires
+no management rights for the sender over the destination.
+
+For a purchased entitlement, such as reading widgets in a subscriber-only
+article, verify the assigned role and its Permission links. Use the record's
+literal ID when that entitlement covers one record. Verify editing through
+the author's relationship to the material. Buying access does not confer
+editing rights. Keep administrative CRUD on its own routes.
 
 The backend enforces each request and returns domain data or an error.
 The frontend owns which sections and controls it renders for its audience.

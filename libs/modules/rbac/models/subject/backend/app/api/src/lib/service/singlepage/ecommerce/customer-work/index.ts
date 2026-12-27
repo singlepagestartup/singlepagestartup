@@ -1302,10 +1302,11 @@ export class Service {
     if (support) {
       if (
         !(await this.orderSupport.canRead(input.customerId, support.task)) ||
-        !(await new ChatGrants(this.subject).canReadScoped(
-          input.customerId,
-          support.chatId,
-        ))
+        (input.customerId === support.task.customerId &&
+          !(await new ChatGrants(this.subject).canReadScoped(
+            input.customerId,
+            support.chatId,
+          )))
       ) {
         throw new Error(
           "Not Found error. The message attachment is unavailable",
@@ -1364,17 +1365,7 @@ export class Service {
         link && (await this.crm.task.findById({ id: link.crmModuleTaskId }));
       if (
         !task ||
-        isStoreEmployeeTraining(task.openingKey) ||
-        !(await new ChatGrants(this.subject).canReadScoped(
-          input.customerId,
-          link.chatId,
-        )) ||
-        (task.customerId !== input.customerId &&
-          !(await this.subject.crmWorkspace.canParticipateInChat(
-            input.customerId,
-            task,
-            link.chatId,
-          )))
+        !(await this.canReadTaskChat(input.customerId, task, link.chatId))
       ) {
         throw new Error(
           "Not Found error. The message attachment is unavailable",
@@ -1410,6 +1401,24 @@ export class Service {
       name: attachment.name,
       request: input.request,
     });
+  }
+
+  private async canReadTaskChat(
+    subjectId: string,
+    task: CrmTask,
+    chatId: string,
+  ) {
+    if (isStoreEmployeeTraining(task.openingKey)) return false;
+    const grants = new ChatGrants(this.subject);
+    if (task.customerId === subjectId) {
+      return grants.canReadScoped(subjectId, chatId);
+    }
+    const workspace = this.subject.crmWorkspace;
+    if (await workspace.isStoreOwner(subjectId, task.storeId)) return true;
+    return (
+      (await grants.canReadScoped(subjectId, chatId)) &&
+      workspace.canParticipateInChat(subjectId, task, chatId)
+    );
   }
 
   /** Classify private conversations before returning any chat or participant data. */
@@ -1519,13 +1528,8 @@ export class Service {
         const task = tasks.find((item) => item.id === linkedTasks[0]);
         if (
           task &&
-          (await grants.canReadScoped(subjectId, chat.id)) &&
-          ((await this.subject.crmWorkspace.canParticipateInChat(
-            subjectId,
-            task,
-            chat.id,
-          )) ||
-            (await this.subject.chatOwnership.isOwner(subjectId, chat.id)))
+          task.customerId !== subjectId &&
+          (await this.canReadTaskChat(subjectId, task, chat.id))
         ) {
           const sharedThread =
             await this.subject.crmWorkspace.chatSettings.sharedCustomerThread(
@@ -1588,7 +1592,11 @@ export class Service {
       if (support) {
         if (
           !(await this.orderSupport.canRead(subjectId, support.task)) ||
-          !(await new ChatGrants(this.subject).canReadScoped(subjectId, chatId))
+          (subjectId === support.task.customerId &&
+            !(await new ChatGrants(this.subject).canReadScoped(
+              subjectId,
+              chatId,
+            )))
         ) {
           throw new Error("Not Found error. Order support is unavailable");
         }
@@ -1662,7 +1670,7 @@ export class Service {
         "Not Found error. The requested resource does not belong to the task discussion",
       );
     }
-    if (managesChat) {
+    if (managesChat && access === "ordinary") {
       await this.subject.chatOwnership.assertOwner(subjectId, chatId);
     }
     if (access === "customer" || access === "staff") {

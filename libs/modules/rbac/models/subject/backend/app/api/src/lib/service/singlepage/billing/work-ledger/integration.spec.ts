@@ -509,13 +509,6 @@ async function openTestWallet(subjectId: string, amount?: string) {
 
 async function deleteTestSubjects(ids: string[]) {
   const db = getDrizzle({});
-  const { role, subjectsToRoles } = service.module;
-  const links = await Promise.all(
-    ids.map((id) => subjectsToRoles.assignmentsForAccess(id)),
-  );
-  const personal = await role.personalRoles(
-    links.flat().map((row) => row.roleId),
-  );
   const wallets = await db
     .select({ id: WalletOwners.billingModuleWalletId })
     .from(WalletOwners)
@@ -526,12 +519,6 @@ async function deleteTestSubjects(ids: string[]) {
     const walletIds = wallets.map(({ id }) => id);
     await db.delete(Funds).where(inArray(Funds.walletId, walletIds));
     await db.delete(Wallet).where(inArray(Wallet.id, walletIds));
-  }
-  for (const entry of personal) {
-    const retained = await subjectsToRoles.storedAssignments({
-      roleId: entry.id,
-    });
-    await role.removePersonalRole(entry, retained.length > 0);
   }
 }
 

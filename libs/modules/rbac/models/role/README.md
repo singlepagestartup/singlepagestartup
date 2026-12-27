@@ -22,11 +22,10 @@ new grant. The slug names the role and can change. Role membership and
 access follow stored IDs. Only the Subject lifecycle can retire an unused
 personal role automatically after checking retained links.
 
-Store owners share one `store-admin` role per store. The Subject service
-identifies the role by the exact GET Permission for the store's wallet
-collection. It grants the role to each owner and revokes it when the owner
-loses the last active `owner` link to that store. The service creates the role
-with `availableOnRegistration: false`, so registration skips it.
+[Store ownership](../../relations/subjects-to-ecommerce-module-stores/README.md)
+is a relationship between a Subject and a Store. Editing the store and its
+children requires no additional role. Purchased roles can grant access to
+content independently of the right to edit it.
 
 ## View variants
 

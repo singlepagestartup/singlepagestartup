@@ -50,7 +50,6 @@ export interface IBankQuote extends IBankQuoteRequest {
   sourceAssignmentId?: string;
   sourceStoreId?: string;
   targetAssignmentId?: string;
-  fundingAssignmentId?: string;
   id: string;
   offerId: string;
   storeId: string;

@@ -88,7 +88,6 @@ function fixture() {
   };
   const stores = jest.fn().mockResolvedValue([storeGrant]);
   const findOffers = jest.fn().mockResolvedValue([offer]);
-  const findOwners = jest.fn().mockResolvedValue([]);
   const assertOwner = jest.fn().mockResolvedValue(undefined);
   const createPriceFormulaAttribute = jest.fn().mockResolvedValue(undefined);
   const createScopedPrice = jest.fn().mockResolvedValue(undefined);
@@ -146,7 +145,6 @@ function fixture() {
       validateWorkOffer,
       dependencies: { stock: { withOfferLocks } },
     },
-    module: { subjectsToEcommerceModuleProducts: { find: findOwners } },
     modules: {
       crm: { task: { find: findTasks } },
       fileStorage: { file: { storePublicImage } },
@@ -250,7 +248,6 @@ function fixture() {
     stores,
     storeGrant,
     findOffers,
-    findOwners,
     assertOwner,
     findOrders,
     findTasks,
@@ -321,9 +318,19 @@ it("updates the selected funnel from a one-off service product in the active sto
   ).toHaveBeenCalledTimes(1);
 });
 
+function asReseller(f: ReturnType<typeof fixture>) {
+  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
+  f.assertOwner.mockImplementation(async (_actorId, kind) => {
+    if (kind === "product")
+      throw new Error(
+        "Permission error. The original store manages the product",
+      );
+  });
+}
+
 it("returns orders for the exact scoped product and keeps another store's prices out", async () => {
   const f = fixture();
-  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
+  asReseller(f);
   const detail = await f.service.detail(f.actorId, f.scope, 0);
   expect(detail.sharedProduct).toBe(true);
   expect(detail.canEditProduct).toBe(false);
@@ -387,12 +394,6 @@ it("lets the store catalogue manager edit a single-store formula and isolates a 
   f.productAttributes.set(f.productId, rows);
   f.productAttributes.set(unrelatedProductId, rows);
   f.findOffers.mockResolvedValue([f.offer, hiddenOffer]);
-  f.assertOwner.mockImplementation(async (_actorId, kind) => {
-    if (kind === "product") {
-      throw new Error("Permission error. The product has another owner");
-    }
-  });
-  f.findOwners.mockResolvedValue([{ subjectId: randomUUID() }]);
   ecommerce.storesToProductsToAttributes.find.mockResolvedValue([]);
   ecommerce.productsToAttributes.find.mockResolvedValue([
     { id: f.linkId, productId: f.productId, attributeId: formula.id },
@@ -408,7 +409,7 @@ it("lets the store catalogue manager edit a single-store formula and isolates a 
     string: { en: "Independent product text" },
   });
   const detail = await f.service.detail(f.actorId, f.scope);
-  expect(detail.canEditProduct).toBe(false);
+  expect(detail.canEditProduct).toBe(true);
   expect(detail.priceFormula).toEqual({
     expression: "unit_price",
     editable: true,
@@ -483,12 +484,13 @@ it("initializes the version before validating an unchanged legacy formula", asyn
   expect(f.patchAttribute).not.toHaveBeenCalled();
 });
 
-it("prevents formula saves for wallet deposits and products offered by another store", async () => {
+it("prevents formula saves for wallet deposits and as a reseller", async () => {
   const f = fixture();
   f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
   const input = {
     priceFormula: { expected: "unit_price", expression: "unit_price * 2" },
   };
+  asReseller(f);
   const otherStoreOffer = { ...f.otherOffer, variant: "hidden" };
   f.findOffers.mockResolvedValue([f.offer, otherStoreOffer]);
   await expect(f.service.detail(f.actorId, f.scope)).resolves.toMatchObject({
@@ -498,6 +500,7 @@ it("prevents formula saves for wallet deposits and products offered by another s
     "price formula cannot be edited",
   );
 
+  f.assertOwner.mockResolvedValue(undefined);
   f.findOffers.mockResolvedValue([
     { ...f.offer, settings: { walletDeposit: true } },
   ]);
@@ -510,11 +513,6 @@ it("prevents formula saves for wallet deposits and products offered by another s
 
 it("merges localized fields for a legacy single-store product and refuses a stale revision", async () => {
   const f = fixture();
-  f.assertOwner.mockImplementation(async (_actorId, kind) => {
-    if (kind === "product") {
-      throw new Error("Permission error. Product owner grant is absent");
-    }
-  });
   await expect(
     f.service.update(f.actorId, f.scope, {
       product: {
@@ -542,9 +540,9 @@ it("merges localized fields for a legacy single-store product and refuses a stal
   );
 });
 
-it("rejects shared product edits and isolates the selected offer's shared price", async () => {
+it("rejects reseller edits to the product and isolates the selected offer's shared price", async () => {
   const f = fixture();
-  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
+  asReseller(f);
   await expect(
     f.service.update(f.actorId, f.scope, { product: f.localizedEdit }),
   ).rejects.toThrow("description cannot be edited");
@@ -916,9 +914,9 @@ it("validates the final USD price before committing a metered offer update", asy
   );
 });
 
-it("rejects uploads to a shared Product before writing bytes", async () => {
+it("rejects reseller uploads to the Product before writing bytes", async () => {
   const f = fixture();
-  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
+  asReseller(f);
   await expect(
     f.service.uploadImage(f.actorId, f.scope, new File([], "image.png")),
   ).rejects.toThrow("Product images cannot be edited for this store");

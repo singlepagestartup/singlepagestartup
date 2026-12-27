@@ -46,6 +46,7 @@ export class Service {
         subjectId,
         "store",
         storeId,
+        false,
       );
       return true;
     } catch (error) {
@@ -99,45 +100,43 @@ export class Service {
     const offerIds = [
       ...new Set(offers.map((link) => link.storesToProductsId)),
     ];
-    const offerFilter = (column: string, ids: string[]) =>
-      ecommerce.storesToProducts.find({
-        params: {
-          filters: { and: [{ column, method: "inArray", value: ids }] },
-        },
-      });
-    const [productOffers, directOffers] = await Promise.all([
-      productIds.length ? offerFilter("productId", productIds) : [],
-      offerIds.length ? offerFilter("id", offerIds) : [],
-    ]);
-    if (productIds.length && !(await this.subject.isAdmin(subjectId))) {
-      const owners =
-        await this.subject.module.subjectsToEcommerceModuleProducts.find({
+    if (!stores.length && !productIds.length && !offerIds.length) {
+      return false;
+    }
+    const directOffers = offerIds.length
+      ? await ecommerce.storesToProducts.find({
           params: {
             filters: {
-              and: [
-                { column: "variant", method: "eq", value: "owner" },
-                {
-                  column: "ecommerceModuleProductId",
-                  method: "inArray",
-                  value: productIds,
-                },
-              ],
+              and: [{ column: "id", method: "inArray", value: offerIds }],
             },
           },
-        });
-      if (owners.some((owner) => owner.subjectId !== subjectId)) {
-        return false;
+        })
+      : [];
+    if (
+      directOffers.length !== offerIds.length ||
+      directOffers.some(
+        (offer) => offer.storeId !== storeId || offer.settings.walletDeposit,
+      )
+    ) {
+      return false;
+    }
+    for (const productId of productIds) {
+      try {
+        await this.subject.ecommerceCatalog.assertOwner(
+          subjectId,
+          "product",
+          productId,
+          false,
+          storeId,
+        );
+      } catch (error) {
+        if (getHttpErrorType(error).status === 403) {
+          return false;
+        }
+        throw error;
       }
     }
-    return (
-      stores.length + productIds.length + offerIds.length > 0 &&
-      productIds.length ===
-        new Set(productOffers.map((offer) => offer.productId)).size &&
-      offerIds.length === directOffers.length &&
-      [...productOffers, ...directOffers].every(
-        (offer) => offer.storeId === storeId && !offer.settings.walletDeposit,
-      )
-    );
+    return true;
   }
 
   private async canEditShared(
@@ -201,14 +200,11 @@ export class Service {
     if (!record) {
       throw new Error("Not Found error. Directory record is unavailable");
     }
-    let canEdit = false;
-    if (kind === "attributes") {
-      canEdit =
-        (await this.canCreate(subjectId, storeId, access.canManageCatalog)) &&
-        (await this.localAttribute(subjectId, storeId, id));
-    } else {
-      canEdit = await this.canEditShared(subjectId, kind, id, token);
-    }
+    const canEdit =
+      (await this.canCreate(subjectId, storeId, access.canManageCatalog)) &&
+      (kind === "attributes"
+        ? await this.localAttribute(subjectId, storeId, id)
+        : await this.canEditShared(subjectId, kind, id, token));
     let canChangeField = false;
     if (canEdit && kind === "attribute-keys") {
       const links = await ecommerce.attributeKeysToAttributes.find({

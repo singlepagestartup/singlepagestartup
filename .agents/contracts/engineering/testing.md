@@ -81,12 +81,14 @@ migration, check that the old request cannot perform the operation. Exercise
 one Startup override through the public entrypoint and verify that another
 action still uses the inherited behavior.
 
-For a role shared by the owners of a store, exercise a second owner and a
-different store. Give each store a wallet and check that its grants name
-the concrete store and wallet IDs. Add and remove an owner, restore the
-membership and verify that the other owner's access remains unchanged.
-When a sender funds another store, confirm that a successful transfer
-does not depend on reading the recipient's accounts.
+For [store management](backend-code-style.md#ownership-and-purchased-access),
+give two signed-in Subjects an `owner` link to one store. Exercise the same
+child without assigning a role to either owner. Change one link, remove the
+last owner and assign a successor. Check who can read and write after each
+change, including the original creator. Verify IDs, balances and history
+survive. Reject a child of another store. Verify that a sender can fund a
+different store without reading the recipient's accounts. For purchased
+access, test reading and editing separately.
 
 Warm a protected read in two browser sessions using the standard cache.
 After revocation and revalidation, verify that the affected section shows

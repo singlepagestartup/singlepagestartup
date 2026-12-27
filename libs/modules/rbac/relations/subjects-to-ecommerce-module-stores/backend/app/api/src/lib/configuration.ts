@@ -9,7 +9,6 @@ import {
   dataDirectory,
 } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
 import { injectable } from "inversify";
-import { route } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/model";
 
 @injectable()
 export class Configuration
@@ -20,7 +19,6 @@ export class Configuration
     super({
       repository: {
         type: "database",
-        recordRoute: route,
         Table: Table,
         insertSchema,
         selectSchema,

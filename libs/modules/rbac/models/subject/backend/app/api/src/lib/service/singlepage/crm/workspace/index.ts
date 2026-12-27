@@ -911,6 +911,16 @@ export class Service {
     return canManageTasks || task.status !== "closed";
   }
 
+  async isStoreOwner(actorId: string, storeId: string) {
+    const grants = await this.grants({ subjectId: actorId, storeId });
+    return grants.some(
+      ({ subjectId, ecommerceModuleStoreId, variant }) =>
+        subjectId === actorId &&
+        ecommerceModuleStoreId === storeId &&
+        variant === "owner",
+    );
+  }
+
   async canParticipateInChat(actorId: string, task: ITask, chatId: string) {
     if (isStoreEmployeeTraining(task.openingKey)) {
       return false;
@@ -956,7 +966,14 @@ export class Service {
           actorId,
           locked,
         );
-        if (participantIds.some((id) => id !== actorId)) {
+        if (
+          participantIds.some((id) => id !== actorId) &&
+          (!(await this.isStoreOwner(actorId, locked.storeId)) ||
+            (await this.chatSettings.sharedCustomerThread(
+              locked,
+              channel.chatId,
+            )))
+        ) {
           await this.subject.chatOwnership.assertOwner(actorId, channel.chatId);
         }
         const relation = this.subject.modules.social.profilesToChats;
@@ -1334,6 +1351,7 @@ export class Service {
     await this.assertTaskAccess(task, actorId, canManageTasks);
     const channel = await this.assertThread(task, scope);
     if (
+      !(await this.isStoreOwner(actorId, task.storeId)) &&
       !(await new ChatGrants(this.subject).canReadScoped(actorId, scope.chatId))
     ) {
       throw new Error("Not Found error. The task conversation is unavailable");

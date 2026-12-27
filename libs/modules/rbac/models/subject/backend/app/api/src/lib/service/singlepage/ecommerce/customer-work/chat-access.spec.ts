@@ -1,4 +1,5 @@
 import { Service } from "./index";
+import { Service as ChatSettings } from "../../crm/workspace/chat-settings";
 
 const chats = [
   { id: "ordinary", variant: "default" },
@@ -38,14 +39,25 @@ function fixture() {
       find: jest.fn(async ({ params }) => {
         const filter = params.filters.and[0];
         expect(filter.column).toBe("chatId");
-        return links.filter(({ chatId }) => filter.value.includes(chatId));
+        return links.filter(({ chatId }) =>
+          Array.isArray(filter.value)
+            ? filter.value.includes(chatId)
+            : filter.value === chatId,
+        );
       }),
       forThread: jest.fn(async (threadId: string) =>
         links.find((link) => link.threadId === threadId),
       ),
     },
   };
+  const task = {
+    id: "theirs",
+    storeId: "store",
+    customerId: "someone",
+    openingKey: "customer-task",
+  };
   const find = jest.fn(async () => [
+    task,
     { id: "mine", customerId: "viewer" },
     { id: "also-mine", customerId: "viewer" },
     { id: "consultation", customerId: "viewer" },
@@ -66,16 +78,42 @@ function fixture() {
       }
     },
   };
-  const service = new Service({
+  const storeOwners = new Set<string>();
+  const hasGrant = jest.fn().mockResolvedValue(true);
+  const workspace = {
+    employees: { scopeForChat },
+    isStoreOwner: async (id: string, storeId: string) =>
+      storeId === "store" && storeOwners.has(id),
+    canParticipateInChat: async () => false,
+  };
+  const subject = {
     chatOwnership,
-    protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
+    protectedContent: { hasGrant },
     permissionVisibility: {
       readableChatIds: jest.fn(async (_subjectId, ids) => new Set(ids)),
     },
-    modules: { social, crm: { task: { find } } },
-    crmWorkspace: { employees: { scopeForChat } },
-  } as unknown as ConstructorParameters<typeof Service>[0]);
-  return { service, find, owners };
+    modules: {
+      social,
+      crm: {
+        task: {
+          find,
+          findById: async ({ id }: { id: string }) =>
+            id === task.id ? task : undefined,
+          getFunnel: async () => ({ kind: "consultation" }),
+        },
+      },
+    },
+    crmWorkspace: workspace,
+    customerWork: {
+      workspaceChannel: async () => ({
+        chatId: "other-order",
+        threadId: "second",
+      }),
+    },
+  } as unknown as ConstructorParameters<typeof Service>[0];
+  Object.assign(workspace, { chatSettings: new ChatSettings(subject) });
+  const service = new Service(subject);
+  return { service, find, owners, storeOwners, hasGrant };
 }
 it("recognizes the customer's order and ordinary chats while excluding foreign, incomplete and ambiguous orders", async () => {
   const { service } = fixture();
@@ -180,4 +218,24 @@ it("requires a recorded owner even for staff already admitted to employee traini
   await expect(
     service.assertChatAccess({ ...props, settingsOperation: "members" }),
   ).rejects.toThrow("employee and trainer");
+});
+
+it("lets the current store owner manage the task roster and rejects a former owner with a stale chat grant", async () => {
+  const { service, owners, storeOwners, hasGrant } = fixture();
+  const request = {
+    subjectId: "viewer",
+    chatId: "other-order",
+    edit: true,
+    settingsOperation: "members",
+  };
+  storeOwners.add("viewer");
+  hasGrant.mockResolvedValue(false);
+  await expect(service.assertChatAccess(request)).resolves.toMatchObject({
+    staff: true,
+    taskChatScope: { storeId: "store", taskId: "theirs" },
+  });
+  storeOwners.delete("viewer");
+  owners.add("viewer:other-order");
+  hasGrant.mockResolvedValue(true);
+  await expect(service.assertChatAccess(request)).rejects.toThrow("Not Found");
 });

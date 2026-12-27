@@ -1,0 +1,10 @@
+{
+  "id": "eacfc4fe-141a-4444-9310-ecfe964366fd",
+  "createdAt": "2026-12-27T22:05:32.437Z",
+  "updatedAt": "2026-12-27T22:05:32.437Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/payouts/quote",
+  "deletedAt": null
+}

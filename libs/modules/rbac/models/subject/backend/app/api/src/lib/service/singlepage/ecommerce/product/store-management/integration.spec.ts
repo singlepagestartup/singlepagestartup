@@ -534,15 +534,13 @@ it("recalculates a store product quote after a formula save and leaves a shared 
     const other = await createOffer("Other product");
     const productOwner = await subject.create({ data: {} });
     const productGrants = subject.module.subjectsToEcommerceModuleProducts;
-    const [primaryGrant] = await productGrants.find(
-      criteria({
+    // A previous personal grant must not block a store administrator.
+    await productGrants.create({
+      data: {
+        subjectId: productOwner.id,
         ecommerceModuleProductId: primary.product.id,
         variant: "owner",
-      }),
-    );
-    await productGrants.update({
-      id: primaryGrant.id,
-      data: { subjectId: productOwner.id },
+      },
     });
     const catalog = await ecommerce.storesToProducts.catalog.catalog([
       primary.offer.id,
@@ -614,7 +612,7 @@ it("recalculates a store product quote after a formula save and leaves a shared 
       status: 200,
       body: {
         data: {
-          canEditProduct: false,
+          canEditProduct: true,
           priceFormula: { expression: nextFormula, editable: true },
         },
       },

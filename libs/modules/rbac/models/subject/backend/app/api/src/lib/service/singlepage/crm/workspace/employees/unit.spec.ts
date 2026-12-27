@@ -285,6 +285,31 @@ it("requires the exact scoped GET in addition to the live manager and refuses to
   );
 });
 
+it("lets a second owner manage the same employee and ends that access when ownership is removed", async () => {
+  const f = fixture();
+  const employee = await f.service.create(f.owner, f.input);
+  const second = randomUUID();
+  const link = await f.grants.create({
+    data: {
+      subjectId: second,
+      ecommerceModuleStoreId: f.storeId,
+      variant: "owner",
+    },
+  });
+  const scope = { storeId: f.storeId, subjectId: employee.id };
+  const view = await f.service.open(second, scope);
+  expect(view).toMatchObject({
+    id: employee.id,
+    profileId: employee.profileId,
+  });
+  expect(view.chatId).not.toBe(employee.chatId);
+  f.grants.records.splice(f.grants.records.indexOf(link), 1);
+  await expect(f.service.open(second, scope)).rejects.toThrow(
+    "Permission error",
+  );
+  await expect(f.service.open(f.owner, scope)).resolves.toEqual(employee);
+});
+
 it("keeps chats private to their authorized manager and excludes unlinked threads", async () => {
   const f = fixture();
   await expect(f.service.create(f.manager, f.input)).rejects.toThrow(
