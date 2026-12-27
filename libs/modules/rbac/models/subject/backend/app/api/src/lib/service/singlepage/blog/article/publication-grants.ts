@@ -223,7 +223,7 @@ export class Service {
     deletedArticleId?: string,
   ) {
     await this.setPlacementRoles(placements, roleIds, false, deletedArticleId);
-    await this.subject.repository.removeRecordPermissions(
+    await this.subject.protectedContent.removeRecordPermissions(
       placements.map(({ id }) => placementPath(id)),
     );
   }

@@ -5,7 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
-import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
+
 import { Service as ChatActivity } from "../../../../../../../service/startup/social-module/chat/activity";
 import { Service as ThreadContext } from "../../../../../../../service/startup/social-module/chat/thread-context";
 
@@ -49,7 +49,7 @@ export class Handler {
       if (threadId !== undefined && !z.uuid().safeParse(threadId).success) {
         throw new Error("Validation error. Invalid thread ID");
       }
-      if (variant !== undefined && variant !== SUPPORT_THREAD_VARIANT) {
+      if (variant !== undefined && variant !== "support") {
         throw new Error("Validation error. Invalid thread variant");
       }
       const sharedThread = c.get("sharedTaskThread");
@@ -70,9 +70,7 @@ export class Handler {
         throw new Error("Not Found error. This discussion is unavailable");
       }
       const allowedThreadIds =
-        variant === SUPPORT_THREAD_VARIANT
-          ? visibleSupportIds
-          : sharedThreadIds;
+        variant === "support" ? visibleSupportIds : sharedThreadIds;
       if (allowedThreadIds?.length === 0) {
         return c.json({ data: [] });
       }

@@ -5,7 +5,7 @@ import type {
 import type { ISeoImage } from "@sps/host/models/metadata/sdk/model";
 import { api as pagesToFileStorageModuleFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+
 import {
   NEXT_PUBLIC_API_SERVICE_URL,
   MetadataMaskError,
@@ -28,7 +28,7 @@ export function fileImage(
     typeof file.file !== "string" ||
     file.file.startsWith("private:") ||
     file.privateDigest ||
-    file.variant === privatePublicationFileVariant ||
+    file.variant === "publication-protected" ||
     file.variant === "protected" ||
     typeof file.mimeType !== "string" ||
     !file.mimeType.startsWith("image/")

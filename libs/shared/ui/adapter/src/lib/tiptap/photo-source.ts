@@ -1,8 +1,8 @@
 import {
   NEXT_PUBLIC_API_SERVICE_URL,
-  publicPublicationImageId,
-  publicPublicationVideoId,
-  publicationDraftImageId,
+  publicEditorImageId,
+  publicEditorVideoId,
+  editorDraftImageId,
 } from "@sps/shared-utils";
 
 export type TResolvePhotoSrc = (src: string) => string | undefined;
@@ -14,10 +14,10 @@ export function acceptsMediaSource(
   return (
     typeof value === "string" &&
     Boolean(
-      publicationDraftImageId(value) ||
+      editorDraftImageId(value) ||
       (kind === "video"
-        ? publicPublicationVideoId(value)
-        : publicPublicationImageId(value)),
+        ? publicEditorVideoId(value)
+        : publicEditorImageId(value)),
     )
   );
 }
@@ -29,7 +29,7 @@ export function mediaSource(
 ) {
   if (!acceptsMediaSource(value, kind)) return undefined;
 
-  if (!publicationDraftImageId(value)) {
+  if (!editorDraftImageId(value)) {
     if (!URL.canParse(NEXT_PUBLIC_API_SERVICE_URL)) return undefined;
     const api = new URL(NEXT_PUBLIC_API_SERVICE_URL);
     if (api.protocol !== "http:" && api.protocol !== "https:") return undefined;

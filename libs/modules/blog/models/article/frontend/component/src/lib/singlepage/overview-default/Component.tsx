@@ -2,7 +2,7 @@ import type { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as ArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { Component as ArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
-import { publicationSliderPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+
 import { TipTap } from "@sps/shared-ui-shadcn";
 import { Categories } from "../default/Categories";
 import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
@@ -151,7 +151,7 @@ export function Component(props: IComponentPropsExtended) {
                     {
                       column: "variant",
                       method: "eq",
-                      value: publicationSliderPlacementVariant,
+                      value: "inline-slider",
                     },
                   ],
                 },

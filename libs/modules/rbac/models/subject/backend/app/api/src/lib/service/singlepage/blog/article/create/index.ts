@@ -11,7 +11,10 @@ import {
 } from "@sps/blog/models/article/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
 export type IDependencies = SubjectServiceDependencies<
-  "repository" | "findById" | "socialModuleProfileOwnershipEnsure"
+  | "protectedContent"
+  | "repository"
+  | "findById"
+  | "socialModuleProfileOwnershipEnsure"
 >;
 export class Service {
   constructor(readonly service: IDependencies) {}
@@ -170,7 +173,7 @@ export class Service {
                 });
               paths.push(categoriesRoute + "/" + categoryLink.id);
             }
-            await this.service.repository.issueRecordPermissions(paths);
+            await this.service.protectedContent.issueRecordPermissions(paths);
           }
           const author = (
             await this.service.modules.social.profile.authorFind({

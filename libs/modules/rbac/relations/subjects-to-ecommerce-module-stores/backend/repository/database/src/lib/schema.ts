@@ -1,5 +1,4 @@
 import * as pgCore from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 import { fields } from "./fields";
 
 export const moduleName = "rc";
@@ -14,14 +13,8 @@ export const Table = pgTable(
   },
   (table) => [
     pgCore
-      .uniqueIndex("rc_store_owner_unique")
-      .on(table.ecommerceModuleStoreId)
-      .where(sql`${table.variant} = 'owner' AND ${table.deletedAt} IS NULL`),
-    pgCore
-      .uniqueIndex("rc_store_assistant_subject")
-      .on(table.subjectId)
-      .where(
-        sql`${table.variant} = 'assistant' AND ${table.deletedAt} IS NULL`,
-      ),
+      .index("rc_store_subjects")
+      .on(table.ecommerceModuleStoreId, table.variant),
+    pgCore.index("rc_subject_stores").on(table.subjectId, table.variant),
   ],
 );

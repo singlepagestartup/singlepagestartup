@@ -5,7 +5,7 @@ import { injectFromBase, injectable } from "inversify";
 import { CRUDService, type IDeleteRecord } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/message/backend/repository/database";
 import type { Repository } from "../../repository";
-import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
+
 import {
   AUDIO_TRANSCRIPTION_LEGACY_METADATA_KEY,
   AUDIO_TRANSCRIPTION_METADATA_KEY,
@@ -105,7 +105,7 @@ export class Service extends CRUDService<Message> {
   ) {
     return this.persist({
       ...data,
-      variant: PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+      variant: "order-support",
     });
   }
 
@@ -187,7 +187,7 @@ export class Service extends CRUDService<Message> {
   private isWorkMessage(data: { variant?: unknown; workReplyKey?: unknown }) {
     return (
       data.variant === "customer-work" ||
-      data.variant === PLACED_ORDER_SUPPORT_MESSAGE_VARIANT ||
+      data.variant === "order-support" ||
       Boolean(data.workReplyKey)
     );
   }

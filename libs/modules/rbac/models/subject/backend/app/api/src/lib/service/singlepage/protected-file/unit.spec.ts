@@ -24,7 +24,9 @@ function fixture(owner = false, variant = "protected") {
   const placementsForFiles = jest
     .fn()
     .mockResolvedValue(
-      variant === "publication-protected" ? [{ variant: "private" }] : [],
+      variant === "publication-protected"
+        ? [{ id: "placement", variant: "private" }]
+        : [],
     );
   const articleOwners = jest.fn().mockResolvedValue([]);
   const permission = jest.fn().mockImplementation(({ permission }) => ({
@@ -45,7 +47,7 @@ function fixture(owner = false, variant = "protected") {
   const hasIndependentFileGrant = jest.fn().mockResolvedValue(false);
   const subject = {
     me,
-    repository: { hasIndependentFileGrant },
+
     isAuthorizedService: new IsAuthorized({} as never, {
       permission: {
         resolveByRoute: permission,
@@ -55,6 +57,11 @@ function fixture(owner = false, variant = "protected") {
       subjectsToRoles: { assignmentsForAccess: roles },
     }),
     modules: {
+      social: {
+        messagesToFileStorageModuleFiles: {
+          find: jest.fn().mockResolvedValue([]),
+        },
+      },
       blog: {
         articlesToFileStorageModuleFiles: {
           placementsForFiles,
@@ -73,7 +80,11 @@ function fixture(owner = false, variant = "protected") {
       subjectsToBlogModuleArticles: { find: articleOwners },
     },
   } as unknown as ConstructorParameters<typeof ProtectedFile>[0];
-  const access = new ProtectedContent(subject);
+  const access = Object.assign(new ProtectedContent(subject), {
+    hasIndependentFileGrant,
+  });
+  if (variant !== "publication-protected")
+    hasIndependentFileGrant.mockResolvedValue(true);
   const service = new ProtectedFile(
     Object.assign(subject, { protectedContent: access }),
   );
@@ -155,11 +166,11 @@ it("refuses a public record and a file without an explicit grant", async () => {
   expect(f.stream).not.toHaveBeenCalled();
 });
 
-it.each(["private", "publication-private"])(
+it.each(["private", "publication-private", "custom"])(
   "requires a live, method-specific grant for %s publication bytes even for the owner",
   async (variant) => {
     const f = fixture(true, "publication-protected");
-    f.placementsForFiles.mockResolvedValue([{ variant }]);
+    f.placementsForFiles.mockResolvedValue([{ id: "link", variant }]);
     f.ownership.mockResolvedValue([{ id: "owner-link" }]);
     f.roles.mockResolvedValue([{ roleId: "reader" }]);
     f.permission.mockResolvedValueOnce({});
@@ -187,6 +198,7 @@ it("honors a legacy attachment's exact grant and never substitutes its personal 
 
 it("restricts browser GETs of publication videos to playback after checking the live grant", async () => {
   const f = fixture(false, "publication-protected");
+  f.articleOwners.mockResolvedValue([{ id: "publication-owner" }]);
   f.roles.mockResolvedValue([{ roleId: "reader" }]);
   const file = {
     id: "file",
@@ -313,6 +325,14 @@ it("checks live membership for a chat file even for an owner with a role", async
   expect(canRead).toHaveBeenCalledWith("member", "file");
   expect(f.permission).toHaveBeenCalled();
   expect(f.stream).toHaveBeenCalledTimes(1);
+});
+
+it("denies a visible placement without an exact stream grant", async () => {
+  const f = fixture(false, "publication-protected");
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  f.permission.mockResolvedValueOnce({});
+  await expect(f.read("reader", "GET", true)).rejects.toThrow("Not Found");
+  expect(f.stream).not.toHaveBeenCalled();
 });
 
 it("refuses a copied protected URL when the publication no longer has a visible placement", async () => {

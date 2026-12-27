@@ -64,6 +64,11 @@ const bindings = new ContainerModule(({ bind }) => {
         createModule,
       );
       return new IsAuthorizedService(get<Repository>(DI.IRepository), {
+        readableRecordPaths: (actor, paths) =>
+          get<Service>(DI.IService).permissionVisibility.readableRecordPaths(
+            actor,
+            paths,
+          ),
         permission: {
           resolveByRoute: (props) =>
             module.role.module.rolesToPermissions.resolveActivePermission(
@@ -119,10 +124,15 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
         .get<Service>(DI.IService)
         .ecommerceCatalog.guardHttpAttributeUpdate(props, update),
     );
-    modules.crm.task.configureServiceManager((actorId, task) =>
-      container
-        .get<Service>(DI.IService)
-        .crmWorkspace.serviceChatManager(actorId, task),
+    modules.crm.task.configureServiceManager(
+      (actorId, task) =>
+        container
+          .get<Service>(DI.IService)
+          .crmWorkspace.serviceChatManager(actorId, task),
+      (storeId) =>
+        container
+          .get<Service>(DI.IService)
+          .crmWorkspace.humanStoreOwnerIds(storeId),
     );
     modules.crm.task.configureOrderCompletion(async (task) => {
       await container
@@ -138,6 +148,10 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
       .toDynamicValue(({ get }) => {
         const { billing, ecommerce, social } = modules;
         return new EcommerceCatalog({
+          issueRecordPermissions: (paths) =>
+            container
+              .get<Service>(DI.IService)
+              .protectedContent.issueRecordPermissions(paths),
           repository: get<Repository>(DI.IRepository),
           entities: {
             get "orders-to-products-to-stores-to-products"() {
@@ -235,7 +249,7 @@ export function configureSubjectRecordAccess(assembly: IAppAssembly) {
   const subject = createService(assembly);
   configureRecordAccess(subject.recordAccess, assembly);
   subject.modules.fileStorage.file.configurePublicationImageScope(
-    subject.repository.publicationImageScope(),
+    subject.modules.blog.articlesToFileStorageModuleFiles.publicationImageScope(),
   );
   return subject;
 }

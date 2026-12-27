@@ -1,7 +1,7 @@
 import type { RecordSelection } from "@sps/shared-utils";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 export * from "./schema";
-import { operationVariant, Table } from "./schema";
+import { Table } from "./schema";
 import { z } from "zod";
 
 export const insertSchema = createInsertSchema(Table)
@@ -10,10 +10,7 @@ export const insertSchema = createInsertSchema(Table)
     expiresAt: z.date().optional(),
     variant: z
       .string()
-      .refine(
-        (variant) => variant !== operationVariant,
-        "Reserved action variant",
-      )
+      .refine((variant) => variant !== "operation", "Reserved action variant")
       .optional(),
     payload: z.record(z.string(), z.any()).default({}),
   })

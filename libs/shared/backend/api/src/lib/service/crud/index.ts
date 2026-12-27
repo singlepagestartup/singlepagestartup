@@ -1,3 +1,8 @@
+import { eq, exists, type SQL, type SQLWrapper } from "drizzle-orm";
+import type {
+  IReadProjection,
+  ProjectionColumns,
+} from "../../repository/interface";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import {
@@ -24,6 +29,7 @@ import type { IDeleteRecord, IService } from "../interface";
 import {
   deleteCascade,
   registerCascadeService,
+  registeredRecordService,
   restoreCascade,
   supportsCascade,
 } from "../cascade";
@@ -137,6 +143,73 @@ export class Service<
 
   describe() {
     return this.repository.describe?.();
+  }
+
+  /** A join consumes the effective service's selection and keeps the caller's transaction.
+   * The returned source cannot mutate or expose the underlying table. */
+  readProjection(alias: string): IReadProjection<DTO> {
+    return this.selectProjection(alias);
+  }
+
+  protected selectProjection(
+    alias: string,
+    scope?: (fields: ProjectionColumns<DTO>) => SQL | undefined,
+    includeArchived = false,
+  ): IReadProjection<DTO> {
+    if (!this.repository.readProjection)
+      throw new Error("Configuration error. Record selection unavailable");
+    return this.repository.readProjection(
+      alias,
+      scope as Parameters<NonNullable<IRepository["readProjection"]>>[1],
+      includeArchived,
+    ) as unknown as IReadProjection<DTO>;
+  }
+
+  get readQueries() {
+    const queries = this.repository.readQueries;
+    if (!queries)
+      throw new Error("Configuration error. Query builder unavailable");
+    return queries;
+  }
+
+  recordService(route: string) {
+    const owner = registeredRecordService(this.appAssembly, route);
+    if (owner instanceof Service)
+      return owner as Service<Record<string, unknown>>;
+    return undefined;
+  }
+
+  async recordPresence(route: string, ids: string[], id: SQLWrapper) {
+    const owner = this.recordService(route);
+    if (!owner) return undefined;
+    const source = owner.presenceProjection();
+    await source.track({
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
+    return exists(
+      this.readQueries
+        .select({ id: source.records.id })
+        .from(source.records)
+        .where(eq(source.records.id, id)),
+    );
+  }
+
+  presenceProjection() {
+    if (!this.repository.presenceProjection)
+      throw new Error("Configuration error. Record state unavailable");
+    return this.repository.presenceProjection();
+  }
+
+  lockRecord(id: string) {
+    if (!this.repository.lockRecord)
+      throw new Error("Configuration error. Record lock unavailable");
+    return this.repository.lockRecord(id);
+  }
+
+  hasStoredLink(column: keyof DTO & string, value: string) {
+    if (!this.repository.hasStoredLink)
+      throw new Error("Configuration error. Stored links unavailable");
+    return this.repository.hasStoredLink(column, value);
   }
 
   async find(props?: FindServiceProps): Promise<DTO[]> {

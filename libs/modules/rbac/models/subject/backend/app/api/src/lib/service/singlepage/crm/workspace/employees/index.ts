@@ -2,7 +2,6 @@ import { z } from "zod";
 import type { IModel as IChat } from "@sps/social/models/chat/sdk/model";
 import type { IModel as IProfile } from "@sps/social/models/profile/sdk/model";
 import {
-  STORE_EMPLOYEE_CHAT_VARIANT,
   type ICrmWorkspaceEmployee,
   type ICrmWorkspaceEmployeeChat,
   type ICrmWorkspaceEmployeeTraining,
@@ -217,7 +216,7 @@ export class Service {
     const identity = chatIdentitySchema.safeParse(
       chat.sourceSystemId?.split(":"),
     );
-    if (chat.variant !== STORE_EMPLOYEE_CHAT_VARIANT || !identity.success) {
+    if (chat.variant !== "store-employee" || !identity.success) {
       this.unavailable();
     }
     const [storeId, ownerId, subjectId] = identity.data;
@@ -369,7 +368,7 @@ export class Service {
     const chat = await this.subject.chatOwnership.create(actorId, {
       slug,
       title: employee.name,
-      variant: STORE_EMPLOYEE_CHAT_VARIANT,
+      variant: "store-employee",
       sourceSystemId,
     });
     const thread = await this.social.thread.create({

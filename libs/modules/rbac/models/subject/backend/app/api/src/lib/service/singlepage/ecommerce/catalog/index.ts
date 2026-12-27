@@ -15,7 +15,7 @@ import { compileTariffFormula } from "@sps/backend-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { internationalization } from "@sps/shared-configuration";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
-import { publicationProductVariant } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
+
 import type { IPublicationProductInterval } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publication-products";
 import {
   catalogCreateOfferSchema,
@@ -43,8 +43,8 @@ export interface IEntityService {
   }): Promise<IRecord>;
 }
 export interface IConstructorProps {
+  issueRecordPermissions(paths: readonly string[]): Promise<void>;
   repository: {
-    issueRecordPermissions(paths: readonly string[]): Promise<void>;
     withCatalogLock<T>(keys: string[], operation: () => Promise<T>): Promise<T>;
   };
   entities: Record<string, IEntityService>;
@@ -105,7 +105,7 @@ export class Service {
     input: { data: Record<string, unknown> },
   ) {
     const row = await this.entity(entity).create(input);
-    await this.dependencies.repository.issueRecordPermissions([
+    await this.dependencies.issueRecordPermissions([
       catalogReadRoutes[entity] + "/" + row.id,
     ]);
     return row;
@@ -526,7 +526,7 @@ export class Service {
       [column]: id,
       variant: "owner",
     });
-    if (grants.length !== 1 || grants[0].subjectId !== subjectId) {
+    if (!grants.some((grant) => grant.subjectId === subjectId)) {
       this.denied();
     }
   }
@@ -534,7 +534,7 @@ export class Service {
   private async isPublicationProduct(productId: string) {
     const links = await this.find("profiles-to-ecommerce-module-products", {
       ecommerceModuleProductId: productId,
-      variant: publicationProductVariant,
+      variant: "publication",
     });
     return links.length > 0;
   }

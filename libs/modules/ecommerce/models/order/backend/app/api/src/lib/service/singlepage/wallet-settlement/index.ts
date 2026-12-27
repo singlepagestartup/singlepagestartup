@@ -13,7 +13,7 @@ import type {
 } from "@sps/ecommerce/models/order/sdk/model";
 import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/startup/bank/pricing";
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+
 import {
   isSupportedOrderInterval,
   isSupportedOrderType,
@@ -678,7 +678,7 @@ export class WalletSettlement {
     const newCart = order?.type === "cart" && order.status === "new";
     return (
       (newCart || accepted) &&
-      !attempts.some((attempt) => attempt.variant !== walletCheckoutVariant) &&
+      !attempts.some((attempt) => attempt.variant !== "wallet-checkout") &&
       !allocations.some((a) => a.variant === "purchase")
     );
   }

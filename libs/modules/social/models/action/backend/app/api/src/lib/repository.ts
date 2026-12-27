@@ -3,13 +3,12 @@ import { injectFromBase, injectable } from "inversify";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/action/backend/repository/database";
-import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   protected override get writeScope() {
-    return ne(Table.variant, CHAT_BUTTON_ACTION_VARIANT);
+    return ne(Table.variant, "chat-button");
   }
 
   async acknowledgeChatButton(id: string) {
@@ -22,7 +21,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           activeRecord(Table),
           eq(Table.id, id),
-          eq(Table.variant, CHAT_BUTTON_ACTION_VARIANT),
+          eq(Table.variant, "chat-button"),
         ),
       )
       .returning({ id: Table.id });

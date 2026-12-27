@@ -159,7 +159,7 @@ export class Relations {
           variant: "default",
         },
       });
-    await this.subject.repository.issueRecordPermissions([
+    await this.subject.protectedContent.issueRecordPermissions([
       productsToFileStorageModuleFilesRoute + "/" + placement.id,
       filesRoute + "/" + fileId,
     ]);
@@ -180,7 +180,7 @@ export class Relations {
       const link = await this.ecommerce.categoriesToProducts.create({
         data: { productId, categoryId },
       });
-      await this.subject.repository.issueRecordPermissions([
+      await this.subject.protectedContent.issueRecordPermissions([
         categoriesToProductsRoute + "/" + link.id,
       ]);
     }
@@ -511,7 +511,7 @@ export class Relations {
             attributeId: attribute.id,
           },
         });
-        await this.subject.repository.issueRecordPermissions([
+        await this.subject.protectedContent.issueRecordPermissions([
           attributesRoute + "/" + attribute.id,
           attributeKeysToAttributesRoute + "/" + keyLink.id,
           storesToProductsToAttributesRoute + "/" + offerLink.id,

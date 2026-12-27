@@ -8,25 +8,19 @@ import { route as placementRoute } from "@sps/blog/relations/articles-to-website
 import {
   publicPublicationImagePath,
   publicationDraftImageId,
-} from "@sps/shared-utils";
-import { createHash } from "node:crypto";
-import {
-  route as filePlacementRoute,
-  publicationInlineImagePlacementVariant,
-  publicationInlineVideoPlacementVariant,
-  publicationInlineDownloadPlacementVariant,
-  type IModel as IPlacement,
-} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import {
   route as fileRoute,
   publicPublicationImageId,
   publicPublicationVideoId,
   publicPublicationDownloadId,
-  publicPublicationVideoVariant,
-  publicPublicationDownloadVariant,
-  publicPublicationImageVariant,
   type IModel as IFile,
 } from "@sps/file-storage/models/file/sdk/model";
+
+import { createHash } from "node:crypto";
+import {
+  route as filePlacementRoute,
+  type IModel as IPlacement,
+} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+
 import {
   publicationInlineImageLimits,
   publicationInlineMediaSources,
@@ -51,18 +45,18 @@ function unavailable(): never {
 
 const mediaKinds = {
   image: {
-    file: publicPublicationImageVariant,
-    placement: publicationInlineImagePlacementVariant,
+    file: "publication-inline-image",
+    placement: "inline-image",
     readId: publicPublicationImageId,
   },
   video: {
-    file: publicPublicationVideoVariant,
-    placement: publicationInlineVideoPlacementVariant,
+    file: "publication-inline-video",
+    placement: "inline-video",
     readId: publicPublicationVideoId,
   },
   download: {
-    file: publicPublicationDownloadVariant,
-    placement: publicationInlineDownloadPlacementVariant,
+    file: "publication-inline-download",
+    placement: "inline-download",
     readId: publicPublicationDownloadId,
   },
 };
@@ -434,7 +428,7 @@ export class PublicationImages {
           id: previousCover.fileStorageModuleFileId,
         });
         if (
-          previousFile?.variant === publicPublicationImageVariant &&
+          previousFile?.variant === "publication-inline-image" &&
           previousFile.slug.endsWith("-" + draftId + "-" + digest)
         ) {
           coverFileId = previousFile.id;

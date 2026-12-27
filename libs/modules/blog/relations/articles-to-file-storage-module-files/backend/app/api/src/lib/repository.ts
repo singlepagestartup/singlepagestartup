@@ -1,60 +1,71 @@
+import {
+  activeRecord,
+  trackRepositoryRead,
+  DatabaseRepository,
+} from "@sps/shared-backend-api";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  or,
+  type SQLWrapper,
+} from "drizzle-orm";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
-import { privateArticleFileVariants } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+
 import { Table } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  privatePlacements(articleId: string, fileId?: string) {
-    return this.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "variant",
-              method: "inArray",
-              value: [...privateArticleFileVariants],
-            },
-            { column: "articleId", method: "eq", value: articleId },
-            ...(fileId
-              ? [
-                  {
-                    column: "fileStorageModuleFileId",
-                    method: "eq" as const,
-                    value: fileId,
-                  },
-                ]
-              : []),
-          ],
-        },
-        orderBy: {
-          and: [
-            { column: "orderIndex", method: "asc" },
-            { column: "id", method: "asc" },
-          ],
-        },
-      },
+  async retainedForArticle(articleId: string) {
+    // A hidden article still owns its non-deleted placements.
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "articleId", method: "eq", value: articleId }],
     });
+    return this.db
+      .select()
+      .from(Table)
+      .where(and(eq(Table.articleId, articleId), isNull(Table.deletedAt)));
   }
 
-  placementsForFiles(fileIds: string[]) {
-    if (!fileIds.length) {
-      return Promise.resolve([]);
-    }
-    return this.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "fileStorageModuleFileId",
-              method: "inArray",
-              value: fileIds,
-            },
-          ],
-        },
-      },
+  visibleMedia() {
+    return {
+      track: (db: Repository["db"]) => trackRepositoryRead(Table, db),
+      condition: (id: SQLWrapper, variant: SQLWrapper) =>
+        exists(
+          this.db
+            .select({ id: Table.id })
+            .from(Table)
+            .where(
+              and(
+                activeRecord(Table),
+                eq(Table.fileStorageModuleFileId, id),
+                or(
+                  and(
+                    eq(Table.variant, "default"),
+                    eq(variant, "publication-inline-image"),
+                  ),
+                  inArray(Table.variant, [
+                    "inline-image",
+                    "inline-video",
+                    "inline-download",
+                  ]),
+                ),
+              ),
+            ),
+        ),
+    };
+  }
+  async storedForFile(fileId: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "fileStorageModuleFileId", method: "eq", value: fileId }],
     });
+    return this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(eq(Table.fileStorageModuleFileId, fileId));
   }
 }

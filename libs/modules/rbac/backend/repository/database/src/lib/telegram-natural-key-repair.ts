@@ -251,7 +251,7 @@ function inspectionQuery(tables: ITelegramNaturalKeyRepairTables) {
 }
 
 async function inspect(
-  sql: postgres.Sql,
+  sql: postgres.TransactionSql,
   tables: ITelegramNaturalKeyRepairTables,
 ): Promise<ITelegramNaturalKeyCounts> {
   const [row] = await sql.unsafe<IInspectionRow[]>(inspectionQuery(tables));

@@ -107,6 +107,19 @@ it("counts the directory and overview records visible in each granted store", as
         customerSubjectId: owner.id,
         ecommerceModuleStoreId: empty.id,
       });
+      const otherStoreGrant = await grants.bindAssistant({
+        subjectId: assistant.id,
+        customerSubjectId: manager.id,
+        ecommerceModuleStoreId: store.id,
+      });
+      expect(otherStoreGrant.id).not.toBe(assistantGrant.id);
+      expect(await grants.forCustomer(manager.id, store.id)).toMatchObject([
+        { subjectId: assistant.id },
+      ]);
+      expect(await grants.forCustomer(owner.id, empty.id)).toMatchObject([
+        { subjectId: assistant.id },
+      ]);
+      expect(await grants.forCustomer(manager.id, empty.id)).toEqual([]);
       const persistedGrant = await grants.findById({ id: assistantGrant.id });
       expect(persistedGrant).not.toHaveProperty("customerSubjectId");
       expect(
@@ -424,7 +437,11 @@ it("counts the directory and overview records visible in each granted store", as
             status: index === 102 ? "new" : "paid",
           })),
         )
-        .returning({ id: Order.id, status: Order.status, createdAt: Order.createdAt });
+        .returning({
+          id: Order.id,
+          status: Order.status,
+          createdAt: Order.createdAt,
+        });
       await tx.insert(StoreOrder).values(
         orders.map(({ id }, index) => ({
           storeId: index === 101 ? empty.id : store.id,
@@ -550,7 +567,10 @@ it("counts the directory and overview records visible in each granted store", as
         search: orderPrefix.toUpperCase(),
       };
       await expect(
-        subject.crmWorkspace.orders(wrongKind.id, { ...orderSearch, offset: 0 }),
+        subject.crmWorkspace.orders(wrongKind.id, {
+          ...orderSearch,
+          offset: 0,
+        }),
       ).rejects.toThrow("Permission error");
       const firstOrder = await subject.crmWorkspace.orders(manager.id, {
         ...orderSearch,

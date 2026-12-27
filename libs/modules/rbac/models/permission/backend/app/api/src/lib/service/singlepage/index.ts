@@ -1,3 +1,4 @@
+import type { Repository } from "../../repository";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -30,6 +31,39 @@ export type IResolveByRouteResult = {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  // Archived restrictions prevent a permission from silently becoming public.
+  restrictionHistory(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
+  storedReads(paths: string[]) {
+    return this.repository.storedReads(paths);
+  }
+
+  declare repository: Repository;
+
+  lockForGrantRemoval(permissionId: string) {
+    return this.repository.lockForGrantRemoval(permissionId);
+  }
+  async ensureRecordReads(paths: readonly string[], lock = false) {
+    const distinct = [...new Set(paths)].sort();
+    if (!distinct.length) return [];
+    await this.repository.insertMissing(
+      distinct.map((path) => ({ type: "HTTP", method: "GET", path })),
+    );
+    if (!lock) return [];
+    const rows = await this.repository.lockReads(distinct);
+    if (rows.length !== distinct.length)
+      throw new Error(
+        "Conflict error. Record permission was removed during grant",
+      );
+    return rows;
+  }
+
+  removeRecordPermissions(paths: readonly string[]) {
+    return this.repository.deleteReads(paths);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

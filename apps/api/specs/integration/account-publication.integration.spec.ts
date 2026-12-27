@@ -304,7 +304,7 @@ try{
    await purgeFixture(service("rbac/roles").repository, role.id);
   }catch(error){cleanupErrors.push(error);}
   const recordPaths=created.flatMap(({table,id})=>recordRoutes.has(table)?[recordRoutes.get(table)+"/"+id]:[]);
-  try{await subjectService.repository.removeRecordPermissions(recordPaths);}catch(error){cleanupErrors.push(error);}
+  try{await subjectService.protectedContent.removeRecordPermissions(recordPaths);}catch(error){cleanupErrors.push(error);}
   for(const row of created.slice().reverse())try{assert(/^[a-zA-Z0-9_]+$/.test(row.table));await pg.unsafe('DELETE FROM "'+row.table+'" WHERE id = $1',[row.id]);}catch(error){cleanupErrors.push(error);}
   // Delivery runs after commit and creates its own rows outside CRUDService.create.
   if(fixtureMessageId)try{

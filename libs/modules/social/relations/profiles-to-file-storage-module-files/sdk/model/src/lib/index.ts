@@ -10,7 +10,6 @@ import {
   NextRequestOptions,
   REVALIDATE,
 } from "@sps/shared-utils";
-import { profileAvatarVariant, profileAvatarHistoryVariant } from "./variants";
 
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
@@ -20,11 +19,8 @@ export * from "./variants";
 export function selectProfileAvatarRelation<T extends { variant?: string }>(
   links: T[],
 ) {
-  const active = links.find((link) => link.variant === profileAvatarVariant);
-  if (
-    active ||
-    links.some((link) => link.variant === profileAvatarHistoryVariant)
-  ) {
+  const active = links.find((link) => link.variant === "avatar");
+  if (active || links.some((link) => link.variant === "avatar-history")) {
     return active;
   }
   return links.find(

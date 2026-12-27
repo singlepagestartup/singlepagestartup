@@ -146,7 +146,7 @@ export class Service {
     if (!task || task.customerId !== subjectId) {
       return;
     }
-    await ecommerce.order.repository.withLifecycleLock(order.id, async () => {
+    await ecommerce.order.withLifecycleLock(order.id, async () => {
       const current = await ecommerce.order.findByIdExtended({ id: order.id });
       if (
         current.subscriptionPeriodInvoiceId ||
@@ -343,34 +343,16 @@ export class Service {
     fileIds: string[],
   ) {
     await this.owner(payment.customerId, payment.orderId);
-    const { role, subjectsToRoles } = this.subject.module;
-    const { permission } = role.module;
-    const slug = `order-work-artifact-${payment.orderId}`;
-    const grant = await role.findOrCreate({
-      data: { slug, title: slug, availableOnRegistration: false },
-    });
+    const access = this.subject.protectedContent;
+    const roleId = await access.personalRoleId(payment.customerId);
     for (const fileId of fileIds) {
-      const paths = [
+      for (const path of [
         orderArtifactPath(payment.customerId, payment.orderId, fileId),
         protectedFileContentPath(payment.customerId, fileId),
-      ];
-      for (const path of paths) {
-        for (const method of ["GET", "HEAD"]) {
-          const capability = await permission.findOrCreate({
-            data: { type: "HTTP", method, path },
-          });
-          await role.module.rolesToPermissions.findOrCreate({
-            data: {
-              roleId: grant.entity.id,
-              permissionId: capability.entity.id,
-            },
-          });
-        }
+      ]) {
+        await access.setRole(path, ["GET", "HEAD"], roleId, true);
       }
     }
-    await subjectsToRoles.findOrCreate({
-      data: { subjectId: payment.customerId, roleId: grant.entity.id },
-    });
   }
 
   async consumePayment(input: { orderId: string; eventId: string }) {

@@ -173,6 +173,7 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
     chatId: randomUUID(),
     threadId: randomUUID(),
     title: "Task chat",
+    deletedAt: null,
     crmModuleTaskId: f.task.id,
     openingKey: f.task.openingKey,
     createdAt,
@@ -189,7 +190,12 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
   };
   const roster = [
     person,
-    { ...person, id: randomUUID(), name: "Other operator", profileId: randomUUID() },
+    {
+      ...person,
+      id: randomUUID(),
+      name: "Other operator",
+      profileId: randomUUID(),
+    },
   ];
   jest.spyOn(f.service, "taskAccess").mockResolvedValue({
     canManageTasks: true,
@@ -202,18 +208,30 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
   Object.assign(f.service.subject.module, {
     subjectsToSocialModuleProfiles: { find: jest.fn().mockResolvedValue([]) },
   });
-  const assignments: Pick<typeof f.assigned, "assigneeId" | "assigneeKind">[] = [];
+  const assignments: Pick<typeof f.assigned, "assigneeId" | "assigneeKind">[] =
+    [];
   Object.assign(f.service.subject.modules.crm.task, {
-    assign: async ({ assigneeId, assigneeKind }: (typeof assignments)[number]) => {
+    assign: async ({
+      assigneeId,
+      assigneeKind,
+    }: (typeof assignments)[number]) => {
       assignments.push({ assigneeId, assigneeKind });
       return { ...f.assigned, assigneeId, assigneeKind };
     },
   });
-  const memberships: { chatId: string; profileId: string; inTransaction: boolean }[] = [];
+  const memberships: {
+    chatId: string;
+    profileId: string;
+    inTransaction: boolean;
+  }[] = [];
   Object.assign(f.service.subject.modules.social, {
     profilesToChats: {
       find: jest.fn().mockResolvedValue([]),
-      create: async ({ data }: { data: { chatId: string; profileId: string } }) => {
+      create: async ({
+        data,
+      }: {
+        data: { chatId: string; profileId: string };
+      }) => {
         memberships.push({ ...data, inTransaction: f.inTaskTransaction() });
       },
     },
@@ -363,7 +381,9 @@ it("continues an opted-in cover after a manual transition with the same assignee
     ...task,
     revision: task.revision + 1,
   }));
-  f.resumeAssignedReply.mockRejectedValue(new Error("Reply resumption is unavailable"));
+  f.resumeAssignedReply.mockRejectedValue(
+    new Error("Reply resumption is unavailable"),
+  );
   const workerNotifications: { taskId: string; inTransaction: boolean }[] = [];
   f.wakePendingWork.mockImplementation((taskId: string) => {
     workerNotifications.push({ taskId, inTransaction: f.inTaskTransaction() });
@@ -432,17 +452,26 @@ it("lets a manager who owns a legacy test as buyer take the task, then return it
   Object.assign(f.service.subject.modules.crm.task, {
     assign: jest.fn(
       async (
-        input: Pick<typeof f.task, "assigneeId" | "assigneeKind"> & { actorId: string },
+        input: Pick<typeof f.task, "assigneeId" | "assigneeKind"> & {
+          actorId: string;
+        },
         actorKind: string,
         mode?: string,
       ) => {
         assignmentWrites.push({ actorId: input.actorId, actorKind, mode });
         const saved = f.task.revision === 3 ? taken : returned;
-        return { ...saved, assigneeId: input.assigneeId, assigneeKind: input.assigneeKind };
+        return {
+          ...saved,
+          assigneeId: input.assigneeId,
+          assigneeKind: input.assigneeKind,
+        };
       },
     ),
   });
-  f.resumeAssignedReply.mockImplementation(async (task) => ({ ...task, revision: resumed.revision }));
+  f.resumeAssignedReply.mockImplementation(async (task) => ({
+    ...task,
+    revision: resumed.revision,
+  }));
   const workerNotifications: { taskId: string; inTransaction: boolean }[] = [];
   f.wakePendingWork.mockImplementation((taskId: string) => {
     workerNotifications.push({ taskId, inTransaction: f.inTaskTransaction() });
@@ -476,7 +505,9 @@ it("lets a manager who owns a legacy test as buyer take the task, then return it
     { actorId: manager.id, actorKind: "manager", mode: undefined },
     { actorId: manager.id, actorKind: "manager", mode: "stage" },
   ]);
-  expect(workerNotifications).toEqual([{ taskId: f.task.id, inTransaction: false }]);
+  expect(workerNotifications).toEqual([
+    { taskId: f.task.id, inTransaction: false },
+  ]);
   expect(f.ensureAssignedAgentInThread).toHaveBeenLastCalledWith(returned);
 });
 
@@ -502,7 +533,12 @@ it("offers a buyer handoff only to a real manager of the exact store", async () 
   const service = new Service({
     findById: async ({ id }: { id: string }) =>
       [buyer, automated, manager].find((person) => person.id === id),
-    module: { subjectsToEcommerceModuleStores: { find: async () => grants, findWithCustomers: async () => grants } },
+    module: {
+      subjectsToEcommerceModuleStores: {
+        find: async () => grants,
+        findWithCustomers: async () => grants,
+      },
+    },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   await expect(service.hasHandoffManager(storeId, buyer.id)).resolves.toBe(
     false,
@@ -624,10 +660,11 @@ it("withholds training tasks from CRM detail and assignments", async () => {
     ],
   });
   Object.assign(f.service.subject.modules.crm.task, {
-    assign: async ({ assigneeId, assigneeKind }: Pick<
-      typeof f.assigned,
-      "assigneeId" | "assigneeKind"
-    >) => Object.assign(f.task, { assigneeId, assigneeKind }),
+    assign: async ({
+      assigneeId,
+      assigneeKind,
+    }: Pick<typeof f.assigned, "assigneeId" | "assigneeKind">) =>
+      Object.assign(f.task, { assigneeId, assigneeKind }),
   });
   await expect(
     f.service.detail(f.actorId, { storeId, taskId }),
@@ -741,7 +778,9 @@ it("validates the saved stage employee in the selected store", async () => {
     kind: "consultation",
     definition: {
       initialStageId: "brief",
-      stages: [{ ...command.funnel.stage, defaultAssigneeSubjectId: f.actorId }],
+      stages: [
+        { ...command.funnel.stage, defaultAssigneeSubjectId: f.actorId },
+      ],
     },
   };
   f.editFunnel.mockImplementation(async ({ funnel }, _actor, options) => {
@@ -1042,7 +1081,9 @@ it("checks attachment membership after authorizing the exact task and thread", a
     [`${scope.threadId}/${message.id}/${attachment.attachmentId}`, contents],
   ]);
   const readFile = jest.fn(
-    async (input: typeof attachment & { threadId: string; request: Request }) => {
+    async (
+      input: typeof attachment & { threadId: string; request: Request },
+    ) => {
       const body = files.get(
         `${input.threadId}/${input.messageId}/${input.attachmentId}`,
       );
@@ -1052,7 +1093,12 @@ it("checks attachment membership after authorizing the exact task and thread", a
     },
   );
   Object.assign(customerWork, { threadAttachment: readFile });
-  const response = await service.attachment(actorId, scope, attachment, request);
+  const response = await service.attachment(
+    actorId,
+    scope,
+    attachment,
+    request,
+  );
   expect(response.status).toBe(200);
   expect(await response.text()).toBe(contents);
   social.chatsToMessages.find.mockResolvedValueOnce([]);
@@ -1138,8 +1184,8 @@ it("authorizes completed task previews and delivered originals within the exact 
       },
     ],
   ]);
-  privateFiles.findById.mockImplementation(async ({ id }) =>
-    files.get(id) ?? null,
+  privateFiles.findById.mockImplementation(
+    async ({ id }) => files.get(id) ?? null,
   );
 
   await expect(service.thread(actorId, scope)).resolves.toMatchObject({

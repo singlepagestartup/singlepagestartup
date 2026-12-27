@@ -5,10 +5,9 @@
  * Then: ownership limits edits and only the selected audience gains access.
  */
 import { createHash } from "node:crypto";
-import { isPrivateArticleFileVariant } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+
 import { Service as WidgetPlacements } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/app/api/src/lib/service";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
-import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
+
 import {
   publicationCreateSchema,
   publicationUpdateSchema,
@@ -149,7 +148,10 @@ function fixture() {
       filePlacementRepository.rows.filter(
         (row) =>
           row.articleId === articleId &&
-          isPrivateArticleFileVariant(row.variant),
+          files.rows.some(
+            (file) =>
+              file.id === row.fileStorageModuleFileId && file.privateDigest,
+          ),
       ),
     ),
     placementsForFiles: jest.fn(async (ids: string[]) =>
@@ -259,10 +261,7 @@ function fixture() {
           articleId,
           fileStorageModuleFileId: file.id,
           orderIndex,
-          variant:
-            purpose === "material"
-              ? publicationPrivateMaterialVariant
-              : "private",
+          variant: purpose === "material" ? "publication-private" : "private",
         },
       });
       return file;
@@ -320,10 +319,6 @@ function fixture() {
   );
   const subject = {
     repository: {
-      removeRecordPermissions: async (paths: string[]) => {
-        for (const entry of grants)
-          if (paths.includes(entry.split(" ")[1])) grants.delete(entry);
-      },
       withArticleFileLock: jest.fn((_keys, run) => run()),
     },
     isAuthorizedService: {
@@ -378,6 +373,11 @@ function fixture() {
     },
     blogArticlePrivateFiles: { createAttachment },
     protectedContent: {
+      removeRecordPermissions: async (paths: string[]) => {
+        for (const entry of grants)
+          if (paths.includes(entry.split(" ")[1])) grants.delete(entry);
+      },
+
       issueRecordPermissions: async (paths: string[], roleIds: string[]) => {
         for (const path of paths) {
           for (const roleId of roleIds) {
@@ -1055,7 +1055,7 @@ it("links only files from the author publication and preserves material across l
   expect(
     f.filePlacements.rows.find((row) => row.fileStorageModuleFileId === fileId)
       ?.variant,
-  ).toBe(publicationPrivateMaterialVariant);
+  ).toBe("publication-private");
   expect(
     f.filePlacements.rows.find(
       (row) => row.fileStorageModuleFileId === independentFile.id,

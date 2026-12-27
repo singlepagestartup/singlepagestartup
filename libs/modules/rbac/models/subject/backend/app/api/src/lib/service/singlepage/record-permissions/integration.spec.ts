@@ -224,8 +224,16 @@ it("converts legacy public lists before or after seed and leaves revoked grants 
       const reader = await subject.module.role.create({
         data: { slug: randomUUID(), title: randomUUID() },
       });
-      await repository.issueRecordPermissions([mask, unrelated, list, layouts]);
-      await repository.issueRecordPermissions([restricted], [reader.id]);
+      await subject.protectedContent.issueRecordPermissions([
+        mask,
+        unrelated,
+        list,
+        layouts,
+      ]);
+      await subject.protectedContent.issueRecordPermissions(
+        [restricted],
+        [reader.id],
+      );
       const preview = await migration.execute(resources);
       expect(preview).toMatchObject({
         apply: false,
@@ -236,7 +244,10 @@ it("converts legacy public lists before or after seed and leaves revoked grants 
       const initial = await protectedContent.grants([mask, ...exact], ["GET"]);
       expect(initial.permissions.map((row) => row.path)).toEqual([mask]);
 
-      await repository.issueRecordPermissions([pages, pages + "/count"]);
+      await subject.protectedContent.issueRecordPermissions([
+        pages,
+        pages + "/count",
+      ]);
       expect(await migration.execute(resources)).toMatchObject({
         apply: false,
         masks: 1,
@@ -245,18 +256,21 @@ it("converts legacy public lists before or after seed and leaves revoked grants 
       });
 
       const competing = base + "/articles/*";
-      await repository.issueRecordPermissions([competing]);
+      await subject.protectedContent.issueRecordPermissions([competing]);
       await expect(migration.execute(resources)).rejects.toThrow(
         "Ambiguous creation policy",
       );
 
-      await repository.removeRecordPermissions([competing]);
-      await repository.issueRecordPermissions([pages], [reader.id]);
+      await subject.protectedContent.removeRecordPermissions([competing]);
+      await subject.protectedContent.issueRecordPermissions(
+        [pages],
+        [reader.id],
+      );
       await expect(migration.execute(resources, true)).rejects.toThrow(
         "Ambiguous creation policy for " + pages,
       );
-      await repository.removeRecordPermissions([pages]);
-      await repository.issueRecordPermissions([pages]);
+      await subject.protectedContent.removeRecordPermissions([pages]);
+      await subject.protectedContent.issueRecordPermissions([pages]);
       await migration.execute(resources, true);
       const converted = await protectedContent.grants(
         [mask, ...exact, layouts + "/" + id, restricted],
@@ -267,7 +281,7 @@ it("converts legacy public lists before or after seed and leaves revoked grants 
       );
       expect(converted.links.map((row) => row.roleId)).toEqual([reader.id]);
 
-      await repository.removeRecordPermissions(exact);
+      await subject.protectedContent.removeRecordPermissions(exact);
       const retry = await migration.execute(resources, true);
       expect(retry).toMatchObject({
         apply: true,
@@ -290,12 +304,12 @@ it("rolls back the new permission if its role cannot be linked", async () => {
   const path = articles + "/" + randomUUID();
   try {
     await expect(
-      subject.repository.issueRecordPermissions([path], [randomUUID()]),
+      subject.protectedContent.issueRecordPermissions([path], [randomUUID()]),
     ).rejects.toThrow("Conflict error. Cannot grant a removed role");
     const remaining = await subject.protectedContent.grants([path], ["GET"]);
     expect(remaining.permissions).toHaveLength(0);
   } finally {
-    await subject.repository.removeRecordPermissions([path]);
+    await subject.protectedContent.removeRecordPermissions([path]);
   }
 });
 
@@ -318,7 +332,7 @@ it("keeps a private admin insert closed after editing and tolerates a missing gr
         published.id,
       );
       const publishedPath = articles + "/" + published.id;
-      await subject.repository.issueRecordPermissions([
+      await subject.protectedContent.issueRecordPermissions([
         publishedPath,
         publishedPath,
       ]);
@@ -437,7 +451,7 @@ it("keeps outbound connection metadata private until an exact read is granted an
 
       await expect(authorize()).rejects.toThrow("Permission error");
       await expect(read()).resolves.toEqual({ records: [], count: 0 });
-      await subject.repository.issueRecordPermissions([path]);
+      await subject.protectedContent.issueRecordPermissions([path]);
       await expect(authorize()).resolves.toEqual({ ok: true, public: true });
       await expect(read()).resolves.toEqual({
         records: [
@@ -450,10 +464,10 @@ it("keeps outbound connection metadata private until an exact read is granted an
         ],
         count: 1,
       });
-      await subject.repository.removeRecordPermissions([path]);
+      await subject.protectedContent.removeRecordPermissions([path]);
       await expect(authorize()).rejects.toThrow("Permission error");
       await expect(read()).resolves.toEqual({ records: [], count: 0 });
-      await subject.repository.issueRecordPermissions([path]);
+      await subject.protectedContent.issueRecordPermissions([path]);
       await records.delete({ id });
       await expect(authorize()).resolves.toEqual({ ok: true, public: true });
       await expect(read()).resolves.toEqual({ records: [], count: 0 });
@@ -569,7 +583,10 @@ it("preserves explicit roles on a retry and removes every HTTP grant for cascade
       const { repository } = subject;
       const { protectedContent } = subject;
       const reads = ["GET", "HEAD"];
-      await repository.issueRecordPermissions([articlePath, path]);
+      await subject.protectedContent.issueRecordPermissions([
+        articlePath,
+        path,
+      ]);
       const initial = await protectedContent.grants([path], reads);
       expect(initial.permissions).toHaveLength(1);
       const writer = await role.create({
@@ -578,18 +595,21 @@ it("preserves explicit roles on a retry and removes every HTTP grant for cascade
       const reader = await role.create({
         data: { slug: randomUUID(), title: randomUUID() },
       });
-      await repository.issueRecordPermissions(
+      await subject.protectedContent.issueRecordPermissions(
         [path, path],
         [writer.id, writer.id],
       );
-      await repository.issueRecordPermissions([path]);
+      await subject.protectedContent.issueRecordPermissions([path]);
       await expect(
         subject.recordAccess.createPublicReadPermission(bylines, relation.id),
       ).rejects.toThrow("restricted audience");
       const restricted = await protectedContent.grants([path], reads);
       expect(restricted.links.map((row) => row.roleId)).toEqual([writer.id]);
       expect(restricted.permissions[0].id).toBe(initial.permissions[0].id);
-      await repository.issueRecordPermissions([path], [reader.id, writer.id]);
+      await subject.protectedContent.issueRecordPermissions(
+        [path],
+        [reader.id, writer.id],
+      );
       const both = await protectedContent.grants([path], reads);
       expect(both.links.map((row) => row.roleId).sort()).toEqual(
         [reader.id, writer.id].sort(),
@@ -597,8 +617,11 @@ it("preserves explicit roles on a retry and removes every HTTP grant for cascade
 
       const linkPath = bindings + "/" + both.links[0].id;
       const exact = [articlePath, path, linkPath];
-      await repository.issueRecordPermissions([linkPath]);
-      await repository.issueRecordPermissions([sibling], [writer.id]);
+      await subject.protectedContent.issueRecordPermissions([linkPath]);
+      await subject.protectedContent.issueRecordPermissions(
+        [sibling],
+        [writer.id],
+      );
       for (const target of exact) {
         await permission.create({
           data: { type: "HTTP", method: "HEAD", path: target },
@@ -639,12 +662,46 @@ it("preserves explicit roles on a retry and removes every HTTP grant for cascade
       await expect(
         subject.isAuthorizedService.canReadRecord(undefined, sibling),
       ).resolves.toBe(false);
-      await repository.removeRecordPermissions(exact);
+      await subject.protectedContent.removeRecordPermissions(exact);
       await social.profile.delete({ id: profile.id });
       throw rollback;
     }),
   ).rejects.toThrow(rollback);
 }, 30000);
+
+it("rolls back the new read when the project rejects its role binding", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const { role } = subject.module;
+  const { rolesToPermissions } = role.module;
+  const rollback = new Error("Rollback grant fixture");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const article = await subject.modules.blog.article.create({
+        data: { slug: randomUUID() },
+      });
+      const route = articles + "/" + article.id;
+      const owner = await role.create({
+        data: { slug: randomUUID(), title: randomUUID() },
+      });
+      const binding = jest
+        .spyOn(rolesToPermissions, "grantPermissions")
+        .mockRejectedValueOnce(new Error("Project denied the grant"));
+      try {
+        await expect(
+          subject.protectedContent.issueRecordPermissions([route], [owner.id]),
+        ).rejects.toThrow("Project denied the grant");
+      } finally {
+        binding.mockRestore();
+      }
+      const { permissions } = await subject.protectedContent.grants(
+        [route],
+        ["GET"],
+      );
+      expect(permissions).toEqual([]);
+      throw rollback;
+    }),
+  ).rejects.toThrow(rollback);
+});
 
 it("retains a role restriction through removal and refuses a purge that would publish a record", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
@@ -660,7 +717,10 @@ it("retains a role restriction through removal and refuses a purge that would pu
       const owner = await role.create({
         data: { slug: randomUUID(), title: randomUUID() },
       });
-      await subject.repository.issueRecordPermissions([route], [owner.id]);
+      await subject.protectedContent.issueRecordPermissions(
+        [route],
+        [owner.id],
+      );
       const { links } = await subject.protectedContent.grants([route], ["GET"]);
       const binding = links.find((link) => link.roleId === owner.id)!;
       const allowed = () =>
@@ -699,7 +759,7 @@ it("retains a role restriction through removal and refuses a purge that would pu
         deletedAt: revoked.deletedAt!.toISOString(),
         confirm: true,
       });
-      await subject.repository.issueRecordPermissions([route]);
+      await subject.protectedContent.issueRecordPermissions([route]);
       await expect(allowed()).resolves.toBe(true);
       throw rollback;
     }),
@@ -718,10 +778,10 @@ it("keeps a shared restriction intact and removes only the destroyed owner's gra
         .insert(Subject)
         .values([{ slug: randomUUID() }, { slug: randomUUID() }])
         .returning();
-      const roleId = await repository.personalRoleId(owner.id);
+      const roleId = await service.protectedContent.personalRoleId(owner.id);
       const path = subjectRoute + "/" + owner.id;
       const siblingPath = subjectRoute + "/" + sibling.id;
-      await repository.issueRecordPermissions(
+      await service.protectedContent.issueRecordPermissions(
         [path, path + "/identities", siblingPath],
         [roleId],
       );
@@ -742,7 +802,9 @@ it("keeps a shared restriction intact and removes only the destroyed owner's gra
       expect(
         await tx.$count(RoleGrant, eq(RoleGrant.permissionId, grant.id)),
       ).toBe(1);
-      const replacement = await repository.personalRoleId(sibling.id);
+      const replacement = await service.protectedContent.personalRoleId(
+        sibling.id,
+      );
       await tx
         .update(RoleGrant)
         .set({ roleId: replacement })
@@ -768,7 +830,7 @@ it("keeps a shared restriction intact and removes only the destroyed owner's gra
   ).rejects.toBe(rollback);
 });
 
-it("remaps the same owner in generated roles and protected paths", async () => {
+it("remaps protected permission paths and preserves display slugs when importing roles", async () => {
   const assembly = createAppAssembly();
   const subject = configureSubjectRecordAccess(assembly);
   const source = randomUUID();
@@ -786,11 +848,8 @@ it("remaps the same owner in generated roles and protected paths", async () => {
     }
   }
   class ImportedRole extends RoleRepository {
-    protected override async seedLocalId(_table: PgTable, id: string) {
-      return id === source ? local : undefined;
-    }
     prepare(data: Record<string, unknown>) {
-      return this.prepareSeedRecord(data);
+      return this.prepareSeedRecord(data, []);
     }
   }
   const permissions = new ImportedPermission(
@@ -821,8 +880,8 @@ it("remaps the same owner in generated roles and protected paths", async () => {
       variant: "personal",
     }),
   ).resolves.toMatchObject({
-    slug: "subject-" + local,
-    title: "subject-" + local,
+    slug: "subject-" + source,
+    title: "subject-" + source,
   });
 });
 

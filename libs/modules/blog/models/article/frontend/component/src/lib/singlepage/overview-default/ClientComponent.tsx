@@ -2,10 +2,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
-import {
-  NEXT_PUBLIC_API_SERVICE_URL,
-  publicPublicationDownloadId,
-} from "@sps/shared-utils";
+import { publicPublicationDownloadId } from "@sps/file-storage/models/file/sdk/model";
+import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { articleTitleStyle } from "@sps/ui-adapter/tiptap";
 import { FilePreview } from "@sps/ui-adapter";
 import type { IArticleHeading, IClientComponentProps } from "./interface";

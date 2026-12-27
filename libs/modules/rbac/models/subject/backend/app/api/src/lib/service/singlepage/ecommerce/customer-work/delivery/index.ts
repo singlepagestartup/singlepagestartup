@@ -1,5 +1,5 @@
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
-import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
+
 import { readCustomerWorkRatePrompt } from "@sps/rbac/models/subject/sdk/model";
 import { orderCheckoutTelegramInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as SubjectService } from "../../../index";
@@ -13,7 +13,7 @@ async function taskForDelivery(
   scope: { chatId: string; threadId: string },
   variant: string,
 ) {
-  if (variant === SUPPORT_THREAD_VARIANT) {
+  if (variant === "support") {
     const support = await subject.customerWork.orderSupport.taskForThread(
       scope.threadId,
       scope.chatId,
@@ -121,7 +121,7 @@ export async function telegramCustomerWorkDestination(
     return;
   }
   let account: unknown = thread.metadata?.[telegramStorefrontChatIdKey];
-  const support = thread.variant === SUPPORT_THREAD_VARIANT;
+  const support = thread.variant === "support";
   if (!support && typeof account !== "string") {
     return;
   }

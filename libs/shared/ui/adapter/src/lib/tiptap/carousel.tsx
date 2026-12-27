@@ -1,6 +1,6 @@
 "use client";
 
-import { publicationPhotoAccept } from "@sps/shared-utils";
+import { editorPhotoAccept } from "@sps/shared-utils";
 import { type ReactNode, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -104,7 +104,7 @@ export function Carousel({
             hidden
             type="file"
             multiple
-            accept={publicationPhotoAccept}
+            accept={editorPhotoAccept}
             aria-label={ru ? "Выбрать ещё фото" : "Choose more photos"}
             onChange={(event) => {
               const files = Array.from(event.currentTarget.files ?? []);

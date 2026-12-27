@@ -44,6 +44,7 @@ export {
   consistencyContext,
   createSnapshotCache,
   trackLinkedIds,
+  trackLinkedProjection,
   trackRepositoryRead,
   withConsistencyDatabase,
   withConsistencyTransaction,

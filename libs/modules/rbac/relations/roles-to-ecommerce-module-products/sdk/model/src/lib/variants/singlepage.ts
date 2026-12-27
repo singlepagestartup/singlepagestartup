@@ -4,6 +4,3 @@ export const variants = [
   "permanent",
   "publication",
 ] as const;
-
-export const publicationRoleVariant =
-  "publication" satisfies (typeof variants)[number];

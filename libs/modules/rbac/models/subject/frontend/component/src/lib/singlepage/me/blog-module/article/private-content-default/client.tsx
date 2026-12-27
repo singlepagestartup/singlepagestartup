@@ -1,21 +1,16 @@
 "use client";
 import "client-only";
 
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { publicationPrivateDownloadVariant } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { memo, useCallback } from "react";
-import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
+
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
 import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
-import {
-  privateContentArticleVariant,
-  privatePublicationArticleVariant,
-} from "@sps/blog/models/article/sdk/model";
+
 import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
 import { Component as BlogModuleArticlesToEcommerceModuleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
-import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
+
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as BlogModuleArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
@@ -28,9 +23,9 @@ export default function Client(props: IClientProps) {
   const articleId = props.blogModuleArticle.id;
   const { language } = props;
   const managed =
-    props.blogModuleArticle.variant !== privateContentArticleVariant;
+    props.blogModuleArticle.variant !== "overview-with-private-content-default";
   const hasContinuation =
-    props.blogModuleArticle.variant === privatePublicationArticleVariant ||
+    props.blogModuleArticle.variant === "publication-with-private-content" ||
     !managed;
   const fallback = props.inlineIndices?.length ? null : (
     <LockedContent
@@ -168,7 +163,7 @@ function LockedContent({
               {
                 column: "variant",
                 method: "eq",
-                value: publicationAccessProductVariant,
+                value: "access",
               },
             ],
           },
@@ -271,11 +266,10 @@ function ArticleWidgets({
   const blocks = allBlocks.filter(({ placement }) => {
     if (orderIndex !== undefined)
       return (
-        placement.variant === privateArticleWidgetPlacementVariant &&
-        placement.orderIndex === orderIndex
+        placement.variant === "private" && placement.orderIndex === orderIndex
       );
     return (
-      placement.variant !== privateArticleWidgetPlacementVariant ||
+      placement.variant !== "private" ||
       !inlineIndices?.includes(placement.orderIndex)
     );
   });
@@ -286,8 +280,8 @@ function ArticleWidgets({
   );
   const visibleFiles = files.filter(
     ({ data }) =>
-      (data.variant !== publicationPrivateMaterialVariant &&
-        data.variant !== publicationPrivateDownloadVariant) ||
+      (data.variant !== "publication-private" &&
+        data.variant !== "publication-private-download") ||
       inlineIds.has(data.fileStorageModuleFileId),
   );
   const media = Object.fromEntries(

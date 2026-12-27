@@ -226,22 +226,6 @@ it.each<[string, PgTable, string, string, string | null]>([
     "billingModuleWalletId",
     "default",
   ],
-  [
-    "product owner",
-    SubjectProduct,
-    "ecommerceModuleProductId",
-    "subjectId",
-    "owner",
-  ],
-  ["store owner", SubjectStore, "ecommerceModuleStoreId", "subjectId", "owner"],
-  [
-    "assistant's store",
-    SubjectStore,
-    "subjectId",
-    "ecommerceModuleStoreId",
-    "assistant",
-  ],
-  ["chat owner", SubjectChat, "socialModuleChatId", "subjectId", "owner"],
   ["cover", ChatFile, "chatId", "fileStorageModuleFileId", "cover"],
   ["default thread", ChatThread, "chatId", "threadId", "default"],
 ])(
@@ -261,6 +245,71 @@ it.each<[string, PgTable, string, string, string | null]>([
       expect(
         await db.select().from(table).where(activeRecord(table)),
       ).toMatchObject([replacement]);
+    });
+  },
+);
+
+it.each<[string, PgTable, string, string, string]>([
+  [
+    "product owners",
+    SubjectProduct,
+    "ecommerceModuleProductId",
+    "subjectId",
+    "owner",
+  ],
+  [
+    "store owners",
+    SubjectStore,
+    "ecommerceModuleStoreId",
+    "subjectId",
+    "owner",
+  ],
+  [
+    "stores for one owner",
+    SubjectStore,
+    "subjectId",
+    "ecommerceModuleStoreId",
+    "owner",
+  ],
+  [
+    "stores for one assistant",
+    SubjectStore,
+    "subjectId",
+    "ecommerceModuleStoreId",
+    "assistant",
+  ],
+  ["chat owners", SubjectChat, "socialModuleChatId", "subjectId", "owner"],
+])(
+  "keeps both %s active after restoring either link",
+  async (_, table, parent, target, variant) => {
+    await isolated(table, async (db) => {
+      const id = randomUUID();
+      const first = {
+        id: randomUUID(),
+        [parent]: id,
+        [target]: randomUUID(),
+        variant,
+      };
+      const second = {
+        id: randomUUID(),
+        [parent]: id,
+        [target]: randomUUID(),
+        variant,
+      };
+      await db.insert(table).values({ ...first, deletedAt: new Date() });
+      await db.insert(table).values(second);
+      await db
+        .update(table)
+        .set({ deletedAt: null })
+        .where(sql`id = ${first.id}`);
+      const rows = await db.select().from(table).where(activeRecord(table));
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining(first),
+          expect.objectContaining(second),
+        ]),
+      );
     });
   },
 );

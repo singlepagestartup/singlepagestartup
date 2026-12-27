@@ -255,7 +255,7 @@ export class Service {
     const access = await this.storeAccess(subjectId, storeId);
     const offerVariants = storeProductOfferVariants(access.canReadCosts);
     const { items: page, total } =
-      await this.subject.repository.storeCatalogProducts({
+      await this.subject.catalogRead.storeCatalogProducts({
         storeId,
         offerVariants,
         offset,
@@ -296,11 +296,13 @@ export class Service {
   }
 
   private async relatedOrders(scope: IProductScope, offset: number) {
-    const orders = await this.subject.repository.storeCatalogProductOrders({
-      ...scope,
-      offset,
-      limit: pageSize + 1,
-    });
+    const orders = await this.subject.storeOrdersRead.storeCatalogProductOrders(
+      {
+        ...scope,
+        offset,
+        limit: pageSize + 1,
+      },
+    );
     const page = orders.slice(0, pageSize);
     return {
       items: page.map(({ createdAt, ...order }): IStoreProductOrder => ({
@@ -554,7 +556,7 @@ export class Service {
         attributesToBillingModuleCurrenciesRoute + "/" + currencyLink.id,
       );
     }
-    await this.subject.repository.issueRecordPermissions(paths);
+    await this.subject.protectedContent.issueRecordPermissions(paths);
     const associations =
       owner.type === "offer"
         ? ecommerce.storesToProductsToAttributes
@@ -908,7 +910,7 @@ export class Service {
         const link = await links.create({
           data: { storesToProductsId: offerId, attributeId },
         });
-        await this.subject.repository.issueRecordPermissions([
+        await this.subject.protectedContent.issueRecordPermissions([
           storesToProductsToAttributesRoute + "/" + link.id,
         ]);
       }

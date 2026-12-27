@@ -163,15 +163,12 @@ POST /api/rbac/subjects/:id/social-module/profiles/:socialModuleProfileId/knowle
 
 These routes validate subject/profile access and the Social profile-Source relation before calling generic Knowledge Source update or reindex methods.
 
-Telegram personal AI provisioning also ensures one existing-model RBAC grant
-for the profile owner. The role slug is
-`social-profile-<social-profile-id>-knowledge-owner`; sixteen chat-scoped
-assistant-management permissions cover profile listing/update/avatar, six
-skill operations, five Knowledge Source operations, and two Source attachment
-operations. They keep the target
-AI profile UUID literal, and the role is
-assigned to the authenticated owner through `subjects-to-roles`. No
-profile-to-role relation or extra authorization middleware is introduced.
+Telegram personal AI provisioning assigns a management role to the
+authenticated Subject through `subjects-to-roles`. The service follows that
+assignment through `roles-to-permissions` to the exact profile permissions.
+Each manager has a separate role. The sixteen chat-scoped permissions cover
+profile management, skills, Knowledge Sources and attachments. A renamed
+role retains its grants. A matching slug alone confers no rights.
 
 The account menu links to RUB deposits and to wallet accounts. The authenticated Subject's wallet page shows the available and reserved amounts in each currency, bank offers and posted transactions.
 Project, Skill and Source record wrappers use scoped SDK query functions.

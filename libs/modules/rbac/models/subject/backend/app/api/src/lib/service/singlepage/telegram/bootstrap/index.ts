@@ -10,14 +10,11 @@ import { api as identityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
-import {
-  CLOSED_THREAD_VARIANT,
-  type IModel as ISocialModuleThread,
-} from "@sps/social/models/thread/sdk/model";
+import { type IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { api as socialModuleProfilesToChatsApi } from "@sps/social/relations/profiles-to-chats/sdk/server";
 import { api as socialModuleChatApi } from "@sps/social/models/chat/sdk/server";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+
 import { IModel as ISocialModuleAttributeKey } from "@sps/social/models/attribute-key/sdk/model";
 import { IModel as ISocialModuleAttribute } from "@sps/social/models/attribute/sdk/model";
 import { api as socialModuleAttributeKeyApi } from "@sps/social/models/attribute-key/sdk/server";
@@ -602,7 +599,7 @@ export class Service {
       });
 
       const threadIds = (chatToThreads ?? [])
-        .filter(({ variant }) => variant !== ORDER_SUPPORT_THREAD_VARIANT)
+        .filter(({ variant }) => variant !== "order-support")
         .map(({ threadId }) => threadId);
       const primaryThreadIds = new Set(
         (chatToThreads ?? [])
@@ -629,8 +626,7 @@ export class Service {
           threads?.filter((thread: ISocialModuleThread) => {
             return (
               thread.variant === "default" ||
-              (thread.variant === CLOSED_THREAD_VARIANT &&
-                primaryThreadIds.has(thread.id))
+              (thread.variant === "closed" && primaryThreadIds.has(thread.id))
             );
           }) || [];
 

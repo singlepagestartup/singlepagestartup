@@ -1,30 +1,27 @@
+import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
+import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
 import { authorization } from "@sps/backend-utils";
 import {
   currentCascadeRoot,
   type IRecordAccess,
 } from "@sps/shared-backend-api";
-import {
-  RBAC_PRIVILEGED_CONTEXT_KEY,
-  publicationPrivateMaterialVariant,
-} from "@sps/shared-utils";
+import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
 import { route as articleRoute } from "@sps/blog/models/article/sdk/model";
-import {
-  isPrivateArticleFileVariant,
-  publicationPrivateDownloadVariant,
-  route as filePlacementRoute,
-} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import {
-  route as widgetPlacementRoute,
-  privateArticleWidgetPlacementVariant,
-} from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { route as widgetPlacementRoute } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+
 import type { Context } from "hono";
 import type { SubjectServiceDependencies } from "./index";
 
 export class Service implements IRecordAccess {
   constructor(
     protected readonly subject: SubjectServiceDependencies<
-      "repository" | "isAuthorizedService" | "publicationGrants"
+      | "protectedContent"
+      | "repository"
+      | "isAuthorizedService"
+      | "publicationGrants"
+      | "recordService"
+      | "permissionVisibility"
     >,
   ) {}
 
@@ -33,21 +30,25 @@ export class Service implements IRecordAccess {
     route: string,
     row: { variant?: unknown; privateDigest?: unknown },
   ) {
+    if (route === fileRoute) return !row.privateDigest;
     return (
       !row.privateDigest &&
       row.variant !== "bank-price" &&
       !(route === articleRoute && row.variant === "hidden") &&
-      row.variant !== privateArticleWidgetPlacementVariant &&
-      row.variant !== publicationPrivateMaterialVariant &&
-      row.variant !== publicationPrivateDownloadVariant &&
-      row.variant !== privatePublicationFileVariant
+      row.variant !== "private" &&
+      row.variant !== "publication-private" &&
+      row.variant !== "publication-private-download" &&
+      row.variant !== "publication-protected"
     );
   }
 
   async createPublicReadPermission(route: string, id: string) {
     const repository = this.subject.repository;
     return repository.inTransaction(async () => {
-      const row = await repository.lockPermissionTarget(route, id);
+      const target = this.subject.recordService(route);
+      if (!target)
+        throw new Error("Validation error. Unknown record collection");
+      const row = await target.lockRecord(id);
       if (!row) throw new Error("Not Found error. Record not found");
       if (!this.canGrantPublicRead(route, row)) {
         throw new Error(
@@ -55,8 +56,11 @@ export class Service implements IRecordAccess {
         );
       }
       const path = route + "/" + row.id;
-      await repository.issueRecordPermissions([path]);
-      const readable = await repository.readableRecordPaths(undefined, [path]);
+      await this.subject.protectedContent.issueRecordPermissions([path]);
+      const readable =
+        await this.subject.permissionVisibility.readableRecordPaths(undefined, [
+          path,
+        ]);
       if (!readable.has(path)) {
         throw new Error(
           "Conflict error. This record already has a restricted audience",
@@ -66,18 +70,31 @@ export class Service implements IRecordAccess {
     });
   }
 
+  async beforeDestroy(route: string, row: Record<string, unknown>) {
+    if (route !== subjectRoute || typeof row.id !== "string") return;
+    const { role, subjectsToRoles } = this.subject.module;
+    const assignments = await subjectsToRoles.storedAssignments({
+      subjectId: row.id,
+    });
+    const personal = await role.personalRoles(
+      assignments.map((link) => link.roleId),
+    );
+    return async () => {
+      for (const owned of personal) {
+        const retained = await subjectsToRoles.storedAssignments({
+          roleId: owned.id,
+        });
+        await role.removePersonalRole(owned, retained.length > 0);
+      }
+    };
+  }
+
   async lifecycle(
     action: "delete" | "restore" | "destroy",
     route: string,
     row: Record<string, any>,
   ) {
-    if (action === "destroy") {
-      // The database trigger revokes grants for the row and its FK cascades.
-      await this.subject.module.role.removeOwnerRoles(route, row.id, (roleId) =>
-        this.subject.repository.hasStoredRoleAssignment(roleId),
-      );
-      return;
-    }
+    if (action === "destroy") return;
     const restore = action === "restore";
     // A cascade hides placements before their article. Its other placements
     // are still visible here but cannot retain access on behalf of this article.
@@ -91,8 +108,11 @@ export class Service implements IRecordAccess {
         ? root.id
         : undefined;
     if (route === articleRoute) {
-      const { widgets, files } =
-        await this.subject.repository.publicationPlacements(row.id);
+      const blog = this.subject.modules.blog;
+      const [widgets, files] = await Promise.all([
+        blog.articlesToWebsiteBuilderModuleWidgets.retainedForArticle(row.id),
+        blog.articlesToFileStorageModuleFiles.retainedForArticle(row.id),
+      ]);
       for (const placement of widgets) {
         await this.subject.publicationGrants.synchronizeWidget(
           placement,
@@ -108,10 +128,7 @@ export class Service implements IRecordAccess {
           restore ? undefined : row.id,
         );
       }
-    } else if (
-      route === widgetPlacementRoute &&
-      row.variant === privateArticleWidgetPlacementVariant
-    ) {
+    } else if (route === widgetPlacementRoute) {
       await this.subject.publicationGrants.synchronizeWidget(
         {
           id: row.id,
@@ -120,10 +137,7 @@ export class Service implements IRecordAccess {
         restore,
         deletingArticleId,
       );
-    } else if (
-      route === filePlacementRoute &&
-      isPrivateArticleFileVariant(row.variant)
-    ) {
+    } else if (route === filePlacementRoute) {
       await this.subject.publicationGrants.synchronizeFile(
         row.id,
         row.fileStorageModuleFileId,
@@ -146,7 +160,7 @@ export class Service implements IRecordAccess {
       subjectId = await this.subject.isAuthorizedService.getSubjectId(token);
     }
     const visibility =
-      await this.subject.repository.recordVisibility(subjectId);
+      await this.subject.permissionVisibility.recordVisibility(subjectId);
     const path = c?.req.path.replace(/\/$/, "");
     const trash = route + "/trash";
     const archived = path === trash || path?.startsWith(trash + "/");

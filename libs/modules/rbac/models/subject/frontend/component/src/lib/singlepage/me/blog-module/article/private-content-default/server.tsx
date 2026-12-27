@@ -6,10 +6,7 @@ import {
   REACT_QUERY_MAX_CONCURRENT_QUERIES,
   UUID_VALUE_REGEX,
 } from "@sps/shared-utils";
-import {
-  privateContentArticleVariant,
-  privatePublicationArticleVariant,
-} from "@sps/blog/models/article/sdk/model";
+
 import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/server";
 import { Component as BlogModulePlacement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/server";
@@ -73,8 +70,8 @@ export default async function Server(props: IComponentProps) {
   const renderedIds: string[] = [];
   const sections: ReactNode[] = [];
   let needsClient =
-    variant === privatePublicationArticleVariant ||
-    variant === privateContentArticleVariant;
+    variant === "publication-with-private-content" ||
+    variant === "overview-with-private-content-default";
   try {
     const keys = await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.find({
       options,

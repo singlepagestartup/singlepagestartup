@@ -131,7 +131,7 @@ function fixture() {
         message: { find: async () => [] },
       },
     },
-    repository: { workConversationHistory },
+    workspaceRead: { workConversationHistory },
   };
   const service = new Service(
     subject as unknown as ConstructorParameters<typeof Service>[0],

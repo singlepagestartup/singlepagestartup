@@ -11,18 +11,3 @@ export const variants = [
   "default-social-module-personal-assistant",
   "publication-protected",
 ];
-
-export const privatePublicationFileVariant =
-  "publication-protected" satisfies (typeof variants)[number];
-
-export const publicPublicationImageVariant =
-  "publication-inline-image" satisfies (typeof variants)[number];
-
-export const publicPublicationVideoVariant =
-  "publication-inline-video" satisfies (typeof variants)[number];
-
-export const defaultSocialModulePersonalAssistantVariant =
-  "default-social-module-personal-assistant" satisfies (typeof variants)[number];
-
-export const publicPublicationDownloadVariant =
-  "publication-inline-download" satisfies (typeof variants)[number];

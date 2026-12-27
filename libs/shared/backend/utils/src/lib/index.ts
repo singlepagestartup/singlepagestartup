@@ -1,4 +1,3 @@
-export { generatedRoleOwner } from "./generated-role-owner";
 export { util as authorization } from "./authorization";
 export {
   DeliveryRateLimit,

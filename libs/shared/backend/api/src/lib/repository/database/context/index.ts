@@ -1,3 +1,5 @@
+import type { Subquery } from "drizzle-orm";
+import type { ReadQueries, IReadProjection } from "../../interface";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { Context } from "hono";
@@ -441,6 +443,34 @@ export async function trackRepositoryRead(
 
 /** After tracking a link scope, register all candidate endpoints before
  * filtering the join. A hidden endpoint can return without a link change. */
+export async function trackLinkedProjection(
+  database: ReadQueries,
+  source: Subquery,
+  key: PgColumn,
+  where: SQL | undefined,
+  target: Pick<IReadProjection<unknown>, "track">,
+) {
+  if (!consistencyContext.getStore()?.complete) return;
+  const ids = await database
+    .selectDistinct({ id: key })
+    .from(source)
+    .where(where)
+    .limit(CONSISTENCY_MAX_DEPENDENCIES);
+  await target.track(
+    ids.length === CONSISTENCY_MAX_DEPENDENCIES
+      ? undefined
+      : {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: ids.map(({ id }) => String(id)),
+            },
+          ],
+        },
+  );
+}
+
 export async function trackLinkedIds(
   database: PostgresJsDatabase<any>,
   source: PgTable,

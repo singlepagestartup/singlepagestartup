@@ -1,9 +1,12 @@
+import type { SQL, Subquery } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
   IDumpResult,
   ISeedResult,
   type IConfiguration,
 } from "../configuration";
-import { type IFilter } from "../query-builder/filters";
+import { type IFilter, type IFilterGroups } from "../query-builder/filters";
 import { FindServiceProps } from "../services/interfaces";
 import type { IAppAssembly } from "../app/bootstrap";
 
@@ -34,7 +37,33 @@ export interface ITransferable {
 export const maintenanceDelete = Symbol("maintenanceDelete");
 export const lifecyclePolicy = Symbol("lifecyclePolicy");
 
+export type ProjectionColumns<Row> = {
+  [Field in keyof Row]-?: AnyPgColumn<{
+    data: Exclude<Row[Field], null>;
+    notNull: null extends Row[Field] ? false : true;
+  }>;
+};
+export interface IReadProjection<Row> {
+  records: Subquery<string, ProjectionColumns<Row>> & ProjectionColumns<Row>;
+  track(filters?: IFilterGroups): Promise<void>;
+}
+export type ReadQueries = Pick<
+  PostgresJsDatabase<any>,
+  "select" | "selectDistinct" | "selectDistinctOn"
+>;
+
 interface IDefaultRepository extends ITransferable {
+  readQueries?: ReadQueries;
+  presenceProjection?(): IReadProjection<{ id: string }>;
+  readProjection?(
+    alias: string,
+    scope?: (fields: Record<string, AnyPgColumn>) => SQL | undefined,
+    includeArchived?: boolean,
+  ): IReadProjection<Record<string, unknown>>;
+  lockRecord?(
+    id: string,
+  ): Promise<{ id: string; variant?: unknown } | undefined>;
+  hasStoredLink?(column: string, value: string): Promise<boolean>;
   [maintenanceDelete]?(id: string): Promise<void>;
   [lifecyclePolicy]?(
     action: "delete" | "restore" | "destroy",

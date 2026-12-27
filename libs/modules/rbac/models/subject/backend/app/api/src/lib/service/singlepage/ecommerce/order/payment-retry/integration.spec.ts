@@ -26,10 +26,7 @@ import { Handler as ProviderWebhook } from "@sps/rbac/models/subject/backend/app
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
 import type { IEcommerceProductCheckoutInput } from "@sps/rbac/models/subject/sdk/model";
-import {
-  Table as PaymentLinks,
-  walletCheckoutVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import { Table as PaymentLinks } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Table as Intents } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as Invoices } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as InvoiceLinks } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
@@ -1678,7 +1675,7 @@ async function verifyWalletCheckout(abortFirstAttempt: boolean) {
       .where(
         and(
           eq(PaymentLinks.orderId, order.id),
-          eq(PaymentLinks.variant, walletCheckoutVariant),
+          eq(PaymentLinks.variant, "wallet-checkout"),
         ),
       );
     await db

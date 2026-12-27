@@ -9,7 +9,10 @@ import {
   type Membership,
 } from "../repository/database/cascade";
 import { withConsistencyTransaction } from "../repository/database/context";
-import { recordRouteFor } from "../repository/database/record-access";
+import {
+  recordRouteFor,
+  recordTableForRoute,
+} from "../repository/database/record-access";
 import { recordEndpoints } from "../repository/database/visibility";
 import type { Database } from "../repository/database";
 import type { IRepository, IRestoreRecord } from "../repository/interface";
@@ -84,6 +87,18 @@ function resources(assembly: IAppAssembly) {
     current = current[parentAppAssembly];
   }
   return all;
+}
+
+export function registeredRecordService(assembly: IAppAssembly, route: string) {
+  const table = recordTableForRoute(route);
+  if (!table) return;
+  let current: IAppAssembly | undefined = assembly;
+  while (current) {
+    const owner = current.getOrCreate(registry).get(table);
+    if (owner) return owner.service;
+    current = current[parentAppAssembly];
+  }
+  return undefined;
 }
 
 class Graph {

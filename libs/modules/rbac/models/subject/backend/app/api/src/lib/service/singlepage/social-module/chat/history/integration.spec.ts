@@ -189,7 +189,7 @@ it("updates access to past messages, attachments, previews and receipts across i
         const preview = () =>
           activity.forThreads(reader.id, chat.id, [thread], guest.id);
         const observeAccess = (input: typeof scope) =>
-          observeRead(tx, () => subject.repository.chatHistory(input));
+          observeRead(tx, () => subject.chatHistoryRead.chatHistory(input));
         const ordinary = await observeAccess(authorScope);
         const invited = await observeAccess(scope);
         await tx
@@ -227,10 +227,10 @@ it("updates access to past messages, attachments, previews and receipts across i
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
         await expect(attachments()).resolves.toEqual([]);
         await expect(
-          subject.repository.readableMessageProfile(old),
+          subject.chatActivityRead.readableMessageProfile(old),
         ).rejects.toThrow("unavailable");
         await expect(
-          subject.repository.canNotifyUnread(old, {
+          subject.chatActivityRead.canNotifyUnread(old, {
             cutoff: "2100-01-01",
             profiles: [guest.id],
             support: false,

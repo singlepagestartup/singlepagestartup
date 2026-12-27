@@ -75,6 +75,31 @@ Keep existing project overrides when regenerating a model or relation.
   adding a global URL rule, trace the mounted middleware and test the route
   with each applicable kind of caller.
 
+## Service and repository boundaries
+
+Keep a repository responsible for stable reads and writes on its own table.
+A Billing Transaction repository can test whether that table contains account
+history. The service decides how the answer affects the account. Put eligibility,
+cardinality, ownership and the sequence of writes in effective services. Resolve
+each dependency through its owning module so a Startup override runs even when
+the caller uses Singlepage defaults. Never inject one repository into another.
+
+Use the owning service's public reads first. For joined counts, paging or
+visibility, each service can expose a scoped `readProjection`. Compose those
+projections in the service that owns the operation. Track each input, preserve
+the caller's scope and transaction, and test that a narrower Startup projection
+changes the result. A projection must not expose a foreign table or its repository.
+
+RBAC Subject coordinates permission changes through Role, Permission and their
+relation services. Follow active assignments to active grants. Never parse a slug
+to discover an owner or use a file variant as proof of access. Keep publication
+policy in its owning module. Shared code handles generic mechanics only.
+
+Before adding a unique constraint, name the operation that requires exactly one
+row and test a second assignment, archival and restoration. A default wallet
+can be unique while the account has several wallets. A store can have several
+owners and an assistant can serve several stores.
+
 ## Entity inheritance
 
 - The owning model or relation exposes its effective Controller and Service from
@@ -97,9 +122,10 @@ Keep existing project overrides when regenerating a model or relation.
   that runtime, then add domain methods. Keep named hooks, types and Provider
   available at the same public import. SDK Model exports its effective
   `variants` through `src/lib/variants/index.ts`. Declare saved keys in the
-  Singlepage list and extend it in `variants/startup.ts`. A named compatibility
-  export must keep its meaning when a project reorders the list. Markdown
-  publication requires a registered policy.
+  Singlepage list as literal strings and extend it in `variants/startup.ts`.
+  Use literal strings for fixed keys in writes, filters, comparisons and
+  fixtures. Never export one constant per key or read a key by array index.
+  Markdown publication requires a registered policy.
 
 See the [generator upgrade instructions](../../../tools/plugins/sps-generator-plugin/README.md#upgrading-an-existing-project) for moving
 customized flat implementations while keeping the public imports.

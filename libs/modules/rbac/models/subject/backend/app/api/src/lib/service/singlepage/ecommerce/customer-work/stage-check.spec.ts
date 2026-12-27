@@ -101,7 +101,7 @@ it("requires a verified payment from the same order before the assigned agent ad
       },
       subjectsToSocialModuleProfiles: { find: async () => [] },
     },
-    repository: {
+    workspaceRead: {
       workConversationHistory: async () => [
         {
           profileId: null,
@@ -338,7 +338,7 @@ it("discards a production decision if the next stage changed during the call", a
         },
       }),
     },
-    repository: { activeAtPublication: async () => true },
+    workspaceRead: { activeAtPublication: async () => true },
     executionStages: {
       link: async (link: object) => stageLinks.push(link),
     },
@@ -893,7 +893,7 @@ it.each([
           },
         },
       },
-      repository: {
+      workspaceRead: {
         workConversationHistory: async () => [
           { message: preview, profileId: profile.id },
           { message: approval, profileId: approvalProfileId() },
@@ -1161,7 +1161,7 @@ it.each(["metered", "fixed-result"])(
         },
         subjectsToSocialModuleProfiles: { find: async () => [] },
       },
-      repository: { workConversationHistory: async () => history },
+      workspaceRead: { workConversationHistory: async () => history },
       modules: {
         ecommerce: {
           order: { work: { findByOrder } },
@@ -1403,7 +1403,7 @@ it("reads the previous published PDF only when the execution and message prove t
             : [{ variant: "default", socialModuleProfileId: buyerProfileId }],
       },
     },
-    repository: {
+    workspaceRead: {
       workConversationHistory: async () => [
         {
           profileId: buyerProfileId,

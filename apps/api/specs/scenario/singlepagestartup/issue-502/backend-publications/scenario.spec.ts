@@ -621,7 +621,7 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
   await read([200, 200, 200], "no-cache");
   const subscription = await role.create({ data: { slug: key, title: key } });
   cleanup.push(async () => {
-    await subject.repository.removeRecordPermissions([path]);
+    await subject.protectedContent.removeRecordPermissions([path]);
     await purgeFixture(role.repository as RoleRepository, subscription.id);
   });
   const binding = await rolesToPermissions.create({

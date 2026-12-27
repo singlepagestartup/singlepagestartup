@@ -1,8 +1,5 @@
 import { Component as BlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
-import {
-  publicationPrivateDownloadVariant,
-  type IModel as IBlogModuleArticlesToFileStorageModuleFiles,
-} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { type IModel as IBlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import type { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { FilePreview } from "@sps/ui-adapter";
 
@@ -16,7 +13,7 @@ interface IProps {
 }
 
 export function PrivateArticleFile(props: IProps) {
-  const download = props.data.variant === publicationPrivateDownloadVariant;
+  const download = props.data.variant === "publication-private-download";
   return (
     <BlogModuleArticlesToFileStorageModuleFiles
       isServer={false}

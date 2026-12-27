@@ -184,7 +184,7 @@ function resumptionFixture(wake?: (taskId: string) => void) {
   });
   const subject = {
     messageDelivery: { scope },
-    repository: { activeAtPublication: atPublication },
+    workspaceRead: { activeAtPublication: atPublication },
     executionStages: {
       pendingStageEntries,
       hasTerminalMessageWork: jest.fn().mockResolvedValue(false),
@@ -1130,7 +1130,9 @@ it("resolves the buyer and offer from the existing order when opening a conversa
         order: {
           findById: async () => ({ id: orderId, type: "cart", status: "new" }),
           lockForLifecycle: jest.fn(),
-          ordersToBillingModulePaymentIntents: { findSelection: async () => [] },
+          ordersToBillingModulePaymentIntents: {
+            findSelection: async () => [],
+          },
           work: {
             findByOrder: async () => undefined,
             register: jest.fn(),
@@ -1801,8 +1803,8 @@ it("resolves the exact product on each question independently of other cards, re
         employee: async () => ({ id: assigneeId, profileId: consultantId }),
       },
     },
-    repository: {
-      withSubjectLock: jest.fn(async (_, callback) => callback()),
+    repository: { withSubjectLock: jest.fn(async (_, callback) => callback()) },
+    workspaceRead: {
       recentConsultationMessages: async () => [],
       activeAtPublication: async () => true,
       workConversationHistory: async ({ threadId }) =>
@@ -2564,7 +2566,9 @@ it.each([true, false])(
               type: "cart",
               status: "new",
             }),
-            ordersToBillingModulePaymentIntents: { findSelection: async () => [] },
+            ordersToBillingModulePaymentIntents: {
+              findSelection: async () => [],
+            },
             work: {
               findByOrder: async () => undefined,
               register,

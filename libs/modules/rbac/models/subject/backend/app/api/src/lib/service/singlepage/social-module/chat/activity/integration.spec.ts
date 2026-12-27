@@ -42,7 +42,7 @@ import { Table as Profile } from "@sps/social/models/profile/backend/repository/
 import { Table as Thread } from "@sps/social/models/thread/backend/repository/database";
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
 import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messages/backend/repository/database";
 import { Table as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/backend/repository/database";
@@ -74,7 +74,7 @@ it("excludes private order support from employee unread counts and read receipts
   postgres = getPostgresClient();
   const db = getDrizzle({});
   const subject = activitySubject();
-  const { repository } = subject;
+
   const activity = new Service(subject);
   const handler = new MarkReadHandler(subject);
   const route = new Hono().post(
@@ -211,7 +211,7 @@ it("excludes private order support from employee unread counts and read receipts
           {
             chatId: chat.id,
             threadId: support.id,
-            variant: ORDER_SUPPORT_THREAD_VARIANT,
+            variant: "order-support",
           },
         ]);
         const [workMessage, supportMessage] = await tx
@@ -243,7 +243,7 @@ it("excludes private order support from employee unread counts and read receipts
 
         const observeActivity = (threadIds?: string[]) =>
           observeRead(tx, () =>
-            repository.socialThreadActivity({
+            subject.chatActivityRead.socialThreadActivity({
               subjectId: employee.id,
               chatIds: [chat.id],
               threadIds,
@@ -436,7 +436,7 @@ it("excludes private order support from employee unread counts and read receipts
           { unreadCount: 1, lastMessageAt: earlier.toISOString() },
         ]);
         await expect(
-          repository.socialThreadActivity({
+          subject.chatActivityRead.socialThreadActivity({
             subjectId: employee.id,
             chatIds: [chat.id],
             threadIds: [support.id],
@@ -449,24 +449,24 @@ it("excludes private order support from employee unread counts and read receipts
           threadId: support.id,
           messageIds: [supportMessage.id, workMessage.id],
         };
-        expect(await repository.authoredThreadMessages(receiptScope)).toEqual(
-          new Set([supportMessage.id]),
-        );
         expect(
-          await repository.authoredThreadMessages({
+          await subject.chatActivityRead.authoredThreadMessages(receiptScope),
+        ).toEqual(new Set([supportMessage.id]));
+        expect(
+          await subject.chatActivityRead.authoredThreadMessages({
             ...receiptScope,
             subjectId: employee.id,
             profileId: employeeProfile.id,
           }),
         ).toEqual(new Set());
         expect(
-          await repository.authoredThreadMessages({
+          await subject.chatActivityRead.authoredThreadMessages({
             ...receiptScope,
             subjectId: buyer.id,
           }),
         ).toEqual(new Set());
         expect(
-          await repository.authoredThreadMessages({
+          await subject.chatActivityRead.authoredThreadMessages({
             ...receiptScope,
             threadId: discussion.id,
           }),
@@ -478,25 +478,26 @@ it("excludes private order support from employee unread counts and read receipts
           chatId: chat.id,
           threadId: support.id,
         };
-        const members = await repository.threadPresenceMembers(presenceScope);
+        const members =
+          await subject.chatHistoryRead.threadPresenceMembers(presenceScope);
         expect(new Set(members.map((member) => member.profileId))).toEqual(
           new Set([buyerProfile.id, ownerProfile.id]),
         );
         await expect(
-          repository.threadPresenceMembers({
+          subject.chatHistoryRead.threadPresenceMembers({
             ...presenceScope,
             subjectId: employee.id,
             profileId: employeeProfile.id,
           }),
         ).rejects.toThrow("unavailable");
         await expect(
-          repository.threadPresenceMembers({
+          subject.chatHistoryRead.threadPresenceMembers({
             ...presenceScope,
             profileId: buyerProfile.id,
           }),
         ).rejects.toThrow("unavailable");
         await expect(
-          repository.threadPresenceMembers({
+          subject.chatHistoryRead.threadPresenceMembers({
             ...presenceScope,
             threadId: randomUUID(),
           }),
@@ -509,7 +510,7 @@ it("excludes private order support from employee unread counts and read receipts
         };
         const cutoff = new Date().toISOString();
         const workNotification = () =>
-          repository.canNotifyUnread(
+          subject.chatActivityRead.canNotifyUnread(
             {
               subjectId: employee.id,
               chatId: chat.id,
@@ -519,7 +520,7 @@ it("excludes private order support from employee unread counts and read receipts
             { cutoff, profiles: [employeeProfile.id], support: false },
           );
         const supportNotification = (subjectId: string, profileId: string) =>
-          repository.canNotifyUnread(
+          subject.chatActivityRead.canNotifyUnread(
             { subjectId, profileId, ...supportMarker },
             { cutoff, profiles: [profileId], support: true },
           );
@@ -923,14 +924,12 @@ it("counts exact unread messages independently for each profile", async () => {
         await tx
           .insert(ProfileChat)
           .values({ chatId: chat.id, profileId: agentProfile.id });
-        const members = await activity.subject.repository.threadPresenceMembers(
-          {
-            subjectId: reader.id,
-            profileId: secondProfile.id,
-            chatId: chat.id,
-            threadId: thread.id,
-          },
-        );
+        const members = await subject.chatHistoryRead.threadPresenceMembers({
+          subjectId: reader.id,
+          profileId: secondProfile.id,
+          chatId: chat.id,
+          threadId: thread.id,
+        });
         expect(
           members.filter((member) => member.subjectId === reader.id),
         ).toHaveLength(2);

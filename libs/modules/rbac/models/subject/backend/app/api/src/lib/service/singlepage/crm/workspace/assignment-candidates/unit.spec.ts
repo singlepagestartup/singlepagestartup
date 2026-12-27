@@ -97,7 +97,7 @@ function fixture() {
     findById: jest.fn(async ({ id }) =>
       entries.find((entry) => entry.id === id),
     ),
-    repository: { workspaceStaffAuthors: jest.fn(async () => authors) },
+    workspaceRead: { workspaceStaffAuthors: jest.fn(async () => authors) },
     module: {
       subjectsToEcommerceModuleStores: { find: grants },
       subjectsToSocialModuleProfiles: { find: identitiesFind },
@@ -179,7 +179,7 @@ it("lists the chat member and only legacy authors proven for the task", async ()
   expect(f.memberships).toEqual(memberships);
 });
 
-it("admits only the unique order-store owner for a legacy chat and rejects ambiguous identities", async () => {
+it("admits each order-store owner for a legacy chat and rejects ambiguous identities", async () => {
   const f = fixture();
   const memberships = f.memberships.slice();
   const manager = {
@@ -219,7 +219,17 @@ it("admits only the unique order-store owner for a legacy chat and rejects ambig
     variant: "owner",
     ecommerceModuleStoreId: f.storeId,
   });
-  await expect(read()).resolves.toEqual([manager, agent]);
+  await expect(read()).resolves.toEqual([
+    {
+      id: f.other.id,
+      profileId: f.other.profileId,
+      name: "Another chat",
+      kind: "human",
+    },
+    manager,
+    owner,
+    agent,
+  ]);
   f.owners.pop();
   f.orders[0].storeId = randomUUID();
   await expect(read()).resolves.toEqual([manager, agent]);
@@ -256,7 +266,9 @@ it("connects only the store owner exactly once, including an owner who already p
     ...f.memberships,
     { chatId: f.channel.chatId, profileId: f.owner.profileId },
   ];
-  f.ensureActorProfile.mockRejectedValue(new Error("Profile provisioning unavailable"));
+  f.ensureActorProfile.mockRejectedValue(
+    new Error("Profile provisioning unavailable"),
+  );
   await f.service.attachStoreOwner(f.storeId, f.channel.chatId);
   expect(f.memberships).toEqual(memberships);
 
@@ -265,8 +277,23 @@ it("connects only the store owner exactly once, including an owner who already p
   expect(f.memberships).toEqual(memberships);
   const candidates = await f.service.read(f.task, f.channel);
   expect(candidates.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-    { id: f.manager.id, profileId: f.manager.profileId, name: "Manager", kind: "human" },
-    { id: f.owner.id, profileId: f.owner.profileId, name: "Owner", kind: "human" },
-    { id: f.agent.id, profileId: f.agent.profileId, name: "Stage agent", kind: "ai" },
+    {
+      id: f.manager.id,
+      profileId: f.manager.profileId,
+      name: "Manager",
+      kind: "human",
+    },
+    {
+      id: f.owner.id,
+      profileId: f.owner.profileId,
+      name: "Owner",
+      kind: "human",
+    },
+    {
+      id: f.agent.id,
+      profileId: f.agent.profileId,
+      name: "Stage agent",
+      kind: "ai",
+    },
   ]);
 });

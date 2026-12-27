@@ -1,3 +1,11 @@
+import {
+  type IReadProjection,
+  consistencyContext,
+  withConsistencySnapshot,
+  withRecordReadScope,
+  CRUDService,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import { createModules } from "@sps/file-storage/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import {
@@ -7,13 +15,7 @@ import {
 import { PublicUpload } from "../startup/public-upload";
 import { StoredFiles } from "../startup/stored-files";
 import { injectFromBase, injectable } from "inversify";
-import {
-  consistencyContext,
-  withConsistencySnapshot,
-  withRecordReadScope,
-  CRUDService,
-  type FindServiceProps,
-} from "@sps/shared-backend-api";
+
 import { fetchOutboundUrl, getHttpErrorType, logger } from "@sps/backend-utils";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -21,6 +23,22 @@ import { deflate } from "pako";
 import QueryString from "qs";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
 import path from "path";
+import {
+  publicationPhotoMimeTypes,
+  isLegacyOrderReceipt,
+  publicationImageDirectory,
+  publicationVideoDirectory,
+  publicationDownloadDirectory,
+  publicPublicationDownloadId,
+  publicPublicationDownloadPath,
+  publicationVideoMaxBytes,
+  publicPublicationVideoId,
+  publicPublicationVideoPath,
+  publicationImageFileLimits,
+  publicPublicationImageId,
+  publicPublicationImagePath,
+  route,
+} from "@sps/file-storage/models/file/sdk/model";
 import {
   AWS_S3_BUCKET_NAME,
   createMemoryCache,
@@ -32,30 +50,10 @@ import {
   FILE_STORAGE_PROVIDER,
   HOST_SERVICE_URL,
   UUID_VALUE_REGEX,
-  publicationPhotoMimeTypes,
 } from "@sps/shared-utils";
 import { Provider } from "@sps/providers-file-storage";
 import fs from "fs/promises";
 import type { Repository, TCommerceReceiptGuard } from "../../repository";
-import {
-  isLegacyOrderReceipt,
-  privatePublicationFileVariant,
-  publicationImageDirectory,
-  publicationVideoDirectory,
-  publicationDownloadDirectory,
-  publicPublicationDownloadVariant,
-  publicPublicationDownloadId,
-  publicPublicationDownloadPath,
-  publicationVideoMaxBytes,
-  publicPublicationVideoId,
-  publicPublicationVideoPath,
-  publicPublicationVideoVariant,
-  publicationImageFileLimits,
-  publicPublicationImageId,
-  publicPublicationImagePath,
-  publicPublicationImageVariant,
-  route,
-} from "@sps/file-storage/models/file/sdk/model";
 
 interface IBulkFileRecord {
   id?: string;
@@ -66,6 +64,14 @@ interface IBulkFileRecord {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  mediaTypeProjection(alias: string) {
+    return this.repository.mediaTypeProjection(
+      alias,
+    ) as unknown as IReadProjection<
+      Pick<typeof Table.$inferSelect, "id" | "mimeType">
+    >;
+  }
+
   protected override async beforeLifecycleChange(
     action: "delete" | "restore" | "destroy",
     file: typeof Table.$inferSelect,
@@ -75,9 +81,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
     if (
       action === "destroy" &&
-      (file.variant === publicPublicationImageVariant ||
-        file.variant === publicPublicationVideoVariant ||
-        file.variant === publicPublicationDownloadVariant) &&
+      (file.variant === "publication-inline-image" ||
+        file.variant === "publication-inline-video" ||
+        file.variant === "publication-inline-download") &&
       (await this.repository.hasFileReferences(file.id))
     ) {
       throw new Error(
@@ -105,7 +111,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       Object.hasOwn(data, "privateDigest") ||
       Object.hasOwn(data, "legacyOriginId") ||
       data.variant === "protected" ||
-      data.variant === privatePublicationFileVariant
+      data.variant === "publication-protected"
     ) {
       throw new Error("Permission error. Use the private file operation");
     }
@@ -425,17 +431,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           [
             publicationVideoDirectory,
             publicPublicationVideoId,
-            publicPublicationVideoVariant,
+            "publication-inline-video",
           ],
           [
             publicationImageDirectory,
             publicPublicationImageId,
-            publicPublicationImageVariant,
+            "publication-inline-image",
           ],
           [
             publicationDownloadDirectory,
             publicPublicationDownloadId,
-            publicPublicationDownloadVariant,
+            "publication-inline-download",
           ],
         ] as const;
         for (const [directory, readId, variant] of publicationDirectories) {
@@ -534,6 +540,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
+  }
+
+  override lockRecord(id: string) {
+    return this.repository.withFileLock(id, async (file) => {
+      if (!file || file.deletedAt) return;
+      if (file.privateDigest) {
+        throw new Error(
+          "Permission error. Protected content requires its owning operation",
+        );
+      }
+      return super.lockRecord(id);
+    });
   }
 
   async lock(ids: string[], mode: "key share" | "update" = "key share") {
@@ -894,7 +912,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return {
         data: bytes,
         source: publicPublicationDownloadPath(id),
-        variant: publicPublicationDownloadVariant,
+        variant: "publication-inline-download",
         adminTitle: name.trim(),
         extension: "bin",
         mimeType: "application/octet-stream",
@@ -916,7 +934,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return {
       data,
       source: publicPublicationVideoPath(id, extension),
-      variant: publicPublicationVideoVariant,
+      variant: "publication-inline-video",
       adminTitle: "Publication video",
       extension,
       mimeType,
@@ -965,7 +983,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return {
       data: encoded.data,
       source: publicPublicationImagePath(id),
-      variant: publicPublicationImageVariant,
+      variant: "publication-inline-image",
       adminTitle: "Publication photo",
       extension: "webp",
       mimeType: "image/webp",

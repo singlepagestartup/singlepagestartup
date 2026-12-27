@@ -7,10 +7,7 @@ import { usePublicReadPermission } from "@sps/shared-frontend-client-api";
 import { Button, Input } from "@sps/shared-ui-shadcn";
 import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
-import {
-  type IModel as IFileStorageModuleFile,
-  privatePublicationFileVariant,
-} from "@sps/file-storage/models/file/sdk/model";
+import { type IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { api } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
 import type { IModel as IPageFile } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/model";
 import { getFilePreviewUrl } from "@sps/shared-frontend-client-utils";
@@ -29,7 +26,7 @@ function imageUrl(file?: IFileStorageModuleFile) {
     file.file.startsWith("private:") ||
     ("privateDigest" in file && file.privateDigest) ||
     file.variant === "protected" ||
-    file.variant === privatePublicationFileVariant
+    file.variant === "publication-protected"
   ) {
     return undefined;
   }
@@ -290,7 +287,7 @@ function ImageChoice({
                   {
                     column: "variant",
                     method: "ne",
-                    value: privatePublicationFileVariant,
+                    value: "publication-protected",
                   },
                 ],
               },

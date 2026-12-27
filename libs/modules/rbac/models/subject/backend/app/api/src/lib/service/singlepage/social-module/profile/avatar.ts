@@ -7,11 +7,7 @@ import type { IModel as IFile } from "@sps/file-storage/models/file/sdk/model";
 import type { Service as ActionService } from "@sps/rbac/models/action/backend/app/api/src/lib/service";
 import type { Service as ProfileService } from "@sps/social/models/profile/backend/app/api/src/lib/service";
 import type { Service as RelationService } from "@sps/social/relations/profiles-to-file-storage-module-files/backend/app/api/src/lib/service";
-import {
-  profileAvatarHistoryVariant,
-  profileAvatarVariant,
-  selectProfileAvatarRelation,
-} from "@sps/social/relations/profiles-to-file-storage-module-files/sdk/model";
+import { selectProfileAvatarRelation } from "@sps/social/relations/profiles-to-file-storage-module-files/sdk/model";
 
 export interface IConstructorProps {
   file: Pick<FileService, "find" | "findById" | "createUpload">;
@@ -39,9 +35,9 @@ const input = z.object({
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
 });
-const avatarActionVariant = "profile-avatar-update";
+
 const attemptPayload = z.object({
-  type: z.literal(avatarActionVariant),
+  type: z.literal("profile-avatar-update"),
   scope: z.string().optional(),
   profileId: z.string(),
   version: z.string(),
@@ -102,7 +98,7 @@ export class Service {
                   {
                     column: "variant",
                     method: "eq",
-                    value: avatarActionVariant,
+                    value: "profile-avatar-update",
                   },
                   { column: "payload->>scope", method: "eq", value: scope },
                 ],
@@ -130,7 +126,7 @@ export class Service {
         }
         this.assertVersion(selection.version, expectedVersion);
         const attempt: TAttemptPayload = {
-          type: avatarActionVariant,
+          type: "profile-avatar-update",
           scope,
           profileId,
           version: selection.version,
@@ -139,7 +135,7 @@ export class Service {
         };
         if (scope) {
           const action = await this.props.action.create({
-            data: { variant: avatarActionVariant, payload: attempt },
+            data: { variant: "profile-avatar-update", payload: attempt },
           });
           return { selection, attempt, actionId: action.id };
         }
@@ -253,7 +249,7 @@ export class Service {
       },
     });
     const active = relations.filter(
-      (relation) => relation.variant === profileAvatarVariant,
+      (relation) => relation.variant === "avatar",
     );
     const relation = selectProfileAvatarRelation(relations) ?? null;
     const version = createHash("sha256")
@@ -308,22 +304,19 @@ export class Service {
       if (relation.id !== reusable?.id) {
         const archived = await this.props.relations.update({
           id: relation.id,
-          data: { variant: profileAvatarHistoryVariant },
+          data: { variant: "avatar-history" },
         });
         if (!archived) {
           throw new Error("Conflict error. Avatar link changed");
         }
       }
     }
-    if (
-      selected.relation &&
-      selected.relation.variant !== profileAvatarVariant
-    ) {
+    if (selected.relation && selected.relation.variant !== "avatar") {
       await this.props.relations.create({
         data: {
           profileId,
           fileStorageModuleFileId: selected.relation.fileStorageModuleFileId,
-          variant: profileAvatarHistoryVariant,
+          variant: "avatar-history",
           orderIndex: 0,
         },
       });
@@ -333,7 +326,7 @@ export class Service {
         data: {
           profileId,
           fileStorageModuleFileId: file.id,
-          variant: profileAvatarVariant,
+          variant: "avatar",
           orderIndex: 0,
         },
       });

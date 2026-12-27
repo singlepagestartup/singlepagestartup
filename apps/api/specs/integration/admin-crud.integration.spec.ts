@@ -91,7 +91,7 @@ try {
     method, headers, ...(data !== undefined ? { body: body(data) } : {}),
   });
   const ownSubjectPath = "/api/rbac/subjects/" + visitor.id;
-  await subject.repository.removeRecordPermissions([ownSubjectPath]);
+  await subject.protectedContent.removeRecordPermissions([ownSubjectPath]);
   assert.equal((await request(ownSubjectPath,"GET",undefined,guestOptions.headers)).status,403);
   const mePath = "/api/rbac/subjects/authentication/me";
   assert.equal((await assertStatus(await request(mePath,"GET",undefined,guestOptions.headers),200)).id,visitor.id);
@@ -105,7 +105,7 @@ try {
   const otherProduct = await record(products, { slug: marker + "-other", adminTitle: marker + "-other" });
   const visible = trash + "/" + privateProduct.id;
   const other = trash + "/" + otherProduct.id;
-  await subject.repository.removeRecordPermissions([collection + "/" + privateProduct.id]);
+  await subject.protectedContent.removeRecordPermissions([collection + "/" + privateProduct.id]);
   const reader = await record(rbac.role, { slug: marker + "-reader", title: marker + "-reader" });
   await record(rbac.subjectsToRoles, { subjectId: visitor.id, roleId: reader.id });
   for (const path of [trash, trash + "/count", visible]) {
@@ -200,11 +200,11 @@ try {
   const detail = path + "/" + original.id;
   const metadata = await assertStatus(await request(path + "?filters[and][0][column]=transactionId&filters[and][0][method]=eq&filters[and][0][value]=" + receipt.id, "GET"), 200);
   assert(metadata.some((row) => row.id === original.id && !row.walletId));
-  await subject.repository.issueRecordPermissions([detail]);
-  defer(() => subject.repository.removeRecordPermissions([detail]));
+  await subject.protectedContent.issueRecordPermissions([detail]);
+  defer(() => subject.protectedContent.removeRecordPermissions([detail]));
   await assertStatus(await request(detail, "GET"), 200);
   assert.equal((await assertStatus(await request(detail, "GET", undefined, {}), 200)).id, original.id);
-  await subject.repository.removeRecordPermissions([detail]);
+  await subject.protectedContent.removeRecordPermissions([detail]);
   assert.equal((await request(detail, "GET", undefined, {})).status, 403);
   assert.equal((await request(detail, "PATCH", { walletId: correctedWallet.id }, guestOptions.headers)).status, 403);
   assert.equal((await request(path, "POST", { transactionId: receipt.id, walletId: correctedWallet.id }, {})).status, 403);

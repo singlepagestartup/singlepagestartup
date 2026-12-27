@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { activeRecord, trackRepositoryRead } from "@sps/shared-backend-api";
-import { publicationPrivateMaterialVariant as variant } from "@sps/shared-utils";
+
 import { Table as Button } from "@sps/website-builder/models/button/backend/repository/database";
 import { Table as ButtonsArray } from "@sps/website-builder/models/buttons-array/backend/repository/database";
 import { Table as Feature } from "@sps/website-builder/models/feature/backend/repository/database";
@@ -186,7 +186,7 @@ export class PublicationMaterialRepository {
       .where(
         and(
           activeRecord(edge.table),
-          eq(edge.table.variant, variant),
+          eq(edge.table.variant, "publication-private"),
           inArray(edge.parent, parentIds),
         ),
       )
@@ -224,7 +224,7 @@ export class PublicationMaterialRepository {
       .where(
         and(
           activeRecord(table),
-          eq(table.variant, variant),
+          eq(table.variant, "publication-private"),
           inArray(table.id, ids),
         ),
       )) as T["$inferSelect"][];
@@ -236,7 +236,7 @@ export class PublicationMaterialRepository {
   ) {
     const rows = data.map((record) => {
       const id = randomUUID();
-      return { ...record, id, slug: id, variant };
+      return { ...record, id, slug: id, variant: "publication-private" };
     });
     if (rows.length) {
       await this.db.insert(table).values(rows as T["$inferInsert"][]);
@@ -252,7 +252,7 @@ export class PublicationMaterialRepository {
       links.map(({ parentId, childId, orderIndex }) => ({
         [edge.parentKey]: parentId,
         [edge.childKey]: childId,
-        variant,
+        variant: "publication-private",
         orderIndex,
       })),
     );

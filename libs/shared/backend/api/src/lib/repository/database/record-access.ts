@@ -15,6 +15,10 @@ import { RBAC_PUBLIC_CONTEXT_KEY, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { consistencyContext, publicReadAuthorized } from "./context";
 
 export interface IRecordAccess {
+  beforeDestroy?(
+    route: string,
+    row: Record<string, unknown>,
+  ): Promise<(() => Promise<void>) | undefined>;
   lifecycle?(
     action: "delete" | "restore" | "destroy",
     route: string,
@@ -139,6 +143,17 @@ export function optionalRecordAccess(
   }
   const parent = assembly[parentAppAssembly];
   return parent ? optionalRecordAccess(parent) : undefined;
+}
+
+// Capture bindings before foreign-key cascades remove their endpoints.
+export function prepareRecordDestruction(
+  assembly: IAppAssembly | undefined,
+  route: string,
+  row: Record<string, unknown>,
+) {
+  return scope.exit(() =>
+    optionalRecordAccess(assembly)?.beforeDestroy?.(route, row),
+  );
 }
 
 // Only after authorization and the successful write. Grant maintenance must

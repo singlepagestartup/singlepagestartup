@@ -16,11 +16,7 @@ export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/actions";
 export * from "./variants";
 export const query = {};
-export {
-  CHAT_BUTTON_ACTION_VARIANT,
-  CHAT_TYPING_TTL_MS,
-  type IChatAction,
-} from "./chat-action";
+export { CHAT_TYPING_TTL_MS, type IChatAction } from "./chat-action";
 export const options = {
   next: {
     revalidate: REVALIDATE,

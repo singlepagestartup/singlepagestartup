@@ -1,32 +1,25 @@
 import {
   publicationMaterialFileIds,
-  publicationPrivateMaterialVariant,
-} from "@sps/shared-utils";
+  route as widgetRoute,
+  type IPublicationMaterial,
+} from "@sps/website-builder/models/widget/sdk/model";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
-  privatePublicationArticleVariant,
   route as articleRoute,
   type IModel as IArticle,
 } from "@sps/blog/models/article/sdk/model";
 import {
-  publicationAccessProductVariant,
   route as productPlacementRoute,
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
-import {
-  publicationPrivateDownloadVariant,
-  route as filePlacementRoute,
-} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   route as placementRoute,
   type IModel as IPlacement,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import {
-  route as fileRoute,
-  privatePublicationFileVariant,
-} from "@sps/file-storage/models/file/sdk/model";
+import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
 import {
   publicationInlineMediaSources,
   samePublicationMaterial,
@@ -40,12 +33,7 @@ import {
   type IPublicationWorkspace,
 } from "@sps/rbac/models/subject/sdk/model";
 import { route as authorRoute } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
-import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
-import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
-import {
-  route as widgetRoute,
-  type IPublicationMaterial,
-} from "@sps/website-builder/models/widget/sdk/model";
+
 import type { Service as Subject } from "../../../index";
 import { PublicationImages } from "../../../../startup/blog/article/publication-images";
 
@@ -205,9 +193,7 @@ export class Service {
     const owners = await this.subject.module.subjectsToBlogModuleArticles.find(
       filter({ blogModuleArticleId: articleId }),
     );
-    if (
-      !owners.some(({ variant }) => variant === publicationArticleOwnerVariant)
-    ) {
+    if (!owners.some(({ variant }) => variant === "publication")) {
       return undefined;
     }
     if (owners.length !== 1) return null;
@@ -233,14 +219,14 @@ export class Service {
       const visibility = article.metadata?.publicationVisibility;
       return visibility === "private" || visibility === "public";
     }
-    return ["default", privatePublicationArticleVariant].includes(
+    return ["default", "publication-with-private-content"].includes(
       article.variant,
     );
   }
 
   private visibility(article: IArticle): IPublicationSummary["visibility"] {
     const restricted =
-      article.variant === privatePublicationArticleVariant ||
+      article.variant === "publication-with-private-content" ||
       (article.variant === "hidden" &&
         article.metadata?.publicationVisibility === "private");
     return restricted ? "private" : "public";
@@ -286,7 +272,7 @@ export class Service {
 
   private accessProducts(articleId: string) {
     return this.blog.articlesToEcommerceModuleProducts.find(
-      filter({ articleId, variant: publicationAccessProductVariant }),
+      filter({ articleId, variant: "access" }),
     );
   }
 
@@ -341,7 +327,7 @@ export class Service {
         if (
           entries?.length !== 1 ||
           entries[0].subjectId !== subjectId ||
-          entries[0].variant !== publicationFileOwnerVariant ||
+          entries[0].variant !== "publication-owner" ||
           (placements &&
             placements.get(link.fileStorageModuleFileId)?.length !== 1) ||
           !file?.privateDigest
@@ -463,9 +449,9 @@ export class Service {
         name: file.adminTitle,
         mimeType: file.mimeType || "application/octet-stream",
         orderIndex: placement.orderIndex,
-        ...(placement.variant === publicationPrivateDownloadVariant
+        ...(placement.variant === "publication-private-download"
           ? { purpose: "download" as const }
-          : (placement.variant === publicationPrivateMaterialVariant ||
+          : (placement.variant === "publication-private" ||
               inlineFileIds.has(file.id)) && {
               purpose: "material" as const,
             }),
@@ -495,7 +481,7 @@ export class Service {
     const owned = await ownership.find(
       filter({
         subjectId: props.subjectId,
-        variant: publicationArticleOwnerVariant,
+        variant: "publication",
       }),
     );
     const articleIds = [
@@ -513,7 +499,7 @@ export class Service {
       this.blog.articlesToEcommerceModuleProducts.find(
         filter({
           articleId: articleIds,
-          variant: publicationAccessProductVariant,
+          variant: "access",
         }),
       ),
     ]);
@@ -533,7 +519,7 @@ export class Service {
         this.isPublication(article) &&
         owner?.length === 1 &&
         owner[0].subjectId === props.subjectId &&
-        owner[0].variant === publicationArticleOwnerVariant &&
+        owner[0].variant === "publication" &&
         author?.length === 1 &&
         author[0].profileId === profileId &&
         author[0].variant === "default"
@@ -592,23 +578,29 @@ export class Service {
       data: {
         articleId,
         ecommerceModuleProductId: productId,
-        variant: publicationAccessProductVariant,
+        variant: "access",
       },
     });
     await this.subject.protectedContent.issueRecordPermissions(
       [productPlacementRoute + "/" + placement.id],
       [],
     );
-    await this.changeFileRole(fileIds, roleId, true);
+    await this.changeFileRole(articleId, fileIds, roleId, true);
   }
 
   private async changeFileRole(
+    articleId: string,
     fileIds: string[],
     roleId: string,
     grant: boolean,
   ) {
     for (const fileId of fileIds) {
-      await this.subject.blogArticlePrivateFiles.setRole(fileId, roleId, grant);
+      await this.subject.blogArticlePrivateFiles.setRole(
+        articleId,
+        fileId,
+        roleId,
+        grant,
+      );
     }
   }
 
@@ -658,7 +650,7 @@ export class Service {
     }
     let variant: string =
       input.visibility === "private"
-        ? privatePublicationArticleVariant
+        ? "publication-with-private-content"
         : "default";
     const wasHidden = article?.variant === "hidden";
     const hidden = input.hidden ?? wasHidden;
@@ -786,7 +778,7 @@ export class Service {
           data: {
             subjectId: scope.subjectId,
             blogModuleArticleId: article.id,
-            variant: publicationArticleOwnerVariant,
+            variant: "publication",
           },
         });
         const author = await this.authors.create({
@@ -944,8 +936,8 @@ export class Service {
       // discard a standalone attachment or a widget added by another editor.
       const hasAttachments = files.some(
         ({ placement }) =>
-          placement.variant !== publicationPrivateMaterialVariant &&
-          placement.variant !== publicationPrivateDownloadVariant,
+          placement.variant !== "publication-private" &&
+          placement.variant !== "publication-private-download",
       );
       if (
         makePublic &&
@@ -1021,7 +1013,7 @@ export class Service {
           false,
         );
         for (const roleId of removedRoles) {
-          await this.changeFileRole(fileIds, roleId, false);
+          await this.changeFileRole(article.id, fileIds, roleId, false);
         }
         const linksByProduct = groupBy(
           access,
@@ -1045,7 +1037,7 @@ export class Service {
               roleId,
             );
           } else if (wasHidden && !hidden) {
-            await this.changeFileRole(fileIds, roleId, true);
+            await this.changeFileRole(article.id, fileIds, roleId, true);
           }
           if (!hidden && (wasHidden || !linksByProduct.has(productId))) {
             addedRoleIds.push(roleId);
@@ -1119,7 +1111,7 @@ export class Service {
       if (link.variant === "private" && ids.has(link.fileStorageModuleFileId)) {
         await links.update({
           id: link.id,
-          data: { variant: publicationPrivateMaterialVariant },
+          data: { variant: "publication-private" },
         });
       }
     }
@@ -1274,7 +1266,9 @@ export class Service {
           widgetId,
           input.material,
         );
-        await this.subject.repository.removeRecordPermissions(previousPaths);
+        await this.subject.protectedContent.removeRecordPermissions(
+          previousPaths,
+        );
         if (input.placementId && input.material) {
           const eligible = await this.rolesForNewContent(
             scope,
@@ -1322,9 +1316,9 @@ export class Service {
         if (
           slot.file.adminTitle === input.file.name.trim() &&
           slot.file.privateDigest === digest &&
-          (slot.placement.variant === publicationPrivateMaterialVariant) ===
+          (slot.placement.variant === "publication-private") ===
             (input.purpose === "material") &&
-          (slot.placement.variant === publicationPrivateDownloadVariant) ===
+          (slot.placement.variant === "publication-private-download") ===
             (input.purpose === "download")
         ) {
           return this.detail(scope.subjectId, article);
@@ -1347,18 +1341,18 @@ export class Service {
         article.id,
         input.file,
         input.orderIndex,
-        privatePublicationFileVariant,
+        "publication-protected",
         input.purpose,
       );
       await this.subject.module.subjectsToFileStorageModuleFiles.create({
         data: {
           subjectId: scope.subjectId,
           fileStorageModuleFileId: file.id,
-          variant: publicationFileOwnerVariant,
+          variant: "publication-owner",
         },
       });
       for (const roleId of roles) {
-        await this.changeFileRole([file.id], roleId, true);
+        await this.changeFileRole(article.id, [file.id], roleId, true);
       }
       return this.detail(scope.subjectId, article);
     });

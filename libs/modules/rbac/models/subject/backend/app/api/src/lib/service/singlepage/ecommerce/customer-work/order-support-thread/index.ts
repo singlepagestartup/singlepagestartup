@@ -2,11 +2,7 @@ import { createHash } from "node:crypto";
 import type { ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { canDiscussCompletedOrder } from "@sps/rbac/models/subject/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
-import {
-  CLOSED_THREAD_VARIANT,
-  SUPPORT_THREAD_VARIANT,
-} from "@sps/social/models/thread/sdk/model";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+
 import type { Service as Subject } from "../../../index";
 import { Service as AssignmentCandidates } from "../../../../startup/crm/workspace/assignment-candidates";
 import { Service as CustomerDelivery } from "../../../../startup/ecommerce/customer-work/delivery";
@@ -43,26 +39,13 @@ export class Service {
     return this.subject.modules.crm.task;
   }
 
-  private async storeOwner(storeId: string) {
-    const [grant] =
-      await this.subject.module.subjectsToEcommerceModuleStores.find(
-        criteria({ ecommerceModuleStoreId: storeId, variant: "owner" }),
-      );
-    if (!grant) {
-      return undefined;
-    }
-    const owner = await this.subject.findById({ id: grant.subjectId });
-    if (owner && !["agent", "anonymous", "hidden"].includes(owner.variant)) {
-      return owner.id;
-    }
-    return undefined;
-  }
-
   async canRead(subjectId: string, task: CrmTask) {
     return (
       canDiscussCompletedOrder(task) &&
       (subjectId === task.customerId ||
-        subjectId === (await this.storeOwner(task.storeId)))
+        (
+          await this.subject.crmWorkspace.humanStoreOwnerIds(task.storeId)
+        ).includes(subjectId))
     );
   }
 
@@ -77,7 +60,7 @@ export class Service {
       criteria({
         threadId: thread.id,
         chatId,
-        variant: ORDER_SUPPORT_THREAD_VARIANT,
+        variant: "order-support",
       }),
     );
     return placement ? thread : undefined;
@@ -108,19 +91,19 @@ export class Service {
           inIds("id", [...new Set(channels.map(({ threadId }) => threadId))]),
         );
         for (const discussion of discussions) {
-          if (discussion.variant !== CLOSED_THREAD_VARIANT) {
+          if (discussion.variant !== "closed") {
             await this.social.thread.update({
               id: discussion.id,
-              data: { variant: CLOSED_THREAD_VARIANT },
+              data: { variant: "closed" },
             });
           }
         }
         const existing = await this.find(locked.id, chatId);
         if (existing) {
-          if (existing.variant !== SUPPORT_THREAD_VARIANT) {
+          if (existing.variant !== "support") {
             await this.social.thread.update({
               id: existing.id,
-              data: { variant: SUPPORT_THREAD_VARIANT },
+              data: { variant: "support" },
             });
           }
           return existing.id;
@@ -128,24 +111,33 @@ export class Service {
         if (!allowCreateSupport) {
           return;
         }
-        const ownerId = await this.storeOwner(locked.storeId);
-        if (!ownerId) {
+        const owners = await this.subject.crmWorkspace.humanStoreOwnerIds(
+          locked.storeId,
+        );
+        const candidates = new AssignmentCandidates(this.subject);
+        let profileId: string | undefined;
+        for (const ownerId of owners) {
+          const id =
+            await this.subject.crmWorkspace.employees.ensureActorProfile(
+              ownerId,
+            );
+          const profile = await this.social.profile.findById({ id });
+          if (
+            !profile ||
+            ["artificial-intelligence", "hidden"].includes(profile.variant)
+          ) {
+            continue;
+          }
+          await candidates.attach(chatId, id);
+          profileId ??= id;
+        }
+        if (!profileId) {
           return;
         }
-        const profileId =
-          await this.subject.crmWorkspace.employees.ensureActorProfile(ownerId);
-        const profile = await this.social.profile.findById({ id: profileId });
-        if (
-          !profile ||
-          ["artificial-intelligence", "hidden"].includes(profile.variant)
-        ) {
-          return;
-        }
-        await new AssignmentCandidates(this.subject).attach(chatId, profileId);
         const thread = await this.social.thread.create({
           data: {
             slug: `order-support-${locked.id}`,
-            variant: SUPPORT_THREAD_VARIANT,
+            variant: "support",
             title: "Поддержка",
             metadata: { orderSupportTaskId: locked.id },
           },
@@ -154,7 +146,7 @@ export class Service {
           data: {
             chatId,
             threadId: thread.id,
-            variant: ORDER_SUPPORT_THREAD_VARIANT,
+            variant: "order-support",
           },
         });
         await this.write({
@@ -173,7 +165,7 @@ export class Service {
       criteria({
         threadId,
         ...(chatId ? { chatId } : {}),
-        variant: ORDER_SUPPORT_THREAD_VARIANT,
+        variant: "order-support",
       }),
     );
     if (!placement) {
@@ -197,7 +189,7 @@ export class Service {
 
   async threadIdsForChat(chatId: string) {
     const threads = await this.social.chatsToThreads.find(
-      criteria({ chatId, variant: ORDER_SUPPORT_THREAD_VARIANT }),
+      criteria({ chatId, variant: "order-support" }),
     );
     return threads.map(({ threadId }) => threadId);
   }
@@ -395,7 +387,7 @@ export class Service {
       description: input.text,
       sourceSystemId: input.sourceSystemId,
       metadata: withSocialMessageSystemMetadata({
-        source: ORDER_SUPPORT_THREAD_VARIANT,
+        source: "order-support",
         metadata: {
           ...input.storefrontInputMetadata,
           ...(input.files?.length && { customerWorkAttachments: input.files }),

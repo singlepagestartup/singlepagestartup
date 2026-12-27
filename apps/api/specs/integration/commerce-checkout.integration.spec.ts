@@ -61,7 +61,7 @@ const storefront = new Set([
 const create=async(resource,data)=>{
  const row=await service(resource).create({data});
  assert(row?.id,resource+" did not persist an ID");
- if(storefront.has(resource))await subjectService.repository.issueRecordPermissions(["/api/"+resource+"/"+row.id]);
+ if(storefront.has(resource))await subjectService.protectedContent.issueRecordPermissions(["/api/"+resource+"/"+row.id]);
  return row;
 };
 const find=(resource,and)=>service(resource).find({params:{filters:{and}}});
@@ -260,7 +260,7 @@ try{
   const [existingRub]=await find("billing/currencies",[eq("slug","rub")]);
   const rub=existingRub||
    remember("billing/currencies",await create("billing/currencies",{slug:"rub",title:"Russian ruble",symbol:"₽"}));
-  if(!existingRub)await subjectService.repository.issueRecordPermissions(["/api/billing/currencies/"+rub.id]);
+  if(!existingRub)await subjectService.protectedContent.issueRecordPermissions(["/api/billing/currencies/"+rub.id]);
   const [formulaKey]=await find("ecommerce/attribute-keys",[eq("slug","price_formula")]);
   assert.equal(formulaKey.field,"formula");
   const quoteStore=remember("ecommerce/stores",await create("ecommerce/stores",{slug:prefix+"-private-tariff-store"}));
@@ -269,7 +269,7 @@ try{
    const offer=remember("ecommerce/stores-to-products",await create("ecommerce/stores-to-products",{productId:product.id,storeId:quoteStore.id,sku:product.slug,settings}));
    const productPath="/api/ecommerce/products/"+product.id;
    const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
-   await subjectService.repository.issueRecordPermissions([productPath,offerPath]);
+   await subjectService.protectedContent.issueRecordPermissions([productPath,offerPath]);
    await create("rbac/permissions",{type:"HTTP",method:"POST",path:offerPath+"/quote"});
    const linkPaths=[];
    for(const [key,value] of [[formulaKey,{formula:"unit_price * quantity"}],[priceKey,{number:price}]]){
@@ -291,13 +291,13 @@ try{
     if(available)assert.deepEqual(priced.issues,[]);
     else assert(priced.issues.length>0,slug+" must report an unavailable tariff");
    };
-   await subjectService.repository.removeRecordPermissions(linkPaths);
+   await subjectService.protectedContent.removeRecordPermissions(linkPaths);
    await expectTariff(false);
-   await subjectService.repository.issueRecordPermissions(linkPaths);
+   await subjectService.protectedContent.issueRecordPermissions(linkPaths);
    await expectTariff(true);
-   await subjectService.repository.removeRecordPermissions(linkPaths);
+   await subjectService.protectedContent.removeRecordPermissions(linkPaths);
    await expectTariff(false);
-   await subjectService.repository.issueRecordPermissions(linkPaths);
+   await subjectService.protectedContent.issueRecordPermissions(linkPaths);
    await expectTariff(true);
    return {offer,product,offerPath,data};
   };
@@ -307,13 +307,13 @@ try{
   // A linked service option still needs its own visible offer and product.
   const optionLink=remember("ecommerce/stores-to-products-to-stores-to-products",await create("ecommerce/stores-to-products-to-stores-to-products",{sourceStoresToProductsId:deposit.offer.id,targetStoresToProductsId:fixed.offer.id,variant:"add-on"}));
   const optionPath="/api/ecommerce/stores-to-products-to-stores-to-products/"+optionLink.id;
-  await subjectService.repository.issueRecordPermissions([optionPath]);
+  await subjectService.protectedContent.issueRecordPermissions([optionPath]);
   assert.equal((await app.request(optionPath,options)).status,200);
   const internalOptions=await service("ecommerce/stores-to-products").quote(deposit.data);
   assert(internalOptions.serviceOptions.some(option=>option.offerId===fixed.offer.id),"The saved option must be eligible for the selected currency");
   const withOption=await offerApi.quote({data:deposit.data,options});
   assert(withOption.serviceOptions.some(option=>option.offerId===fixed.offer.id),"A visible linked option should be available");
-  await subjectService.repository.removeRecordPermissions([fixed.offerPath]);
+  await subjectService.protectedContent.removeRecordPermissions([fixed.offerPath]);
   const withoutOption=await offerApi.quote({data:deposit.data,options});
   assert.equal(withoutOption.amount,"100.00");
   assert(!withoutOption.serviceOptions.some(option=>option.offerId===fixed.offer.id),"A closed option must not appear in the quote");
@@ -323,22 +323,22 @@ try{
   const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
   const readExtended=async(requestOptions)=>app.request(productPath+"/extended",requestOptions);
   assert.equal((await readExtended(options)).status,200);
-  await subjectService.repository.removeRecordPermissions([productPath]);
+  await subjectService.protectedContent.removeRecordPermissions([productPath]);
   assert.equal((await readExtended(options)).status,404);
   await assert.rejects(offerApi.quote({data:{offerId:offer.id, quantity:1, currencyId:currencies[0].id},options}));
   await assert.rejects(createCart());
   const accessRole=remember("rbac/roles",await create("rbac/roles",{title:prefix+"-checkout-role",slug:prefix+"-checkout-role"}));
   remember("rbac/subjects-to-roles",await create("rbac/subjects-to-roles",{subjectId:subject.id,roleId:accessRole.id}));
-  await subjectService.repository.issueRecordPermissions([productPath,offerPath],[accessRole.id]);
+  await subjectService.protectedContent.issueRecordPermissions([productPath,offerPath],[accessRole.id]);
   assert.equal((await readExtended(options)).status,200);
   assert.equal((await readExtended(foreignProps.options)).status,404);
   assert.equal((await offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options})).amount,"100.00");
   await assert.rejects(createCart(foreignProps));
-  await subjectService.repository.removeRecordPermissions([offerPath]);
+  await subjectService.protectedContent.removeRecordPermissions([offerPath]);
   await assert.rejects(offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options}));
   await assert.rejects(createCart());
-  await subjectService.repository.removeRecordPermissions([productPath]);
-  await subjectService.repository.issueRecordPermissions([productPath,offerPath]);
+  await subjectService.protectedContent.removeRecordPermissions([productPath]);
+  await subjectService.protectedContent.issueRecordPermissions([productPath,offerPath]);
   const restored=await offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options});
   report={restoredAmount:restored.amount};
   throw rollback;

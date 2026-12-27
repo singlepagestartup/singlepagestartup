@@ -11,10 +11,7 @@ import { variants as buttonsArrayVariants } from "@sps/website-builder/models/bu
 import { content as feature } from "@sps/website-builder/models/feature/frontend/markdown";
 import { variants as featureVariants } from "@sps/website-builder/models/feature/sdk/model";
 import { content as widget } from "@sps/website-builder/models/widget/frontend/markdown";
-import {
-  protectedTextWidgetVariant,
-  variants as widgetVariants,
-} from "@sps/website-builder/models/widget/sdk/model";
+import { variants as widgetVariants } from "@sps/website-builder/models/widget/sdk/model";
 import type {
   IContentModel,
   IMarkdownModelOverride,
@@ -82,7 +79,7 @@ const coverage: IModelCoverage[] = [
     markdown: widget,
     // These variants require authorized data.
     exclusions: [
-      protectedTextWidgetVariant,
+      "content-protected-rich",
       "content-social-chat-default",
       "content-wallet-accounts",
     ],

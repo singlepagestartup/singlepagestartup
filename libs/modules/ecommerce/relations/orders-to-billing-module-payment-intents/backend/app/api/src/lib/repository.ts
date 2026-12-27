@@ -9,10 +9,7 @@ import {
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
 import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
-import {
-  Table,
-  walletCheckoutVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as IntentInvoice } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
@@ -130,7 +127,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .values({
         orderId: input.orderId,
         billingModulePaymentIntentId: input.paymentIntentId,
-        variant: walletCheckoutVariant,
+        variant: "wallet-checkout",
         walletPurchaseTerms: input.terms,
       })
       .returning({ id: Table.id });
@@ -201,7 +198,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           activeRecord(Table),
-          eq(Table.variant, walletCheckoutVariant),
+          eq(Table.variant, "wallet-checkout"),
           inArray(Table.billingModulePaymentIntentId, canceled),
         ),
       )
@@ -397,7 +394,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           activeRecord(Table),
-          eq(Table.variant, walletCheckoutVariant),
+          eq(Table.variant, "wallet-checkout"),
           isNotNull(Table.walletPurchaseTerms),
           inArray(byReceipt ? Receipt.id : Table.orderId, ids),
         ),
@@ -420,7 +417,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [link] = await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(and(eq(Table.id, id), eq(Table.variant, walletCheckoutVariant)));
+      .where(and(eq(Table.id, id), eq(Table.variant, "wallet-checkout")));
     return Boolean(link);
   }
 

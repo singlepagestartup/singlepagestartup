@@ -5,10 +5,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService, withConsistencySnapshot } from "@sps/shared-backend-api";
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
-import {
-  protectedTextWidgetVariant,
-  type IPublicationMaterial,
-} from "@sps/website-builder/models/widget/sdk/model";
+import { type IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import type { Repository } from "../../repository";
 import { PublicationSlider } from "../startup/publication-slider";
 import { PublicationMaterial } from "../startup/publication-material";
@@ -75,7 +72,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         ...(subtitle && { subtitle }),
         description,
         adminTitle: title?.ru || title?.en || undefined,
-        variant: protectedTextWidgetVariant,
+        variant: "content-protected-rich",
       },
     });
   }

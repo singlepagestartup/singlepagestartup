@@ -93,6 +93,15 @@ versions observed before that resource's first read. If the bounded descriptor
 cannot represent every source, the response receives no consistency capability
 and is excluded from the new response cache.
 
+## Joined service reads
+
+Call the effective service for each source. Its `readProjection(alias)` returns
+scoped `records` and a `track` method. Register the source filters with
+`track` before executing the join, including sources that can return zero
+rows. Use a distinct alias per placement. Startup can override the service
+method and call `selectProjection` with a predicate to narrow the results.
+Keep archived rows behind a dedicated lifecycle operation.
+
 ## Custom reads and transactions
 
 Call `trackRepositoryRead(Table, database, filters)` before a custom SQL read.

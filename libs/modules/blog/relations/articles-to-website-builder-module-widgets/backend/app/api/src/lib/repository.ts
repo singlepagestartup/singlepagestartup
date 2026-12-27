@@ -8,12 +8,23 @@ import {
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async retainedForArticle(articleId: string) {
+    // A hidden article still owns its non-deleted placements.
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "articleId", method: "eq", value: articleId }],
+    });
+    return this.db
+      .select()
+      .from(Table)
+      .where(and(eq(Table.articleId, articleId), isNull(Table.deletedAt)));
+  }
+
   privatePlacements(articleId: string) {
     return this.find({
       params: {
@@ -22,7 +33,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             {
               column: "variant",
               method: "eq",
-              value: privateArticleWidgetPlacementVariant,
+              value: "private",
             },
             { column: "articleId", method: "eq", value: articleId },
           ],
@@ -71,7 +82,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           isNull(Table.deletedAt),
           eq(Table.articleId, articleId),
-          eq(Table.variant, privateArticleWidgetPlacementVariant),
+          eq(Table.variant, "private"),
           inArray(Table.id, placementIds),
         ),
       )
@@ -140,7 +151,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   ) {
     return this.insert({
       ...data,
-      variant: privateArticleWidgetPlacementVariant,
+      variant: "private",
     });
   }
 
@@ -158,7 +169,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           {
             column: "variant",
             method: "eq",
-            value: privateArticleWidgetPlacementVariant,
+            value: "private",
           },
           { column: "articleId", method: "eq", value: props.articleId },
         ],

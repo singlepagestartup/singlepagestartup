@@ -5,10 +5,7 @@ import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import type { ITransactionReceipt as IReceipt } from "@sps/billing/models/transaction/sdk/model";
-import {
-  Table,
-  bankQuoteConfirmationVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { createService as createLineTransactions } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import { Repository } from "../../repository";
@@ -46,7 +43,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     _action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
   ) {
-    if (record.variant === bankQuoteConfirmationVariant) {
+    if (record.variant === "bank-quote-confirmation") {
       throw new Error(
         "Conflict error. A confirmed bank quote belongs to the payment history",
       );
@@ -71,7 +68,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         "work-expense",
         "payout",
         "refund",
-        bankQuoteConfirmationVariant,
+        "bank-quote-confirmation",
       ],
     });
     if (!links.length) {
@@ -89,7 +86,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         links
           .filter(
             (link) =>
-              link.variant === bankQuoteConfirmationVariant &&
+              link.variant === "bank-quote-confirmation" &&
               byId.get(link.transactionId)?.operationType === "exchange",
           )
           .map((link) => link.transactionId),
@@ -120,7 +117,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         transactionId: link.parentId ?? row.id,
         orderLineId: link.orderLineId,
       };
-      if (link.variant === bankQuoteConfirmationVariant) {
+      if (link.variant === "bank-quote-confirmation") {
         const posting = row.walletPosting;
         if (!posting || row.operationType !== "exchange") continue;
         const accepted = exchangeByOrder.get(link.orderId);

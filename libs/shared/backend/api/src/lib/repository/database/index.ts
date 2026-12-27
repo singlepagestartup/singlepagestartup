@@ -1,3 +1,4 @@
+import type { IReadProjection, ReadQueries } from "../interface";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import {
   activeRecord,
@@ -50,6 +51,7 @@ import {
   registerRecordRoute,
   recordRouteFor,
   notifyRecordLifecycle,
+  prepareRecordDestruction,
   recordReadRequired,
   recordReadScope,
   withRecordReadScope,
@@ -254,6 +256,91 @@ export class Database<
       return operation();
     }
     return withConsistencyTransaction(this.db, operation);
+  }
+
+  get readQueries(): ReadQueries {
+    const db = this.db;
+    return {
+      select: db.select.bind(db),
+      selectDistinct: db.selectDistinct.bind(db),
+      selectDistinctOn: db.selectDistinctOn.bind(db),
+    };
+  }
+
+  readProjection(
+    alias: string,
+    scope?: (fields: Record<string, PgColumn>) => methods.SQL | undefined,
+    includeArchived = false,
+  ) {
+    return this.scopedProjection(
+      alias,
+      scope?.(this.queryColumns),
+      includeArchived,
+    );
+  }
+  protected scopedProjection(
+    alias: string,
+    scope: methods.SQL | undefined,
+    includeArchived = false,
+    readScope: methods.SQL | null | undefined = this.readScope,
+    columns: Record<string, PgColumn> = this.queryColumns,
+  ) {
+    const records = this.db
+      .select(columns)
+      .from(this.Table as PgTable)
+      .where(
+        methods.and(
+          includeArchived ? undefined : recordState(this.Table),
+          readScope ?? undefined,
+          scope,
+        ),
+      )
+      .as(alias);
+    return {
+      records: records as unknown as IReadProjection<
+        Record<string, unknown>
+      >["records"],
+      track: (filters?: Parameters<typeof trackRepositoryRead>[2]) =>
+        this.trackRead(filters),
+    };
+  }
+
+  presenceProjection() {
+    return this.scopedProjection("record_presence", undefined, false, null, {
+      id: this.Table.id,
+    }) as unknown as IReadProjection<{ id: string }>;
+  }
+
+  async lockRecord(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
+    const table = this.Table;
+    const [row] = await this.db
+      .select({
+        id: table.id,
+        ...(table.variant && { variant: table.variant }),
+      })
+      .from(table as PgTable)
+      .where(
+        methods.and(
+          methods.eq(table.id, id),
+          activeRecord(table),
+          this.readScope,
+        ),
+      )
+      .for("update");
+    return row as { id: string; variant?: unknown } | undefined;
+  }
+
+  async hasStoredLink(column: string, value: string) {
+    const key = this.queryColumns[column];
+    if (!key) throw new Error("Configuration error. Unknown link field");
+    await this.trackRead({ and: [{ column, method: "eq", value }] });
+    const [link] = await this.db
+      .select({ id: this.Table.id })
+      .from(this.Table as PgTable)
+      .where(methods.eq(key, value))
+      .limit(1);
+    return Boolean(link);
   }
 
   protected async trackRead(
@@ -764,10 +851,14 @@ export class Database<
       );
     }
     await this.beforeLifecycleChange("destroy", row);
+    const route = recordRouteFor(this.configuration.repository);
+    const finalize =
+      route && (await prepareRecordDestruction(this.appAssembly, route, row));
     const deleted = await this.deleteRow(where);
     if (!deleted) {
       throw new Error("Conflict error. Record changed during removal");
     }
+    if (finalize) await finalize();
     await this.notifyLifecycle("destroy", row);
   }
 

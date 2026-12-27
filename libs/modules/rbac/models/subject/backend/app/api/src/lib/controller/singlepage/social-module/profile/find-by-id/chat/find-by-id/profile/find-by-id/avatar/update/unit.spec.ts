@@ -1,4 +1,3 @@
-import { defaultSocialModulePersonalAssistantVariant } from "@sps/file-storage/models/file/sdk/model";
 import { Handler } from "./index";
 
 function context(formData: FormData) {
@@ -36,7 +35,7 @@ it("resets the target agent profile to the configured default using the supplied
   });
   expect(avatar).toHaveBeenCalledWith({
     socialModuleProfileId: "agent-profile",
-    defaultFileVariant: defaultSocialModulePersonalAssistantVariant,
+    defaultFileVariant: "default-social-module-personal-assistant",
     expectedVersion: "a".repeat(64),
     requestId: "reset-agent",
     reset: true,

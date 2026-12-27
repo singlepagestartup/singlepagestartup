@@ -10,6 +10,30 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  // Archived restrictions prevent a permission from silently becoming public.
+  restrictionHistory(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
+  storedRoleIds(permissionIds: string[]) {
+    return this.repository.storedRoleIds(permissionIds);
+  }
+
+  hasStoredRole(roleId: string) {
+    return (this.repository as Repository).hasStoredRole(roleId);
+  }
+
+  async grantPermissions(
+    roleIds: readonly string[],
+    permissions: readonly { id: string }[],
+  ) {
+    await this.repository.insertMissing(
+      permissions.flatMap(({ id }) =>
+        roleIds.map((roleId) => ({ roleId, permissionId: id })),
+      ),
+    );
+  }
+
   declare repository: Repository;
 
   protected override async beforeLifecycleChange(
@@ -33,6 +57,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     permissionId: string,
     removed: { roleId: string } | { grantId: string },
   ) {
+    await this.module.permission.lockForGrantRemoval(permissionId);
     if (!(await this.repository.hasOtherGrant(permissionId, removed))) {
       throw new Error(
         "Conflict error. Destroy the restricted permission or assign a replacement role first",

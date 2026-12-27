@@ -18,6 +18,20 @@ export interface IRevocationDependencies {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<IGrant> {
+  storedAssignments(by: { subjectId: string } | { roleId: string }) {
+    return (this.repository as Repository).storedAssignments(by);
+  }
+  async hasRetainedPersonalRole(subjectId: string) {
+    const retained = await this.storedAssignments({ subjectId });
+    return (
+      (
+        await this.module.role.personalRoles(
+          retained.map((link) => link.roleId),
+        )
+      ).length > 0
+    );
+  }
+
   protected override async beforeLifecycleChange(
     action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
@@ -25,15 +39,23 @@ export class Service extends CRUDService<IGrant> {
     if (action !== "restore") {
       return;
     }
-    const state = await (this.repository as Repository).roleAssignmentState(
-      record.roleId,
-    );
-    if (state.entitlement) {
+    const role = this.module.role;
+    const personal = (await role.personalRoles([record.roleId])).length > 0;
+    if (
+      await role.module.rolesToEcommerceModuleProducts.hasStoredRole(
+        record.roleId,
+      )
+    ) {
       throw new Error(
         "Conflict error. A revoked product role must be granted by fulfillment",
       );
     }
-    if (state.variant === "personal" && state.assigned) {
+    if (
+      personal &&
+      (await this.storedAssignments({ roleId: record.roleId })).some(
+        (link) => !link.deletedAt,
+      )
+    ) {
       throw new Error("Conflict error. Personal role already assigned");
     }
   }

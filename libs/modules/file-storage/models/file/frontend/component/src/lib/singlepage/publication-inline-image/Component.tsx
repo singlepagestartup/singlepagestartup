@@ -1,8 +1,6 @@
 import { cn } from "@sps/shared-frontend-client-utils";
-import {
-  NEXT_PUBLIC_API_SERVICE_URL,
-  publicPublicationImagePath,
-} from "@sps/shared-utils";
+import { publicPublicationImagePath } from "@sps/file-storage/models/file/sdk/model";
+import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {

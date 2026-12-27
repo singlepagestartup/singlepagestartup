@@ -7,10 +7,7 @@ import {
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import {
-  Table,
-  bankQuoteConfirmationVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Line } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
@@ -50,7 +47,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           activeRecord(Table),
-          eq(Table.variant, bankQuoteConfirmationVariant),
+          eq(Table.variant, "bank-quote-confirmation"),
           inArray(Table.transactionId, receiptIds),
           sql`${Order.status} <> 'duplicate'`,
           isNotNull(Order.bankQuote),

@@ -12,7 +12,6 @@ import {
   type FindServiceProps,
 } from "@sps/shared-backend-api";
 import {
-  walletCheckoutVariant,
   type IPurchaseSnapshot,
   type IAcceptedPurchaseTerms,
 } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
@@ -49,7 +48,7 @@ export class Service extends CRUDService<IModel> {
     _action: "delete" | "restore" | "destroy",
     record: IModel,
   ) {
-    if (record.variant === walletCheckoutVariant) {
+    if (record.variant === "wallet-checkout") {
       throw new Error(
         "Permission error. Wallet checkout payment links are server managed",
       );
@@ -227,7 +226,7 @@ export class Service extends CRUDService<IModel> {
   }
 
   protected override async insert(data: IInsertSchema) {
-    if (data.variant === walletCheckoutVariant) {
+    if (data.variant === "wallet-checkout") {
       throw new Error(
         "Permission error. Only wallet checkout can prepare its payment",
       );
@@ -288,7 +287,7 @@ export class Service extends CRUDService<IModel> {
     data: Record<string, unknown>;
   }) {
     if (
-      props.data.variant === walletCheckoutVariant ||
+      props.data.variant === "wallet-checkout" ||
       (await this.repository.isWalletCheckoutLink(props.id))
     ) {
       throw new Error(

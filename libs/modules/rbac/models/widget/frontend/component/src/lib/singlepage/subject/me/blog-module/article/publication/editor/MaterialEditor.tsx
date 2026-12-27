@@ -3,7 +3,8 @@
 import {
   isPublicationPhotoFile,
   publicationPhotoAccept,
-} from "@sps/shared-utils";
+} from "@sps/file-storage/models/file/sdk/model";
+
 import { PhotoCarousel } from "@sps/shared-ui-shadcn/tiptap";
 import { useId, useState } from "react";
 import {

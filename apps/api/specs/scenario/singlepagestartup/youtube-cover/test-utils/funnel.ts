@@ -186,7 +186,7 @@ export async function prepareCoverFunnel(
       },
     },
   });
-  await subject.repository.issueRecordPermissions(
+  await subject.protectedContent.issueRecordPermissions(
     offerAttributes.map(
       ({ id }) => `${storesToProductsToAttributesRoute}/${id}`,
     ),

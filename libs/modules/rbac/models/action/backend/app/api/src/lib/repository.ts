@@ -17,10 +17,7 @@ import {
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import {
-  operationVariant,
-  Table,
-} from "@sps/rbac/models/action/backend/repository/database";
+import { Table } from "@sps/rbac/models/action/backend/repository/database";
 
 interface IFindOperations {
   id?: string;
@@ -34,8 +31,17 @@ interface IFindOperations {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  operationProjection(alias: string) {
+    return this.scopedProjection(
+      alias,
+      eq(this.Table.variant, "operation"),
+      false,
+      null,
+    );
+  }
+
   protected override get readScope() {
-    return ne(this.Table.variant, operationVariant);
+    return ne(this.Table.variant, "operation");
   }
 
   async createOperation(input: { id: string; payload: { type: string } }) {
@@ -43,7 +49,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .insert(this.Table)
       .values({
         id: input.id,
-        variant: operationVariant,
+        variant: "operation",
         payload: input.payload,
         expiresAt: null,
       })
@@ -65,7 +71,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { id, type, payload, activeOnly, limit, offset } = input;
     const filters = {
       and: [
-        { column: "variant", method: "eq", value: operationVariant },
+        { column: "variant", method: "eq", value: "operation" },
         ...(id !== undefined
           ? [{ column: "id", method: "eq", value: id }]
           : []),
@@ -147,7 +153,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   private operationScope(payload: { type: string }) {
     return and(
-      eq(this.Table.variant, operationVariant),
+      eq(this.Table.variant, "operation"),
       sql`${this.Table.payload} @> ${JSON.stringify(payload)}::jsonb`,
     );
   }

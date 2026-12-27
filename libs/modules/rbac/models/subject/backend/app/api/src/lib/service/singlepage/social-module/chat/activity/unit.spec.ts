@@ -35,8 +35,10 @@ function setup() {
   };
   return {
     repository,
+    chatActivityRead: repository,
     service: new Service({
       repository,
+      chatActivityRead: repository,
       modules: { social: { profilesToMessages: { markRead: jest.fn() } } },
     } as never),
   };

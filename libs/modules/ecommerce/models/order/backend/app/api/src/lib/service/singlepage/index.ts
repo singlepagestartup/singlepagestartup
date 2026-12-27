@@ -53,6 +53,17 @@ type TDeliverOrderWork = (event: {
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  withLifecycleLock<T>(
+    id: string,
+    operation: () => Promise<T>,
+    mode: "update" | "no key update" = "update",
+  ) {
+    return this.repository.withLifecycleLock(id, operation, mode);
+  }
+  patchFulfillment(...args: Parameters<Repository["patchFulfillment"]>) {
+    return this.repository.patchFulfillment(...args);
+  }
+
   protected override async beforeLifecycleChange(
     _action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,

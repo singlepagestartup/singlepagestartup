@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  isPublicationPhotoFile,
-  publicationPhotoAccept,
-} from "@sps/shared-utils";
+import { isEditorPhotoFile, editorPhotoAccept } from "@sps/shared-utils";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
@@ -317,7 +314,7 @@ export function BlockMenu({
       error = ru
         ? "Выберите видео в формате MP4 или WebM."
         : "Choose an MP4 or WebM video.";
-    } else if (kind === "image" && !isPublicationPhotoFile(file)) {
+    } else if (kind === "image" && !isEditorPhotoFile(file)) {
       error = ru
         ? "Выберите фото в формате JPG, PNG, WebP или AVIF."
         : "Choose a JPG, PNG, WebP or AVIF photo.";
@@ -590,7 +587,7 @@ export function BlockMenu({
           multiple
           hidden
           disabled={disabled}
-          accept={publicationPhotoAccept}
+          accept={editorPhotoAccept}
           aria-label={
             ru ? "Выбрать фотографии для карусели" : "Choose carousel photos"
           }
@@ -614,7 +611,7 @@ export function BlockMenu({
           type="file"
           hidden
           disabled={disabled}
-          accept={publicationPhotoAccept}
+          accept={editorPhotoAccept}
           aria-label={ru ? "Выбрать фото" : "Choose a photo"}
           onChange={(event) => insertMedia(event, "image")}
         />

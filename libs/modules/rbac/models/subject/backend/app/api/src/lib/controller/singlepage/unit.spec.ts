@@ -332,7 +332,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       .mockResolvedValue(new Set(["member"]));
     try {
       const app = createApp({
-        repository: { threadPresenceMembers },
+        chatHistoryRead: { threadPresenceMembers },
         customerWork: { assertChatAccess },
         isAuthorizedService: { getSubjectId: async () => "subject-owner" },
       });

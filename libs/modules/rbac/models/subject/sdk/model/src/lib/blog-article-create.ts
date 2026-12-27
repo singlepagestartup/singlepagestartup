@@ -2,11 +2,13 @@ import { z } from "zod";
 import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
 import {
   publicPublicationImageId,
-  isExternalArticleLink,
-  NEXT_PUBLIC_HOST_SERVICE_URL,
   publicPublicationDownloadId,
   publicPublicationVideoId,
   publicationDraftImageId,
+} from "@sps/file-storage/models/file/sdk/model";
+import {
+  isExternalArticleLink,
+  NEXT_PUBLIC_HOST_SERVICE_URL,
 } from "@sps/shared-utils";
 import type { IAuthorSummary } from "@sps/social/models/profile/sdk/model";
 export interface IArticleContentInput {

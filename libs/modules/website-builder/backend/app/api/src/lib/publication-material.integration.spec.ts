@@ -19,8 +19,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
-import { publicationPrivateMaterialVariant as variant } from "@sps/shared-utils";
+
 import type { IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import { Table as WidgetSlider } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
 import { Table as SliderSlide } from "@sps/website-builder/relations/sliders-to-slides/backend/repository/database";
@@ -52,7 +51,7 @@ it("lists every material record and relation for exact access and replaces only 
           id: fileId,
           file: `private:${fileId}`,
           slug: fileId,
-          variant: privatePublicationFileVariant,
+          variant: "publication-protected",
           privateDigest: "a".repeat(64),
         },
         { id: publicFileId, file: `/${publicFileId}.png`, slug: publicFileId },
@@ -141,7 +140,7 @@ it("lists every material record and relation for exact access and replaces only 
           .from(Table)
           .where(
             and(
-              eq(Table.variant, variant),
+              eq(Table.variant, "publication-private"),
               sql`xmin::text = pg_current_xact_id()::text`,
             ),
           );
@@ -249,7 +248,11 @@ it("lists every material record and relation for exact access and replaces only 
 
       const [foreignLink] = await transaction
         .insert(SliderSlide)
-        .values({ variant, sliderId: slider.sliderId, slideId: publicSlide.id })
+        .values({
+          variant: "publication-private",
+          sliderId: slider.sliderId,
+          slideId: publicSlide.id,
+        })
         .returning();
       await expect(
         services.widget.publicationMaterial(widgets[0]),
@@ -289,7 +292,7 @@ it("lists every material record and relation for exact access and replaces only 
           .where(
             and(
               isNull(Table.deletedAt),
-              eq(Table.variant, variant),
+              eq(Table.variant, "publication-private"),
               sql`xmin::text = pg_current_xact_id()::text`,
             ),
           );

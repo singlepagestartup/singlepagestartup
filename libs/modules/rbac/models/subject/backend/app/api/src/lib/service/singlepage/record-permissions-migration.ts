@@ -3,7 +3,7 @@ import {
   withConsistencyTransaction,
   type IService,
 } from "@sps/shared-backend-api";
-import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
+
 import type { SubjectServiceDependencies } from "./index";
 
 export interface IRecordCollection {
@@ -104,7 +104,7 @@ export class Service {
         const paths = [route, route + "/count"].filter(
           (path) => !covered.has(path),
         );
-        await this.subject.repository.issueRecordPermissions(paths);
+        await this.subject.protectedContent.issueRecordPermissions(paths);
         result.addedLists += paths.length;
       }
       if (
@@ -140,7 +140,7 @@ export class Service {
           .filter((path) => !covered.has(path));
         const roles = links.map((link) => link.roleId);
         for (let offset = 0; offset < paths.length; offset += 500) {
-          await this.subject.repository.issueRecordPermissions(
+          await this.subject.protectedContent.issueRecordPermissions(
             paths.slice(offset, offset + 500),
             roles,
           );
@@ -184,7 +184,7 @@ export class Service {
             {
               column: "variant",
               method: "eq",
-              value: publicationArticleOwnerVariant,
+              value: "publication",
             },
           ],
         },
@@ -218,6 +218,7 @@ export class Service {
       for (const file of files) {
         for (const role of roles) {
           await subject.blogArticlePrivateFiles.setRole(
+            articleId,
             file.fileStorageModuleFileId,
             role,
             true,

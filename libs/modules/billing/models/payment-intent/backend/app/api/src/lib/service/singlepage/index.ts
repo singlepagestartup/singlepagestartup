@@ -100,6 +100,10 @@ interface IValidateCheckoutProviderProps {
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  withPaymentIntentLocks<T>(ids: string[], operation: () => Promise<T>) {
+    return this.repository.withPaymentIntentLocks(ids, operation);
+  }
+
   protected override async beforeLifecycleChange(
     _action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,

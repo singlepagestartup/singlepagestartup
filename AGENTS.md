@@ -39,6 +39,8 @@ Each module contains:
 - Use relation components with `variant="find"` and filter via `apiProps.params.filters.and`.
 - Keep principal/data/form/mutation logic in the owning domain Widget and layout/copy/imagery in Website Builder Widget variants. Connect exact instances through default relations and rendered JSX slots; relations must not switch on business screens or inject their presentation. See the Functional Widgets and presentation Widgets section of the frontend contract.
 - Read named URL values through Page variant="url-segment-values" render callbacks in Host leaf compositions. Keep the complete map inside the reader callback and pass only explicit IDs or slugs directly to domain components; do not thread routeParams through Page, Widget and relation props. Keep session operations and business variant registries in their owning modules.
+- Use literal strings for variant keys, including JSX, filters, writes and comparisons. Declare the supported keys as a string array in the owning SDK.
+- Compose model and relation operations through their effective services so Startup overrides apply. Keep repositories local to one entity. RBAC Subject resolves access from stored assignments and permissions. Never infer ownership from a slug or grant access from a file variant.
 - Backend only hosted in `apps/api/app.ts`.
 - For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
 - For MCP operations and API changes consumed by MCP, follow the [MCP development contract](.agents/contracts/engineering/mcp.md) to choose the owning layer and verify what clients discover and execute.

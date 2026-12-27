@@ -1,3 +1,5 @@
+import { ne } from "drizzle-orm";
+import { Service as ProductService } from "@sps/ecommerce/models/product/backend/app/api/src/lib/service";
 import { purgeFixture } from "../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -69,7 +71,7 @@ afterAll(async () => {
 async function fixture() {
   const suffix = randomUUID();
   const assembly = createAppAssembly();
-  configureSubjectRecordAccess(assembly);
+  const subject = configureSubjectRecordAccess(assembly);
   const repository = new SubjectRepository(
     new SubjectConfiguration(),
     assembly,
@@ -98,7 +100,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const record = await create(props);
       cleanup.push(async () => {
-        await purgeFixture(repo, record.id);
+        await purgeFixture(repo, String(record.id));
       });
       return record;
     };
@@ -131,6 +133,8 @@ async function fixture() {
   );
   const service = new Service({
     repository,
+    issueRecordPermissions: (paths) =>
+      subject.protectedContent.issueRecordPermissions(paths),
     validateWorkTariff: async () => undefined,
     entities: entities as IConstructorProps["entities"],
     isAdmin: async (subjectId) => {
@@ -239,6 +243,7 @@ async function fixture() {
     );
   return {
     suffix,
+    subject,
     repository,
     entities,
     repositories,
@@ -299,6 +304,38 @@ it("rolls back a real new Product/owner/offer/price graph and preserves separate
   await expect(
     f.service.assertOwner(f.people.bob.id, "product", f.product.id),
   ).resolves.toBeUndefined();
+});
+
+it("applies the project's Product selection to the catalog count", async () => {
+  const f = await fixture();
+  await f.service.createOffer({
+    subjectId: f.people.alice.id,
+    data: {
+      storeId: f.store.id,
+      productId: f.product.id,
+      prices: [{ currencyId: f.currency.id, amount: "5000" }],
+      stockQuantity: 3,
+    },
+  });
+  const counts = () =>
+    f.subject.catalogRead.storeProductCounts([f.store.id], []);
+  await expect(counts()).resolves.toEqual([{ storeId: f.store.id, count: 1 }]);
+  class ProjectProduct extends ProductService {
+    override readProjection(alias: string) {
+      return this.selectProjection(alias, (fields) =>
+        ne(fields.id, f.product.id),
+      );
+    }
+  }
+  const product = f.subject.modules.ecommerce.product;
+  const replacement = jest
+    .spyOn(product, "readProjection")
+    .mockImplementation(ProjectProduct.prototype.readProjection.bind(product));
+  try {
+    await expect(counts()).resolves.toEqual([]);
+  } finally {
+    replacement.mockRestore();
+  }
 });
 
 it("authenticates Subject Store creation and assigns only the caller’s owner grant", async () => {

@@ -157,9 +157,9 @@ Product subscriptions use the role ID. Renaming a role leaves membership intact.
 The standard JSON dump includes every row of each enabled entity, including
 permissions with a deletion timestamp. Role and currency assignments use
 their own relation files and their own dump and seed settings.
-Seed resolves UUIDs in HTTP paths, generated
-role slugs, role titles and product links before matching records on the
-target installation. The existing ID map takes precedence. An owner
+Seed resolves UUIDs in HTTP paths and product links before matching records
+on the target installation. It preserves role names and imports membership
+from the assignment records. The existing ID map takes precedence. An owner
 outside the JSON dump, such as a Subject, must already have a confirmed
 local ID. Seed never enables an excluded entity to fill a missing link.
 
@@ -174,8 +174,9 @@ record, its subordinate paths, trash and cascade routes. For files it also
 removes private download and order artifact grants. Soft deletion and
 restoration keep the grants.
 
-The owner service can retire an empty generated role when the owner is
-removed. If the role still restricts a record or has other assignments, the whole
+Subject captures personal role IDs from stored assignments before permanent
+removal. It can retire an unused personal role after the cascade. If the role
+still restricts a record or has other assignments, the whole
 operation rolls back. Reassign that access explicitly and check the same
 users retain it before retrying. Removing the last role from an otherwise
 active permission could make it public.

@@ -1,13 +1,12 @@
 import {
-  publicationImageDirectory,
-  publicationVideoDirectory,
-  publicationDownloadDirectory,
+  editorImageDirectory,
+  editorVideoDirectory,
   UUID_VALUE_REGEX,
 } from "../constants";
 import {
-  publicationPhotoExtensions,
-  publicationPhotoMimeTypes,
-} from "../constants/publication-material";
+  editorPhotoExtensions,
+  editorPhotoMimeTypes,
+} from "../constants/editor-media";
 
 export function isExternalArticleLink(href: string, site: string) {
   const base = URL.canParse(site) ? site : "https://relative.invalid";
@@ -55,35 +54,35 @@ export function richTextToPlainText(value?: string | null): string {
   return value;
 }
 
-export function isPublicationPhotoFile(file: { name: string; type: string }) {
+export function isEditorPhotoFile(file: { name: string; type: string }) {
   if (file.type && file.type !== "application/octet-stream") {
-    return publicationPhotoMimeTypes.includes(file.type);
+    return editorPhotoMimeTypes.includes(file.type);
   }
   const name = file.name.toLowerCase();
-  return publicationPhotoExtensions.some((ext) => name.endsWith(ext));
+  return editorPhotoExtensions.some((ext) => name.endsWith(ext));
 }
 
-export function publicPublicationImagePath(fileId: string) {
-  return `/public/${publicationImageDirectory}/${fileId}.webp`;
+export function publicEditorImagePath(fileId: string) {
+  return `/public/${editorImageDirectory}/${fileId}.webp`;
 }
 
-export function publicPublicationImageId(src: string) {
-  const prefix = `/public/${publicationImageDirectory}/`;
+export function publicEditorImageId(src: string) {
+  const prefix = `/public/${editorImageDirectory}/`;
   if (!src.startsWith(prefix) || !src.endsWith(".webp")) {
     return undefined;
   }
   const id = src.slice(prefix.length, -5);
   return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
 }
-export function publicPublicationVideoPath(
+export function publicEditorVideoPath(
   fileId: string,
   extension: "mp4" | "webm",
 ) {
-  return `/public/${publicationVideoDirectory}/${fileId}.${extension}`;
+  return `/public/${editorVideoDirectory}/${fileId}.${extension}`;
 }
 
-export function publicPublicationVideoId(src: string) {
-  const prefix = `/public/${publicationVideoDirectory}/`;
+export function publicEditorVideoId(src: string) {
+  const prefix = `/public/${editorVideoDirectory}/`;
   if (
     !src.startsWith(prefix) ||
     !(src.endsWith(".mp4") || src.endsWith(".webm"))
@@ -93,23 +92,10 @@ export function publicPublicationVideoId(src: string) {
   return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
 }
 
-export function publicationDraftImageId(src: string) {
+export function editorDraftImageId(src: string) {
   if (!src.startsWith("draft:")) {
     return undefined;
   }
   const id = src.slice(6);
   return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
-}
-
-export function publicPublicationDownloadPath(fileId: string) {
-  return "/public/" + publicationDownloadDirectory + "/" + fileId + ".bin";
-}
-
-export function publicPublicationDownloadId(src: string) {
-  const id = src.slice(-40, -4);
-  return UUID_VALUE_REGEX.test(id) &&
-    id === id.toLowerCase() &&
-    src === publicPublicationDownloadPath(id)
-    ? id
-    : undefined;
 }

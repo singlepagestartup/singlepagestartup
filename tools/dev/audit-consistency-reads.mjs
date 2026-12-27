@@ -21,22 +21,22 @@ const files = execFileSync(
   .trim()
   .split("\n");
 // Bind the local TypeScript calls, without loading packages or building the workspace.
-const program = ts.createProgram(
+const candidates = new Set(
   files.filter((file) =>
     /\b(?:select|selectDistinct|selectDistinctOn|unsafe|execute|fetch|trackRepositoryRead)\b/.test(
       readFileSync(file, "utf8"),
     ),
   ),
-  {
-    noLib: true,
-    noResolve: true,
-    types: [],
-    baseUrl: process.cwd(),
-    paths: { "@sps/*": ["libs/modules/*"] },
-    moduleResolution: ts.ModuleResolutionKind.Node10,
-    target: ts.ScriptTarget.Latest,
-  },
 );
+const program = ts.createProgram(files, {
+  noLib: true,
+  noResolve: true,
+  types: [],
+  baseUrl: process.cwd(),
+  paths: { "@sps/*": ["libs/modules/*"] },
+  moduleResolution: ts.ModuleResolutionKind.Node10,
+  target: ts.ScriptTarget.Latest,
+});
 const checker = program.getTypeChecker();
 const owner = (node) => ts.findAncestor(node.parent, ts.isFunctionLike);
 const declaration = (node) =>
@@ -125,6 +125,8 @@ function tableName(node) {
   if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node))
     return tableName(node.expression);
   const call = declaration(node)?.initializer ?? node;
+  if (ts.isPropertyAccessExpression(call) && call.name.text === "records")
+    return key(call);
   if (ts.isCallExpression(call) && call.expression.getText() === "alias")
     return tableName(call.arguments[0]);
   return key(node);
@@ -238,11 +240,37 @@ function collectCall(node) {
     return;
   }
   if (name === "trackRepositoryRead") return registerRead(node, fn);
-  if (name === "trackLinkedIds") {
+  // Only a completed call on the same projection covers its records.
+  if (
+    ts.isPropertyAccessExpression(expr) &&
+    expr.name.text === "track" &&
+    completion(node)
+  ) {
+    const receiver = expr.expression;
+    const loop = ts.findAncestor(node, ts.isForOfStatement);
+    if (
+      loop &&
+      ts.isArrayLiteralExpression(loop.expression) &&
+      declaration(receiver)?.parent === loop.initializer &&
+      loop.statement.statements?.length === 1 &&
+      loop.statement.statements[0] === completion(node).parent
+    ) {
+      for (const item of loop.expression.elements)
+        add(registrations, fn, { node, table: tableName(item) + ".records" });
+    } else
+      add(registrations, fn, { node, table: tableName(receiver) + ".records" });
+    return;
+  }
+  if (name === "trackLinkedIds" || name === "trackLinkedProjection") {
     const [, source, , , target] = node.arguments;
     queries.push({ node, fn, tables: [source] });
     if (completion(node))
-      add(registrations, fn, { node, table: tableName(target) });
+      add(registrations, fn, {
+        node,
+        table:
+          tableName(target) +
+          (name === "trackLinkedProjection" ? ".records" : ""),
+      });
     return;
   }
   if (ts.isPropertyAccessExpression(expr)) {
@@ -357,6 +385,7 @@ function covered(fn, source, read, seen = new Set()) {
 }
 
 for (const file of program.getSourceFiles()) {
+  if (!candidates.has(file.fileName)) continue;
   imports.set(file, new Map());
   collect(file);
 }

@@ -23,10 +23,7 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   articleAccessTopics: ["rbac.subjects-to-roles"],
   publicationProductLimit: 100,
 }));
-jest.mock("@sps/blog/models/article/sdk/model", () => ({
-  privateContentArticleVariant: "overview-with-private-content-default",
-  privatePublicationArticleVariant: "publication-with-private-content",
-}));
+jest.mock("@sps/blog/models/article/sdk/model", () => ({}));
 let mockInline = false;
 let mockMaterialFile = false;
 let mockProduct = false;
@@ -70,7 +67,6 @@ jest.mock(
     clientHost: "http://api.test",
     serverHost: "http://guest.test",
     route: "/api/blog/articles-to-website-builder-module-widgets",
-    privateArticleWidgetPlacementVariant: "private",
   }),
 );
 jest.mock(
@@ -78,9 +74,6 @@ jest.mock(
   () => ({
     clientHost: "http://api.test",
     route: "/api/blog/articles-to-file-storage-module-files",
-    isPrivateArticleFileVariant: jest.requireActual(
-      "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model",
-    ).isPrivateArticleFileVariant,
   }),
 );
 jest.mock("@sps/file-storage/models/file/sdk/model", () => ({
@@ -91,7 +84,7 @@ jest.mock("@sps/website-builder/models/widget/sdk/model", () => ({
   clientHost: "http://api.test",
   serverHost: "http://guest.test",
   route: "/api/website-builder/widgets",
-  protectedTextWidgetVariant: "content-protected-rich",
+
   publicationMaterialFileIds: (material: any) =>
     new Set(
       material.items.flatMap((item: any) =>
@@ -141,7 +134,7 @@ jest.mock("@sps/blog/models/article/frontend/component", () => ({
 }));
 jest.mock(
   "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model",
-  () => ({ publicationAccessProductVariant: "access" }),
+  () => ({}),
 );
 jest.mock(
   "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component",

@@ -12,14 +12,8 @@ import { createServices as createHostServices } from "@sps/host/backend/app/api/
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as FilePlacementTable } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
-import {
-  privateContentArticleVariant,
-  route as articleRoute,
-} from "@sps/blog/models/article/sdk/model";
-import {
-  publicationInlineImagePlacementVariant,
-  route as filePlacementRoute,
-} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { route as articleRoute } from "@sps/blog/models/article/sdk/model";
+import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   publicPublicationImageId,
   route as fileRoute,
@@ -60,9 +54,8 @@ import {
   KV_PROVIDER,
   RBAC_JWT_SECRET,
 } from "@sps/shared-utils";
-import { publicationProductVariant } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
+
 import {
-  protectedTextWidgetVariant,
   route as widgetRoute,
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
@@ -546,7 +539,7 @@ it("publishes a validated photo in either article introduction, replays a save, 
       expect(placements).toMatchObject([
         {
           articleId: created.id,
-          variant: publicationInlineImagePlacementVariant,
+          variant: "inline-image",
         },
       ]);
       const widget = await subject.modules.websiteBuilder.widget.create({
@@ -633,7 +626,7 @@ it("grants both audiences access to an article's body and files and revokes each
         data: {
           profileId: scope.profileId,
           ecommerceModuleProductId: item.id,
-          variant: publicationProductVariant,
+          variant: "publication",
         },
       });
     await subject.module.subjectsToEcommerceModuleProducts.create({
@@ -1063,7 +1056,10 @@ it("grants both audiences access to an article's body and files and revokes each
           fileIds.push(outside.id);
           // An exact metadata grant returns only presentation fields, independent of the file variant.
           const path = `${fileRoute}/${outside.id}`;
-          await subject.repository.issueRecordPermissions([path], [ownerRole]);
+          await subject.protectedContent.issueRecordPermissions(
+            [path],
+            [ownerRole],
+          );
           await allow(path, author.subjectId);
           const jwt = await signJwt(
             {
@@ -1644,7 +1640,7 @@ it("grants both audiences access to an article's body and files and revokes each
           .where(eq(FilePlacementTable.id, placement.id));
 
         const legacyArticle = await blog.article.create({
-          data: { variant: privateContentArticleVariant },
+          data: { variant: "overview-with-private-content-default" },
         });
         const { placement: legacyWidgetPlacement } =
           await placements.createPrivateTextWidget({
@@ -1659,7 +1655,7 @@ it("grants both audiences access to an article's body and files and revokes each
         );
         await expectSection(legacyWidgetPlacement, unrelated.subjectId);
         const secondLegacyArticle = await blog.article.create({
-          data: { variant: privateContentArticleVariant },
+          data: { variant: "overview-with-private-content-default" },
         });
         const secondLegacyPlacement =
           await placements.repository.createPrivatePlacement({
@@ -1699,6 +1695,7 @@ it("grants both audiences access to an article's body and files and revokes each
             },
           });
         await subject.blogArticlePrivateFiles.setRole(
+          legacyArticle.id,
           legacy.id,
           foreignProduct.roleId,
           true,
@@ -1751,7 +1748,7 @@ it("grants both audiences access to an article's body and files and revokes each
           data: {
             profileId: author.profileId,
             ecommerceModuleProductId: nextProduct.productId,
-            variant: publicationProductVariant,
+            variant: "publication",
           },
         });
         await expectDenied(firstPlacement, buyerB.subjectId);
@@ -2169,7 +2166,7 @@ it("moves only the selected sections and their own widgets to the trash", async 
       expect(JSON.stringify(placementIndex)).not.toContain(firstWidgetId);
       // An ordinary placement can use this renderer with an explicit public grant.
       const ordinaryWidget = await widgets.create({
-        data: { variant: protectedTextWidgetVariant },
+        data: { variant: "content-protected-rich" },
       });
       const ordinary = await placements.create({
         data: {
@@ -2178,7 +2175,7 @@ it("moves only the selected sections and their own widgets to the trash", async 
           variant: "default",
         },
       });
-      await subject.repository.issueRecordPermissions([
+      await subject.protectedContent.issueRecordPermissions([
         widgetRoute + "/" + ordinaryWidget.id,
       ]);
       const mixed = byIds([...privateIds, ordinaryWidget.id]);
@@ -2260,7 +2257,7 @@ it("moves only the selected sections and their own widgets to the trash", async 
         (await publications.workspace(scope)).article?.privateWidgets,
       ).toEqual(second.privateWidgets);
       const afterRollback = await widgets.findById({ id: firstWidgetId });
-      expect(afterRollback?.variant).toBe(protectedTextWidgetVariant);
+      expect(afterRollback?.variant).toBe("content-protected-rich");
 
       const updated = await publications.update(scope, edit);
       expect(updated).toMatchObject({

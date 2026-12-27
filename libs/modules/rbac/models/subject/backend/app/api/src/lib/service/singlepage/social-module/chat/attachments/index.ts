@@ -1,11 +1,10 @@
-import { INVITED_CHAT_MEMBER_VARIANT } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import type {
   IModel as Message,
   IInsertSchema as MessageInsert,
   IPrivateChatAttachment,
 } from "@sps/social/models/message/sdk/model";
 import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+
 import { Service as History } from "../../../../startup/social-module/chat/history";
 import type { ChatHistorySubject } from "../history";
 import type { SubjectServiceDependencies } from "../../../index";
@@ -51,7 +50,7 @@ export class Service {
       input.chatId,
       async () => {
         const chat = await social.chat.findById({ id: input.chatId });
-        if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+        if (chat?.variant === "order-support") {
           await this.subject.placedOrderSupport.assertCanSend(input);
         }
         if (
@@ -69,7 +68,7 @@ export class Service {
 
         const { id: _messageId, ...data } = input.data;
         const message =
-          chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT
+          chat?.variant === "order-support"
             ? await social.message.createPlacedOrderSupportMessage({
                 description: data.description ?? null,
                 sourceSystemId: data.sourceSystemId ?? undefined,
@@ -78,7 +77,7 @@ export class Service {
         const placement =
           chat?.variant === "default"
             ? {
-                createdAt: await this.subject.repository.chatPlacementTime(
+                createdAt: await this.subject.chatHistoryRead.chatPlacementTime(
                   input.chatId,
                   "send",
                 ),
@@ -98,7 +97,7 @@ export class Service {
           data: { messageId: message.id, profileId: input.profileId },
         });
         const privateAttachments = await this.store(message.id, input.files);
-        if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+        if (chat?.variant === "order-support") {
           for (const { id } of privateAttachments) {
             await this.subject.placedOrderSupport.grantFile(input.chatId, id);
           }
@@ -227,7 +226,7 @@ export class Service {
     const social = this.subject.modules.social;
     const chat = await social.chat.findById({ id: chatId });
     if (!chat) return false;
-    if (chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+    if (chat.variant === "order-support") {
       return this.subject.placedOrderSupport.canRead({
         subjectId,
         chatId,
@@ -253,10 +252,7 @@ export class Service {
       inIds("profileId", profileIds, { chatId }),
     );
     const activeIds = members
-      .filter(
-        ({ variant }) =>
-          variant === "default" || variant === INVITED_CHAT_MEMBER_VARIANT,
-      )
+      .filter(({ variant }) => variant === "default" || variant === "invited")
       .map(({ profileId: memberId }) => memberId);
     if (!activeIds.length) {
       return false;
@@ -276,7 +272,7 @@ export class Service {
     const [placement] = placements;
     if (
       !chat ||
-      !["default", PLACED_ORDER_SUPPORT_CHAT_VARIANT].includes(chat.variant) ||
+      !["default", "order-support"].includes(chat.variant) ||
       !thread ||
       !["default", "custom"].includes(thread.variant) ||
       placements.length !== 1 ||

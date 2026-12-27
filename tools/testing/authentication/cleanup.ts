@@ -3,16 +3,12 @@ import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/d
 import { Table as ArticleWidget } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { Table as WidgetSlider } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
 import { Table as SliderSlide } from "@sps/website-builder/relations/sliders-to-slides/backend/repository/database";
-import { publicationSliderPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+
 import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
 import { Table as Article } from "@sps/blog/models/article/backend/repository/database";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import {
   type IModel as IFile,
-  privatePublicationFileVariant,
-  publicPublicationVideoVariant,
-  publicPublicationDownloadVariant,
-  publicPublicationImageVariant,
   route as fileStorageModuleFileRoute,
 } from "@sps/file-storage/models/file/sdk/model";
 import { factory } from "@sps/shared-frontend-server-api";
@@ -291,7 +287,7 @@ export async function cleanPublication(
         .where(
           and(
             eq(ArticleWidget.articleId, article.id),
-            eq(ArticleWidget.variant, publicationSliderPlacementVariant),
+            eq(ArticleWidget.variant, "inline-slider"),
           ),
         );
       const media = await database
@@ -300,18 +296,18 @@ export async function cleanPublication(
         .where(
           or(
             and(
-              eq(FileRecord.variant, publicPublicationDownloadVariant),
+              eq(FileRecord.variant, "publication-inline-download"),
               like(
                 FileRecord.slug,
                 "publication-download-" + article.id + "-%",
               ),
             ),
             and(
-              eq(FileRecord.variant, publicPublicationVideoVariant),
+              eq(FileRecord.variant, "publication-inline-video"),
               like(FileRecord.slug, `publication-video-${article.id}-%`),
             ),
             and(
-              eq(FileRecord.variant, publicPublicationImageVariant),
+              eq(FileRecord.variant, "publication-inline-image"),
               like(FileRecord.slug, `publication-image-${article.id}-%`),
             ),
           ),
@@ -338,11 +334,12 @@ export async function cleanPublication(
         // to the media owned by this test article, including detached uploads.
         const files = subjects.modules.fileStorage.file;
         files.configurePublicationImageScope({
-          ...subjects.repository.publicationImageScope(),
-          condition: inArray(
-            FileRecord.id,
-            media.map(({ id }) => id),
-          ),
+          ...subjects.modules.blog.articlesToFileStorageModuleFiles.publicationImageScope(),
+          condition: (id) =>
+            inArray(
+              id,
+              media.map(({ id }) => id),
+            ),
         });
         for (const item of media) {
           item.deletedAt ??= (await files.delete({ id: item.id })).deletedAt;
@@ -393,7 +390,7 @@ export async function cleanPublication(
       and(
         eq(SubjectFile.subjectId, subjectId),
         inArray(FileRecord.adminTitle, names),
-        eq(FileRecord.variant, privatePublicationFileVariant),
+        eq(FileRecord.variant, "publication-protected"),
       ),
     );
   await cleanPrivateFiles(subjects, files);

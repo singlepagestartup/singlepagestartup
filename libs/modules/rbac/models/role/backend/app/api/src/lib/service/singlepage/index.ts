@@ -1,4 +1,3 @@
-import { generatedRoleOwner } from "@sps/backend-utils";
 import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
 import type { Repository } from "../../repository";
 import { createModule } from "../module";
@@ -14,6 +13,21 @@ import type { IPublicResourceIdsParams } from "@sps/rbac/models/role/sdk/model";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  withGrantLock<T>(key: string, operation: () => Promise<T>) {
+    return this.repository.withGrantLock(key, operation);
+  }
+
+  async personalRoles(ids: string[]) {
+    const roles = await this.repository.storedByIds(ids);
+    return roles.filter((role) => role.variant === "personal");
+  }
+
+  async lockForGrant(roleIds: string[]) {
+    const rows = await this.repository.lockActive(roleIds);
+    if (rows.length !== roleIds.length)
+      throw new Error("Conflict error. Cannot grant a removed role");
+  }
+
   declare repository: Repository;
 
   protected override async beforeLifecycleChange(
@@ -25,27 +39,19 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
   }
 
-  /** A shared role must outlive the owner until its remaining grants are reassigned. */
-  async removeOwnerRoles(
-    route: string,
-    id: string,
-    hasAssignees: (roleId: string) => Promise<boolean>,
-  ) {
-    const candidates = await this.repository.generatedRoleCandidates(id);
-    for (const role of candidates) {
-      const owner = generatedRoleOwner(role.slug);
-      if (owner?.route !== route || owner.id !== id) continue;
-      if (
-        role.registration ||
-        (await hasAssignees(role.id)) ||
-        (await this.repository.hasStoredAssignments(role.id))
-      ) {
-        throw new Error(
-          "Conflict error. Reassign the generated role's remaining access before permanent removal",
-        );
-      }
-      await this.purgeForMaintenance(role.id);
+  async removePersonalRole(role: typeof Table.$inferSelect, assigned: boolean) {
+    if (role.variant !== "personal") return;
+    if (
+      role.availableOnRegistration ||
+      assigned ||
+      (await this.module.rolesToPermissions.hasStoredRole(role.id)) ||
+      (await this.module.rolesToEcommerceModuleProducts.hasStoredRole(role.id))
+    ) {
+      throw new Error(
+        "Conflict error. Reassign the personal role's remaining access before permanent removal",
+      );
     }
+    await this.purgeForMaintenance(role.id);
   }
 
   get modules() {
@@ -70,7 +76,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           });
           return files.map(({ id }) => id);
         }
-        return this.repository.activeIds(resource, ids);
+        const service = this.recordService(resource);
+        if (!service) return [];
+        const rows = await service.find({
+          params: {
+            filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+          },
+        });
+        return rows.map(({ id }) => String(id));
       },
       permission: this.module.permission,
       rolesToPermissions: this.module.rolesToPermissions,

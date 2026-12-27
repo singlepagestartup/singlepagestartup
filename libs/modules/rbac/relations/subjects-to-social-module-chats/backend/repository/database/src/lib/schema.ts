@@ -12,10 +12,7 @@ export const Table = pgTable(
     ...fields,
   },
   (row) => [
-    pgCore
-      .uniqueIndex("rc_social_chat_owner")
-      .on(row.socialModuleChatId)
-      .where(sql`${row.variant} = 'owner' AND ${row.deletedAt} IS NULL`),
+    pgCore.index("rc_chat_subjects").on(row.socialModuleChatId, row.variant),
     pgCore
       .uniqueIndex("rc_subject_social_chat_role")
       .on(row.subjectId, row.socialModuleChatId, row.variant)

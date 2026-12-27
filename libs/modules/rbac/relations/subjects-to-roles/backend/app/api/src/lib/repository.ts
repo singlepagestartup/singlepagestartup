@@ -1,6 +1,4 @@
-import { Table as ProductRole } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/repository/database";
-import { Table as Role } from "@sps/rbac/models/role/backend/repository/database";
-import { sql, eq, and, isNull } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
@@ -13,35 +11,19 @@ import { Table } from "@sps/rbac/relations/subjects-to-roles/backend/repository/
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async roleAssignmentState(roleId: string) {
-    const roleFilter = {
-      and: [{ column: "roleId", method: "eq", value: roleId }],
-    };
-    await trackRepositoryRead(ProductRole, this.db, roleFilter);
-    const [entitlement] = await this.db
-      .select({ id: ProductRole.id })
-      .from(ProductRole)
-      .where(eq(ProductRole.roleId, roleId))
-      .limit(1);
-    await trackRepositoryRead(Role, this.db, {
-      and: [{ column: "id", method: "eq", value: roleId }],
+  async storedAssignments(by: { subjectId: string } | { roleId: string }) {
+    const [column, value] = Object.entries(by)[0];
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column, method: "eq", value }],
     });
-    const [role] = await this.db
-      .select({ variant: Role.variant })
-      .from(Role)
-      .where(eq(Role.id, roleId))
-      .for("update");
-    await trackRepositoryRead(Table, this.db, roleFilter);
-    const [assigned] = await this.db
-      .select({ id: Table.id })
+    return this.db
+      .select()
       .from(Table)
-      .where(and(isNull(Table.deletedAt), eq(Table.roleId, roleId)))
-      .limit(1);
-    return {
-      variant: role?.variant,
-      entitlement: Boolean(entitlement),
-      assigned: Boolean(assigned),
-    };
+      .where(
+        "subjectId" in by
+          ? eq(Table.subjectId, by.subjectId)
+          : eq(Table.roleId, by.roleId),
+      );
   }
 
   withSubjectGrantTransaction<T>(

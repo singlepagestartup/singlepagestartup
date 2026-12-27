@@ -460,6 +460,21 @@ scoped exception. An unanswered evidence question remains open. Passing tests,
 an import scan or a reply in the review thread do not resolve a verified
 architectural finding.
 
+### Service boundaries and grants
+
+- Trace cross-model operations through the effective services, including
+  aggregate reads, authorization and side effects. Check the result with
+  a Startup replacement. Flag a foreign table read or repository call
+  even if both entities belong to the same module.
+- Check every fixed variant key is a literal string and each SDK registry
+  is an array of strings. Keep business variants out of shared helpers.
+- Require stored Subject assignments and live Role and Permission links
+  for protected access. Verify a renamed role still works and a matching
+  slug or file variant alone gives no access.
+- For each single-row constraint, identify the consumer that depends on
+  it. Test multiple owners, assistants across stores and restore conflicts
+  where they apply.
+
 ### Service ownership and transport changes
 
 - A model service uses its own repository. A module facade, handler or indexer

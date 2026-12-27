@@ -2,7 +2,7 @@ const mockProfileCreate = jest.fn();
 jest.mock("@sps/social/models/profile/sdk/server", () => ({
   api: { create: (props: any) => mockProfileCreate(props) },
 }));
-jest.mock("@sps/shared-utils", () => ({ RBAC_SECRET_KEY: "test-secret" }));
+
 import { Service } from "./index";
 
 function records(prefix: string, naturalKey: string[]) {
@@ -82,8 +82,19 @@ function dependencies() {
         ]),
       },
       subjectsToSocialModuleProfiles: links,
-      subjectsToRoles,
-      role: { ...role, module: { permission, rolesToPermissions } },
+      subjectsToRoles: {
+        ...subjectsToRoles,
+        storedAssignments: ({ roleId }: { roleId: string }) =>
+          subjectsToRoles.rows.filter((row) => row.roleId === roleId),
+      },
+      role: {
+        ...role,
+        module: {
+          permission,
+          rolesToPermissions,
+          rolesToEcommerceModuleProducts: { hasStoredRole: async () => false },
+        },
+      },
     },
   };
   return {
@@ -372,7 +383,8 @@ it("restores a legacy assistant link only from the Subject's explicit profile ow
   });
   deps.role.rows.push({
     id: "legacy-owner",
-    slug: `social-profile-${profileId}-knowledge-owner`,
+    slug: "renamed-by-administrator",
+    variant: "default",
   });
   deps.subjectsToRoles.rows.push({
     subjectId: "owner",

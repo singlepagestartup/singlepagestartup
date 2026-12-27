@@ -1,5 +1,6 @@
 export {
   type IRepository,
+  type IReadProjection,
   type IRestoreRecord,
   type IDestroyRecord,
   type IDestroyResult,

@@ -1,4 +1,3 @@
-import { publicationRoleVariant } from "@sps/rbac/relations/roles-to-ecommerce-module-products/sdk/model";
 import { isDeepStrictEqual } from "node:util";
 import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import {
@@ -1709,8 +1708,7 @@ export class Service {
     for (const link of productRoles) {
       const productId = link.ecommerceModuleProductId;
       if (
-        (link.variant === publicationRoleVariant &&
-          oneOffProducts.has(productId)) ||
+        (link.variant === "publication" && oneOffProducts.has(productId)) ||
         (link.variant === "permanent" &&
           oneOffProducts.get(productId) === "digital")
       ) {

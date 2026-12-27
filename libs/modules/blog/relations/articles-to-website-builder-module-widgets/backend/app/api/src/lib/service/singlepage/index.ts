@@ -5,7 +5,6 @@ import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 
-import { publicationSliderPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import type { Repository } from "../../repository";
 
 interface IPublicationSlider {
@@ -24,6 +23,10 @@ interface IPrivateTextWidget {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  retainedForArticle(articleId: string) {
+    return this.repository.retainedForArticle(articleId);
+  }
+
   declare repository: Repository;
 
   get modules() {
@@ -39,7 +42,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             {
               column: "variant",
               method: "eq",
-              value: publicationSliderPlacementVariant,
+              value: "inline-slider",
             },
           ],
         },
@@ -82,7 +85,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             data: {
               articleId,
               websiteBuilderModuleWidgetId: slider.widgetId,
-              variant: publicationSliderPlacementVariant,
+              variant: "inline-slider",
               orderIndex,
             },
           });

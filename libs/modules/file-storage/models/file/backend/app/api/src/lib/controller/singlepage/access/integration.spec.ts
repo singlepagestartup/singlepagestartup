@@ -30,7 +30,6 @@ import { PrivateDirectory } from "@sps/providers-file-storage";
 import sharp from "sharp";
 import {
   publicPublicationImagePath,
-  publicPublicationImageVariant,
   route,
 } from "@sps/file-storage/models/file/sdk/model";
 import { Configuration } from "../../../configuration";
@@ -511,7 +510,7 @@ it("serves an inline publication image at its preallocated URL until its grant i
       const inserted = await repository.insertPublicationMedia({
         ...file,
         file: url.slice("/public".length),
-        variant: publicPublicationImageVariant,
+        variant: "publication-inline-image",
         mimeType: "image/webp",
         extension: "webp",
         size: image.length,
@@ -524,7 +523,7 @@ it("serves an inline publication image at its preallocated URL until its grant i
       expect(Buffer.from(await visible.arrayBuffer())).toEqual(image);
       let published = false;
       service.configurePublicationImageScope({
-        get condition() {
+        condition() {
           return sql`${published}`;
         },
         track: async () => {},

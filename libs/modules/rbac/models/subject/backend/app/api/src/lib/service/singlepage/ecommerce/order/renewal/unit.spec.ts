@@ -252,74 +252,94 @@ it.each(["stripe", "payselection", "telegram-star", "unknown"])(
   },
 );
 
-it.each(["unpaid", "order lock", "payment lock"])("cancels an unpaid successor unless settlement wins during lock acquisition (%s)", async (settlement) => {
-  const f = localRenewalFixture();
-  const attempt = {
-    id: "next-intent",
-    status: "requires_payment_method",
-    checkoutProvider: "dummy",
-    checkoutDispatchState: "prepared",
-  };
-  const invoice = { id: "next-invoice", status: "open", provider: "dummy" };
-  f.next.status = "paying";
-  const successorBefore = structuredClone(f.next);
-  f.setLinks([{ billingModulePaymentIntentId: attempt.id }]);
-  const payment = f.order.paymentIntent;
-  payment.findById.mockImplementation(async ({ id }) =>
-    id === attempt.id ? { ...attempt } : f.intent,
-  );
-  payment.update = jest.fn(async ({ id, data }) => {
-    if (id === attempt.id) Object.assign(attempt, data);
-  });
-  const statesAtSettlement: { paymentStatus: string; invoiceStatus: string }[] = [];
-  const settle = () => {
-    statesAtSettlement.push({
-      paymentStatus: attempt.status,
-      invoiceStatus: invoice.status,
+it.each(["unpaid", "order lock", "payment lock"])(
+  "cancels an unpaid successor unless settlement wins during lock acquisition (%s)",
+  async (settlement) => {
+    const f = localRenewalFixture();
+    const attempt = {
+      id: "next-intent",
+      status: "requires_payment_method",
+      checkoutProvider: "dummy",
+      checkoutDispatchState: "prepared",
+    };
+    const invoice = { id: "next-invoice", status: "open", provider: "dummy" };
+    f.next.status = "paying";
+    const successorBefore = structuredClone(f.next);
+    f.setLinks([{ billingModulePaymentIntentId: attempt.id }]);
+    const payment = f.order.paymentIntent;
+    payment.findById.mockImplementation(async ({ id }) =>
+      id === attempt.id ? { ...attempt } : f.intent,
+    );
+    payment.update = jest.fn(async ({ id, data }) => {
+      if (id === attempt.id) Object.assign(attempt, data);
     });
-    attempt.status = "succeeded";
-    invoice.status = "paid";
-  };
-  f.order.lockForLifecycle.mockImplementation(async ({ id }) => {
-    if (id === f.next.id && settlement === "order lock") settle();
-  });
-  payment.repository = {
-    withPaymentIntentLocks: async (ids: string[], run: () => Promise<unknown>) => {
-      if (ids.includes(attempt.id) && settlement === "payment lock") settle();
-      return run();
-    },
-  };
-  const billing = f.service.modules.billing;
-  billing.paymentIntentsToInvoices.find.mockImplementation(
-    async ({ params }) => {
-      if (params.filters.and[0].value === attempt.id) {
-        return [{ paymentIntentId: attempt.id, invoiceId: "next-invoice" }];
-      }
-      return [{ paymentIntentId: f.intent.id, invoiceId: "paid" }];
-    },
-  );
-  billing.invoice.findById.mockImplementation(async ({ id }) =>
-    id === invoice.id ? { ...invoice } : { id, status: "paid", provider: "dummy" },
-  );
-  billing.invoice.update.mockImplementation(async ({ id, data }) => {
-    if (id === invoice.id) Object.assign(invoice, data);
-  });
-  const cancellation = f.operation.cancelRenewal({ subjectId: "buyer", orderId: f.source.id });
-  if (settlement === "unpaid") {
-    await expect(cancellation).resolves.toEqual({ orderId: f.source.id });
-    expect(f.next).toEqual({ ...successorBefore, type: "history", status: "canceled" });
-    expect(attempt.status).toBe("canceled");
-    expect(invoice.status).toBe("void");
-  } else {
-    await expect(cancellation).rejects.toThrow("The next subscription payment is being reconciled");
-    expect(statesAtSettlement).toEqual([
-      { paymentStatus: "requires_payment_method", invoiceStatus: "open" },
-    ]);
-    expect(f.next).toEqual(successorBefore);
-    expect(attempt.status).toBe("succeeded");
-    expect(invoice.status).toBe("paid");
-  }
-});
+    const statesAtSettlement: {
+      paymentStatus: string;
+      invoiceStatus: string;
+    }[] = [];
+    const settle = () => {
+      statesAtSettlement.push({
+        paymentStatus: attempt.status,
+        invoiceStatus: invoice.status,
+      });
+      attempt.status = "succeeded";
+      invoice.status = "paid";
+    };
+    f.order.lockForLifecycle.mockImplementation(async ({ id }) => {
+      if (id === f.next.id && settlement === "order lock") settle();
+    });
+    Object.assign(payment, {
+      withPaymentIntentLocks: async (
+        ids: string[],
+        run: () => Promise<unknown>,
+      ) => {
+        if (ids.includes(attempt.id) && settlement === "payment lock") settle();
+        return run();
+      },
+    });
+    const billing = f.service.modules.billing;
+    billing.paymentIntentsToInvoices.find.mockImplementation(
+      async ({ params }) => {
+        if (params.filters.and[0].value === attempt.id) {
+          return [{ paymentIntentId: attempt.id, invoiceId: "next-invoice" }];
+        }
+        return [{ paymentIntentId: f.intent.id, invoiceId: "paid" }];
+      },
+    );
+    billing.invoice.findById.mockImplementation(async ({ id }) =>
+      id === invoice.id
+        ? { ...invoice }
+        : { id, status: "paid", provider: "dummy" },
+    );
+    billing.invoice.update.mockImplementation(async ({ id, data }) => {
+      if (id === invoice.id) Object.assign(invoice, data);
+    });
+    const cancellation = f.operation.cancelRenewal({
+      subjectId: "buyer",
+      orderId: f.source.id,
+    });
+    if (settlement === "unpaid") {
+      await expect(cancellation).resolves.toEqual({ orderId: f.source.id });
+      expect(f.next).toEqual({
+        ...successorBefore,
+        type: "history",
+        status: "canceled",
+      });
+      expect(attempt.status).toBe("canceled");
+      expect(invoice.status).toBe("void");
+    } else {
+      await expect(cancellation).rejects.toThrow(
+        "The next subscription payment is being reconciled",
+      );
+      expect(statesAtSettlement).toEqual([
+        { paymentStatus: "requires_payment_method", invoiceStatus: "open" },
+      ]);
+      expect(f.next).toEqual(successorBefore);
+      expect(attempt.status).toBe("succeeded");
+      expect(invoice.status).toBe("paid");
+    }
+  },
+);
 
 it.each([
   ["dummy", "requested_cancelation"],
@@ -360,7 +380,10 @@ it.each([
     invoices.find((invoice) => invoice.id === id),
   );
   billing.invoice.update.mockImplementation(async ({ id, data }) => {
-    Object.assign(invoices.find((invoice) => invoice.id === id)!, data);
+    Object.assign(
+      invoices.find((invoice) => invoice.id === id)!,
+      data,
+    );
   });
   f.order.stopSubscriptionRenewal.mockRejectedValue(
     new Error("Provider renewal cancellation is unavailable"),
@@ -370,7 +393,10 @@ it.each([
   await expect(
     f.operation.cancelRenewal({ subjectId: "buyer", orderId: f.source.id }),
   ).resolves.toEqual({ orderId: f.source.id });
-  expect(f.source).toEqual({ ...sourceBefore, status: "requested_cancelation" });
+  expect(f.source).toEqual({
+    ...sourceBefore,
+    status: "requested_cancelation",
+  });
   expect(f.next).toEqual({ ...successorBefore, status });
   expect(invoices).toEqual(paidInvoices);
 });
@@ -700,10 +726,9 @@ it.each([
         },
       ],
     ]);
-    expect(f.service.ecommerceModuleOrderStripePayment.reconcile.mock.calls).toEqual([
-      [{ id: contractId }],
-      [{ id: contractId }],
-    ]);
+    expect(
+      f.service.ecommerceModuleOrderStripePayment.reconcile.mock.calls,
+    ).toEqual([[{ id: contractId }], [{ id: contractId }]]);
   },
 );
 
@@ -758,13 +783,15 @@ it("requires buyer confirmation when the recurring price changes and stops the s
     f.operation.execute({ subjectId: "buyer", orderId: "source" }),
   ).resolves.toEqual({ orderId: "next", requiresConfirmation: true });
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "eq", value: f.next.id }],
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+      {
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: f.next.id }],
+          },
         },
       },
-    }),
+    ),
   ).resolves.toEqual([]);
   expect(
     f.service.modules.ecommerce.order.stopSubscriptionRenewal,
@@ -787,13 +814,15 @@ it("prepares a manual provider invoice through its ordinary checkout", async () 
     { manualSubscriptionPeriod: true },
   );
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "eq", value: f.next.id }],
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+      {
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: f.next.id }],
+          },
         },
       },
-    }),
+    ),
   ).resolves.toEqual([{ billingModulePaymentIntentId: "next-intent" }]);
 });
 
@@ -813,13 +842,15 @@ it("does not prepare a canceled, revoked or not-yet-due subscription", async () 
   f.source.subscriptionRevokedAt = new Date();
   await expect(f.operation.execute(props)).resolves.toEqual({});
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "eq", value: f.next.id }],
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+      {
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: f.next.id }],
+          },
         },
       },
-    }),
+    ),
   ).resolves.toEqual([]);
 });
 

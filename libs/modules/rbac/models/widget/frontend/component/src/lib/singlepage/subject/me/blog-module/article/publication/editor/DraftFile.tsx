@@ -7,11 +7,11 @@ import {
 } from "@sps/rbac/models/subject/sdk/client";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
 import {
-  NEXT_PUBLIC_API_SERVICE_URL,
   publicPublicationImageId,
   publicPublicationVideoId,
   publicPublicationDownloadId,
-} from "@sps/shared-utils";
+} from "@sps/file-storage/models/file/sdk/model";
+import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import { FilePreview } from "@sps/ui-adapter";
 export interface ISelectedFile {

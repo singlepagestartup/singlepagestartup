@@ -131,11 +131,11 @@ function fixture() {
   const withCatalogLock = jest.fn((_: unknown, read: () => unknown) => read());
   const withOfferLocks = jest.fn((_: unknown, read: () => unknown) => read());
   const subject = {
-    repository: {
+    protectedContent: {
       issueRecordPermissions: jest.fn().mockResolvedValue(undefined),
-      storeCatalogProductOrders: findOrders,
-      withCatalogLock,
     },
+    storeOrdersRead: { storeCatalogProductOrders: findOrders },
+    repository: { withCatalogLock },
     crmWorkspace: { stores, productFunnels: jest.fn().mockResolvedValue([]) },
     ecommerceCatalog: {
       assertOwner,

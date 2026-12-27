@@ -1481,10 +1481,11 @@ On the first request the service locks the order and links one chat through
 [Chats to Ecommerce Orders](../../../social/relations/chats-to-ecommerce-module-orders/README.md).
 Further requests reuse it. Each subscription period has its own order.
 
-The purchase must identify a single buyer and store, with a different
-single owner. Both participants need personal profiles. Every read checks
-the current party and its participating profile. Both parties must still
-qualify to send. After a store transfer the old owner loses access and the
+The purchase must identify one buyer and one store. The buyer and each
+eligible store owner join with their personal profiles. The buyer cannot
+serve as the seller. Each read checks the current party and the profile
+that joined the conversation. Sending requires a current participant on
+each side. After a store transfer the old owner loses access and the
 new owner does not inherit the conversation. These messages skip automated
 delivery and AI processing. Projects can specialize the product and party
 selection in [Startup](backend/app/api/src/lib/service/startup/ecommerce/order/support.ts).

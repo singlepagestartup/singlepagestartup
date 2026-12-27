@@ -1,6 +1,6 @@
 import type { IModel as Chat } from "@sps/social/models/chat/sdk/model";
 import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+
 import type { Service as Subject } from "../../index";
 import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
@@ -66,7 +66,7 @@ export class Service {
     if (
       threads.some(
         ({ threadId, variant }) =>
-          threadId !== primary && variant !== ORDER_SUPPORT_THREAD_VARIANT,
+          threadId !== primary && variant !== "order-support",
       )
     ) {
       return { taskId: task.id, threadId: primary };

@@ -9,8 +9,7 @@ export * from "./lib/secret-strength";
 export * from "./lib/constants";
 export * from "./lib/constants/agent-search";
 export * from "./lib/constants/seo";
-export * from "./lib/constants/publication-material";
-export * from "./lib/publication-material-file-ids";
+export * from "./lib/constants/editor-media";
 export * from "./lib/chat-attachments";
 export * from "./lib/topics";
 export * from "./lib/routes";
@@ -45,14 +44,12 @@ export * from "./lib/provider-models";
 export {
   richTextToPlainText,
   isExternalArticleLink,
-  publicPublicationImageId,
-  publicPublicationVideoId,
-  publicPublicationVideoPath,
-  publicPublicationDownloadPath,
-  publicPublicationDownloadId,
-  publicPublicationImagePath,
-  isPublicationPhotoFile,
-  publicationDraftImageId,
+  publicEditorImageId,
+  publicEditorVideoId,
+  publicEditorVideoPath,
+  publicEditorImagePath,
+  isEditorPhotoFile,
+  editorDraftImageId,
 } from "./lib/rich-text";
 
 export type * from "./lib/types/diagnostics";

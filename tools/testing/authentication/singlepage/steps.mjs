@@ -202,7 +202,7 @@ export function subscriptionOffer() {
     lesson: "Частота кадров.webm",
     product: "Видеоуроки на месяц",
     seller: "Школа видео",
-    price: "12,5 V",
+    price: "12,5 ₽",
     interval: "каждый месяц",
   };
 }

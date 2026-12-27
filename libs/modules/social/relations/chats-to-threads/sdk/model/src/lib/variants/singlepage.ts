@@ -5,6 +5,3 @@ export const variants = [
   "custom",
   "telegram",
 ] as const;
-
-export const ORDER_SUPPORT_THREAD_VARIANT =
-  "order-support" satisfies (typeof variants)[number];

@@ -10,9 +10,7 @@ function setup(admin = false) {
     .fn()
     .mockResolvedValue([{ id: "shared" }, { id: "second-only" }]);
   const service = {
-    repository: {
-      socialThreadActivity: jest.fn().mockResolvedValue([]),
-    },
+    chatActivityRead: { socialThreadActivity: jest.fn().mockResolvedValue([]) },
     customerWork: {
       chatAccess: jest.fn(
         async (_subjectId: string, chats: { id: string }[]) =>

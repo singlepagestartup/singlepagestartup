@@ -3,12 +3,8 @@ export const AUTHORIZATION_REJECTED_EVENT = "sps-authorization-rejected";
 export const TIPTAP_EMPTY_DOC =
   '{"type":"doc","content":[{"type":"paragraph"}]}';
 
-export const publicationDownloadDirectory =
-  "file-storage/dynamic/publication-downloads";
-export const publicationImageDirectory =
-  "file-storage/dynamic/publication-images";
-export const publicationVideoDirectory =
-  "file-storage/dynamic/publication-videos";
+export const editorImageDirectory = "file-storage/dynamic/publication-images";
+export const editorVideoDirectory = "file-storage/dynamic/publication-videos";
 
 /** Browser policy for uploaded bytes served as documents from the API origin. */
 export const FILE_CONTENT_SECURITY_HEADERS = {
@@ -88,6 +84,3 @@ export {
   securityNotificationTopicSlug,
   securityNotificationTemplateSlugs,
 } from "./security";
-
-/** Reserved for publication-owned Website Builder records and their links. */
-export const publicationPrivateMaterialVariant = "publication-private" as const;

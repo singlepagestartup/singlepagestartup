@@ -15,6 +15,13 @@
       "when": 1798239193453,
       "tag": "0001_nervous_toxin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798367044116,
+      "tag": "0002_reflective_starjammers",
+      "breakpoints": true
     }
   ]
 }

@@ -1,19 +1,15 @@
 import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import { isUniqueConstraintError } from "@sps/backend-utils";
-import {
-  type IModel as ISocialModuleChat,
-  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
-} from "@sps/social/models/chat/sdk/model";
+import { type IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import {
   IModel as ISocialModuleThread,
   selectPrimaryLinkedThread,
-  SUPPORT_THREAD_VARIANT,
 } from "@sps/social/models/thread/sdk/model";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
+
 import type { Service as SubjectService } from "../../../index";
 import { storeEmployeeChatSlugPrefix } from "../../../crm/workspace/employees";
 import { Service as Grants } from "../../../../startup/social-module/chat/grants";
@@ -36,11 +32,11 @@ export class Service {
     socialModuleProfileId: string;
     socialModuleDefaultThread: ISocialModuleThread;
   }> {
-    if (props.data?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+    if (props.data?.variant === "order-support") {
       throw new Error("Forbidden error. Open order support from the order");
     }
     if (
-      props.data?.variant === STORE_EMPLOYEE_CHAT_VARIANT ||
+      props.data?.variant === "store-employee" ||
       (typeof props.data?.slug === "string" &&
         props.data.slug.startsWith(storeEmployeeChatSlugPrefix))
     ) {
@@ -92,7 +88,7 @@ export class Service {
     const chat = await this.service.modules.social.chat.findById({
       id: props.socialModuleChatId,
     });
-    if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+    if (chat?.variant === "order-support") {
       if (
         !(await this.service.placedOrderSupport.canRead({
           subjectId: props.subjectId,
@@ -146,7 +142,7 @@ export class Service {
     const chat = await this.service.modules.social.chat.findById({
       id: props.socialModuleChatId,
     });
-    if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+    if (chat?.variant === "order-support") {
       const profileId = await this.service.placedOrderSupport.profileIdFor({
         subjectId: props.subjectId,
         chatId: chat.id,
@@ -347,10 +343,10 @@ export class Service {
       const primarySocialModuleThread =
         selectPrimaryLinkedThread<ISocialModuleThread>({
           socialModuleChatsToThreads: (socialModuleChatsToThreads ?? []).filter(
-            ({ variant }) => variant !== ORDER_SUPPORT_THREAD_VARIANT,
+            ({ variant }) => variant !== "order-support",
           ),
           socialModuleThreads: (socialModuleThreads ?? []).filter(
-            ({ variant }) => variant !== SUPPORT_THREAD_VARIANT,
+            ({ variant }) => variant !== "support",
           ),
         });
 

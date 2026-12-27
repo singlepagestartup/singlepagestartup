@@ -39,10 +39,7 @@ import { bootstrap as bootstrapProfiles } from "@sps/social/models/profile/backe
 import { route as profilesRoute } from "@sps/social/models/profile/sdk/model";
 import { bootstrap as bootstrapMessages } from "@sps/social/models/message/backend/app/api/src/lib/bootstrap";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
-import {
-  PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
-  route as messagesRoute,
-} from "@sps/social/models/message/sdk/model";
+import { route as messagesRoute } from "@sps/social/models/message/sdk/model";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import {
@@ -420,7 +417,7 @@ it("opens one private support thread for the buyer and seller of a paid order", 
       const expected = {
         id: message.id,
         description,
-        variant: PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+        variant: "order-support",
         authorProfileIds: [actor.profileId],
       };
       expect(message).toMatchObject(expected);

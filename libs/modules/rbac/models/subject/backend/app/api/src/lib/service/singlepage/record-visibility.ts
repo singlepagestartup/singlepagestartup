@@ -1,26 +1,12 @@
-import { alias } from "drizzle-orm/pg-core";
-import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
-import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
-import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
-import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
-import {
-  activeRecord,
-  trackLinkedIds,
-  recordTableForRoute,
-  trackRepositoryRead,
-} from "@sps/shared-backend-api";
-import { Table } from "@sps/rbac/models/subject/backend/repository/database";
-import { Table as Message } from "@sps/social/models/message/backend/repository/database";
+import type { Service as Subject } from "./index";
+
+import { trackLinkedProjection } from "@sps/shared-backend-api";
 import { route as messageRoute } from "@sps/social/models/message/sdk/model";
-import { Table as SocialChat } from "@sps/social/models/chat/backend/repository/database";
 import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
-import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
 import { route as chatThreadRoute } from "@sps/social/relations/chats-to-threads/sdk/model";
-import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
 import { route as chatMessageRoute } from "@sps/social/relations/chats-to-messages/sdk/model";
 import { route as threadMessageRoute } from "@sps/social/relations/threads-to-messages/sdk/model";
 import { route as threadRoute } from "@sps/social/models/thread/sdk/model";
-import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import {
   and,
   eq,
@@ -35,74 +21,104 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-export class VisibilityQueries {
-  constructor(private readonly db: PostgresJsDatabase<any>) {}
+export class Service {
+  private readonly sources;
+  constructor(protected readonly subject: Subject) {
+    this.sources = {
+      recordPermission: subject.module.role.module.permission.readProjection(
+        "record_permission_records",
+      ),
+      recordRole: subject.module.role.readProjection("record_role_records"),
+      recordRolePermission:
+        subject.module.role.module.rolesToPermissions.readProjection(
+          "record_role_permission_records",
+        ),
+      recordSubjectRole: subject.module.subjectsToRoles.readProjection(
+        "record_subject_role_records",
+      ),
+      actor: subject.readProjection("actor_records"),
+      message: subject.modules.social.message.readProjection("message_records"),
+      socialChat: subject.modules.social.chat.readProjection(
+        "social_chat_records",
+      ),
+      chatThread: subject.modules.social.chatsToThreads.readProjection(
+        "chat_thread_records",
+      ),
+      chatMessage: subject.modules.social.chatsToMessages.readProjection(
+        "chat_message_records",
+      ),
+      threadMessage: subject.modules.social.threadsToMessages.readProjection(
+        "thread_message_records",
+      ),
+    };
+  }
 
   async trackRoleAssignments(subjectId?: string) {
     await Promise.all([
       // Historical bindings also keep permissions private. Only the caller's
       // own roles can turn these bindings into an effective grant.
-      trackRepositoryRead(RecordRolePermission, this.db),
+      this.sources.recordRolePermission.track(),
       ...(subjectId
         ? [
-            trackRepositoryRead(RecordSubjectRole, this.db, {
+            this.sources.recordSubjectRole.track({
               and: [{ column: "subjectId", method: "eq", value: subjectId }],
             }),
-            trackRepositoryRead(Table, this.db, {
+            this.sources.actor.track({
               and: [{ column: "id", method: "eq", value: subjectId }],
             }),
           ]
         : []),
     ]);
     if (subjectId)
-      await trackLinkedIds(
-        this.db,
-        RecordSubjectRole,
-        RecordSubjectRole.roleId,
+      await trackLinkedProjection(
+        this.subject.readQueries,
+        this.sources.recordSubjectRole.records,
+        this.sources.recordSubjectRole.records.roleId,
         and(
-          isNull(RecordSubjectRole.deletedAt),
-          eq(RecordSubjectRole.subjectId, subjectId),
+          isNull(this.sources.recordSubjectRole.records.deletedAt),
+          eq(this.sources.recordSubjectRole.records.subjectId, subjectId),
         ),
-        RecordRole,
+        this.sources.recordRole,
       );
   }
 
   async recordVisibility(subjectId?: string) {
     await Promise.all([
-      trackRepositoryRead(RecordPermission, this.db),
+      this.sources.recordPermission.track(),
       this.trackRoleAssignments(subjectId),
     ]);
-    const permission = alias(RecordPermission, "visible_permission");
-    const roleGrant = alias(RecordRolePermission, "visible_role_grant");
-    const subjectRole = alias(RecordSubjectRole, "visible_subject_role");
-    const role = alias(RecordRole, "visible_role");
-    const subject = alias(Table, "visible_subject");
-    const exactPermission = alias(RecordPermission, "exact_permission");
+    const permission = this.sources.recordPermission.records;
+    const roleGrant = this.sources.recordRolePermission.records;
+    const subjectRole = this.sources.recordSubjectRole.records;
+    const role = this.sources.recordRole.records;
+    const subject = this.sources.actor.records;
+    const exactSource =
+      this.subject.module.role.module.permission.restrictionHistory(
+        "exact_permission",
+      );
+    const restrictionSource =
+      this.subject.module.role.module.rolesToPermissions.restrictionHistory(
+        "stored_restriction",
+      );
+    await Promise.all([exactSource.track(), restrictionSource.track()]);
+    const exactPermission = exactSource.records;
+    const restriction = restrictionSource.records;
     // Historical restrictions still prevent a private permission becoming public.
-    const attached = this.db
-      .select({ id: roleGrant.id })
-      .from(roleGrant)
-      .where(eq(roleGrant.permissionId, permission.id));
+    const attached = this.subject.readQueries
+      .select({ id: restriction.id })
+      .from(restriction)
+      .where(eq(restriction.permissionId, permission.id));
     const own = subjectId
       ? exists(
-          this.db
+          this.subject.readQueries
             .select({ id: roleGrant.id })
             .from(roleGrant)
             .innerJoin(subjectRole, eq(subjectRole.roleId, roleGrant.roleId))
-            .innerJoin(
-              role,
-              and(eq(role.id, subjectRole.roleId), activeRecord(role)),
-            )
-            .innerJoin(
-              subject,
-              and(eq(subject.id, subjectRole.subjectId), activeRecord(subject)),
-            )
+            .innerJoin(role, and(eq(role.id, subjectRole.roleId)))
+            .innerJoin(subject, and(eq(subject.id, subjectRole.subjectId)))
             .where(
               and(
-                activeRecord(roleGrant),
-                activeRecord(subjectRole),
                 eq(roleGrant.permissionId, permission.id),
                 eq(subjectRole.subjectId, subjectId),
               ),
@@ -145,7 +161,7 @@ export class VisibilityQueries {
           eq(permission.path, fallback.permissionPath),
           eq(permission.method, "GET"),
           notExists(
-            this.db
+            this.subject.readQueries
               .select({ id: exactPermission.id })
               .from(exactPermission)
               .where(
@@ -160,12 +176,11 @@ export class VisibilityQueries {
         );
       }
       return exists(
-        this.db
+        this.subject.readQueries
           .select({ id: permission.id })
           .from(permission)
           .where(
             and(
-              activeRecord(permission),
               eq(permission.type, "HTTP"),
               or(
                 and(exact, readable),
@@ -202,29 +217,13 @@ export class VisibilityQueries {
     const visibility = await this.recordVisibility(subjectId);
     const currentPaths: (SQL | undefined)[] = [];
     for (const collection of collections) {
-      const target = recordTableForRoute(collection);
-      let active;
-      if (target) {
-        await trackRepositoryRead(target, this.db, {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: records
-                .filter((row) => row.collection === collection)
-                .map((row) => row.id),
-            },
-          ],
-        });
-        active = exists(
-          this.db
-            .select({ id: target.id })
-            .from(target)
-            .where(
-              and(eq(target.id, sql`candidate.id::uuid`), activeRecord(target)),
-            ),
-        );
-      }
+      const active = await this.subject.recordPresence(
+        collection,
+        records
+          .filter((record) => record.collection === collection)
+          .map((record) => record.id),
+        sql`candidate.id::uuid`,
+      );
       currentPaths.push(
         and(
           eq(sql`candidate.collection`, collection),
@@ -233,7 +232,7 @@ export class VisibilityQueries {
         ),
       );
     }
-    const rows = await this.db
+    const rows = await this.subject.readQueries
       .select({
         path: sql<string>`candidate.collection || '/' || candidate.id`,
       })
@@ -254,17 +253,16 @@ export class VisibilityQueries {
       return new Set<string>();
     }
     const visibility = await this.recordVisibility(subjectId);
-    await trackRepositoryRead(SocialChat, this.db, {
+    await this.sources.socialChat.track({
       and: [{ column: "id", method: "inArray", value: ids }],
     });
-    const rows = await this.db
-      .select({ id: SocialChat.id })
-      .from(SocialChat)
+    const rows = await this.subject.readQueries
+      .select({ id: this.sources.socialChat.records.id })
+      .from(this.sources.socialChat.records)
       .where(
         and(
-          activeRecord(SocialChat),
-          inArray(SocialChat.id, ids),
-          visibility(chatRoute, SocialChat.id),
+          inArray(this.sources.socialChat.records.id, ids),
+          visibility(chatRoute, this.sources.socialChat.records.id),
         ),
       );
     return new Set(rows.map(({ id }) => id));
@@ -280,18 +278,18 @@ export class VisibilityQueries {
     }
     const visibility = await this.recordVisibility(scope.subjectId);
     await Promise.all([
-      trackRepositoryRead(ChatMessage, this.db, {
+      this.sources.chatMessage.track({
         and: [{ column: "chatId", method: "eq", value: scope.chatId }],
       }),
-      trackRepositoryRead(Message, this.db, {
+      this.sources.message.track({
         and: [{ column: "id", method: "inArray", value: ids }],
       }),
       ...(scope.threadId
         ? [
-            trackRepositoryRead(ChatThread, this.db, {
+            this.sources.chatThread.track({
               and: [{ column: "chatId", method: "eq", value: scope.chatId }],
             }),
-            trackRepositoryRead(ThreadMessage, this.db, {
+            this.sources.threadMessage.track({
               and: [
                 { column: "threadId", method: "eq", value: scope.threadId },
               ],
@@ -301,52 +299,66 @@ export class VisibilityQueries {
     ]);
     const thread = scope.threadId
       ? exists(
-          this.db
-            .select({ id: ThreadMessage.id })
-            .from(ThreadMessage)
+          this.subject.readQueries
+            .select({ id: this.sources.threadMessage.records.id })
+            .from(this.sources.threadMessage.records)
             .innerJoin(
-              ChatThread,
+              this.sources.chatThread.records,
               and(
-                activeRecord(ChatThread),
-                eq(ChatThread.threadId, ThreadMessage.threadId),
+                eq(
+                  this.sources.chatThread.records.threadId,
+                  this.sources.threadMessage.records.threadId,
+                ),
               ),
             )
             .where(
               and(
-                activeRecord(ThreadMessage),
-                ne(ThreadMessage.variant, "hidden"),
-                ne(ChatThread.variant, "hidden"),
-                eq(ThreadMessage.threadId, scope.threadId),
-                eq(ThreadMessage.messageId, Message.id),
-                eq(ChatThread.chatId, scope.chatId),
-                visibility(threadRoute, ChatThread.threadId),
-                visibility(chatThreadRoute, ChatThread.id),
-                visibility(threadMessageRoute, ThreadMessage.id),
+                ne(this.sources.threadMessage.records.variant, "hidden"),
+                ne(this.sources.chatThread.records.variant, "hidden"),
+                eq(this.sources.threadMessage.records.threadId, scope.threadId),
+                eq(
+                  this.sources.threadMessage.records.messageId,
+                  this.sources.message.records.id,
+                ),
+                eq(this.sources.chatThread.records.chatId, scope.chatId),
+                visibility(
+                  threadRoute,
+                  this.sources.chatThread.records.threadId,
+                ),
+                visibility(chatThreadRoute, this.sources.chatThread.records.id),
+                visibility(
+                  threadMessageRoute,
+                  this.sources.threadMessage.records.id,
+                ),
               ),
             ),
         )
       : undefined;
-    const rows = await this.db
-      .select({ id: Message.id })
-      .from(Message)
+    const rows = await this.subject.readQueries
+      .select({ id: this.sources.message.records.id })
+      .from(this.sources.message.records)
       .innerJoin(
-        ChatMessage,
-        and(activeRecord(ChatMessage), eq(ChatMessage.messageId, Message.id)),
+        this.sources.chatMessage.records,
+        and(
+          eq(
+            this.sources.chatMessage.records.messageId,
+            this.sources.message.records.id,
+          ),
+        ),
       )
       .where(
         and(
-          activeRecord(Message),
-          ne(Message.variant, "hidden"),
-          ne(ChatMessage.variant, "hidden"),
-          eq(ChatMessage.chatId, scope.chatId),
-          inArray(Message.id, ids),
+          ne(this.sources.message.records.variant, "hidden"),
+          ne(this.sources.chatMessage.records.variant, "hidden"),
+          eq(this.sources.chatMessage.records.chatId, scope.chatId),
+          inArray(this.sources.message.records.id, ids),
           after &&
             and(
-              eq(ChatMessage.variant, "default"),
-              gt(ChatMessage.createdAt, after),
+              eq(this.sources.chatMessage.records.variant, "default"),
+              gt(this.sources.chatMessage.records.createdAt, after),
             ),
-          visibility(messageRoute, Message.id),
-          visibility(chatMessageRoute, ChatMessage.id),
+          visibility(messageRoute, this.sources.message.records.id),
+          visibility(chatMessageRoute, this.sources.chatMessage.records.id),
           thread,
         ),
       );

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
+
 import { Service } from "./index";
 
 interface IRecord {
@@ -160,7 +160,9 @@ it("provisions one real employee and returns the same private thread on retries"
       expect.objectContaining({ variant: "default" }),
     ]),
   );
-  const actorProfile = f.profile.records.find(({ variant }) => variant === "default");
+  const actorProfile = f.profile.records.find(
+    ({ variant }) => variant === "default",
+  );
   const actorProfileId = actorProfile?.id;
   expect(f.subjectProfiles.records).toHaveLength(2);
   expect(f.subjectProfiles.records).toEqual(
@@ -177,7 +179,9 @@ it("provisions one real employee and returns the same private thread on retries"
       }),
     ]),
   );
-  expect(f.grants.records.filter(({ subjectId }) => subjectId === employee.id)).toEqual([
+  expect(
+    f.grants.records.filter(({ subjectId }) => subjectId === employee.id),
+  ).toEqual([
     expect.objectContaining({
       subjectId: employee.id,
       ecommerceModuleStoreId: f.storeId,
@@ -189,11 +193,15 @@ it("provisions one real employee and returns the same private thread on retries"
     expect.objectContaining({
       id: employee.chatId,
       title: "Ирина",
-      variant: STORE_EMPLOYEE_CHAT_VARIANT,
+      variant: "store-employee",
     }),
   ]);
   expect(f.owners.get(employee.chatId)).toBe(f.owner);
-  expect(f.scopedPermissions.has(`/api/rbac/subjects/${f.owner}/social-module/chats/${employee.chatId}/threads`)).toBe(true);
+  expect(
+    f.scopedPermissions.has(
+      `/api/rbac/subjects/${f.owner}/social-module/chats/${employee.chatId}/threads`,
+    ),
+  ).toBe(true);
   expect(f.thread.records).toEqual([
     expect.objectContaining({
       id: employee.threadId,
@@ -204,8 +212,14 @@ it("provisions one real employee and returns the same private thread on retries"
   expect(f.profilesToChats.records).toHaveLength(2);
   expect(f.profilesToChats.records).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ chatId: employee.chatId, profileId: actorProfileId }),
-      expect.objectContaining({ chatId: employee.chatId, profileId: employee.profileId }),
+      expect.objectContaining({
+        chatId: employee.chatId,
+        profileId: actorProfileId,
+      }),
+      expect.objectContaining({
+        chatId: employee.chatId,
+        profileId: employee.profileId,
+      }),
     ]),
   );
   expect(f.chatsToThreads.records).toEqual([
@@ -295,7 +309,9 @@ it("keeps chats private to their authorized manager and excludes unlinked thread
   expect(adminChat.chatId).not.toBe(employee.chatId);
   expect(adminChat.threadId).not.toBe(employee.threadId);
   expect(f.chat.records).toHaveLength(2);
-  await expect(f.service.open(f.owner, employeeScope)).resolves.toEqual(employee);
+  await expect(f.service.open(f.owner, employeeScope)).resolves.toEqual(
+    employee,
+  );
   await expect(
     f.service.scopeForChat(f.admin, ownerChat as never),
   ).rejects.toThrow("Not Found error");
@@ -406,7 +422,7 @@ it("opens a new thread for existing store agents with an exclusive profile and e
   expect(f.chat.records).toEqual([
     expect.objectContaining({
       id: opened.chatId,
-      variant: STORE_EMPLOYEE_CHAT_VARIANT,
+      variant: "store-employee",
     }),
   ]);
   expect(f.thread.records).toEqual([

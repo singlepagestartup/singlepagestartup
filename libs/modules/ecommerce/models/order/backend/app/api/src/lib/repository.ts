@@ -9,10 +9,7 @@ import {
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
-import {
-  Table as OrderTransaction,
-  bankQuoteConfirmationVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import { Table as OrderTransaction } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   and,
@@ -85,7 +82,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(Table.id, id),
           eq(Table.type, "quote"),
           // A past confirmation prevents a second exchange even after archival.
-          sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${bankQuoteConfirmationVariant})`,
+          sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${"bank-quote-confirmation"})`,
           sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
         ),
       )
@@ -165,7 +162,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .where(
           and(
             eq(OrderTransaction.orderId, id),
-            eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
+            eq(OrderTransaction.variant, "bank-quote-confirmation"),
           ),
         );
       if (confirmation && !confirmation.active) {
@@ -183,7 +180,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db.insert(OrderTransaction).values({
       orderId: id,
       transactionId: receiptId,
-      variant: bankQuoteConfirmationVariant,
+      variant: "bank-quote-confirmation",
     });
     await this.db
       .update(Table)

@@ -10,8 +10,7 @@ import {
   type IPublicationProductCreateInput,
   type IPublicationProductsContext,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publication-products";
-import { publicationRoleVariant } from "@sps/rbac/relations/roles-to-ecommerce-module-products/sdk/model";
-import { publicationProductVariant } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
+
 import { currencyPrecision } from "@sps/shared-utils";
 import type { SubjectServiceDependencies } from "../../index";
 import { criteria, inIds } from "../customer-work/utils";
@@ -112,7 +111,7 @@ export class Service {
       this.productRoles.find(inIds("roleId", roleIds)),
       this.profileProducts.find(
         inIds("ecommerceModuleProductId", productIds, {
-          variant: publicationProductVariant,
+          variant: "publication",
         }),
       ),
     ]);
@@ -128,7 +127,7 @@ export class Service {
       // An ordinary product may also grant unrelated benefits.
       const candidates = legacy.has(productId)
         ? links
-        : links.filter((link) => link.variant === publicationRoleVariant);
+        : links.filter((link) => link.variant === "publication");
       if (revoking && !candidates.length && links.length === 1) {
         candidates.push(links[0]);
       }
@@ -176,17 +175,14 @@ export class Service {
       const assignment = assignments.get(product.id);
       if (assignment) {
         if (
-          assignment.variant === publicationRoleVariant ||
+          assignment.variant === "publication" ||
           assignment.variant ===
             (product.type === "one_off" ? "permanent" : "default")
         ) {
           result.set(product.id, assignment.roleId);
         }
       } else if (added.has(product.id)) {
-        const roleId = await this.createRole(
-          product.id,
-          publicationRoleVariant,
-        );
+        const roleId = await this.createRole(product.id, "publication");
         result.set(product.id, roleId);
       }
     }
@@ -365,7 +361,7 @@ export class Service {
             criteria({
               profileId: scope.profileId,
               ecommerceModuleProductId: existing.id,
-              variant: publicationProductVariant,
+              variant: "publication",
             }),
           ),
           this.productRoleAssignments([existing.id]),
@@ -416,7 +412,7 @@ export class Service {
             data: {
               profileId: scope.profileId,
               ecommerceModuleProductId: product.id,
-              variant: publicationProductVariant,
+              variant: "publication",
             },
           });
           if (interval) {

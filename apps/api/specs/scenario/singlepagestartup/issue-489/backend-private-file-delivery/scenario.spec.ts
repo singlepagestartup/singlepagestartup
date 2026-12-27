@@ -138,7 +138,7 @@ function fixtures() {
   // The local fixtures and the API process each own a service assembly.
   configureRecordAccess(
     {
-      visibility: () => subject.repository.recordVisibility(),
+      visibility: () => subject.permissionVisibility.recordVisibility(),
     },
     assembly,
   );

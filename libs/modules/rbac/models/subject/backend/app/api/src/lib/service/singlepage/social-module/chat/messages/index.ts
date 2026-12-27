@@ -27,7 +27,7 @@ interface IMessageReadScope {
 export class Service {
   constructor(
     readonly service: ChatHistorySubject &
-      SubjectServiceDependencies<"placedOrderSupport">,
+      SubjectServiceDependencies<"placedOrderSupport" | "chatActivityRead">,
   ) {}
 
   async editable(input: {
@@ -345,7 +345,7 @@ export class Service {
       : undefined;
     const ownMessages =
       readScope && readLinks.length
-        ? await this.service.repository.authoredThreadMessages({
+        ? await this.service.chatActivityRead.authoredThreadMessages({
             ...readScope,
             messageIds: [...new Set(readLinks.map((link) => link.messageId))],
           })

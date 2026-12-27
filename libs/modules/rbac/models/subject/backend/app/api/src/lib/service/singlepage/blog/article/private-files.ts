@@ -1,14 +1,10 @@
-import {
-  isPrivateArticleFileVariant,
-  publicationPrivateDownloadVariant,
-  route as placementsRoute,
-} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
+import { route as placementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+
 import type {
   IArticlePrivateFiles,
   IArticlePrivateFileChange,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
-import { privateContentArticleVariant } from "@sps/blog/models/article/sdk/model";
+
 import { route as filesRoute } from "@sps/file-storage/models/file/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import type { SubjectServiceDependencies } from "../../index";
@@ -27,7 +23,10 @@ export class Service {
     const article = await this.subject.modules.blog.article.findById({
       id: articleId,
     });
-    if (!article || article.variant !== privateContentArticleVariant) {
+    if (
+      !article ||
+      article.variant !== "overview-with-private-content-default"
+    ) {
       throw new Error("Not Found error. Article not found");
     }
     return article;
@@ -50,7 +49,7 @@ export class Service {
     const result: IFile[] = [];
     for (const row of placements) {
       const file = byId.get(row.fileStorageModuleFileId);
-      if (!file?.privateDigest || file.variant !== "protected") continue;
+      if (!file?.privateDigest) continue;
       byId.delete(file.id);
       result.push({
         id: file.id,
@@ -128,7 +127,7 @@ export class Service {
         if (!file) throw new Error("Not Found error. Article file not found");
         fileId = file.id;
       }
-      await this.setRole(fileId, role.id, data.action !== "revoke");
+      await this.setRole(articleId, fileId, role.id, data.action !== "revoke");
       return this.list(articleId);
     });
   }
@@ -150,9 +149,9 @@ export class Service {
         articleId,
         fileStorageModuleFileId: file.id,
         variant: {
-          material: publicationPrivateMaterialVariant,
+          material: "publication-private",
           attachment: "private",
-          download: publicationPrivateDownloadVariant,
+          download: "publication-private-download",
         }[purpose ?? "attachment"],
         orderIndex,
       },
@@ -160,20 +159,26 @@ export class Service {
     return file;
   }
 
-  async setRole(fileId: string, roleId: string, grant: boolean) {
+  async setRole(
+    articleId: string,
+    fileId: string,
+    roleId: string,
+    grant: boolean,
+  ) {
     const placements =
       await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
         [fileId],
       );
-    for (const { id, variant } of placements) {
-      if (isPrivateArticleFileVariant(variant)) {
-        await this.subject.protectedContent.setRole(
-          `${placementsRoute}/${id}`,
-          ["GET"],
-          roleId,
-          grant,
-        );
-      }
+    const owned = placements.filter((row) => row.articleId === articleId);
+    if (grant && !owned.length)
+      throw new Error("Not Found error. Article file not found");
+    for (const { id } of owned) {
+      await this.subject.protectedContent.setRole(
+        `${placementsRoute}/${id}`,
+        ["GET"],
+        roleId,
+        grant,
+      );
     }
     await this.subject.protectedContent.setRole(
       `${filesRoute}/${fileId}`,

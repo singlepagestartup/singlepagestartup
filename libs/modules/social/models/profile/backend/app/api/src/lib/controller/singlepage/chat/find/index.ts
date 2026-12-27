@@ -10,7 +10,6 @@ import {
   getHttpErrorType,
   rbacSecretMatches,
 } from "@sps/backend-utils";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 export class Handler {
   service: Service;
@@ -85,7 +84,7 @@ export class Handler {
                   {
                     column: "variant",
                     method: "ne",
-                    value: PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+                    value: "order-support",
                   },
                 ],
               },

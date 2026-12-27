@@ -327,7 +327,7 @@ it("denies private attributions to a non-member and lets a reader view them with
       RBAC_JWT_SECRET!,
     );
     const headers = { Authorization: "Bearer " + token };
-    await subject.repository.issueRecordPermissions(
+    await subject.protectedContent.issueRecordPermissions(
       [route, route + "/" + link.id],
       [role.id],
     );

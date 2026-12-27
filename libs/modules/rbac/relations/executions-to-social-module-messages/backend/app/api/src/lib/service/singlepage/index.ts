@@ -12,6 +12,10 @@ interface ILinkMessage {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  hasPublishedOutput(...args: Parameters<Repository["hasPublishedOutput"]>) {
+    return this.repository.hasPublishedOutput(...args);
+  }
+
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {

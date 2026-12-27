@@ -1,15 +1,14 @@
 import {
   publicationMaterialLimits as limits,
   publicationMaterialFileIds,
-} from "@sps/shared-utils";
-import type { PgTable } from "drizzle-orm/pg-core";
-import type { createServices } from "@sps/website-builder/backend/app/api/src/lib/services";
-import type { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service";
-import {
   type IPublicationMaterial,
   type IPublicationMaterialButton,
   type IPublicationMaterialItem,
 } from "@sps/website-builder/models/widget/sdk/model";
+import type { PgTable } from "drizzle-orm/pg-core";
+import type { createServices } from "@sps/website-builder/backend/app/api/src/lib/services";
+import type { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service";
+
 import {
   Button,
   ButtonsArray,

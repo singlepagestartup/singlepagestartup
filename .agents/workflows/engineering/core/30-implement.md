@@ -58,6 +58,14 @@ fi
 
 **HARD GATE — no exceptions.** Do NOT proceed if the status check fails, even if the user explicitly invoked this command. The status gate exists to prevent implementing unreviewed plans. If the status is wrong, stop immediately and tell the user which status is required and how to advance the issue.
 
+Before coding a cross-model operation, trace it through each effective
+service and identify which decisions Startup can override. Keep the
+[service boundaries](../../../contracts/engineering/backend-code-style.md#service-and-repository-boundaries)
+in the implementation and its tests. Write fixed variant keys as strings.
+For role or file access, test an assigned user, an unrelated user, a renamed
+role and a revoked assignment. For new uniqueness rules, identify the
+single-record consumer and verify archival and restoration.
+
 ## Process
 
 1. **Update status to "In Dev"**:

@@ -1,4 +1,3 @@
-import { defaultSocialModulePersonalAssistantVariant } from "@sps/file-storage/models/file/sdk/model";
 import { getHttpErrorType } from "@sps/backend-utils";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -38,7 +37,7 @@ export class Handler {
         requestId: "requestId" in data ? data.requestId : undefined,
         expectedVersion:
           "expectedVersion" in data ? data.expectedVersion : undefined,
-        defaultFileVariant: defaultSocialModulePersonalAssistantVariant,
+        defaultFileVariant: "default-social-module-personal-assistant",
       });
 
       return c.json({ data: result });

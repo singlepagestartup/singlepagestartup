@@ -149,7 +149,6 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   route: "/subjects",
-  STORE_EMPLOYEE_CHAT_VARIANT: "store-employee",
 }));
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => {

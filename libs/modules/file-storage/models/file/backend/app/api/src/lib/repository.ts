@@ -13,10 +13,7 @@ import {
 import {
   publicationImageDirectory,
   publicationDownloadDirectory,
-  publicPublicationDownloadVariant,
   publicationVideoDirectory,
-  publicPublicationVideoVariant,
-  publicPublicationImageVariant,
   route,
 } from "@sps/file-storage/models/file/sdk/model";
 import {
@@ -44,8 +41,15 @@ export type TCommerceReceiptGuard = (
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  mediaTypeProjection(alias: string) {
+    return this.scopedProjection(alias, undefined, false, null, {
+      id: Table.id,
+      mimeType: Table.mimeType,
+    });
+  }
+
   publicationImageScope?: {
-    condition: SQL;
+    condition: (id: typeof Table.id, variant: typeof Table.variant) => SQL;
     track: (db: Repository["db"]) => Promise<void>;
   };
 
@@ -62,11 +66,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
           // Only the separately authorized deleted collection can reach it.
           isNotNull(Table.deletedAt),
           and(
-            ne(Table.variant, publicPublicationImageVariant),
-            ne(Table.variant, publicPublicationVideoVariant),
-            ne(Table.variant, publicPublicationDownloadVariant),
+            ne(Table.variant, "publication-inline-image"),
+            ne(Table.variant, "publication-inline-video"),
+            ne(Table.variant, "publication-inline-download"),
           ),
-          this.publicationImageScope.condition,
+          this.publicationImageScope.condition(Table.id, Table.variant),
         )
       : undefined;
   }

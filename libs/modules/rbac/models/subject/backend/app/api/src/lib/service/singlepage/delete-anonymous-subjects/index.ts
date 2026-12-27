@@ -9,7 +9,6 @@ import { IModel } from "@sps/rbac/models/subject/sdk/model";
  * Only ordinary visitor subjects are cleaned up. Agent, hidden and every other
  * project-defined variant stays out of the candidate query.
  */
-export const ANONYMOUS_SUBJECT_VARIANT = "default";
 
 export interface IRetentionBlocker {
   reason: string;
@@ -78,7 +77,7 @@ export class Service {
             {
               column: "variant",
               method: "eq",
-              value: ANONYMOUS_SUBJECT_VARIANT,
+              value: "default",
             },
             {
               column: "updatedAt",

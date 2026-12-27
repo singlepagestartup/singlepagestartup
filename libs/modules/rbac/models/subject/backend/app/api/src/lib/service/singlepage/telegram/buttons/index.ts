@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { v5 } from "uuid";
 import { z } from "zod";
 import type { IModel as Action } from "@sps/social/models/action/sdk/model";
-import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model";
+
 import type { Service as Subject } from "../../index";
 import { TelegramMessageDelivery } from "../../../startup/telegram/message-delivery";
 import { ownsTelegramAccount } from "../../ecommerce/customer-work/delivery";
@@ -208,7 +208,7 @@ export class TelegramButtons {
         });
         if (existing) {
           if (
-            existing.variant !== CHAT_BUTTON_ACTION_VARIANT ||
+            existing.variant !== "chat-button" ||
             !isDeepStrictEqual(existing.payload?.input, choice) ||
             existing.payload?.placement !==
               this.subject.chatInput.placement(placement) ||

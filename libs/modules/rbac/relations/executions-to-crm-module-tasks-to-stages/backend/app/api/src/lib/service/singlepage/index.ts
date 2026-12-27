@@ -13,6 +13,16 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  hasReadCompletedWork(
+    ...args: Parameters<Repository["hasReadCompletedWork"]>
+  ) {
+    return this.repository.hasReadCompletedWork(...args);
+  }
+
+  acceptedWork(...args: Parameters<Repository["acceptedWork"]>) {
+    return this.repository.acceptedWork(...args);
+  }
+
   declare repository: Repository;
 
   hasTerminalMessageWork(eventId: string) {

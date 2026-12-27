@@ -90,7 +90,10 @@ function fixture() {
           params: { filters: { and: { column: string; value: string }[] } };
         }) => {
           const [filter] = params.filters.and;
-          if (filter.column === "subjectId" && filter.value === task.customerId) {
+          if (
+            filter.column === "subjectId" &&
+            filter.value === task.customerId
+          ) {
             return [
               {
                 subjectId: task.customerId,
@@ -162,8 +165,17 @@ function fixture() {
 }
 
 it("reauthorizes Exa on the assigned pending CRM event in the actual work tool path", async () => {
-  const { service, input, profile, open, read, callTool, grants, memberships, task } =
-    fixture();
+  const {
+    service,
+    input,
+    profile,
+    open,
+    read,
+    callTool,
+    grants,
+    memberships,
+    task,
+  } = fixture();
   profile.allowedMcpServerIds = ["exa"];
   open.mockResolvedValueOnce({
     catalog: {
@@ -357,10 +369,8 @@ function senderMessage(assigneeKind: "ai" | "human") {
         ],
       },
     },
-    repository: {
-      recentConsultationMessages: async () => [],
-      withSubjectLock: async (_, use) => use(),
-    },
+    workspaceRead: { recentConsultationMessages: async () => [] },
+    repository: { withSubjectLock: async (_, use) => use() },
     modules: {
       crm: {
         task: {
@@ -398,7 +408,11 @@ function senderMessage(assigneeKind: "ai" | "human") {
         chatsToMessages: { create: async () => {} },
         threadsToMessages: {
           find: async () => [...savedPlacements],
-          append: async ({ data }: { data: (typeof savedPlacements)[number] }) => {
+          append: async ({
+            data,
+          }: {
+            data: (typeof savedPlacements)[number];
+          }) => {
             savedPlacements.push(data);
           },
         },
@@ -454,7 +468,15 @@ it("keeps the first consultation sender credential on a delivery retry", async (
           async get({ prefix, key }: { prefix: string; key: string }) {
             return records.get(JSON.stringify([prefix, key])) ?? null;
           }
-          async set({ prefix, key, value }: { prefix: string; key: string; value: string }) {
+          async set({
+            prefix,
+            key,
+            value,
+          }: {
+            prefix: string;
+            key: string;
+            value: string;
+          }) {
             records.set(JSON.stringify([prefix, key]), value);
             return "OK";
           }
@@ -469,13 +491,15 @@ it("keeps the first consultation sender credential on a delivery retry", async (
     jest.dontMock("@sps/providers-kv");
   }
   save.mockImplementation(session.save.bind(session));
-  const { signJwt } = jest.requireActual<typeof import("@sps/backend-utils")>(
-    "@sps/backend-utils",
-  );
-  const issue = () => signJwt(
-    { subjectId: "buyer", type: "access", lifetimeInSeconds: 60 },
-    "scope-test-jwt",
-  );
+  const { signJwt } =
+    jest.requireActual<typeof import("@sps/backend-utils")>(
+      "@sps/backend-utils",
+    );
+  const issue = () =>
+    signJwt(
+      { subjectId: "buyer", type: "access", lifetimeInSeconds: 60 },
+      "scope-test-jwt",
+    );
   const firstAccess = await issue();
   const secondAccess = await issue();
   await service.execute("buyer", command, firstAccess);
@@ -492,8 +516,15 @@ it("keeps the first consultation sender credential on a delivery retry", async (
 });
 
 it("saves a buyer message during human takeover when MCP session storage is unavailable", async () => {
-  const { service, command, message, activity, savedMessages, savedPlacements, save } =
-    senderMessage("human");
+  const {
+    service,
+    command,
+    message,
+    activity,
+    savedMessages,
+    savedPlacements,
+    save,
+  } = senderMessage("human");
   save.mockClear().mockRejectedValue(new Error("Session storage unavailable"));
   await expect(
     service.execute("buyer", command, "buyer-access"),

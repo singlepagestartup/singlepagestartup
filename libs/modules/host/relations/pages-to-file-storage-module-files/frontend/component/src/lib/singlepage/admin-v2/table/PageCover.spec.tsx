@@ -48,9 +48,7 @@ jest.mock("@sps/shared-frontend-components/singlepage/admin-v2/table", () => ({
     return <div>Files table</div>;
   },
 }));
-jest.mock("@sps/file-storage/models/file/sdk/model", () => ({
-  privatePublicationFileVariant: "publication-protected",
-}));
+jest.mock("@sps/file-storage/models/file/sdk/model", () => ({}));
 jest.mock("@sps/file-storage/models/file/sdk/client", () => ({
   api: {
     create: () => ({ mutate: upload }),

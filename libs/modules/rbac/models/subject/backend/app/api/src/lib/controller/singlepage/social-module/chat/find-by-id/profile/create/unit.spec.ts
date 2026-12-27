@@ -54,6 +54,8 @@ function createService(props: { agentVariant?: string } = {}) {
     repository: {
       withChatSettingsLock: (_id: string, task: () => Promise<unknown>) =>
         task(),
+    },
+    chatHistoryRead: {
       chatPlacementTime: async () => new Date("2026-03-01T10:00:00Z"),
     },
     protectedContent: {
