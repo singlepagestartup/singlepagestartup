@@ -3,10 +3,18 @@ import {
   type IArticleCreateInput,
   type IArticleCreateResult,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
-import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
+import { route as authorsRoute } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
+import { route as categoriesRoute } from "@sps/blog/relations/categories-to-articles/sdk/model";
+import {
+  route as articlesRoute,
+  type IModel as IArticle,
+} from "@sps/blog/models/article/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
 export type IDependencies = SubjectServiceDependencies<
-  "repository" | "findById" | "socialModuleProfileOwnershipEnsure"
+  | "protectedContent"
+  | "repository"
+  | "findById"
+  | "socialModuleProfileOwnershipEnsure"
 >;
 export class Service {
   constructor(readonly service: IDependencies) {}
@@ -140,23 +148,32 @@ export class Service {
                 variant: "default",
               },
             });
-            await this.service.modules.social.profilesToBlogModuleArticles.create(
-              {
-                data: {
-                  profileId: profile.id,
-                  blogModuleArticleId: article.id,
-                  variant: "default",
+            const authorLink =
+              await this.service.modules.social.profilesToBlogModuleArticles.create(
+                {
+                  data: {
+                    profileId: profile.id,
+                    blogModuleArticleId: article.id,
+                    variant: "default",
+                  },
                 },
-              },
-            );
-            if (input.categoryId)
-              await this.service.modules.blog.categoriesToArticles.create({
-                data: {
-                  categoryId: input.categoryId,
-                  articleId: article.id,
-                  variant: "default",
-                },
-              });
+              );
+            const paths = [
+              articlesRoute + "/" + article.id,
+              authorsRoute + "/" + authorLink.id,
+            ];
+            if (input.categoryId) {
+              const categoryLink =
+                await this.service.modules.blog.categoriesToArticles.create({
+                  data: {
+                    categoryId: input.categoryId,
+                    articleId: article.id,
+                    variant: "default",
+                  },
+                });
+              paths.push(categoriesRoute + "/" + categoryLink.id);
+            }
+            await this.service.protectedContent.issueRecordPermissions(paths);
           }
           const author = (
             await this.service.modules.social.profile.authorFind({

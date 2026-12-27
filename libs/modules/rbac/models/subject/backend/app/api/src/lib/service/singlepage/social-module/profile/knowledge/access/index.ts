@@ -1,3 +1,5 @@
+import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model/src/lib/route";
+import { Service as ProfileGrants } from "../../../../../startup/social-module/profile/grants";
 import { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import { Service as RoleService } from "@sps/rbac/models/role/backend/app/api/src/lib/service";
 import { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
@@ -25,7 +27,7 @@ export function getSocialProfileKnowledgePermissionDescriptors(
   props: IEnsureSocialProfileKnowledgeAccessProps,
 ): IKnowledgePermissionDescriptor[] {
   const chatProfilesPath = [
-    "/api/rbac/subjects",
+    subjectRoute,
     props.ownerRbacSubjectId,
     `social-module/profiles/${props.employeeChat?.actorProfileId ?? "[social.profiles.id]"}`,
     `chats/${props.employeeChat?.chatId ?? "[social.chats.id]"}`,
@@ -135,29 +137,53 @@ export class Service {
       );
     }
 
-    const roleSlug = props.employeeChat
-      ? `store-employee-chat-${props.employeeChat.chatId}-profile-manager`
-      : `social-profile-${props.socialModuleProfileId}-knowledge-owner`;
+    return this.role.withGrantLock(props.ownerRbacSubjectId, () =>
+      this.ensureLocked(props),
+    );
+  }
+
+  private async ensureLocked(props: IEnsureSocialProfileKnowledgeAccessProps) {
+    const descriptors = getSocialProfileKnowledgePermissionDescriptors(props);
+    const manager = props.ownerRbacSubjectId;
+    const grants = new ProfileGrants({
+      role: this.role,
+      subjectsToRoles: this.subjectsToRoles,
+      permission: this.permission,
+      rolesToPermissions: this.rolesToPermissions,
+    });
+    const assigned = await grants.assigned(manager);
+    const existing = await grants.exclusive(
+      manager,
+      assigned
+        .filter(
+          (item) =>
+            item.method === "PATCH" &&
+            descriptors.some(
+              (d) => d.method === item.method && d.path === item.path,
+            ),
+        )
+        .map((item) => item.roleId),
+    );
+    const slug = props.employeeChat
+      ? `store-employee-chat-${props.employeeChat.chatId}-profile-manager-${manager}`
+      : `social-profile-${props.socialModuleProfileId}-knowledge-owner-${manager}`;
     const title = props.employeeChat
       ? `Profile manager for store employee chat ${props.employeeChat.chatId}`
       : `Knowledge owner for social.profile ${props.socialModuleProfileId}`;
-    const role = await this.ensureEntity({
-      service: this.role,
-      filters: [{ column: "slug", method: "eq", value: roleSlug }],
-      data: {
-        title,
-        slug: roleSlug,
-        variant: "default",
-        availableOnRegistration: false,
-      },
-      entityName: "rbac.role",
-    });
+    const role =
+      existing ??
+      (await this.role.create({
+        data: {
+          title,
+          slug,
+          variant: "default",
+          availableOnRegistration: false,
+        },
+      }));
 
     const permissions: Array<Record<string, any>> = [];
 
-    for (const descriptor of getSocialProfileKnowledgePermissionDescriptors(
-      props,
-    )) {
+    for (const descriptor of descriptors) {
       const permission = await this.ensureEntity({
         service: this.permission,
         filters: [

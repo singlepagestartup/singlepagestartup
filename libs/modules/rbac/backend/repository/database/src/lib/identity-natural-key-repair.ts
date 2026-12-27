@@ -173,7 +173,7 @@ function inspectionQuery(tables: IIdentityNaturalKeyRepairTables) {
 }
 
 async function inspect(
-  sql: postgres.Sql,
+  sql: postgres.TransactionSql,
   tables: IIdentityNaturalKeyRepairTables,
 ): Promise<IIdentityNaturalKeyCounts> {
   const [row] = await sql.unsafe<IInspectionRow[]>(inspectionQuery(tables));
@@ -187,7 +187,7 @@ async function inspect(
 }
 
 async function inspectDiagnostics(
-  sql: postgres.Sql,
+  sql: postgres.TransactionSql,
   tables: IIdentityNaturalKeyRepairTables,
 ): Promise<IIdentityNaturalKeyDiagnostics> {
   const identities = await sql.unsafe<IDuplicateIdentityRow[]>(`

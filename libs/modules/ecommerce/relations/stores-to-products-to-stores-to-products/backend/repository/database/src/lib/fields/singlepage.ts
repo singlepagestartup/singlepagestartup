@@ -14,4 +14,8 @@ export const fields = {
     .$type<"first" | "each">()
     .notNull()
     .default("first"),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

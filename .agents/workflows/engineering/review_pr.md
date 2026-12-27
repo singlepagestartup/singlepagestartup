@@ -160,7 +160,7 @@ cannot represent. Cite the applicable shared component in the finding.
 
 ## Dependency boundaries
 
-For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
+Review backend changes against the [backend implementation contract](../../contracts/engineering/backend-code-style.md).
 
 Read `.agents/contracts/engineering/module-dependencies.md` and check changed
 modules against its confirmed top-to-bottom order. For each cross-module import
@@ -413,6 +413,12 @@ destination. Distinguish a traced path from a request observed in the browser.
 
 ### Blocking domain architecture findings
 
+Trace each new rule to the component that already owns the behavior. Block
+duplicate checks, writes and cleanup across layers, including database triggers.
+For RBAC Permission, check the agreed permission model and the scope of the
+task. Block changes to grant semantics or special handling in dump, seed or
+authorization unless the task explicitly calls for that change.
+
 For every changed relation, name its two endpoints and match them to the
 persisted columns, including references carried in text, arrays or JSON.
 Block a third participant on the row. When the association itself is an
@@ -453,6 +459,21 @@ until the fix is verified or the developer explicitly accepts a documented,
 scoped exception. An unanswered evidence question remains open. Passing tests,
 an import scan or a reply in the review thread do not resolve a verified
 architectural finding.
+
+### Service boundaries and grants
+
+- Trace cross-model operations through the effective services, including
+  aggregate reads, authorization and side effects. Check the result with
+  a Startup replacement. Flag a foreign table read or repository call
+  even if both entities belong to the same module.
+- Check every fixed variant key is a literal string and each SDK registry
+  is an array of strings. Keep business variants out of shared helpers.
+- Require stored Subject assignments and live Role and Permission links
+  for protected access. Verify a renamed role still works and a matching
+  slug or file variant alone gives no access.
+- For each single-row constraint, identify the consumer that depends on
+  it. Test multiple owners, assistants across stores and restore conflicts
+  where they apply.
 
 ### Service ownership and transport changes
 

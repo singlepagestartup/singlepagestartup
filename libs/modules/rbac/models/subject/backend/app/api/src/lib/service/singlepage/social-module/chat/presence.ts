@@ -12,7 +12,7 @@ interface IThreadPresence {
 export class Service {
   constructor(
     private readonly subject: SubjectServiceDependencies<
-      "repository" | "crmWorkspace"
+      "chatHistoryRead" | "repository" | "crmWorkspace"
     >,
     private readonly sockets = recipientSockets,
   ) {}
@@ -36,7 +36,7 @@ export class Service {
         )),
       ];
     }
-    const members = await this.subject.repository.threadPresenceMembers(
+    const members = await this.subject.chatHistoryRead.threadPresenceMembers(
       scope,
       allowedProfiles,
     );

@@ -55,6 +55,13 @@ export async function revokeChatAccess(page) {
   await button(dialog, "Закрыть настройки").click();
 }
 
+export async function deleteHistoryChat(page) {
+  await button(page, "Настройки чата").click();
+  await button(page, "Удалить чат").click();
+  await button(page, "Delete chat").click();
+  await page.waitForURL("**/social/chats");
+}
+
 export async function sendChatMessage(page, text, attachment) {
   if (attachment) {
     const [picker] = await Promise.all([
@@ -75,6 +82,10 @@ export async function closeChatAttachment(page) {
 
 function timeline(page) {
   return page.getByRole("log", { name: "Сообщения" });
+}
+
+export async function readThreadMessages(page) {
+  return timeline(page).getByRole("article").allInnerTexts();
 }
 
 export async function readChatHistory(page) {

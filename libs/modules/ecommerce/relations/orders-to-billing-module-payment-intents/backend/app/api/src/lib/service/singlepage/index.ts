@@ -12,7 +12,6 @@ import {
   type FindServiceProps,
 } from "@sps/shared-backend-api";
 import {
-  walletCheckoutVariant,
   type IPurchaseSnapshot,
   type IAcceptedPurchaseTerms,
 } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
@@ -39,12 +38,37 @@ interface IWritablePurchaseSnapshot extends IAcceptedPurchaseTerms {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  declare repository: Repository;
+
+  hasOrderPayments(orderId: string, includeUnpaid = false) {
+    return this.repository.hasOrderPayments(orderId, includeUnpaid);
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (record.variant === "wallet-checkout") {
+      throw new Error(
+        "Permission error. Wallet checkout payment links are server managed",
+      );
+    }
+    if (
+      (await this.repository.hasDepositWallet(record.id)) ||
+      record.depositCreditedAt
+    ) {
+      throw new Error(
+        "Permission error. The accepted wallet deposit cannot be deleted",
+      );
+    }
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
 
   constructor(
-    @inject(DI.IRepository) readonly repository: Repository,
+    @inject(DI.IRepository) repository: Repository,
     @inject(OrdersToBillingModulePaymentIntentsDI.IAttributeService)
     readonly attribute: Pick<AttributeService, "update">,
   ) {
@@ -202,7 +226,7 @@ export class Service extends CRUDService<IModel> {
   }
 
   protected override async insert(data: IInsertSchema) {
-    if (data.variant === walletCheckoutVariant) {
+    if (data.variant === "wallet-checkout") {
       throw new Error(
         "Permission error. Only wallet checkout can prepare its payment",
       );
@@ -263,7 +287,7 @@ export class Service extends CRUDService<IModel> {
     data: Record<string, unknown>;
   }) {
     if (
-      props.data.variant === walletCheckoutVariant ||
+      props.data.variant === "wallet-checkout" ||
       (await this.repository.isWalletCheckoutLink(props.id))
     ) {
       throw new Error(
@@ -350,20 +374,6 @@ export class Service extends CRUDService<IModel> {
       }
       return (await this.withAcceptedSelections([row]))[0];
     });
-  }
-
-  override async delete(props: { id: string }) {
-    if (await this.repository.isWalletCheckoutLink(props.id)) {
-      throw new Error(
-        "Permission error. Wallet checkout payment links are server managed",
-      );
-    }
-    if ((await this.walletsByAllocation([props.id])).has(props.id)) {
-      throw new Error(
-        "Permission error. The accepted wallet deposit cannot be deleted",
-      );
-    }
-    return super.delete(props);
   }
 
   /** The order owner holds its fulfillment lock while applying the matching wallet credit. */

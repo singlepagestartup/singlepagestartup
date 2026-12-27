@@ -378,7 +378,9 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof workspace.useCommand>);
   jest
     .mocked(subjectApi.ecommerceModuleOfferCreate)
-    .mockReturnValue({} as ReturnType<typeof subjectApi.ecommerceModuleOfferCreate>);
+    .mockReturnValue(
+      {} as ReturnType<typeof subjectApi.ecommerceModuleOfferCreate>,
+    );
   providerConnections.mockReturnValue({
     data: {
       connections: [],
@@ -1875,4 +1877,13 @@ it("serves the store editor at settings and reserves editing for catalog manager
     "page",
   );
   expect(providerConnections).not.toHaveBeenCalled();
+});
+
+beforeAll(() => {
+  // TipTap measures the selection on focus. jsdom has no layout engine.
+  Object.defineProperties(Range.prototype, {
+    getClientRects: { value: () => [], configurable: true },
+    getBoundingClientRect: { value: () => new DOMRect(), configurable: true },
+  });
+  HTMLElement.prototype.scrollIntoView = jest.fn();
 });

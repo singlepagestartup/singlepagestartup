@@ -8,6 +8,13 @@
       "when": 1737754272273,
       "tag": "0000_even_morlun",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151266226,
+      "tag": "0001_cute_vance_astro",
+      "breakpoints": true
     }
   ]
 }

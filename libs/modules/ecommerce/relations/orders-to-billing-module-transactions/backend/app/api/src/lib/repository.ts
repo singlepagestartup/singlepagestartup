@@ -1,15 +1,13 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import {
-  Table,
-  bankQuoteConfirmationVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Line } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
@@ -19,6 +17,18 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async hasOrderTransactions(orderId: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "orderId", method: "eq", value: orderId }],
+    });
+    const [record] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(eq(Table.orderId, orderId))
+      .limit(1);
+    return Boolean(record);
+  }
+
   async acceptedBankQuotes(receiptIds: string[]) {
     if (!receiptIds.length) {
       return [];
@@ -36,7 +46,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Table, eq(Table.orderId, Order.id))
       .where(
         and(
-          eq(Table.variant, bankQuoteConfirmationVariant),
+          activeRecord(Table),
+          eq(Table.variant, "bank-quote-confirmation"),
           inArray(Table.transactionId, receiptIds),
           sql`${Order.status} <> 'duplicate'`,
           isNotNull(Order.bankQuote),
@@ -76,7 +87,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(LineTransactions)
       .innerJoin(Line, eq(Line.id, LineTransactions.ordersToProductsId))
-      .where(eq(LineTransactions.variant, "allocation"))
+      .where(
+        and(
+          activeRecord(LineTransactions),
+          eq(LineTransactions.variant, "allocation"),
+        ),
+      )
       .as("line_allocations");
     return this.db
       .selectDistinct({
@@ -91,6 +107,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         Reservations,
         and(
+          activeRecord(Reservations),
           eq(Reservations.variant, "allocation"),
           eq(Reservations.sourceTransactionId, Table.transactionId),
         ),
@@ -104,6 +121,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .where(
         and(
+          activeRecord(Table),
           inArray(Table.variant, input.variants),
           input.orderId ? eq(Table.orderId, input.orderId) : undefined,
           input.receiptIds
@@ -128,12 +146,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         Wallets,
         and(
+          activeRecord(Wallets),
           eq(Wallets.transactionId, Reservations.targetTransactionId),
           eq(Wallets.variant, "provider"),
         ),
       )
       .where(
         and(
+          activeRecord(Reservations),
           eq(Reservations.variant, "settlement"),
           eq(Reservations.sourceTransactionId, transactionId),
         ),
@@ -141,10 +161,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return source;
   }
   async lineOrderId(id: string) {
+    await trackRepositoryRead(Line, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [line] = await this.db
       .select({ orderId: Line.orderId })
       .from(Line)
-      .where(eq(Line.id, id));
+      .where(and(activeRecord(Line), eq(Line.id, id)));
     return line?.orderId;
   }
   withReceipt<T>(id: string, run: () => Promise<T>): Promise<T> {

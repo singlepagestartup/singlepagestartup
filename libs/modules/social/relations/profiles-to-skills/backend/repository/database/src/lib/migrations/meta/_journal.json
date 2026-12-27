@@ -8,6 +8,13 @@
       "when": 1779659277691,
       "tag": "0000_late_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151251584,
+      "tag": "0001_fine_the_santerians",
+      "breakpoints": true
     }
   ]
 }

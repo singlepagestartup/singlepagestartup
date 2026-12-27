@@ -1,10 +1,5 @@
 export type JsonValue =
-  | null
-  | string
-  | number
-  | boolean
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
 export interface IRecord {
   metadata: JsonValue;
@@ -19,6 +14,7 @@ export interface IRecord {
   allowedMcpServerIds: JsonValue[];
   adminTitle: string;
   slug: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

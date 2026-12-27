@@ -5,11 +5,10 @@ import { injectFromBase, injectable } from "inversify";
 import { CRUDService, parseFilterGroups } from "@sps/shared-backend-api";
 import { createServices as createEcommerceServices } from "@sps/ecommerce/backend/app/api/src/lib/services";
 import { createService as createEventExecutions } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { createService as createStoreGrants } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
 import { createTaskEvents } from "../../../startup/crm/task/stages";
 import { createServices as createSocialServices } from "@sps/social/backend/app/api/src/lib/services";
 import { createServices as createCrmServices } from "@sps/crm/backend/app/api/src/lib/services";
-import { Table } from "@sps/crm/models/task/backend/repository/database";
+import type { ISelectSchema as TRawTask } from "@sps/crm/models/task/backend/repository/database";
 import {
   serviceFunnelAssignee,
   type TActorKind,
@@ -77,7 +76,6 @@ import {
 } from "./utils";
 
 type TTask = { [K in keyof ITaskWorkflow]: ITaskWorkflow[K] };
-type TRawTask = typeof Table.$inferSelect;
 type TTaskPatch = Partial<TTask>;
 type TServiceManagerCheck = (
   actorId: string,
@@ -146,7 +144,13 @@ export class Service extends CRUDService<TTask> {
 
   private canManageService?: TServiceManagerCheck;
 
-  configureServiceManager(check: TServiceManagerCheck) {
+  private humanStoreOwnerIds?: (storeId: string) => Promise<string[]>;
+
+  configureServiceManager(
+    check: TServiceManagerCheck,
+    owners?: (storeId: string) => Promise<string[]>,
+  ) {
+    this.humanStoreOwnerIds = owners;
     this.canManageService = check;
   }
 
@@ -185,7 +189,7 @@ export class Service extends CRUDService<TTask> {
         primaryOnly: true,
       }),
       this.participants.getForTasks(ids),
-      this.ecommerce.ordersToCrmModuleTasks.repository.commerce(ids),
+      this.ecommerce.ordersToCrmModuleTasks.commerce(ids),
     ]);
     const scopesById = new Map(scopes.map((scope) => [scope.taskId, scope]));
     const primaryById = new Map<string, ITaskEventDetail>();
@@ -248,11 +252,10 @@ export class Service extends CRUDService<TTask> {
       column === "offerId" ||
       column === "productId"
     ) {
-      const rows =
-        await this.ecommerce.ordersToCrmModuleTasks.repository.byCommerce(
-          column,
-          [value],
-        );
+      const rows = await this.ecommerce.ordersToCrmModuleTasks.byCommerce(
+        column,
+        [value],
+      );
       return rows.map((row) => row.taskId);
     }
     return undefined;
@@ -508,7 +511,7 @@ export class Service extends CRUDService<TTask> {
       return task;
     }
     const executions = this.appAssembly.getOrCreate(createEventExecutions);
-    const accepted = await executions.repository.acceptedWork({
+    const accepted = await executions.acceptedWork({
       eventKind:
         event?.kind === "stage-entry" || event?.kind === "customer-work-resumed"
           ? event.kind
@@ -659,7 +662,7 @@ export class Service extends CRUDService<TTask> {
     if (data.search) {
       const needle = data.search.toLowerCase();
       const commerce =
-        await this.ecommerce.ordersToCrmModuleTasks.repository.commerce(ids);
+        await this.ecommerce.ordersToCrmModuleTasks.commerce(ids);
       searchIds = [...people]
         .filter(([, person]) => person.customerId.includes(needle))
         .map(([id]) => id);
@@ -711,10 +714,7 @@ export class Service extends CRUDService<TTask> {
       offerIds?: string[];
     },
   ) {
-    await this.ecommerce.ordersToCrmModuleTasks.repository.lockOrder(
-      storeId,
-      orderId,
-    );
+    await this.ecommerce.ordersToCrmModuleTasks.lockOrder(storeId, orderId);
     const ecommerce = this.ecommerce;
     const [relation] = await ecommerce.storesToOrders.find({
       params: {
@@ -935,17 +935,15 @@ export class Service extends CRUDService<TTask> {
       }
       if (funnel.kind === "individual-service" && !employeeTraining) {
         const agent = serviceFunnelAssignee(funnel.definition);
-        let managerId = await createStoreGrants(
-          this.appAssembly,
-        ).repository.humanOwner(data.storeId);
+        const managers = (await this.humanStoreOwnerIds?.(data.storeId)) ?? [];
         if (
-          !managerId &&
+          !managers.length &&
           data.actorId !== data.customerId &&
           (await this.canManageService?.(data.actorId, data))
         ) {
-          managerId = data.actorId;
+          managers.push(data.actorId);
         }
-        const subjectIds = [agent, managerId].filter((id): id is string =>
+        const subjectIds = [agent, ...managers].filter((id): id is string =>
           Boolean(id),
         );
         await this.participants.linkParticipants(row.id, subjectIds);
@@ -1217,7 +1215,7 @@ export class Service extends CRUDService<TTask> {
       this.funnel(task),
       this.findById({ id: orderTaskId }),
       this.ecommerce.order.findById({ id: orderId }),
-      this.ecommerce.ordersToCrmModuleTasks.repository.consultationForOrderTask(
+      this.ecommerce.ordersToCrmModuleTasks.consultationForOrderTask(
         orderTaskId,
         task.id,
         orderId,
@@ -1889,7 +1887,7 @@ export class Service extends CRUDService<TTask> {
             offerId: data.offerId,
           },
         );
-      await this.ecommerce.ordersToCrmModuleTasks.repository.attachOffer(
+      await this.ecommerce.ordersToCrmModuleTasks.attachOffer(
         task.id,
         data.offerId,
       );
@@ -1903,7 +1901,7 @@ export class Service extends CRUDService<TTask> {
       await this.validateOrder(task.storeId, data.orderId, {
         offerIds: task.offerIds,
       });
-      await this.ecommerce.ordersToCrmModuleTasks.repository.attachOrder(
+      await this.ecommerce.ordersToCrmModuleTasks.attachOrder(
         task.id,
         data.orderId,
       );

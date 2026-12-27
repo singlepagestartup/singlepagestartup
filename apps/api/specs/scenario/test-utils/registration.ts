@@ -1,3 +1,4 @@
+import { purgeFixture } from "../../../../../tools/testing/purge-fixture";
 import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { App } from "@sps/rbac/backend/app/api/src/lib/app";
@@ -87,6 +88,6 @@ export async function registerLocalAccount({
       },
     );
   } finally {
-    await subject.module.action.delete({ id: challengeId });
+    await purgeFixture(subject.module.action.repository, challengeId);
   }
 }

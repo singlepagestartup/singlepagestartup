@@ -1,13 +1,15 @@
 import { createModules } from "@sps/knowledge/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type IDeleteRecord } from "@sps/shared-backend-api";
 import { Table } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
 import type { Repository } from "../../repository";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
 type Relation = typeof Table.$inferSelect;
 export interface IFileRelationMutation {
-  action: "create" | "update" | "delete";
+  action: "create" | "update" | "delete" | "restore";
+  deletedAt?: string;
+  cascade?: boolean;
   id?: string;
   data?: Partial<typeof Table.$inferInsert>;
 }
@@ -47,7 +49,7 @@ export class Service extends CRUDService<Relation> {
     if (this.services.inTransaction) return super.update(props);
     return this.services.mutate({ action: "update", ...props });
   }
-  async delete(props: { id: string }): Promise<Relation> {
+  async delete(props: IDeleteRecord): Promise<Relation> {
     if (!this.services)
       throw new Error(
         "Configuration error. Knowledge file relation services are not configured.",
@@ -57,6 +59,21 @@ export class Service extends CRUDService<Relation> {
 
     return relation!;
   }
+  override async restore(
+    props: Parameters<Repository["restore"]>[0],
+  ): Promise<Relation> {
+    if (!this.services)
+      throw new Error(
+        "Configuration error. Knowledge file relation services are not configured.",
+      );
+    if (this.services.inTransaction) return super.restore(props);
+    const relation = await this.services.mutate({
+      action: "restore",
+      ...props,
+    });
+    return relation!;
+  }
+
   async findOrCreate(props: { data: any }) {
     const existing = await this.find({
       params: {

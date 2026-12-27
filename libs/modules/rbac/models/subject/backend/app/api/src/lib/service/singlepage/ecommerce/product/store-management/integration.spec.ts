@@ -4,6 +4,11 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
+import { bootstrap as bootstrapEcommerce } from "@sps/ecommerce/backend/app/api/src/lib/bootstrap";
+import {
+  route as offersRoute,
+  type IOfferQuote,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import {
   createAppAssembly,
@@ -33,6 +38,98 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) {
     kv.client.disconnect();
   }
+});
+
+it("quotes a new store product to guests and replaces its currency without accepting the old price", async () => {
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
+  const { service: subject } = await bootstrap(assembly);
+  const { app } = await bootstrapEcommerce(assembly);
+  const http = new Hono();
+  http.route("/api/ecommerce", app.hono);
+  const rollback = new Error("Roll back the store and its prices");
+  const result = withConsistencyTransaction(getDrizzle({}), async () => {
+    const owner = await subject.create({ data: {} });
+    const store = await subject.modules.ecommerce.store.create({
+      data: { title: { en: "Guest pricing" } },
+    });
+    await subject.recordAccess.createPublicReadPermission(
+      "/api/ecommerce/stores",
+      store.id,
+    );
+    await subject.module.subjectsToEcommerceModuleStores.create({
+      data: {
+        subjectId: owner.id,
+        ecommerceModuleStoreId: store.id,
+        variant: "owner",
+      },
+    });
+    const currencies = subject.modules.billing.currency;
+    const first = await currencies.create({
+      data: { slug: randomUUID(), title: "First currency", symbol: "X" },
+    });
+    const second = await currencies.create({
+      data: { slug: randomUUID(), title: "Second currency", symbol: "Y" },
+    });
+    for (const currency of [first, second]) {
+      await subject.recordAccess.createPublicReadPermission(
+        "/api/billing/currencies",
+        currency.id,
+      );
+    }
+    const { product, offer } = await subject.ecommerceCatalog.createOffer({
+      subjectId: owner.id,
+      data: {
+        storeId: store.id,
+        product: {
+          title: { en: "Video lessons" },
+          kind: "digital",
+          formula: "unit_price * quantity",
+        },
+        prices: [{ currencyId: first.id, amount: "12.50" }],
+      },
+    });
+    const quote = async (currencyId: string, quantity = 1) => {
+      const response = await http.request(`${offersRoute}/${offer.id}/quote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currencyId, quantity }),
+      });
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { data: IOfferQuote }).data;
+    };
+
+    expect((await quote("")).currencyIds).toEqual([first.id]);
+    const initial = await quote(first.id);
+    expect(initial.issues).toEqual([]);
+    expect(Number(initial.amount)).toBe(12.5);
+
+    const scope = { storeId: store.id, productId: product.id };
+    const detail = await subject.storeProducts.detail(owner.id, scope);
+    const [price] = detail.offers[0].prices;
+    await subject.storeProducts.update(owner.id, scope, {
+      language: "en",
+      offer: {
+        id: offer.id,
+        prices: [],
+        removedPrices: [
+          {
+            attributeId: price.attributeId,
+            currencyId: first.id,
+            expectedAmount: price.amount,
+          },
+        ],
+        newPrices: [{ currencyId: second.id, amount: "7.25" }],
+      },
+    });
+    expect((await quote("")).currencyIds).toEqual([second.id]);
+    expect((await quote(first.id)).amount).toBeNull();
+    const updated = await quote(second.id, 2);
+    expect(updated.issues).toEqual([]);
+    expect(Number(updated.amount)).toBe(14.5);
+    throw rollback;
+  });
+  await expect(result).rejects.toBe(rollback);
 });
 
 it("creates a multipart store product, isolates its feature edit and removes its public photo when PostgreSQL rejects the commit", async () => {

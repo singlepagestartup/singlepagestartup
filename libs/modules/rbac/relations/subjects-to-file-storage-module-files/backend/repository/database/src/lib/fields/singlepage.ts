@@ -17,4 +17,8 @@ export const fields = {
     .uuid("file_storage_file_id")
     .notNull()
     .references(() => FileStorageModuleFile.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

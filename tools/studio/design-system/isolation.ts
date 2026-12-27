@@ -41,6 +41,7 @@ const pureEntries = new Map([
     "libs/shared/ui/shadcn/src/lib/select/SearchMultiSelect.tsx",
   ],
   ...[
+    "alert-dialog",
     "sheet",
     "table",
     "tabs",
@@ -115,6 +116,11 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
     file ===
       path.join(
         root,
+        "libs/shared/frontend/components/src/lib/singlepage/admin/form/FormDialog.tsx",
+      ) ||
+    file ===
+      path.join(
+        root,
         "libs/shared/frontend/components/src/lib/singlepage/admin-v2/form/relations.tsx",
       ) ||
     [
@@ -129,6 +135,7 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
 
 export function isPureStudioExternal(specifier: string): boolean {
   return [
+    "@radix-ui/react-alert-dialog",
     "@radix-ui/react-checkbox",
     "@radix-ui/react-dialog",
     "@radix-ui/react-select",

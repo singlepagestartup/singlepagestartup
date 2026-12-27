@@ -5,7 +5,9 @@
  * Then: ownership limits edits and only the selected audience gains access.
  */
 import { createHash } from "node:crypto";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+
+import { Service as WidgetPlacements } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/app/api/src/lib/service";
+
 import {
   publicationCreateSchema,
   publicationUpdateSchema,
@@ -144,7 +146,12 @@ function fixture() {
     ...filePlacementRepository,
     privatePlacements: jest.fn(async (articleId: string) =>
       filePlacementRepository.rows.filter(
-        (row) => row.articleId === articleId && row.variant === "private",
+        (row) =>
+          row.articleId === articleId &&
+          files.rows.some(
+            (file) =>
+              file.id === row.fileStorageModuleFileId && file.privateDigest,
+          ),
       ),
     ),
     placementsForFiles: jest.fn(async (ids: string[]) =>
@@ -156,7 +163,11 @@ function fixture() {
   const widgets = {
     ...repository("widget"),
     privatePlacements: jest.fn(async (articleId) =>
-      widgets.rows.filter((row) => row.articleId === articleId),
+      widgets.rows
+        .filter((row) => row.articleId === articleId)
+        .sort(
+          (a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
+        ),
     ),
     placementsForWidget: jest.fn(async (id) =>
       widgets.rows.filter(
@@ -195,15 +206,51 @@ function fixture() {
         }
       },
     ),
+    reorderPrivatePlacements(articleId: string, ids: string[]) {
+      return WidgetPlacements.prototype.reorderPrivatePlacements.call(
+        {
+          repository: {
+            inTransaction: (run: () => Promise<void>) => run(),
+            privatePlacements: widgets.privatePlacements,
+            updatePrivatePlacement: ({
+              id,
+              articleId,
+              orderIndex,
+            }: {
+              id: string;
+              articleId: string;
+              orderIndex: number;
+            }) => {
+              if (
+                !widgets.rows.some(
+                  (row) => row.id === id && row.articleId === articleId,
+                )
+              ) {
+                return undefined;
+              }
+              return widgets.update({ id, data: { orderIndex } });
+            },
+          },
+        } as unknown as WidgetPlacements,
+        articleId,
+        ids,
+      );
+    },
   };
   const createAttachment = jest.fn(
-    async (articleId: string, upload: File, orderIndex: number) => {
+    async (
+      articleId: string,
+      upload: File,
+      orderIndex: number,
+      variant: string,
+      purpose?: "attachment" | "material",
+    ) => {
       const privateDigest = createHash("sha256")
         .update(new Uint8Array(await upload.arrayBuffer()))
         .digest("hex");
       const file = await files.create({
         data: {
-          variant: privatePublicationFileVariant,
+          variant,
           adminTitle: upload.name.trim(),
           mimeType: upload.type,
           privateDigest,
@@ -214,7 +261,7 @@ function fixture() {
           articleId,
           fileStorageModuleFileId: file.id,
           orderIndex,
-          variant: "private",
+          variant: purpose === "material" ? "publication-private" : "private",
         },
       });
       return file;
@@ -252,7 +299,7 @@ function fixture() {
     },
   );
   const findGrants = jest.fn(async (paths: string[], methods: string[]) => ({
-    permissions: paths.map((path) => ({ id: path, path })),
+    permissions: paths.map((path) => ({ id: path, path, method: "GET" })),
     links: [...grants].flatMap((entry) => {
       const [method, path, roleId] = entry.split(" ");
       if (methods.includes(method) && paths.includes(path)) {
@@ -272,10 +319,6 @@ function fixture() {
   );
   const subject = {
     repository: {
-      removeRecordPermissions: async (paths: string[]) => {
-        for (const entry of grants)
-          if (paths.includes(entry.split(" ")[1])) grants.delete(entry);
-      },
       withArticleFileLock: jest.fn((_keys, run) => run()),
     },
     isAuthorizedService: {
@@ -323,9 +366,18 @@ function fixture() {
       subjectsToBlogModuleArticles: owners,
       subjectsToFileStorageModuleFiles: fileOwners,
     },
-    authorPublicationProducts: { resolveRoles, revocationRoles },
+    authorPublicationProducts: {
+      resolveRoles,
+      attachRoles: resolveRoles,
+      revocationRoles,
+    },
     blogArticlePrivateFiles: { createAttachment },
     protectedContent: {
+      removeRecordPermissions: async (paths: string[]) => {
+        for (const entry of grants)
+          if (paths.includes(entry.split(" ")[1])) grants.delete(entry);
+      },
+
       issueRecordPermissions: async (paths: string[], roleIds: string[]) => {
         for (const path of paths) {
           for (const roleId of roleIds) {
@@ -370,6 +422,7 @@ function fixture() {
     resolveRoles,
     setRole,
     grants,
+    materials,
     replacePublicationMaterial,
   };
 }
@@ -413,6 +466,134 @@ it("lists multiple owned author profiles and limits every edit to both ownership
     variant: "default",
   });
   expect((await f.service.workspace(owner)).articles).toEqual([]);
+});
+
+it("accepts unfinished translations only while saving a draft and still validates rich text", () => {
+  const request = {
+    ...initial,
+    productId: null,
+    hidden: true,
+    description: {},
+  };
+  expect(publicationCreateSchema.parse(request)).toMatchObject({
+    hidden: true,
+    description: {},
+  });
+  const update = {
+    title: initial.title,
+    visibility: "public",
+    description: {},
+    hidden: true,
+  };
+  expect(publicationUpdateSchema.parse(update)).toMatchObject(update);
+  expect(
+    publicationUpdateSchema.safeParse({ ...update, hidden: false }).success,
+  ).toBe(false);
+  expect(
+    publicationCreateSchema.safeParse({ ...request, title: {} }).success,
+  ).toBe(false);
+  expect(
+    publicationCreateSchema.safeParse({
+      ...request,
+      description: { en: "bad json" },
+    }).success,
+  ).toBe(false);
+});
+
+it("retains a draft's paid audience but grants access to the article and protected records only on publication", async () => {
+  const f = fixture();
+  const draft = { ...initial, hidden: true };
+  const saved = await f.service.create(owner, draft);
+  const scope = { ...owner, articleId: saved.id };
+  const articlePath = "/api/blog/articles/" + saved.id;
+  expect(f.grants).toContain("GET " + articlePath + " personal-owner");
+  expect(await f.service.create(owner, draft)).toEqual(saved);
+  expect((await f.service.workspace(scope)).articles).toMatchObject([
+    { variant: "hidden", visibility: "private", productIds: ["one"] },
+  ]);
+  await expect(
+    f.service.workspace({ ...other, articleId: saved.id }),
+  ).rejects.toThrow("Publication is unavailable");
+  await f.service.widget(scope, {
+    orderIndex: 0,
+    title: { en: "Paid" },
+    description: body,
+  });
+  const withFile = await f.service.file(scope, {
+    file: new File(["private"], "notes.txt"),
+    orderIndex: 0,
+  });
+  const paths = [
+    ...widgetPaths(withFile.privateWidgets[0].placementId),
+    "/api/file-storage/files/" + withFile.privateFiles[0].id,
+  ];
+  const checkReader = (allowed: boolean) => {
+    for (const path of paths) {
+      expect(f.grants.has("GET " + path + " role-one")).toBe(allowed);
+    }
+  };
+  checkReader(false);
+  expect(await f.service.privateWidgetProductRoles(saved.id)).toEqual(
+    new Set(),
+  );
+  expect(await f.service.update(scope, initial)).toMatchObject({
+    variant: "hidden",
+  });
+  const published = await f.service.update(scope, {
+    ...initial,
+    hidden: false,
+  });
+  expect(published).toMatchObject({
+    variant: "publication-with-private-content",
+    productIds: ["one"],
+  });
+  expect(f.grants).not.toContain("GET " + articlePath + " personal-owner");
+  checkReader(true);
+  await f.service.update(scope, draft);
+  checkReader(false);
+  expect((await f.service.workspace(scope)).article).toMatchObject({
+    variant: "hidden",
+    productIds: ["one"],
+  });
+  await f.setRole(articlePath, ["GET"], "manual", true);
+  await expect(
+    f.service.update(scope, { ...initial, hidden: false }),
+  ).rejects.toThrow("Article access has changed");
+});
+
+it("reopens the same custom URL on retry and keeps search settings separate from the article card", async () => {
+  const f = fixture();
+  const input = {
+    ...initial,
+    slug: "summer-in-town",
+    seo: {
+      title: { en: "Search title" },
+      description: { en: "Search summary" },
+    },
+  };
+  const article = await f.service.create(owner, input);
+  const scope = { ...owner, articleId: article.id };
+  expect(article).toMatchObject({
+    slug: input.slug,
+    title: initial.title,
+    seo: input.seo,
+  });
+  expect(await f.service.create(owner, input)).toEqual(article);
+  await expect(
+    f.service.create(owner, {
+      ...input,
+      requestId: "d65c5582-d379-41b8-8bc0-4081014e8096",
+    }),
+  ).rejects.toThrow("slug");
+  const renamed = await f.service.update(scope, { ...initial, slug: "summer" });
+  expect(renamed).toMatchObject({
+    id: article.id,
+    slug: "summer",
+    seo: input.seo,
+  });
+  expect(
+    (await f.service.update(scope, { ...initial, seo: {} })).seo,
+  ).toBeUndefined();
 });
 
 it("replays the same audience set, preserves omitted edits and requires explicit replacements of multiple products", async () => {
@@ -533,6 +714,98 @@ it("checks all previous grants before removing a section and an unlisted product
   });
 });
 
+it("rejects edits and removals when the author owns the placement but lacks a grant on the widget", async () => {
+  const f = fixture();
+  const article = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: article.id };
+  const input = {
+    orderIndex: 0,
+    title: { en: "Other owner" },
+    description: body,
+  };
+  const saved = await f.service.widget(scope, input);
+  const [{ placementId }] = saved.privateWidgets;
+  const [, widget] = widgetPaths(placementId);
+  await f.setRole(widget, ["GET"], "personal-owner", false);
+  await expect(
+    f.service.update(scope, {
+      title: initial.title,
+      description,
+      visibility: "private",
+      orderedPlacementIds: [placementId],
+    }),
+  ).rejects.toThrow("Publication is unavailable");
+  await expect(
+    f.service.widget(scope, {
+      ...input,
+      placementId,
+      title: { en: "Must not replace the original" },
+    }),
+  ).rejects.toThrow("Publication is unavailable");
+  await expect(
+    f.service.update(scope, {
+      ...initial,
+      removedPlacementIds: [placementId],
+    }),
+  ).rejects.toThrow("Publication is unavailable");
+  await expect(f.service.delete({ ...scope, cascade: true })).rejects.toThrow(
+    "Publication is unavailable",
+  );
+  await f.setRole(widget, ["GET"], "personal-owner", true);
+  expect((await f.service.workspace(scope)).article).toEqual(saved);
+});
+
+it("opens the last private blocks together and refuses to discard a concurrent addition", async () => {
+  const f = fixture();
+  const saved = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: saved.id };
+  const draft = { orderIndex: 0, title: {}, description: body };
+  const first = await f.service.widget(scope, draft);
+  const second = await f.service.widget(scope, { ...draft, orderIndex: 1 });
+  const open = {
+    title: initial.title,
+    description: body,
+    visibility: "public" as const,
+    productIds: [],
+    removedPlacementIds: [first.privateWidgets[0].placementId],
+  };
+  await expect(f.service.update(scope, open)).rejects.toThrow(
+    "must remain private",
+  );
+  expect((await f.service.workspace(scope)).article).toEqual(second);
+  const result = await f.service.update(scope, {
+    ...open,
+    removedPlacementIds: second.privateWidgets.map(
+      ({ placementId }) => placementId,
+    ),
+  });
+  expect(result).toMatchObject({
+    visibility: "public",
+    productIds: [],
+    description: body,
+    privateWidgets: [],
+  });
+});
+
+it("never opens a standalone private attachment when the article becomes public", async () => {
+  const f = fixture();
+  const saved = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: saved.id };
+  const before = await f.service.file(scope, {
+    file: new File(["bytes"], "secret.txt"),
+    orderIndex: 0,
+  });
+  await expect(
+    f.service.update(scope, {
+      title: initial.title,
+      description,
+      visibility: "public",
+      productIds: [],
+    }),
+  ).rejects.toThrow("must remain private");
+  expect((await f.service.workspace(scope)).article).toEqual(before);
+});
+
 it("keeps the existing audience, files and other sections when removing a private continuation", async () => {
   const f = fixture();
   const saved = await f.service.create(owner, {
@@ -580,6 +853,62 @@ it("keeps the existing audience, files and other sections when removing a privat
   expect((await f.service.workspace(scope)).article).toEqual(updated);
 });
 
+it("saves a complete private section order after inserting and removing placements", async () => {
+  const f = fixture();
+  const article = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: article.id };
+  const input = {
+    title: { en: "Section" },
+    description: body,
+  };
+  const first = await f.service.widget(scope, { ...input, orderIndex: 0 });
+  const firstId = first.privateWidgets[0].placementId;
+  const second = await f.service.widget(scope, { ...input, orderIndex: 1 });
+  const secondId = second.privateWidgets[1].placementId;
+  const third = await f.service.widget(scope, { ...input, orderIndex: 2 });
+  const thirdId = third.privateWidgets[2].placementId;
+  const metadata = {
+    title: initial.title,
+    description,
+    visibility: "private" as const,
+  };
+  const placementIds = [thirdId, firstId];
+  await expect(
+    f.service.update(scope, { ...metadata, orderedPlacementIds: placementIds }),
+  ).rejects.toThrow("sections changed");
+  await expect(
+    f.service.update(scope, {
+      ...metadata,
+      orderedPlacementIds: [firstId, secondId, "another-article"],
+    }),
+  ).rejects.toThrow("sections changed");
+  expect((await f.service.workspace(scope)).article?.privateWidgets).toEqual(
+    third.privateWidgets,
+  );
+
+  const reordered = await f.service.update(scope, {
+    ...metadata,
+    removedPlacementIds: [secondId],
+    orderedPlacementIds: placementIds,
+  });
+  expect(
+    reordered.privateWidgets.map(({ placementId, orderIndex }) => ({
+      placementId,
+      orderIndex,
+    })),
+  ).toEqual([
+    { placementId: thirdId, orderIndex: 0 },
+    { placementId: firstId, orderIndex: 1 },
+  ]);
+  expect((await f.service.workspace(scope)).article).toEqual(reordered);
+  expect(
+    await f.service.update(scope, {
+      ...metadata,
+      orderedPlacementIds: placementIds,
+    }),
+  ).toEqual(reordered);
+});
+
 it("links only files from the author publication and preserves material across legacy edits and retries", async () => {
   const f = fixture();
   const article = await f.service.create(owner, initial);
@@ -597,6 +926,23 @@ it("links only files from the author publication and preserves material across l
   };
   const fileId = await addFile(article.id);
   const peerFileId = await addFile(peer.id);
+  const independent = await f.service.file(scope, {
+    orderIndex: 1,
+    file: new File(["standalone"], "independent.txt"),
+    purpose: "attachment",
+  });
+  const independentFile = independent.privateFiles[1];
+  const mediaUpload = {
+    orderIndex: 2,
+    file: new File(["media"], "media.jpg"),
+    purpose: "material" as const,
+  };
+  const uploaded = await f.service.file(scope, mediaUpload);
+  expect(uploaded.privateFiles[2]).toMatchObject({ purpose: "material" });
+  expect(await f.service.file(scope, mediaUpload)).toEqual(uploaded);
+  await expect(
+    f.service.file(scope, { ...mediaUpload, purpose: "attachment" }),
+  ).rejects.toThrow("position is already in use");
   const button = {
     title: { en: "Open" },
     url: "/notes",
@@ -633,11 +979,43 @@ it("links only files from the author publication and preserves material across l
   ).rejects.toThrow("material file is unavailable");
   expect((await f.service.workspace(scope)).article).toEqual(before);
 
+  await expect(
+    f.service.widget(scope, { ...input, title: { en: "Heading" } }),
+  ).rejects.toThrow("separate publication block");
+  await expect(
+    f.service.widget(scope, { ...input, description: body }),
+  ).rejects.toThrow("separate publication block");
+  expect((await f.service.workspace(scope)).article).toEqual(before);
   const added = await f.service.widget(scope, input);
   expect(added.privateWidgets[0].material).toEqual(input.material);
-  expect(added.privateFiles).toEqual(before?.privateFiles);
+  expect(added.privateFiles[0]).toMatchObject({
+    id: fileId,
+    purpose: "material",
+  });
+  expect(added.privateFiles[1]).toEqual(independentFile);
   expect(await f.service.widget(scope, input)).toEqual(added);
   expect((await f.service.workspace(scope)).article).toEqual(added);
+  const savedWidgetId = f.widgets.rows.find(
+    (row) => row.id === added.privateWidgets[0].placementId,
+  )!.websiteBuilderModuleWidgetId;
+  const materialWithRelations: IPublicationMaterial = {
+    kind: "slider",
+    items: [
+      {
+        ...slide,
+        relationId: "saved-slide",
+        buttons: [{ ...button, relationId: "saved-button" }],
+      },
+    ],
+  };
+  f.materials.set(savedWidgetId, materialWithRelations);
+  const replayed = await f.service.widget(scope, input);
+  expect(replayed.privateWidgets[0].placementId).toBe(
+    added.privateWidgets[0].placementId,
+  );
+  expect(replayed.privateWidgets[0].material).toEqual(materialWithRelations);
+  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
+  f.materials.set(savedWidgetId, input.material!);
 
   const edit = {
     placementId: added.privateWidgets[0].placementId,
@@ -655,6 +1033,13 @@ it("links only files from the author publication and preserves material across l
   fileOwner.subjectId = owner.subjectId;
   expect((await f.service.workspace(scope)).article).toEqual(added);
 
+  await expect(f.service.widget(scope, edit)).rejects.toThrow(
+    "separate publication block",
+  );
+  expect((await f.service.workspace(scope)).article).toEqual(added);
+  // Articles written by the previous editor may already have text and slides together.
+  f.widgets.rows.find((row) => row.id === edit.placementId)!.description =
+    description;
   const edited = await f.service.widget(scope, edit);
   expect(edited).toEqual({
     ...added,
@@ -667,6 +1052,15 @@ it("links only files from the author publication and preserves material across l
   const removed = await f.service.widget(scope, { ...edit, material: null });
   expect(removed.privateWidgets[0].material).toBeUndefined();
   expect(removed.privateFiles).toEqual(added.privateFiles);
+  expect(
+    f.filePlacements.rows.find((row) => row.fileStorageModuleFileId === fileId)
+      ?.variant,
+  ).toBe("publication-private");
+  expect(
+    f.filePlacements.rows.find(
+      (row) => row.fileStorageModuleFileId === independentFile.id,
+    )?.variant,
+  ).toBe("private");
   expect((await f.service.workspace(scope)).article).toEqual(removed);
 });
 
@@ -699,6 +1093,20 @@ it("accepts distinct placement UUIDs only on publication updates", () => {
       ...initial,
       productId: null,
       removedPlacementIds: placementIds,
+    }).success,
+  ).toBe(false);
+  expect(
+    publicationUpdateSchema.parse({
+      ...fields,
+      productId: null,
+      orderedPlacementIds: placementIds.map((id) => id.toUpperCase()),
+    }).orderedPlacementIds,
+  ).toEqual(placementIds);
+  expect(
+    publicationUpdateSchema.safeParse({
+      ...fields,
+      productId: null,
+      orderedPlacementIds: [requestId, requestId.toUpperCase()],
     }).success,
   ).toBe(false);
 });
@@ -747,6 +1155,36 @@ it("rejects foreign audiences, reused file placements and disguised publication 
       title: { en: "text" },
       description: body,
       roleId: initial.requestId,
+    }).success,
+  ).toBe(false);
+});
+
+it("keeps a divider as its own section across a save and reload without accepting it as a public introduction", async () => {
+  const f = fixture();
+  const article = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: article.id };
+  const divider = {
+    ru: JSON.stringify({ type: "doc", content: [{ type: "horizontalRule" }] }),
+  };
+  const parsed = publicationWidgetSchema.parse({
+    orderIndex: 0,
+    description: divider,
+  });
+  await f.service.widget(scope, parsed);
+  await f.service.widget(scope, {
+    orderIndex: 1,
+    title: {},
+    description: body,
+  });
+  const result = (await f.service.workspace(scope)).article;
+  expect(result?.privateWidgets).toMatchObject([
+    { description: divider },
+    { description: body },
+  ]);
+  expect(
+    publicationCreateSchema.safeParse({
+      ...initial,
+      description: { en: divider.ru },
     }).success,
   ).toBe(false);
 });

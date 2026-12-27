@@ -88,7 +88,7 @@ it("projects the first read time and public profile only to a verified author in
     .mockResolvedValueOnce(new Set(["message"]))
     .mockResolvedValueOnce(new Set());
   const service = new Service({
-    repository: { authoredThreadMessages },
+    chatActivityRead: { authoredThreadMessages },
     modules: {
       social: {
         profilesToMessages: { find: async () => links },

@@ -1,4 +1,3 @@
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
@@ -72,7 +71,7 @@ export class Service {
                   {
                     column: "variant",
                     method: "ne",
-                    value: STORE_TEST_ORDER_VARIANT,
+                    value: "store-test",
                   },
                 ],
               },

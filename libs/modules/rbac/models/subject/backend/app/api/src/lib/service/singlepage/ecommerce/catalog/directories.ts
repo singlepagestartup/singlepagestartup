@@ -1,3 +1,8 @@
+import { route as attributeKeysRoute } from "@sps/ecommerce/models/attribute-key/sdk/model";
+import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { route as categoriesRoute } from "@sps/ecommerce/models/category/sdk/model";
+import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import { route as storesToAttributesRoute } from "@sps/ecommerce/relations/stores-to-attributes/sdk/model";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   storeCatalogDirectoryCreateSchema,
@@ -59,7 +64,7 @@ export class Service {
   ): Promise<IStoreCatalogDirectoryPage> {
     const access = await this.access(subjectId, storeId);
     const [{ items, total }, canCreate] = await Promise.all([
-      this.subject.repository.storeCatalogDirectory({
+      this.subject.catalogRead.storeCatalogDirectory({
         ...params,
         kind,
         storeId,
@@ -175,7 +180,7 @@ export class Service {
     const access = await this.access(subjectId, storeId);
     const {
       items: [item],
-    } = await this.subject.repository.storeCatalogDirectory({
+    } = await this.subject.catalogRead.storeCatalogDirectory({
       storeId,
       kind,
       ids: [id],
@@ -243,7 +248,7 @@ export class Service {
           );
         }
         const version =
-          await this.subject.repository.lockCatalogDirectoryVersion(
+          await this.subject.catalogRead.lockCatalogDirectoryVersion(
             input.kind,
             id,
           );
@@ -322,7 +327,7 @@ export class Service {
   }
 
   async findAttributes(storeId: string, ids: string[], canReadCosts: boolean) {
-    const { items } = await this.subject.repository.storeCatalogDirectory({
+    const { items } = await this.subject.catalogRead.storeCatalogDirectory({
       kind: "attributes",
       ids,
       storeId,
@@ -355,11 +360,17 @@ export class Service {
         await ecommerce.attributeKey.create({
           data: { ...data, field: input.field, type: "feature" },
         });
+      await this.subject.protectedContent.issueRecordPermissions([
+        attributeKeysRoute + "/" + id,
+      ]);
       return { id, slug, title, adminTitle, field };
     }
     const { id, slug, title, adminTitle } = await ecommerce.category.create({
       data,
     });
+    await this.subject.protectedContent.issueRecordPermissions([
+      categoriesRoute + "/" + id,
+    ]);
     return { id, slug, title, adminTitle };
   }
 
@@ -387,16 +398,15 @@ export class Service {
         if (input.newKey) {
           key = await this.createNamed(input.language, input.newKey);
         } else if (input.keyId) {
-          const { items } = await this.subject.repository.storeCatalogDirectory(
-            {
+          const { items } =
+            await this.subject.catalogRead.storeCatalogDirectory({
               storeId,
               kind: "attribute-keys",
               ids: [input.keyId],
               offset: 0,
               limit: 1,
               canReadCosts: access.canReadCosts,
-            },
-          );
+            });
           [key] = items;
         }
         if (!key || (key.field !== "number" && key.field !== "string")) {
@@ -425,12 +435,17 @@ export class Service {
               : { string: value }),
           },
         });
-        await ecommerce.attributeKeysToAttributes.create({
+        const keyLink = await ecommerce.attributeKeysToAttributes.create({
           data: { attributeKeyId: key.id, attributeId: attribute.id },
         });
-        await ecommerce.storesToAttributes.create({
+        const storeLink = await ecommerce.storesToAttributes.create({
           data: { storeId, attributeId: attribute.id },
         });
+        await this.subject.protectedContent.issueRecordPermissions([
+          attributesRoute + "/" + attribute.id,
+          attributeKeysToAttributesRoute + "/" + keyLink.id,
+          storesToAttributesRoute + "/" + storeLink.id,
+        ]);
         return {
           id: attribute.id,
           slug: attribute.slug,

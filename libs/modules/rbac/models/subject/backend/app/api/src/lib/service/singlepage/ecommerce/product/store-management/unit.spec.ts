@@ -107,15 +107,15 @@ function fixture() {
   const validateProductFormula = jest.fn().mockResolvedValue(undefined);
   const productAttributes = new Map<string, IOfferAttribute[]>();
   const storePublicImage = jest.fn();
-  const createImageLink = jest.fn();
+  const createImageLink = jest.fn().mockResolvedValue({ id: randomUUID() });
   const patchProduct = jest.fn().mockResolvedValue(product);
   const patchOffer = jest.fn().mockResolvedValue(offer);
   const patchAttribute = jest.fn().mockResolvedValue(price);
   const createAttribute = jest.fn().mockResolvedValue({ id: copyId });
   const patchLink = jest.fn().mockResolvedValue({ id: linkId });
   const unlinkPrice = jest.fn().mockResolvedValue({ id: linkId });
-  const createKeyLink = jest.fn();
-  const createCurrencyLink = jest.fn();
+  const createKeyLink = jest.fn().mockResolvedValue({ id: randomUUID() });
+  const createCurrencyLink = jest.fn().mockResolvedValue({ id: randomUUID() });
   const findOrders = jest.fn().mockResolvedValue([
     {
       id: orderId,
@@ -131,7 +131,11 @@ function fixture() {
   const withCatalogLock = jest.fn((_: unknown, read: () => unknown) => read());
   const withOfferLocks = jest.fn((_: unknown, read: () => unknown) => read());
   const subject = {
-    repository: { storeCatalogProductOrders: findOrders, withCatalogLock },
+    protectedContent: {
+      issueRecordPermissions: jest.fn().mockResolvedValue(undefined),
+    },
+    storeOrdersRead: { storeCatalogProductOrders: findOrders },
+    repository: { withCatalogLock },
     crmWorkspace: { stores, productFunnels: jest.fn().mockResolvedValue([]) },
     ecommerceCatalog: {
       assertOwner,

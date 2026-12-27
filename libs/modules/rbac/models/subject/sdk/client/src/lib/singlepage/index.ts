@@ -517,6 +517,11 @@ import {
 } from "./social-module/chat/find-by-id/profile/delete";
 
 import {
+  action as createPublicReadPermission,
+  type IProps as ICreatePublicReadPermissionProps,
+  type IResult as ICreatePublicReadPermissionResult,
+} from "./permissions";
+import {
   action as permissionDefaults,
   type IResult as IPermissionDefaultsResult,
 } from "./permission-defaults";
@@ -537,6 +542,7 @@ import {
 } from "./host-cache/revalidate";
 
 export type IProps = {
+  ICreatePublicReadPermissionProps: ICreatePublicReadPermissionProps;
   IDiagnosticEventsProps: IDiagnosticQuery | null | undefined;
   IDiagnosticSummaryProps: IDiagnosticQuery | null | undefined;
   IDiagnosticEventProps: string | null | undefined;
@@ -643,6 +649,7 @@ export type IProps = {
 };
 
 export type IResult = {
+  ICreatePublicReadPermissionResult: ICreatePublicReadPermissionResult;
   IPermissionDefaultsResult: IPermissionDefaultsResult;
   IDiagnosticEventsResult: IDiagnosticPage;
   IDiagnosticSummaryResult: IDiagnosticSummary;
@@ -774,6 +781,7 @@ export const api = {
   ecommerceModuleCatalogContext,
   ecommerceModuleOfferCreate,
   ecommerceModuleCatalogAttributeSet,
+  createPublicReadPermission,
   permissionDefaults,
   diagnosticEvent,
   diagnosticEvents,

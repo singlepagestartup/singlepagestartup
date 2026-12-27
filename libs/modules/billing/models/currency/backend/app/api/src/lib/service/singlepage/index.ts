@@ -12,6 +12,24 @@ import { Table } from "@sps/billing/models/currency/backend/repository/database"
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  private removalCheck?: (currencyId: string) => Promise<void>;
+  configureRemovalCheck(check: (currencyId: string) => Promise<void>) {
+    this.removalCheck = check;
+  }
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (action === "restore") {
+      return;
+    }
+    if (!this.removalCheck) {
+      throw new Error("Configuration error. Missing currency removal guard");
+    }
+    await this.removalCheck(record.id);
+  }
+
   declare repository: Repository;
   private precisionCheck?: (
     currencyId: string,

@@ -15,7 +15,10 @@ import { IComponentProps as IChatAttachmentComponentProps } from "./chat-attachm
 
 import type { IComponentProps as IAuthenticatedContentComponentProps } from "./authenticated-content/interface";
 
+import type { IComponentProps as IPublicationInlineImageComponentProps } from "./publication-inline-image/interface";
+
 export type IComponentProps =
+  | IPublicationInlineImageComponentProps
   | IHiddenComponentProps
   | IFindComponentProps
   | IAdminTableRowComponentProps

@@ -316,6 +316,15 @@ to calculate against the saved Order currency and current server offer quotes.
 - Thread reads check the caller’s access to the chat and the thread’s membership in it. Chat settings, participant management and thread mutations also require the calling Subject’s `subjects-to-social-module-chats` relation with `variant="owner"`. The creation service writes this relation in the same transaction as the chat.
 - Handlers may keep the same assertions as a defense-in-depth check, but the access model must not depend on custom route exceptions inside the global authorization service.
 
+### Creating a public GET permission
+
+After saving a model or relation, the admin form can call
+`api.createPublicReadPermission` on the Subject SDK. It sends the collection
+route and saved ID to `POST /api/rbac/subjects/permissions`. The session
+identifies the administrator. The permission applies to the target record,
+so the path has no Subject ID or `me` segment. The response returns the
+target ID. Retrying preserves any existing role restrictions.
+
 ### Reading the current Subject
 
 Use `GET /api/rbac/subjects/authentication/me` for the current session.
@@ -694,14 +703,14 @@ both write and authentication limits.
 Authentication retains stricter, independent windows of
 `RBAC_RATE_LIMIT_WINDOW_IN_SECONDS` (default 60):
 
-| Routes under `/api/rbac/subjects/authentication`      | Counter                        | Default                        |
-| ----------------------------------------------------- | ------------------------------ | ------------------------------ |
-| `POST /email-and-password/authentication`             | IP: all calls; login: failures | 20 / 10, plus 50 failures/hour |
-| `POST /email-and-password/forgot-password`            | IP and normalized email        | 20 / 10                        |
+| Routes under `/api/rbac/subjects/authentication`     | Counter                        | Default                        |
+| ---------------------------------------------------- | ------------------------------ | ------------------------------ |
+| `POST /email-and-password/authentication`            | IP: all calls; login: failures | 20 / 10, plus 50 failures/hour |
+| `POST /email-and-password/forgot-password`           | IP and normalized email        | 20 / 10                        |
 | Registration code and verification                   | IP and normalized login        | 20 / 10                        |
-| Reset password, Ethereum authentication, OAuth steps   | IP per operation               | 20                             |
-| Init and refresh                                      | IP                             | 60                             |
-| Wrong operator secret on any protected route          | IP                             | 10                             |
+| Reset password, Ethereum authentication, OAuth steps | IP per operation               | 20                             |
+| Init and refresh                                     | IP                             | 60                             |
+| Wrong operator secret on any protected route         | IP                             | 10                             |
 
 Settings are `RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS`,
 `RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT`,
@@ -1472,10 +1481,11 @@ On the first request the service locks the order and links one chat through
 [Chats to Ecommerce Orders](../../../social/relations/chats-to-ecommerce-module-orders/README.md).
 Further requests reuse it. Each subscription period has its own order.
 
-The purchase must identify a single buyer and store, with a different
-single owner. Both participants need personal profiles. Every read checks
-the current party and its participating profile. Both parties must still
-qualify to send. After a store transfer the old owner loses access and the
+The purchase must identify one buyer and one store. The buyer and each
+eligible store owner join with their personal profiles. The buyer cannot
+serve as the seller. Each read checks the current party and the profile
+that joined the conversation. Sending requires a current participant on
+each side. After a store transfer the old owner loses access and the
 new owner does not inherit the conversation. These messages skip automated
 delivery and AI processing. Projects can specialize the product and party
 selection in [Startup](backend/app/api/src/lib/service/startup/ecommerce/order/support.ts).
@@ -1602,68 +1612,125 @@ The list covers articles created through this workspace. The older article
 creation endpoint and administrator-managed private articles keep their
 existing policies.
 
-1. Choose **New article**. The title, summary and introduction are public
-   as soon as the first save succeeds. For a public article, put the full
-   body in the open editor. For a restricted article, use the separate
-   protected blocks and file picker for every private part. One language
-   is enough. Fill in a title and body for each translation you start.
-   The editor skips blank translations and points to incomplete fields.
-2. Select private access to keep the continuation visible to its author.
-   For paid access, search for one or more products from the same
-   profile by name, slug or type. To create a product, open **Publication
-   products** in the publications workspace.
-   A new seller can create a store via **My stores**. A paid product also
-   gets an offer, a price, a pricing formula, a subscription interval
-   when applicable, and a dedicated role excluded from registration.
+1. Choose **New article**. To save unfinished work, enter a title, select
+   **Draft** under **Publication status** and choose **Save draft**.
+   Reopen the draft in **My publications**. To publish, select **Published**
+   and choose **Publish article**. Each published translation needs a title
+   and body. The title and summary become public. Selecting **Draft** and
+   saving again takes the article offline at the same address.
+   Switch languages to translate each text block and photo caption in place.
+   The order, media and lock on each block apply to both languages.
+   Set the article URL in **Article settings**. **Open article** uses the last
+   saved URL. In **SEO**, select a language and enter a search title (up to 60
+   characters) and a meta description (up to 160). The editor keeps longer
+   values from older articles. Empty fields use the article title and summary
+   in that language. The article card keeps its original title and summary.
+   In **Cover**, choose a public image. The editor suggests 1280 × 720 px
+   for a large preview and accepts smaller images. To replace the cover,
+   click the trash icon in **Cover**, choose another image and save.
+   **Preview** shows how the draft link might look on a phone.
+2. Use the lock on the right of a block to change its audience. A vertical line
+   marks a restricted block. Public blocks can appear anywhere in the article.
+   The first lock gives access to the author. The sidebar always shows the
+   **Article access** options. To sell access, choose **Paid blocks**.
+   Create products in **My stores**. In the editor, search across all
+   available stores or filter by store. Owners see their stores and
+   administrators see all stores. Hidden stores and products are excluded.
+   You can select physical goods, downloads, services and subscriptions
+   from several stores. Changing the filter keeps your selections.
+   The article stays with its author profile and links directly to the
+   selected products. A product sold in several stores appears only once.
 3. A reader needs any one of the selected products. For example, select
    Basic and Advanced for articles 1 and 2, then only Advanced for 3 and 4.
    Basic opens the first two articles. Advanced opens all four. A one-time
    sale grants a permanent role. Subscriptions follow the existing
    paid-period renewal and revocation flow.
-4. Write in place and select text to format it. In the article body, use
-   **+**, right-click or type `/` at the start of a line or after a space.
-   Search for **Photo**, choose a JPEG, PNG or WebP file and describe it.
-   The photo appears at the cursor. Photos in the introduction are public
-   even when the continuation requires payment. Below the access boundary,
-   choose **Image, video, or file** for a protected attachment. You can also
-   open **Add section** to insert text, slides, cards, buttons, media or a
-   logo. Change a section's type from its toolbar. The editor asks before
-   replacing existing material. Reorder slides and cards with the arrows.
-   Choose a file from this article or add it directly to the block.
-5. Check **Preview** as a guest and as a reader with access. The preview
-   uses the article and protected section renderers. It does not publish
-   a draft or grant a role. A guest sees only the introduction and the
-   notice about the continuation.
-6. Save the article. The editor sends the open fields and new public photos
-   together, then uploads private files and replaces local references with
-   their saved IDs before writing each protected section. A failed
-   upload can leave the public
-   introduction visible. Retry the pending steps in the editor. Protected
-   content is never copied into the open fields. Once protected blocks
-   or files exist, switching the whole article to public is disabled.
+4. Use **+** or type `/` to insert text, a photo, a video, a photo carousel,
+   a download or a divider. Select text to format it or change the heading
+   level (H2–H5). **File download** always offers a download, even for an
+   image or video. In a carousel, use the arrows on the image to browse photos
+   and the controls below to reorder them. The block arrows move the entire carousel.
+5. Check **Preview** as a guest and as a reader with access. In the published
+   article a guest sees an access notice in place of each locked block.
+   When there is an access product the notice links to it.
+6. Save the article. The editor sends public fields and uploads first, then
+   writes private files and widgets. If a private upload fails, retry it in
+   the editor. When publishing a saved draft, the editor waits for pending
+   private uploads and blocks before making the article available.
 
-A new photo stays in the browser until save. The Subject SDK accepts
-`inlineImages` alongside `data` on create and update. The SDK sends multipart
-only when the document needs new files. Each `draft:<uuid>` in a top-level
-TipTap image block identifies one upload across the two translations. Text
-requests and changes to existing descriptions keep the usual JSON format.
+The Subject SDK accepts `hidden: true` to save a draft and `hidden: false`
+to publish. Omitting the flag keeps the current status on update. The list
+and detail return the saved Article `variant`. In a draft, `variant` is
+`hidden` and `metadata.publicationVisibility` remembers whether the
+article has restricted blocks. The author retains access. Product links
+stay in place and grant access to restricted blocks and files only on
+publication. Covers and public inline media still use public file URLs.
 
-The limit is six distinct photos per article, 8 MiB each and 24 MiB per
-upload batch. The API decodes single-frame images up to 24 megapixels and
-8192 pixels per side. It stores WebP files in
-`apps/api/public/file-storage/dynamic/publication-images` and creates an
-`inline-image` Article–File link for each one. Keep that directory on the
-persistent API volume. Updating a publication accepts existing photos only
-from that article. Removing the last use of a photo deletes its file after
-commit if no other relation uses it. Anyone who saw a public photo may
-already have a copy.
+Press **Enter** for a new paragraph in the same block. An empty paragraph
+adds one blank line. Use **+ → Text** to start a block with its own access
+control. The editor keeps the TipTap document flat. When two public text
+blocks are adjacent, `doc.attrs.textBlockStarts` records the zero-based
+position of the first node in the next block. If a translation skips a text
+block, `doc.attrs.missingTextBlocks` records its position in the editor
+without adding an empty paragraph for readers. In older articles, contiguous
+text stays together until media, a divider or a restricted block.
+
+An article body stores only the position of a restricted block as
+`{"type":"protectedBlock","attrs":{"orderIndex":0}}`. The position matches
+the private Article-to-Widget relation. The reader checks the Subject's
+permissions separately for each placement, widget and file. Changing a
+file's audience creates a copy in the appropriate storage area on save.
+
+New files stay in the browser until save. The Subject SDK accepts
+`inlineImages` alongside `data` on create and update. Pass
+`{ id, file, kind }` with kind `image`, `video` or `download`.
+The SDK uses the multipart fields `inlineImage:<uuid>`, `inlineVideo:<uuid>`
+and `inlineDownload:<uuid>`. Each public media block refers to its upload by
+`draft:<uuid>`. A download also carries the suggested file name.
+Updates without new public media use JSON.
+
+A top-level `slider` block carries an ordered `photos` array while editing.
+A new block starts with a null ID. When the author saves it, the article
+stores the position of its `inline-slider` placement. The editor looks up
+the current placement ID on each installation. Website Builder stores the
+Slider and its photo slides. Reordering updates the `orderIndex` of the
+Slider-to-Slide links. Reopening the article loads the photos in this order.
+
+To set a cover, send its image in the same multipart request and pass its
+UUID as `coverUploadId`. The cover uses the default article-to-file relation.
+Omit the field to keep the current cover or send `null` to remove it.
+The optional `seo` object contains localized `title` and `description` maps.
+Omit it on update to keep both fields. Supply an empty object to reset them.
+
+An article can contain six distinct public files, including the cover and carousel photos. A save accepts 50 MiB
+in total, including up to 24 MiB of photos and downloads. Each photo or download
+is limited to 8 MiB. The editor accepts JPEG, PNG, WebP and AVIF photos.
+Public photos must be single-frame images of at most 24 megapixels and 8192 pixels per side.
+The API converts public photos to WebP
+and keeps videos in the uploaded format. Keep `publication-images`, `publication-downloads`
+and `publication-videos` on the persistent API volume under
+`apps/api/public/file-storage/dynamic`.
+
+An existing file must belong to this article. Removing its last use from
+both translations removes the corresponding public file placement.
+The file keeps its own lifecycle. Readers who downloaded a public file
+may still have a copy.
 
 The optional `material` field on a section contains a single
 [Website Builder composition](../../../website-builder/models/widget/README.md#nested-publication-materials).
 Omit the field to preserve the saved material, send `null` to remove it,
 or send the new composition. File slots accept only attachments of this
-article. A file that no longer appears inline remains available at the end
-of the continuation. The server checks its stream separately.
+article. The editor uploads private media with `purpose: "material"` and
+download blocks with `purpose: "download"`. Previously saved standalone
+attachments remain at the end of the article. The server checks each stream
+separately. Opening the last protected block removes the private placements
+when the article becomes public. A standalone private attachment prevents
+that change.
+
+After saving new sections, the editor sends `orderedPlacementIds` if the
+order changed. Supply every remaining private placement ID exactly once.
+A missing or foreign ID causes a conflict. Omit the field to leave the
+order unchanged. Retrying the ordering step reuses the saved placements.
 
 To remove a continuation, select **Remove section** in that section.
 An empty draft disappears immediately. For saved or filled sections,
@@ -1673,15 +1740,26 @@ The server removes private links scoped to this article and keeps the
 detached Website Builder Widgets protected. Other sections and attachments
 remain in place. A paid continuation needs at least one section or file.
 
-To delete the whole article, choose **Delete article** in **My publications**
-and confirm the title. The Subject SDK calls `deletePublication` with the
-signed-in Subject ID, profile ID and article ID. The server verifies both
-ownership links and deletes the article in the same transaction that revokes
-its grants on private sections, nested records, file metadata and streams.
-A role keeps access to a shared Widget and its children if it has an
-explicit GET grant on another surviving placement of that Widget, including
-a `default` placement. Deleting a record through the ordinary admin form
-leaves permissions on surviving records unchanged.
+To move an article to the trash, choose **Delete article** in **My publications**
+or below **Save changes** in the editor sidebar. Check the title in the dialog
+and confirm deletion. The editor calls `deletePublication` with the signed-in
+Subject ID, profile ID, article ID and `cascade: true`. The SDK sends
+`DELETE /api/rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}?cascade=true`.
+The server verifies the profile and article ownership links and checks the
+author's personal GET grants on each private placement and its Widget.
+An author cannot remove someone else's Widget by attaching it to an article.
+
+With `cascade=true`, the article, its private section and file placements,
+and the Widgets used only by those sections move to the trash together.
+Restoring the article restores the same group. Shared Widgets, ordinary
+placements and files stay in place. Omitting `cascade` or passing `false` moves only the article.
+The route returns HTTP 422 for a request body, repeated or unknown query
+parameters, or values other than `true` and `false`.
+
+Both modes revoke access through this article to private sections, nested
+records, file metadata and streams in the same transaction. A role keeps
+access to a shared Widget and its children if it has an explicit GET grant
+on another surviving placement of that Widget, including a `default` placement.
 
 Before revoking access or granting it to new material, the server checks
 the exact GET grants on each private section and file placement. Each must
@@ -1707,7 +1785,11 @@ to preserve the selection or send `[]` to remove all product grants.
 Legacy clients can send `productId` alone. An edit through that field
 returns HTTP 409 if the article has multiple products. Responses include
 `productIds` and set `productId` to the sole selection or `null`.
-The server resolves each eligible role and updates grants in the same
+When an author first links a store product, the server creates a dedicated
+role excluded from registration and a `publication` Role–Product link.
+Other articles using that product share the role. Products created through
+the legacy publication endpoint keep their existing access roles.
+Reading the catalog creates no roles. The server updates grants in the same
 transaction as the audience change. Each placement, Widget, nested model,
 link and File has a separate GET permission. File delivery also checks
 the stream method and the caller's access. The introduction stays public.

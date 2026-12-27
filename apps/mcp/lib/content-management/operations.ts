@@ -1,8 +1,13 @@
+import { createHmac, randomBytes } from "node:crypto";
 import {
   unwrapContentField,
+  ContentCountInputSchema,
   ContentCreateInputSchema,
   ContentDeleteApplyInputSchema,
   ContentDeletePreviewInputSchema,
+  ContentRestoreInputSchema,
+  ContentDestroyPreviewInputSchema,
+  ContentDestroyApplyInputSchema,
   ContentFindInputSchema,
   ContentGetByIdInputSchema,
   ContentModelCountInputSchema,
@@ -33,6 +38,7 @@ import {
 import { getMcpSdkOptions } from "./auth";
 import { buildLocalizedFieldPatch } from "./localized-field";
 import {
+  additionalOperations,
   requireContentModelDescriptor,
   requireContentRelationDescriptor,
   requireContentEntityDescriptor,
@@ -55,11 +61,36 @@ export interface IContentOperationOptions {
   authHeaders?: Record<string, string>;
 }
 
-export function createDeleteConfirmationToken(props: {
-  descriptor: IContentEntityDescriptor;
-  id: string;
-}) {
-  return `${props.descriptor.kind}:${props.descriptor.module}:${props.descriptor.name}:${props.id}`;
+// A connector restart invalidates pending previews. No record or credential
+// is stored or included in the opaque value returned to the caller.
+const confirmationKey = randomBytes(32);
+
+function confirmationToken(
+  operation: "delete" | "destroy",
+  descriptor: IContentEntityDescriptor,
+  id: string,
+  record: Record<string, unknown>,
+  options?: IContentOperationOptions,
+) {
+  if (
+    record.id !== id ||
+    (operation === "delete" && record.deletedAt != null)
+  ) {
+    throw new Error("Conflict error. The selected record changed");
+  }
+  return createHmac("sha256", confirmationKey)
+    .update(
+      JSON.stringify([
+        operation,
+        descriptor.kind,
+        descriptor.module,
+        descriptor.name,
+        id,
+        record,
+        options?.authHeaders,
+      ]),
+    )
+    .digest("base64url");
 }
 
 function modelSelectorToEntity(input: { module: string; model: string }) {
@@ -92,6 +123,7 @@ async function assertContentRelationSelector(
 
 function buildFindParams(input: IContentFindInput): IContentQueryParams {
   return {
+    ...(input.deleted ? { deleted: input.deleted } : {}),
     ...(input.filters ? { filters: input.filters } : {}),
     ...(input.orderBy ? { orderBy: input.orderBy } : {}),
     ...(input.limit ? { limit: input.limit } : {}),
@@ -99,8 +131,11 @@ function buildFindParams(input: IContentFindInput): IContentQueryParams {
   };
 }
 
-function buildCountParams(input: { filters?: IContentFindInput["filters"] }) {
+function buildCountParams(
+  input: Pick<IContentFindInput, "filters" | "deleted">,
+) {
   return {
+    ...(input.deleted ? { deleted: input.deleted } : {}),
     ...(input.filters ? { filters: input.filters } : {}),
   };
 }
@@ -193,6 +228,7 @@ function parseUpdateData(
 export function describeContentEntities(options?: IContentOperationOptions) {
   return {
     modules: summarizeContentModules(options?.registry),
+    ...(!options?.registry ? { additionalOperations } : {}),
   };
 }
 
@@ -278,10 +314,7 @@ export async function countContentRecords(
   input: unknown,
   options?: IContentOperationOptions,
 ) {
-  const parsed = ContentFindInputSchema.pick({
-    entity: true,
-    filters: true,
-  }).safeParse(input);
+  const parsed = ContentCountInputSchema.safeParse(input);
 
   if (!parsed.success) {
     throw new Error(parsed.error.message);
@@ -316,6 +349,9 @@ export async function getContentRecordById(
   requireOperation(descriptor, "get");
 
   const record = await descriptor.api.findById({
+    ...(parsed.data.deleted
+      ? { params: { deleted: parsed.data.deleted } }
+      : {}),
     id: parsed.data.id,
     options: getMcpSdkOptions(options?.authHeaders ?? {}),
   });
@@ -853,6 +889,11 @@ export async function createContentRecord(
     options?.registry,
   );
   requireOperation(descriptor, "create");
+  if (Object.hasOwn(parsed.data.data, "deletedAt")) {
+    throw new Error(
+      "Validation error. Use delete or restore to change deletedAt",
+    );
+  }
 
   if (isFileStorageFileDescriptor(descriptor)) {
     const fileStorageRecord = await createFileStorageFileRecord({
@@ -897,6 +938,11 @@ export async function updateContentRecord(
     options?.registry,
   );
   requireOperation(descriptor, "update");
+  if (Object.hasOwn(parsed.data.data, "deletedAt")) {
+    throw new Error(
+      "Validation error. Use delete or restore to change deletedAt",
+    );
+  }
 
   const data = parseUpdateData(descriptor, parsed.data.data);
 
@@ -931,6 +977,7 @@ export async function previewDeleteContentRecord(
     parsed.data.entity,
     options?.registry,
   );
+  requireOperation(descriptor, "delete");
   const relationContext = await buildDeleteRelationContext(
     parsed.data,
     record,
@@ -941,10 +988,13 @@ export async function previewDeleteContentRecord(
     ...publicSelector(descriptor),
     id: parsed.data.id,
     record,
-    confirmationToken: createDeleteConfirmationToken({
+    confirmationToken: confirmationToken(
+      "delete",
       descriptor,
-      id: parsed.data.id,
-    }),
+      parsed.data.id,
+      record,
+      options,
+    ),
     ...(relationContext ? { relationContext } : {}),
   };
 }
@@ -963,14 +1013,18 @@ export async function applyDeleteContentRecord(
     parsed.data.entity,
     options?.registry,
   );
-  const expectedToken = createDeleteConfirmationToken({
+  const record = await getContentRecordById(parsed.data, options);
+  const expectedToken = confirmationToken(
+    "delete",
     descriptor,
-    id: parsed.data.id,
-  });
+    parsed.data.id,
+    record,
+    options,
+  );
 
   if (parsed.data.confirmationToken !== expectedToken) {
     throw new Error(
-      "Validation error. Delete confirmation token does not match selector and id",
+      "Validation error. Delete confirmation token does not match the caller or current record",
     );
   }
 
@@ -978,6 +1032,84 @@ export async function applyDeleteContentRecord(
 
   return await descriptor.api.delete({
     id: parsed.data.id,
+    options: getMcpSdkOptions(options?.authHeaders ?? {}),
+  });
+}
+
+function lifecycleDescriptor(
+  input:
+    { module: string; model: string } | { module: string; relation: string },
+  options?: IContentOperationOptions,
+) {
+  return "model" in input
+    ? requireContentModelDescriptor(input, options?.registry)
+    : requireContentRelationDescriptor(input, options?.registry);
+}
+
+export async function restoreContentRecord(
+  input: unknown,
+  options?: IContentOperationOptions,
+) {
+  const data = ContentRestoreInputSchema.parse(input);
+  const descriptor = await lifecycleDescriptor(data, options);
+  requireOperation(descriptor, "restore");
+  return descriptor.api.restore({
+    id: data.id,
+    deletedAt: data.deletedAt,
+    options: getMcpSdkOptions(options?.authHeaders ?? {}),
+  });
+}
+
+export async function previewDestroyContentRecord(
+  input: unknown,
+  options?: IContentOperationOptions,
+) {
+  const data = ContentDestroyPreviewInputSchema.parse(input);
+  const descriptor = await lifecycleDescriptor(data, options);
+  requireOperation(descriptor, "destroy");
+  const record = await getContentRecordById(
+    { entity: descriptor.key, id: data.id, deleted: "only" },
+    options,
+  );
+  const timestamp = record.deletedAt;
+  const date = typeof timestamp === "string" ? new Date(timestamp) : timestamp;
+  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
+    throw new Error("Conflict error. Destroy requires a deleted record");
+  }
+  return {
+    ...publicSelector(descriptor),
+    id: data.id,
+    record,
+    deletedAt: date.toISOString(),
+    confirmationToken: confirmationToken(
+      "destroy",
+      descriptor,
+      data.id,
+      record,
+      options,
+    ),
+  };
+}
+
+export async function applyDestroyContentRecord(
+  input: unknown,
+  options?: IContentOperationOptions,
+) {
+  const data = ContentDestroyApplyInputSchema.parse(input);
+  const current = await previewDestroyContentRecord(data, options);
+  if (
+    current.deletedAt !== data.deletedAt ||
+    current.confirmationToken !== data.confirmationToken
+  ) {
+    throw new Error(
+      "Conflict error. Destroy confirmation does not match the caller or current deleted record",
+    );
+  }
+  const descriptor = await lifecycleDescriptor(data, options);
+  return descriptor.api.destroy({
+    id: data.id,
+    deletedAt: data.deletedAt,
+    confirm: data.confirm,
     options: getMcpSdkOptions(options?.authHeaders ?? {}),
   });
 }

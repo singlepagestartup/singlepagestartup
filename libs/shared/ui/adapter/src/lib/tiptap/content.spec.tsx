@@ -28,6 +28,44 @@ function markup(value: string | object) {
 }
 
 describe("server-rendered rich text", () => {
+  it("shows a caption and opens external article links safely even for older pasted content", () => {
+    const link = (href: string) => ({
+      type: "text",
+      text: "Read",
+      marks: [{ type: "link", attrs: { href, target: "_self" } }],
+    });
+    const html = renderToStaticMarkup(
+      <TipTapContent
+        typography="article"
+        value={{
+          type: "doc",
+          content: [
+            {
+              type: "image",
+              attrs: {
+                src: "/public/file-storage/dynamic/publication-images/72b31919-637c-4a46-824c-c9f0873201d5.webp",
+                alt: "Photo credit",
+              },
+            },
+            {
+              type: "paragraph",
+              content: [
+                link("https://example.org/post"),
+                link("/blog"),
+                link("javascript:alert(1)"),
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toMatch(/<figcaption[^>]*>Photo credit<\/figcaption>/);
+    expect(html).toContain(
+      'href="https://example.org/post" target="_blank" rel="noopener noreferrer nofollow"',
+    );
+    expect(html).toContain('href="/blog">Read</a>');
+    expect(html).not.toContain("javascript:");
+  });
   it("preserves the shadcn read-only entry points without loading the editor", () => {
     const legacy = jest.requireActual("@sps/shared-ui-shadcn");
     expect(legacy.Button).toBe(
@@ -266,6 +304,56 @@ describe("server-rendered rich text", () => {
       ],
     };
     expect(markup(value)).toContain('aria-label="Copy text"');
+  });
+
+  it("places the selected photo carousel between paragraphs and omits unavailable placements", () => {
+    const value = JSON.stringify({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Before" }] },
+        { type: "slider", attrs: { orderIndex: 1 } },
+        {
+          type: "slider",
+          attrs: { orderIndex: 2, photos: ["https://example.test/hidden.jpg"] },
+        },
+        { type: "paragraph", content: [{ type: "text", text: "After" }] },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      <TipTap
+        value={value}
+        sliders={{
+          0: <span>Another language</span>,
+          1: <span>Visible gallery</span>,
+        }}
+      />,
+    );
+    expect(html).toContain(
+      "<p>Before</p><span>Visible gallery</span><p>After</p>",
+    );
+    expect(html).not.toContain("Another language");
+    expect(html).not.toContain("hidden.jpg");
+  });
+
+  it("plays only canonical public videos and never embeds a draft, private URL or remote player", () => {
+    const uuid = "72b31919-637c-4a46-824c-c9f0873201d5";
+    const path = `/public/file-storage/dynamic/publication-videos/${uuid}`;
+    const html = markup({
+      type: "doc",
+      content: [
+        `${path}.mp4`,
+        `${path}.webm`,
+        `draft:${uuid}`,
+        `https://example.com${path}.mp4`,
+        `/api/private-media/files/${uuid}`,
+        `${path}.mp4?download`,
+        `${path}.html`,
+      ].map((src) => ({ type: "video", attrs: { src } })),
+    });
+    expect(html.match(/<video\b/g)).toHaveLength(2);
+    expect(html).toContain(`${path}.mp4`);
+    expect(html).toContain(`${path}.webm`);
+    expect(html).not.toContain("autoplay");
   });
 
   it("renders only stored publication photo paths before hydration", () => {

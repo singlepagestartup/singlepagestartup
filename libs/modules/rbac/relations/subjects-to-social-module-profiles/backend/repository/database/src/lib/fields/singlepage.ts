@@ -17,4 +17,8 @@ export const fields = {
     .uuid("sl_me_pe_id")
     .notNull()
     .references(() => SocialModuleProfile.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

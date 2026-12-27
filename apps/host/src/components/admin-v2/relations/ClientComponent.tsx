@@ -24,7 +24,6 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 import type { IAdminRelationBinding } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import {
-  Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
@@ -44,6 +43,7 @@ import type {
   IRelationField,
   IRelationView,
 } from "./interface";
+import { FormDialog } from "@sps/shared-frontend-components/singlepage/admin/form/FormDialog";
 
 interface IPanelProps {
   scope: IRelationScope;
@@ -127,7 +127,7 @@ function identifier(
   if (Endpoint) {
     const label = "label" in entity ? String(entity.label) : entity.name;
     return (
-      <Sheet>
+      <FormDialog sheet>
         <SheetTrigger className="break-all text-left font-mono hover:underline">
           {value}
         </SheetTrigger>
@@ -146,7 +146,7 @@ function identifier(
             />
           </Suspense>
         </SheetContent>
-      </Sheet>
+      </FormDialog>
     );
   }
   return <span className="break-all font-mono">{value}</span>;

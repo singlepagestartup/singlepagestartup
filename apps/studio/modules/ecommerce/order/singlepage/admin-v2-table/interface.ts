@@ -23,6 +23,7 @@ export interface IRecord {
   subscriptionScheduledStartsAt: string | null;
   subscriptionScheduledEndsAt: string | null;
   subscriptionProviderInvoiceId: string | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

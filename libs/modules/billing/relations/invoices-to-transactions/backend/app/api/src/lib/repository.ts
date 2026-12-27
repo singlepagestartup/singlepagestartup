@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -25,6 +26,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Transaction, eq(Transaction.id, Table.transactionId))
       .where(
         and(
+          activeRecord(Table),
           eq(Table.invoiceId, invoiceId),
           eq(Table.variant, "wallet-deposit"),
         ),

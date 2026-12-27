@@ -254,7 +254,7 @@ it("routes an open renewal invoice to its buyer's existing order chat", async ()
             Promise.resolve(id === renewal.id ? renewal : parent),
           ),
           findByIdExtended,
-          repository: { withLifecycleLock: jest.fn((_id, run) => run()) },
+          withLifecycleLock: jest.fn((_id, run) => run()),
         },
       },
       crm: {

@@ -57,6 +57,15 @@ const EMAIL_EVIDENCE_PROVIDERS = [
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (action === "delete" && record.code) {
+      await this.repository.clearCode(record.id);
+    }
+  }
+
   declare repository: Repository;
 
   async outboundProvider(id: string, requireCredential = false) {

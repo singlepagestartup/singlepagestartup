@@ -3,6 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import { and, desc, eq, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -20,11 +21,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
     >,
   ) {
     return withConsistencyTransaction(this.db, async () => {
+      await trackRepositoryRead(Thread, this.db, {
+        and: [{ column: "id", method: "eq", value: data.threadId }],
+      });
       await this.db
         .select({ id: Thread.id })
         .from(Thread)
-        .where(eq(Thread.id, data.threadId))
+        .where(and(activeRecord(Thread), eq(Thread.id, data.threadId)))
         .for("update");
+      await this.trackRead({
+        and: [{ column: "threadId", method: "eq", value: data.threadId }],
+      });
       const [last] = await this.db
         .select({ index: max(Table.orderIndex) })
         .from(Table)
@@ -48,12 +55,19 @@ export class Repository extends DatabaseRepository<typeof Table> {
         id: anchor.id,
       })
       .from(anchor)
-      .where(and(eq(anchor.id, placementId), eq(anchor.threadId, threadId)));
+      .where(
+        and(
+          activeRecord(anchor),
+          eq(anchor.id, placementId),
+          eq(anchor.threadId, threadId),
+        ),
+      );
     return this.db
       .select()
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.threadId, threadId),
           sql`(${Table.orderIndex}, ${Table.createdAt}, ${Table.id}) <= ${boundary}`,
         ),

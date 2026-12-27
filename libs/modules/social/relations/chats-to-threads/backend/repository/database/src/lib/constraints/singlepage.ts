@@ -5,6 +5,7 @@ export interface IConstraintColumns {
   chatId: pgCore.PgColumn;
   threadId: pgCore.PgColumn;
   variant: pgCore.PgColumn;
+  deletedAt: pgCore.PgColumn;
 }
 
 export function constraints(
@@ -13,10 +14,11 @@ export function constraints(
   return [
     pgCore
       .uniqueIndex("sl_chat_thread_unique")
-      .on(table.chatId, table.threadId),
+      .on(table.chatId, table.threadId)
+      .where(sql`${table.deletedAt} IS NULL`),
     pgCore
       .uniqueIndex("sl_chat_default_thread_unique")
       .on(table.chatId)
-      .where(sql`${table.variant} = 'default'`),
+      .where(sql`${table.variant} = 'default' AND ${table.deletedAt} IS NULL`),
   ];
 }

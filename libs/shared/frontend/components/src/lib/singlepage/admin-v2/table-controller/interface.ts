@@ -1,5 +1,6 @@
 import { ISpsComponentBase } from "@sps/ui-adapter";
 import { ReactNode } from "react";
+import type { IAdminRecordsApi } from "./Access";
 
 /**
  * Contract for the admin-v2 table-controller.
@@ -15,6 +16,7 @@ interface ITableControllerProps<M extends { id?: string } = { id?: string }> {
   isServer: false;
   /** Child content that consumes TableContext. */
   children: ReactNode;
+  records?: IAdminRecordsApi;
   /** Hide the create button. */
   readOnly?: boolean;
   /** Use a lookahead row to paginate an SDK without a count route. */

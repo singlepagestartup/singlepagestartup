@@ -359,3 +359,22 @@ it("keeps retries on the protected message path and rejects a different message 
     description: "Нужна помощь с заказом.",
   });
 });
+
+it("keeps the buyer and the remaining co-owner in support after one owner leaves", async () => {
+  const { service, scope, storeOwners } = fixture();
+  storeOwners.push({ ...storeOwners[0], subjectId: "next-seller" });
+  const chat = await service.open(scope);
+  for (const subjectId of ["seller", "next-seller", "buyer"]) {
+    await expect(service.canRead({ ...chat, subjectId })).resolves.toBe(true);
+    await expect(
+      service.assertCanSend({ ...chat, subjectId }),
+    ).resolves.toBeUndefined();
+  }
+  storeOwners.shift();
+  await expect(service.canRead({ ...chat, subjectId: "seller" })).resolves.toBe(
+    false,
+  );
+  await expect(
+    service.assertCanSend({ ...chat, subjectId: "buyer" }),
+  ).resolves.toBeUndefined();
+});

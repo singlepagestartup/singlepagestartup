@@ -14,30 +14,67 @@ import type {
   IWalletOperationType,
 } from "@sps/billing/models/transaction/sdk/model";
 import { currencyPrecision } from "@sps/shared-utils";
-import { createService as createInvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/bootstrap";
-import { createService as createInvoices } from "@sps/billing/models/invoice/backend/app/api/src/lib/bootstrap";
-import {
-  WalletInvoices,
-  type IWalletCheckout,
-} from "../startup/wallet-invoices";
 import { createService as createCurrency } from "@sps/billing/models/currency/backend/app/api/src/lib/bootstrap";
-import {
-  ProviderPayments,
-  type IProviderPayment,
-  type IProviderCharge,
-} from "../startup/provider-payments";
 import { WalletPosting } from "../startup/wallet-posting";
 import { WalletReceipt } from "../startup/wallet-receipt";
 import { inject, injectable } from "inversify";
 import {
   CRUDService,
   DI,
+  type IAppAssembly,
   type FindServiceProps,
   withConsistencySnapshot,
 } from "@sps/shared-backend-api";
 import { Repository } from "../../repository";
 
 const Money = Decimal.clone({ precision: 96 });
+
+export interface IProviderIdentification {
+  paymentId: string;
+  chargeId?: string;
+  balanceTransactionId?: string;
+}
+
+export interface IProviderCharge extends IProviderIdentification {
+  provider: string;
+  currency: string;
+  amount: string;
+}
+
+export interface IProviderApplication extends Partial<IProviderIdentification> {
+  invoicePaymentId: string;
+  amount: string;
+  currency: string;
+}
+
+export interface IProviderPayment {
+  invoiceId: string;
+  currencyId: string;
+  amount: string;
+  provider: string;
+  confirmation?: IProviderIdentification;
+  providerPayments?: IProviderApplication[];
+}
+
+export interface IWalletCheckout {
+  invoiceId: string;
+  paymentIntentId: string;
+  amount: string;
+}
+
+type WalletSettlementReceipt = Pick<
+  ITransactionReceipt,
+  "id" | "currencyId" | "amount"
+>;
+
+export interface IInvoiceSettlement {
+  attachWallet(
+    receipt: WalletSettlementReceipt,
+    invoice?: { invoiceId: string } | IWalletCheckout,
+  ): Promise<void>;
+  enrichProviderPayment(input: IProviderCharge): Promise<void>;
+  recordProviderPayment(input: IProviderPayment): Promise<ITransactionReceipt>;
+}
 
 interface IDenominatedTransaction {
   data: IInsertSchema;
@@ -70,6 +107,20 @@ interface IFinancialRecord {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  protected override async beforeLifecycleChange() {
+    throw new Error(
+      "Conflict error. Financial ledger entries cannot be removed or restored",
+    );
+  }
+
+  async assertUnusedAccount(endpoint: "currencyId" | "walletId", id: string) {
+    if (await this.repository.hasAccountHistory(endpoint, id)) {
+      throw new Error(
+        "Conflict error. Existing ledger entries or balances prevent removal",
+      );
+    }
+  }
+
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {
@@ -241,7 +292,7 @@ export class Service extends CRUDService<IModel> {
         precision,
       });
       if (fields.kind === "transfer" || fields.kind === "charge") {
-        await this.walletInvoices.attachWallet({
+        await this.settlement.attachWallet({
           id: row.id,
           currencyId,
           amount: row.amount,
@@ -282,34 +333,29 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  private get walletInvoices() {
-    return new WalletInvoices(
-      this,
-      createInvoices(this.appAssembly),
-      createInvoiceTransactions(this.appAssembly),
-      async (input) => {
-        const { createService } =
-          await import("@sps/billing/models/payment-intent/backend/app/api/src/lib/bootstrap");
-        return createService(this.appAssembly).recordWalletPayment(input);
-      },
-    );
+  private resolveSettlement?: (assembly: IAppAssembly) => IInvoiceSettlement;
+
+  configureInvoiceSettlement(
+    resolve: (assembly: IAppAssembly) => IInvoiceSettlement,
+  ) {
+    this.resolveSettlement = resolve;
   }
 
-  private get providerPayments() {
-    return new ProviderPayments(
-      this,
-      createInvoices(this.appAssembly),
-      createInvoiceTransactions(this.appAssembly),
-      createCurrency(this.appAssembly),
-    );
+  private get settlement() {
+    if (!this.resolveSettlement) {
+      throw new Error(
+        "Configuration error. Missing invoice settlement service",
+      );
+    }
+    return this.resolveSettlement(this.appAssembly);
   }
 
   enrichProviderPayment(input: IProviderCharge) {
-    return this.providerPayments.enrich(input);
+    return this.settlement.enrichProviderPayment(input);
   }
 
   recordProviderPayment(input: IProviderPayment): Promise<ITransactionReceipt> {
-    return this.providerPayments.record(input);
+    return this.settlement.recordProviderPayment(input);
   }
 
   protected get walletPostingService() {
@@ -333,7 +379,7 @@ export class Service extends CRUDService<IModel> {
   ) {
     return this.repository.atomic(async () => {
       const receipt = await this.walletPostingService.creditExternal(input);
-      await this.walletInvoices.attachWallet(receipt, invoice);
+      await this.settlement.attachWallet(receipt, invoice);
       return receipt;
     });
   }
@@ -341,7 +387,7 @@ export class Service extends CRUDService<IModel> {
   postWalletOperation(input: IWalletPosting, invoice?: IWalletCheckout) {
     return this.repository.atomic(async () => {
       const receipt = await this.walletPostingService.post(input);
-      await this.walletInvoices.attachWallet(receipt, invoice);
+      await this.settlement.attachWallet(receipt, invoice);
       return receipt;
     });
   }

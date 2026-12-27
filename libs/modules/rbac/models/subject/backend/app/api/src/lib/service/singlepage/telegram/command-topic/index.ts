@@ -13,7 +13,6 @@ import {
   validateTelegramForumTopic,
 } from "../forum-topic";
 
-const actionVariant = "telegram-command-topic";
 const retryWindowMs = 7 * 24 * 60 * 60 * 1000;
 
 interface ITopicAttemptBase {
@@ -54,7 +53,7 @@ export class Service {
     }
 
     const scope = v5(
-      `${actionVariant}:${input.update.botId}:${input.update.updateId}`,
+      `${"telegram-command-topic"}:${input.update.botId}:${input.update.updateId}`,
       v5.URL,
     );
     const social = this.subject.modules.social;
@@ -87,7 +86,11 @@ export class Service {
           params: {
             filters: {
               and: [
-                { column: "variant", method: "eq", value: actionVariant },
+                {
+                  column: "variant",
+                  method: "eq",
+                  value: "telegram-command-topic",
+                },
                 { column: "payload->>scope", method: "eq", value: scope },
               ],
             },
@@ -96,7 +99,7 @@ export class Service {
         if (existing) {
           const attempt = existing.payload as TopicAttempt | null;
           if (
-            existing.variant !== actionVariant ||
+            existing.variant !== "telegram-command-topic" ||
             attempt?.fingerprint !== fingerprint
           ) {
             throw new Error(
@@ -121,7 +124,7 @@ export class Service {
           title: input.title,
         });
         const payload = {
-          type: actionVariant,
+          type: "telegram-command-topic",
           status: "dispatching" as const,
           fingerprint,
           scope,
@@ -131,7 +134,7 @@ export class Service {
           return { chat, attempt: payload, actionId: existing.id };
         }
         const created = await action.create({
-          data: { variant: actionVariant, expiresAt, payload },
+          data: { variant: "telegram-command-topic", expiresAt, payload },
         });
         return { chat, attempt: payload, actionId: created.id };
       },
@@ -167,7 +170,7 @@ export class Service {
           id: claim.actionId,
           data: {
             payload: {
-              type: actionVariant,
+              type: "telegram-command-topic",
               fingerprint: claim.attempt.fingerprint,
               scope,
               status: rejected ? "rejected" : "unknown",
@@ -190,7 +193,7 @@ export class Service {
       };
       await action.update({
         id: claim.actionId,
-        data: { payload: { type: actionVariant, ...confirmed } },
+        data: { payload: { type: "telegram-command-topic", ...confirmed } },
       });
     }
 
@@ -272,7 +275,7 @@ export class Service {
         id: claim.actionId,
         data: {
           payload: {
-            type: actionVariant,
+            type: "telegram-command-topic",
             status: "complete",
             scope,
             fingerprint: attempt.fingerprint,

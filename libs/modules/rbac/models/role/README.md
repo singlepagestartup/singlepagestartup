@@ -14,6 +14,14 @@ Roles group permissions and can be assigned to subjects.
 - `variant`: display variant.
 - `availableOnRegistration`: flag for default registration roles.
 
+## Assignment and ownership
+
+Subject resolves a personal role through `subjects-to-roles` and the stored
+`personal` variant. A conflicting, shared or archived assignment blocks a
+new grant. The slug names the role and can change. Role membership and
+access follow stored IDs. Only the Subject lifecycle can retire an unused
+personal role automatically after checking retained links.
+
 ## Variants
 
 - `default`: placeholder role view.

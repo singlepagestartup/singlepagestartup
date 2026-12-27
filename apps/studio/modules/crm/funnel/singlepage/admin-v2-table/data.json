@@ -52,6 +52,12 @@
         "kind": "integer",
         "nullable": false,
         "default": 1
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -64,7 +70,8 @@
       "kind": "Kind example 1",
       "definition": {},
       "bindings": {},
-      "revision": 1
+      "revision": 1,
+      "deletedAt": null
     },
     {
       "id": "b5fec31b-581c-42bc-ad5d-bbebc3461e3a",
@@ -74,7 +81,8 @@
       "kind": "Kind example 2",
       "definition": {},
       "bindings": {},
-      "revision": 1
+      "revision": 1,
+      "deletedAt": null
     },
     {
       "id": "38b3b168-1cba-4b01-a89b-5283349f1ab3",
@@ -84,7 +92,8 @@
       "kind": "Kind example 3",
       "definition": {},
       "bindings": {},
-      "revision": 1
+      "revision": 1,
+      "deletedAt": null
     }
   ]
 }

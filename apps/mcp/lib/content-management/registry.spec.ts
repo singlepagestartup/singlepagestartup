@@ -26,10 +26,7 @@ import {
   defaultContentLimits,
 } from "@sps/shared-frontend-api/markdown";
 import { content as articleContent } from "@sps/blog/models/article/frontend/markdown";
-import {
-  privateContentArticleVariant,
-  privatePublicationArticleVariant,
-} from "@sps/blog/models/article/sdk/model";
+
 import { variants as baseArticleVariants } from "@sps/blog/models/article/sdk/model/src/lib/variants/singlepage";
 
 jest.mock("server-only", () => ({}), { virtual: true });
@@ -75,6 +72,8 @@ describe("content relation discovery", () => {
       "create",
       "update",
       "delete",
+      "restore",
+      "destroy",
     ]);
   });
 
@@ -85,14 +84,8 @@ describe("content relation discovery", () => {
       ...baseArticleVariants,
       "project-article",
     ]);
-    expect(privateContentArticleVariant).toBe(
-      "overview-with-private-content-default",
-    );
-    expect(privatePublicationArticleVariant).toBe(
-      "publication-with-private-content",
-    );
-    expect(summary.variants).toContain(privateContentArticleVariant);
-    expect(summary.variants).toContain(privatePublicationArticleVariant);
+    expect(summary.variants).toContain("overview-with-private-content-default");
+    expect(summary.variants).toContain("publication-with-private-content");
 
     const source = "blog/models/article";
     const record = {
@@ -115,8 +108,8 @@ describe("content relation discovery", () => {
       document(articleContent).blocks(source, record),
     ).resolves.toBeUndefined();
     for (const variant of [
-      privateContentArticleVariant,
-      privatePublicationArticleVariant,
+      "overview-with-private-content-default",
+      "publication-with-private-content",
     ]) {
       await expect(
         document(articleContent).blocks(source, { ...record, variant }),
@@ -270,6 +263,7 @@ it("discovers every active CRUD entity through the effective Startup MCP client 
       "update",
       "delete",
     ];
+    expect(payload.data.additionalOperations).toEqual(["restore", "destroy"]);
     for (const { module, entity, kind } of entries) {
       expect(entity.label).toBeTruthy();
       expect(entity.operations).toEqual(requiredOperations);
@@ -284,7 +278,11 @@ it("discovers every active CRUD entity through the effective Startup MCP client 
       );
       expect(summary).toEqual(summarizeContentEntity(descriptor));
       expect(summary.fields.some(({ name }) => name === "id")).toBe(true);
-      expect(summary.operations).toEqual(requiredOperations);
+      expect(summary.operations).toEqual([
+        ...requiredOperations,
+        "restore",
+        "destroy",
+      ]);
       for (const operation of [
         "find",
         "count",
@@ -292,6 +290,8 @@ it("discovers every active CRUD entity through the effective Startup MCP client 
         "create",
         "update",
         "delete",
+        "restore",
+        "destroy",
       ] as const) {
         expect(typeof descriptor.api[operation]).toBe("function");
       }

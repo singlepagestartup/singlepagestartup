@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_stores_to_crm_funnels" ADD COLUMN "deleted_at" timestamp (3) with time zone;

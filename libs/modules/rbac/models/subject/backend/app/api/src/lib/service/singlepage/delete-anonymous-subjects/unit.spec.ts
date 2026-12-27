@@ -179,7 +179,10 @@ describe("Given: anonymous subjects older than the retention period", () => {
     const result = await service.execute();
 
     expect(deleteSubject).toHaveBeenCalledTimes(1);
-    expect(deleteSubject).toHaveBeenCalledWith({ id: "subject-stale" });
+    expect(deleteSubject).toHaveBeenCalledWith(
+      { id: "subject-stale" },
+      subjects[0],
+    );
     expect(result).toEqual({
       scanned: 3,
       deleted: 1,

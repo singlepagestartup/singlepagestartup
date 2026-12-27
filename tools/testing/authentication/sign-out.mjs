@@ -4,7 +4,7 @@
  * When: он открывает «Заказы», «Чаты» и переходит по ссылке о хранении
  *       материалов, возвращается в настройки и нажимает «Выйти».
  * Then: все переходы сохраняют русский язык, после выхода открывается форма
- *       входа, повторное открытие настроек скрывает личные данные, а прежний
+ *       входа без уведомлений об отзыве токена. Настройки скрывают личные данные, а прежний
  *       токен, новый гость и другой покупатель не получают данные владельца.
  */
 import { expect } from "bun:test";
@@ -116,16 +116,38 @@ export async function signOut(visitors) {
     expect(denied.disclosed).toBe(false);
   }
 
+  // The redirect replaces the document, so a toast can disappear before
+  // the sign-in form is ready. Observe the departing screen as well.
+  let showedRevocation = false;
+  await page.exposeFunction("reportRevocationNotice", () => {
+    showedRevocation = true;
+  });
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (/token revoked/i.test(document.body.innerText)) {
+        observer.disconnect();
+        void window.reportRevocationNotice();
+      }
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
   const { guestId, signedOut, guestAuthorization } = await leaveAccount(
     page,
     visitors,
   );
+  expect(showedRevocation).toBe(false);
+  expect(signedOut.screen).not.toMatch(/token revoked/i);
   expect(guestId).not.toBe(id);
   expect(signedOut.screen.includes(account.email)).toBe(false);
   expect(signedOut.email === account.email).toBe(false);
   await checkDenied(page, authorization, 401);
 
   const reopened = await steps.reopenSignedOutSettings(page, settings.path);
+  expect(reopened.screen).not.toMatch(/token revoked/i);
   expect(reopened.path).toBe(paths.signIn);
   expect(reopened.settings).toBe(0);
   expect(reopened.screen.includes(account.email)).toBe(false);

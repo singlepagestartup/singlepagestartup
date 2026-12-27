@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL } from "@sps/knowledge/backend/app/api/src/lib/configuration";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
+
 import Decimal from "decimal.js";
 import {
   ProviderRejected,
@@ -284,7 +284,7 @@ export class ProviderConnections {
     >();
     const chat = await social.chat.findById({ id: chatId });
     const employeeChat =
-      chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT
+      chat?.variant === "store-employee"
         ? await this.subject.crmWorkspace.employees.scopeForChat(
             customerId,
             chat,

@@ -13,4 +13,8 @@ export const fields = {
     .notNull()
     .references(() => Subject.id, { onDelete: "cascade" }),
   notificationModuleTopicId: pgCore.uuid("nn_me_tc_id").notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

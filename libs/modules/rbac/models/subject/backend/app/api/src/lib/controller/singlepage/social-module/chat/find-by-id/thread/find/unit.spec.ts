@@ -37,7 +37,7 @@ it("filters a private support thread before paging the remaining discussions", a
         threadIdsForChat: async () => ["private-support"],
       },
     },
-    repository: { socialThreadActivity: async () => [] },
+    chatActivityRead: { socialThreadActivity: async () => [] },
     modules: {
       social: {
         chatsToThreads: { find },

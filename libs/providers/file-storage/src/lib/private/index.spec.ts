@@ -185,3 +185,22 @@ it("errors an unread stream when the request aborts and supports reader cancella
   await nextReader.cancel();
   await expect(nextReader.read()).resolves.toMatchObject({ done: true });
 });
+
+it("can roll back a failure immediately after publishing a new private object", async () => {
+  const store = new PrivateDirectory();
+  const id = randomUUID();
+  const bytes = Buffer.from("staged only");
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const rollback: Array<() => Promise<void>> = [];
+  await expect(
+    store.write(id, bytes, digest, (undo) => {
+      rollback.push(undo);
+      throw new Error("publication interrupted");
+    }),
+  ).rejects.toThrow("publication interrupted");
+  expect(await store.read(id, digest, bytes.length)).toEqual(bytes);
+  for (const undo of rollback) await undo();
+  await expect(store.read(id, digest, bytes.length)).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+});

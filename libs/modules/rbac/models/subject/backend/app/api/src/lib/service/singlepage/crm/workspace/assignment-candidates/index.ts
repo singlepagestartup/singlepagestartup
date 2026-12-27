@@ -22,7 +22,7 @@ interface IChannel {
   threadId: string;
 }
 
-function uniqueStoreOwner(storeId: string, grants: IStoreGrant[]) {
+function storeOwnerIds(storeId: string, grants: IStoreGrant[]) {
   const owners = [
     ...new Set(
       grants
@@ -33,7 +33,7 @@ function uniqueStoreOwner(storeId: string, grants: IStoreGrant[]) {
         .map(({ subjectId }) => subjectId),
     ),
   ];
-  return owners.length === 1 ? owners[0] : undefined;
+  return owners;
 }
 
 export class Service {
@@ -48,7 +48,7 @@ export class Service {
     const identityLinks = this.subject.module.subjectsToSocialModuleProfiles;
     const [memberships, authors, owners, orders] = await Promise.all([
       social.profilesToChats.find(criteria({ chatId: channel.chatId })),
-      this.subject.repository.workspaceStaffAuthors({
+      this.subject.workspaceRead.workspaceStaffAuthors({
         ...channel,
         taskId: task.id,
       }),
@@ -79,15 +79,15 @@ export class Service {
     if (task.assigneeId) {
       knownAssignees.add(task.assigneeId);
     }
-    const owner = uniqueStoreOwner(task.storeId, owners);
     if (
-      owner &&
       orders.some(
         ({ storeId, orderId }) =>
           storeId === task.storeId && orderId === task.orderId,
       )
     ) {
-      knownAssignees.add(owner);
+      for (const ownerId of storeOwnerIds(task.storeId, owners)) {
+        knownAssignees.add(ownerId);
+      }
     }
 
     const authorProfiles = new Map<string, Set<string>>();
@@ -305,10 +305,12 @@ export class Service {
       await this.subject.module.subjectsToEcommerceModuleStores.find(
         criteria({ ecommerceModuleStoreId: storeId, variant: "owner" }),
       );
-    const subjectId = uniqueStoreOwner(storeId, owners);
-    if (!subjectId) {
-      return;
+    for (const subjectId of storeOwnerIds(storeId, owners)) {
+      await this.attachOwnerProfile(subjectId, chatId);
     }
+  }
+
+  private async attachOwnerProfile(subjectId: string, chatId: string) {
     const [owner, links, memberships] = await Promise.all([
       this.subject.findById({ id: subjectId }),
       this.identityLinks(subjectId),

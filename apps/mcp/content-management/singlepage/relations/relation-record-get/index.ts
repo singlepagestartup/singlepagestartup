@@ -11,7 +11,8 @@ export const relationRecordGetTool = defineTool(
   "relation-record-get",
   {
     title: "Get SinglePageStartup relation record",
-    description: "Get one relation record by id.",
+    description:
+      "Get one relation record by id. Set deleted to only for deleted records.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

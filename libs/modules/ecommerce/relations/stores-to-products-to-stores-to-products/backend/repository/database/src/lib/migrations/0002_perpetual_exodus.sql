@@ -1,0 +1,3 @@
+DROP INDEX "ee_stores_to_products_fulfiller";--> statement-breakpoint
+ALTER TABLE "sps_ee_ss_to_ps_to_ss_to_ps_d48" ADD COLUMN "deleted_at" timestamp (3) with time zone;--> statement-breakpoint
+CREATE UNIQUE INDEX "ee_stores_to_products_fulfiller" ON "sps_ee_ss_to_ps_to_ss_to_ps_d48" USING btree ("source_ss_to_ps_id") WHERE "sps_ee_ss_to_ps_to_ss_to_ps_d48"."variant" = 'fulfilled-by' AND "sps_ee_ss_to_ps_to_ss_to_ps_d48"."deleted_at" IS NULL;

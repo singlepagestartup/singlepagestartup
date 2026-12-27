@@ -111,7 +111,7 @@ function fixture() {
   const findEvent = jest.fn().mockResolvedValue(event);
   const service = new Service({
     findWorkExecution,
-    repository: {
+    workspaceRead: {
       workConversationHistory: jest.fn(
         async ({ threadId: target, messageId, through }) => {
           const boundary = messageId
@@ -482,9 +482,9 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
     detail: { previousStageId: "draft", evidence: { kind: "manual" } },
   };
   const transitions = jest.fn().mockResolvedValue([transition]);
-  const findMessageOwner = jest.fn().mockResolvedValue([
-    { variant: "default", subjectId: task.customerId },
-  ]);
+  const findMessageOwner = jest
+    .fn()
+    .mockResolvedValue([{ variant: "default", subjectId: task.customerId }]);
   const createWorkMessage = jest.fn(async (data: { description: string }) => ({
     ...data,
     id: "message-out",
@@ -546,7 +546,10 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
         },
         profilesToChats: { find: async () => [{ profileId: "profile" }] },
         profile: {
-          findById: async () => ({ id: "profile", variant: "artificial-intelligence" }),
+          findById: async () => ({
+            id: "profile",
+            variant: "artificial-intelligence",
+          }),
         },
         chatsToMessages: {
           find: async () => [{ chatId: "chat" }],
@@ -557,7 +560,11 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
           append: appendThreadMessage,
         },
         chat: {
-          findById: async () => ({ id: "chat", variant: "telegram", sourceSystemId: "123" }),
+          findById: async () => ({
+            id: "chat",
+            variant: "telegram",
+            sourceSystemId: "123",
+          }),
         },
         thread: { findById: async () => ({ id: "thread" }) },
       },
@@ -590,7 +597,10 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
   transitions.mockResolvedValueOnce([]);
   await expect(deliver()).resolves.toBe(false);
   transitions.mockResolvedValueOnce([
-    { ...transition, detail: { ...transition.detail, evidence: { kind: "automatic" } } },
+    {
+      ...transition,
+      detail: { ...transition.detail, evidence: { kind: "automatic" } },
+    },
   ]);
   await expect(deliver()).resolves.toBe(false);
   findMessageOwner.mockResolvedValueOnce([

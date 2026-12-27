@@ -6,6 +6,12 @@ its client/server composition. It governs model and relation variants under
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
 
+Use literal keys for fixed variants, for example `variant="find"` and
+`{ column: "variant", method: "eq", value: "owner" }`. Keep the list of
+supported string keys in the owning SDK. Pass a dynamic value only when
+the record or the caller actually selects the variant. Keep business
+variants out of shared presentation helpers.
+
 ## Framework and project ownership
 
 Singlepage owns the framework implementation. Startup belongs to the project.

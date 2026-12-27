@@ -15,6 +15,13 @@
       "when": 1738269823531,
       "tag": "0001_strange_silver_fox",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151192813,
+      "tag": "0002_strange_electro",
+      "breakpoints": true
     }
   ]
 }

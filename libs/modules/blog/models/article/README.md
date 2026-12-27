@@ -21,7 +21,7 @@ Articles are the primary content entries in the blog, storing localized text and
 
 - `card`: module/guide card with exact saved media. `layout="guide"` selects the `guide-cover` association and falls back to the default cover. Links retain the current language.
 - `default`: article card with localized rich subtitle, ordered media, linked categories, creation date and an optional author JSX slot. One stretched link covers the card; category and rich-text links keep their own destinations.
-- `overview-default`: light article introduction with actual category links, creation date and optional author JSX; all ordered media sit with the rich body. A client view builds its contents from the rendered public-body headings and moves keyboard focus to the chosen heading. The public section reads only `default` Article→Widget associations and includes their headings in the contents. A supplied scoped stream stays outside that public heading observer.
+- `overview-default` shows linked categories, the title and the subtitle. Cover images span the article column below the subtitle. The optional author byline and creation date follow the article content and precede comments. The table of contents stays visible beside the article on desktop and appears above the text on small screens. Its links move keyboard focus to public H2–H5 headings. It includes headings from `default` Article→Widget associations and excludes protected content.
 - `overview-with-private-content-default`: a public introduction followed by private files and text. Manage the continuation in My publications. Administrators can edit individual placements, Widgets, Files and role grants in their ordinary tables. Categories group Articles for discovery. They confer no access.
 - `private-content-default`: presentation for guest, locked, expired, checking, error and granted states; children mount only for granted access.
 - `loading`: one article skeleton; collection Widgets compose the grid.
@@ -78,7 +78,7 @@ The overview keeps SDK selection and relation readers in its server-compatible
 `Component.tsx`. Its `ClientComponent.tsx` receives explicit display strings and
 rendered nodes for media, body, author and ordered content. `authorCard`,
 `navigation` and `commentsContent` are JSX slots for higher consumers. The contents observer
-only watches the public description; protected child widgets retain their
+watches the public description and public widgets. Protected child widgets retain their
 existing access and cache owner. No reading-time value is invented: Article
 has no reading-time field.
 

@@ -1,7 +1,6 @@
 import * as pg from "drizzle-orm/pg-core";
 import { fields } from "./fields";
 
-export const bankQuoteConfirmationVariant = "bank-quote-confirmation";
 export const allocationVariants = [
   "purchase",
   "refund",

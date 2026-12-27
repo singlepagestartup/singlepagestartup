@@ -15,4 +15,8 @@ export const fields = {
     .default(0),
   providerId: pgCore.text("provider_id"),
   provider: pgCore.text("provider").default("stripe"),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

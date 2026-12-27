@@ -1,16 +1,15 @@
 import "reflect-metadata";
+import { Table as DepositWallet } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   trackRepositoryRead,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import {
-  Table,
-  walletCheckoutVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as IntentInvoice } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
@@ -32,6 +31,51 @@ import { Table as IntentCurrency } from "@sps/billing/relations/payment-intents-
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async hasOrderPayments(orderId: string, includeUnpaid = false) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "orderId", method: "eq", value: orderId }],
+    });
+    const [record] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.orderId, orderId),
+          includeUnpaid
+            ? undefined
+            : or(
+                isNotNull(Table.walletPurchaseTerms),
+                isNotNull(Table.depositCreditedAt),
+              ),
+        ),
+      )
+      .limit(1);
+    return Boolean(record);
+  }
+
+  async hasDepositWallet(id: string) {
+    await trackRepositoryRead(DepositWallet, this.db, {
+      and: [
+        {
+          column: "orderPaymentAllocationId",
+          method: "eq",
+          value: id,
+        },
+      ],
+    });
+    const [wallet] = await this.db
+      .select({ id: DepositWallet.id })
+      .from(DepositWallet)
+      .where(
+        and(
+          eq(DepositWallet.variant, "deposit"),
+          eq(DepositWallet.orderPaymentAllocationId, id),
+        ),
+      )
+      .limit(1);
+    return Boolean(wallet);
+  }
+
   private checkPublicQuery(
     props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
   ) {
@@ -83,7 +127,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .values({
         orderId: input.orderId,
         billingModulePaymentIntentId: input.paymentIntentId,
-        variant: walletCheckoutVariant,
+        variant: "wallet-checkout",
         walletPurchaseTerms: input.terms,
       })
       .returning({ id: Table.id });
@@ -135,11 +179,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async releaseWalletCheckoutSelection(paymentIntentId: string) {
+    await trackRepositoryRead(PaymentIntent, this.db, {
+      and: [{ column: "id", method: "eq", value: paymentIntentId }],
+    });
     const canceled = this.db
       .select({ id: PaymentIntent.id })
       .from(PaymentIntent)
       .where(
         and(
+          activeRecord(PaymentIntent),
           eq(PaymentIntent.id, paymentIntentId),
           eq(PaymentIntent.status, "canceled"),
         ),
@@ -149,7 +197,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({ walletPurchaseTerms: null })
       .where(
         and(
-          eq(Table.variant, walletCheckoutVariant),
+          activeRecord(Table),
+          eq(Table.variant, "wallet-checkout"),
           inArray(Table.billingModulePaymentIntentId, canceled),
         ),
       )
@@ -168,7 +217,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [order] = await this.db
       .select({ work: Order.fulfillmentWork })
       .from(Order)
-      .where(eq(Order.id, orderId));
+      .where(and(activeRecord(Order), eq(Order.id, orderId)));
     return order?.work;
   }
   async walletProviderOffers(offerIds: string[]) {
@@ -185,6 +234,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Offer, eq(Offer.id, OfferProvider.targetStoresToProductsId))
       .where(
         and(
+          activeRecord(OfferProvider),
           eq(OfferProvider.variant, "fulfilled-by"),
           inArray(OfferProvider.sourceStoresToProductsId, offerIds),
         ),
@@ -200,6 +250,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Attribute, eq(Attribute.id, OfferAttribute.attributeId))
       .where(
         and(
+          activeRecord(OfferAttribute),
           eq(OfferAttribute.variant, "bank-price"),
           eq(OfferAttribute.storesToProductsId, offerId),
           eq(OfferAttribute.attributeId, versionId),
@@ -227,6 +278,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .from(PaidLine)
         .where(
           and(
+            activeRecord(PaidLine),
             eq(PaidLine.variant, "wallet-line"),
             inArray(PaidLine.orderPaymentAllocationId, ids),
           ),
@@ -237,6 +289,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .innerJoin(Offer, eq(Offer.id, PaidOffer.offerId))
         .where(
           and(
+            activeRecord(PaidOffer),
             inArray(PaidOffer.variant, ["wallet-offer", "wallet-provider"]),
             inArray(PaidOffer.orderPaymentAllocationId, ids),
           ),
@@ -248,7 +301,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
           Assignment,
           eq(Assignment.id, WalletAssignment.storesToBillingModuleWalletsId),
         )
-        .where(inArray(WalletAssignment.orderPaymentAllocationId, ids)),
+        .where(
+          and(
+            activeRecord(WalletAssignment),
+            inArray(WalletAssignment.orderPaymentAllocationId, ids),
+          ),
+        ),
       this.db
         .select({
           link: Tariff,
@@ -266,6 +324,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .innerJoin(Offer, eq(Offer.id, OfferAttribute.storesToProductsId))
         .where(
           and(
+            activeRecord(Tariff),
             eq(Tariff.variant, "bank-tariff"),
             inArray(Tariff.orderPaymentAllocationId, ids),
           ),
@@ -309,7 +368,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .innerJoin(
         IntentInvoice,
-        eq(IntentInvoice.paymentIntentId, PaymentIntent.id),
+        and(
+          activeRecord(IntentInvoice),
+          eq(IntentInvoice.paymentIntentId, PaymentIntent.id),
+        ),
       )
       .innerJoin(
         Invoice,
@@ -321,6 +383,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         Receipt,
         and(
+          activeRecord(Receipt),
           sql`${Receipt.id}::text = ${Invoice.providerId}`,
           eq(PaymentIntent.status, "succeeded"),
           eq(Invoice.status, "paid"),
@@ -330,7 +393,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .where(
         and(
-          eq(Table.variant, walletCheckoutVariant),
+          activeRecord(Table),
+          eq(Table.variant, "wallet-checkout"),
           isNotNull(Table.walletPurchaseTerms),
           inArray(byReceipt ? Receipt.id : Table.orderId, ids),
         ),
@@ -338,7 +402,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return rows;
   }
 
+  // Lock and protect server-managed allocations even if they are archived.
   async lockAllocation(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     await this.db
       .select({ id: Table.id })
       .from(Table)
@@ -347,10 +413,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async isWalletCheckoutLink(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [link] = await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(and(eq(Table.id, id), eq(Table.variant, walletCheckoutVariant)));
+      .where(and(eq(Table.id, id), eq(Table.variant, "wallet-checkout")));
     return Boolean(link);
   }
 
@@ -368,7 +435,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         storeId: Offer.storeId,
       })
       .from(Offer)
-      .where(inArray(Offer.id, ids));
+      .where(and(activeRecord(Offer), inArray(Offer.id, ids)));
     return new Map(rows.map((row) => [row.id, row]));
   }
 
@@ -385,6 +452,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(Offer, eq(Offer.id, OfferProvider.targetStoresToProductsId))
       .where(
         and(
+          activeRecord(OfferProvider),
           eq(OfferProvider.sourceStoresToProductsId, offerId),
           eq(OfferProvider.variant, "fulfilled-by"),
           eq(Offer.storeId, storeId),
@@ -414,6 +482,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(IntentCurrency)
       .where(
         and(
+          activeRecord(IntentCurrency),
           inArray(IntentCurrency.paymentIntentId, ids),
           eq(IntentCurrency.variant, "default"),
         ),
@@ -439,10 +508,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(OfferAttribute)
       .innerJoin(Attribute, eq(Attribute.id, OfferAttribute.attributeId))
-      .innerJoin(KeyAttribute, eq(KeyAttribute.attributeId, Attribute.id))
+      .innerJoin(
+        KeyAttribute,
+        and(
+          activeRecord(KeyAttribute),
+          eq(KeyAttribute.attributeId, Attribute.id),
+        ),
+      )
       .innerJoin(AttributeKey, eq(KeyAttribute.attributeKeyId, AttributeKey.id))
       .where(
         and(
+          activeRecord(OfferAttribute),
           inArray(OfferAttribute.storesToProductsId, offerIds),
           eq(AttributeKey.slug, attributeKey),
         ),
@@ -482,7 +558,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .select({ id: Offer.id })
       .from(Offer)
-      .where(inArray(Offer.id, ids))
+      .where(and(activeRecord(Offer), inArray(Offer.id, ids)))
       .orderBy(asc(Offer.id))
       .for("update");
     if (rows.length !== ids.length) {

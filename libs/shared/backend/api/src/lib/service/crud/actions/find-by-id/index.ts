@@ -11,8 +11,12 @@ export class Action<SCHEMA extends Record<string, unknown>> {
     this.repository = repository;
   }
 
-  async execute(props: { id: string }) {
-    const result = await this.repository.findFirstByField("id", props.id);
+  async execute(props: { id: string; params?: { deleted?: "only" } }) {
+    const result = await this.repository.findFirstByField(
+      "id",
+      props.id,
+      props.params?.deleted,
+    );
 
     return result;
   }

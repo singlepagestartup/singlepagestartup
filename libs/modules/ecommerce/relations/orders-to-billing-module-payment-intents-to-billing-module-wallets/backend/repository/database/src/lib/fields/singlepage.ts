@@ -21,4 +21,5 @@ export const fields = {
     .uuid("billing_module_wallet_id")
     .notNull()
     .references(() => Wallet.id, { onDelete: "restrict" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

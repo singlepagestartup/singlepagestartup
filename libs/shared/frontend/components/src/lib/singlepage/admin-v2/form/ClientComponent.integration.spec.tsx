@@ -18,6 +18,7 @@ import {
 import { useForm } from "react-hook-form";
 import {
   factory,
+  PublicReadPermissionProvider,
   Provider,
   queryClient,
 } from "@sps/shared-frontend-client-api";
@@ -105,19 +106,23 @@ function ItemFields(props: IComponentProps<IItem>) {
   );
 }
 
+const grantPublicRead = jest.fn();
+
 function ItemForm({ id }: { id?: string }) {
   return (
-    <FormReader
-      key={id ?? "create"}
-      variant="admin-v2-form"
-      isServer={false}
-      language="en"
-      data={id ? { id } : undefined}
-      clientApi={api}
-      serverApi={serverApi}
-      Provider={Provider}
-      Component={ItemFields}
-    />
+    <PublicReadPermissionProvider value={grantPublicRead}>
+      <FormReader
+        key={id ?? "create"}
+        variant="admin-v2-form"
+        isServer={false}
+        language="en"
+        data={id ? { id } : undefined}
+        clientApi={api}
+        serverApi={serverApi}
+        Provider={Provider}
+        Component={ItemFields}
+      />
+    </PublicReadPermissionProvider>
   );
 }
 
@@ -267,14 +272,16 @@ it("creates public and private items, then retries a refused edit and reopens th
     expect(permission().disabled).toBe(true);
     fireEvent.click(action("Saving..."));
     expect(http.writes).toEqual([
-      { id: publicId, method: "POST", publicRead: "true", data: publicFields },
+      { id: publicId, method: "POST", publicRead: null, data: publicFields },
     ]);
+    expect(grantPublicRead).not.toHaveBeenCalled();
     http.releaseCreate();
     await waitFor(() => expect(action("Create").disabled).toBe(false));
   } finally {
     http.releaseCreate();
     create.unmount();
   }
+  expect(grantPublicRead.mock.calls).toEqual([[{ route, id: publicId }]]);
 
   const another = render(<ItemForm />);
   expect(permission().getAttribute("aria-checked")).toBe("true");
@@ -288,9 +295,10 @@ it("creates public and private items, then retries a refused edit and reopens th
   expect(http.writes[1]).toEqual({
     id: privateId,
     method: "POST",
-    publicRead: "false",
+    publicRead: null,
     data: privateFields,
   });
+  expect(grantPublicRead).toHaveBeenCalledTimes(1);
   another.unmount();
 
   const publicEdit = render(<ItemForm id={publicId} />);

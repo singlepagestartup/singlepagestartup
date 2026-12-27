@@ -2,7 +2,6 @@ import { getHttpErrorType } from "@sps/backend-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../../service";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model";
 
 export class Handler {
   constructor(readonly service: Service) {}
@@ -17,7 +16,7 @@ export class Handler {
       const chat = await this.service.modules.social.chat.findById({
         id: socialModuleChatId,
       });
-      if (chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT) {
+      if (chat?.variant === "store-employee") {
         const actorId = c.req.param("id") || "";
         const scope = await this.service.crmWorkspace.employees.scopeForChat(
           actorId,

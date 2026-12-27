@@ -168,7 +168,7 @@ export class LegacyReceipts {
     const purchase = state.purchase;
     if (purchase) {
       await this.files.file.withFileLock(fileId, () =>
-        this.dependencies.subject.modules.ecommerce.order.repository.withLifecycleLock(
+        this.dependencies.subject.modules.ecommerce.order.withLifecycleLock(
           purchase.orderId,
           async () => {
             const current = await this.purchaseForFile(

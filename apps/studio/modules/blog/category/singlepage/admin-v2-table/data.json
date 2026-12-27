@@ -67,6 +67,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -89,7 +95,8 @@
         "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Композиция Next.js, SDK readers, React Query и клиентские границы SinglePageStartup.\"}]}]}"
       },
       "adminTitle": "Framework Blog / Frontend",
-      "slug": "frontend"
+      "slug": "frontend",
+      "deletedAt": null
     },
     {
       "id": "be7a3601-0014-49e8-aecd-498bc95575b6",
@@ -109,7 +116,8 @@
         "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Обработка запросов Hono, владельцы модулей и серверный доступ к ресурсам SinglePageStartup.\"}]}]}"
       },
       "adminTitle": "Framework Blog / Backend",
-      "slug": "backend"
+      "slug": "backend",
+      "deletedAt": null
     },
     {
       "id": "7dc88103-4627-4f0e-a11e-81607012dcea",
@@ -129,7 +137,8 @@
         "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Локальная инфраструктура, генерация миграций, сборка Host и повторяемые изменения сохранённого контента.\"}]}]}"
       },
       "adminTitle": "Framework Blog / DevOps",
-      "slug": "devops"
+      "slug": "devops",
+      "deletedAt": null
     }
   ],
   "fixtureNote": "Three categories for the supplied six Framework guides; independent Studio records, not production database state.",

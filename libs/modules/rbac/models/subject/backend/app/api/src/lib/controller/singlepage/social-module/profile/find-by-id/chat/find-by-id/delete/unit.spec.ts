@@ -75,13 +75,19 @@ function createService(props: { isAdmin: boolean }) {
           find: jest.fn().mockResolvedValue([]),
         },
         chatsToThreads: {
-          find: jest.fn().mockResolvedValue([]),
+          find: jest
+            .fn()
+            .mockResolvedValue([{ chatId: "chat-1", threadId: "thread-1" }]),
         },
         chatsToMessages: {
-          find: jest.fn().mockResolvedValue([]),
+          find: jest
+            .fn()
+            .mockResolvedValue([{ chatId: "chat-1", messageId: "message-1" }]),
         },
         chatsToActions: {
-          find: jest.fn().mockResolvedValue([]),
+          find: jest
+            .fn()
+            .mockResolvedValue([{ chatId: "chat-1", actionId: "action-1" }]),
         },
       },
     },
@@ -134,6 +140,9 @@ describe("Given: RBAC social chat deletion", () => {
       }),
     );
     expect(mockSocialModuleChatDelete).toHaveBeenCalledWith("chat-1");
+    expect(mockSocialModuleActionDelete).not.toHaveBeenCalled();
+    expect(mockSocialModuleMessageDelete).not.toHaveBeenCalled();
+    expect(mockSocialModuleThreadDelete).not.toHaveBeenCalled();
     expect(response).toEqual({
       data: {
         id: "chat-1",

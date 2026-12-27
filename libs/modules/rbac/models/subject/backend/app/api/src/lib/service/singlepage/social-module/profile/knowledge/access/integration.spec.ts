@@ -94,7 +94,7 @@ describe("Given: a clean subject and profile-specific Knowledge grant", () => {
       socialModuleProfileId,
     };
     const descriptors = getSocialProfileKnowledgePermissionDescriptors(props);
-    const roleSlug = `social-profile-${socialModuleProfileId}-knowledge-owner`;
+    const roleSlug = `social-profile-${socialModuleProfileId}-knowledge-owner-${subjectId}`;
     const access = new SocialProfileKnowledgeAccessService(services);
 
     try {

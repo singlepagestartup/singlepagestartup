@@ -30,6 +30,7 @@ import { Table as FunnelTasks } from "@sps/crm/relations/funnels-to-tasks/backen
 import { Table as StoreFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
@@ -104,6 +105,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         Reservations,
         and(
+          activeRecord(Reservations),
           eq(Reservations.sourceTransactionId, OriginTransaction.id),
           eq(Reservations.variant, "settlement"),
         ),
@@ -111,25 +113,37 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         ExecutionLinks,
         and(
+          activeRecord(ExecutionLinks),
           eq(ExecutionLinks.billingModuleTransactionId, rootId),
           eq(ExecutionLinks.variant, "reservation"),
         ),
       )
-      .leftJoin(Execution, eq(Execution.id, ExecutionLinks.executionId))
+      .leftJoin(
+        Execution,
+        and(
+          activeRecord(Execution),
+          eq(Execution.id, ExecutionLinks.executionId),
+        ),
+      )
       .leftJoin(
         ExecutionStages,
         and(
+          activeRecord(ExecutionStages),
           eq(ExecutionStages.executionId, Execution.id),
           eq(ExecutionStages.variant, "origin-stage"),
         ),
       )
       .leftJoin(
         TaskStage,
-        eq(TaskStage.id, ExecutionStages.crmModuleTaskStageId),
+        and(
+          activeRecord(TaskStage),
+          eq(TaskStage.id, ExecutionStages.crmModuleTaskStageId),
+        ),
       )
       .leftJoin(
         ExecutionEvent,
         and(
+          activeRecord(ExecutionEvent),
           eq(ExecutionEvent.executionId, Execution.id),
           eq(ExecutionEvent.variant, "event"),
         ),
@@ -137,6 +151,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         OriginInput,
         and(
+          activeRecord(OriginInput),
           eq(OriginInput.executionId, Execution.id),
           eq(OriginInput.variant, "origin-input"),
         ),
@@ -144,6 +159,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         ExecutionInput,
         and(
+          activeRecord(ExecutionInput),
           eq(ExecutionInput.executionId, Execution.id),
           eq(ExecutionInput.variant, "input"),
         ),
@@ -151,14 +167,19 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(
         OriginOrderLink,
         and(
+          activeRecord(OriginOrderLink),
           eq(OriginOrderLink.transactionId, rootId),
           eq(OriginOrderLink.variant, "work-funding"),
         ),
       )
-      .leftJoin(Order, eq(Order.id, OriginOrderLink.orderId))
-      .leftJoin(Stage, eq(Stage.id, budgetStageId))
+      .leftJoin(
+        Order,
+        and(activeRecord(Order), eq(Order.id, OriginOrderLink.orderId)),
+      )
+      .leftJoin(Stage, and(activeRecord(Stage), eq(Stage.id, budgetStageId)))
       .where(
         and(
+          activeRecord(OriginTransaction),
           eq(OriginTransaction.id, transactionId),
           sql`${taskId} is not null`,
         ),
@@ -194,29 +215,47 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .leftJoin(Wallets, eq(Wallets.transactionId, Transaction.id))
       .leftJoin(
         Sender,
-        eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+        and(
+          activeRecord(Sender),
+          eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+        ),
       )
       .leftJoin(
         Recipient,
-        eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+        and(
+          activeRecord(Recipient),
+          eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+        ),
       )
       .leftJoin(
         AdvanceRecipient,
-        eq(
-          AdvanceRecipient.billingModuleWalletId,
-          Wallets.advanceRecipientWalletId,
+        and(
+          activeRecord(AdvanceRecipient),
+          eq(
+            AdvanceRecipient.billingModuleWalletId,
+            Wallets.advanceRecipientWalletId,
+          ),
         ),
       )
       .leftJoinLateral(context, sql`true`)
       .leftJoin(
         FunnelTasks,
         and(
+          activeRecord(FunnelTasks),
           eq(FunnelTasks.taskId, context.taskId),
           eq(FunnelTasks.variant, "primary"),
         ),
       )
-      .leftJoin(StoreFunnels, eq(StoreFunnels.funnelId, FunnelTasks.funnelId))
-      .where(inArray(Transaction.id, transactionIds));
+      .leftJoin(
+        StoreFunnels,
+        and(
+          activeRecord(StoreFunnels),
+          eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+        ),
+      )
+      .where(
+        and(activeRecord(Transaction), inArray(Transaction.id, transactionIds)),
+      );
   }
 
   private async receipts() {
@@ -285,6 +324,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .innerJoin(
           Transaction,
           and(
+            activeRecord(Table),
+            activeRecord(Transaction),
             eq(Table.transactionId, Transaction.id),
             eq(Table.variant, "work"),
           ),
@@ -294,6 +335,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           FundingOrders,
           and(
+            activeRecord(FundingOrders),
             eq(FundingOrders.transactionId, Transaction.id),
             eq(FundingOrders.variant, "work-funding"),
           ),
@@ -301,6 +343,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           FundingAssignments,
           and(
+            activeRecord(FundingAssignments),
             eq(FundingAssignments.billingModuleTransactionId, Transaction.id),
             eq(FundingAssignments.variant, "work-funding"),
           ),
@@ -308,6 +351,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           Participants,
           and(
+            activeRecord(Participants),
             eq(Participants.executionId, context.executionId),
             eq(Participants.variant, "executor"),
             eq(Participants.origin, true),
@@ -316,6 +360,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           ProviderConnections,
           and(
+            activeRecord(ProviderConnections),
             eq(ProviderConnections.id, context.providerConnectionId),
             eq(ProviderConnections.subjectId, Participants.subjectId),
             eq(ProviderConnections.identityId, context.providerIdentityId),
@@ -328,17 +373,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           Reconciler,
           and(
+            activeRecord(Reconciler),
             eq(Reconciler.transactionId, Transaction.id),
             eq(Reconciler.variant, "reconciler"),
           ),
         )
         .leftJoin(
           FundingProvider,
-          eq(FundingProvider.billingModuleWalletId, Wallets.providerWalletId),
+          and(
+            activeRecord(FundingProvider),
+            eq(FundingProvider.billingModuleWalletId, Wallets.providerWalletId),
+          ),
         )
         .leftJoin(
           SettlementProvider,
           and(
+            activeRecord(SettlementProvider),
             eq(SettlementProvider.transactionId, Transaction.id),
             eq(SettlementProvider.variant, "settlement-provider"),
           ),
@@ -346,35 +396,49 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           RequestHolds,
           and(
+            activeRecord(RequestHolds),
             eq(RequestHolds.sourceTransactionId, Transaction.id),
             eq(RequestHolds.variant, "request-hold"),
           ),
         )
         .innerJoin(
           Sender,
-          eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+          and(
+            activeRecord(Sender),
+            eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+          ),
         )
         .innerJoin(
           Recipient,
-          eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+          and(
+            activeRecord(Recipient),
+            eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+          ),
         )
         .leftJoin(
           AdvanceRecipient,
-          eq(
-            AdvanceRecipient.billingModuleWalletId,
-            Wallets.advanceRecipientWalletId,
+          and(
+            activeRecord(AdvanceRecipient),
+            eq(
+              AdvanceRecipient.billingModuleWalletId,
+              Wallets.advanceRecipientWalletId,
+            ),
           ),
         )
         .innerJoin(
           FunnelTasks,
           and(
+            activeRecord(FunnelTasks),
             eq(FunnelTasks.taskId, context.taskId),
             eq(FunnelTasks.variant, "primary"),
           ),
         )
         .innerJoin(
           StoreFunnels,
-          eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+          and(
+            activeRecord(StoreFunnels),
+            eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+          ),
         ),
     };
   }
@@ -394,25 +458,41 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Wallets)
       .leftJoin(
         FundingProvider,
-        eq(FundingProvider.billingModuleWalletId, Wallets.providerWalletId),
+        and(
+          activeRecord(FundingProvider),
+          eq(FundingProvider.billingModuleWalletId, Wallets.providerWalletId),
+        ),
       )
       .innerJoin(
         Sender,
-        eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+        and(
+          activeRecord(Sender),
+          eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+        ),
       )
       .innerJoin(
         Recipient,
-        eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+        and(
+          activeRecord(Recipient),
+          eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+        ),
       )
       .innerJoinLateral(context, sql`true`)
       .innerJoin(
         FunnelTasks,
         and(
+          activeRecord(FunnelTasks),
           eq(FunnelTasks.taskId, context.taskId),
           eq(FunnelTasks.variant, "primary"),
         ),
       )
-      .innerJoin(StoreFunnels, eq(StoreFunnels.funnelId, FunnelTasks.funnelId))
+      .innerJoin(
+        StoreFunnels,
+        and(
+          activeRecord(StoreFunnels),
+          eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+        ),
+      )
       .where(eq(Wallets.transactionId, transactionId))
       .for("key share", { of: [Sender, Recipient] });
     return row;
@@ -478,6 +558,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     taskId: string | undefined,
     limit: number,
   ) {
+    const { query, context } = await this.receipts();
     let earlier: SQL | undefined;
     if (before) {
       const anchor = alias(Transaction, "work_history_cursor");
@@ -489,18 +570,27 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .innerJoin(
           FunnelTasks,
           and(
+            activeRecord(FunnelTasks),
             eq(FunnelTasks.taskId, anchorContext.taskId),
             eq(FunnelTasks.variant, "primary"),
           ),
         )
         .innerJoin(
           StoreFunnels,
-          eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+          and(
+            activeRecord(StoreFunnels),
+            eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+          ),
         )
-        .where(and(eq(StoreFunnels.storeId, storeId), eq(anchor.id, before)));
+        .where(
+          and(
+            activeRecord(anchor),
+            eq(StoreFunnels.storeId, storeId),
+            eq(anchor.id, before),
+          ),
+        );
       earlier = sql`(${Transaction.createdAt}, ${Transaction.id}) < (${timestamp})`;
     }
-    const { query, context } = await this.receipts();
     return query
       .where(
         and(

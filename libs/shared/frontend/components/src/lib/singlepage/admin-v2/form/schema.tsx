@@ -111,7 +111,6 @@ function Editor<M extends { id: string }>({
       ),
     );
   const create = api.create({
-    params: { publicRead: false },
     reactQueryOptions: { onSuccess: refresh },
   });
   const update = api.update({

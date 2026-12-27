@@ -69,7 +69,7 @@ function fixture() {
   const service = new Service({
     chatOwnership,
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
-    repository: {
+    permissionVisibility: {
       readableChatIds: jest.fn(async (_subjectId, ids) => new Set(ids)),
     },
     modules: { social, crm: { task: { find } } },

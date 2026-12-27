@@ -89,6 +89,12 @@
         "label": "Admin Title",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -112,7 +118,8 @@
       "description": {
         "en": "product example 1"
       },
-      "adminTitle": "product example 1"
+      "adminTitle": "product example 1",
+      "deletedAt": null
     },
     {
       "metadata": {},
@@ -133,7 +140,8 @@
       "description": {
         "en": "product example 2"
       },
-      "adminTitle": "product example 2"
+      "adminTitle": "product example 2",
+      "deletedAt": null
     },
     {
       "metadata": {},
@@ -154,7 +162,8 @@
       "description": {
         "en": "product example 3"
       },
-      "adminTitle": "product example 3"
+      "adminTitle": "product example 3",
+      "deletedAt": null
     }
   ]
 }

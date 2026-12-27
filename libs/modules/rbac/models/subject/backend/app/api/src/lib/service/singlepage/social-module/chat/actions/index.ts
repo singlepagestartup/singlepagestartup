@@ -1,7 +1,6 @@
 import type { SubjectServiceDependencies } from "../../../index";
 import {
   CHAT_TYPING_TTL_MS,
-  CHAT_BUTTON_ACTION_VARIANT,
   type IModel,
   type IChatAction,
 } from "@sps/social/models/action/sdk/model";
@@ -119,7 +118,7 @@ export class Service {
     return actions.map((action) => ({
       ...action,
       ...(action.variant === "typing" && { payload: {} }),
-      ...(action.variant === CHAT_BUTTON_ACTION_VARIANT && {
+      ...(action.variant === "chat-button" && {
         payload: { label: action.payload?.label },
       }),
       actorProfileIds: scoped

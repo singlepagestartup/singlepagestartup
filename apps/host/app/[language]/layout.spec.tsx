@@ -27,6 +27,10 @@ jest.mock("@sps/ui-adapter/toast", () => ({ Toaster: () => null }));
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   Component: () => null,
 }));
+jest.mock("../../src/components/admin/access", () => ({
+  PublicReadPermission: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 jest.mock("../../src/components/revalidation", () => ({
   Component: () => null,
 }));

@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { logger } from "@sps/backend-utils";
 import {
   AI_EXECUTION_ACTION_MAX_STEPS,
-  AI_EXECUTION_ACTION_VARIANT,
   AI_EXECUTION_ACTION_VERSION,
   formatAiExecutionActionStepToolName,
   type IAiExecutionActionPayload,
@@ -379,7 +378,7 @@ export class Service implements IAiExecutionActionReporter {
       createAction: async (payload) => {
         return socialModuleActionApi.create({
           data: {
-            variant: AI_EXECUTION_ACTION_VARIANT,
+            variant: "ai-execution",
             payload,
           },
           options,

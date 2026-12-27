@@ -125,6 +125,27 @@ it("recomputes public access, old and new route grants and user membership on bo
       await expect(read(api, b)).rejects.toThrow("Permission error");
       await expect(read(api, b, jwt)).resolves.toMatchObject({ public: false });
     }
+    for (const hide of [
+      (deletedAt: Date | null) =>
+        db.update(Role).set({ deletedAt }).where(eq(Role.id, roleId)),
+      (deletedAt: Date | null) =>
+        db.update(Grant).set({ deletedAt }).where(eq(Grant.id, binding)),
+      (deletedAt: Date | null) =>
+        db
+          .update(Membership)
+          .set({ deletedAt })
+          .where(eq(Membership.subjectId, subjectId)),
+    ]) {
+      await hide(new Date());
+      for (const api of [first, second]) {
+        await expect(read(api, b)).rejects.toThrow("Permission error");
+        await expect(read(api, b, jwt)).rejects.toThrow("Permission error");
+      }
+      await hide(null);
+      await expect(read(first, b, jwt)).resolves.toMatchObject({
+        public: false,
+      });
+    }
     await db.delete(Membership).where(eq(Membership.subjectId, subjectId));
     await expect(read(first, b, jwt)).rejects.toThrow("Permission error");
     await db.delete(Grant).where(eq(Grant.id, binding));

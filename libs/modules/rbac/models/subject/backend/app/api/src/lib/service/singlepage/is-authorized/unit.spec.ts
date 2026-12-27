@@ -83,7 +83,9 @@ describe("Given: injected RBAC services", () => {
     const path = "/api/rbac/subjects/1bd9d29b-038c-47dd-9c4a-9b18f1737098";
     const permission = createPermissionService({});
     const bindings = { find: jest.fn().mockResolvedValue([]) };
-    const memberships = { find: jest.fn().mockResolvedValue([]) };
+    const memberships = {
+      assignmentsForAccess: jest.fn().mockResolvedValue([]),
+    };
     const service = new Service(
       createSubjectRepository({ tokensValidAfter: null }) as any,
       {
@@ -112,9 +114,9 @@ describe("Given: injected RBAC services", () => {
     bindings.find.mockResolvedValue([{ roleId: "reader" }]);
     await expect(read()).rejects.toThrow("Permission error");
     await expect(read("jwt")).rejects.toThrow("Permission error");
-    memberships.find.mockResolvedValue([{ roleId: "reader" }]);
+    memberships.assignmentsForAccess.mockResolvedValue([{ roleId: "reader" }]);
     await expect(read("jwt")).resolves.toEqual({ ok: true, public: false });
-    memberships.find.mockResolvedValue([]);
+    memberships.assignmentsForAccess.mockResolvedValue([]);
     await expect(read("jwt")).rejects.toThrow("Permission error");
     bindings.find.mockResolvedValue([]);
     await expect(read()).resolves.toEqual({ ok: true, public: true });
@@ -143,7 +145,7 @@ describe("Given: injected RBAC services", () => {
     const service = new Service(createSubjectRepository() as any, {
       permission: permissionService as any,
       rolesToPermissions: rolesToPermissionsService as any,
-      subjectsToRoles: { find: jest.fn() } as any,
+      subjectsToRoles: { assignmentsForAccess: jest.fn() } as any,
     });
 
     await expect(
@@ -184,7 +186,7 @@ describe("Given: injected RBAC services", () => {
         ]),
     };
     const subjectsToRolesService = {
-      find: jest
+      assignmentsForAccess: jest
         .fn()
         .mockResolvedValue([{ subjectId: "subject-1", roleId: "role-owner" }]),
     };
@@ -212,13 +214,6 @@ describe("Given: injected RBAC services", () => {
         authorization: { value: "subject-jwt-for-service-test" },
       }),
     ).resolves.toEqual({ ok: true, public: false });
-    expect(subjectsToRolesService.find).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [{ column: "subjectId", method: "eq", value: "subject-1" }],
-        },
-      },
-    });
   });
 
   /**
@@ -238,7 +233,7 @@ describe("Given: injected RBAC services", () => {
     const service = new Service(createSubjectRepository() as any, {
       permission: { resolveByRoute: jest.fn() } as any,
       rolesToPermissions: { find: jest.fn() } as any,
-      subjectsToRoles: { find: jest.fn() } as any,
+      subjectsToRoles: { assignmentsForAccess: jest.fn() } as any,
     });
 
     const execution = service.execute({
@@ -284,7 +279,7 @@ describe("Given: a request that carries a subject token", () => {
         ]),
       } as any,
       subjectsToRoles: {
-        find: jest
+        assignmentsForAccess: jest
           .fn()
           .mockResolvedValue([
             { subjectId: props.subjectId, roleId: "role-member" },
@@ -751,7 +746,9 @@ describe.each([
     });
     const repository = createSubjectRepository({ tokensValidAfter: null });
     const roleLinks = { find: jest.fn().mockResolvedValue([]) };
-    const memberships = { find: jest.fn().mockResolvedValue([]) };
+    const memberships = {
+      assignmentsForAccess: jest.fn().mockResolvedValue([]),
+    };
     const permission = createPermissionService({});
     const service = new Service(repository as any, {
       permission,
@@ -778,7 +775,7 @@ describe.each([
     roleLinks.find.mockResolvedValue([{ roleId: "writer" }]);
     await expect(check()).rejects.toThrow("Permission error");
     await expect(check("jwt")).rejects.toThrow("Permission error");
-    memberships.find.mockResolvedValue([{ roleId: "writer" }]);
+    memberships.assignmentsForAccess.mockResolvedValue([{ roleId: "writer" }]);
     await expect(check("jwt")).resolves.toEqual({ ok: true, public: false });
     resolve(undefined);
     await expect(check("jwt")).rejects.toThrow("Permission error");

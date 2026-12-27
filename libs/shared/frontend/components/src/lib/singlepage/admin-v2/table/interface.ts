@@ -2,6 +2,7 @@ import { ISpsComponentBase } from "@sps/ui-adapter";
 import { IFindProps } from "@sps/shared-frontend-api";
 import { ReactNode } from "react";
 import type { IRelationScope } from "../form/relations";
+import type { IAdminRecordsApi } from "../table-controller/Access";
 
 /**
  * Contract for admin-v2 table components.
@@ -133,10 +134,12 @@ export interface IReadOnlyTableProps<
   emptyMessage?: string;
   /** Optional owning-domain creation form. Existing rows remain read-only. */
   adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
-  useRecords: (props: IReadOnlyTableQueryProps) => {
+  /** An SDK supplied separately when a reader enriches the records. */
+  records?: IAdminRecordsApi;
+  useRecords: ((props: IReadOnlyTableQueryProps) => {
     status: "pending" | "error" | "success";
     data?: M[];
-  };
+  }) & { adminRecords?: IAdminRecordsApi };
   apiProps?: {
     params?: IFindProps["params"];
     options?: IFindProps["options"];

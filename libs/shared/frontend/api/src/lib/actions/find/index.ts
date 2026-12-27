@@ -31,6 +31,9 @@ export type IResult<T> = T[] | undefined;
 
 /** A predicate or sort on detail data makes even a guest list depend on grants. */
 export function privateCollectionQuery({ route, params }: IProps) {
+  if (params?.deleted === "only") {
+    return true;
+  }
   const publicFields = ["id", "createdAt", "updatedAt", "slug"];
   if (route.includes("-to-")) publicFields.push("orderIndex");
   return [params?.filters?.and, params?.filters?.or, params?.orderBy?.and].some(
@@ -73,6 +76,9 @@ async function loadRecords<T>(
               host: props.host,
               route: props.route,
               options: props.options,
+              ...(props.params?.deleted === "only"
+                ? { params: { deleted: "only" } }
+                : {}),
               revalidate: props.revalidate,
             },
             read,
@@ -109,19 +115,23 @@ async function loadRecords<T>(
 }
 
 export async function readCollection(
-  { host, params, options, revalidate }: IProps,
-  path: string,
+  { host, route, params, options, revalidate }: IProps,
+  suffix: "" | "/count",
   noCache: boolean,
   read?: ReadRequest,
 ) {
-  const url = `${host}${path}?${QueryString.stringify(params, { encodeValuesOnly: true })}`;
+  const { deleted, ...query } = params ?? {};
+  const path = route + (deleted === "only" ? "/trash" : "") + suffix;
+  const url = `${host}${path}?${QueryString.stringify(query, { encodeValuesOnly: true })}`;
   const headers = new Headers(options?.headers);
-  if (noCache) headers.set("Cache-Control", "no-store");
+  if (noCache || params?.deleted === "only") {
+    headers.set("Cache-Control", "no-store");
+  }
 
   const requestOptions: NextRequestOptions = {
     credentials: "include",
     ...options,
-    ...(noCache ? { cache: "no-store" } : {}),
+    ...(noCache || params?.deleted === "only" ? { cache: "no-store" } : {}),
     headers,
     next: {
       tags: read ? [] : [path],
@@ -147,12 +157,7 @@ export async function action<T>(
   const noCache =
     productionBuild ||
     (!read && (props.metadataOnly === true || privateCollectionQuery(props)));
-  const { res, signal } = await readCollection(
-    props,
-    props.route,
-    noCache,
-    read,
-  );
+  const { res, signal } = await readCollection(props, "", noCache, read);
   const json = await responsePipe<{ data: IResult<T>; metadataOnly?: boolean }>(
     {
       res,

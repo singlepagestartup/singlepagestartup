@@ -2,17 +2,15 @@
 import "client-only";
 
 import { memo, useCallback } from "react";
+
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
 import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
-import {
-  privateContentArticleVariant,
-  privatePublicationArticleVariant,
-} from "@sps/blog/models/article/sdk/model";
+
 import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
 import { Component as BlogModuleArticlesToEcommerceModuleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
-import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
+
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as BlogModuleArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
@@ -25,11 +23,11 @@ export default function Client(props: IClientProps) {
   const articleId = props.blogModuleArticle.id;
   const { language } = props;
   const managed =
-    props.blogModuleArticle.variant !== privateContentArticleVariant;
+    props.blogModuleArticle.variant !== "overview-with-private-content-default";
   const hasContinuation =
-    props.blogModuleArticle.variant === privatePublicationArticleVariant ||
+    props.blogModuleArticle.variant === "publication-with-private-content" ||
     !managed;
-  const fallback = (
+  const fallback = props.inlineIndices?.length ? null : (
     <LockedContent
       articleId={articleId}
       language={language}
@@ -59,6 +57,8 @@ export default function Client(props: IClientProps) {
                 subjectId={data.id}
                 guest={!authenticated}
                 renderedIds={props.renderedIds}
+                orderIndex={props.orderIndex}
+                inlineIndices={props.inlineIndices}
                 hasContinuation={hasContinuation}
               />
             </QueryScopeProvider>
@@ -108,6 +108,8 @@ const AuthorizedFile = memo(function AuthorizedFile(
 interface IArticleWidgetsProps extends ILockedContentProps {
   subjectId: string;
   renderedIds?: string[];
+  orderIndex?: number;
+  inlineIndices?: number[];
   hasContinuation: boolean;
 }
 
@@ -161,7 +163,7 @@ function LockedContent({
               {
                 column: "variant",
                 method: "eq",
-                value: publicationAccessProductVariant,
+                value: "access",
               },
             ],
           },
@@ -247,19 +249,43 @@ function ArticleWidgets({
   articleId,
   subjectId,
   renderedIds,
+  orderIndex,
+  inlineIndices,
   hasContinuation,
   language,
   guest,
 }: IArticleWidgetsProps) {
-  const { blocks, files, denied, loading, error, retry } =
-    api.blogArticleWidgetContent({ articleId, subjectId, renderedIds });
+  const {
+    blocks: allBlocks,
+    files,
+    denied,
+    loading,
+    error,
+    retry,
+  } = api.blogArticleWidgetContent({ articleId, subjectId, renderedIds });
+  const blocks = allBlocks.filter(({ placement }) => {
+    if (orderIndex !== undefined)
+      return (
+        placement.variant === "private" && placement.orderIndex === orderIndex
+      );
+    return (
+      placement.variant !== "private" ||
+      !inlineIndices?.includes(placement.orderIndex)
+    );
+  });
   const inlineIds = new Set(
-    blocks.flatMap(({ widget }) =>
+    allBlocks.flatMap(({ widget }) =>
       widget.material ? [...publicationMaterialFileIds(widget.material)] : [],
     ),
   );
+  const visibleFiles = files.filter(
+    ({ data }) =>
+      (data.variant !== "publication-private" &&
+        data.variant !== "publication-private-download") ||
+      inlineIds.has(data.fileStorageModuleFileId),
+  );
   const media = Object.fromEntries(
-    files.map(({ data, metadata }) => [
+    visibleFiles.map(({ data, metadata }) => [
       data.fileStorageModuleFileId,
       <AuthorizedFile
         key={data.id}
@@ -305,19 +331,22 @@ function ArticleWidgets({
           onRetry={() => void retry()}
         />
       )}
-      {(denied ||
-        (hasContinuation &&
-          !files.length &&
-          !blocks.length &&
-          !loading &&
-          !error)) && (
-        <LockedContent
-          articleId={articleId}
-          language={language}
-          managed={managed}
-          guest={guest}
-        />
-      )}
+      {!inlineIndices?.length &&
+        (orderIndex !== undefined
+          ? !loading && !error && !blocks.length
+          : denied ||
+            (hasContinuation &&
+              !visibleFiles.length &&
+              !blocks.length &&
+              !loading &&
+              !error)) && (
+          <LockedContent
+            articleId={articleId}
+            language={language}
+            managed={managed}
+            guest={guest}
+          />
+        )}
     </>
   );
   return (
@@ -325,7 +354,7 @@ function ArticleWidgets({
       language={language}
       loading={loading}
       files={
-        loading
+        loading || orderIndex !== undefined
           ? []
           : Object.entries(media).flatMap(([id, node]) =>
               inlineIds.has(id) ? [] : [node],

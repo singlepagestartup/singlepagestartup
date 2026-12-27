@@ -15,6 +15,13 @@
       "when": 1738270233132,
       "tag": "0001_absent_sleeper",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151195021,
+      "tag": "0002_strange_reaper",
+      "breakpoints": true
     }
   ]
 }

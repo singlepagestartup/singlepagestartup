@@ -17,4 +17,8 @@ export const fields = {
     .uuid("pn_id")
     .notNull()
     .references(() => Permission.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

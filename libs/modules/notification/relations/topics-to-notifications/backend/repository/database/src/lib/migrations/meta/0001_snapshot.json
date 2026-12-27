@@ -1,0 +1,118 @@
+{
+  "id": "982cb252-f562-4c46-aab6-d25c2e7acde4",
+  "prevId": "d3fbba0e-a512-4da2-8111-5b7689522fdb",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_nn_ts_to_ns_v8d": {
+      "name": "sps_nn_ts_to_ns_v8d",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "order_index": {
+          "name": "order_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "class_name": {
+          "name": "class_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tc_id": {
+          "name": "tc_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nn_id": {
+          "name": "nn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_nn_ts_to_ns_v8d_tc_id_sps_nn_topic_id_fk": {
+          "name": "sps_nn_ts_to_ns_v8d_tc_id_sps_nn_topic_id_fk",
+          "tableFrom": "sps_nn_ts_to_ns_v8d",
+          "tableTo": "sps_nn_topic",
+          "columnsFrom": [
+            "tc_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_nn_ts_to_ns_v8d_nn_id_sps_nn_notification_id_fk": {
+          "name": "sps_nn_ts_to_ns_v8d_nn_id_sps_nn_notification_id_fk",
+          "tableFrom": "sps_nn_ts_to_ns_v8d",
+          "tableTo": "sps_nn_notification",
+          "columnsFrom": [
+            "nn_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -20,6 +20,7 @@ export interface IRecord {
   extension: string | null;
   mimeType: string | null;
   slug: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

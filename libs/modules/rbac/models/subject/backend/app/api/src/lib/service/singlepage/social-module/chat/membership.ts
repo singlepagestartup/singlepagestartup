@@ -2,7 +2,6 @@ import type { TChatHistory } from "@sps/rbac/models/subject/sdk/model/src/lib/ch
 import { createId } from "@paralleldrive/cuid2";
 import { internationalization } from "@sps/shared-configuration";
 import {
-  INVITED_CHAT_MEMBER_VARIANT,
   route,
   type IModel as Membership,
 } from "@sps/social/relations/profiles-to-chats/sdk/model";
@@ -125,8 +124,8 @@ export class Service {
           chatId,
           profileId,
           ...(ordinary && {
-            variant: INVITED_CHAT_MEMBER_VARIANT,
-            createdAt: await this.subject.repository.chatPlacementTime(
+            variant: "invited",
+            createdAt: await this.subject.chatHistoryRead.chatPlacementTime(
               chatId,
               "invite",
             ),
@@ -210,10 +209,10 @@ export class Service {
 
   async removeHistoryGrants(rows: Membership[]) {
     const paths = rows
-      .filter((row) => row.variant === INVITED_CHAT_MEMBER_VARIANT)
+      .filter((row) => row.variant === "invited")
       .map((row) => route + "/" + row.id);
     if (paths.length)
-      await this.subject.repository.removeRecordPermissions(paths);
+      await this.subject.protectedContent.removeRecordPermissions(paths);
   }
 
   async revokeHistory(actorId: string, chatId: string, membershipId: string) {
@@ -226,7 +225,7 @@ export class Service {
       if (
         !membership ||
         membership.chatId !== chatId ||
-        membership.variant !== INVITED_CHAT_MEMBER_VARIANT
+        membership.variant !== "invited"
       ) {
         throw new Error("Not found error. Chat invitation is unavailable");
       }
@@ -246,7 +245,7 @@ export class Service {
         role,
         false,
       );
-      const history = await this.subject.repository.chatHistory({
+      const history = await this.subject.chatHistoryRead.chatHistory({
         subjectId,
         chatId,
       });
@@ -300,7 +299,7 @@ export class Service {
       }
       for (const recipient of recipients) {
         if (remainingRecipients.has(recipient)) {
-          const history = await this.subject.repository.chatHistory({
+          const history = await this.subject.chatHistoryRead.chatHistory({
             subjectId: recipient,
             chatId,
           });

@@ -1,4 +1,3 @@
-import { AI_EXECUTION_ACTION_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/ai-execution-action";
 import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -174,7 +173,7 @@ export class Handler {
       }
 
       if (
-        data.variant === AI_EXECUTION_ACTION_VARIANT &&
+        data.variant === "ai-execution" &&
         data.payload?.phase === "reply_generation"
       ) {
         throw new Error(

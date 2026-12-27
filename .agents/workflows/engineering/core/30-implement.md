@@ -29,7 +29,7 @@ Follow `.agents/contracts/engineering/knowledge-first.md`: the plan, research do
 
 Follow `.agents/contracts/engineering/code-placement.md`: before creating any file, name what kind of thing it is and put it where that kind already lives. List the target directory and check the siblings are the same kind; search for an existing home before making a new one. Do not add a layer, a top-level directory or a shared package to fit a change — where nothing fits, raise it and wait rather than inventing a seam.
 
-For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
+Apply the [backend implementation contract](../../../contracts/engineering/backend-code-style.md).
 
 For changes to an MCP operation or the API it calls, follow the [MCP development contract](../../../contracts/engineering/mcp.md) for registration placement, SDK calls and client verification.
 
@@ -57,6 +57,14 @@ fi
 ```
 
 **HARD GATE — no exceptions.** Do NOT proceed if the status check fails, even if the user explicitly invoked this command. The status gate exists to prevent implementing unreviewed plans. If the status is wrong, stop immediately and tell the user which status is required and how to advance the issue.
+
+Before coding a cross-model operation, trace it through each effective
+service and identify which decisions Startup can override. Keep the
+[service boundaries](../../../contracts/engineering/backend-code-style.md#service-and-repository-boundaries)
+in the implementation and its tests. Write fixed variant keys as strings.
+For role or file access, test an assigned user, an unrelated user, a renamed
+role and a revoked assignment. For new uniqueness rules, identify the
+single-record consumer and verify archival and restoration.
 
 ## Process
 

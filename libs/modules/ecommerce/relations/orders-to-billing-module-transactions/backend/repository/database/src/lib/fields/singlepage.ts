@@ -17,4 +17,5 @@ export const fields = {
     .uuid("transaction_id")
     .notNull()
     .references(() => Transaction.id, { onDelete: "restrict" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

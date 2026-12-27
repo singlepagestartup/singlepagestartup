@@ -1,6 +1,5 @@
 import { Context } from "hono";
 import { Service } from "../../../../../../../../service";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model";
 
 export function requireParam(c: Context, name: string) {
   const value = c.req.param(name);
@@ -82,7 +81,7 @@ export async function resolveKnowledgeSourceScope(
   const chat = await props.service.modules.social.chat.findById({
     id: props.socialModuleChatId,
   });
-  if (chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT) {
+  if (chat?.variant === "store-employee") {
     const scope = await props.service.crmWorkspace.employees.scopeForChat(
       props.subjectId,
       chat,

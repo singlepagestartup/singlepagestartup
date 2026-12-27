@@ -8,8 +8,6 @@ export type {
   IWalletPurchaseTerms,
 } from "./fields/singlepage";
 
-export const walletCheckoutVariant = "wallet-checkout";
-
 export const moduleName = "sps_ee";
 export const table = "os_to_bg_me_pt_is_cvb";
 

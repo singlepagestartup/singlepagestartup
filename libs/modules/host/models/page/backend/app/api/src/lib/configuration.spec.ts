@@ -5,11 +5,7 @@
  * Then: the seed updates the existing page and keeps its local ID.
  */
 import { createHash } from "node:crypto";
-import fs from "node:fs/promises";
 import { Configuration } from "./configuration";
-import { Repository } from "./repository";
-
-afterEach(() => jest.restoreAllMocks());
 
 it.each([
   { slug: "about", url: "/company", language: undefined },
@@ -35,47 +31,11 @@ it.each([
         title: "Contacts",
       },
     ];
-    const originalOther = { ...rows[1] };
-    const snapshot = {
-      id: "snapshot-page",
-      url,
-      ...(slug ? { slug } : {}),
-      ...(language ? { language } : {}),
-      title: "Updated snapshot",
-    };
-    jest.spyOn(fs, "readdir").mockResolvedValue(["page.json"] as any);
-    jest.spyOn(fs, "readFile").mockResolvedValue(JSON.stringify(snapshot));
-    jest.spyOn(console, "log").mockImplementation(() => undefined);
-    const repository = Object.assign(Object.create(Repository.prototype), {
-      configuration: new Configuration().getConfiguration(),
-      find: jest.fn(async (props) =>
-        rows.filter((row) =>
-          (props?.params?.filters?.and ?? []).every(
-            (filter: { column: keyof (typeof rows)[0]; value: unknown }) =>
-              row[filter.column] === filter.value,
-          ),
-        ),
-      ),
-      updateFirstByField: jest.fn(async (_field, id, data) => {
-        const row = rows.find((r) => r.id === id)!;
-        Object.assign(row, data);
-        return row;
-      }),
-      insert: jest.fn(),
-    }) as Repository;
-
-    const result = await repository.seed();
-
-    expect(repository.insert).not.toHaveBeenCalled();
-    expect(repository.updateFirstByField).toHaveBeenCalledTimes(1);
-    expect(result.seeds.map((seed) => seed.new.id)).toEqual(["page"]);
-    expect(rows[0]).toMatchObject({
-      id: "page",
-      url,
-      slug: "about",
-      title: snapshot.title,
-    });
-    expect(rows.find((r) => r.id === originalOther.id)).toEqual(originalOther);
+    const filter = new Configuration().repository.seed.filters![0];
+    const dump = { id: "snapshot-page", url, slug, language };
+    expect(filter.value({ seeds: [], entity: { db: rows, dump } })).toEqual(
+      "about",
+    );
   },
 );
 

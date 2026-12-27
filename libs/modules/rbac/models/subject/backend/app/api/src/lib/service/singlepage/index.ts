@@ -1,3 +1,9 @@
+import { Service as PermissionVisibility } from "../startup/record-visibility";
+import { Service as ChatHistoryRead } from "../startup/social-module/chat/history-reads";
+import { Service as ChatActivityRead } from "../startup/social-module/chat/activity-reads";
+import { Service as WorkspaceRead } from "../startup/crm/workspace/reads";
+import { Service as CatalogRead } from "../startup/ecommerce/catalog/reads";
+import { Service as StoreOrdersRead } from "../startup/ecommerce/order/store-reads";
 import { createService as createExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
@@ -214,6 +220,34 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private socialMessageDelivery?: MessageDelivery;
   private customerWorkWakeup?: (taskId: string) => void;
 
+  get storeOrdersRead() {
+    return new StoreOrdersRead(this);
+  }
+
+  get catalogRead() {
+    return new CatalogRead(this);
+  }
+
+  get workspaceRead() {
+    return new WorkspaceRead(this);
+  }
+
+  get chatActivityRead() {
+    return new ChatActivityRead(this);
+  }
+
+  get chatHistoryRead() {
+    return new ChatHistoryRead(this);
+  }
+
+  get permissionVisibility() {
+    return new PermissionVisibility(this);
+  }
+
+  chatActorProjection(alias: string) {
+    return this.repository.chatActorProjection(alias);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -241,6 +275,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get publicationGrants() {
     return new PublicationGrants(this);
+  }
+
+  async hasRetainedSubjectLinks(id: string) {
+    const module = this.module;
+    for (const link of [
+      module.subjectsToIdentities,
+      module.subjectsToEcommerceModuleOrders,
+      module.subjectsToSocialModuleProfiles,
+      module.subjectsToRoles,
+      module.subjectsToBillingModuleWallets,
+    ]) {
+      if (await link.hasStoredLink("subjectId", id)) return true;
+    }
+    return false;
   }
 
   get protectedContent() {
@@ -318,7 +366,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.customerWorkWakeup = wake;
   }
 
-  private async workExecutions() {
+  async workExecutions() {
     const { createService } =
       await import("@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap");
     return createService(this.appAssembly);
@@ -429,6 +477,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
+
+  latestProviderOperationsForTask(
+    input: Parameters<WorkspaceRead["latestProviderOperationsForTask"]>[0],
+  ) {
+    return this.workspaceRead.latestProviderOperationsForTask(input);
+  }
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    // Restoring a subject must not reactivate tokens issued before deletion.
+    if (action !== "destroy") await this.repository.revokeTokens(record.id);
+  }
+
   constructor(
     @inject(DI.IRepository) repository: Repository,
     @inject(SubjectDI.ISecurityNotificationsService)
@@ -896,7 +959,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async deleteAnonymousSubjects(props?: IDeleteAnonymousSubjectsExecuteProps) {
     return new DeleteAnonymousSubjects({
       find: (findProps) => this.find(findProps),
-      delete: ({ id }) => this.delete({ id }),
+      delete: ({ id }, candidate) =>
+        this.repository.inTransaction(async () => {
+          if (
+            !(await this.repository.lockAnonymousSubject(
+              id,
+              candidate.updatedAt,
+            ))
+          ) {
+            throw new Error(
+              "Conflict error. Anonymous subject changed during cleanup",
+            );
+          }
+          if (await this.hasRetainedSubjectLinks(id)) {
+            throw new Error("Conflict error. Subject has retained records");
+          }
+          await this.purgeForMaintenance(id);
+        }),
       blockers: this.anonymousSubjectRetentionBlockers(),
     }).execute(props);
   }

@@ -1,1 +1,6 @@
-export const variants = ["default", "hidden", "permanent"] as const;
+export const variants = [
+  "default",
+  "hidden",
+  "permanent",
+  "publication",
+] as const;

@@ -1,0 +1,135 @@
+{
+  "id": "3cf87dd8-b55d-4887-a873-e64519cd05ff",
+  "prevId": "9c5ec6b3-bbe1-4778-8b8f-5ae62f4f1164",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.rc_ss_to_ee_me_ps_whq": {
+      "name": "rc_ss_to_ee_me_ps_whq",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "order_index": {
+          "name": "order_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "class_name": {
+          "name": "class_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "st_id": {
+          "name": "st_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ee_me_pt_id": {
+          "name": "ee_me_pt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "rc_product_owner_unique": {
+          "name": "rc_product_owner_unique",
+          "columns": [
+            {
+              "expression": "ee_me_pt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"rc_ss_to_ee_me_ps_whq\".\"variant\" = 'owner' AND \"rc_ss_to_ee_me_ps_whq\".\"deleted_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rc_ss_to_ee_me_ps_whq_st_id_sps_rc_subject_id_fk": {
+          "name": "rc_ss_to_ee_me_ps_whq_st_id_sps_rc_subject_id_fk",
+          "tableFrom": "rc_ss_to_ee_me_ps_whq",
+          "tableTo": "sps_rc_subject",
+          "columnsFrom": [
+            "st_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rc_ss_to_ee_me_ps_whq_ee_me_pt_id_sps_ee_product_id_fk": {
+          "name": "rc_ss_to_ee_me_ps_whq_ee_me_pt_id_sps_ee_product_id_fk",
+          "tableFrom": "rc_ss_to_ee_me_ps_whq",
+          "tableTo": "sps_ee_product",
+          "columnsFrom": [
+            "ee_me_pt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

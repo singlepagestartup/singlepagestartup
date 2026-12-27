@@ -276,6 +276,17 @@ export class ConsistencyStore {
     return rows as unknown as IConsistencyEvent[];
   }
 
+  // Several versions of a page can retain the same tags. Send each tag
+  // across the database connection once, even for a large permissions change.
+  private async retainedTags(tx: TransactionSql, keys?: string[]) {
+    const filter = keys ? tx`AND dependencies ?| ${keys}::text[]` : tx``;
+    const rows = await tx<{ tag: string }[]>`
+      SELECT DISTINCT jsonb_array_elements_text(tags) AS tag
+      FROM sps_consistency.query
+      WHERE retain_until > now() AND jsonb_typeof(tags) = 'array' ${filter}`;
+    return rows.map(({ tag }) => tag);
+  }
+
   async dispatch(
     invalidateTags: (
       tags: string[],
@@ -290,12 +301,7 @@ export class ConsistencyStore {
         await tx`SELECT id,operation_id,keys FROM sps_consistency.outbox WHERE NOT processed ORDER BY created_at,id LIMIT 128 FOR UPDATE SKIP LOCKED`;
       if (!pending.length) return 0;
       const keys = [...new Set(pending.flatMap((row) => row.keys as string[]))];
-      const queryRows =
-        await tx`SELECT tags FROM sps_consistency.query WHERE retain_until>now() AND dependencies ?| ${keys}::text[]`;
-      const tags = [
-        ...new Set(queryRows.flatMap((row) => row.tags as string[])),
-      ];
-      await invalidateTags(tags, keys);
+      await invalidateTags(await this.retainedTags(tx, keys), keys);
       // Sequence allocation and commit are serialized by the transaction lock.
       // An outbox UUID/creation time is deliberately never used as a cursor.
       const versions = await this.versions(keys, tx);
@@ -355,11 +361,7 @@ export class ConsistencyStore {
     await this.assertCoverage();
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(1936740195)`;
-      const rows =
-        await tx`SELECT tags FROM sps_consistency.query WHERE retain_until>now()`;
-      await invalidateTags([
-        ...new Set(rows.flatMap((row) => row.tags as string[])),
-      ]);
+      await invalidateTags(await this.retainedTags(tx));
       const epoch = randomUUID();
       const resetKeys =
         await tx`INSERT INTO sps_consistency.generation(key,version)

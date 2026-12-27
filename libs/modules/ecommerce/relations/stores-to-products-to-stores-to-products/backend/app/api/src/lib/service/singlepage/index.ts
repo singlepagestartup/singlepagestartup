@@ -24,7 +24,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     super(repository);
   }
 
-  private async assertLink(data: typeof Table.$inferInsert) {
+  private async assertLink(data: typeof Table.$inferInsert, importing = false) {
     await this.repository.lockTargetService(data.targetStoresToProductsId);
     await this.repository.lockOfferProducts([
       data.sourceStoresToProductsId,
@@ -52,6 +52,9 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const target = offers.find(
       (offer) => offer.id === data.targetStoresToProductsId,
     );
+    // JSON also contains links with hidden offers. The seed has already
+    // resolved both endpoints and these links are not active definitions.
+    if (importing && (!source || !target)) return;
     const products = await this.products.find({
       params: {
         filters: {
@@ -167,12 +170,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   override async seed(props?: { seeds: ISeedResult[] }) {
-    return this.repository.seed(props, {
-      insert: (data) => this.insert(data),
-      update: (id, data) =>
-        this.updateLink(id, data, () =>
-          this.repository.updateFirstByField("id", id, data),
-        ),
-    });
+    return this.repository.withWriteLock(() =>
+      this.repository.seed(props, (row) => this.assertLink(row, true)),
+    );
   }
 }

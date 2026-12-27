@@ -33,6 +33,12 @@
         "label": "Configuration",
         "kind": "jsonb",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -42,21 +48,24 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "key": "Key example 1",
       "name": "Name example 1",
-      "configuration": {}
+      "configuration": {},
+      "deletedAt": null
     },
     {
       "id": "bf10613f-d505-4087-a41c-2f78093842fc",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "key": "Key example 2",
       "name": "Name example 2",
-      "configuration": {}
+      "configuration": {},
+      "deletedAt": null
     },
     {
       "id": "00ba6b9f-115c-4d28-a8f2-d52bcb138686",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "key": "Key example 3",
       "name": "Name example 3",
-      "configuration": {}
+      "configuration": {},
+      "deletedAt": null
     }
   ]
 }

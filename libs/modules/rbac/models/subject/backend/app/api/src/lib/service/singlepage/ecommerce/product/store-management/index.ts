@@ -1,3 +1,7 @@
+import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import { route as attributesToBillingModuleCurrenciesRoute } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
+import { route as storesToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
 import {
   getHttpErrorType,
   localizedDecimalAmount,
@@ -251,7 +255,7 @@ export class Service {
     const access = await this.storeAccess(subjectId, storeId);
     const offerVariants = storeProductOfferVariants(access.canReadCosts);
     const { items: page, total } =
-      await this.subject.repository.storeCatalogProducts({
+      await this.subject.catalogRead.storeCatalogProducts({
         storeId,
         offerVariants,
         offset,
@@ -292,11 +296,13 @@ export class Service {
   }
 
   private async relatedOrders(scope: IProductScope, offset: number) {
-    const orders = await this.subject.repository.storeCatalogProductOrders({
-      ...scope,
-      offset,
-      limit: pageSize + 1,
-    });
+    const orders = await this.subject.storeOrdersRead.storeCatalogProductOrders(
+      {
+        ...scope,
+        offset,
+        limit: pageSize + 1,
+      },
+    );
     const page = orders.slice(0, pageSize);
     return {
       items: page.map(({ createdAt, ...order }): IStoreProductOrder => ({
@@ -531,19 +537,26 @@ export class Service {
     const copy = await ecommerce.attribute.create({
       data: { ...data, ...value },
     });
+    const paths = [attributesRoute + "/" + copy.id];
     for (const { attributeKeyId } of keys) {
-      await ecommerce.attributeKeysToAttributes.create({
+      const keyLink = await ecommerce.attributeKeysToAttributes.create({
         data: { attributeId: copy.id, attributeKeyId },
       });
+      paths.push(attributeKeysToAttributesRoute + "/" + keyLink.id);
     }
     if (currencies[0]) {
-      await ecommerce.attributesToBillingModuleCurrencies.create({
-        data: {
-          attributeId: copy.id,
-          billingModuleCurrencyId: currencies[0].billingModuleCurrencyId,
-        },
-      });
+      const currencyLink =
+        await ecommerce.attributesToBillingModuleCurrencies.create({
+          data: {
+            attributeId: copy.id,
+            billingModuleCurrencyId: currencies[0].billingModuleCurrencyId,
+          },
+        });
+      paths.push(
+        attributesToBillingModuleCurrenciesRoute + "/" + currencyLink.id,
+      );
     }
+    await this.subject.protectedContent.issueRecordPermissions(paths);
     const associations =
       owner.type === "offer"
         ? ecommerce.storesToProductsToAttributes
@@ -894,9 +907,12 @@ export class Service {
     const linked = new Set(existing.map(({ attributeId }) => attributeId));
     for (const attributeId of attributeIds) {
       if (!linked.has(attributeId)) {
-        await links.create({
+        const link = await links.create({
           data: { storesToProductsId: offerId, attributeId },
         });
+        await this.subject.protectedContent.issueRecordPermissions([
+          storesToProductsToAttributesRoute + "/" + link.id,
+        ]);
       }
     }
   }

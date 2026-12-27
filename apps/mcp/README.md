@@ -9,8 +9,8 @@ The public toolset is intentionally small for AI chat clients:
 - `module-list`
 - `model-schema`
 - `relation-schema`
-- `model-record-count`, `model-record-find`, `model-record-get`, `model-record-create`, `model-record-update`, `model-record-delete-preview`, `model-record-delete-apply`
-- `relation-record-count`, `relation-record-find`, `relation-record-get`, `relation-record-create`, `relation-record-update`, `relation-record-delete-preview`, `relation-record-delete-apply`
+- `model-record-count`, `model-record-find`, `model-record-get`, `model-record-create`, `model-record-update`, `model-record-delete-preview`, `model-record-delete-apply`, `model-record-restore`, `model-record-destroy-preview`, `model-record-destroy-apply`
+- `relation-record-count`, `relation-record-find`, `relation-record-get`, `relation-record-create`, `relation-record-update`, `relation-record-delete-preview`, `relation-record-delete-apply`, `relation-record-restore`, `relation-record-destroy-preview`, `relation-record-destroy-apply`
 - `page-preview`
 
 Generated per-model/per-relation CRUD tools are not part of `apps/mcp`. Select records with explicit selectors such as `{ "module": "blog", "model": "article" }` or `{ "module": "blog", "relation": "categories-to-articles" }`.
@@ -48,7 +48,7 @@ the repository filesystem:
   mutation, ambiguity, read-back, comparison, and reporting contract.
 - `solve-singlepagestartup-task` is an MCP prompt that applies both guides to a
   concrete task.
-- Every create, update, delete-apply, and localized page update tool repeats the
+- Every create, update, delete, restore and destroy tool repeats the
   critical same-connector, read-back, comparison, and `UNKNOWN` rules in its
   tool description.
 
@@ -83,8 +83,7 @@ export const projectRecordGet = defineTool(
     description: "Read a model record by its recordId.",
     inputSchema: { module: z.string(), model: z.string(), recordId: z.uuid() },
   },
-  ({ module, model, recordId }, extra) =>
-    modelRecordGetTool.handler({ module, model, id: recordId }, extra),
+  ({ module, model, recordId }, extra) => modelRecordGetTool.handler({ module, model, id: recordId }, extra),
 );
 ```
 
@@ -149,6 +148,15 @@ or show its arguments.
 `model-record-*` and `relation-record-*` share one input schema per operation
 across entities. Use `module-list` to find an entity and `model-schema` or
 `relation-schema` to see its writable fields, including Startup additions.
+The module directory lists `restore` and `destroy` once under
+`data.additionalOperations` to keep the catalog within the response budget.
+Each entity schema lists its complete set of operations.
+
+By default, `find`, `get` and `count` read active records. Set `deleted` to
+`"only"` to use the collection's `/trash`, `/trash/:id` and `/trash/count`
+routes. Access follows the caller's role grants for those paths. The
+[deletion and recovery procedure](USAGE.md#delete-restore-and-destroy)
+covers the separate confirmation steps for deletion and permanent removal.
 
 Inspector may flag two parts of `tools/list` under **Schema portability**.
 
@@ -171,14 +179,14 @@ Compare your project's overrides with the upstream changes before restarting
 MCP. The API and SDK paths below are relative to the owning
 `libs/modules/<module>/models/<model>/` or `libs/modules/<module>/relations/<relation>/`.
 
-| What changed | Where to adapt the project |
-| --- | --- |
-| Project tools were registered directly in `apps/mcp/actions.ts` or the former `apps/mcp/content-management.ts` | Move each project definition into `apps/mcp/content-management/startup/<operation>/index.ts`. Register it once in `startup/index.ts` using `add` or `override`. Remove the old project-specific registration calls. Both HTTP and stdio use `createMcpServer()`. |
-| A project changed global instructions, a tool description, a guide or a prompt | Move the global addition into `startup.instructions`. Put tool descriptions in the corresponding tool definition. Replace a guide's tool and resource together when their common content changes. Replace a prompt under its original name. |
-| A service changes a business rule but keeps its public request and response contract | Put the rule in the owning model or relation's `backend/app/api/src/lib/service/startup/`. Keep its controller and module bootstrap wired to the effective service. Existing MCP reads and writes through that SDK pick up the rule. Check local previews separately for operations that validate or compute a result before making an API request. |
-| An API route, SDK method, argument or response changes | Follow the entity's `backend/app/api/src/lib/controller/index.ts` export. If it exports `./startup`, put the project route change in `controller/startup/`. Update the affected types in `sdk/model` and the project method in `sdk/server/src/lib/startup/`. In the Startup MCP tool, map the published arguments to the new SDK request and map its result back to the client contract. If the MCP contract also changes, update the tool schema, description, clients and examples together. |
-| A project exposes a new business operation | Add the operation to the owning API and public server SDK. Publish a Startup tool that calls that SDK with caller-scoped options. Generic tools discover model and relation SDKs. A named custom SDK method needs an explicit tool definition to appear in `listTools`. |
-| Project tests expect project-specific tools in the framework baseline | Keep the upstream baseline pointed at empty Startup. Exercise the project catalog through a client in the project's own tests. |
+| What changed                                                                                                   | Where to adapt the project                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project tools were registered directly in `apps/mcp/actions.ts` or the former `apps/mcp/content-management.ts` | Move each project definition into `apps/mcp/content-management/startup/<operation>/index.ts`. Register it once in `startup/index.ts` using `add` or `override`. Remove the old project-specific registration calls. Both HTTP and stdio use `createMcpServer()`.                                                                                                                                                                                                                                |
+| A project changed global instructions, a tool description, a guide or a prompt                                 | Move the global addition into `startup.instructions`. Put tool descriptions in the corresponding tool definition. Replace a guide's tool and resource together when their common content changes. Replace a prompt under its original name.                                                                                                                                                                                                                                                     |
+| A service changes a business rule but keeps its public request and response contract                           | Put the rule in the owning model or relation's `backend/app/api/src/lib/service/startup/`. Keep its controller and module bootstrap wired to the effective service. Existing MCP reads and writes through that SDK pick up the rule. Check local previews separately for operations that validate or compute a result before making an API request.                                                                                                                                             |
+| An API route, SDK method, argument or response changes                                                         | Follow the entity's `backend/app/api/src/lib/controller/index.ts` export. If it exports `./startup`, put the project route change in `controller/startup/`. Update the affected types in `sdk/model` and the project method in `sdk/server/src/lib/startup/`. In the Startup MCP tool, map the published arguments to the new SDK request and map its result back to the client contract. If the MCP contract also changes, update the tool schema, description, clients and examples together. |
+| A project exposes a new business operation                                                                     | Add the operation to the owning API and public server SDK. Publish a Startup tool that calls that SDK with caller-scoped options. Generic tools discover model and relation SDKs. A named custom SDK method needs an explicit tool definition to appear in `listTools`.                                                                                                                                                                                                                         |
+| Project tests expect project-specific tools in the framework baseline                                          | Keep the upstream baseline pointed at empty Startup. Exercise the project catalog through a client in the project's own tests.                                                                                                                                                                                                                                                                                                                                                                  |
 
 If the new framework catalog introduces a tool with the same name as a project
 `add`, startup reports the duplicate. Use `override` to keep the project tool
@@ -591,8 +599,9 @@ The `/mcp` suffix variants are intentionally supported for clients that resolve 
 
 MCP advertises one OAuth scope, `mcp:content`, for connecting to the project.
 Every API operation uses the authenticated subject's RBAC permissions,
-including deleting records. There is no separate MCP delete permission. The
-delete tools still require their preview and confirmation token.
+including separate grants for reading deleted records, restoring them and
+destroying them. Delete and destroy each require their own preview and
+confirmation token. The API checks the current permission again on apply.
 
 The authorization page first shows the application name, client id and callback
 address. Continue opens the SinglePageStartup sign-in form; Cancel returns
@@ -803,12 +812,12 @@ features without a fallback need separate support.
 | Kimi Code                                         | HTTP server configuration and `/mcp-config login <name>`. This does not establish custom-connector support in the Kimi consumer chat. [Kimi Code MCP](https://moonshotai.github.io/kimi-code/en/customization/mcp.html).                                                                    |
 | DeepSeek and other models in an MCP-capable agent | The agent handles MCP and OAuth. DeepSeek's Responses API currently ignores the built-in `mcp` tool; configure an agent adapter such as OpenCode instead. [DeepSeek tool types](https://api-docs.deepseek.com/guides/responses_api/), [OpenCode MCP](https://opencode.ai/docs/mcp-servers). |
 
-All 22 tools declare `readOnlyHint`, `destructiveHint` and `openWorldHint`.
-Reads and previews have no mutation or external-effect flags. The six generic
-mutation tools cover every module: they can overwrite or delete records, make
-content public, create notification deliveries, or fetch a file from a supplied
-URL. Their flags conservatively describe those capabilities even for a dry run.
-These are client-facing hints, not permissions; API RBAC still checks each call.
+All 28 tools declare `readOnlyHint`, `destructiveHint` and `openWorldHint`.
+Reads and previews have no mutation or external-effect flags. The ten generic
+mutation tools apply across modules. They can overwrite, delete, restore or
+permanently remove records, publish content, create notification deliveries
+or fetch a file from a supplied URL. The flags describe those capabilities
+even for a dry run. The API still checks permissions on every call.
 [OpenAI annotation requirements](https://developers.openai.com/plugins/plugin-guidelines#correct-annotation).
 
 The automated runtime check covers these protocol contracts with the official

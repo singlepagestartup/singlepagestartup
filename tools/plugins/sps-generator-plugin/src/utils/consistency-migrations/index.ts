@@ -25,7 +25,10 @@ LANGUAGE sql STABLE AS $fn$
     JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.num
     LEFT JOIN pg_collation c ON c.oid=a.attcollation
     WHERE i.indrelid=target AND i.indisunique AND i.indisvalid
-      AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnkeyatts>1
+      -- An active-only unique key still identifies the requested permission.
+      -- Capture both the previous and current key on every row transition.
+      AND (i.indpred IS NULL OR pg_get_expr(i.indpred,i.indrelid)='(deleted_at IS NULL)')
+      AND i.indexprs IS NULL AND i.indnkeyatts>1
       AND k.ordinality<=i.indnkeyatts
     GROUP BY i.indexrelid
     HAVING bool_and(a.atttypid='text'::regtype AND a.attnotnull AND c.collisdeterministic)
@@ -43,6 +46,18 @@ BEGIN
   END IF;
   IF TG_OP <> 'INSERT' THEN old_data := to_jsonb(OLD); END IF;
   IF TG_OP <> 'DELETE' THEN new_data := to_jsonb(NEW); END IF;
+  -- Foreign key cascades also fire here. A physical delete leaves no tombstone.
+  IF TG_OP='DELETE' THEN
+    DELETE FROM sps_transfer.record AS imported
+      WHERE imported.resource = TG_TABLE_SCHEMA||'.'||TG_TABLE_NAME
+        AND imported.local_id = old_data->>'id';
+  END IF;
+  -- A restored, re-deleted or destroyed record no longer belongs to its old batch.
+  IF TG_OP='DELETE' OR (TG_OP='UPDATE' AND old_data->>'deleted_at' IS DISTINCT FROM new_data->>'deleted_at') THEN
+    DELETE FROM sps_transfer.cascade_deletion AS member
+      WHERE member.resource = TG_TABLE_SCHEMA||'.'||TG_TABLE_NAME
+        AND member.local_id = old_data->>'id';
+  END IF;
   IF old_data IS NOT DISTINCT FROM new_data THEN RETURN NULL; END IF;
   FOR row_data IN SELECT v FROM (VALUES(old_data),(new_data)) AS rows(v) WHERE v IS NOT NULL LOOP
     shard := get_byte(sha256(convert_to(coalesce(row_data->>'id',row_data::text),'UTF8')),0)%${CONSISTENCY_COLLECTION_SHARDS};

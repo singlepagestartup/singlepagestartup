@@ -8,6 +8,13 @@
       "when": 1796339845344,
       "tag": "0000_needy_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151226319,
+      "tag": "0001_dashing_vargas",
+      "breakpoints": true
     }
   ]
 }

@@ -233,25 +233,25 @@ it("stores one private signal with the message and resumes it only after the SDK
           // A task discussion requires its scoped role grant even if the actor
           // could previously read the ordinary chat records.
           await expect(
-            subject.repository.canNotifyUnread(address, auth),
+            subject.chatActivityRead.canNotifyUnread(address, auth),
           ).resolves.toBe(false);
           await grants.grantScoped(recipient.id, chat.id);
           await expect(
-            subject.repository.canNotifyUnread(address, auth),
+            subject.chatActivityRead.canNotifyUnread(address, auth),
           ).resolves.toBe(true);
           await tx
             .update(CrmTask)
             .set({ assignmentRevision: 2 })
             .where(eq(CrmTask.id, task.id));
           await expect(
-            subject.repository.canNotifyUnread(address, auth),
+            subject.chatActivityRead.canNotifyUnread(address, auth),
           ).resolves.toBe(false);
           await tx
             .update(SubjectTask)
             .set({ variant: "default" })
             .where(eq(SubjectTask.crmModuleTaskId, task.id));
           await expect(
-            subject.repository.canNotifyUnread(address, {
+            subject.chatActivityRead.canNotifyUnread(address, {
               ...auth,
               task: { ...auth.task, assignmentRevision: 2 },
             }),
@@ -266,14 +266,14 @@ it("stores one private signal with the message and resumes it only after the SDK
             task: { ...auth.task, role: "customer" as const },
           };
           await expect(
-            subject.repository.canNotifyUnread(address, buyerAuth),
+            subject.chatActivityRead.canNotifyUnread(address, buyerAuth),
           ).resolves.toBe(true);
           await tx
             .update(ProfileChat)
             .set({ variant: "hidden" })
             .where(eq(ProfileChat.profileId, b.id));
           await expect(
-            subject.repository.canNotifyUnread(address, buyerAuth),
+            subject.chatActivityRead.canNotifyUnread(address, buyerAuth),
           ).resolves.toBe(false);
           await tx
             .update(ProfileChat)
@@ -284,7 +284,7 @@ it("stores one private signal with the message and resumes it only after the SDK
             messageId: message.id,
           });
           await expect(
-            subject.repository.canNotifyUnread(address, buyerAuth),
+            subject.chatActivityRead.canNotifyUnread(address, buyerAuth),
           ).resolves.toBe(false);
           const {
             socialModuleChat: commandChat,

@@ -8,6 +8,13 @@
       "when": 1768327103042,
       "tag": "0000_smart_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151274430,
+      "tag": "0001_cuddly_revanche",
+      "breakpoints": true
     }
   ]
 }

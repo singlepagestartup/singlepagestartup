@@ -6,14 +6,10 @@ import {
   REACT_QUERY_MAX_CONCURRENT_QUERIES,
   UUID_VALUE_REGEX,
 } from "@sps/shared-utils";
-import {
-  privateContentArticleVariant,
-  privatePublicationArticleVariant,
-} from "@sps/blog/models/article/sdk/model";
+
 import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/server";
 import { Component as BlogModulePlacement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/server";
-import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import Client from "./client";
 import type { IComponentProps } from "./interface";
@@ -45,7 +41,6 @@ async function section(id: string, articleId: string, language: string) {
     widget.variant === "hidden"
   )
     return null;
-  if (widget.variant === protectedTextWidgetVariant) return undefined;
   return (
     <BlogModulePlacement
       key={id}
@@ -68,12 +63,15 @@ async function section(id: string, articleId: string, language: string) {
 
 /** Only a guest-readable prefix enters cached HTML. Retry the rest in order with the current Subject. */
 export default async function Server(props: IComponentProps) {
+  if (props.orderIndex !== undefined || props.inlineIndices?.length) {
+    return <Client {...props} isServer={false} />;
+  }
   const { id: articleId, variant } = props.blogModuleArticle;
   const renderedIds: string[] = [];
   const sections: ReactNode[] = [];
   let needsClient =
-    variant === privatePublicationArticleVariant ||
-    variant === privateContentArticleVariant;
+    variant === "publication-with-private-content" ||
+    variant === "overview-with-private-content-default";
   try {
     const keys = await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.find({
       options,

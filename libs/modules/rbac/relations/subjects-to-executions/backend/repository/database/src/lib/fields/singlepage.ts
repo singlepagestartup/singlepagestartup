@@ -14,4 +14,5 @@ export const fields = {
   subjectId: pg.uuid("subject_id").notNull(),
   variant: pg.text("variant").notNull().default("default"),
   origin: pg.boolean("origin").notNull().default(false),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

@@ -23,6 +23,19 @@ interface IWalletPageProps {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (action === "restore") {
+      return;
+    }
+    await createTransactions(this.appAssembly).assertUnusedAccount(
+      "walletId",
+      record.id,
+    );
+  }
+
   declare repository: Repository;
 
   async findByIdPopulate({

@@ -84,7 +84,6 @@ import {
   isStoreTest,
   storefrontOrderButtonsMetadataKey,
   storefrontOrderInteraction,
-  STORE_EMPLOYEE_CHAT_VARIANT,
 } from "@sps/rbac/models/subject/sdk/model";
 import type {
   IStorefrontConversation,
@@ -136,8 +135,7 @@ import {
 } from "./media";
 import { OrderChatCheckout } from "../../../startup/ecommerce/customer-work/checkout";
 import { readOrderPdfText } from "../order/work/utils";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+
 import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 import {
   Service as CustomerDelivery,
@@ -188,7 +186,6 @@ import {
 } from "./utils";
 import { WorkMcpSession } from "../../../startup/social-module/profile/mcp/work-session";
 import {
-  AI_EXECUTION_ACTION_VARIANT,
   AI_EXECUTION_ACTION_VERSION,
   parseAiExecutionActionPayload,
   type IAiExecutionActionPayload,
@@ -897,7 +894,7 @@ export class Service {
         },
       },
     });
-    const events = await this.subject.repository.recentConsultationMessages(
+    const events = await this.subject.workspaceRead.recentConsultationMessages(
       tasks.map(({ id }) => id),
       task.customerId,
       new Date(start - storefrontConsultationDay),
@@ -1332,7 +1329,7 @@ export class Service {
                 {
                   column: "variant",
                   method: "eq",
-                  value: STORE_EMPLOYEE_CHAT_VARIANT,
+                  value: "store-employee",
                 },
               ],
             },
@@ -1436,7 +1433,7 @@ export class Service {
     >();
     const ordinary: typeof chats = [];
     for (const chat of chats) {
-      if (chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+      if (chat.variant === "order-support") {
         if (
           await this.subject.placedOrderSupport.canRead({
             subjectId,
@@ -1447,7 +1444,7 @@ export class Service {
         }
         continue;
       }
-      if (chat.variant !== STORE_EMPLOYEE_CHAT_VARIANT) {
+      if (chat.variant !== "store-employee") {
         ordinary.push(chat);
         continue;
       }
@@ -1496,7 +1493,7 @@ export class Service {
         .filter((task) => task.customerId === subjectId)
         .map((task) => task.id),
     );
-    const readable = await this.subject.repository.readableChatIds(
+    const readable = await this.subject.permissionVisibility.readableChatIds(
       subjectId,
       chats
         .filter(
@@ -1563,7 +1560,7 @@ export class Service {
     if (!chat) {
       throw new Error("Not Found error. Chat is unavailable");
     }
-    if (chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+    if (chat.variant === "order-support") {
       if (
         !(await this.subject.placedOrderSupport.canRead({
           subjectId,
@@ -1611,7 +1608,7 @@ export class Service {
       "delete-thread",
       "members",
     ].includes(settingsOperation ?? "");
-    if (chat.variant === STORE_EMPLOYEE_CHAT_VARIANT) {
+    if (chat.variant === "store-employee") {
       const employees = this.subject.crmWorkspace.employees;
       const training = await employees.scopeForChat(subjectId, chat, threadId);
       if (managesChat) {
@@ -2989,8 +2986,9 @@ export class Service {
       data: { subjectId, socialModuleProfileId: profile.id },
     });
     if (role === "customer") {
-      const owner = await this.subject.repository.personalRoleId(subjectId);
-      await this.subject.repository.issueRecordPermissions(
+      const owner =
+        await this.subject.protectedContent.personalRoleId(subjectId);
+      await this.subject.protectedContent.issueRecordPermissions(
         [`/api/rbac/subjects/${subjectId}/social-module/profiles`],
         [owner],
       );
@@ -4133,7 +4131,7 @@ export class Service {
     if (
       !chat ||
       !thread ||
-      chat.variant === STORE_EMPLOYEE_CHAT_VARIANT ||
+      chat.variant === "store-employee" ||
       taskLinks.length !== 1 ||
       taskLinks[0].crmModuleTaskId !== task.id
     ) {
@@ -4693,7 +4691,7 @@ export class Service {
             message.metadata?.storefrontDialogNavigation === true ||
             (isSocialMessageExcludedFromOpenRouter(message.metadata) &&
               message.metadata?.[SOCIAL_MESSAGE_SYSTEM_METADATA_KEY]?.source !==
-                ORDER_SUPPORT_THREAD_VARIANT)
+                "order-support")
           ) {
             continue;
           }
@@ -6167,7 +6165,7 @@ export class Service {
     )
       return null;
     const candidates =
-      await this.subject.repository.customerMessagesWhileWaiting(
+      await this.subject.workspaceRead.customerMessagesWhileWaiting(
         task.id,
         task.customerId,
         task.waitingSince,
@@ -6194,7 +6192,7 @@ export class Service {
       !this.hasActiveAgentAssignment(task, timelyReply) ||
       !scope.profiles.has(task.assigneeId) ||
       !(await this.storeWorker(task, task.assigneeId)) ||
-      !(await this.subject.repository.activeAtPublication(
+      !(await this.subject.workspaceRead.activeAtPublication(
         task.id,
         task.assigneeId,
         scope.publishedAt,
@@ -6230,7 +6228,7 @@ export class Service {
 
   async finishDeliveredMessage(task: CrmTask, messageId: string) {
     if (
-      !(await this.subject.executionStages.repository.hasReadCompletedWork(
+      !(await this.subject.executionStages.hasReadCompletedWork(
         task.id,
         messageId,
       ))
@@ -6751,14 +6749,12 @@ export class Service {
     id?: string,
   ) {
     const action = id
-      ? await this.social.action.recordExecutionProgress(
-          id,
-          AI_EXECUTION_ACTION_VARIANT,
-          { ...payload },
-        )
+      ? await this.social.action.recordExecutionProgress(id, "ai-execution", {
+          ...payload,
+        })
       : await this.social.action.create({
           data: {
-            variant: AI_EXECUTION_ACTION_VARIANT,
+            variant: "ai-execution",
             payload,
             createdAt: new Date(),
           },
@@ -6875,7 +6871,7 @@ export class Service {
         );
       if (read.read) return { id: event.id, state: "delivered" as const };
       const channel = await this.replyChannel(task.id, event.id);
-      const earlier = await this.subject.repository.earlierWorkMessages(
+      const earlier = await this.subject.workspaceRead.earlierWorkMessages(
         channel.threadId,
         event.id,
         read.profileId,
@@ -8953,7 +8949,7 @@ ${text.slice(0, 16000)}`,
       throw new Error(unavailable);
     }
     const chat = await this.social.chat.findById({ id: chats[0].chatId });
-    if (chat?.variant !== STORE_EMPLOYEE_CHAT_VARIANT) {
+    if (chat?.variant !== "store-employee") {
       throw new Error(unavailable);
     }
     let scope;
@@ -9413,7 +9409,7 @@ ${text.slice(0, 16000)}`,
         !this.hasActiveAgentAssignment(effective) ||
         effective.assigneeId !== input.assigneeId ||
         (!accepted &&
-          !(await this.subject.repository.activeAtPublication(
+          !(await this.subject.workspaceRead.activeAtPublication(
             effective.id,
             input.assigneeId,
             scope.publishedAt,
@@ -9663,7 +9659,7 @@ ${text.slice(0, 16000)}`,
             "Forbidden error. The input is outside the assigned chat",
           );
         }
-        const variant = AI_EXECUTION_ACTION_VARIANT;
+        const variant = "ai-execution";
         const [previous] = await this.social.action.find(
           criteria({ variant, "payload->>runId": event.id }),
         );

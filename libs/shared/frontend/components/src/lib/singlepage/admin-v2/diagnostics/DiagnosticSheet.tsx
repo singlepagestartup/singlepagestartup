@@ -1,4 +1,5 @@
 "use client";
+
 import { useState, type ReactNode } from "react";
 import { ChevronRight, ChevronDown, X } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import { compact } from "./Filters";
 import { utcDate, utcTime } from "./Chart";
 import { Status } from "./Status";
 import type { IDetailProps } from "./interface";
+import { FormDialog } from "../../admin/form/FormDialog";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   if (children == null || children === "") return null;
@@ -500,7 +502,7 @@ export function DiagnosticSheet({
         </div>
         {data && linked}
         {subject && actor && (
-          <Sheet open onOpenChange={setSubject}>
+          <FormDialog sheet open onOpenChange={setSubject}>
             <SheetContent
               side="right"
               overlayClassName="bg-foreground/15"
@@ -556,7 +558,7 @@ export function DiagnosticSheet({
                 </AdminRecordPath.Provider>
               </div>
             </SheetContent>
-          </Sheet>
+          </FormDialog>
         )}
       </SheetContent>
     </Sheet>

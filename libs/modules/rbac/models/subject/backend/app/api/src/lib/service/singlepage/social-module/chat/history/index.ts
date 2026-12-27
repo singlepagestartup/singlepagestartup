@@ -1,7 +1,6 @@
 import type { SubjectServiceDependencies } from "../../../index";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import type { IModel as Action } from "@sps/social/models/action/sdk/model";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 interface IScope {
   subjectId: string;
@@ -11,6 +10,8 @@ interface IScope {
 }
 
 export type ChatHistorySubject = SubjectServiceDependencies<
+  | "chatHistoryRead"
+  | "permissionVisibility"
   | "repository"
   | "isAuthorizedService"
   | "socialModuleChatLifecycleIsSubjectAdmin"
@@ -57,7 +58,7 @@ export class Service {
       return undefined;
     }
     if (chat?.variant === "default") {
-      const history = await this.subject.repository.chatHistory(scope);
+      const history = await this.subject.chatHistoryRead.chatHistory(scope);
       if (history) {
         return history.after;
       }
@@ -88,15 +89,14 @@ export class Service {
     if (!access) {
       return [];
     }
-    const exact =
-      access === "ordinary" &&
-      chat.variant !== PLACED_ORDER_SUPPORT_CHAT_VARIANT;
+    const exact = access === "ordinary" && chat.variant !== "order-support";
     if (exact) {
-      const allowed = await this.subject.repository.readableChatMessageIds(
-        scope,
-        messages.map(({ id }) => id),
-        after,
-      );
+      const allowed =
+        await this.subject.permissionVisibility.readableChatMessageIds(
+          scope,
+          messages.map(({ id }) => id),
+          after,
+        );
       return messages.filter(({ id }) => allowed.has(id));
     }
     if (!exact && !after) {

@@ -1,3 +1,4 @@
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Hono } from "hono";
 import { route as taskRoute } from "@sps/crm/models/task/sdk/model";
 import {
@@ -1490,8 +1491,16 @@ it("keeps an unassigned funnel with its store and rolls back creation for a miss
 });
 
 it("shares tasks among same-store funnels and executes only their primary funnel", async () => {
-  const { workflow, scope, actorId, funnel, task, openInput, saveInput } =
-    await fixture();
+  const {
+    assembly,
+    workflow,
+    scope,
+    actorId,
+    funnel,
+    task,
+    openInput,
+    saveInput,
+  } = await fixture();
   const other = await fixture();
   await expect(
     workflow.funnel.replaceTaskPrimaryFunnel({
@@ -1503,7 +1512,9 @@ it("shares tasks among same-store funnels and executes only their primary funnel
     }),
   ).rejects.toThrow("another store");
   await expect(workflow.funnel.update()).rejects.toThrow("funnel commands");
-  await expect(workflow.funnel.delete()).rejects.toThrow("retained");
+  await expect(
+    createModules(assembly).crm.funnel.delete({ id: funnel.id }),
+  ).rejects.toThrow("executing funnel must remain attached");
   const related = await workflow.funnel.save({
     ...saveInput,
     name: "Related",
@@ -1982,9 +1993,9 @@ it("reads the intake form from the request's submission link", async () => {
     expect(persisted.detail).not.toHaveProperty("formId");
   } finally {
     if (requestId) {
-      await workflow.request.delete({ id: requestId });
+      await purgeFixture(workflow.request.repository, requestId);
     }
-    await workflow.form.delete({ id: form.id });
+    await purgeFixture(workflow.form.repository, form.id);
   }
 });
 
@@ -2064,7 +2075,7 @@ it("closes a consultation using the order task links and stores only the outcome
       converted.revision,
     );
   } finally {
-    await ecommerce.order.delete({ id: order.id });
+    await purgeFixture(ecommerce.order.repository, order.id);
   }
 });
 
@@ -2543,7 +2554,7 @@ it.each(["new", "paid", "delivering", "completed"] as const)(
         applied: false,
       });
     } finally {
-      await ecommerce.order.delete({ id: order.id });
+      await purgeFixture(ecommerce.order.repository, order.id);
     }
   },
 );

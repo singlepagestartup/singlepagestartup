@@ -256,7 +256,7 @@ export class Service extends StageState {
 
   async hasCompletedWorkReply(taskId: string, requestId: string) {
     const messages = this.appAssembly.getOrCreate(createExecutionMessages);
-    if (await messages.repository.hasPublishedOutput(requestId, taskId)) {
+    if (await messages.hasPublishedOutput(requestId, taskId)) {
       return true;
     }
     return this.owner().hasCompletedWorkReply(taskId, requestId);

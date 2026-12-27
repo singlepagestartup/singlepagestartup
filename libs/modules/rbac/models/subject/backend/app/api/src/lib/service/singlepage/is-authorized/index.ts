@@ -7,7 +7,7 @@ import {
 import { createSnapshotCache, type IRepository } from "@sps/shared-backend-api";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
-import type { Repository as SubjectRepository } from "../../../repository";
+import type { Service as Visibility } from "../record-visibility";
 import { verifyJwt } from "@sps/backend-utils";
 import type { Service as SubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
 import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
@@ -24,12 +24,13 @@ export type IExecuteProps = {
 };
 
 interface IAuthorizationServices {
+  readableRecordPaths?: Visibility["readableRecordPaths"];
   permission: Pick<
     PermissionService,
     "resolveByRoute" | "resolveRootPermission"
   >;
   rolesToPermissions: Pick<RolesToPermissionsService, "find">;
-  subjectsToRoles: Pick<SubjectsToRolesService, "find">;
+  subjectsToRoles: Pick<SubjectsToRolesService, "assignmentsForAccess">;
 }
 
 interface IRouteRoles {
@@ -49,8 +50,7 @@ export class Service {
   });
 
   constructor(
-    readonly repository: IRepository &
-      Pick<SubjectRepository, "readableRecordPaths">,
+    readonly repository: Pick<IRepository, "findFirstByField">,
     private readonly services: IAuthorizationServices,
   ) {}
 
@@ -76,13 +76,8 @@ export class Service {
 
   protected async getSubjectRoleIds(subjectId: string) {
     const ids = await this.memberships(subjectId, async () => {
-      const subjectsToRoles = await this.services.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [{ column: "subjectId", method: "eq", value: subjectId }],
-          },
-        },
-      });
+      const subjectsToRoles =
+        await this.services.subjectsToRoles.assignmentsForAccess(subjectId);
       return subjectsToRoles.map(({ roleId }) => roleId);
     });
     return new Set(ids);
@@ -207,7 +202,9 @@ export class Service {
     if (!paths.length) {
       return new Set<string>();
     }
-    return this.repository.readableRecordPaths(subjectId, paths);
+    if (!this.services.readableRecordPaths)
+      throw new Error("Missing Subject record visibility service");
+    return this.services.readableRecordPaths(subjectId, paths);
   }
 
   protected async decide(

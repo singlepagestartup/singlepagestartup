@@ -45,6 +45,9 @@ function fixture() {
   }
   let tail = Promise.resolve();
   const dependencies = {
+    protectedContent: {
+      issueRecordPermissions: jest.fn().mockResolvedValue(undefined),
+    },
     repository: {
       withSubjectLock: jest.fn((_scope, operation) => {
         const next = tail.then(async () => {

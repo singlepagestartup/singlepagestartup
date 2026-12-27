@@ -288,6 +288,11 @@ function chooseTab(name: string) {
 }
 
 beforeAll(() => {
+  // TipTap measures the selection on focus. jsdom has no layout engine.
+  Object.defineProperties(Range.prototype, {
+    getClientRects: { value: () => [], configurable: true },
+    getBoundingClientRect: { value: () => new DOMRect(), configurable: true },
+  });
   HTMLElement.prototype.scrollIntoView = jest.fn();
   global.ResizeObserver = class {
     observe() {}

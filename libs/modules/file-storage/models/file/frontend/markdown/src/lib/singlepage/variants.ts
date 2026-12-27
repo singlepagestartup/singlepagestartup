@@ -8,9 +8,11 @@ import { render as renderGenerateTemplateEcommerceProductAttachmentDefault } fro
 import { render as renderGenerateTemplateSocialModuleMessageAttachmentStart } from "./generate-template-social-module-message-attachment-start";
 import { render as renderDefaultSocialModulePersonalAssistant } from "./default-social-module-personal-assistant";
 import { render as renderPublicationInlineImage } from "./publication-inline-image";
+import { render as renderPublicationInlineVideo } from "./publication-inline-video";
 
 import { render as renderPublicationProtected } from "./publication-protected";
 
+import { render as renderDownload } from "./publication-inline-download";
 export const content = {
   api,
   requireExactRead: true,
@@ -18,6 +20,7 @@ export const content = {
     default: policyDefault,
   },
   renderers: {
+    "publication-inline-download": renderDownload,
     "publication-protected": renderPublicationProtected,
     default: renderDefault,
     hidden: renderHidden,
@@ -32,5 +35,6 @@ export const content = {
     "default-social-module-personal-assistant":
       renderDefaultSocialModulePersonalAssistant,
     "publication-inline-image": renderPublicationInlineImage,
+    "publication-inline-video": renderPublicationInlineVideo,
   },
 } satisfies IContentModel;

@@ -4,7 +4,6 @@ export {
 } from "./lib/request-subject-is-owner";
 export { Middleware as RequestPrivatePermission } from "./lib/request-private-permission";
 export { Middleware as RequestAuthenticatedAdmin } from "./lib/request-authenticated-admin";
-export { Middleware as RequestRecordCreation } from "./lib/request-record-creation";
 export {
   Middleware as RequestSubjectOwnsIdentity,
   type IMiddlewareGeneric as IRequestSubjectOwnsIdentityMiddlewareGeneric,

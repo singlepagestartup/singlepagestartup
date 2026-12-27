@@ -5,7 +5,7 @@ import type {
 import type { ISeoImage } from "@sps/host/models/metadata/sdk/model";
 import { api as pagesToFileStorageModuleFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+
 import {
   NEXT_PUBLIC_API_SERVICE_URL,
   MetadataMaskError,
@@ -28,7 +28,7 @@ export function fileImage(
     typeof file.file !== "string" ||
     file.file.startsWith("private:") ||
     file.privateDigest ||
-    file.variant === privatePublicationFileVariant ||
+    file.variant === "publication-protected" ||
     file.variant === "protected" ||
     typeof file.mimeType !== "string" ||
     !file.mimeType.startsWith("image/")
@@ -262,6 +262,13 @@ export function createMetadataContext(
           record.id,
           true,
         )) {
+          // Inline media and private attachments are never article covers.
+          if (
+            current === "blog.articles" &&
+            name === "blog.articles-to-file-storage-module-files" &&
+            link.variant !== "default"
+          )
+            continue;
           const id = link[relation.targetKey];
           if (typeof id === "string")
             linked.push(...(await read(relation.target, "id", id)));
@@ -297,9 +304,7 @@ export function createMetadataContext(
             "Unavailable public author metadata relation",
           );
         }
-        const value =
-          metadataPathValue(author, reference.path, language) ??
-          metadataPathValue(author, reference.path, "en");
+        const value = metadataPathValue(author, reference.path, language);
         return typeof value === "string" ? plainText(value) : value;
       }
       const entity = await root(reference.source);
@@ -310,14 +315,29 @@ export function createMetadataContext(
         [entity],
         reference.relations,
       );
-      if (source !== reference.target || records.length !== 1)
+      if (source !== reference.target || records.length > 1)
         throw new MetadataMaskError(
           "Metadata reference must select one matching record",
         );
+      if (!records.length) return undefined;
       if (reference.path[0] === "file") {
         const image = fileImage(records[0], language);
         if (image) images.set(image.url, image);
         return image?.url;
+      }
+      if (
+        source === "blog.articles" &&
+        reference.path.length === 1 &&
+        ["title", "subtitle"].includes(reference.path[0])
+      ) {
+        const field = reference.path[0] === "title" ? "title" : "description";
+        const override = metadataPathValue(
+          records[0],
+          ["metadata", "seo", field],
+          language,
+        );
+        if (typeof override === "string" && override.trim())
+          return plainText(override);
       }
       const value = metadataPathValue(records[0], reference.path, language);
       return typeof value === "string" ? plainText(value) : value;

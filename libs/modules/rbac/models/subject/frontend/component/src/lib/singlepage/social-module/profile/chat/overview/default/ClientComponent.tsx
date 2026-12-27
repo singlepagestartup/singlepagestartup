@@ -1,7 +1,5 @@
 "use client";
 
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
-
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import type {
@@ -13,10 +11,7 @@ import { ChatCover } from "./ChatCover";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import { Component as SocialModuleThread } from "@sps/social/models/thread/frontend/component";
-import {
-  CLOSED_THREAD_VARIANT,
-  SUPPORT_THREAD_VARIANT,
-} from "@sps/social/models/thread/sdk/model";
+
 import {
   emptyLocalizedTextFields,
   getLocalizedText,
@@ -27,7 +22,6 @@ import {
 import { api, queryClient } from "@sps/rbac/models/subject/sdk/client";
 import {
   route,
-  STORE_EMPLOYEE_CHAT_VARIANT,
   type IModel as IRbacSubject,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
@@ -268,7 +262,7 @@ export function Component(props: IComponentPropsExtended) {
     );
     if (
       chat.id !== props.socialModuleChatId ||
-      chat.variant !== STORE_EMPLOYEE_CHAT_VARIANT ||
+      chat.variant !== "store-employee" ||
       !employeeIsPresent ||
       !members.some((profile) => profile.id === props.socialModuleProfile.id)
     ) {
@@ -401,10 +395,8 @@ function ChatOverview(props: IComponentPropsExtended) {
     Boolean(props.socialModuleChat.mainThreadId) ||
     Boolean(props.socialModuleChat.taskChatThreadId) ||
     props.socialModuleChat.variant === "customer-work";
-  const employeeChat =
-    props.socialModuleChat.variant === STORE_EMPLOYEE_CHAT_VARIANT;
-  const orderSupport =
-    props.socialModuleChat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT;
+  const employeeChat = props.socialModuleChat.variant === "store-employee";
+  const orderSupport = props.socialModuleChat.variant === "order-support";
   const standardChat = !taskChat && !employeeChat && !orderSupport;
   const scopedThreadId = props.socialModuleChat.taskChatThreadId;
   const canManageChat =
@@ -440,7 +432,7 @@ function ChatOverview(props: IComponentPropsExtended) {
       ? requestedThread.data?.find(({ id }) => id === requestedThreadId)
       : undefined;
   const listedSupport = loadedThreads?.find(
-    ({ variant }) => variant === SUPPORT_THREAD_VARIANT,
+    ({ variant }) => variant === "support",
   );
   const socialModuleThreads = useMemo(() => {
     if (accessDenied) return undefined;
@@ -449,25 +441,22 @@ function ChatOverview(props: IComponentPropsExtended) {
       : loadedThreads;
     if (scopedThreadId) {
       return threads?.filter(
-        ({ id, variant }) =>
-          id === scopedThreadId || variant === SUPPORT_THREAD_VARIANT,
+        ({ id, variant }) => id === scopedThreadId || variant === "support",
       );
     }
     return threads;
   }, [accessDenied, linkedRequestedThread, loadedThreads, scopedThreadId]);
   const activeSocialModuleThread = requestedThreadId
     ? socialModuleThreads?.find(({ id }) => id === requestedThreadId)
-    : (socialModuleThreads?.find(
-        ({ variant }) => variant !== SUPPORT_THREAD_VARIANT,
-      ) ?? socialModuleThreads?.[0]);
+    : (socialModuleThreads?.find(({ variant }) => variant !== "support") ??
+      socialModuleThreads?.[0]);
   const lookupSupport =
-    activeSocialModuleThread?.variant === CLOSED_THREAD_VARIANT &&
-    !listedSupport;
+    activeSocialModuleThread?.variant === "closed" && !listedSupport;
   const supportThreads = api.socialModuleChatFindByIdThreadFind({
     id: props.data.id,
     socialModuleChatId: props.socialModuleChat.id,
     params: {
-      variant: SUPPORT_THREAD_VARIANT,
+      variant: "support",
       profileId: props.socialModuleProfile.id,
     },
     reactQueryOptions: { enabled: lookupSupport, retry: false },
@@ -475,12 +464,10 @@ function ChatOverview(props: IComponentPropsExtended) {
   const supportThread =
     listedSupport ??
     (lookupSupport && !isChatAccessError(supportThreads.error)
-      ? supportThreads.data?.find(
-          ({ variant }) => variant === SUPPORT_THREAD_VARIANT,
-        )
+      ? supportThreads.data?.find(({ variant }) => variant === "support")
       : undefined);
   const supportHref =
-    activeSocialModuleThread?.variant === CLOSED_THREAD_VARIANT && supportThread
+    activeSocialModuleThread?.variant === "closed" && supportThread
       ? threadHref(supportThread.id)
       : undefined;
   const activeSocialModuleThreadId = activeSocialModuleThread?.id;
@@ -574,7 +561,7 @@ function ChatOverview(props: IComponentPropsExtended) {
           ? authors.get(socialModuleThread.lastMessageAuthorId)
           : undefined,
         canDelete:
-          socialModuleThread.variant !== SUPPORT_THREAD_VARIANT &&
+          socialModuleThread.variant !== "support" &&
           (standardChat || socialModuleThread.id !== mainThreadId) &&
           !(employeeChat && socialModuleThread.hasCustomerWork),
         createdAt: new Date(socialModuleThread.createdAt).toLocaleDateString(
@@ -1435,7 +1422,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                       threadItems.map((threadItem) => {
                         const canEditThread =
                           canManageChat &&
-                          threadItem.data.variant !== SUPPORT_THREAD_VARIANT;
+                          threadItem.data.variant !== "support";
                         const renameLabel = ru
                           ? `Переименовать обсуждение «${threadItem.title}»`
                           : `Rename thread ${threadItem.title}`;

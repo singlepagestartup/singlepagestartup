@@ -20,6 +20,23 @@ type THttpUpdateGuard = (
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected assertWritable(
+    record: { variant?: unknown; bankPrice?: unknown } | null,
+  ) {
+    if (record?.variant === "bank-price" || record?.bankPrice != null) {
+      throw new Error(
+        "Conflict error. Publish a new bank price to change its terms",
+      );
+    }
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    this.assertWritable(record);
+  }
+
   private httpUpdateGuard?: THttpUpdateGuard;
 
   get modules() {
@@ -45,21 +62,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.assertWritable(await this.findById({ id: props.id }));
     this.validateFormula(props.data.formula);
     return super.update(props);
-  }
-
-  private assertWritable(
-    record: { variant?: unknown; bankPrice?: unknown } | null,
-  ) {
-    if (record?.variant === "bank-price" || record?.bankPrice != null) {
-      throw new Error(
-        "Conflict error. Publish a new bank price to change its terms",
-      );
-    }
-  }
-
-  override async delete(props: { id: string }) {
-    this.assertWritable(await this.findById(props));
-    return super.delete(props);
   }
 
   configureHttpUpdateGuard(guard: THttpUpdateGuard) {

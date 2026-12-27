@@ -15,7 +15,10 @@ import { Component as ChatAttachment } from "./chat-attachment";
 
 import { Component as AuthenticatedContent } from "./authenticated-content";
 
+import { Component as PublicationInlineImage } from "./publication-inline-image";
+
 export const variants = {
+  "publication-inline-image": PublicationInlineImage,
   hidden: Hidden,
   find: Find,
   "admin-table-row": AdminTableRow,

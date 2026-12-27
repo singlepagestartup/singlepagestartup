@@ -23,12 +23,22 @@ function createMemoryService(prefix: string) {
 
   return {
     rows,
+    storedAssignments: ({ roleId }: { roleId: string }) =>
+      rows.filter((row) => row.roleId === roleId),
+    module: {
+      rolesToEcommerceModuleProducts: { hasStoredRole: async () => false },
+    },
+    withGrantLock: (_id: string, fn: () => Promise<unknown>) => fn(),
     find: jest.fn(async (props: any) => {
       const filters = props?.params?.filters?.and || [];
 
       return rows
         .filter((row) =>
-          filters.every((filter: any) => row[filter.column] === filter.value),
+          filters.every((filter: any) =>
+            filter.method === "inArray"
+              ? filter.value.includes(row[filter.column])
+              : row[filter.column] === filter.value,
+          ),
         )
         .slice(0, props?.params?.limit || rows.length);
     }),
@@ -64,7 +74,7 @@ it("scopes the store employee grant to one manager and one staff chat", async ()
 
   expect(replay).toEqual(first);
   expect(role.rows.map(({ slug }) => slug)).toEqual([
-    "store-employee-chat-staff-chat-profile-manager",
+    "store-employee-chat-staff-chat-profile-manager-manager",
   ]);
   expect(subjectsToRoles.rows).toEqual([
     expect.objectContaining({ subjectId: input.ownerRbacSubjectId }),
@@ -187,10 +197,10 @@ describe("Given: a profile-specific Knowledge owner grant", () => {
    * BDD Scenario
    * Given: two authenticated subjects are allowed to manage one target profile.
    * When: access is ensured for both subjects.
-   * Then: they share the profile role while receiving separate subject-scoped
+   * Then: each manager receives a separate role with subject-scoped
    * permission paths and subject-to-role relations.
    */
-  it("When: a second manager is granted Then: reuses the profile role safely", async () => {
+  it("When: a second manager is granted Then: keeps permissions separate", async () => {
     const permission = {
       ...createMemoryService("permission"),
     };
@@ -214,7 +224,7 @@ describe("Given: a profile-specific Knowledge owner grant", () => {
       socialModuleProfileId,
     });
 
-    expect(role.rows).toHaveLength(1);
+    expect(role.rows).toHaveLength(2);
     expect(permission.rows).toHaveLength(32);
     expect(rolesToPermissions.rows).toHaveLength(32);
     expect(subjectsToRoles.rows).toEqual(

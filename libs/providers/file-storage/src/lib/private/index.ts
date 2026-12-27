@@ -1,6 +1,5 @@
 import { constants, existsSync } from "node:fs";
 import {
-  link,
   mkdir,
   open,
   realpath,
@@ -9,6 +8,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { linkStoredFile } from "../local";
 
 const chunkSize = 64 * 1024;
 const apiDirectory = findApiDirectory();
@@ -237,7 +237,12 @@ export class PrivateDirectory {
     }
   }
 
-  async write(id: string, bytes: Buffer, digest: string) {
+  async write(
+    id: string,
+    bytes: Buffer,
+    digest: string,
+    onCreate?: (undo: () => Promise<void>) => void,
+  ) {
     const destination = await this.location(id);
     const temporary = destination + "." + randomUUID();
     const file = await open(temporary, "wx", 0o600);
@@ -249,7 +254,7 @@ export class PrivateDirectory {
         await file.close();
       }
       try {
-        await link(temporary, destination);
+        await linkStoredFile(temporary, destination, onCreate);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
           throw error;

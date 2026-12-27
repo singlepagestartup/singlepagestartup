@@ -1,0 +1,1 @@
+ALTER TABLE "bg_ws_to_as_y18" ADD COLUMN "deleted_at" timestamp (3) with time zone;

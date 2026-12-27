@@ -72,10 +72,8 @@ function fixture(
             findByOrder: async () => work,
             withOrderLock: async (_: string, run: () => Promise<void>) => run(),
           },
-          repository: {
-            patchFulfillment: async (_: string, patch: Partial<IOrderWork>) =>
-              Object.assign(work, patch),
-          },
+          patchFulfillment: async (_: string, patch: Partial<IOrderWork>) =>
+            Object.assign(work, patch),
         },
       },
       billing: {
@@ -388,7 +386,8 @@ it.each([true, false])(
     ]);
     const first = latestMessage();
     expect(
-      first.interaction?.inline_keyboard.flat()
+      first.interaction?.inline_keyboard
+        .flat()
         .map((b: { text: string }) => b.text),
     ).toEqual(["Stripe", "PayKeeper"]);
     await expect(f.click("method:dummy")).rejects.toThrow(

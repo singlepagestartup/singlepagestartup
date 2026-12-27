@@ -67,7 +67,13 @@ export const MUTATION_SAFETY_DESCRIPTION =
   " Read project-guide and content-operations-guide first. Safety: read and impact-check first; dry-run and commit through this same connector and tool; read back and compare persisted state; an ambiguous response means UNKNOWN.";
 
 export const DELETE_SAFETY_DESCRIPTION =
-  " Read project-guide and content-operations-guide first. Safety: read and impact-check first; use the matching delete preview and its exact confirmation token through this same connector; read back to confirm absence; an ambiguous response means UNKNOWN.";
+  " Read project-guide and content-operations-guide first. Check impact, use the matching delete preview and pass its token through this same connector. Then read back with deleted set to only. An ambiguous response means UNKNOWN.";
+
+export const RESTORE_SAFETY_DESCRIPTION =
+  " Read project-guide and content-operations-guide first. Check the deleted record and its relations in this same connector, then read back the active record. An ambiguous response means UNKNOWN.";
+
+export const DESTROY_SAFETY_DESCRIPTION =
+  " Read project-guide and content-operations-guide first. Check impact and confirm permanent removal. Use the exact destroy preview token and deletedAt through this same connector. Then read back both active and deleted views. An ambiguous response means UNKNOWN.";
 
 export const PROJECT_GUIDE: IProjectGuide = {
   project: {
@@ -85,7 +91,7 @@ export const PROJECT_GUIDE: IProjectGuide = {
   mcpBoundary: {
     manages: [
       "Discovering modules, models, relations, schemas, fields, variants, and supported operations.",
-      "Reading, counting, finding, creating, updating, and deleting SinglePageStartup model and relation records.",
+      "Reading, counting, creating, updating, deleting, restoring and permanently removing SinglePageStartup model and relation records.",
       "Resolving page composition graphs and safely updating localized page content.",
       "Creating file-storage.file records from public URLs or base64 content.",
     ],
@@ -295,7 +301,7 @@ export const CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
     {
       phase: "DRY-RUN",
       requirements: [
-        "Pass dryRun: true explicitly.",
+        "Use dryRun: true for create and update. For delete or destroy, request its matching preview. Before restore, get the record with deleted set to only.",
         "Compare the validated selector, id, and data with the requested change.",
       ],
     },
@@ -312,7 +318,7 @@ export const CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
       requirements: [
         "Read the affected id or page candidate through the original connector.",
         "For creates, read the returned id.",
-        "For deletes, confirm exact absence with get or filtered find.",
+        "After delete, get the id with deleted set to only and verify its deletedAt. After destroy, verify absence in both views.",
       ],
     },
     {
@@ -372,7 +378,25 @@ export const CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
         "review record and relation context",
         "delete apply with exact confirmationToken",
         "get/find",
-        "confirm absence",
+        "verify the id is absent from the active view and present with deleted set to only",
+      ],
+    },
+    {
+      operation: "restore",
+      steps: [
+        "get the deleted record with deleted set to only",
+        "check impact and copy deletedAt",
+        "restore by id and deletedAt",
+        "get the active record and verify its fields and links",
+      ],
+    },
+    {
+      operation: "destroy",
+      steps: [
+        "get the deleted record and check dependencies",
+        "request destroy preview and review permanent removal on this installation",
+        "apply with confirm true, deletedAt and the exact destroy confirmationToken",
+        "verify absence in both the active and deleted views",
       ],
     },
     {
@@ -415,11 +439,12 @@ export const CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
 
 export const MCP_SERVER_INSTRUCTIONS = [
   "You are connected to the SinglePageStartup runtime content and data MCP.",
-  "Before the first SinglePageStartup operation for a task, call project-guide. Before any create, update, or delete, call content-operations-guide.",
+  "Before the first SinglePageStartup operation for a task, call project-guide. Before any create, update, delete, restore or destroy operation, call content-operations-guide.",
   "Use module-list and then model-schema or relation-schema; never invent modules, entities, fields, variants, or relation semantics.",
   "Models own entities. Relations are first-class records that own links. Visible page content requires the complete host.page -> host.pages-to-widgets -> host.widget -> host.widgets-to-external-widgets -> external widget graph.",
   "This MCP changes runtime data through apps/api and cannot edit source code. Behavior, UI, schema, middleware, or deployment tasks require a code-capable repository workflow.",
   "For every mutation use READ -> IMPACT CHECK -> DRY-RUN -> COMMIT through the same connector and write tool -> READ-BACK through that connector -> COMPARE.",
+  "Ordinary reads exclude deleted records. Use deleted set to only for recovery. Delete keeps a record for restore. Destroy permanently removes it on this installation and requires its own preview.",
   "An ambiguous response means UNKNOWN. Do not retry before read-back and do not report success or connector unavailability without evidence.",
   "Before changing a shared entity, enumerate linked records and obtain confirmation when impact is broader than the request.",
 ].join("\n");

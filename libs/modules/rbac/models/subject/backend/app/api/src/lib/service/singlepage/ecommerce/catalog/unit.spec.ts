@@ -44,6 +44,7 @@ function setup(onCommit?: () => void) {
   const held: Record<string, number> = {};
   const locks: string[][] = [];
   const dependencies: IConstructorProps = {
+    issueRecordPermissions: jest.fn().mockResolvedValue(undefined),
     repository: {
       async withCatalogLock(_keys, operation) {
         const previous = structuredClone(tables);
@@ -197,6 +198,10 @@ function newStoreProduct(onCommit?: () => void) {
     };
   });
   const subject = {
+    repository: dependencies.repository,
+    protectedContent: {
+      issueRecordPermissions: dependencies.issueRecordPermissions,
+    },
     ecommerceCatalog: service,
     crmWorkspace: {
       stores: async () => [
@@ -246,6 +251,37 @@ function newStoreProduct(onCommit?: () => void) {
 }
 
 describe("seller catalogue ownership and atomic writes", () => {
+  test("allows each active co-owner to manage the store and product while excluding other subjects", async () => {
+    const { service, tables } = setup();
+    const outsider = randomUUID();
+    tables["subjects-to-ecommerce-module-stores"].push({
+      id: randomUUID(),
+      subjectId: other,
+      ecommerceModuleStoreId: storeId,
+      variant: "owner",
+    });
+    tables["subjects-to-ecommerce-module-products"].push({
+      id: randomUUID(),
+      subjectId: owner,
+      ecommerceModuleProductId: productId,
+      variant: "owner",
+    });
+    for (const [type, id] of [
+      ["store", storeId],
+      ["product", productId],
+      ["offer", offerId],
+    ] as const) {
+      for (const subjectId of [owner, other]) {
+        await expect(
+          service.assertOwner(subjectId, type, id),
+        ).resolves.toBeUndefined();
+      }
+      await expect(service.assertOwner(outsider, type, id)).rejects.toThrow(
+        "another owner",
+      );
+    }
+  });
+
   test("projects complete Store rate currencies without selecting one from multiple links", async () => {
     const { service, tables } = setup();
     const rate = await service.setAttribute({

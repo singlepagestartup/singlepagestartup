@@ -3,6 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import { and, eq } from "drizzle-orm";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import {
+  activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -17,23 +18,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockTask(taskId: string) {
+    await trackRepositoryRead(Task, this.db, {
+      and: [{ column: "id", method: "eq", value: taskId }],
+    });
     const [task] = await this.db
       .select({ id: Task.id })
       .from(Task)
-      .where(eq(Task.id, taskId))
+      .where(and(activeRecord(Task), eq(Task.id, taskId)))
       .for("update");
     if (!task) {
       throw new Error("Not Found error. Task does not exist");
     }
-  }
-
-  async lockLink(id: string) {
-    const [link] = await this.db
-      .select({ variant: Table.variant })
-      .from(Table)
-      .where(eq(Table.id, id))
-      .for("update");
-    return link;
   }
 
   async primary(taskId: string) {
@@ -43,7 +38,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ id: Table.funnelId })
       .from(Table)
-      .where(and(eq(Table.taskId, taskId), eq(Table.variant, "primary")));
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.taskId, taskId),
+          eq(Table.variant, "primary"),
+        ),
+      );
     return row;
   }
 }

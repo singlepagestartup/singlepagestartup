@@ -1,4 +1,5 @@
 /** Real PostgreSQL transactions; the tariff adapter returns deterministic quotes. */
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { sign } from "hono/jwt";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
@@ -47,7 +48,7 @@ async function fixture() {
   const subject = await subjects.insert({
     slug: `issue414-selection-${suffix}`,
   });
-  cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
+  cleanup.push(() => purgeFixture(subjects, subject.id));
   const paths = {
     product: "@sps/ecommerce/models/product",
     store: "@sps/ecommerce/models/store",
@@ -85,9 +86,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const record = await create(props);
       cleanup.push(async () => {
-        if (await repository.findFirstByField("id", record.id)) {
-          await repository.deleteFirstByField("id", record.id);
-        }
+        await purgeFixture(repository, record.id);
       });
       return record;
     };
@@ -862,7 +861,7 @@ it("merges the latest complete Product selection, retaining independent orders a
   const guest = await f.subjects.insert({
     slug: `issue414-guest-${randomUUID()}`,
   });
-  cleanup.push(() => f.subjects.deleteFirstByField("id", guest.id));
+  cleanup.push(() => purgeFixture(f.subjects, guest.id));
   const account = await f.order(1);
   const guestFirst = await f.order(1);
   const guestSecond = await f.order(1);
@@ -925,14 +924,21 @@ it("merges the latest complete Product selection, retaining independent orders a
       },
     },
   });
-  expect(
-    owners
-      .map(
-        (owner: { ecommerceModuleOrderId: string }) =>
-          owner.ecommerceModuleOrderId,
-      )
-      .sort(),
-  ).toEqual([guestFirst.order.id, guestSecond.order.id].sort());
+  // The archived cart keeps its owner link. Only active orders appear in the cart.
+  const ownedIds = owners.map(
+    (owner: { ecommerceModuleOrderId: string }) => owner.ecommerceModuleOrderId,
+  );
+  expect(ownedIds.sort()).toEqual(
+    [account.order.id, guestFirst.order.id, guestSecond.order.id].sort(),
+  );
+  const active = await f.services.order.find({
+    params: {
+      filters: { and: [{ column: "id", method: "inArray", value: ownedIds }] },
+    },
+  });
+  expect(active.map(({ id }: { id: string }) => id).sort()).toEqual(
+    [guestFirst.order.id, guestSecond.order.id].sort(),
+  );
   expect(await f.services.order.findById({ id: account.order.id })).toBeFalsy();
   for (const target of [guestFirst, guestSecond]) {
     const lines = await f.services.line.findSelection(

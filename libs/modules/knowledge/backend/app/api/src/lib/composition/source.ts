@@ -138,6 +138,12 @@ export function configureSource(
       );
     },
   });
+  // The owning graph supplies reverse effects to its dependencies.
+  if (!inTransaction) {
+    scope.fileStorageFile.configureAttachmentInvalidation((fileId) =>
+      scope.source.invalidateFileSources(fileId),
+    );
+  }
 }
 
 export function configureFiles(
@@ -161,7 +167,7 @@ export function configureScopedKnowledgeSource(
   const graph: IKnowledgeServices = {
     source,
     get chunk() {
-      return source.module.chunk;
+      return chunkOwner.createService(assembly);
     },
     get sourcesToChunks() {
       return source.module.sourcesToChunks;
@@ -170,7 +176,7 @@ export function configureScopedKnowledgeSource(
       return source.module.sourcesToFileStorageModuleFiles;
     },
     get fileStorageFile() {
-      return source.modules.fileStorage.file;
+      return fileOwner.createService(assembly);
     },
   };
   configureSource(graph, graph, true, false, sourceOwner, assembly);

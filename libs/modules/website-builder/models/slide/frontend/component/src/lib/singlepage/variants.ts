@@ -12,7 +12,10 @@ import { Component as AdminSelectInput } from "./admin/select-input";
 import { Component as AdminForm } from "./admin/form";
 import { Component as Default } from "./default";
 
+import { Component as Photo } from "./photo";
+
 export const variants = {
+  photo: Photo,
   hidden: Hidden,
   find: Find,
   "admin-table-row": AdminTableRow,

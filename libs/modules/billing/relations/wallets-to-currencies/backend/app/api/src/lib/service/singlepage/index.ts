@@ -13,6 +13,17 @@ import { Repository } from "../../repository";
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (Number(record.amount) !== 0) {
+      throw new Error(
+        "Conflict error. A wallet balance must be zero before removal",
+      );
+    }
+  }
+
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {

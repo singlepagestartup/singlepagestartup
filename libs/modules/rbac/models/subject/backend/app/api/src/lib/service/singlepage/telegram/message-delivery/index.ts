@@ -1,3 +1,4 @@
+import type { IModel as ISocialMessage } from "@sps/social/models/message/sdk/model";
 import { publicAttachmentUrl } from "@sps/backend-utils";
 import type { Service as Subject } from "../../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
@@ -50,7 +51,7 @@ export class TelegramMessageDelivery {
     return;
   }
 
-  private skip(message: Placement["message"]) {
+  private skip(message: ISocialMessage) {
     return (
       message.variant === "customer-work" ||
       Boolean(message.workReplyKey) ||
@@ -110,7 +111,7 @@ export class TelegramMessageDelivery {
   }
 
   async waitForReceipt(
-    message: Placement["message"],
+    message: ISocialMessage,
     chatId: string,
     threadId: string,
   ) {

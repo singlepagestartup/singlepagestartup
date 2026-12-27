@@ -14,3 +14,10 @@ export interface NextRequestOptions extends RequestInit {
     tags?: string[];
   };
 }
+
+type Fields<T> = { [K in keyof T]: T[K] };
+
+/** Records loaded before the deletion migration have no deletion timestamp. */
+export type RecordSelection<T extends { deletedAt: Date | null }> = Fields<
+  Omit<T, "deletedAt"> & Partial<Pick<T, "deletedAt">>
+>;

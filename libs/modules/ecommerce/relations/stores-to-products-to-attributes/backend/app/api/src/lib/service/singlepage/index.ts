@@ -8,12 +8,19 @@ import { Table } from "@sps/ecommerce/relations/stores-to-products-to-attributes
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
-  private assertWritable(variant?: unknown) {
+  protected assertWritable(variant?: unknown) {
     if (variant === "bank-price") {
       throw new Error(
         "Conflict error. Currency and offer links of a published bank price are immutable",
       );
     }
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    this.assertWritable(record.variant);
   }
 
   protected override insert(data: Record<string, unknown>) {
@@ -28,11 +35,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.assertWritable(props.data.variant);
     this.assertWritable((await this.findById({ id: props.id }))?.variant);
     return super.update(props);
-  }
-
-  override async delete(props: { id: string }) {
-    this.assertWritable((await this.findById(props))?.variant);
-    return super.delete(props);
   }
 
   get modules() {

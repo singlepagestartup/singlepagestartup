@@ -14,8 +14,14 @@ use the same helper. Keep user query options and topic metadata when composing
 hooks.
 
 Set `silent: true` on a `find` call when the caller displays its own error
-message. The query still fails and reports the error to the caller. Other
-reads keep their default notifications.
+message. The query still fails and reports the error to the caller.
+
+For `find`, `findById` and `count`, a 401 reaches the caller and
+`responsePipe` asks the session owner to check the current login. Concurrent
+reads share that check. Each read stays silent so signing out does not
+produce a separate notification for every open list and record. A session
+reset cancels queued and running reads. A 403 still shows a permission
+error unless the reader handles it.
 
 `responsePipe` publishes the successful response's consistency metadata beside
 its normal typed result. `queryConsistency(queryClient)` associates the opaque

@@ -7,9 +7,3 @@ export const variants = [
   "custom",
   "telegram",
 ];
-
-export const CLOSED_THREAD_VARIANT =
-  "closed" satisfies (typeof variants)[number];
-
-export const SUPPORT_THREAD_VARIANT =
-  "support" satisfies (typeof variants)[number];

@@ -1,7 +1,7 @@
 # Subject–Store ownership
 
-`variant="owner"` identifies the Subject that can edit the Store, its offers,
-prices, rates, service links and stock after the route permission check. One Store has one owner grant.
+`variant="owner"` identifies a Subject that can edit the Store, its offers,
+prices, rates, service links and stock after the route permission check. A Store may have several owners. Each owner can manage it independently. A charge against an owner requires an explicit payer when ownership is shared.
 Administrators can manage any Store. The seller’s Subject operation creates the grant from the
 authenticated caller when creating a Store; request data cannot choose its owner.
 
@@ -28,7 +28,7 @@ includes both permissions. Use `crm-worker` or `crm-agent` to make a Subject
 available for stage assignment. Those grants alone provide no CRM workspace
 access. The existing catalogue ownership controls still apply to relation writes.
 
-An `assistant` grant links its customer through
+The same assistant can serve several stores. Each `assistant` grant links its customer through
 `subjects-to-ecommerce-module-stores-to-subjects`. The service's internal
 `findWithCustomers` read resolves the customer for task assignment and store
 employee access checks. The relation CRUD API returns the persisted grant.

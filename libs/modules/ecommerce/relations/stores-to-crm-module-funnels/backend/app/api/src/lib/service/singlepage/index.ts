@@ -279,7 +279,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     throw new Error("Forbidden error. Use funnel commands to change a funnel");
   }
 
-  override async delete(): Promise<never> {
+  protected override async beforeLifecycleChange(): Promise<never> {
     throw new Error(
       "Forbidden error. Funnel records are retained for linked tasks",
     );

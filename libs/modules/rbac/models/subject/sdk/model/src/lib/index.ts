@@ -4,6 +4,7 @@ export * from "./store-catalog-directories";
 export * from "./store-product-relations";
 export {
   articleCreateSchema,
+  publicationDivider,
   type IArticleCreateInput,
   type IArticleCreateResult,
 } from "./blog-article-create";

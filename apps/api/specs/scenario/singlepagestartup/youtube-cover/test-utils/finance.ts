@@ -156,7 +156,7 @@ async function setupBank(subject: Subject, rubId: string, usdId: string) {
       `${storesToProductsToAttributesRoute}/${link.id}`,
     );
   }
-  await subject.repository.issueRecordPermissions(depositAttributePaths);
+  await subject.protectedContent.issueRecordPermissions(depositAttributePaths);
   return {
     bankId: bank.id,
     treasuryId: treasury.id,

@@ -109,9 +109,12 @@ describe("Distributed notification provider limits", () => {
       text: "test",
       allow_paid_broadcast: true,
     });
-    expect(previous.mock.calls[1][1]).toMatchObject({
-      allow_paid_broadcast: false,
-    });
+    expect(previous).toHaveBeenNthCalledWith(
+      2,
+      "sendMessage",
+      { chat_id: 1, text: "test", allow_paid_broadcast: false },
+      undefined,
+    );
   });
 
   it("reads SES account limits once and shares the remaining quota across senders", async () => {

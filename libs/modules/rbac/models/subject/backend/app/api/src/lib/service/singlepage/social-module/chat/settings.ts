@@ -2,14 +2,10 @@ import {
   localizedFieldHasValue,
   normalizeLocalizedField,
 } from "@sps/backend-utils";
-import {
-  type IModel as Chat,
-  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
-} from "@sps/social/models/chat/sdk/model";
+import { type IModel as Chat } from "@sps/social/models/chat/sdk/model";
 import type { IModel as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../../index";
 
-import { Service as Membership } from "../../../startup/social-module/chat/membership";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
 import type { IModel as Profile } from "@sps/social/models/profile/sdk/model";
 
@@ -69,7 +65,7 @@ export class Service {
       } else {
         settings = {
           canManageChat:
-            chat.variant !== PLACED_ORDER_SUPPORT_CHAT_VARIANT &&
+            chat.variant !== "order-support" &&
             (await this.subject.chatOwnership.isOwner(
               input.subjectId,
               chat.id,
@@ -205,19 +201,9 @@ export class Service {
   }
 
   async deleteChat(chatId: string) {
-    return this.subject.repository.withChatSettingsLock(chatId, async () => {
-      const cover = await this.coverLink(chatId);
-      if (cover) {
-        await this.replaceCover(chatId, cover);
-      }
-      const members = await this.subject.modules.social.profilesToChats.find({
-        params: {
-          filters: { and: [{ column: "chatId", method: "eq", value: chatId }] },
-        },
-      });
-      await new Membership(this.subject).removeHistoryGrants(members);
-      return this.subject.modules.social.chat.delete({ id: chatId });
-    });
+    return this.subject.repository.withChatSettingsLock(chatId, () =>
+      this.subject.modules.social.chat.delete({ id: chatId, cascade: true }),
+    );
   }
 
   private async replaceCover(
@@ -225,10 +211,13 @@ export class Service {
     previous: ChatFile | undefined,
     image?: ICoverImage,
   ) {
-    const files = this.subject.modules.fileStorage.file.privateContent;
+    const files = this.subject.modules.fileStorage.file;
     let cover;
     if (image) {
-      cover = await files.write({ ...image, variant: "chat-cover" });
+      cover = await files.privateContent.write({
+        ...image,
+        variant: "chat-cover",
+      });
     }
     if (cover && previous) {
       await this.links.update({
@@ -254,7 +243,8 @@ export class Service {
         },
       });
       if (!remaining.length) {
-        await files.delete({ id, variant: "chat-cover" });
+        const [file] = await files.privateContent.metadataByIds([id]);
+        if (file?.variant === "chat-cover") await files.delete({ id });
       }
     }
     return cover?.id ?? null;

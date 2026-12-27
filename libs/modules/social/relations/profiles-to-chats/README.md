@@ -18,8 +18,9 @@ Chat-to-Message row with the invitation time. The message's display date and
 the upload date of a later attachment do not change who can read it. For
 `"all"`, the invitee's personal role also receives an exact GET permission
 on `/api/social/profiles-to-chats/{membershipId}`. Revoking that grant hides
-earlier messages on the next read. Leaving removes the membership. Rejoining
-creates a fresh ID.
+earlier messages on the next read. Leaving revokes the grant and marks the
+membership as deleted. Only one active membership may exist for a profile
+and chat. Rejoining creates a fresh ID and starts a new history window.
 
 Current `default` memberships keep the existing history. Order support,
 task, employee, AI and Telegram chats keep their own access rules. Existing

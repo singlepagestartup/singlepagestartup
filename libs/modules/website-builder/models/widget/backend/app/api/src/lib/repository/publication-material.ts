@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { trackRepositoryRead } from "@sps/shared-backend-api";
-import { publicationPrivateMaterialVariant as variant } from "@sps/shared-utils";
+import { activeRecord, trackRepositoryRead } from "@sps/shared-backend-api";
+
 import { Table as Button } from "@sps/website-builder/models/button/backend/repository/database";
 import { Table as ButtonsArray } from "@sps/website-builder/models/buttons-array/backend/repository/database";
 import { Table as Feature } from "@sps/website-builder/models/feature/backend/repository/database";
@@ -184,7 +184,11 @@ export class PublicationMaterialRepository {
       })
       .from(edge.table)
       .where(
-        and(eq(edge.table.variant, variant), inArray(edge.parent, parentIds)),
+        and(
+          activeRecord(edge.table),
+          eq(edge.table.variant, "publication-private"),
+          inArray(edge.parent, parentIds),
+        ),
       )
       .orderBy(asc(edge.table.orderIndex), asc(edge.table.id))
       .limit(limit);
@@ -218,7 +222,11 @@ export class PublicationMaterialRepository {
       .select()
       .from(table as TMaterialTable)
       .where(
-        and(eq(table.variant, variant), inArray(table.id, ids)),
+        and(
+          activeRecord(table),
+          eq(table.variant, "publication-private"),
+          inArray(table.id, ids),
+        ),
       )) as T["$inferSelect"][];
   }
 
@@ -228,7 +236,7 @@ export class PublicationMaterialRepository {
   ) {
     const rows = data.map((record) => {
       const id = randomUUID();
-      return { ...record, id, slug: id, variant };
+      return { ...record, id, slug: id, variant: "publication-private" };
     });
     if (rows.length) {
       await this.db.insert(table).values(rows as T["$inferInsert"][]);
@@ -244,29 +252,9 @@ export class PublicationMaterialRepository {
       links.map(({ parentId, childId, orderIndex }) => ({
         [edge.parentKey]: parentId,
         [edge.childKey]: childId,
-        variant,
+        variant: "publication-private",
         orderIndex,
       })),
     );
-  }
-
-  async deleteOwned(
-    widgetId: string,
-    ownedNodes: Map<TMaterialTable, string[]>,
-  ) {
-    await this.db
-      .delete(widgetFiles.table)
-      .where(
-        and(
-          eq(widgetFiles.table.variant, variant),
-          eq(widgetFiles.parent, widgetId),
-        ),
-      );
-    // Foreign keys cascade to each deleted node's relation rows. File records stay with File Storage.
-    for (const [table, ids] of [...ownedNodes.entries()].reverse()) {
-      await this.db
-        .delete(table)
-        .where(and(eq(table.variant, variant), inArray(table.id, ids)));
-    }
   }
 }

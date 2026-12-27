@@ -9,11 +9,15 @@
 
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import { factory } from "./index";
-import { useRecordCreation } from "../provider/record-creation";
+import {
+  useRecordCreation,
+  usePublicReadPermission,
+} from "../provider/record-creation";
 import { mutation as createMutation } from "./mutations/create";
 
 jest.mock("../provider/record-creation", () => ({
   useRecordCreation: jest.fn(() => null),
+  usePublicReadPermission: jest.fn(() => null),
 }));
 jest.mock("./mutations/create", () => ({ mutation: jest.fn() }));
 
@@ -73,10 +77,50 @@ describe("factory mutation onSuccess merge", () => {
     jest.clearAllMocks();
   });
 
+  it("uses a separate DELETE path only when the hook or mutation opts into cascade", async () => {
+    const id = "32f2a40f-10c8-4992-b29a-f37743c717ed";
+    const client = makeClient();
+    const api = makeApi(client);
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({ data: { id } }));
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: { cookie: "" },
+    });
+    try {
+      const byId = api.delete({ id, cascade: true }) as any;
+      const ordinary = api.delete() as any;
+      await ordinary.mutationFn({ id });
+      await ordinary.mutationFn({ id, cascade: true });
+      await byId.mutationFn({});
+      await byId.mutationFn({ cascade: false });
+      const active = ROUTE + "/" + id;
+      const cascade = ROUTE + "/cascade/" + id;
+      expect(
+        request.mock.calls.map(([url, init]) => {
+          const target = new URL(String(url));
+          return [init?.method, target.pathname, target.search];
+        }),
+      ).toEqual([
+        ["DELETE", active, ""],
+        ["DELETE", cascade, ""],
+        ["DELETE", cascade, ""],
+        ["DELETE", active, ""],
+      ]);
+    } finally {
+      request.mockRestore();
+      Reflect.deleteProperty(globalThis, "document");
+      client.clear();
+    }
+  });
+
   it.each([true, false])(
-    "passes publicRead=%s only to the current admin collection",
+    "requests a public GET permission only for the selected collection (checked=%s)",
     async (publicRead) => {
-      const send = jest.fn();
+      const send = jest.fn().mockResolvedValue({ id: "saved" });
+      const grantPublicRead = jest.fn();
+      jest.mocked(usePublicReadPermission).mockReturnValue(grantPublicRead);
       jest.mocked(createMutation).mockReturnValue(send);
       const client = makeClient();
       const api = makeApi(client);
@@ -85,10 +129,12 @@ describe("factory mutation onSuccess merge", () => {
       const choice = { route: ROUTE, publicRead, setPublicRead: jest.fn() };
       jest.mocked(useRecordCreation).mockReturnValueOnce(choice);
       await (api.create({ params }) as any).mutationFn({ data });
-      expect(send).toHaveBeenLastCalledWith({
-        data,
-        params: { ...params, publicRead },
-      });
+      expect(send).toHaveBeenLastCalledWith({ data });
+      if (publicRead)
+        expect(grantPublicRead).toHaveBeenCalledWith({
+          route: ROUTE,
+          id: "saved",
+        });
       jest
         .mocked(useRecordCreation)
         .mockReturnValueOnce({ ...choice, route: "/api/other" });
@@ -96,6 +142,7 @@ describe("factory mutation onSuccess merge", () => {
       expect(send).toHaveBeenLastCalledWith({ data });
       await (api.create() as any).mutationFn({ data });
       expect(send).toHaveBeenLastCalledWith({ data });
+      expect(grantPublicRead).toHaveBeenCalledTimes(publicRead ? 1 : 0);
     },
   );
 
@@ -185,6 +232,32 @@ describe("factory mutation onSuccess merge", () => {
     );
   });
 
+  it.each(["update", "delete"] as const)(
+    "keeps both records intact when %s returns another ID",
+    async (operation) => {
+      const client = makeClient();
+      const items = [
+        { id: "1", name: "Alice" },
+        { id: "2", name: "Bob" },
+      ];
+      client.setQueryData([ROUTE], items);
+      for (const item of items)
+        client.setQueryData([ROUTE + "/" + item.id], item);
+      const onSuccess = jest.fn();
+      const mutation = makeApi(client)[operation]({
+        id: "1",
+        reactQueryOptions: { onSuccess },
+      }) as any;
+      const other = { id: "2", name: "Unexpected" };
+      await mutation.onSuccess(other, {}, undefined, { client });
+      expect(client.getQueryData([ROUTE])).toEqual(items);
+      for (const item of items)
+        expect(client.getQueryData([ROUTE + "/" + item.id])).toEqual(item);
+      expect(onSuccess).toHaveBeenCalledWith(other, {}, undefined, { client });
+      client.clear();
+    },
+  );
+
   /**
    * BDD Scenario: Delete removes item before user onSuccess.
    *
@@ -226,3 +299,29 @@ describe("factory mutation onSuccess merge", () => {
     );
   });
 });
+
+it.each(["restore", "destroy"] as const)(
+  "reconciles both views and counters after %s",
+  async (operation) => {
+    const client = makeClient();
+    const api = makeApi(client);
+    const { adminRecords } = api.find;
+    const removed = { id: "1", name: "Removed" };
+    const deleted = [ROUTE, "deleted=only"];
+    const active = [ROUTE, undefined];
+    const count = [ROUTE + "/count", undefined];
+    client.setQueryData(deleted, [removed]);
+    client.setQueryData(active, [{ id: "2", name: "Another" }]);
+    client.setQueryData(count, 1);
+    client.setQueryData([ROUTE + "/1", "deleted=only"], removed);
+    const mutation = adminRecords[operation]() as any;
+    await mutation.onSuccess({ id: "1" }, { id: "1" });
+    expect(client.getQueryData(deleted)).toEqual([]);
+    expect(client.getQueryData(active)).toEqual([{ id: "2", name: "Another" }]);
+    expect(client.getQueryData([ROUTE + "/1", "deleted=only"])).toBeUndefined();
+    for (const key of [active, deleted, count]) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    client.clear();
+  },
+);

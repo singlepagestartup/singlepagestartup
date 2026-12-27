@@ -2,10 +2,7 @@
 
 import { useCallback, useRef } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import {
-  CLOSED_THREAD_VARIANT,
-  SUPPORT_THREAD_VARIANT,
-} from "@sps/social/models/thread/sdk/model";
+
 import { Composer } from "./Composer";
 import { MessageTimelineSection } from "./MessageTimelineSection";
 import type { IChatDialog, IComponentProps } from "../interface";
@@ -50,9 +47,9 @@ export function CompactChat(props: IProps) {
     [markShouldScrollToBottom, onButtonSelect],
   );
   const thread = props.socialModuleThread;
-  const isClosed = thread.variant === CLOSED_THREAD_VARIANT;
+  const isClosed = thread.variant === "closed";
   const isCustomerWork =
-    thread.variant !== SUPPORT_THREAD_VARIANT &&
+    thread.variant !== "support" &&
     !props.socialModuleChat.taskChatStaff &&
     (props.socialModuleChat.variant === "customer-work" ||
       thread.hasCustomerWork === true);

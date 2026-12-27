@@ -13,10 +13,42 @@ under the File lock before publishing the new version. A failed replacement
 leaves the previous version available. The cleanup job removes the staged
 object after the attempt releases its lease or the lease expires.
 
-Deleting a public File removes its database record and schedules cleanup in the
-same transaction. The worker checks for remaining File references before
-deleting the object. If a provider rejects deletion, the worker can retry after
-the lease expires. The Agent's Broadcast expiration run drains pending cleanup.
+## Delete, restore and destroy
+
+For both public and private files, `DELETE /api/file-storage/files/:id` sets
+`deletedAt` and keeps the bytes, links and permissions. Normal lists, counts, detail requests and content delivery exclude the
+record. A previously valid ETag or byte range grants no access. Knowledge
+invalidates derived text, and inline images need a visible publication placement.
+
+Use `GET /api/file-storage/files/trash`, `/trash/count` and `/trash/:id`
+under the File collection with the corresponding role grants. Private storage and
+receipt restrictions still apply. Use the original ISO value of `deletedAt` in
+the request body for either operation below. A stale value causes a conflict.
+
+- `POST /api/file-storage/files/trash/:id/restore` checks the stored object before
+  restoring access. The existing grants still determine who can read the File.
+- `DELETE /api/file-storage/files/trash/:id` also requires `confirm: true`.
+  PostgreSQL removes the record's HTTP grants, including private download
+  and order artifact paths. The file service removes private bytes within the
+  transaction and restores them on rollback. Other installations require
+  their own explicit removal.
+
+The worker checks for remaining references, including deleted aliases, before
+removing an uploaded object. If the provider rejects deletion, the worker
+retries after the lease expires. The Agent's Broadcast expiration run drains
+pending cleanup. Public article photos, videos and downloadable attachments
+live under `file-storage/dynamic` in `publication-images`, `publication-videos`
+and `publication-downloads` respectively. Removing a
+block detaches the file. A soft delete preserves the bytes. Destroy removes
+them transactionally when the file has no remaining references.
+
+## File transfer
+
+When enabled, the repository exports JSON metadata for every File, including
+deleted and private records. Keep the JSON and API image private. Deliver
+the matching private directory and uploaded objects through the configured
+storage. Seed checks identity for objects whose path encodes the File UUID.
+Moving JSON alone does not copy the bytes.
 
 Internal callers can pass an optional `requestId` to `createUpload` or
 `storePublicImage` after checking access to the owning operation. Include that
@@ -35,6 +67,7 @@ multipart uploads derive their staging keys on the API.
 - `className`: optional CSS class name for media.
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
+- `deletedAt` is the deletion timestamp or `null` for an active File.
 - `variant`: display variant.
 - `adminTitle`: title used in admin UI.
 - `width`: media width.

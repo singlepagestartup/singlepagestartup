@@ -1,0 +1,2 @@
+DROP INDEX "sl_profile_message_read_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "sl_profile_message_read_unique" ON "sl_ps_to_ms_b03" USING btree ("pe_id","me_id") WHERE "sl_ps_to_ms_b03"."variant" = 'read' AND "sl_ps_to_ms_b03"."deleted_at" IS NULL;

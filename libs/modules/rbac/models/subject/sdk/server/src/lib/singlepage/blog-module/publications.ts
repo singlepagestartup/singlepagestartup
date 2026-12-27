@@ -1,4 +1,5 @@
 import {
+  publicationMediaFields,
   publicationWorkspacePath,
   publicationProductsPath,
   publicationsPath,
@@ -26,6 +27,11 @@ export interface IEdit<T> extends ICreate<T> {
   articleId: string;
 }
 
+export interface IDeletePublication extends IRequest, IPublicationScope {
+  articleId: string;
+  cascade?: boolean;
+}
+
 export interface IInlineImageUploads {
   inlineImages?: IPublicationInlineImageInput[];
 }
@@ -39,8 +45,8 @@ function publicationBody<T>(
   }
   const body = new FormData();
   body.set("data", JSON.stringify(data));
-  for (const { id, file } of inlineImages) {
-    body.append(`inlineImage:${id}`, file);
+  for (const { id, file, kind } of inlineImages) {
+    body.append(publicationMediaFields[kind ?? "image"] + ":" + id, file);
   }
   return body;
 }
@@ -89,11 +95,13 @@ export function updatePublication(
   );
 }
 
-export function deletePublication(
-  props: IRequest & IPublicationScope & { articleId: string },
-) {
+export function deletePublication(props: IDeletePublication) {
+  if (props.cascade !== undefined && typeof props.cascade !== "boolean") {
+    throw new TypeError("Expected a boolean cascade option");
+  }
+  const path = publicationsPath(props, props.articleId);
   return request<{ id: string }>(
-    publicationsPath(props, props.articleId),
+    props.cascade ? path + "?cascade=true" : path,
     props,
     "DELETE",
   );
@@ -112,6 +120,7 @@ export function uploadPublicationFile(props: IEdit<IPublicationFileInput>) {
   const body = new FormData();
   body.set("file", props.data.file);
   body.set("orderIndex", String(props.data.orderIndex));
+  if (props.data.purpose) body.set("purpose", props.data.purpose);
   return request<IPublicationDetail>(
     `${publicationsPath(props, props.articleId)}/files`,
     props,

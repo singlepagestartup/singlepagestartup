@@ -40,6 +40,12 @@
         "label": "Allowed Currency Ids",
         "kind": "uuid[]",
         "nullable": true
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -50,7 +56,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "currencyMode": null,
-      "allowedCurrencyIds": []
+      "allowedCurrencyIds": [],
+      "deletedAt": null
     },
     {
       "id": "e3403de2-f612-41ec-add1-d67f1158154e",
@@ -58,7 +65,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "currencyMode": null,
-      "allowedCurrencyIds": []
+      "allowedCurrencyIds": [],
+      "deletedAt": null
     },
     {
       "id": "838b03c0-6c5e-42d8-a792-2820299c5c90",
@@ -66,7 +74,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "currencyMode": null,
-      "allowedCurrencyIds": []
+      "allowedCurrencyIds": [],
+      "deletedAt": null
     }
   ]
 }

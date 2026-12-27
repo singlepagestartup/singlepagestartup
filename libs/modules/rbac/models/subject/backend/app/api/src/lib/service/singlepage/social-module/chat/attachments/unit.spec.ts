@@ -6,7 +6,7 @@
  * Only a participating author can attach more files.
  */
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+
 import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
 import { Service } from "./index";
 
@@ -125,10 +125,9 @@ function fixture() {
         },
       },
     },
-    repository: {
-      withChatSettingsLock: inChat,
-      chatPlacementTime: async () => new Date(),
-      chatHistory,
+    repository: { withChatSettingsLock: inChat },
+    chatHistoryRead: { chatPlacementTime: async () => new Date(), chatHistory },
+    permissionVisibility: {
       readableChatMessageIds: jest.fn(
         async (_scope, ids, after) =>
           new Set<string>(!after || after < new Date(100) ? ids : []),
@@ -159,13 +158,7 @@ function fixture() {
 }
 
 it("rechecks the root grant for observation and leaves uploads and edits to members", async () => {
-  const {
-    service,
-    membership,
-    isAdmin,
-    hasRootPermission,
-    files,
-  } = fixture();
+  const { service, membership, isAdmin, hasRootPermission, files } = fixture();
   membership.mockResolvedValue([]);
   isAdmin.mockResolvedValue(true);
   hasRootPermission.mockResolvedValue(true);
@@ -210,7 +203,7 @@ it("keeps hidden, task and support conversations outside administrative observat
   for (const variant of [
     "hidden",
     "customer-work",
-    PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+    "order-support",
     "ai-chat",
   ]) {
     findChat.mockResolvedValue({ id: scope.chatId, variant });
@@ -256,18 +249,18 @@ it.each([
       { chatId: "other-chat", variant: "default" },
     ],
   },
-])("denies reads and omits filenames with a second $kind placement", async ({
-  fileLinks,
-  threadLinks,
-}) => {
-  const { service, files, placement } = fixture();
-  files.mockResolvedValue(fileLinks);
-  placement.mockResolvedValue(threadLinks);
-  await expect(service.canRead("member", "file")).resolves.toBe(false);
-  await expect(service.describe(scope, [message], [relation])).resolves.toEqual(
-    new Map(),
-  );
-});
+])(
+  "denies reads and omits filenames with a second $kind placement",
+  async ({ fileLinks, threadLinks }) => {
+    const { service, files, placement } = fixture();
+    files.mockResolvedValue(fileLinks);
+    placement.mockResolvedValue(threadLinks);
+    await expect(service.canRead("member", "file")).resolves.toBe(false);
+    await expect(
+      service.describe(scope, [message], [relation]),
+    ).resolves.toEqual(new Map());
+  },
+);
 
 it("projects only the descriptor for the requested chat and thread", async () => {
   const { service } = fixture();
@@ -284,9 +277,13 @@ it("projects only the descriptor for the requested chat and thread", async () =>
 });
 
 it("links only a newly written multipart file and keeps the response free of storage metadata", async () => {
-  const { service, createMessage, createFile, linkFile, files, inChat } = fixture();
+  const { service, createMessage, createFile, linkFile, files, inChat } =
+    fixture();
   const savedLinks: MessageFile[] = [];
-  createMessage.mockImplementation(async ({ data }) => ({ ...message, ...data }));
+  createMessage.mockImplementation(async ({ data }) => ({
+    ...message,
+    ...data,
+  }));
   files.mockResolvedValue(savedLinks);
   linkFile.mockImplementation(async ({ data }) => {
     const stored = { ...data, id: "file-placement" };

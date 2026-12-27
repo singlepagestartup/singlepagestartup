@@ -2,7 +2,6 @@ import { getHttpErrorType } from "@sps/backend-utils";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { MiddlewareHandler } from "hono";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model";
 
 export interface IMiddlewareGeneric {}
 
@@ -57,7 +56,7 @@ export class Middleware {
           id: socialModuleChatId,
         });
         const employeeScope =
-          chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT
+          chat?.variant === "store-employee"
             ? await this.service.crmWorkspace.employees.scopeForChat(id, chat)
             : undefined;
         if (

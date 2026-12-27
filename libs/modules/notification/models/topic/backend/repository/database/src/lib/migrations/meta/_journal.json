@@ -8,6 +8,13 @@
       "when": 1737754246550,
       "tag": "0000_lucky_hedge_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151189008,
+      "tag": "0001_perpetual_amphibian",
+      "breakpoints": true
     }
   ]
 }

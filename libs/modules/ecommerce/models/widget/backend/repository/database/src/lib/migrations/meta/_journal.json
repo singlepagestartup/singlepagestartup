@@ -15,6 +15,13 @@
       "when": 1738271110391,
       "tag": "0001_flimsy_mattie_franklin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151216728,
+      "tag": "0002_shiny_radioactive_man",
+      "breakpoints": true
     }
   ]
 }

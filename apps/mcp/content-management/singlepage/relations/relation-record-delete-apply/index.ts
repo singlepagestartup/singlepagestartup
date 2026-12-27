@@ -12,7 +12,7 @@ export const relationRecordDeleteApplyTool = defineTool(
   "relation-record-delete-apply",
   {
     title: "Apply SinglePageStartup relation delete",
-    description: `Delete a relation record only after relation-record-delete-preview returned a matching confirmation token.${DELETE_SAFETY_DESCRIPTION}`,
+    description: `Mark a relation record as deleted only after relation-record-delete-preview returned a matching confirmation token.${DELETE_SAFETY_DESCRIPTION}`,
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,

@@ -29,4 +29,8 @@ export const fields = {
     .jsonb("suffix")
     .$type<{ [key: string]: string | undefined }>()
     .default({}),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

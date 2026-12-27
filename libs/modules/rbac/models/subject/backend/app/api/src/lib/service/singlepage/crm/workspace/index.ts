@@ -66,6 +66,28 @@ export class Service {
     return new ChatSettings(this.subject);
   }
 
+  async humanStoreOwnerIds(storeId: string) {
+    const grants =
+      await this.subject.module.subjectsToEcommerceModuleStores.find(
+        criteria({ ecommerceModuleStoreId: storeId, variant: "owner" }),
+      );
+    const ids = [...new Set(grants.map((grant) => grant.subjectId))];
+    if (!ids.length) {
+      return [];
+    }
+    const people = await this.subject.find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    });
+    return people
+      .filter(
+        ({ variant }) => !["agent", "anonymous", "hidden"].includes(variant),
+      )
+      .map(({ id }) => id)
+      .sort();
+  }
+
   async taskChatCandidates(storeId: string, assignedAgentId?: string | null) {
     const grants = await this.grants({ storeId });
     const employees = new Map<string, boolean>();
@@ -246,8 +268,8 @@ export class Service {
       .filter(({ canReadCosts }) => canReadCosts)
       .map(({ id }) => id);
     const [products, employees] = await Promise.all([
-      this.subject.repository.storeProductCounts(ids, costVisibleIds),
-      this.subject.repository.storeEmployeeCounts(ids, employeeVariants),
+      this.subject.catalogRead.storeProductCounts(ids, costVisibleIds),
+      this.subject.catalogRead.storeEmployeeCounts(ids, employeeVariants),
     ]);
     const productCounts = new Map(
       products.map(({ storeId, count }) => [storeId, count]),
@@ -268,11 +290,11 @@ export class Service {
   ): Promise<ICrmWorkspaceOverview> {
     const { canReadCosts } = await this.access(actorId, storeId);
     const [products, orderCount, taskCount] = await Promise.all([
-      this.subject.repository.storeProductCounts(
+      this.subject.catalogRead.storeProductCounts(
         [storeId],
         canReadCosts ? [storeId] : [],
       ),
-      this.subject.repository.storeOrderCount(storeId),
+      this.subject.storeOrdersRead.storeOrderCount(storeId),
       this.subject.modules.ecommerce.storesToCrmModuleFunnels.storeTaskCount(
         storeId,
       ),
@@ -291,7 +313,8 @@ export class Service {
     },
   ): Promise<ICrmWorkspaceOrderPage> {
     const { canReadCosts } = await this.access(actorId, input.storeId);
-    const { items, total } = await this.subject.repository.storeOrders(input);
+    const { items, total } =
+      await this.subject.storeOrdersRead.storeOrders(input);
     let summaries: Awaited<ReturnType<OrderContents["summaries"]>> | undefined;
     if (input.customerId) {
       summaries = await new OrderContents(this.subject).summaries(
@@ -317,7 +340,10 @@ export class Service {
 
   async storeOrderAccess(actorId: string, storeId: string, orderId: string) {
     const { canReadCosts } = await this.access(actorId, storeId);
-    const order = await this.subject.repository.storeOrder(storeId, orderId);
+    const order = await this.subject.storeOrdersRead.storeOrder(
+      storeId,
+      orderId,
+    );
     if (!order) {
       throw new Error("Not Found error. Order not found in this store");
     }
@@ -391,12 +417,12 @@ export class Service {
     input: { storeId: string; offset: number; limit: number; search?: string },
   ): Promise<ICrmWorkspaceCustomerPage> {
     await this.access(actorId, input.storeId);
-    return this.subject.repository.storeCustomers(input);
+    return this.subject.storeOrdersRead.storeCustomers(input);
   }
 
   async customer(actorId: string, input: ICrmWorkspaceCustomerQuery) {
     await this.access(actorId, input.storeId);
-    const { items } = await this.subject.repository.storeCustomers({
+    const { items } = await this.subject.storeOrdersRead.storeCustomers({
       ...input,
       offset: 0,
       limit: 1,
@@ -412,7 +438,7 @@ export class Service {
     input: { storeId: string; offset: number; limit: number; search?: string },
   ): Promise<ICrmWorkspaceEmployeePage> {
     await this.access(actorId, input.storeId);
-    return this.subject.repository.storeEmployees({
+    return this.subject.catalogRead.storeEmployees({
       ...input,
       employeeVariants,
     });
@@ -1031,7 +1057,7 @@ export class Service {
     const { canManageTasks } = await this.taskAccess(actorId, input.storeId);
     const visible = canManageTasks
       ? undefined
-      : await this.subject.repository.workspaceStaffTaskIds(actorId);
+      : await this.subject.workspaceRead.workspaceStaffTaskIds(actorId);
     const page = await this.subject.modules.crm.task.list(filters, visible);
     const scoped = page.items;
     const [rows, stages] = await Promise.all([

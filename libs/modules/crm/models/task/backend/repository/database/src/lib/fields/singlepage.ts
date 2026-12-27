@@ -39,4 +39,8 @@ export const fields = {
   timer: pgCore.jsonb("timer").$type<ITaskTimer>(),
   openingKey: pgCore.text("opening_key").notNull(),
   openingDigest: pgCore.text("opening_digest").notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

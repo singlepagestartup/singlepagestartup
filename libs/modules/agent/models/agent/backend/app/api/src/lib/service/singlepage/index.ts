@@ -31,10 +31,7 @@ import { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
 import { IModel as IEcommerceModuleProductsToFileStorageFiles } from "@sps/ecommerce/relations/products-to-file-storage-module-files/sdk/model";
-import {
-  defaultSocialModulePersonalAssistantVariant,
-  IModel as IFileStorageModuleFile,
-} from "@sps/file-storage/models/file/sdk/model";
+import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { api as notificationModuleNotificationApi } from "@sps/notification/models/notification/sdk/server";
 import { blobifyFiles, logger, signJwt } from "@sps/backend-utils";
 import { AgentDI, type ITelegramConversationRuntime } from "../../di";
@@ -983,7 +980,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       file = undefined;
     }
     let isDefault =
-      file?.variant === defaultSocialModulePersonalAssistantVariant;
+      file?.variant === "default-social-module-personal-assistant";
 
     if (!this.isTelegramAssistantAvatarImage(file)) {
       const defaultFiles = await this.modules.fileStorage.file.find({
@@ -993,7 +990,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               {
                 column: "variant",
                 method: "eq",
-                value: defaultSocialModulePersonalAssistantVariant,
+                value: "default-social-module-personal-assistant",
               },
             ],
           },

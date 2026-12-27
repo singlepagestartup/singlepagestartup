@@ -8,6 +8,13 @@
       "when": 1792105456469,
       "tag": "0000_wandering_steel_serpent",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151248793,
+      "tag": "0001_flat_catseye",
+      "breakpoints": true
     }
   ]
 }

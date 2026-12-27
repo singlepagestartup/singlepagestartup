@@ -1,0 +1,1 @@
+ALTER TABLE "rc_subject_to_file_storage_file" ADD COLUMN "deleted_at" timestamp (3) with time zone;

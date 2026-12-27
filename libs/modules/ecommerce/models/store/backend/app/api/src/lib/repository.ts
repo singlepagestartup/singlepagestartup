@@ -1,8 +1,25 @@
 import "reflect-metadata";
+import { eq } from "drizzle-orm";
+import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import {
+  trackRepositoryRead,
+  DatabaseRepository,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/store/backend/repository/database";
 
 @injectable()
 @injectFromBase()
-export class Repository extends DatabaseRepository<typeof Table> {}
+export class Repository extends DatabaseRepository<typeof Table> {
+  async hasFunnel(id: string) {
+    await trackRepositoryRead(StoreFunnel, this.db, {
+      and: [{ column: "storeId", method: "eq", value: id }],
+    });
+    const [linked] = await this.db
+      .select({ id: StoreFunnel.id })
+      .from(StoreFunnel)
+      .where(eq(StoreFunnel.storeId, id))
+      .limit(1);
+    return Boolean(linked);
+  }
+}

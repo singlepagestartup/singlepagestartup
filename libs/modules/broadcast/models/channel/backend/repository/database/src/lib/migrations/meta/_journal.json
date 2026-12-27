@@ -8,6 +8,13 @@
       "when": 1737754236249,
       "tag": "0000_easy_ozymandias",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151186502,
+      "tag": "0001_normal_george_stacy",
+      "breakpoints": true
     }
   ]
 }

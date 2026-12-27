@@ -18,4 +18,8 @@ export const fields = {
     .notNull()
     .references(() => Message.id, { onDelete: "cascade" }),
   isRead: pgCore.boolean("is_read").notNull().default(false),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

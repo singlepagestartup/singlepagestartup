@@ -67,6 +67,11 @@ ownership of values passed at runtime.
   layer inside packages is a separate inheritance mechanism and does not
   change an import's owning module.
 
+A permitted dependency still goes through the effective service of the
+model or relation. Keep foreign repositories, raw tables and database handles
+out of the caller. For aggregate reads, follow the
+[service and repository boundaries](backend-code-style.md#service-and-repository-boundaries).
+
 ## Model and relation ownership
 
 Within a module, `parents-to-children` belongs above the child model. The parent

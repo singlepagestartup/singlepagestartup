@@ -69,7 +69,7 @@ it("records one creator atomically and keeps chat membership independent of owne
       await expect(
         service.isAuthorizedService.canReadRecord(owner.id, normalizedPath),
       ).resolves.toBe(true);
-      await service.repository.removeRecordPermissions([normalizedPath]);
+      await service.protectedContent.removeRecordPermissions([normalizedPath]);
       await expect(
         service.socialModuleChatNormalizeMessageThreadPlacement({
           chatId: chat.id,
@@ -120,7 +120,10 @@ it("records one creator atomically and keeps chat membership independent of owne
       const closedCollection = "/api/acl-test/closed-records";
       registerRecordRoute(closedCollection);
       const closedPath = `${closedCollection}/${randomUUID()}`;
-      await service.repository.issueRecordPermissions([publicPath, closedPath]);
+      await service.protectedContent.issueRecordPermissions([
+        publicPath,
+        closedPath,
+      ]);
       await expect(
         service.isAuthorizedService.canReadRecords(undefined, [
           publicPath,

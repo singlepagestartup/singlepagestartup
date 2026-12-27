@@ -195,7 +195,6 @@ const crmWorkspaceAssignSchema = assignTaskSchema.omit({
   assigneeKind: true,
 });
 
-export const STORE_EMPLOYEE_CHAT_VARIANT = "store-employee";
 export const CRM_WORKSPACE_STAFF_MESSAGE_PREFIX = "workspace-staff:";
 
 const workspaceStaffMessageId = z.tuple([

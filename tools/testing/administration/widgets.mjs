@@ -7,6 +7,12 @@
  */
 import assert from "node:assert/strict";
 import { steps } from "./steps.mjs";
+import {
+  apiReader,
+  assertRemoved,
+  json,
+  relationScenario,
+} from "./relations.mjs";
 
 function tableRecord({ id, adminTitle, variant }) {
   return { id, adminTitle, variant };
@@ -90,4 +96,104 @@ export async function adminWidgets(visitors, account) {
     ...tableRecord(otherSaved),
     slug: otherSaved.slug,
   });
+}
+
+/**
+ * BDD Scenario: восстановление и окончательное удаление виджета (#603).
+ * Given: администратор открыл временный виджет по ID в двух сеансах.
+ * When: администратор удаляет и восстанавливает виджет, затем удаляет снова,
+ * отменяет первое подтверждение и подтверждает удаление навсегда.
+ * Then: открытый список и счётчик обновляются в обоих сеансах. Отмена сохраняет
+ * запись в удалённых, а подтверждение убирает её из обоих списков и базы.
+ */
+export async function adminWidgetDeletion(visitors, administrator) {
+  return relationScenario(
+    visitors,
+    administrator,
+    "widget",
+    async (page, origin, fixture) => {
+      const { id, adminTitle } = fixture.widget;
+      async function openWidgetTable(tab) {
+        await steps.openAdminOverviewModule(tab, "website-builder");
+        const opened = await steps.openAdminOverviewModel(
+          tab,
+          "website-builder",
+          "widget",
+          collection,
+        );
+        await steps.filterWebsiteBuilderWidgets(tab, id);
+        assert.equal(await steps.widgetResultCount(tab, 1), 1);
+        return opened.response;
+      }
+      const api = await apiReader(page, origin, await openWidgetTable(page));
+      const { page: observer } = await visitors.arrive();
+      await steps.adminSignIn(observer, administrator.credentials);
+      await openWidgetTable(observer);
+
+      async function moveToDeleted() {
+        assert.equal(await steps.widgetResultCount(page, 1), 1);
+        const row = steps.websiteBuilderWidgetRow(page, id);
+        const [response] = await steps.relationDelete(page, row, collection, [
+          id,
+        ]);
+        const removed = await json(response);
+        assert.equal(removed.id, id);
+        assert.ok(removed.deletedAt);
+        assert.equal(await steps.widgetResultCount(page, 0), 0);
+        assert.equal(await steps.widgetResultCount(observer, 0), 0);
+        await assertRemoved(api, collection, id);
+        assert.equal(await steps.showDeletedWidgets(page, true), "only");
+        assert.deepEqual(await steps.deletedWidgetActions(page, id), {
+          editable: false,
+          selectable: false,
+          title: adminTitle,
+        });
+        assert.equal(await steps.widgetResultCount(page, 1), 1);
+        return removed.deletedAt;
+      }
+
+      await moveToDeleted();
+      const restored = await json(
+        await steps.changeDeletedWidget(page, collection, id, "restore"),
+      );
+      assert.equal(restored.id, id);
+      assert.equal(restored.adminTitle, adminTitle);
+      assert.equal(restored.deletedAt, null);
+      assert.equal(await steps.widgetResultCount(observer, 1), 1);
+      assert.deepEqual((await steps.readWebsiteBuilderWidgets(observer)).rows, [
+        tableRecord(fixture.widget),
+      ]);
+      assert.equal(await steps.widgetResultCount(page, 0), 0);
+      assert.equal(await steps.showDeletedWidgets(page, false), null);
+      assert.deepEqual((await steps.readWebsiteBuilderWidgets(page)).rows, [
+        tableRecord(fixture.widget),
+      ]);
+      const version = await moveToDeleted();
+      assert.equal(await steps.showDeletedWidgets(observer, true), "only");
+      assert.equal(
+        (await steps.deletedWidgetActions(observer, id)).title,
+        adminTitle,
+      );
+      assert.equal(await steps.widgetResultCount(observer, 1), 1);
+      await steps.changeDeletedWidget(page, collection, id, "cancel");
+      assert.equal(
+        (await steps.deletedWidgetActions(page, id)).title,
+        adminTitle,
+      );
+      assert.equal(
+        (await fixture.storedWidget()).deletedAt.toISOString(),
+        version,
+      );
+      const destroyed = await json(
+        await steps.changeDeletedWidget(page, collection, id, "destroy"),
+      );
+      assert.deepEqual(destroyed, { id, destroyed: true });
+      assert.equal(await steps.widgetResultCount(observer, 0), 0);
+      assert.equal(await steps.widgetResultCount(page, 0), 0);
+      assert.equal(await fixture.storedWidget(), undefined);
+      await assertRemoved(api, collection, id);
+      assert.equal(await steps.showDeletedWidgets(page, false), null);
+      assert.equal(await steps.widgetResultCount(page, 0), 0);
+    },
+  );
 }

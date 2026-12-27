@@ -368,6 +368,10 @@ it("preserves public imports and typed project extensions across the legacy upgr
       type RelationVariants = Assert<Equal<typeof widgetsToCatalogModuleWidgetsVariants, SavedVariants>>;
       type WidgetPersistedFields = Assert<Equal<Widget, WidgetSelect>>;
       type RelationPersistedFields = Assert<Equal<WidgetsToCatalogModuleWidgets, WidgetsToCatalogModuleWidgetsSelect>>;
+      type WidgetDeletion = Assert<Equal<Widget["deletedAt"], Date | null | undefined>>;
+      type PlacementDeletion = Assert<Equal<WidgetsToCatalogModuleWidgets["deletedAt"], Date | null | undefined>>;
+      type WidgetDeletionIsReadOnly = Assert<Equal<Extract<keyof WidgetInsert, "deletedAt">, never>>;
+      type PlacementDeletionIsReadOnly = Assert<Equal<Extract<keyof WidgetsToCatalogModuleWidgetsInsert, "deletedAt">, never>>;
       type WidgetField = Assert<Equal<Widget["projectLabel"], string>>;
       type WidgetNullableField = Assert<Equal<Widget["projectNote"], string | null>>;
       type RelationNullableField = Assert<Equal<WidgetsToCatalogModuleWidgets["projectNote"], string | null>>;
@@ -391,6 +395,25 @@ it("preserves public imports and typed project extensions across the legacy upgr
       const widgetServerCrud: ReturnType<typeof serverFactory<Widget>> = widgetServerApi;
       const relationClientCrud: ReturnType<typeof clientFactory<WidgetsToCatalogModuleWidgets>> = widgetsToCatalogModuleWidgetsClientApi;
       const relationServerCrud: ReturnType<typeof serverFactory<WidgetsToCatalogModuleWidgets>> = widgetsToCatalogModuleWidgetsServerApi;
+      const version = { id: "fixture", deletedAt: "2026-03-01T04:05:06.789Z" };
+      async function recoverGeneratedEntities(model: WidgetService, relation: WidgetsToCatalogModuleWidgetsService) {
+        const widget = await widgetServerApi.restore(version);
+        const link = await widgetsToCatalogModuleWidgetsServerApi.restore(version);
+        const bookLabel: string | undefined = widget?.projectLabel;
+        const linkLabel: string | undefined = link?.projectLabel;
+        await model.delete({id: version.id});
+        await relation.delete({id: version.id});
+        await model.restore(version);
+        await relation.restore(version);
+        await relation.destroy({...version, confirm: true});
+        await model.destroy({...version, confirm: true});
+        await widgetsToCatalogModuleWidgetsServerApi.destroy({...version, confirm: true});
+        await widgetServerApi.destroy({...version, confirm: true});
+        // @ts-expect-error deletion version is required to restore
+        await widgetServerApi.restore({id: version.id});
+        // @ts-expect-error a permanent removal must be confirmed
+        await widgetsToCatalogModuleWidgetsServerApi.destroy(version);
+      }
       type ProjectLabel = { value: number; source: "startup" };
       type WidgetClientMethod = Assert<Equal<ReturnType<typeof widgetClientApi.projectLabel>, ProjectLabel>>;
       type WidgetServerMethod = Assert<Equal<ReturnType<typeof widgetServerApi.projectLabel>, ProjectLabel>>;
@@ -470,8 +493,10 @@ it("exports every installed model and relation as its effective persisted schema
     const entity = `@sps/${module}/${kind}/${name}`;
     return `
       import type { IModel as Model${index} } from "${entity}/sdk/model";
-      import type { ISelectSchema as Row${index} } from "${entity}/backend/repository/database";
+      import type { ISelectSchema as Row${index}, IInsertSchema as Write${index} } from "${entity}/backend/repository/database";
       type Exact${index} = Assert<Equal<Model${index}, Row${index}>>;
+      type DeletedAt${index} = Assert<Equal<Model${index}["deletedAt"], Date | null | undefined>>;
+      type ReadOnly${index} = Assert<Equal<Extract<keyof Write${index}, "deletedAt">, never>>;
     `;
   });
   const entry = "installed-sdk-consumer.ts";
