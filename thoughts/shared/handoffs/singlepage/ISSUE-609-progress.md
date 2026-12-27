@@ -3,7 +3,8 @@ issue_number: 609
 issue_title: "Доступ владельцев магазина к расчётным кошелькам"
 start_date: 2026-12-27T19:32:19Z
 plan_file: thoughts/shared/plans/singlepage/ISSUE-609.md
-status: in_progress
+status: complete
+completed_date: 2026-12-27
 ---
 
 # Implementation Progress: ISSUE-609 — Доступ владельцев магазина к кошелькам
@@ -61,12 +62,12 @@ status: in_progress
 - В PostgreSQL проверены доступ после удаления последнего владельца и нового назначения, отказ до обработчика, блокировки при списании и откат при ошибке аудита. Выборка участников снова показывает получателя личного перевода. Кошельки магазина не наследуют права от прежней личной записи.
 - В Chromium проверены 14 комбинаций экранов Studio и ширины окна, два открытых кабинета с удалением и возвратом связи, пополнение через Dummy и история. Оба браузерных теста запускаются через `bash tools/testing/browser.sh` с путём к `./tools/testing/store-wallet-owners.browser.spec.mjs` или `./tools/testing/wallet-deposit.browser.spec.mjs`.
 - Прошли сборка Host, сборка API через Bun, типы изменённых файлов, `npm run lint`, `check:framework-startup`, `check:sdk-imports`, `studio:validate`, 3014 модульных тестов RBAC, 12 проверок подписок и 19 проверок #448 и #609. Тесты вызовов MCP выполнялись через связанный клиент и сервер в памяти в транзакции с откатом.
-- В полном прогоне Billing прошли 87 проверок. В Ecommerce прошли 58 из 59. В `stores-to-crm-module-funnels` общий счётчик возвращает 2 вместо 1. Повторный запуск на [базовой ревизии](https://github.com/singlepagestartup/singlepagestartup/commit/a14326272c6e91e53a1946c829067ce8fa567db3) дал ту же ошибку. Выборка этой связи в #609 не менялась.
+- В повторном прогоне RBAC прошли все 308 интеграционных тестов в 57 наборах. В Billing прошли все 87 проверок. В Ecommerce прошли 58 из 59. В `stores-to-crm-module-funnels` общий счётчик возвращает 2 вместо 1. Повторный запуск на [базовой ревизии](https://github.com/singlepagestartup/singlepagestartup/commit/a14326272c6e91e53a1946c829067ce8fa567db3) дал ту же ошибку. Выборка этой связи в #609 не менялась.
 
 ### Pull Request
 
-- [ ] PR created: —
-- [ ] PR number: —
+- [x] PR created: [Управление расчётными кошельками через владельцев магазина](https://github.com/singlepagestartup/singlepagestartup/pull/614)
+- [x] PR number: 614
 
 ### Final Status
 
@@ -76,4 +77,4 @@ status: in_progress
 
 ---
 
-**Last updated**: 2026-12-27T20:16:51Z
+**Last updated**: 2026-12-27T20:22:53Z

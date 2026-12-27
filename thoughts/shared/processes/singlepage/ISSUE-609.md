@@ -3,9 +3,9 @@ issue_number: 609
 issue_title: "RBAC. Разрешить нескольким Subject работать с одним Wallet по явно выданным правам"
 repository: singlepagestartup
 created_at: 2026-12-26T01:18:31Z
-last_updated: 2026-12-27T20:16:51Z
+last_updated: 2026-12-27T20:22:53Z
 status: active
-current_phase: implement
+current_phase: complete
 ---
 
 # Process Log: ISSUE-609 — RBAC. Разрешить нескольким Subject работать с одним Wallet по явно выданным правам
@@ -19,9 +19,9 @@ RBAC. Разрешить нескольким Subject работать с одн
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: Завершить реализацию, проверить поведение и открыть PR в main.
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge ([PR #614](https://github.com/singlepagestartup/singlepagestartup/pull/614)).
 
 ## Phase Notes
 
@@ -54,8 +54,9 @@ RBAC. Разрешить нескольким Subject работать с одн
 ### Implement
 
 - Пользователь одобрил план и поручил открыть PR в `main`. В GitHub задача перешла через Ready for Dev в In Dev. [Ход работы](../../handoffs/singlepage/ISSUE-609-progress.md).
-
 - Реализован доступ через существующие связи магазина. Методы SDK, маршрут и разрешение разделены по действиям. Инициатор сохраняется в одной транзакции с проводкой. [Результаты проверки](../../handoffs/singlepage/ISSUE-609-progress.md#code-review).
+
+- Открыт [PR #614](https://github.com/singlepagestartup/singlepagestartup/pull/614) в `main`. В [описании](../../prs/singlepage/614_description.md) указаны порядок обновления API и SDK, результаты тестов и ошибка подсчёта воронок, воспроизведённая на `main`.
 
 ## Incident Log
 
