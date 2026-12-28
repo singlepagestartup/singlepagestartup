@@ -31,7 +31,8 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     customerWorkAvailability: () => ({
       data: { consultation: false, order: false },
     }),
-    changeCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
+    askCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
+    addCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
     identityFind: () => ({ data: [] }),
     wallets: () => mockAccounts(),
     ecommerceModuleProductCheckout: () => ({

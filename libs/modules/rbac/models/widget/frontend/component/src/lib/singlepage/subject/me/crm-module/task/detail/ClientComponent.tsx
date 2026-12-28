@@ -71,7 +71,13 @@ function TaskForStoreView({
   const [moveOpen, setMoveOpen] = useState(false);
   const moveButton = useRef<HTMLButtonElement>(null);
   const [moveFailure, setMoveFailure] = useState("");
-  const command = subjectApi.crmWorkspace.useCommand(subjectId);
+  const assignmentWrite = subjectApi.crmWorkspace.useAssign(subjectId);
+  const fulfillmentWrite = subjectApi.crmWorkspace.useFulfill(subjectId);
+  const transitionWrite = subjectApi.crmWorkspace.useTransition(subjectId);
+  const pending =
+    assignmentWrite.isPending ||
+    fulfillmentWrite.isPending ||
+    transitionWrite.isPending;
   const ru = language === "ru";
 
   if (hasStatus(detail.error, 401, 403, 404)) {
@@ -135,7 +141,7 @@ function TaskForStoreView({
     assignment,
   ) => {
     try {
-      await command.mutateAsync({ kind: "assign", assignment });
+      await assignmentWrite.mutateAsync(assignment);
     } catch (error) {
       if (hasStatus(error, 409)) await detail.refetch();
       throw error;
@@ -155,18 +161,16 @@ function TaskForStoreView({
         language={language}
         storeSlug={store.slug}
         detail={data}
-        commandPending={command.isPending}
+        commandPending={pending}
         onAssign={assign}
-        onFulfill={(fulfillment) =>
-          command.mutateAsync({ kind: "fulfill", fulfillment })
-        }
+        onFulfill={(fulfillment) => fulfillmentWrite.mutateAsync(fulfillment)}
         moveAction={
           canMove && (
             <button
               type="button"
               ref={moveButton}
               className={secondaryClass}
-              disabled={command.isPending}
+              disabled={pending}
               onClick={() => setMoveOpen(true)}
             >
               <MoveRight aria-hidden="true" className="size-4" />
@@ -189,15 +193,13 @@ function TaskForStoreView({
           onSubmit={(transition) => {
             setMoveOpen(false);
             setMoveFailure("");
-            void command
-              .mutateAsync({ kind: "transition", transition })
-              .catch(() => {
-                setMoveFailure(
-                  ru
-                    ? "Не удалось сменить этап задачи."
-                    : "Could not move the task.",
-                );
-              });
+            void transitionWrite.mutateAsync(transition).catch(() => {
+              setMoveFailure(
+                ru
+                  ? "Не удалось сменить этап задачи."
+                  : "Could not move the task.",
+              );
+            });
           }}
         />
       )}

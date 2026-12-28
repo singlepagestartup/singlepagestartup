@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../../ecommerce-module/store/store-membership";
 import {
   Button,
   Checkbox,
@@ -41,7 +42,10 @@ function Intake({
   canManageTasks,
 }: IIntakeProps) {
   const router = useRouter();
-  const command = subjectApi.crmWorkspace.useCommand(subjectId);
+  const open = subjectApi.crmWorkspace.useOpenOrderWork(subjectId);
+  const ask = subjectApi.crmWorkspace.useAskOffer(subjectId);
+  const add = subjectApi.crmWorkspace.useAddOffer(subjectId);
+  const pending = open.isPending || ask.isPending || add.isPending;
   const [mode, setMode] = useState<TMode>("order");
   const offers = subjectApi.crmWorkspace.useIntake(
     subjectId,
@@ -69,10 +73,10 @@ function Intake({
         setError("");
         try {
           if (mode === "order") {
-            const result = await command.mutateAsync({
-              kind: "open-order-work",
+            const result = await open.mutateAsync({
+              storeId,
+              orderId: orderId.trim(),
               participantIds,
-              order: { storeId, orderId: orderId.trim() },
             });
             router.push(taskHref(language, storeSlug, result.data.id));
           } else if (offer) {
@@ -80,16 +84,13 @@ function Intake({
             if (previous.current?.selection !== selection) {
               previous.current = { key: crypto.randomUUID(), selection };
             }
-            const result = await command.mutateAsync({
-              kind: "start-work",
+            const operation = mode === "ask" ? ask : add;
+            const result = await operation.mutateAsync({
+              storeId,
+              productId: offer.productId,
+              offerId: offer.id,
+              operationKey: previous.current.key,
               participantIds,
-              work: {
-                storeId,
-                productId: offer.productId,
-                offerId: offer.id,
-                operation: mode,
-                operationKey: previous.current.key,
-              },
             });
             router.push(taskHref(language, storeSlug, result.data.id));
           }
@@ -209,11 +210,9 @@ function Intake({
       <Button
         type="submit"
         className="justify-self-end"
-        disabled={
-          command.isPending || (mode === "order" ? !orderId.trim() : !offer)
-        }
+        disabled={pending || (mode === "order" ? !orderId.trim() : !offer)}
       >
-        {command.isPending
+        {pending
           ? ru
             ? "Открываем…"
             : "Opening…"
@@ -252,7 +251,7 @@ export function ClientComponent({
               subjectId={session.access.subjectId}
               storeId={ecommerceModuleStore.id}
               storeSlug={ecommerceModuleStore.slug}
-              canManageTasks={session.access.store.canManageTasks === true}
+              canManageTasks={storeMembership(session.access.store).manager}
               language={language}
             />
           </section>

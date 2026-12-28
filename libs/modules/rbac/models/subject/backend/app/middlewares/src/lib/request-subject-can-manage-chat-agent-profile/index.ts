@@ -8,7 +8,10 @@ export interface IMiddlewareGeneric {}
 import type { SubjectServiceDependencies } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage";
 
 type IService = SubjectServiceDependencies<
-  "find" | "socialModuleChatLifecycleAssertSubjectOwnsChat" | "crmWorkspace"
+  | "find"
+  | "socialModuleChatLifecycleAssertSubjectOwnsChat"
+  | "crmWorkspace"
+  | "chatAgentManagement"
 >;
 
 function requireParam(
@@ -42,57 +45,78 @@ export class Middleware {
         const socialModuleSkillId = c.req.param("socialModuleSkillId");
         const knowledgeModuleSourceId = c.req.param("knowledgeModuleSourceId");
 
-        await this.service.socialModuleChatLifecycleAssertSubjectOwnsChat({
-          subjectId: id,
-          socialModuleChatId,
-        });
-
-        await this.assertRequestingProfileAccess({
-          subjectId: id,
-          socialModuleProfileId,
-        });
-
-        const chat = await this.service.modules.social.chat.findById({
-          id: socialModuleChatId,
-        });
-        const employeeScope =
-          chat?.variant === "store-employee"
-            ? await this.service.crmWorkspace.employees.scopeForChat(id, chat)
-            : undefined;
-        if (
-          employeeScope &&
-          (employeeScope.profileId !== targetSocialModuleProfileId ||
-            employeeScope.actorProfileId !== socialModuleProfileId)
-        ) {
-          throw new Error("Not Found error. Employee profile is unavailable");
-        }
-        await this.assertTargetAgentProfileAccess({
-          targetSocialModuleProfileId,
-          socialModuleChatId,
-          managedEmployee: Boolean(employeeScope),
-        });
-        if (employeeScope) {
-          c.set("storeEmployeeTrainingStoreId", employeeScope.storeId);
-          c.set("storeEmployeeTrainingScope", employeeScope);
-        }
-
-        if (socialModuleSkillId && options.requireLinkedSkill !== false) {
-          await this.assertTargetSkillAccess({
-            targetSocialModuleProfileId,
-            socialModuleSkillId,
+        const write = !["GET", "HEAD"].includes(c.req.method);
+        const check = async () => {
+          await this.service.socialModuleChatLifecycleAssertSubjectOwnsChat({
+            subjectId: id,
+            socialModuleChatId,
           });
-        }
 
-        if (knowledgeModuleSourceId) {
-          await this.assertTargetKnowledgeSourceAccess({
-            targetSocialModuleProfileId,
-            knowledgeModuleSourceId,
-            storeId: employeeScope?.storeId,
+          await this.assertRequestingProfileAccess({
+            subjectId: id,
+            socialModuleProfileId,
           });
-        }
 
-        return next();
-      } catch (error: any) {
+          const chat = await this.service.modules.social.chat.findById({
+            id: socialModuleChatId,
+          });
+          if (!chat || chat.variant === "hidden") {
+            throw new Error("Not Found error. Chat is unavailable");
+          }
+          const employeeScope =
+            chat?.variant === "store-employee"
+              ? await this.service.crmWorkspace.employees.scopeForChat(id, chat)
+              : undefined;
+          if (
+            employeeScope &&
+            (employeeScope.profileId !== targetSocialModuleProfileId ||
+              employeeScope.actorProfileId !== socialModuleProfileId)
+          ) {
+            throw new Error("Not Found error. Employee profile is unavailable");
+          }
+          await this.assertTargetAgentProfileAccess({
+            targetSocialModuleProfileId,
+            socialModuleChatId,
+            managedEmployee: Boolean(employeeScope),
+            subjectId: id,
+            lock: write,
+          });
+          if (employeeScope) {
+            c.set("storeEmployeeTrainingStoreId", employeeScope.storeId);
+            c.set("storeEmployeeTrainingScope", employeeScope);
+          }
+
+          if (socialModuleSkillId && options.requireLinkedSkill !== false) {
+            await this.assertTargetSkillAccess({
+              targetSocialModuleProfileId,
+              socialModuleSkillId,
+            });
+          }
+
+          if (knowledgeModuleSourceId) {
+            await this.assertTargetKnowledgeSourceAccess({
+              targetSocialModuleProfileId,
+              knowledgeModuleSourceId,
+              storeId: employeeScope?.storeId,
+            });
+          }
+
+          await next();
+          if (c.error) {
+            throw c.error;
+          }
+        };
+        if (write) {
+          return await this.service.chatAgentManagement.withLock(
+            socialModuleChatId,
+            check,
+          );
+        }
+        return await check();
+      } catch (error: unknown) {
+        if (error instanceof HTTPException) {
+          throw error;
+        }
         const { status, message, details } = getHttpErrorType(error);
         throw new HTTPException(status, { message, cause: details });
       }
@@ -120,11 +144,14 @@ export class Middleware {
               },
             ],
           },
-          limit: 1,
+          limit: 2,
         },
       });
 
-    if (!subjectProfileRelations?.length) {
+    if (
+      subjectProfileRelations?.length !== 1 ||
+      subjectProfileRelations[0].variant !== "default"
+    ) {
       throw new Error(
         "Authorization error. Requesting social-module profile does not belong to subject",
       );
@@ -135,7 +162,26 @@ export class Middleware {
     targetSocialModuleProfileId: string;
     socialModuleChatId: string;
     managedEmployee: boolean;
+    subjectId: string;
+    lock: boolean;
   }) {
+    if (!props.managedEmployee) {
+      const profiles = await this.service.chatAgentManagement.execute(
+        {
+          subjectId: props.subjectId,
+          chatId: props.socialModuleChatId,
+          targetProfileId: props.targetSocialModuleProfileId,
+        },
+        props.lock,
+      );
+      if (
+        profiles.length !== 1 ||
+        profiles[0].id !== props.targetSocialModuleProfileId
+      ) {
+        throw new Error("Not Found error. Agent profile is unavailable");
+      }
+      return;
+    }
     const targetProfile = await this.service.modules.social.profile.findById({
       id: props.targetSocialModuleProfileId,
     });
@@ -187,7 +233,7 @@ export class Middleware {
       }),
     ]);
 
-    if (!targetChatRelations?.length) {
+    if (!targetChatRelations?.some((row) => row.variant !== "hidden")) {
       throw new Error(
         "Authorization error. Target social-module profile is not connected to chat",
       );
@@ -195,7 +241,8 @@ export class Middleware {
 
     const targetSubjectIds =
       subjectProfileRelations
-        ?.map((relation) => relation.subjectId)
+        ?.filter((relation) => relation.variant !== "hidden")
+        .map((relation) => relation.subjectId)
         .filter((subjectId): subjectId is string => Boolean(subjectId)) || [];
 
     if (!targetSubjectIds.length) {
@@ -227,27 +274,6 @@ export class Middleware {
       throw new Error(
         'Authorization error. Target social-module profile must be linked to rbac.subject variant="agent"',
       );
-    }
-    if (!props.managedEmployee) {
-      const grants =
-        await this.service.module.subjectsToEcommerceModuleStores.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "subjectId",
-                  method: "inArray",
-                  value: targetSubjects.map(({ id }) => id),
-                },
-                { column: "variant", method: "eq", value: "crm-agent" },
-              ],
-            },
-            limit: 1,
-          },
-        });
-      if (grants.length) {
-        throw new Error("Not Found error. Employee profile is unavailable");
-      }
     }
   }
 

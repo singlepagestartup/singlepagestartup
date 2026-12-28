@@ -27,7 +27,14 @@ import {
   type IAttachedProduct,
   type TStorefrontTitle,
   type TStorefrontDialogTurn,
-  type TStorefrontCommand,
+  storefrontDialogProduct,
+  storefrontDialogSchema,
+  storefrontDialogOrderSchema,
+  type IStorefrontDialogInput,
+  type IStorefrontOpenConsultationInput,
+  type IStorefrontOrderRecommendationInput,
+  type IStorefrontOrderProductInput,
+  type IStorefrontDialogOrderInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../../index";
 import {
@@ -47,7 +54,7 @@ import type { IPlacedChatButton } from "../../../social-module/chat/input";
 import { telegramCustomerWorkDestination } from "../delivery";
 import { Service as TelegramStorefront } from "../../../../startup/telegram/storefront";
 
-interface IChannelOptions {
+export interface IChannelOptions {
   senderAccessToken?: string;
   channel: "web" | "telegram";
   storeId?: string;
@@ -490,10 +497,10 @@ export class Service {
       return this.subject.repository.withSubjectLock(
         { subjectId: customerId },
         async () => {
-          const view = await this.orderRecommendation(
+          const view = await this.orderFromMessage(
             customerId,
             input.storeId,
-            { operation: "order-recommendation", productId, messageId },
+            { productId, messageId },
             input.taskId,
           );
           await this.subject.repository.selectStorefrontConversation(
@@ -632,7 +639,6 @@ export class Service {
           resume: target,
           openConsultation: async () => {
             const view = await this.open(customerId, storeId, {
-              operation: "open-consultation",
               operationKey: turn.operationKey,
             });
             return target(view.taskId);
@@ -642,10 +648,10 @@ export class Service {
             sourceTaskId: string,
             messageId: string,
           ) => {
-            const view = await this.orderRecommendation(
+            const view = await this.orderFromMessage(
               customerId,
               storeId,
-              { operation: "order-recommendation", productId, messageId },
+              { productId, messageId },
               sourceTaskId,
             );
             return target(view.taskId);
@@ -710,61 +716,213 @@ export class Service {
     return [...items.values()];
   }
 
-  async execute(
+  async sendDialog(
     customerId: string,
-    command: TStorefrontCommand,
+    props: IStorefrontDialogInput,
+    options: IChannelOptions,
+  ) {
+    const input = storefrontDialogSchema.parse(props);
+    return this.sendTurn(customerId, input, options);
+  }
+
+  async orderViaDialog(
+    customerId: string,
+    input: IStorefrontDialogOrderInput,
+    options: IChannelOptions,
+  ) {
+    const { messageId, productId, ...props } = input;
+    const { fromThread, ...button } = storefrontDialogOrderSchema.parse(props);
+    if (storefrontDialogProduct(button.value) !== productId) {
+      throw new Error(
+        "Conflict error. The recommendation does not match the selected product",
+      );
+    }
+    return this.sendTurn(
+      customerId,
+      { turn: { ...button, kind: "button", messageId }, fromThread },
+      options,
+    );
+  }
+
+  async ensureStorefrontAccess(customerId: string, storeId?: string) {
+    await this.assertBuyer(customerId);
+    if (!storeId) return;
+    const store = await this.subject.modules.ecommerce.store.findById({
+      id: storeId,
+    });
+    if (!store || store.variant === "hidden")
+      throw new Error("Not Found error. This storefront is unavailable");
+  }
+
+  async ensureProductAccess(
+    customerId: string,
+    storeId: string | undefined,
+    productId: string,
+  ) {
+    const store =
+      await this.subject.modules.ecommerce.store.storefront(storeId);
+    const [item] = await this.products(
+      store.id,
+      productId,
+      false,
+      undefined,
+      customerId,
+    );
+    if (!item?.order || item.productId !== productId)
+      throw new Error(
+        "Not Found error. This product is unavailable in this storefront",
+      );
+  }
+
+  async ensureRecommendationAccess(
+    customerId: string,
+    storeId: string | undefined,
+    messageId: string,
+    productId: string,
+  ) {
+    const { social } = this.subject.modules;
+    const [message, links] = await Promise.all([
+      social.message.findById({ id: messageId }),
+      social.threadsToMessages.find(criteria({ messageId })),
+    ]);
+    const buttons =
+      message &&
+      (readStorefrontOrderButtons(message) ??
+        readStorefrontDialogButtons(message));
+    if (
+      links.length !== 1 ||
+      links[0].variant === "hidden" ||
+      !buttons
+        ?.flat()
+        .some(
+          (button) =>
+            storefrontDialogProduct(button.callback_data) === productId,
+        )
+    ) {
+      throw new Error("Not Found error. The recommendation is unavailable");
+    }
+    const task = await this.subject.customerWork.taskForThread(
+      customerId,
+      links[0].threadId,
+    );
+    if (
+      task.customerId !== customerId ||
+      (storeId && task.storeId !== storeId)
+    ) {
+      throw new Error("Not Found error. The recommendation is unavailable");
+    }
+  }
+
+  async ensureTaskAccess(
+    customerId: string,
+    storeId: string | undefined,
+    taskId: string,
+  ) {
+    const store =
+      await this.subject.modules.ecommerce.store.storefront(storeId);
+    await this.subject.customerWork.taskForCustomer(customerId, {
+      storeId: store.id,
+      taskId,
+    });
+  }
+
+  protected async sendTurn(
+    customerId: string,
+    input: IStorefrontDialogInput,
+    options: IChannelOptions,
+  ) {
+    if (options.files?.length && input.turn.kind !== "text") {
+      throw new Error("Validation error. Only messages accept attachments");
+    }
+    let sourceTaskId: string | undefined;
+    let storeId = options.storeId;
+    if (input.fromThread) {
+      if (input.turn.kind === "start" || !input.turn.threadId) {
+        throw new Error("Validation error. Select a conversation thread");
+      }
+      const task = await this.subject.customerWork.taskForThread(
+        customerId,
+        input.turn.threadId,
+      );
+      const store = await this.subject.modules.ecommerce.store.findById({
+        id: task.storeId,
+      });
+      if (!store || store.variant === "hidden") {
+        throw new Error("Not Found error. The storefront is unavailable");
+      }
+      sourceTaskId = task.id;
+      if (storeId && storeId !== store.id) {
+        throw new Error(
+          "Not Found error. Conversation unavailable in this store",
+        );
+      }
+      storeId = store.id;
+    }
+    return this.dialog(customerId, input.turn, {
+      scope: options.channel,
+      quietReopen: true,
+      senderAccessToken: options.senderAccessToken,
+      storeId,
+      sourceTaskId,
+      files: options.files,
+    });
+  }
+
+  async orderRecommendation(
+    customerId: string,
+    input: IStorefrontOrderRecommendationInput,
     options: IChannelOptions,
   ): Promise<IStorefrontResult> {
-    if (command.operation === "dialog") {
-      let sourceTaskId: string | undefined;
-      let storeId = options.storeId;
-      if (command.fromThread) {
-        if (command.turn.kind === "start" || !command.turn.threadId) {
-          throw new Error("Validation error. Select a conversation thread");
-        }
-        const task = await this.subject.customerWork.taskForThread(
-          customerId,
-          command.turn.threadId,
-        );
-        const store = await this.subject.modules.ecommerce.store.findById({
-          id: task.storeId,
-        });
-        if (!store || store.variant === "hidden") {
-          throw new Error("Not Found error. The storefront is unavailable");
-        }
-        sourceTaskId = task.id;
-        if (storeId && storeId !== store.id) {
-          throw new Error(
-            "Not Found error. Conversation unavailable in this store",
-          );
-        }
-        storeId = store.id;
-      }
-      return this.dialog(customerId, command.turn, {
-        scope: options.channel,
-        quietReopen: true,
-        senderAccessToken: options.senderAccessToken,
-        storeId,
-        sourceTaskId,
-        files: options.files,
-      });
-    }
-    if (command.operation === "order-recommendation") {
-      const store = await this.subject.modules.ecommerce.store.storefront(
-        options.storeId,
-      );
-      return this.subject.chatInput.record(
-        customerId,
-        {
-          kind: "order-recommendation",
-          channel: options.channel,
-          messageId: command.messageId,
-          value: `svc:order:${command.productId}`,
-          operationKey: uuidV5(command.productId, command.messageId),
-        },
-        { storeId: store.id },
-      );
-    }
+    const store = await this.subject.modules.ecommerce.store.storefront(
+      options.storeId,
+    );
+    return this.subject.chatInput.record(
+      customerId,
+      {
+        kind: "order-recommendation",
+        channel: options.channel,
+        messageId: input.messageId,
+        value: `svc:order:${input.productId}`,
+        operationKey: uuidV5(input.productId, input.messageId),
+      },
+      { storeId: store.id },
+    );
+  }
+
+  async openConsultation(
+    customerId: string,
+    input: IStorefrontOpenConsultationInput,
+    options: IChannelOptions,
+  ) {
+    return this.selectConversation(customerId, options, (storeId) =>
+      this.open(customerId, storeId, input),
+    );
+  }
+
+  async orderProduct(
+    customerId: string,
+    input: IStorefrontOrderProductInput,
+    options: IChannelOptions,
+  ) {
+    return this.selectConversation(customerId, options, (storeId) =>
+      this.order(customerId, storeId, input),
+    );
+  }
+
+  async resumeConversation(
+    customerId: string,
+    taskId: string,
+    options: IChannelOptions,
+  ) {
+    return this.selectConversation(customerId, options, (storeId) =>
+      this.resume(customerId, storeId, taskId),
+    );
+  }
+
+  async exit(
+    customerId: string,
+    options: IChannelOptions,
+  ): Promise<IStorefrontResult> {
     await this.assertBuyer(customerId);
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId },
@@ -772,22 +930,29 @@ export class Service {
         const store = await this.subject.modules.ecommerce.store.storefront(
           options.storeId,
         );
-        if (command.operation === "exit") {
-          await this.subject.repository.selectStorefrontConversation(
-            customerId,
-            store.id,
-            options.channel,
-          );
-          return {};
-        }
-        let view;
-        if (command.operation === "open-consultation") {
-          view = await this.open(customerId, store.id, command);
-        } else if (command.operation === "order-product") {
-          view = await this.order(customerId, store.id, command);
-        } else {
-          view = await this.resume(customerId, store.id, command.taskId);
-        }
+        await this.subject.repository.selectStorefrontConversation(
+          customerId,
+          store.id,
+          options.channel,
+        );
+        return {};
+      },
+    );
+  }
+
+  protected async selectConversation(
+    customerId: string,
+    options: IChannelOptions,
+    load: (storeId: string) => Promise<NonNullable<IStorefrontResult["view"]>>,
+  ): Promise<IStorefrontResult> {
+    await this.assertBuyer(customerId);
+    return this.subject.repository.withSubjectLock(
+      { subjectId: customerId },
+      async () => {
+        const store = await this.subject.modules.ecommerce.store.storefront(
+          options.storeId,
+        );
+        const view = await load(store.id);
         await this.subject.repository.selectStorefrontConversation(
           customerId,
           store.id,
@@ -802,7 +967,7 @@ export class Service {
   private async open(
     customerId: string,
     storeId: string,
-    command: Extract<TStorefrontCommand, { operation: "open-consultation" }>,
+    command: IStorefrontOpenConsultationInput,
   ) {
     let product;
     if (command.productId) {
@@ -829,10 +994,10 @@ export class Service {
     });
   }
 
-  private async orderRecommendation(
+  private async orderFromMessage(
     customerId: string,
     storeId: string,
-    command: Extract<TStorefrontCommand, { operation: "order-recommendation" }>,
+    command: IStorefrontOrderRecommendationInput,
     expectedSourceTaskId?: string,
   ) {
     const { messageId, productId } = command;
@@ -905,7 +1070,6 @@ export class Service {
       customerId,
       storeId,
       {
-        operation: "order-product",
         productId,
         operationKey: uuidV5(productId, messageId),
       },
@@ -932,7 +1096,7 @@ export class Service {
   private async order(
     customerId: string,
     storeId: string,
-    command: Extract<TStorefrontCommand, { operation: "order-product" }>,
+    command: IStorefrontOrderProductInput,
     consultationTaskId?: string,
     offerId?: string,
   ) {
@@ -968,6 +1132,7 @@ export class Service {
     const task = await this.subject.modules.crm.task.get({ storeId, taskId });
     if (
       task.customerId !== customerId ||
+      task.storeId !== storeId ||
       (orderedProductId &&
         (!task.orderId || task.productId !== orderedProductId)) ||
       !(await this.subject.customerWork.storefrontConversation(task))

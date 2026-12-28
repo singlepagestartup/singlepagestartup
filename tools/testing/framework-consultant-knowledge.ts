@@ -214,10 +214,10 @@ export async function prepareFrameworkConsultantKnowledge(
     };
   };
   const scope = { storeId: input.storeId, subjectId: input.employeeId };
-  const opened = await rbacModuleSubjectApi.crmWorkspace.command({
+  const opened = await rbacModuleSubjectApi.crmWorkspace.openEmployeeChat({
     ...(await principal()),
     params: undefined,
-    data: { kind: "open-employee-chat", employee: scope },
+    data: scope,
   });
   const { training } = await rbacModuleSubjectApi.crmWorkspace.employee({
     ...(await principal()),

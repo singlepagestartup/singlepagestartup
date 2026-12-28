@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
+import { storefrontDialogProduct } from "@sps/rbac/models/subject/sdk/model";
 import type {
   IStorefrontConversation,
   TStorefrontDialogTurn,
@@ -19,7 +20,8 @@ export function useStorefrontDialog(
   fromThread = false,
 ) {
   const ru = language === "ru";
-  const { mutateAsync } = api.changeStorefrontConversation();
+  const { mutateAsync: dialog } = api.storefrontDialog();
+  const { mutateAsync: order } = api.storefrontDialogOrder();
   const [pending, setPending] = useState<TStorefrontDialogTurn["kind"] | null>(
     null,
   );
@@ -46,19 +48,31 @@ export function useStorefrontDialog(
         retry.current = { signature, files, key: crypto.randomUUID() };
       }
       try {
-        const result = await mutateAsync({
-          id: subjectId,
-          data: {
-            operation: "dialog",
-            ...(fromThread && { fromThread: true as const }),
-            turn: {
-              ...turn,
-              language: ru ? "ru" : "en",
-              operationKey: retry.current.key,
-            },
-          },
-          ...(files.length ? { files } : {}),
-        });
+        const common = {
+          language: ru ? ("ru" as const) : ("en" as const),
+          operationKey: retry.current.key,
+        };
+        const source = fromThread ? { fromThread: true as const } : {};
+        const productId =
+          turn.kind === "button" && storefrontDialogProduct(turn.value);
+        const result =
+          turn.kind === "button" && productId
+            ? await order({
+                id: subjectId,
+                productId,
+                messageId: turn.messageId,
+                data: {
+                  ...common,
+                  ...source,
+                  threadId: turn.threadId,
+                  value: turn.value,
+                },
+              })
+            : await dialog({
+                id: subjectId,
+                data: { ...source, turn: { ...turn, ...common } },
+                ...(files.length ? { files } : {}),
+              });
         if (!result.conversation)
           throw new Error("The conversation was missing");
         onConversation(result.conversation);
@@ -72,7 +86,7 @@ export function useStorefrontDialog(
         setPending(null);
       }
     },
-    [mutateAsync, ru, subjectId, onConversation, fromThread],
+    [dialog, order, ru, subjectId, onConversation, fromThread],
   );
 
   return { send, failed, pending };

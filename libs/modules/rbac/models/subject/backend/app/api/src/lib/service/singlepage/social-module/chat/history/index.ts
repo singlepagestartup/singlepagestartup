@@ -13,8 +13,6 @@ export type ChatHistorySubject = SubjectServiceDependencies<
   | "chatHistoryRead"
   | "permissionVisibility"
   | "repository"
-  | "isAuthorizedService"
-  | "socialModuleChatLifecycleIsSubjectAdmin"
   | "customerWork"
   | "protectedContent"
   | "crmWorkspace"
@@ -23,26 +21,7 @@ export type ChatHistorySubject = SubjectServiceDependencies<
 export class Service {
   constructor(protected readonly subject: ChatHistorySubject) {}
 
-  async canObserve({ subjectId, chatId }: IScope) {
-    if (
-      !(await this.subject.isAuthorizedService.hasRootPermission(subjectId))
-    ) {
-      return false;
-    }
-    const chat = await this.subject.modules.social.chat.findById({
-      id: chatId,
-    });
-    if (chat?.variant !== "default") {
-      return false;
-    }
-    // A task can own a conversation even when the Chat uses the default variant.
-    const access = await this.subject.customerWork.chatAccess(subjectId, [
-      chat,
-    ]);
-    return access.get(chatId) === "ordinary";
-  }
-
-  async start(scope: IScope, mode: "member" | "read" = "member") {
+  async start(scope: IScope) {
     const chat = await this.subject.modules.social.chat.findById({
       id: scope.chatId,
     });
@@ -61,9 +40,6 @@ export class Service {
       const history = await this.subject.chatHistoryRead.chatHistory(scope);
       if (history) {
         return history.after;
-      }
-      if (mode === "read" && (await this.canObserve(scope))) {
-        return undefined;
       }
     }
     throw new Error("Not Found error. This chat is unavailable");

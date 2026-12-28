@@ -12,7 +12,6 @@ const mockSubjectsToSocialModuleProfilesCreate = jest.fn();
 const mockSubjectsToSocialModuleProfilesDelete = jest.fn();
 const mockSocialModuleProfilesToChatsCreate = jest.fn();
 const mockSocialModuleProfilesToChatsDelete = jest.fn();
-const mockEnsureKnowledgeAccess = jest.fn();
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -82,7 +81,6 @@ describe("Given: Telegram personal AI agent provisioning", () => {
     mockSocialModuleProfilesToChatsCreate.mockResolvedValue({
       id: "profile-chat-1",
     });
-    mockEnsureKnowledgeAccess.mockResolvedValue({});
   });
 
   /**
@@ -111,7 +109,6 @@ describe("Given: Telegram personal AI agent provisioning", () => {
       findSubjects,
       subjectsToSocialModuleProfiles: subjectsToSocialModuleProfiles as any,
       social: socialModule,
-      ensureKnowledgeAccess: mockEnsureKnowledgeAccess,
     });
 
     await expect(
@@ -191,10 +188,6 @@ describe("Given: Telegram personal AI agent provisioning", () => {
     expect(
       socialModule.profilesToKnowledgeModuleSources.create,
     ).not.toHaveBeenCalled();
-    expect(mockEnsureKnowledgeAccess).toHaveBeenCalledWith({
-      ownerRbacSubjectId: "owner-subject-1",
-      socialModuleProfileId: "agent-profile-1",
-    });
   });
 
   /**
@@ -222,6 +215,13 @@ describe("Given: Telegram personal AI agent provisioning", () => {
             id: "subject-profile-1",
             subjectId: "agent-subject-1",
             socialModuleProfileId: "agent-profile-1",
+            variant: "default",
+          },
+          {
+            id: "assistant-profile-1",
+            subjectId: "owner-subject-1",
+            socialModuleProfileId: "agent-profile-1",
+            variant: "assistant",
           },
         ]),
       } as any,
@@ -239,7 +239,6 @@ describe("Given: Telegram personal AI agent provisioning", () => {
           ]),
         },
       } as any,
-      ensureKnowledgeAccess: mockEnsureKnowledgeAccess,
     });
 
     await expect(
@@ -257,9 +256,5 @@ describe("Given: Telegram personal AI agent provisioning", () => {
     expect(mockSocialModuleProfilesToChatsCreate).not.toHaveBeenCalled();
     expect(mockSubjectsToSocialModuleProfilesDelete).not.toHaveBeenCalled();
     expect(mockSocialModuleProfilesToChatsDelete).not.toHaveBeenCalled();
-    expect(mockEnsureKnowledgeAccess).toHaveBeenCalledWith({
-      ownerRbacSubjectId: "owner-subject-1",
-      socialModuleProfileId: "agent-profile-1",
-    });
   });
 });

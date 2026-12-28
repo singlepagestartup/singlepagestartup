@@ -36,31 +36,27 @@ export class Service {
     messageId: string;
     profileId: string;
   }) {
-    const [membership, messageLink] = await Promise.all([
-      this.service.modules.social.profilesToChats.find({
-        params: {
-          limit: 1,
-          filters: {
-            and: [
-              { column: "chatId", method: "eq", value: input.chatId },
-              { column: "profileId", method: "eq", value: input.profileId },
-            ],
-          },
-        },
-      }),
-      this.service.modules.social.chatsToMessages.find({
-        params: {
-          limit: 1,
-          filters: {
-            and: [
-              { column: "chatId", method: "eq", value: input.chatId },
-              { column: "messageId", method: "eq", value: input.messageId },
-            ],
-          },
-        },
-      }),
+    const social = this.service.modules.social;
+    const [memberships, authors, placements] = await Promise.all([
+      social.profilesToChats.find(
+        criteria({ chatId: input.chatId, profileId: input.profileId }),
+      ),
+      social.profilesToMessages.find(
+        criteria({
+          messageId: input.messageId,
+          profileId: input.profileId,
+          variant: "default",
+        }),
+      ),
+      social.chatsToMessages.find(criteria({ messageId: input.messageId })),
     ]);
-    if (!membership.length || !messageLink.length) {
+    if (
+      !memberships.some((link) => link.variant !== "hidden") ||
+      !authors.length ||
+      placements.length !== 1 ||
+      placements[0].chatId !== input.chatId ||
+      placements[0].variant !== "default"
+    ) {
       throw new Error(
         "Not Found error. The message is unavailable in this chat",
       );

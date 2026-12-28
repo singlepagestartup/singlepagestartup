@@ -1,3 +1,4 @@
+import { route as skillRoute } from "@sps/social/models/skill/sdk/model";
 import { Context } from "hono";
 import { Service } from "../../../../../../../../../../service";
 
@@ -47,7 +48,7 @@ export function normalizeSkillPayload(value: Record<string, any>) {
   };
 }
 
-export async function findProfileSkillIds(props: {
+export async function findProfileSkills(props: {
   service: Service;
   targetSocialModuleProfileId: string;
   limit?: number;
@@ -81,13 +82,15 @@ export async function findProfileSkillIds(props: {
     },
   });
 
-  return (
-    relations
-      ?.map((relation: { skillId?: string }) => relation.skillId)
-      .filter((skillId: unknown): skillId is string => {
-        return typeof skillId === "string" && Boolean(skillId);
-      }) || []
-  );
+  return relations;
+}
+
+export async function findProfileSkillIds(props: {
+  service: Service;
+  targetSocialModuleProfileId: string;
+}) {
+  const links = await findProfileSkills(props);
+  return links.map(({ skillId }) => skillId);
 }
 
 export function parsePagination(c: Context) {
@@ -133,4 +136,53 @@ function toString(value: unknown) {
   }
 
   return String(value);
+}
+
+export async function visibleSkillIds(
+  service: Pick<Service, "isAuthorizedService" | "module" | "modules">,
+  subjectId: string | undefined,
+  skillIds: readonly string[],
+) {
+  if (!skillIds.length) {
+    return new Set<string>();
+  }
+  const routeFor = (id: string) => skillRoute + "/" + id;
+  const paths = skillIds.map(routeFor);
+  const permissions = service.module.role.module.permission;
+  const [history, assignments] = await Promise.all([
+    permissions.storedReads(paths),
+    service.modules.social.profilesToSkills.find({
+      params: {
+        filters: {
+          and: [
+            { column: "skillId", method: "inArray", value: [...skillIds] },
+            { column: "variant", method: "eq", value: "owner" },
+          ],
+        },
+      },
+    }),
+  ]);
+  const owned = new Set(
+    assignments
+      .filter(({ variant }) => variant === "owner")
+      .map(({ skillId }) => skillId),
+  );
+  const eligible = skillIds.filter((id) => !owned.has(id));
+  // The scoped catalogue has its own GET. An explicit record policy,
+  // including an archived one, overrides that default for this skill.
+  if (!history.length) {
+    return new Set(eligible);
+  }
+  const readable = await service.isAuthorizedService.canReadRecords(
+    subjectId,
+    paths,
+  );
+  const allowed = new Set<string>();
+  for (const id of eligible) {
+    const path = routeFor(id);
+    if (readable.has(path) || !(await permissions.storedReads([path])).length) {
+      allowed.add(id);
+    }
+  }
+  return allowed;
 }

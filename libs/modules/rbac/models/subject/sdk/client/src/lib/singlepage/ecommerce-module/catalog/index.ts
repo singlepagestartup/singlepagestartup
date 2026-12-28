@@ -15,6 +15,7 @@ import {
 import {
   clientHost,
   route,
+  type ICatalogRecord,
   type IStoreProductDetail,
   type IStoreCatalogDirectoryCreate,
   type IStoreCatalogDirectoryUpdate,
@@ -403,26 +404,33 @@ export function attributeSet(props: IAttributeSetProps = {}) {
   });
 }
 
-export interface IMutationProps {
+interface ICatalogHookOptions<T extends { id: string }> {
   reactQueryOptions?: Partial<
-    UseMutationOptions<
-      IServerResult["IEcommerceModuleCatalogMutationResult"],
-      DefaultError,
-      IServerProps["IEcommerceModuleCatalogMutationProps"]
-    >
+    UseMutationOptions<ICatalogRecord, DefaultError, T>
   >;
 }
-export function mutation(props: IMutationProps = {}) {
+interface ICatalogOperation<T extends { id: string }> {
+  method: "POST" | "PATCH" | "DELETE";
+  path: string;
+  entity: string;
+  execute: (props: T) => Promise<ICatalogRecord>;
+}
+
+function useCatalogWrite<
+  T extends {
+    id: string;
+    host?: string;
+    options?: IAttributeVariables["options"];
+  },
+>(operation: ICatalogOperation<T>, props: ICatalogHookOptions<T>) {
   const { onSuccess, ...options } = props.reactQueryOptions ?? {};
-  return useMutation<
-    IServerResult["IEcommerceModuleCatalogMutationResult"],
-    DefaultError,
-    IServerProps["IEcommerceModuleCatalogMutationProps"]
-  >({
+  const { method, entity, path } = operation;
+  const entityRoute = "/api/ecommerce/" + entity;
+  return useMutation<ICatalogRecord, DefaultError, T>({
     ...options,
-    mutationKey: [`${route}/:id/ecommerce-module/catalogue-mutations`],
+    mutationKey: [`${route}/:id/ecommerce-module/${path}`, method],
     mutationFn: (variables) =>
-      api.ecommerceModuleCatalogMutation({
+      operation.execute({
         ...variables,
         host: variables.host ?? clientHost,
         options: {
@@ -432,15 +440,13 @@ export function mutation(props: IMutationProps = {}) {
       }),
     async onSuccess(...args) {
       const [data, variables] = args;
-      const entityRoute = variables.data.entity.startsWith("subjects-to-")
-        ? `/api/rbac/${variables.data.entity}`
-        : `/api/ecommerce/${variables.data.entity}`;
-      if (variables.data.method === "DELETE") {
+      if (method === "DELETE") {
         removeFromListQueries(queryClient, entityRoute, data.id);
         queryClient.removeQueries({ queryKey: [`${entityRoute}/${data.id}`] });
       } else {
         patchInListQueries(queryClient, entityRoute, data.id, data);
-        appendToListQueries(queryClient, entityRoute, data);
+        if (method === "POST")
+          appendToListQueries(queryClient, entityRoute, data);
         for (const query of queryClient
           .getQueryCache()
           .findAll({ queryKey: [`${entityRoute}/${data.id}`] })) {
@@ -449,25 +455,30 @@ export function mutation(props: IMutationProps = {}) {
           );
         }
       }
+      const base = `${route}/${variables.id}`;
       await queryClient.invalidateQueries({
-        predicate: (query) =>
-          String(query.queryKey[0]).startsWith(entityRoute) ||
-          ([
-            "stores",
-            "products",
-            "stores-to-products",
-            "subjects-to-ecommerce-module-stores",
-          ].includes(variables.data.entity) &&
-            [
-              `${route}/${variables.id}/crm-module/workspace/stores`,
-              `${route}/${variables.id}/crm-module/workspace/overview`,
-            ].includes(String(query.queryKey[0]))) ||
-          query.queryKey[0] ===
-            `${route}/${variables.id}/ecommerce-module/catalogue-context`,
+        predicate: (query) => {
+          const key = String(query.queryKey[0]);
+          return (
+            key.startsWith(entityRoute) ||
+            key.startsWith(base + "/ecommerce-module/stores/") ||
+            key === base + "/ecommerce-module/catalogue-context" ||
+            (["stores", "products", "stores-to-products"].includes(entity) &&
+              [
+                base + "/crm-module/workspace/stores",
+                base + "/crm-module/workspace/overview",
+              ].includes(key))
+          );
+        },
       });
       globalActionsStore.getState().addAction({
         type: "mutation",
-        name: `${route}/${variables.id}/ecommerce-module/catalogue-mutations`,
+        name:
+          base +
+          "/ecommerce-module/" +
+          path.replace(/:(\w+)/g, (_, key: string) =>
+            String(Reflect.get(variables, key)),
+          ),
         props: variables,
         result: data,
         timestamp: Date.now(),
@@ -476,6 +487,446 @@ export function mutation(props: IMutationProps = {}) {
       await onSuccess?.(...args);
     },
   });
+}
+
+export type IStoreCreateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogStoreCreateProps"]
+>;
+export function storeCreate(props: IStoreCreateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores",
+      entity: "stores",
+      execute: api.ecommerceModuleCatalogStoreCreate,
+    },
+    props,
+  );
+}
+
+export type IStoreUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogStoreUpdateProps"]
+>;
+export function storeUpdate(props: IStoreUpdateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId",
+      entity: "stores",
+      execute: api.ecommerceModuleCatalogStoreUpdate,
+    },
+    props,
+  );
+}
+
+export type IStoreDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogStoreDeleteProps"]
+>;
+export function storeDelete(props: IStoreDeleteProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId",
+      entity: "stores",
+      execute: api.ecommerceModuleCatalogStoreDelete,
+    },
+    props,
+  );
+}
+
+export type IProductUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogProductUpdateProps"]
+>;
+export function productUpdate(props: IProductUpdateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "products/:productId",
+      entity: "products",
+      execute: api.ecommerceModuleCatalogProductUpdate,
+    },
+    props,
+  );
+}
+
+export type IProductDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogProductDeleteProps"]
+>;
+export function productDelete(props: IProductDeleteProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "products/:productId",
+      entity: "products",
+      execute: api.ecommerceModuleCatalogProductDelete,
+    },
+    props,
+  );
+}
+
+export type ICreateStoreOfferRecordProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferCreateProps"]
+>;
+export function createStoreOfferRecord(
+  props: ICreateStoreOfferRecordProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:storeId/offers",
+      entity: "stores-to-products",
+      execute: api.ecommerceModuleCatalogOfferCreate,
+    },
+    props,
+  );
+}
+
+export type IOfferUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferUpdateProps"]
+>;
+export function offerUpdate(props: IOfferUpdateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/offers/:offerId",
+      entity: "stores-to-products",
+      execute: api.ecommerceModuleCatalogOfferUpdate,
+    },
+    props,
+  );
+}
+
+export type IOfferDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferDeleteProps"]
+>;
+export function offerDelete(props: IOfferDeleteProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/offers/:offerId",
+      entity: "stores-to-products",
+      execute: api.ecommerceModuleCatalogOfferDelete,
+    },
+    props,
+  );
+}
+
+export type IOfferLinkCreateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferLinkCreateProps"]
+>;
+export function offerLinkCreate(props: IOfferLinkCreateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:storeId/offers/:offerId/links",
+      entity: "stores-to-products-to-stores-to-products",
+      execute: api.ecommerceModuleCatalogOfferLinkCreate,
+    },
+    props,
+  );
+}
+
+export type IOfferLinkUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferLinkUpdateProps"]
+>;
+export function offerLinkUpdate(props: IOfferLinkUpdateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/offers/:offerId/links/:linkId",
+      entity: "stores-to-products-to-stores-to-products",
+      execute: api.ecommerceModuleCatalogOfferLinkUpdate,
+    },
+    props,
+  );
+}
+
+export type IOfferLinkDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferLinkDeleteProps"]
+>;
+export function offerLinkDelete(props: IOfferLinkDeleteProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/offers/:offerId/links/:linkId",
+      entity: "stores-to-products-to-stores-to-products",
+      execute: api.ecommerceModuleCatalogOfferLinkDelete,
+    },
+    props,
+  );
+}
+
+export type IAttributeUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeUpdateProps"]
+>;
+export function attributeUpdate(props: IAttributeUpdateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/attributes/:attributeId",
+      entity: "attributes",
+      execute: api.ecommerceModuleCatalogAttributeUpdate,
+    },
+    props,
+  );
+}
+
+export type IAttributeDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeDeleteProps"]
+>;
+export function attributeDelete(props: IAttributeDeleteProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/attributes/:attributeId",
+      entity: "attributes",
+      execute: api.ecommerceModuleCatalogAttributeDelete,
+    },
+    props,
+  );
+}
+
+export type IStoreAttributeCreateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogStoreAttributeCreateProps"]
+>;
+export function storeAttributeCreate(props: IStoreAttributeCreateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:storeId/attribute-links",
+      entity: "stores-to-attributes",
+      execute: api.ecommerceModuleCatalogStoreAttributeCreate,
+    },
+    props,
+  );
+}
+
+export type IStoreAttributeUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogStoreAttributeUpdateProps"]
+>;
+export function storeAttributeUpdate(props: IStoreAttributeUpdateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/attribute-links/:linkId",
+      entity: "stores-to-attributes",
+      execute: api.ecommerceModuleCatalogStoreAttributeUpdate,
+    },
+    props,
+  );
+}
+
+export type IStoreAttributeDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogStoreAttributeDeleteProps"]
+>;
+export function storeAttributeDelete(props: IStoreAttributeDeleteProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/attribute-links/:linkId",
+      entity: "stores-to-attributes",
+      execute: api.ecommerceModuleCatalogStoreAttributeDelete,
+    },
+    props,
+  );
+}
+
+export type IProductAttributeCreateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogProductAttributeCreateProps"]
+>;
+export function productAttributeCreate(
+  props: IProductAttributeCreateProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:storeId/products/:productId/attribute-links",
+      entity: "products-to-attributes",
+      execute: api.ecommerceModuleCatalogProductAttributeCreate,
+    },
+    props,
+  );
+}
+
+export type IProductAttributeUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogProductAttributeUpdateProps"]
+>;
+export function productAttributeUpdate(
+  props: IProductAttributeUpdateProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/products/:productId/attribute-links/:linkId",
+      entity: "products-to-attributes",
+      execute: api.ecommerceModuleCatalogProductAttributeUpdate,
+    },
+    props,
+  );
+}
+
+export type IProductAttributeDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogProductAttributeDeleteProps"]
+>;
+export function productAttributeDelete(
+  props: IProductAttributeDeleteProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/products/:productId/attribute-links/:linkId",
+      entity: "products-to-attributes",
+      execute: api.ecommerceModuleCatalogProductAttributeDelete,
+    },
+    props,
+  );
+}
+
+export type IOfferAttributeCreateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferAttributeCreateProps"]
+>;
+export function offerAttributeCreate(props: IOfferAttributeCreateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:storeId/offers/:offerId/attribute-links",
+      entity: "stores-to-products-to-attributes",
+      execute: api.ecommerceModuleCatalogOfferAttributeCreate,
+    },
+    props,
+  );
+}
+
+export type IOfferAttributeUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferAttributeUpdateProps"]
+>;
+export function offerAttributeUpdate(props: IOfferAttributeUpdateProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/offers/:offerId/attribute-links/:linkId",
+      entity: "stores-to-products-to-attributes",
+      execute: api.ecommerceModuleCatalogOfferAttributeUpdate,
+    },
+    props,
+  );
+}
+
+export type IOfferAttributeDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogOfferAttributeDeleteProps"]
+>;
+export function offerAttributeDelete(props: IOfferAttributeDeleteProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/offers/:offerId/attribute-links/:linkId",
+      entity: "stores-to-products-to-attributes",
+      execute: api.ecommerceModuleCatalogOfferAttributeDelete,
+    },
+    props,
+  );
+}
+
+export type IAttributeKeyLinkCreateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeKeyLinkCreateProps"]
+>;
+export function attributeKeyLinkCreate(
+  props: IAttributeKeyLinkCreateProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:storeId/attributes/:attributeId/keys",
+      entity: "attribute-keys-to-attributes",
+      execute: api.ecommerceModuleCatalogAttributeKeyLinkCreate,
+    },
+    props,
+  );
+}
+
+export type IAttributeKeyLinkUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeKeyLinkUpdateProps"]
+>;
+export function attributeKeyLinkUpdate(
+  props: IAttributeKeyLinkUpdateProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/attributes/:attributeId/keys/:linkId",
+      entity: "attribute-keys-to-attributes",
+      execute: api.ecommerceModuleCatalogAttributeKeyLinkUpdate,
+    },
+    props,
+  );
+}
+
+export type IAttributeKeyLinkDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeKeyLinkDeleteProps"]
+>;
+export function attributeKeyLinkDelete(
+  props: IAttributeKeyLinkDeleteProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/attributes/:attributeId/keys/:linkId",
+      entity: "attribute-keys-to-attributes",
+      execute: api.ecommerceModuleCatalogAttributeKeyLinkDelete,
+    },
+    props,
+  );
+}
+
+export type IAttributeCurrencyCreateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeCurrencyCreateProps"]
+>;
+export function attributeCurrencyCreate(
+  props: IAttributeCurrencyCreateProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:storeId/attributes/:attributeId/currencies",
+      entity: "attributes-to-billing-module-currencies",
+      execute: api.ecommerceModuleCatalogAttributeCurrencyCreate,
+    },
+    props,
+  );
+}
+
+export type IAttributeCurrencyUpdateProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeCurrencyUpdateProps"]
+>;
+export function attributeCurrencyUpdate(
+  props: IAttributeCurrencyUpdateProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "PATCH",
+      path: "stores/:storeId/attributes/:attributeId/currencies/:linkId",
+      entity: "attributes-to-billing-module-currencies",
+      execute: api.ecommerceModuleCatalogAttributeCurrencyUpdate,
+    },
+    props,
+  );
+}
+
+export type IAttributeCurrencyDeleteProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleCatalogAttributeCurrencyDeleteProps"]
+>;
+export function attributeCurrencyDelete(
+  props: IAttributeCurrencyDeleteProps = {},
+) {
+  return useCatalogWrite(
+    {
+      method: "DELETE",
+      path: "stores/:storeId/attributes/:attributeId/currencies/:linkId",
+      entity: "attributes-to-billing-module-currencies",
+      execute: api.ecommerceModuleCatalogAttributeCurrencyDelete,
+    },
+    props,
+  );
 }
 
 async function reconcileDirectories(

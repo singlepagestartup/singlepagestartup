@@ -323,7 +323,8 @@ describe("Service recommendations in Social chat", () => {
     expect(mockChangeAgentServices).toHaveBeenCalledTimes(1);
     expect(mockChangeAgentServices).toHaveBeenCalledWith({
       id: "subject-1",
-      data: { operation: "order-recommendation", messageId, productId },
+      messageId,
+      productId,
     });
     expect(onOrderThreadOpen).not.toHaveBeenCalled();
     await act(async () => resolveOrder({ view: order }));
@@ -339,7 +340,8 @@ describe("Service recommendations in Social chat", () => {
     };
     const request = {
       id: "subject-1",
-      data: { operation: "order-recommendation", messageId, productId },
+      messageId,
+      productId,
     };
     const onOrderThreadOpen = jest.fn();
     mockChangeAgentServices.mockRejectedValueOnce(new Error("Connection lost"));
@@ -361,12 +363,45 @@ describe("Service recommendations in Social chat", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it.each([true, false])(
-    "shows the staff composer according to the active chat assignment (%s)",
-    (canSendServiceChat) => {
-      renderComponent("customer-work", { staffView: true, canSendServiceChat });
+  it.each([
+    {
+      status: "open",
+      assigneeId: "subject-1",
+      membership: "crm-manager",
+      visible: true,
+    },
+    {
+      status: "open",
+      assigneeId: undefined,
+      membership: "owner",
+      visible: false,
+    },
+    {
+      status: "closed",
+      assigneeId: "subject-1",
+      membership: "owner",
+      visible: false,
+    },
+    {
+      status: "open",
+      assigneeId: "subject-1",
+      membership: undefined,
+      visible: false,
+    },
+  ])(
+    "shows the staff composer for a current assignee ($status, $assigneeId, $membership)",
+    ({ status, assigneeId, membership, visible }) => {
+      renderComponent("customer-work", {
+        staffView: true,
+        serviceTask: {
+          status,
+          assigneeId,
+          assigneeKind: "human",
+          storeMembership: membership ? { variant: membership } : undefined,
+        },
+      });
       expect(Boolean(screen.queryByRole("textbox", { name: "Message" }))).toBe(
-        canSendServiceChat,
+        visible,
       );
     },
   );
@@ -411,7 +446,6 @@ describe("Service recommendations in Social chat", () => {
     expect(mockChangeAgentServices).toHaveBeenCalledWith({
       id: "subject-1",
       data: {
-        operation: "dialog",
         fromThread: true,
         turn: {
           kind: "text",

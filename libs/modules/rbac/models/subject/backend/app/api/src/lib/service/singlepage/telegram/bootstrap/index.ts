@@ -71,10 +71,6 @@ type IResolvePersonalAiAgent = (props: {
   rbacModuleSubject: IRbacSubject;
   socialModuleProfile: ISocialModuleProfile;
 }>;
-type IEnsureProfileManagementAccess = (props: {
-  ownerRbacSubjectId: string;
-  socialModuleProfileId: string;
-}) => Promise<unknown>;
 
 export interface IConstructorProps {
   createOwnedChat: (
@@ -112,7 +108,6 @@ export interface IConstructorProps {
   subjectsToIdentities: SubjectsToIdentitiesService;
   subjectsToSocialModuleProfiles: SubjectsToSocialModuleProfilesService;
   resolvePersonalAiAgent?: IResolvePersonalAiAgent;
-  ensureProfileManagementAccess?: IEnsureProfileManagementAccess;
 }
 
 export class Service {
@@ -137,7 +132,6 @@ export class Service {
   subjectsToIdentities: SubjectsToIdentitiesService;
   subjectsToSocialModuleProfiles: SubjectsToSocialModuleProfilesService;
   resolvePersonalAiAgent: IResolvePersonalAiAgent;
-  ensureProfileManagementAccess: IEnsureProfileManagementAccess;
 
   constructor(props: IConstructorProps) {
     this.createOwnedChat = props.createOwnedChat;
@@ -156,8 +150,6 @@ export class Service {
           "Configuration error. Telegram personal AI agent resolver is not configured.",
         );
       });
-    this.ensureProfileManagementAccess =
-      props.ensureProfileManagementAccess || (async () => undefined);
   }
 
   protected getSdkHeaders() {
@@ -771,7 +763,6 @@ export class Service {
   }
 
   protected async ensureTelegramAutomaticProfilesForChat(props: {
-    ownerRbacSubjectId?: string;
     socialModuleChatId: string;
     personalAiSocialModuleProfile: ISocialModuleProfile;
     personalAiSubjectId?: string;
@@ -898,50 +889,6 @@ export class Service {
           },
         });
       }
-    }
-
-    if (!props.ownerRbacSubjectId) {
-      return;
-    }
-
-    const connectedProfileIds = Array.from(
-      new Set(
-        existingRelations
-          ?.map((relation) => relation.profileId)
-          .filter((profileId): profileId is string => Boolean(profileId)) || [],
-      ),
-    );
-    let connectedProfiles;
-    if (connectedProfileIds.length) {
-      connectedProfiles = await this.social.profile.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: connectedProfileIds,
-              },
-            ],
-          },
-        },
-      });
-    } else {
-      connectedProfiles = [];
-    }
-
-    for (const profile of connectedProfiles || []) {
-      if (
-        profile.variant !== "artificial-intelligence" ||
-        profile.id === props.personalAiSocialModuleProfile.id
-      ) {
-        continue;
-      }
-
-      await this.ensureProfileManagementAccess({
-        ownerRbacSubjectId: props.ownerRbacSubjectId,
-        socialModuleProfileId: profile.id,
-      });
     }
   }
 
@@ -1407,7 +1354,6 @@ export class Service {
     });
 
     await this.ensureTelegramAutomaticProfilesForChat({
-      ownerRbacSubjectId: subject.id,
       socialModuleChatId: chat.id,
       personalAiSocialModuleProfile: personalAiAgent.socialModuleProfile,
       personalAiSubjectId: personalAiAgent.rbacModuleSubject.id,

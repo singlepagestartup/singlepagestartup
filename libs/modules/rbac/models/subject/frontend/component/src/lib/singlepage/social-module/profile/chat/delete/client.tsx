@@ -11,6 +11,12 @@ export default function Component(props: IComponentProps) {
     socialModuleProfileId: props.socialModuleProfile.id,
     socialModuleChatId: props.socialModuleChatId,
   });
-  if (chat.isError || chat.data?.canManageChat !== true) return null;
+  if (
+    chat.isError ||
+    chat.data?.variant === "order-support" ||
+    (chat.data?.chatMembership?.variant !== "owner" &&
+      chat.data?.storeMembership?.variant !== "owner")
+  )
+    return null;
   return <ChildComponent {...props} />;
 }

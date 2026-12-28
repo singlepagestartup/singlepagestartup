@@ -1,0 +1,10 @@
+{
+  "id": "abc094ca-d552-45da-8036-41d4ab3cd1bb",
+  "createdAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/stores/[ecommerce.stores.id]/funnels/[crm.funnels.id]/stages",
+  "deletedAt": null
+}

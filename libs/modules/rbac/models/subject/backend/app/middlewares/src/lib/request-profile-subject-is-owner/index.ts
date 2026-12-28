@@ -5,10 +5,15 @@ import { MiddlewareHandler } from "hono";
 import { Middleware as RbacModuleRequestSubjectIsOwnerMiddleware } from "../request-subject-is-owner";
 import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
-import { getHttpErrorType } from "@sps/backend-utils";
+import {
+  getHttpErrorType,
+  readRbacSecret,
+  rbacSecretMatches,
+} from "@sps/backend-utils";
 
 export interface IMiddlewareGeneric {
   requireJwt?: boolean;
+  activeProfileOnly?: boolean;
   personalProfileOnly?: boolean;
   activeSubjectId?: (token: string) => Promise<string | undefined | null>;
 }
@@ -39,12 +44,16 @@ export class Middleware {
             );
           }
 
+          const chatIdentity =
+            options?.activeProfileOnly &&
+            (options.requireJwt || !rbacSecretMatches(readRbacSecret(c)));
+          const uniqueOwner = options?.personalProfileOnly || chatIdentity;
           const subjectsToSocialModuleProfiles =
             await subjectsToSocialModuleProfilesApi.find({
               params: {
                 filters: {
                   and: [
-                    ...(!options?.personalProfileOnly
+                    ...(!uniqueOwner
                       ? [
                           {
                             column: "subjectId",
@@ -76,6 +85,11 @@ export class Middleware {
           }
 
           if (subjectsToSocialModuleProfiles.length > 1) {
+            if (chatIdentity) {
+              throw new Error(
+                "Not Found error. This chat identity is unavailable",
+              );
+            }
             throw new Error(
               "Validation error. Requested subjects-to-social-module-profiles have more than 1 entity",
             );
@@ -98,9 +112,19 @@ export class Middleware {
           }
 
           if (
-            options?.personalProfileOnly &&
+            options?.activeProfileOnly &&
+            (subjectsToSocialModuleProfiles[0].variant === "hidden" ||
+              socialModuleProfile.variant === "hidden")
+          ) {
+            throw new Error("Not Found error. The profile is unavailable");
+          }
+
+          if (
+            uniqueOwner &&
             (subjectsToSocialModuleProfiles[0].subjectId !== id ||
-              subjectsToSocialModuleProfiles[0].variant !== "default" ||
+              !(chatIdentity ? ["default", "telegram"] : ["default"]).includes(
+                subjectsToSocialModuleProfiles[0].variant,
+              ) ||
               !["default", "telegram"].includes(socialModuleProfile.variant))
           ) {
             throw new Error("Not found error. Personal profile is unavailable");

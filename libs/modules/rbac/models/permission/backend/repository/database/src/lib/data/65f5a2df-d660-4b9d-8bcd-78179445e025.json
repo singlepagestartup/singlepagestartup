@@ -1,0 +1,10 @@
+{
+  "id": "65f5a2df-d660-4b9d-8bcd-78179445e025",
+  "createdAt": "2026-12-28T00:22:12.751Z",
+  "updatedAt": "2026-12-28T00:22:12.751Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/agents/[agentSubjectId]/provider-connections/[rbac.subjects-to-identities.id]",
+  "deletedAt": null
+}

@@ -3,6 +3,7 @@ import {
   useOfflineInputCount,
 } from "../../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
+import { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/singlepage";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -96,6 +97,16 @@ it("uses the stage instruction and buyer's original photo to create a private il
   let selectedSkillId: string;
   let unrelatedSkillId: string;
   let route = "stay_reply";
+  // This scenario runs without a Next.js receipt renderer.
+  const receipt = jest
+    .spyOn(FileService.prototype, "renderOrderReceipt")
+    .mockResolvedValue(
+      await sharp({
+        create: { width: 8, height: 8, channels: 3, background: "white" },
+      })
+        .png()
+        .toBuffer(),
+    );
   const network = jest
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (url, init) => {
@@ -317,13 +328,10 @@ it("uses the stage instruction and buyer's original photo to create a private il
         owner.id,
       );
       await billing.walletsToCurrencies.applyDelta(storeWallet, usd.id, "10");
-      const employee = await subject.crmWorkspace.execute(owner.id, {
-        kind: "create-employee",
-        employee: {
-          storeId: store.id,
-          name: "Botanical illustrator",
-          operationKey: randomUUID(),
-        },
+      const employee = await subject.crmWorkspace.createEmployee(owner.id, {
+        storeId: store.id,
+        name: "Botanical illustrator",
+        operationKey: randomUUID(),
       });
       if (employee.kind !== "create-employee")
         throw new Error("Expected an employee");
@@ -585,7 +593,9 @@ it("uses the stage instruction and buyer's original photo to create a private il
         },
       });
       expect(storeOrders.map((link) => link.orderId)).toEqual([view.orderId]);
-      const replayedOrder = await ecommerce.order.work.findByOrder(view.orderId);
+      const replayedOrder = await ecommerce.order.work.findByOrder(
+        view.orderId,
+      );
       expect(replayedOrder?.files).toEqual(order?.files);
       expect(replayedOrder?.resultInvoice?.id).toBe(order?.resultInvoice?.id);
       expect(
@@ -805,5 +815,6 @@ it("uses the stage instruction and buyer's original photo to create a private il
     });
   } finally {
     network.mockRestore();
+    receipt.mockRestore();
   }
 });

@@ -44,7 +44,6 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
         });
         const providers = new ProviderConnections(subject);
         const connect = {
-          operation: "connect",
           storeId: store.id,
           subjectId: assistant.id,
           provider: "openai",
@@ -52,11 +51,11 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           externalAccount: "synthetic",
           secret: "synthetic-secret",
         } as const;
-        await expect(providers.change(assistant.id, connect)).rejects.toThrow(
+        await expect(providers.connect(assistant.id, connect)).rejects.toThrow(
           "ownership",
         );
         await expect(
-          providers.change(owner.id, { ...connect, storeId: undefined }),
+          providers.connect(owner.id, { ...connect, storeId: undefined }),
         ).rejects.toThrow("Administrator");
         const admin = await subject.create({ data: {} });
         const [adminRole] = await subject.module.role.find({
@@ -72,7 +71,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           data: { subjectId: admin.id, roleId: adminRole.id },
         });
         const standalone = await subject.create({ data: { variant: "agent" } });
-        const standaloneKey = await providers.change(admin.id, {
+        const standaloneKey = await providers.connect(admin.id, {
           ...connect,
           storeId: undefined,
           subjectId: standalone.id,
@@ -90,19 +89,19 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           JSON.stringify(standaloneSettings).includes(connect.secret),
         ).toBe(false);
         await expect(
-          providers.change(admin.id, {
+          providers.connect(admin.id, {
             ...connect,
             storeId: undefined,
             subjectId: owner.id,
           }),
         ).rejects.toThrow("Select an agent Subject");
-        const created = await providers.change(owner.id, connect);
+        const created = await providers.connect(owner.id, connect);
         const links = subject.module.subjectsToIdentities;
         const connection = await links.providerConnection(assistant.id);
         if (!connection) throw new Error("Missing Subject connection");
         expect(connection.id).toBe(created.id);
         expect(connection.subjectId).toBe(assistant.id);
-        await expect(providers.change(owner.id, connect)).rejects.toThrow(
+        await expect(providers.connect(owner.id, connect)).rejects.toThrow(
           "already has",
         );
         const colleague = await subject.create({ data: { variant: "agent" } });
@@ -113,7 +112,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
             ecommerceModuleStoreId: store.id,
           },
         });
-        await providers.change(owner.id, {
+        await providers.connect(owner.id, {
           ...connect,
           subjectId: colleague.id,
         });
@@ -193,16 +192,14 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           providers.credential(store.id, colleague.id, pinned),
         ).rejects.toThrow("credential changed");
         await expect(
-          providers.change(owner.id, {
-            operation: "revoke",
+          providers.revoke(owner.id, {
             subjectId: colleague.id,
             storeId: store.id,
             connectionId: connection.id,
             expectedVersion: pinned.version,
           }),
         ).rejects.toThrow("connection changed");
-        const replacement = await providers.change(owner.id, {
-          operation: "rotate",
+        const replacement = await providers.rotate(owner.id, {
           subjectId: assistant.id,
           storeId: store.id,
           connectionId: connection.id,
@@ -217,8 +214,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
         await expect(dispatch(pinned)).rejects.toThrow("credential changed");
         await expect(dispatch(rotated)).resolves.toBe("synthetic-replacement");
         await expect(
-          providers.change(owner.id, {
-            operation: "rotate",
+          providers.rotate(owner.id, {
             subjectId: assistant.id,
             storeId: store.id,
             connectionId: connection.id,
@@ -227,8 +223,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           }),
         ).rejects.toThrow("connection changed");
         await expect(dispatch(rotated)).resolves.toBe("synthetic-replacement");
-        await providers.change(owner.id, {
-          operation: "revoke",
+        await providers.revoke(owner.id, {
           subjectId: assistant.id,
           storeId: store.id,
           connectionId: connection.id,
@@ -240,7 +235,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
         await expect(
           providers.credential(store.id, colleague.id, other),
         ).resolves.toBe(connect.secret);
-        const reissued = await providers.change(owner.id, connect);
+        const reissued = await providers.connect(owner.id, connect);
         expect(reissued.id).not.toBe(created.id);
         await expect(dispatch(rotated)).rejects.toThrow("credential changed");
         await expect(
@@ -254,6 +249,34 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           .from(Identity)
           .where(eq(Identity.id, connection.identityId));
         expect(revoked.cleared).toBe(true);
+        const shared = await links.providerConnection(assistant.id);
+        if (!shared) throw Error("Missing shared provider assignment");
+        const otherStore = await subject.modules.ecommerce.store.create({
+          data: {},
+        });
+        await storeLinks.create({
+          data: {
+            subjectId: assistant.id,
+            ecommerceModuleStoreId: otherStore.id,
+            variant: "crm-agent",
+          },
+        });
+        await expect(
+          providers.revoke(owner.id, {
+            storeId: store.id,
+            subjectId: assistant.id,
+            connectionId: shared.id,
+            expectedVersion: shared.version,
+          }),
+        ).rejects.toThrow("dedicated store agent");
+        expect(
+          (await providers.list(owner.id, store.id)).connections.map(
+            (row) => row.id,
+          ),
+        ).not.toContain(shared.id);
+        expect((await links.providerConnection(assistant.id))?.version).toBe(
+          shared.version,
+        );
         throw rollback;
       }),
     ),
@@ -289,13 +312,16 @@ it("creates employees without a key and uses their manually assigned Identity fo
               operationKey: randomUUID(),
             },
           } as const;
-          const created = await subject.crmWorkspace.execute(owner.id, command);
+          const created = await subject.crmWorkspace.createEmployee(
+            owner.id,
+            command.employee,
+          );
           if (created.kind !== "create-employee")
             throw new Error("Expected an employee");
           const employeeId = created.data.id;
 
           await expect(
-            subject.crmWorkspace.execute(owner.id, command),
+            subject.crmWorkspace.createEmployee(owner.id, command.employee),
           ).resolves.toMatchObject({ data: { id: employeeId } });
           const links = subject.module.subjectsToIdentities;
           const providers = subject.providerConnections;
@@ -306,8 +332,7 @@ it("creates employees without a key and uses their manually assigned Identity fo
             }),
           ).rejects.toThrow("this agent");
           expect(await links.providerConnection(employeeId)).toBeUndefined();
-          await providers.change(owner.id, {
-            operation: "connect",
+          await providers.connect(owner.id, {
             storeId: store.id,
             subjectId: employeeId,
             provider: "openai",

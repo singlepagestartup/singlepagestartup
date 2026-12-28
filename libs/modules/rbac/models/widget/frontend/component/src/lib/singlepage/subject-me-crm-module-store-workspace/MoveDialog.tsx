@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type {
   ICrmWorkspaceTask,
-  TCrmWorkspaceCommand,
+  ICrmWorkspaceInputs,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Field } from "./Fields";
 import {
@@ -16,10 +16,7 @@ import {
 } from "@sps/shared-ui-shadcn";
 import { manualActions } from "./view-model";
 
-type TMove = Extract<
-  TCrmWorkspaceCommand,
-  { kind: "transition" }
->["transition"];
+type TMove = ICrmWorkspaceInputs["transition"];
 
 interface IMoveDialogProps {
   variant: string;

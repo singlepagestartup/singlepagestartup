@@ -161,7 +161,8 @@ export function Component(props: IClientProps) {
       offerUsesOrderDiscussion(consultationOffer?.settings) &&
       !workQuery.isPending &&
       !startsServiceDiscussion);
-  const workMutation = api.changeCustomerWork();
+  const question = api.askCustomerWork();
+  const add = api.addCustomerWork();
   const [selectionWork, setSelectionWork] = useState<{
     identity: string;
     offerId: string;
@@ -181,7 +182,8 @@ export function Component(props: IClientProps) {
     undefined,
   );
   const workPending =
-    workMutation.isPending ||
+    question.isPending ||
+    add.isPending ||
     (Boolean(consultationOffer) && workQuery.isPending);
   const pending = workPending || createOrder.isPending;
 
@@ -196,10 +198,9 @@ export function Component(props: IClientProps) {
     if (!consultationOffer || workPending) return;
     setError("");
     try {
-      const result = await workMutation.mutateAsync({
+      const result = await question.mutateAsync({
         id: props.data.id,
         data: {
-          operation: "ask",
           operationKey: workKey(`ask:${identity}:${consultationOffer.id}`),
           storeId: consultationOffer.storeId,
           offerId: consultationOffer.id,
@@ -622,12 +623,11 @@ export function Component(props: IClientProps) {
           continueConsultation ||
           startsServiceDiscussion)
       ) {
-        const result = await workMutation.mutateAsync({
+        const result = await add.mutateAsync({
           id: props.data.id,
           data: {
             ...offer,
             selection,
-            operation: "add",
             operationKey: workKey(
               `add:${submittedIdentity}:${submittedSignature}`,
             ),

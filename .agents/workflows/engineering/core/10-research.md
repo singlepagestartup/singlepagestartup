@@ -27,6 +27,8 @@ Follow `.agents/contracts/engineering/knowledge-first.md`: consult the process l
 
 For MCP changes, trace an affected operation from its effective registration to the result the client receives. Use the [MCP development contract](../../../contracts/engineering/mcp.md) to identify its owner.
 
+Classify each read and write under [Management by relationship, reading by audience](../../../contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience). Trace the guest cache, the audience of each record, and the active relationship required for each private action.
+
 For protected user actions, trace [each action and its Permission](../../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
 from the UI and SDK to the mounted method and path, installed role links,
 middleware, handler and effective service. Record which actions share a route,

@@ -30,19 +30,13 @@ export class Service {
     const links = await this.subject.modules.social.profilesToChats.find(
       criteria({ profileId, chatId }),
     );
-    return Boolean(links?.length);
+    return links.some((link) => link.variant !== "hidden");
   }
 
   async findChat(input: IProfileChatScope, operation: "read" | "delete") {
-    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
-      subjectId: input.subjectId,
-    });
-    if (!admin && !(await this.isMember(input))) {
-      if (operation === "read") {
-        throw new Error(
-          "Permission error. Requested profile cannot access this chat",
-        );
-      }
+    if (operation === "read") {
+      await this.assertProfileCanReadChat(input);
+    } else if (!(await this.isMember(input))) {
       throw new Error(
         "Not found error. Requested social-module chat not found",
       );
@@ -63,14 +57,16 @@ export class Service {
     if (await this.isMember(input)) {
       return;
     }
-    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
-      subjectId: input.subjectId,
-    });
-    if (!admin) {
-      throw new Error(
-        "Authorization error. Requested social-module chat does not belong to profile",
-      );
-    }
+    throw new Error(
+      "Authorization error. Requested social-module chat does not belong to profile",
+    );
+  }
+
+  async assertProfileCanReadChat(input: IProfileChatScope) {
+    if (await this.isMember(input)) return;
+    throw new Error(
+      "Permission error. Requested profile cannot access this chat",
+    );
   }
 
   async invite(input: IInvitation) {
@@ -90,12 +86,21 @@ export class Service {
 
       let profileId = input.profileId;
       if (agentSubjectId) {
-        const profile = await this.agentProfile(chatId, agentSubjectId);
+        const profile = await this.agentProfile(
+          chatId,
+          agentSubjectId,
+          subjectId,
+        );
         if ("membership" in profile) return profile.membership;
         profileId = profile.id;
       } else if (profileId) {
         const profile = await social.profile.findById({ id: profileId });
-        if (!profile || profile.variant === "hidden") {
+        if (profile && !["default", "telegram"].includes(profile.variant)) {
+          throw new Error(
+            "Permission error. Invite a personal profile or select an agent",
+          );
+        }
+        if (!profile) {
           throw new Error("Not Found error. Profile not found");
         }
         const [existing] = await social.profilesToChats.find(
@@ -119,6 +124,15 @@ export class Service {
         );
       }
 
+      if (agentSubjectId) {
+        await this.subject.module.subjectsToSocialModuleProfiles.create({
+          data: {
+            subjectId,
+            socialModuleProfileId: profileId,
+            variant: "assistant",
+          },
+        });
+      }
       const membership = await social.profilesToChats.create({
         data: {
           chatId,
@@ -153,6 +167,7 @@ export class Service {
   private async agentProfile(
     chatId: string,
     subjectId: string,
+    ownerId: string,
   ): Promise<{ id: string } | { membership: Membership }> {
     const agent = await this.subject.findById({ id: subjectId });
     if (!agent)
@@ -161,6 +176,13 @@ export class Service {
       throw new Error(
         'Validation error. Requested subject must have variant="agent"',
       );
+    }
+    const allowed = await this.subject.chatAgentInvitations.execute({
+      subjectId: ownerId,
+      agentIds: [subjectId],
+    });
+    if (!allowed.has(subjectId)) {
+      throw new Error("Not Found error. Agent is unavailable");
     }
     const social = this.subject.modules.social;
     const ownership = this.subject.module.subjectsToSocialModuleProfiles;
@@ -179,7 +201,21 @@ export class Service {
             { chatId },
           ),
         );
-        if (membership) return { membership };
+        if (membership) {
+          const links = await ownership.find(
+            criteria({
+              subjectId: ownerId,
+              socialModuleProfileId: membership.profileId,
+              variant: "assistant",
+            }),
+          );
+          if (links.length !== 1 || membership.variant === "hidden") {
+            throw new Error(
+              "Permission error. Assistant profile is unavailable",
+            );
+          }
+          return { membership };
+        }
       }
     }
 

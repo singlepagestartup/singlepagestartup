@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { memo } from "react";
 import Link from "next/link";
@@ -131,7 +132,7 @@ export function ClientComponent({
       language={language}
     >
       {(session) =>
-        session.access?.store.canManageTasks ? (
+        session.access && storeMembership(session.access.store).manager ? (
           <CustomerList
             store={session.access.store}
             subjectId={session.access.subjectId}

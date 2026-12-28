@@ -117,17 +117,23 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   ) {
     const command = funnelEditCommandSchema.parse(input);
     const { storeId, funnelId } = command.funnel;
-    const { slug } = await this.scope(storeId, { id: funnelId });
-    // Parse in CRM against its stage command after removing the store scope.
-    const { storeId: _scope, ...funnel } = command.funnel;
-    const row = await this.funnel.edit(
-      { ...command, funnel } as Parameters<
-        ReturnType<typeof createFunnel>["edit"]
-      >[0],
-      actorId,
-      options,
-    );
-    return { ...row, storeId, slug };
+    return this.owner().transaction(async () => {
+      const link = await this.owner().owner(storeId, { id: funnelId }, true);
+      if (!link)
+        throw new Error(
+          "Not Found error. This funnel is unavailable in the store",
+        );
+      // Parse in CRM against its stage command after removing the store scope.
+      const { storeId: _scope, ...funnel } = command.funnel;
+      const row = await this.funnel.edit(
+        { ...command, funnel } as Parameters<
+          ReturnType<typeof createFunnel>["edit"]
+        >[0],
+        actorId,
+        options,
+      );
+      return { ...row, storeId, slug: link.slug };
+    });
   }
   storeTaskCount(storeId: string) {
     return this.owner().storeTaskCount(storeId);

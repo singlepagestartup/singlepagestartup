@@ -320,7 +320,11 @@ it("requires an explicit payer when owner grants are ambiguous and rejects a rev
     const subjectId = filter(query, "subjectId");
     return [...owners]
       .filter((id) => !subjectId || id === subjectId)
-      .map((id) => ({ subjectId: id }));
+      .map((id) => ({
+        subjectId: id,
+        ecommerceModuleStoreId: "store",
+        variant: "owner",
+      }));
   });
   const credentialForDispatch = jest.fn();
   const service = new ProviderConnections({
@@ -493,14 +497,19 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
           const store = filter(query, "ecommerceModuleStoreId");
           const subject = filter(query, "subjectId");
           const variants = filter(query, "variant");
-          return grants.filter(
-            (grant) =>
-              grant.storeId === store &&
-              (!subject || grant.subjectId === subject) &&
-              (Array.isArray(variants)
-                ? variants.includes(grant.variant)
-                : variants === grant.variant),
-          );
+          return grants
+            .filter(
+              (grant) =>
+                (!store || grant.storeId === store) &&
+                (!subject ||
+                  (Array.isArray(subject)
+                    ? subject.includes(grant.subjectId)
+                    : grant.subjectId === subject)) &&
+                (Array.isArray(variants)
+                  ? variants.includes(grant.variant)
+                  : !variants || variants === grant.variant),
+            )
+            .map((row) => ({ ...row, ecommerceModuleStoreId: row.storeId }));
         }),
       },
       subjectsToIdentities: {
@@ -527,7 +536,8 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
     { id: agent.id, label: employeeName },
     { id: assistant.id, label: assistant.slug },
   ]);
-  expect(agentProfile.mock.calls).toEqual([[agent.id], [assistant.id]]);
+  expect(settings.connections).toEqual([]);
+  expect(connections).not.toHaveBeenCalled();
 });
 
 it("uses USD directly for the store's USD wallet", async () => {

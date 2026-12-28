@@ -92,3 +92,31 @@ uses the current session to read remaining placements and widgets by ID.
 A denied read shows the article’s access prompt. Files follow the same
 placement and metadata checks, with a separate authorized stream for bytes. Manage this article through its
 author profile to preserve the audience and file links.
+
+### Author access to private blocks
+
+The My publications editor checks the registered Subject, the active profile
+and both article links. The Subject owns the article through a `publication` link.
+The profile is the sole author. A private block also needs a
+`publication-owner` link from that profile to the Website Builder Widget in
+`profiles-to-website-builder-module-widgets`. The placement must point to the
+article being edited. Authors can edit the Widget itself while it has a single placement.
+Files use the Subject’s `publication-owner` file link. The direct reader routes
+use exact GET Permissions and the assigned personal and product roles.
+
+Run the [record permission migration](../../../rbac/models/permission/README.md)
+before opening the editor on an upgraded installation. In `apps/api`, run
+`bun src/db/record-permissions.ts` to preview the changes. The report lists
+`widgetOwners.assigned` and the placement IDs and reasons in
+`widgetOwners.details`. The migration verifies the original article links,
+a single private placement, and matching creation times for the Widget,
+placement and the author's two exact GET grants. It keeps existing assignments
+and skips archived links.
+
+Review each unresolved placement against its article, Widget and author
+profile in Admin. Grants issued in a later access migration require this
+review too. Once you have confirmed ownership, assign the profile to the
+Widget with variant `publication-owner`. Resolve conflicting assignments
+and check shared placements before editing the Widget. Run
+`bun src/db/record-permissions.ts --apply` to save the verified links,
+then run the preview again to check the remaining cases.

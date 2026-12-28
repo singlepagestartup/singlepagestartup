@@ -112,6 +112,10 @@ export class Service {
     }
     const { profile, role } =
       await this.service.socialModuleProfileOwnershipEnsure({ subjectId });
+    if (!profile)
+      throw new Error(
+        "Conflict error. Multiple personal profiles for this Subject",
+      );
     await this.verify({
       subjectId,
       identityId,

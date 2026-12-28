@@ -1,3 +1,4 @@
+import { catalogAccess } from "../../../crm/workspace";
 import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
 import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
 import { route as attributesToBillingModuleCurrenciesRoute } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
@@ -67,7 +68,7 @@ export class Service {
     if (!access || access.id !== storeId) {
       throw new Error("Permission error. Store catalog access is required");
     }
-    return access;
+    return catalogAccess(access.variants);
   }
 
   private async canOwn(

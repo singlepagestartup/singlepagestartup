@@ -13,7 +13,7 @@
  */
 import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
-import { signJwt } from "@sps/backend-utils";
+import { signJwt, verifyJwt } from "@sps/backend-utils";
 import {
   DefaultApp,
   type FindServiceProps,
@@ -49,14 +49,15 @@ const passwordBody = {
 };
 
 interface ILink {
+  variant?: string;
   subjectId: string;
   identityId: string;
 }
 
 const links: ILink[] = [
-  { subjectId: owner, identityId: ownedIdentity },
-  { subjectId: otherSubject, identityId: otherIdentity },
-  { subjectId: owner, identityId: externalIdentity },
+  { subjectId: owner, identityId: ownedIdentity, variant: "default" },
+  { subjectId: otherSubject, identityId: otherIdentity, variant: "default" },
+  { subjectId: owner, identityId: externalIdentity, variant: "default" },
 ];
 
 function matches<T extends object>(
@@ -129,6 +130,11 @@ async function fixture(ownership: ILink[]) {
     },
   };
   const service = {
+    isAuthorizedService: {
+      getSubjectId: async (token: string) =>
+        (await verifyJwt(token, RBAC_JWT_SECRET!, { type: "access" }))
+          .subject?.["id"],
+    },
     module: {
       identity: new IdentityService(identityRepository as any),
       subjectsToIdentities: new SubjectsToIdentitiesService({
@@ -168,7 +174,7 @@ const refusals: IRefusal[] = [
     name: "another Subject's valid access token",
     tokenSubject: otherSubject,
     status: 401,
-    message: "Authentication error. Only identity owner can update identity.",
+    message: "Authentication error. Only profile owner can get access",
   },
   {
     name: "another Subject's Identity under the caller's own URL",
@@ -183,6 +189,12 @@ const refusals: IRefusal[] = [
     message: "Not Found error. No subjects to identities found",
   },
   {
+    name: "an inactive link to the current Subject",
+    ownership: [{ ...links[0], variant: "hidden" }],
+    status: 404,
+    message: "Not Found error. No subjects to identities found",
+  },
+  {
     name: "ambiguous ownership links",
     ownership: [...links, links[0]],
     status: 500,
@@ -193,7 +205,7 @@ const refusals: IRefusal[] = [
     tokenSubject: null,
     operator: true,
     status: 400,
-    message: "Validation error. No token",
+    message: "Validation error. No JWT token provided",
   },
   {
     name: "an incorrect current password",

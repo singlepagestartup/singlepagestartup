@@ -1774,6 +1774,7 @@ it("resolves the exact product on each question independently of other cards, re
         ]
       : [],
   );
+  const staffAccess = jest.fn().mockResolvedValue(false);
   const service = new Service({
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     authenticationMe: jest.fn().mockResolvedValue({ authenticated: true }),
@@ -1797,7 +1798,7 @@ it("resolves the exact product on each question independently of other cards, re
       },
     },
     crmWorkspace: {
-      canParticipateInChat: jest.fn().mockResolvedValue(false),
+      canParticipateInChat: staffAccess,
       hasHandoffManager: async () => false,
       employees: {
         employee: async () => ({ id: assigneeId, profileId: consultantId }),
@@ -1829,6 +1830,7 @@ it("resolves the exact product on each question independently of other cards, re
         if (!placement || !taskId) return;
         return {
           task: readTask(taskId),
+          chatId: channels.get(taskId)!.chatId,
           message: structuredClone(
             savedMessages.find(({ id }) => id === messageId),
           ),
@@ -2238,6 +2240,13 @@ it("resolves the exact product on each question independently of other cards, re
     threadId: channels.get(first.id)!.threadId,
     createdAt: new Date(),
   });
+  await expect(
+    contextFor(first, staffMessageId, stage, undefined, "staff-message"),
+  ).rejects.toThrow("triggering event does not match");
+  staffAccess.mockImplementation(
+    async (actor, task, chatId) =>
+      actor === assigneeId && task.id === first.id && chatId === chat.id,
+  );
   expect(
     (await contextFor(first, staffMessageId, stage, undefined, "staff-message"))
       .knowledgeSourceIds,

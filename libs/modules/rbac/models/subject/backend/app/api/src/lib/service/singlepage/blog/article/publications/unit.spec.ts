@@ -68,6 +68,7 @@ interface IRow {
 function repository(name: string, rows: IRow[] = []) {
   return {
     rows,
+    lockRecord: async (id: string) => rows.find((row) => row.id === id),
     find: jest.fn(async ({ params }) =>
       rows.filter((row) =>
         params.filters.and.every(
@@ -136,6 +137,7 @@ function fixture() {
     ...repository("article"),
     withArticleWriteLock: jest.fn((_id, run) => run()),
   };
+  const widgetOwners = repository("widget-owner");
   const owners = repository("owner");
   const authors = repository("author");
   const products = repository("article-product");
@@ -169,6 +171,8 @@ function fixture() {
           (a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
         ),
     ),
+    isExclusivePlacement: async (id: string) =>
+      (await widgets.placementsForWidget(id)).length === 1,
     placementsForWidget: jest.fn(async (id) =>
       widgets.rows.filter(
         ({ websiteBuilderModuleWidgetId }) =>
@@ -179,7 +183,9 @@ function fixture() {
       placements.map((placement) => ({ placement, widget: placement })),
     ),
     createPrivateTextWidget: jest.fn(async (data) => {
-      const placement = await widgets.create({ data });
+      const placement = await widgets.create({
+        data: { ...data, variant: "private" },
+      });
       placement.websiteBuilderModuleWidgetId = `content-${placement.id}`;
       return { placement, widget: placement };
     }),
@@ -318,6 +324,7 @@ function fixture() {
     },
   );
   const subject = {
+    lockRecord: async (id: string) => ({ id }),
     repository: {
       withArticleFileLock: jest.fn((_keys, run) => run()),
     },
@@ -338,7 +345,11 @@ function fixture() {
       authenticated: subjectId !== "guest",
     })),
     modules: {
-      social: { profile, profilesToBlogModuleArticles: authors },
+      social: {
+        profile,
+        profilesToBlogModuleArticles: authors,
+        profilesToWebsiteBuilderModuleWidgets: widgetOwners,
+      },
       blog: {
         article: articles,
         articlesToEcommerceModuleProducts: products,
@@ -347,6 +358,7 @@ function fixture() {
       },
       fileStorage: {
         file: {
+          lockRecord: files.lockRecord,
           privateContent: {
             metadataByIds: async (ids: string[]) =>
               files.rows.filter(({ id }) => ids.includes(id)),
@@ -355,6 +367,7 @@ function fixture() {
       },
       websiteBuilder: {
         widget: {
+          lockForPublication: async (id: string) => ({ id }),
           publicationMaterial,
           replacePublicationMaterial,
           publicationRecordPaths: async () => [],
@@ -409,6 +422,7 @@ function fixture() {
   return {
     service,
     profileOwners,
+    widgetOwners,
     articles,
     owners,
     authors,
@@ -514,7 +528,7 @@ it("retains a draft's paid audience but grants access to the article and protect
   await expect(
     f.service.workspace({ ...other, articleId: saved.id }),
   ).rejects.toThrow("Publication is unavailable");
-  await f.service.widget(scope, {
+  await f.service.createWidget(scope, {
     orderIndex: 0,
     title: { en: "Paid" },
     description: body,
@@ -682,8 +696,8 @@ it("checks all previous grants before removing a section and an unlisted product
     title: { en: "Section" },
     description: body,
   };
-  await f.service.widget(scope, section);
-  const { privateWidgets } = await f.service.widget(scope, {
+  await f.service.createWidget(scope, section);
+  const { privateWidgets } = await f.service.createWidget(scope, {
     ...section,
     orderIndex: 1,
   });
@@ -714,7 +728,7 @@ it("checks all previous grants before removing a section and an unlisted product
   });
 });
 
-it("rejects edits and removals when the author owns the placement but lacks a grant on the widget", async () => {
+it("checks the profile owning the widget independently of the read audience", async () => {
   const f = fixture();
   const article = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: article.id };
@@ -723,10 +737,19 @@ it("rejects edits and removals when the author owns the placement but lacks a gr
     title: { en: "Other owner" },
     description: body,
   };
-  const saved = await f.service.widget(scope, input);
+  const saved = await f.service.createWidget(scope, input);
   const [{ placementId }] = saved.privateWidgets;
   const [, widget] = widgetPaths(placementId);
   await f.setRole(widget, ["GET"], "personal-owner", false);
+  const updated = await f.service.updateWidget(
+    { ...scope, placementId },
+    { ...input, title: { en: "Own block" } },
+  );
+  expect(updated.privateWidgets[0].title).toMatchObject({ en: "Own block" });
+  await f.setRole(widget, ["GET"], "personal-owner", true);
+  const link = f.widgetOwners.rows[0];
+  const profileId = link.profileId;
+  link.profileId = "foreign";
   await expect(
     f.service.update(scope, {
       title: initial.title,
@@ -736,11 +759,13 @@ it("rejects edits and removals when the author owns the placement but lacks a gr
     }),
   ).rejects.toThrow("Publication is unavailable");
   await expect(
-    f.service.widget(scope, {
-      ...input,
-      placementId,
-      title: { en: "Must not replace the original" },
-    }),
+    f.service.updateWidget(
+      { ...scope, placementId },
+      {
+        ...input,
+        title: { en: "Must not replace the original" },
+      },
+    ),
   ).rejects.toThrow("Publication is unavailable");
   await expect(
     f.service.update(scope, {
@@ -751,8 +776,8 @@ it("rejects edits and removals when the author owns the placement but lacks a gr
   await expect(f.service.delete({ ...scope, cascade: true })).rejects.toThrow(
     "Publication is unavailable",
   );
-  await f.setRole(widget, ["GET"], "personal-owner", true);
-  expect((await f.service.workspace(scope)).article).toEqual(saved);
+  link.profileId = profileId;
+  expect((await f.service.workspace(scope)).article).toEqual(updated);
 });
 
 it("opens the last private blocks together and refuses to discard a concurrent addition", async () => {
@@ -760,8 +785,11 @@ it("opens the last private blocks together and refuses to discard a concurrent a
   const saved = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: saved.id };
   const draft = { orderIndex: 0, title: {}, description: body };
-  const first = await f.service.widget(scope, draft);
-  const second = await f.service.widget(scope, { ...draft, orderIndex: 1 });
+  const first = await f.service.createWidget(scope, draft);
+  const second = await f.service.createWidget(scope, {
+    ...draft,
+    orderIndex: 1,
+  });
   const open = {
     title: initial.title,
     description: body,
@@ -819,9 +847,9 @@ it("keeps the existing audience, files and other sections when removing a privat
     title: { en: "First section" },
     description: body,
   };
-  const firstSection = await f.service.widget(scope, widget);
+  const firstSection = await f.service.createWidget(scope, widget);
   const [{ placementId }] = firstSection.privateWidgets;
-  const withSecondSection = await f.service.widget(scope, {
+  const withSecondSection = await f.service.createWidget(scope, {
     ...widget,
     orderIndex: 1,
     title: { en: "Second section" },
@@ -861,11 +889,20 @@ it("saves a complete private section order after inserting and removing placemen
     title: { en: "Section" },
     description: body,
   };
-  const first = await f.service.widget(scope, { ...input, orderIndex: 0 });
+  const first = await f.service.createWidget(scope, {
+    ...input,
+    orderIndex: 0,
+  });
   const firstId = first.privateWidgets[0].placementId;
-  const second = await f.service.widget(scope, { ...input, orderIndex: 1 });
+  const second = await f.service.createWidget(scope, {
+    ...input,
+    orderIndex: 1,
+  });
   const secondId = second.privateWidgets[1].placementId;
-  const third = await f.service.widget(scope, { ...input, orderIndex: 2 });
+  const third = await f.service.createWidget(scope, {
+    ...input,
+    orderIndex: 2,
+  });
   const thirdId = third.privateWidgets[2].placementId;
   const metadata = {
     title: initial.title,
@@ -964,7 +1001,7 @@ it("links only files from the author publication and preserves material across l
   };
   const before = (await f.service.workspace(scope)).article;
   await expect(
-    f.service.widget(scope, {
+    f.service.createWidget(scope, {
       ...input,
       material: {
         kind: "slider",
@@ -980,20 +1017,20 @@ it("links only files from the author publication and preserves material across l
   expect((await f.service.workspace(scope)).article).toEqual(before);
 
   await expect(
-    f.service.widget(scope, { ...input, title: { en: "Heading" } }),
+    f.service.createWidget(scope, { ...input, title: { en: "Heading" } }),
   ).rejects.toThrow("separate publication block");
   await expect(
-    f.service.widget(scope, { ...input, description: body }),
+    f.service.createWidget(scope, { ...input, description: body }),
   ).rejects.toThrow("separate publication block");
   expect((await f.service.workspace(scope)).article).toEqual(before);
-  const added = await f.service.widget(scope, input);
+  const added = await f.service.createWidget(scope, input);
   expect(added.privateWidgets[0].material).toEqual(input.material);
   expect(added.privateFiles[0]).toMatchObject({
     id: fileId,
     purpose: "material",
   });
   expect(added.privateFiles[1]).toEqual(independentFile);
-  expect(await f.service.widget(scope, input)).toEqual(added);
+  expect(await f.service.createWidget(scope, input)).toEqual(added);
   expect((await f.service.workspace(scope)).article).toEqual(added);
   const savedWidgetId = f.widgets.rows.find(
     (row) => row.id === added.privateWidgets[0].placementId,
@@ -1009,7 +1046,7 @@ it("links only files from the author publication and preserves material across l
     ],
   };
   f.materials.set(savedWidgetId, materialWithRelations);
-  const replayed = await f.service.widget(scope, input);
+  const replayed = await f.service.createWidget(scope, input);
   expect(replayed.privateWidgets[0].placementId).toBe(
     added.privateWidgets[0].placementId,
   );
@@ -1017,8 +1054,8 @@ it("links only files from the author publication and preserves material across l
   expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
   f.materials.set(savedWidgetId, input.material!);
 
+  const placementId = added.privateWidgets[0].placementId;
   const edit = {
-    placementId: added.privateWidgets[0].placementId,
     orderIndex: 0,
     title: {},
     description: body,
@@ -1028,28 +1065,36 @@ it("links only files from the author publication and preserves material across l
   )!;
   fileOwner.subjectId = other.subjectId;
   await expect(
-    f.service.widget(scope, { ...edit, material: input.material }),
+    f.service.updateWidget(
+      { ...scope, placementId },
+      { ...edit, material: input.material },
+    ),
   ).rejects.toThrow("file ownership changed");
   fileOwner.subjectId = owner.subjectId;
   expect((await f.service.workspace(scope)).article).toEqual(added);
 
-  await expect(f.service.widget(scope, edit)).rejects.toThrow(
-    "separate publication block",
-  );
+  await expect(
+    f.service.updateWidget({ ...scope, placementId }, edit),
+  ).rejects.toThrow("separate publication block");
   expect((await f.service.workspace(scope)).article).toEqual(added);
   // Articles written by the previous editor may already have text and slides together.
-  f.widgets.rows.find((row) => row.id === edit.placementId)!.description =
+  f.widgets.rows.find((row) => row.id === placementId)!.description =
     description;
-  const edited = await f.service.widget(scope, edit);
+  const edited = await f.service.updateWidget({ ...scope, placementId }, edit);
   expect(edited).toEqual({
     ...added,
     privateWidgets: [
       { ...added.privateWidgets[0], description: { ...body, ru: "" } },
     ],
   });
-  expect(await f.service.widget(scope, edit)).toEqual(edited);
+  expect(await f.service.updateWidget({ ...scope, placementId }, edit)).toEqual(
+    edited,
+  );
   expect((await f.service.workspace(scope)).article).toEqual(edited);
-  const removed = await f.service.widget(scope, { ...edit, material: null });
+  const removed = await f.service.updateWidget(
+    { ...scope, placementId },
+    { ...edit, material: null },
+  );
   expect(removed.privateWidgets[0].material).toBeUndefined();
   expect(removed.privateFiles).toEqual(added.privateFiles);
   expect(
@@ -1170,8 +1215,8 @@ it("keeps a divider as its own section across a save and reload without acceptin
     orderIndex: 0,
     description: divider,
   });
-  await f.service.widget(scope, parsed);
-  await f.service.widget(scope, {
+  await f.service.createWidget(scope, parsed);
+  await f.service.createWidget(scope, {
     orderIndex: 1,
     title: {},
     description: body,

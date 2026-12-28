@@ -98,12 +98,22 @@ export class Handler {
         },
       });
 
+      const allowed = candidates
+        ? new Set(candidates.map(({ subjectId }) => subjectId))
+        : await this.service.chatAgentInvitations.execute({
+            subjectId: id,
+            agentIds: subjects.map(({ id }) => id),
+          });
       return c.json({
         data: (subjects || [])
           .filter((subject) => {
-            return !existingAgentSubjectIds.has(subject.id);
+            return (
+              allowed.has(subject.id) &&
+              !existingAgentSubjectIds.has(subject.id)
+            );
           })
-          .slice(0, limit),
+          .slice(0, limit)
+          .map(({ id, variant, slug }) => ({ id, variant, slug })),
       });
     } catch (error: unknown) {
       const { status, message, details } = getHttpErrorType(error);

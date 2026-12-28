@@ -118,7 +118,7 @@ it.each(["unassigned", "manager"] as const)(
             },
           };
           const submit = () =>
-            subject.crmWorkspace.execute(manager.id, command);
+            subject.crmWorkspace.assign(manager.id, command.assignment);
           const result = await submit();
           expect(result).toMatchObject({
             kind: "assign",

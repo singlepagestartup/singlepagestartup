@@ -16,7 +16,9 @@ import {
   type ICrmWorkspaceFunnel,
   type ICrmWorkspaceStore,
   type ICrmWorkspaceStoreListItem,
-  type TCrmWorkspaceCommand,
+  type ICrmWorkspaceInputs,
+  type ICrmWorkspaceResults,
+  crmWorkspaceRoutes,
   type ICrmWorkspaceThreadQuery,
   type ICrmWorkspaceThreadMessage,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -31,7 +33,7 @@ import { globalActionsStore } from "@sps/shared-frontend-client-store";
 
 type TReaders = Omit<
   typeof api.crmWorkspace,
-  "command" | "send" | "attachment" | "artifact"
+  keyof ICrmWorkspaceInputs | "send" | "attachment" | "artifact"
 >;
 type TReader = keyof TReaders;
 type TProps<R extends TReader> = Parameters<TReaders[R]>[0];
@@ -178,27 +180,44 @@ function useWorkspaceQuery<R extends TReader>(
   });
 }
 
-function useCommand(id: string) {
+function useWorkspaceWrite<K extends keyof ICrmWorkspaceInputs>(
+  id: string,
+  operation: K,
+  write: (props: {
+    id: string;
+    data: ICrmWorkspaceInputs[K];
+    params: undefined;
+    host: string;
+    options: { headers: ReturnType<typeof saturateHeaders> };
+  }) => Promise<ICrmWorkspaceResults[K]>,
+) {
   return useMutation({
-    mutationKey: [`${workspaceRoute(id)}/command`],
-    mutationFn: (data: TCrmWorkspaceCommand) =>
-      api.crmWorkspace.command({
+    mutationKey: [workspaceRoute(id), operation],
+    mutationFn: (data: ICrmWorkspaceInputs[K]) =>
+      write({
         id,
         data,
         params: undefined,
         host: clientHost,
         options: { headers: saturateHeaders() },
       }),
-    async onSuccess(result, command) {
+    async onSuccess(
+      result: ICrmWorkspaceResults[K],
+      data: ICrmWorkspaceInputs[K],
+    ) {
+      const path: (input: ICrmWorkspaceInputs[K]) => string =
+        crmWorkspaceRoutes[operation].path as (
+          input: ICrmWorkspaceInputs[K],
+        ) => string;
       globalActionsStore.getState().addAction({
         type: "mutation",
-        name: `${workspaceRoute(id)}/command`,
-        props: { kind: command.kind },
+        name: `${workspaceRoute(id)}/${path(data)}`,
+        props: { kind: result.kind },
         result: { kind: result.kind, id: result.data.id },
         timestamp: Date.now(),
         requestId: createId(),
       });
-      if ("definition" in result.data && "funnel" in command) {
+      if ("definition" in result.data) {
         const saved = result.data;
         queryClient.setQueryData<ICrmWorkspaceFunnel>(
           consistencyQueryKey(
@@ -221,11 +240,11 @@ function useCommand(id: string) {
           ),
         );
       }
-      if (command.kind === "save" || command.kind === "save-funnel-settings") {
+      if (result.kind === "save" || result.kind === "save-funnel-settings") {
         invalidations.push(
           invalidateRouteQueries(
             queryClient,
-            `${route}/${id}/ecommerce-module/${storeProductsPath(command.funnel.storeId)}`,
+            `${route}/${id}/ecommerce-module/${storeProductsPath(data.storeId)}`,
           ),
         );
       }
@@ -389,6 +408,67 @@ export const crmWorkspace = {
       options: { headers: saturateHeaders(), signal: preview?.signal },
       maxBytes: preview?.maxBytes,
     }),
-  useCommand,
+  useCreateEmployee: (id: string) =>
+    useWorkspaceWrite(id, "createEmployee", api.crmWorkspace.createEmployee),
+  useSetEmployeeWorkWallet: (id: string) =>
+    useWorkspaceWrite(
+      id,
+      "setEmployeeWorkWallet",
+      api.crmWorkspace.setEmployeeWorkWallet,
+    ),
+  useOpenEmployeeChat: (id: string) =>
+    useWorkspaceWrite(
+      id,
+      "openEmployeeChat",
+      api.crmWorkspace.openEmployeeChat,
+    ),
+  useCreateEmployeeThread: (id: string) =>
+    useWorkspaceWrite(
+      id,
+      "createEmployeeThread",
+      api.crmWorkspace.createEmployeeThread,
+    ),
+  useJoinTaskChat: (id: string) =>
+    useWorkspaceWrite(id, "joinTaskChat", api.crmWorkspace.joinTaskChat),
+  useOpenOrderWork: (id: string) =>
+    useWorkspaceWrite(id, "openOrderWork", api.crmWorkspace.openOrderWork),
+  useAskOffer: (id: string) =>
+    useWorkspaceWrite(id, "askOffer", api.crmWorkspace.askOffer),
+  useAddOffer: (id: string) =>
+    useWorkspaceWrite(id, "addOffer", api.crmWorkspace.addOffer),
+  useFulfill: (id: string) =>
+    useWorkspaceWrite(id, "fulfill", api.crmWorkspace.fulfill),
+  useCreateFunnel: (id: string) =>
+    useWorkspaceWrite(id, "createFunnel", api.crmWorkspace.createFunnel),
+  useSaveFunnelSettings: (id: string) =>
+    useWorkspaceWrite(
+      id,
+      "saveFunnelSettings",
+      api.crmWorkspace.saveFunnelSettings,
+    ),
+  useCreateFunnelStage: (id: string) =>
+    useWorkspaceWrite(
+      id,
+      "createFunnelStage",
+      api.crmWorkspace.createFunnelStage,
+    ),
+  useUpdateFunnelStage: (id: string) =>
+    useWorkspaceWrite(
+      id,
+      "updateFunnelStage",
+      api.crmWorkspace.updateFunnelStage,
+    ),
+  useMoveFunnelStage: (id: string) =>
+    useWorkspaceWrite(id, "moveFunnelStage", api.crmWorkspace.moveFunnelStage),
+  useDeleteFunnelStage: (id: string) =>
+    useWorkspaceWrite(
+      id,
+      "deleteFunnelStage",
+      api.crmWorkspace.deleteFunnelStage,
+    ),
+  useTransition: (id: string) =>
+    useWorkspaceWrite(id, "transition", api.crmWorkspace.transition),
+  useAssign: (id: string) =>
+    useWorkspaceWrite(id, "assign", api.crmWorkspace.assign),
   useSend,
 };

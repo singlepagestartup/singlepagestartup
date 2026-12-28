@@ -109,11 +109,11 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
   const ordinaryMember = await member.get("");
   assert.equal(ordinaryOwner.status, 200);
   assert.equal(ordinaryMember.status, 200);
-  const rights = async (res: Response) =>
-    ((await res.json()) as { data: { canManageChat: boolean } }).data
-      .canManageChat;
-  assert.equal(await rights(ordinaryOwner), true);
-  assert.equal(await rights(ordinaryMember), false);
+  const membership = async (res: Response) =>
+    ((await res.json()) as { data: { chatMembership?: { variant: string } } })
+      .data.chatMembership?.variant;
+  assert.equal(await membership(ordinaryOwner), "owner");
+  assert.equal(await membership(ordinaryMember), undefined);
   const ordinary = { chatId: chat.id, edit: true };
   for (const op of [
     "update-chat",
@@ -122,7 +122,7 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
     "delete-thread",
     "members",
     "delete-chat",
-  ]) {
+  ] as const) {
     await assert.rejects(
       subject.customerWork.assertChatAccess({
         ...ordinary,
@@ -157,9 +157,9 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
     threadId: workThread.id,
   };
   // Follow the same join, detail, thread list and message requests as TaskConversation.
-  const joined = await subject.crmWorkspace.execute(scope.ownerId, {
-    kind: "join-task-chat",
-    task: { storeId: scope.storeId, taskId: task.id },
+  const joined = await subject.crmWorkspace.joinTaskChat(scope.ownerId, {
+    storeId: scope.storeId,
+    taskId: task.id,
   });
   assert.equal(joined.kind, "join-task-chat");
   assert.equal(joined.data.threadId, workThread.id);
@@ -171,14 +171,16 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
       description: string | null;
       taskChatThreadId: string;
       coverFileId: string | null;
-      canManageChat: boolean;
+      chatMembership?: { variant: string };
+      storeMembership?: { variant: string };
       participants: { id: string }[];
     };
   };
   assert.equal(data.title, workThread.title);
   assert.equal(data.description, null);
   assert.equal(data.coverFileId, null);
-  assert.equal(data.canManageChat, false);
+  assert.equal(data.chatMembership, undefined);
+  assert.equal(data.storeMembership, undefined);
   assert.equal(data.taskChatThreadId, workThread.id);
   assert.deepEqual(
     new Set(data.participants.map(({ id }) => id)),
@@ -201,10 +203,14 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
     "/threads/" + privateThread.id + "/messages",
     "/messages",
     "/cover",
-    "/profiles/" + scope.otherProfileId + "/knowledge/sources",
   ]) {
     assert.equal((await staff.get(restricted)).status, 404, restricted);
   }
+  const knowledge = await staff.get(
+    "/profiles/" + scope.otherProfileId + "/knowledge/sources",
+  );
+  assert.ok([403, 404].includes(knowledge.status));
+  assert.ok(!(await knowledge.text()).includes(scope.otherProfileId));
   assert.equal(
     (await staff.threads("?threadId=" + privateThread.id)).status,
     404,
@@ -222,10 +228,10 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
   const personal = await buyer.get("?includeParticipants=true");
   assert.equal(personal.status, 200);
   const privateChat = (await personal.json()) as {
-    data: { title: string; canManageChat: boolean };
+    data: { title: string; chatMembership?: { variant: string } };
   };
   assert.equal(privateChat.data.title, chat.title);
-  assert.equal(privateChat.data.canManageChat, true);
+  assert.equal(privateChat.data.chatMembership?.variant, "owner");
   await assert.rejects(
     subject.customerWork.assertChatAccess({
       ...ordinary,

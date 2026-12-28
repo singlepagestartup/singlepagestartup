@@ -1,9 +1,26 @@
+import { Service as CreateEmployee } from "../../../startup/crm/workspace/create-employee";
+import { Service as SetEmployeeWorkWallet } from "../../../startup/crm/workspace/set-employee-work-wallet";
+import { Service as OpenEmployeeChat } from "../../../startup/crm/workspace/open-employee-chat";
+import { Service as CreateEmployeeThread } from "../../../startup/crm/workspace/create-employee-thread";
+import { Service as JoinTaskChat } from "../../../startup/crm/workspace/join-task-chat";
+import { Service as OpenOrderWork } from "../../../startup/crm/workspace/open-order-work";
+import { Service as AskOffer } from "../../../startup/crm/workspace/ask-offer";
+import { Service as AddOffer } from "../../../startup/crm/workspace/add-offer";
+import { Service as Fulfill } from "../../../startup/crm/workspace/fulfill";
+import { Service as CreateFunnel } from "../../../startup/crm/workspace/create-funnel";
+import { Service as SaveFunnelSettings } from "../../../startup/crm/workspace/save-funnel-settings";
+import { Service as CreateFunnelStage } from "../../../startup/crm/workspace/create-funnel-stage";
+import { Service as UpdateFunnelStage } from "../../../startup/crm/workspace/update-funnel-stage";
+import { Service as MoveFunnelStage } from "../../../startup/crm/workspace/move-funnel-stage";
+import { Service as DeleteFunnelStage } from "../../../startup/crm/workspace/delete-funnel-stage";
+import { Service as Transition } from "../../../startup/crm/workspace/transition";
+import { Service as Assign } from "../../../startup/crm/workspace/assign";
 import type { IFunnelConfiguration as IFunnel } from "@sps/crm/models/funnel/sdk/model";
 import {
   isStoreEmployeeTraining,
   type ITaskWorkflow as ITask,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
-import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
+
 import type {
   ICrmWorkspaceConversation,
   ICrmWorkspaceOrderPage,
@@ -26,7 +43,7 @@ import type {
   ICrmWorkspaceTaskQuery,
   ICrmWorkspaceThreadMessage,
   ICrmWorkspaceThreadQuery,
-  TCrmWorkspaceCommand,
+  ICrmWorkspaceInputs,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import {
   orderResultFiles,
@@ -52,6 +69,15 @@ import { Service as ChatSettings } from "../../../startup/crm/workspace/chat-set
 
 const managerRoles = ["crm-manager", "crm-manager-finance"];
 const managerVariants = new Set(["owner", ...managerRoles]);
+export function catalogAccess(variants: string[]) {
+  const owner = variants.includes("owner");
+  return {
+    canManageCatalog: owner,
+    canReadCosts: owner || variants.includes("crm-manager-finance"),
+    canManageTasks: variants.some((variant) => managerVariants.has(variant)),
+  };
+}
+
 const employeeVariants = [...managerRoles, "crm-worker", "crm-agent"];
 const workerVariants = new Set(["owner", ...employeeVariants]);
 
@@ -125,6 +151,8 @@ export class Service {
       method: "eq";
       value: string;
     }[] = [];
+    if (!input.subjectId && !input.storeId)
+      throw new Error("Permission error. A workspace scope is required");
     if (input.subjectId) {
       and.push({ column: "subjectId", method: "eq", value: input.subjectId });
     }
@@ -136,9 +164,15 @@ export class Service {
       });
     }
 
-    return this.subject.module.subjectsToEcommerceModuleStores.find({
-      params: { filters: { and } },
-    });
+    const grants =
+      await this.subject.module.subjectsToEcommerceModuleStores.find({
+        params: { filters: { and } },
+      });
+    return grants.filter(
+      (row) =>
+        (!("subjectId" in input) || row.subjectId === input.subjectId) &&
+        (!input.storeId || row.ecommerceModuleStoreId === input.storeId),
+    );
   }
 
   async assertFulfillmentStaff(actorId: string, storeId: string) {
@@ -155,7 +189,7 @@ export class Service {
     }
   }
 
-  private async access(actorId: string, storeId: string) {
+  async access(actorId: string, storeId: string) {
     const access = await this.taskAccess(actorId, storeId);
     if (!access.canManageTasks) {
       throw new Error("Permission error. Store CRM access is required");
@@ -203,10 +237,10 @@ export class Service {
       }
     }
 
-    const [grants, admin] = await Promise.all([
-      this.grants({ subjectId: actorId, storeId: exactStore?.id }),
-      this.subject.isAdmin(actorId),
-    ]);
+    const grants = await this.grants({
+      subjectId: actorId,
+      storeId: exactStore?.id,
+    });
     const storeIds = [
       ...new Set(
         grants
@@ -218,15 +252,13 @@ export class Service {
       tasks &&
       exactStore &&
       grants.some(({ variant }) => variant === "crm-worker");
-    if (!admin && !storeIds.length && !assignedWorker) {
+    if (!storeIds.length && !assignedWorker) {
       return [];
     }
 
     let stores: IStore[];
     if (exactStore) {
       stores = [exactStore];
-    } else if (admin) {
-      stores = await storeService.find({ params: { limit: 100 } });
     } else {
       const grantedStores = await storeService.find({
         params: {
@@ -242,21 +274,14 @@ export class Service {
       const storeGrants = grants.filter(
         ({ ecommerceModuleStoreId }) => ecommerceModuleStoreId === store.id,
       );
-      const owner = storeGrants.some(({ variant }) => variant === "owner");
+      const variants = [
+        ...new Set(storeGrants.map(({ variant }) => variant)),
+      ].sort();
       return {
         id: store.id,
         title: store.title?.ru || store.title?.en || store.adminTitle,
         slug: store.slug,
-        canManageTasks:
-          admin ||
-          storeGrants.some(({ variant }) => managerVariants.has(variant)),
-        canManageCatalog: owner || admin,
-        canManageEmployees: owner || admin,
-        canManageProviderSettings: owner,
-        canReadCosts:
-          owner ||
-          admin ||
-          storeGrants.some(({ variant }) => variant === "crm-manager-finance"),
+        variants,
       };
     });
     if (exactStore || !rows.length) {
@@ -264,7 +289,11 @@ export class Service {
     }
     const ids = rows.map(({ id }) => id);
     const costVisibleIds = rows
-      .filter(({ canReadCosts }) => canReadCosts)
+      .filter(
+        ({ variants }) =>
+          variants.includes("owner") ||
+          variants.includes("crm-manager-finance"),
+      )
       .map(({ id }) => id);
     const [products, employees] = await Promise.all([
       this.subject.catalogRead.storeProductCounts(ids, costVisibleIds),
@@ -720,7 +749,7 @@ export class Service {
     );
   }
 
-  private async taskRows(tasks: ITask[], knownChatId?: string | null) {
+  async taskRows(tasks: ITask[], knownChatId?: string | null) {
     const subjectIds = new Set<string>();
     const humanAssignees = new Set<string>();
     const aiAssignees = new Map<string, string>();
@@ -841,26 +870,20 @@ export class Service {
   }
 
   async taskAccess(actorId: string, storeId: string) {
-    const [grants, admin] = await Promise.all([
-      this.grants({ subjectId: actorId, storeId }),
-      this.subject.isAdmin(actorId),
-    ]);
-    const canManageTasks =
-      admin || grants.some(({ variant }) => managerVariants.has(variant));
-    const canReadCosts =
-      admin ||
-      grants.some(
-        ({ variant }) =>
-          variant === "owner" || variant === "crm-manager-finance",
-      );
+    const grants = await this.grants({ subjectId: actorId, storeId });
+    const canManageTasks = grants.some(({ variant }) =>
+      managerVariants.has(variant),
+    );
+    const { canReadCosts } = catalogAccess(grants.map((row) => row.variant));
     if (
       !canManageTasks &&
       !grants.some(({ variant }) => variant === "crm-worker")
     ) {
       throw new Error("Permission error. Store CRM access is required");
     }
-    const canManageEmployees =
-      admin || grants.some(({ variant }) => variant === "owner");
+    const canManageEmployees = grants.some(
+      ({ variant }) => variant === "owner",
+    );
     return { canManageTasks, canReadCosts, canManageEmployees };
   }
 
@@ -868,21 +891,27 @@ export class Service {
     actorId: string,
     task: Pick<ITask, "storeId" | "customerId">,
   ): Promise<boolean> {
-    if (actorId === task.customerId) return false;
+    return Boolean(await this.serviceChatMembership(actorId, task));
+  }
+
+  async serviceChatMembership(
+    actorId: string,
+    task: Pick<ITask, "storeId" | "customerId">,
+  ) {
+    if (actorId === task.customerId) return undefined;
     const [subject, grants] = await Promise.all([
       this.subject.findById({ id: actorId }),
       this.grants({ subjectId: actorId, storeId: task.storeId }),
     ]);
-    return Boolean(
-      subject &&
-      !["agent", "anonymous", "hidden"].includes(subject.variant) &&
-      grants.some(
-        ({ variant, subjectId, ecommerceModuleStoreId }) =>
-          managerVariants.has(variant) &&
-          subjectId === actorId &&
-          ecommerceModuleStoreId === task.storeId,
-      ),
+    if (!subject || ["agent", "anonymous", "hidden"].includes(subject.variant))
+      return undefined;
+    const grant = grants.find(
+      ({ variant, subjectId, ecommerceModuleStoreId }) =>
+        managerVariants.has(variant) &&
+        subjectId === actorId &&
+        ecommerceModuleStoreId === task.storeId,
     );
+    return grant && { variant: grant.variant };
   }
 
   async canSendTaskChat(
@@ -912,13 +941,7 @@ export class Service {
   }
 
   async isStoreOwner(actorId: string, storeId: string) {
-    const grants = await this.grants({ subjectId: actorId, storeId });
-    return grants.some(
-      ({ subjectId, ecommerceModuleStoreId, variant }) =>
-        subjectId === actorId &&
-        ecommerceModuleStoreId === storeId &&
-        variant === "owner",
-    );
+    return this.employees.canManage(actorId, storeId);
   }
 
   async canParticipateInChat(actorId: string, task: ITask, chatId: string) {
@@ -929,10 +952,7 @@ export class Service {
       subjectId: actorId,
       storeId: task.storeId,
     });
-    if (
-      grants.some(({ variant }) => managerVariants.has(variant)) ||
-      (await this.subject.isAdmin(actorId))
-    ) {
+    if (grants.some(({ variant }) => managerVariants.has(variant))) {
       return true;
     }
     if (!grants.some(({ variant }) => variant === "crm-worker")) {
@@ -954,7 +974,7 @@ export class Service {
     );
   }
 
-  private async attachTaskParticipants(
+  async attachTaskParticipants(
     actorId: string,
     task: ITask,
     participantIds: string[],
@@ -962,6 +982,14 @@ export class Service {
     return this.subject.modules.crm.task.withTask(
       { storeId: task.storeId, taskId: task.id },
       async (locked) => {
+        const canManageTasks = await this.checkParticipants(
+          actorId,
+          locked.storeId,
+          participantIds,
+        );
+        if (actorId !== locked.customerId) {
+          await this.assertTaskAccess(locked, actorId, canManageTasks);
+        }
         const channel = await this.subject.customerWork.ensureWorkspaceChannel(
           actorId,
           locked,
@@ -1040,7 +1068,7 @@ export class Service {
     );
   }
 
-  private async assertTaskAccess(
+  async assertTaskAccess(
     task: ITask,
     actorId: string,
     canManageTasks: boolean,
@@ -1264,7 +1292,7 @@ export class Service {
     };
   }
 
-  private async assignmentCandidates(
+  async assignmentCandidates(
     actorId: string,
     task: ITask,
     channel: Awaited<ReturnType<Subject["customerWork"]["workspaceChannel"]>>,
@@ -1601,11 +1629,13 @@ export class Service {
     if (!chatMessage) {
       throw new Error("Not Found error. The message attachment is unavailable");
     }
-    return this.subject.customerWork.threadAttachment({
+    const result = await this.subject.customerWork.threadAttachment({
       threadId: scope.threadId,
       ...file,
       request,
     });
+    await this.conversationTask(actorId, scope);
+    return result;
   }
 
   async artifact(
@@ -1615,7 +1645,14 @@ export class Service {
   ) {
     const { task } = await this.conversationTask(actorId, scope);
     const work = await this.taskOrderWork(task);
-    return this.readOrderArtifact(work, artifactId);
+    const file = await this.readOrderArtifact(work, artifactId);
+    const current = await this.conversationTask(actorId, scope);
+    if (
+      current.task.orderId !== task.orderId ||
+      current.task.customerId !== task.customerId
+    )
+      throw new Error("Not Found error. The task result changed");
+    return file;
   }
 
   async storeOrderArtifact(
@@ -1627,10 +1664,12 @@ export class Service {
     await this.storeOrderAccess(actorId, storeId, orderId);
     const work =
       await this.subject.modules.ecommerce.order.work.findByOrder(orderId);
-    return this.readOrderArtifact(
-      work?.storeId === storeId ? work : null,
+    const file = await this.readOrderArtifact(
+      work?.storeId === storeId && work.orderId === orderId ? work : null,
       fileId,
     );
+    await this.storeOrderAccess(actorId, storeId, orderId);
+    return file;
   }
 
   private async readOrderArtifact(
@@ -1657,7 +1696,7 @@ export class Service {
     return file;
   }
 
-  private validateFunnelStages(
+  validateFunnelStages(
     definition: IFunnel["definition"],
     current: IFunnel | undefined,
     options: ICrmWorkspaceOptions,
@@ -1720,13 +1759,13 @@ export class Service {
     }
   }
 
-  private assertWorkspaceTask(task: ITask) {
+  assertWorkspaceTask(task: ITask) {
     if (isStoreEmployeeTraining(task.openingKey)) {
       throw new Error("Not Found error. CRM task is unavailable");
     }
   }
 
-  private async resumeAfterAssignment(
+  async resumeAfterAssignment(
     previous: ITask,
     assigned: ITask,
     actorId: string,
@@ -1745,347 +1784,153 @@ export class Service {
     return { task: resumed ?? assigned, resumed: Boolean(resumed) };
   }
 
-  async execute(actorId: string, command: TCrmWorkspaceCommand) {
-    const crm = this.subject.modules.crm;
-    switch (command.kind) {
-      case "set-employee-work-wallet": {
-        const { storeId, subjectId, walletId } = command.employee;
-        const owner = (await this.grants({ storeId, subjectId: actorId })).some(
-          (row) => row.variant === "owner",
-        );
-        if (!owner || !(await this.employees.employee(storeId, subjectId)))
-          throw new Error(
-            "Permission error. Store ownership and a managed agent are required",
-          );
-        const data = await this.subject.workPayment.setAgentPayoutWallet(
-          storeId,
-          subjectId,
-          walletId,
-        );
-        return { kind: command.kind, data: { id: subjectId, ...data } };
-      }
-      case "create-employee": {
-        const data = await this.employees.create(actorId, command.employee);
-        return { kind: command.kind, data };
-      }
-      case "open-employee-chat": {
-        const data = await this.employees.open(actorId, command.employee);
-        return { kind: command.kind, data };
-      }
-      case "create-employee-thread": {
-        const data = await this.employees.createThread(
-          actorId,
-          command.employee,
-        );
-        return { kind: command.kind, data };
-      }
-      case "join-task-chat":
-      case "start-work":
-      case "open-order-work": {
-        const storeId =
-          command.kind === "start-work"
-            ? command.work.storeId
-            : command.kind === "open-order-work"
-              ? command.order.storeId
-              : command.task.storeId;
-        return this.subject.repository.withSubjectLock(
-          { subjectId: actorId, savepoint: true },
-          async () => {
-            const { canManageTasks } = await this.taskAccess(actorId, storeId);
-            if (command.kind === "join-task-chat") {
-              const task = await this.subject.modules.crm.task.get(
-                command.task,
-              );
-              await this.assertTaskAccess(task, actorId, canManageTasks);
-              return {
-                kind: command.kind,
-                data: await this.attachTaskParticipants(actorId, task, []),
-              };
-            }
-            const participantIds = command.participantIds ?? [];
-            if (
-              participantIds.some((id) => id !== actorId) &&
-              !canManageTasks
-            ) {
-              throw new Error(
-                "Permission error. Managing task participants requires a store manager",
-              );
-            }
-            if (command.kind === "open-order-work") {
-              const task = await this.subject.customerWork.openWorkspaceOrder({
-                ...command.order,
-                actorId,
-                canManageTasks,
-              });
-              await this.assertTaskAccess(task, actorId, canManageTasks);
-              await this.attachTaskParticipants(actorId, task, participantIds);
-              return { kind: command.kind, data: { id: task.id } };
-            }
-            const { operation, ...scope } = command.work;
-            const work = this.subject.customerWork;
-            const result =
-              operation === "ask"
-                ? await work.execute(actorId, { ...scope, operation })
-                : await work.execute(actorId, {
-                    ...scope,
-                    operation,
-                    selection: { quantity: 1 },
-                  });
-            const task = await this.subject.modules.crm.task.get({
-              storeId,
-              taskId: result.taskId,
-            });
-            return {
-              kind: command.kind,
-              data: await this.attachTaskParticipants(
-                actorId,
-                task,
-                participantIds,
-              ),
-            };
-          },
-        );
-      }
-      case "fulfill": {
-        const data = await this.subject.orderWork.fulfill(
-          actorId,
-          command.fulfillment,
-        );
-        return { kind: command.kind, data };
-      }
-      case "save-funnel-stage": {
-        const { storeId, stage } = command.funnel;
-        const options = await this.options(actorId, storeId, false);
-        const saved =
-          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.edit(
-            command,
-            actorId,
-            {
-              validateStage: async (definition, previous) =>
-                this.validateFunnelStages(
-                  definition,
-                  previous,
-                  options,
-                  previous.kind,
-                  stage.id,
-                ),
-            },
-          );
-        return { kind: command.kind, data: saved };
-      }
-      case "save-funnel-settings": {
-        const { storeId } = command.funnel;
-        const options = await this.options(actorId, storeId, false);
-        const saved =
-          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.edit(
-            command,
-            actorId,
-            {
-              validateStage: async (definition, previous) =>
-                this.validateFunnelStages(
-                  definition,
-                  previous,
-                  options,
-                  previous.kind,
-                ),
-            },
-          );
-        return { kind: command.kind, data: saved };
-      }
-      case "move-funnel-stage":
-      case "delete-funnel-stage": {
-        const { storeId } = command.funnel;
-        await this.access(actorId, storeId);
-        const saved =
-          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.edit(
-            command,
-            actorId,
-            {
-              onMigrated: async (taskId, stage) => {
-                const task = await crm.task.get({ storeId, taskId });
-                const assigned = stage.defaultAssigneeSubjectId
-                  ? await this.subject.customerWork.assignStageEmployee(
-                      task,
-                      stage,
-                      undefined,
-                      "migration",
-                    )
-                  : task;
-                await this.subject.customerWork.queueStageEntry(assigned);
-              },
-            },
-          );
-        return { kind: command.kind, data: saved };
-      }
-      case "save": {
-        const funnel = command.funnel;
-        const options = await this.options(actorId, funnel.storeId, false);
-        const current = funnel.funnelId
-          ? await this.subject.modules.ecommerce.storesToCrmModuleFunnels.get(
-              funnel.storeId,
-              funnel.funnelId,
-            )
-          : undefined;
-        this.validateFunnelStages(
-          funnelDefinitionSchema.parse(funnel.definition),
-          current,
-          options,
-          funnel.kind,
-        );
-        const saved =
-          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.save({
-            ...funnel,
-            bindings: current?.bindings,
-          });
-        return { kind: command.kind, data: saved };
-      }
-      case "transition": {
-        const { reason, evidence, ...input } = command.transition;
-        await this.access(actorId, input.storeId);
-        const work = this.subject.customerWork;
-        const { task, resumed } = await crm.task.withTask(
-          input,
-          async (current) => {
-            this.assertWorkspaceTask(current);
-            const funnel = await crm.task.getFunnel(input);
-            if (
-              funnel.kind === "individual-service" &&
-              (current.assigneeKind !== "human" ||
-                current.assigneeId !== actorId ||
-                !(await this.serviceChatManager(actorId, current)))
-            ) {
-              throw new Error(
-                "Permission error. Take over the task chat before changing its stage",
-              );
-            }
-            if (current.revision === input.expectedRevision) {
-              if (
-                current.expectedEvent &&
-                current.expectedEvent !== "message"
-              ) {
-                throw new Error(
-                  "Forbidden error. This stage requires evidence from the owning domain",
-                );
-              }
-              const stage = funnel.definition.stages.find(
-                (candidate) => candidate.id === current.stageId,
-              );
-              if (stage?.evidenceInstruction && !evidence) {
-                throw new Error("Validation error. Stage evidence is required");
-              }
-            }
-            const transitioned = await crm.task.transition({
-              ...input,
-              actorId,
-              actorKind: "manager",
-              evidence: {
-                kind: "manual",
-                reason: [reason, evidence].filter(Boolean).join("\n"),
-              },
-            });
-            if (
-              funnel.kind === "individual-service" ||
-              transitioned.stageId === current.stageId
-            ) {
-              return { task: transitioned, resumed: false };
-            }
-            const nextStage = funnel.definition.stages.find(
-              ({ id }) => id === transitioned.stageId,
-            );
-            let assigned = transitioned;
-            if (nextStage) {
-              assigned = await work.assignStageEmployee(
-                transitioned,
-                nextStage,
-              );
-              if (assigned.orderId) {
-                const queued = await work.queueStageEntry(assigned);
-                return { task: queued ?? assigned, resumed: Boolean(queued) };
-              }
-            }
-            return this.resumeAfterAssignment(transitioned, assigned, actorId);
-          },
-        );
-        if (resumed) {
-          work.wakePendingWork(task.id);
-        }
-        const [data] = await this.taskRows([task]);
-        return { kind: command.kind, data };
-      }
-      case "assign": {
-        const assignment = command.assignment;
-        await this.access(actorId, assignment.storeId);
-        const work = this.subject.customerWork;
-        const { task, resumed } = await crm.task.withTask(
-          assignment,
-          async (current) => {
-            await this.access(actorId, current.storeId);
-            this.assertWorkspaceTask(current);
-            if (current.status === "closed") {
-              throw new Error("Conflict error. The task is closed");
-            }
-            const funnel = await crm.task.getFunnel(assignment);
-            const channel = await work.workspaceChannel(current);
-            const candidates = await this.assignmentCandidates(
-              actorId,
-              current,
-              channel,
-              funnel.kind,
-            );
-            const participant = candidates.find(
-              (person) => person.id === assignment.assigneeId,
-            );
-            if (!participant) {
-              throw new Error(
-                "Permission error. The assignee must be available for this task",
-              );
-            }
-            if (
-              funnel.kind === "individual-service" &&
-              assignment.assigneeId === current.assigneeId &&
-              assignment.expectedRevision === current.revision
-            ) {
-              return { task: current, resumed: false };
-            }
-            const assigneeKind = participant.kind;
-            const stage = funnel.definition.stages.find(
-              ({ id }) => id === current.stageId,
-            );
-            const resumeStage =
-              current.assigneeKind === "human" &&
-              current.assigneeId !== assignment.assigneeId &&
-              (funnel.kind === "individual-service"
-                ? current.assignedAgentId
-                : stage?.defaultAssigneeSubjectId) === assignment.assigneeId;
-            const assigned = await crm.task.assign(
-              {
-                ...assignment,
-                actorId,
-                assigneeKind,
-              },
-              "manager",
-              resumeStage ? "stage" : undefined,
-            );
-            if (channel && assigneeKind === "human") {
-              const profileId =
-                participant.profileId ??
-                (await this.employees.ensureActorProfile(participant.id));
-              await new AssignmentCandidates(this.subject).attach(
-                channel.chatId,
-                profileId,
-                participant.id,
-              );
-            }
-            await work.ensureAssignedAgentInThread(assigned);
-            return this.resumeAfterAssignment(current, assigned, actorId);
-          },
-        );
-        if (resumed) {
-          work.wakePendingWork(task.id);
-        }
-        const [data] = await this.taskRows([task]);
-        return { kind: command.kind, data };
-      }
+  async lockFunnelAccess(actorId: string, storeId: string) {
+    await this.subject.module.subjectsToEcommerceModuleStores.lockMemberships(
+      actorId,
+      [storeId],
+    );
+    await this.access(actorId, storeId);
+  }
+
+  async assertEmployeeOwner(actorId: string, storeId: string) {
+    if (!(await this.isStoreOwner(actorId, storeId)))
+      throw new Error("Permission error. Store ownership is required");
+  }
+  async assertTaskScope(actorId: string, storeId: string, taskId: string) {
+    const { canManageTasks } = await this.taskAccess(actorId, storeId);
+    const task = await this.subject.modules.crm.task.get({ storeId, taskId });
+    await this.assertTaskAccess(task, actorId, canManageTasks);
+    return task;
+  }
+  async storeFunnel(storeId: string, funnelId: string) {
+    return this.subject.modules.ecommerce.storesToCrmModuleFunnels.get(
+      storeId,
+      funnelId,
+    );
+  }
+  async assertStage(storeId: string, funnelId: string, stageId: string) {
+    const funnel = await this.storeFunnel(storeId, funnelId);
+    if (!funnel.definition.stages.some((stage) => stage.id === stageId)) {
+      throw new Error(
+        "Not Found error. The stage does not belong to this funnel",
+      );
     }
+  }
+
+  async assertWorkspaceOrder(storeId: string, orderId: string) {
+    const links = await this.subject.modules.ecommerce.storesToOrders.find(
+      criteria({ storeId, orderId }),
+    );
+    if (
+      !links.some((row) => row.storeId === storeId && row.orderId === orderId)
+    )
+      throw new Error("Not Found error. Order is unavailable in this store");
+  }
+  async assertOffer(storeId: string, offerId: string) {
+    const offer =
+      await this.subject.modules.ecommerce.storesToProducts.findById({
+        id: offerId,
+      });
+    if (!offer || offer.storeId !== storeId)
+      throw new Error("Not Found error. Offer is unavailable in this store");
+  }
+  async checkParticipants(
+    actorId: string,
+    storeId: string,
+    participantIds: string[],
+  ) {
+    const { canManageTasks } = await this.taskAccess(actorId, storeId);
+    if (participantIds.some((id) => id !== actorId) && !canManageTasks)
+      throw new Error(
+        "Permission error. Managing task participants requires a store manager",
+      );
+    return canManageTasks;
+  }
+  async createEmployee(
+    actorId: string,
+    input: ICrmWorkspaceInputs["createEmployee"],
+  ) {
+    return new CreateEmployee(this).execute(actorId, input);
+  }
+  async setEmployeeWorkWallet(
+    actorId: string,
+    input: ICrmWorkspaceInputs["setEmployeeWorkWallet"],
+  ) {
+    return new SetEmployeeWorkWallet(this).execute(actorId, input);
+  }
+  async openEmployeeChat(
+    actorId: string,
+    input: ICrmWorkspaceInputs["openEmployeeChat"],
+  ) {
+    return new OpenEmployeeChat(this).execute(actorId, input);
+  }
+  async createEmployeeThread(
+    actorId: string,
+    input: ICrmWorkspaceInputs["createEmployeeThread"],
+  ) {
+    return new CreateEmployeeThread(this).execute(actorId, input);
+  }
+  async joinTaskChat(
+    actorId: string,
+    input: ICrmWorkspaceInputs["joinTaskChat"],
+  ) {
+    return new JoinTaskChat(this).execute(actorId, input);
+  }
+  async openOrderWork(
+    actorId: string,
+    input: ICrmWorkspaceInputs["openOrderWork"],
+  ) {
+    return new OpenOrderWork(this).execute(actorId, input);
+  }
+  async askOffer(actorId: string, input: ICrmWorkspaceInputs["askOffer"]) {
+    return new AskOffer(this).execute(actorId, input);
+  }
+  async addOffer(actorId: string, input: ICrmWorkspaceInputs["addOffer"]) {
+    return new AddOffer(this).execute(actorId, input);
+  }
+  async fulfill(actorId: string, input: ICrmWorkspaceInputs["fulfill"]) {
+    return new Fulfill(this).execute(actorId, input);
+  }
+  async createFunnel(
+    actorId: string,
+    input: ICrmWorkspaceInputs["createFunnel"],
+  ) {
+    return new CreateFunnel(this).execute(actorId, input);
+  }
+  async saveFunnelSettings(
+    actorId: string,
+    input: ICrmWorkspaceInputs["saveFunnelSettings"],
+  ) {
+    return new SaveFunnelSettings(this).execute(actorId, input);
+  }
+  async createFunnelStage(
+    actorId: string,
+    input: ICrmWorkspaceInputs["createFunnelStage"],
+  ) {
+    return new CreateFunnelStage(this).execute(actorId, input);
+  }
+  async updateFunnelStage(
+    actorId: string,
+    input: ICrmWorkspaceInputs["updateFunnelStage"],
+  ) {
+    return new UpdateFunnelStage(this).execute(actorId, input);
+  }
+  async moveFunnelStage(
+    actorId: string,
+    input: ICrmWorkspaceInputs["moveFunnelStage"],
+  ) {
+    return new MoveFunnelStage(this).execute(actorId, input);
+  }
+  async deleteFunnelStage(
+    actorId: string,
+    input: ICrmWorkspaceInputs["deleteFunnelStage"],
+  ) {
+    return new DeleteFunnelStage(this).execute(actorId, input);
+  }
+  async transition(actorId: string, input: ICrmWorkspaceInputs["transition"]) {
+    return new Transition(this).execute(actorId, input);
+  }
+  async assign(actorId: string, input: ICrmWorkspaceInputs["assign"]) {
+    return new Assign(this).execute(actorId, input);
   }
 }

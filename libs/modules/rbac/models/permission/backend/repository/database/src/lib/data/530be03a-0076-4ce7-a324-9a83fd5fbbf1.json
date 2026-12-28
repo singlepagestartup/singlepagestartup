@@ -1,0 +1,10 @@
+{
+  "id": "530be03a-0076-4ce7-a324-9a83fd5fbbf1",
+  "createdAt": "2026-12-28T00:22:12.751Z",
+  "updatedAt": "2026-12-28T00:22:12.751Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/agents/[agentSubjectId]/provider-connections",
+  "deletedAt": null
+}

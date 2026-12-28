@@ -98,7 +98,6 @@ export interface IPublicationCreateInput extends IPublicationFields {
 
 export interface IPublicationWidgetInput {
   caption?: Partial<TLocalizedText>;
-  placementId?: string;
   orderIndex: number;
   title: IArticleContentInput["title"];
   description: IArticleContentInput["description"];
@@ -523,7 +522,6 @@ export const publicationWidgetSchema = z
   .strictObject({
     title: content.title.optional(),
     description: content.description.optional(),
-    placementId: uuid.optional(),
     caption: z
       .strictObject({
         ru: z.string().max(300).optional(),

@@ -1,0 +1,10 @@
+{
+  "id": "c5cbad13-fcd1-402d-a297-e03d41ce8a95",
+  "createdAt": "2026-12-28T00:22:13.979Z",
+  "updatedAt": "2026-12-28T00:22:13.979Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/profiles/[targetSocialModuleProfileId]/skills",
+  "deletedAt": null
+}

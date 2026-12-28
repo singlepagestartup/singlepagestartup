@@ -1,0 +1,10 @@
+{
+  "id": "44f9b104-1f3b-4fde-b59f-dc352478bf37",
+  "createdAt": "2026-12-28T00:22:13.979Z",
+  "updatedAt": "2026-12-28T00:22:13.979Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/profiles/[targetSocialModuleProfileId]",
+  "deletedAt": null
+}

@@ -36,6 +36,7 @@ export class Service implements IRecordAccess {
       row.variant !== "bank-price" &&
       !(route === articleRoute && row.variant === "hidden") &&
       row.variant !== "private" &&
+      row.variant !== "publication-owner" &&
       row.variant !== "publication-private" &&
       row.variant !== "publication-private-download" &&
       row.variant !== "publication-protected"

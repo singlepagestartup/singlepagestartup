@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { WalletPayments } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/order/WalletPayments";
 import { OrderContents } from "./OrderContents";
@@ -186,7 +187,7 @@ function OrderDetailView({
           storeSlug={store.slug}
         />
       </section>
-      {store.canReadCosts && (
+      {storeMembership(store).finance && (
         <WalletPayments
           subjectId={subjectId}
           orderId={orderId}
@@ -260,7 +261,7 @@ export function ClientComponent({
       section="orders"
     >
       {(session) =>
-        session.access?.store.canManageTasks ? (
+        session.access && storeMembership(session.access.store).manager ? (
           <OrderDetailReader
             key={`${session.access.subjectId}:${ecommerceModuleStore.id}:${ecommerceModuleOrderId}`}
             store={session.access.store}

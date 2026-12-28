@@ -1,5 +1,9 @@
 import type { IChatMessage } from "@sps/social/models/message/sdk/model";
-import { route, serverHost } from "@sps/rbac/models/subject/sdk/model";
+import {
+  route,
+  serverHost,
+  crmWorkspaceRoutes,
+} from "@sps/rbac/models/subject/sdk/model";
 import type { IPage } from "@sps/crm/models/funnel/sdk/model";
 import type {
   ICrmWorkspaceConversation,
@@ -30,8 +34,8 @@ import type {
   ICrmWorkspaceTaskDetail,
   ICrmWorkspaceTaskDetailQuery,
   ICrmWorkspaceTaskQuery,
-  TCrmWorkspaceCommand,
-  TCrmWorkspaceCommandResult,
+  ICrmWorkspaceInputs,
+  ICrmWorkspaceResults,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import {
   responsePipe,
@@ -52,11 +56,12 @@ type TParams = Record<string, string | number | boolean | undefined>;
 async function request<T>(
   path: string,
   props: IRequest<TParams | undefined>,
-  data?: TCrmWorkspaceCommand | FormData,
+  data?: object,
+  method = "POST",
 ): Promise<T> {
   const res = await fetch(
     workspaceUrl(path, props),
-    requestOptions(props, data),
+    requestOptions(props, data, method),
   );
   const json = await responsePipe<{ data: T }>({ res });
   return transformResponseItem<T>(json);
@@ -76,7 +81,8 @@ function workspaceUrl(path: string, props: IRequest<TParams | undefined>) {
 
 function requestOptions(
   props: IRequest<TParams | undefined>,
-  data?: TCrmWorkspaceCommand | FormData,
+  data?: object,
+  method = "POST",
 ): NextRequestOptions {
   const headers = new Headers(props.options?.headers);
   headers.set("Cache-Control", "no-store");
@@ -90,18 +96,35 @@ function requestOptions(
   };
 
   if (data) {
-    requestOptions.method = "POST";
+    requestOptions.method = method;
     if (data instanceof FormData) {
       requestOptions.body = data;
     } else {
       headers.set("Content-Type", "application/json");
       requestOptions.body = JSON.stringify({ data });
     }
+  } else if (method === "DELETE") {
+    requestOptions.method = "DELETE";
+    delete requestOptions.body;
   } else {
     headers.set("X-SPS-Consistency", "1");
   }
 
   return requestOptions;
+}
+
+function write<K extends keyof ICrmWorkspaceInputs>(operation: {
+  method: string;
+  path: (data: ICrmWorkspaceInputs[K]) => string;
+  body: (data: ICrmWorkspaceInputs[K]) => object;
+}) {
+  return (props: IRequest & { data: ICrmWorkspaceInputs[K] }) =>
+    request<ICrmWorkspaceResults[K]>(
+      operation.path(props.data),
+      props,
+      operation.body(props.data),
+      operation.method,
+    );
 }
 
 async function requestFile(
@@ -217,6 +240,43 @@ export const crmWorkspace = {
       maxBytes?: number;
     },
   ) => requestFile("artifact", { ...props, params: { ...props.params } }),
-  command: (props: IRequest & { data: TCrmWorkspaceCommand }) =>
-    request<TCrmWorkspaceCommandResult>("command", props, props.data),
+  createEmployee: write<"createEmployee">(crmWorkspaceRoutes.createEmployee),
+  setEmployeeWorkWallet: write<"setEmployeeWorkWallet">(
+    crmWorkspaceRoutes.setEmployeeWorkWallet,
+  ),
+  openEmployeeChat: write<"openEmployeeChat">(
+    crmWorkspaceRoutes.openEmployeeChat,
+  ),
+  createEmployeeThread: write<"createEmployeeThread">(
+    crmWorkspaceRoutes.createEmployeeThread,
+  ),
+  joinTaskChat: write<"joinTaskChat">(crmWorkspaceRoutes.joinTaskChat),
+  openOrderWork: write<"openOrderWork">(crmWorkspaceRoutes.openOrderWork),
+  askOffer: write<"askOffer">(crmWorkspaceRoutes.askOffer),
+  addOffer: write<"addOffer">(crmWorkspaceRoutes.addOffer),
+  fulfill: write<"fulfill">(crmWorkspaceRoutes.fulfill),
+  createFunnel: write<"createFunnel">(crmWorkspaceRoutes.createFunnel),
+  saveFunnelSettings: write<"saveFunnelSettings">(
+    crmWorkspaceRoutes.saveFunnelSettings,
+  ),
+  createFunnelStage: write<"createFunnelStage">(
+    crmWorkspaceRoutes.createFunnelStage,
+  ),
+  updateFunnelStage: write<"updateFunnelStage">(
+    crmWorkspaceRoutes.updateFunnelStage,
+  ),
+  moveFunnelStage: write<"moveFunnelStage">(crmWorkspaceRoutes.moveFunnelStage),
+  deleteFunnelStage: (
+    props: IRequest & { data: ICrmWorkspaceInputs["deleteFunnelStage"] },
+  ) => {
+    const operation = crmWorkspaceRoutes.deleteFunnelStage;
+    return request<ICrmWorkspaceResults["deleteFunnelStage"]>(
+      operation.path(props.data),
+      { ...props, params: operation.query(props.data) },
+      undefined,
+      operation.method,
+    );
+  },
+  transition: write<"transition">(crmWorkspaceRoutes.transition),
+  assign: write<"assign">(crmWorkspaceRoutes.assign),
 };

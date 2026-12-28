@@ -9,7 +9,10 @@ import {
 } from "@testing-library/react";
 import { stageSchema } from "@sps/crm/models/stage/sdk/model";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { ICrmWorkspaceFunnel } from "@sps/rbac/models/subject/sdk/model";
+import type {
+  ICrmWorkspaceFunnel,
+  ICrmWorkspaceInputs,
+} from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 import type { ReactNode } from "react";
 import { Component as Create } from "./create";
@@ -79,14 +82,39 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       useFunnels: jest.fn(),
       useFunnel: jest.fn(),
       useDetail: jest.fn(),
-      useCommand: jest.fn(),
+      useCreateFunnel: jest.fn(),
+      useSaveFunnelSettings: jest.fn(),
+      useCreateFunnelStage: jest.fn(),
+      useUpdateFunnelStage: jest.fn(),
+      useMoveFunnelStage: jest.fn(),
+      useDeleteFunnelStage: jest.fn(),
     },
   },
 }));
 
 const workspace = jest.mocked(subjectApi.crmWorkspace);
-type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];
-const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();
+type TWrite =
+  | { kind: "save"; funnel: ICrmWorkspaceInputs["createFunnel"] }
+  | {
+      kind: "save-funnel-settings";
+      funnel: ICrmWorkspaceInputs["saveFunnelSettings"];
+    }
+  | {
+      kind: "save-funnel-stage";
+      funnel: ICrmWorkspaceInputs["updateFunnelStage"];
+    }
+  | {
+      kind: "move-funnel-stage";
+      funnel: ICrmWorkspaceInputs["moveFunnelStage"];
+    }
+  | {
+      kind: "delete-funnel-stage";
+      funnel: ICrmWorkspaceInputs["deleteFunnelStage"];
+    };
+const execute = jest.fn<
+  Promise<{ kind: TWrite["kind"]; data: ICrmWorkspaceFunnel }>,
+  [TWrite]
+>();
 function showFunnel(data: ICrmWorkspaceFunnel) {
   workspace.useFunnel.mockReturnValue({
     data,
@@ -229,9 +257,30 @@ beforeEach(() => {
   workspace.useDetail.mockReturnValue(
     {} as ReturnType<typeof workspace.useDetail>,
   );
-  workspace.useCommand.mockReturnValue({
-    mutateAsync: execute,
-  } as unknown as ReturnType<typeof workspace.useCommand>);
+  workspace.useCreateFunnel.mockReturnValue({
+    mutateAsync: (funnel: ICrmWorkspaceInputs["createFunnel"]) =>
+      execute({ kind: "save", funnel }),
+  } as unknown as ReturnType<typeof workspace.useCreateFunnel>);
+  workspace.useSaveFunnelSettings.mockReturnValue({
+    mutateAsync: (funnel: ICrmWorkspaceInputs["saveFunnelSettings"]) =>
+      execute({ kind: "save-funnel-settings", funnel }),
+  } as unknown as ReturnType<typeof workspace.useSaveFunnelSettings>);
+  workspace.useCreateFunnelStage.mockReturnValue({
+    mutateAsync: (funnel: ICrmWorkspaceInputs["createFunnelStage"]) =>
+      execute({ kind: "save-funnel-stage", funnel }),
+  } as unknown as ReturnType<typeof workspace.useCreateFunnelStage>);
+  workspace.useUpdateFunnelStage.mockReturnValue({
+    mutateAsync: (funnel: ICrmWorkspaceInputs["updateFunnelStage"]) =>
+      execute({ kind: "save-funnel-stage", funnel }),
+  } as unknown as ReturnType<typeof workspace.useUpdateFunnelStage>);
+  workspace.useMoveFunnelStage.mockReturnValue({
+    mutateAsync: (funnel: ICrmWorkspaceInputs["moveFunnelStage"]) =>
+      execute({ kind: "move-funnel-stage", funnel }),
+  } as unknown as ReturnType<typeof workspace.useMoveFunnelStage>);
+  workspace.useDeleteFunnelStage.mockReturnValue({
+    mutateAsync: (funnel: ICrmWorkspaceInputs["deleteFunnelStage"]) =>
+      execute({ kind: "delete-funnel-stage", funnel }),
+  } as unknown as ReturnType<typeof workspace.useDeleteFunnelStage>);
 });
 
 it("uses the routed widget's presentation and links to the saved funnel slug", () => {
@@ -310,7 +359,10 @@ it("saves the routed funnel revision without asking the owner to select products
 
   const nameInput = screen.getByRole("textbox", { name: "Название воронки" });
   expect(nameInput).toHaveValue(funnel.name);
-  expect(nameInput.closest('[data-model="funnel"]')).toHaveAttribute("data-id", funnel.id);
+  expect(nameInput.closest('[data-model="funnel"]')).toHaveAttribute(
+    "data-id",
+    funnel.id,
+  );
   expect(screen.queryByText("Товары воронки")).not.toBeInTheDocument();
   fireEvent.change(nameInput, {
     target: { value: name },

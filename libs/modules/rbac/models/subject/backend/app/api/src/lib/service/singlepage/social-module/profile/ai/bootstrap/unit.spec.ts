@@ -32,7 +32,6 @@ describe("AI profile bootstrap identity", () => {
       ...data,
     }));
     const profileFind = jest.fn().mockResolvedValue([]);
-    const ensureKnowledgeAccess = jest.fn();
     const service = new Service({
       findSubjects: jest.fn().mockResolvedValue([]),
       social: {
@@ -42,7 +41,6 @@ describe("AI profile bootstrap identity", () => {
       subjectsToSocialModuleProfiles: {
         find: jest.fn().mockResolvedValue([]),
       } as any,
-      ensureKnowledgeAccess,
     });
     const result = await service.execute({
       ownerRbacSubject: { id: "owner", variant: "default" } as any,
@@ -78,10 +76,15 @@ describe("AI profile bootstrap identity", () => {
         },
       }),
     );
-    expect(ensureKnowledgeAccess).toHaveBeenCalledWith({
-      ownerRbacSubjectId: "owner",
-      socialModuleProfileId: "profile",
-    });
+    expect(mockSubjectProfileCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          subjectId: "owner",
+          socialModuleProfileId: "profile",
+          variant: "assistant",
+        },
+      }),
+    );
     expect(mockProfileChatCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { profileId: "profile", chatId: "chat-1", variant: "default" },
@@ -106,7 +109,6 @@ describe("AI profile bootstrap identity", () => {
       subjectsToSocialModuleProfiles: {
         find: jest.fn().mockResolvedValue([]),
       } as any,
-      ensureKnowledgeAccess: jest.fn(),
     });
     await service.execute({
       ownerRbacSubject: { id: "owner", variant: "default" } as any,
@@ -144,7 +146,6 @@ describe("AI profile bootstrap identity", () => {
           },
         ]),
       } as any,
-      ensureKnowledgeAccess: jest.fn(),
     });
     await expect(
       service.execute({

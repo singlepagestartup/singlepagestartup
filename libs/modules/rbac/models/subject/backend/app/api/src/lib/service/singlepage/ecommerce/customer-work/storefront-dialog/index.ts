@@ -8,7 +8,7 @@ import {
   readStorefrontDialogButtons,
   storefrontDialogIntent,
   readStorefrontOrderButtons,
-  readStorefrontOrderCallback,
+  storefrontDialogProduct,
   type IStorefrontConversation,
   type IAttachedProductReference,
   type TStorefrontDialogTurn,
@@ -351,13 +351,7 @@ export class Service {
     }
     if (turn.kind === "button") {
       const origin = await this.buttonOrigin(customerId, turn, ctx);
-      const productId =
-        readStorefrontOrderCallback(turn.value) ??
-        uuid.safeParse(
-          turn.value.startsWith("sf:order:")
-            ? turn.value.slice("sf:order:".length)
-            : undefined,
-        ).data;
+      const productId = storefrontDialogProduct(turn.value);
       if (productId) {
         if (!isStorefrontConsultation(origin.task)) {
           throw new Error("Conflict error. This order action is unavailable");
@@ -814,7 +808,7 @@ export class Service {
       };
     }
     if (earlier.length) {
-      const notes = earlier.toReversed().map(({ text }) => {
+      const notes = [...earlier].reverse().map(({ text }) => {
         const note = text?.replace(/\s+/gu, " ") || copy.attachment;
         return `• ${note.length > 180 ? `${note.slice(0, 180).trimEnd()}…` : note}`;
       });

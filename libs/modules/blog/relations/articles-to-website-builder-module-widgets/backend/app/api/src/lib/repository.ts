@@ -92,7 +92,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   /** A hidden placement still needs its widget on restore. Check every
    * registered placement under the widget lock, including other modules. */
-  async isExclusivePlacement(widgetId: string) {
+  async isExclusivePlacement(
+    widgetId: string,
+    owner?: { route: string; id: string },
+  ) {
     if (await this.hasLogicalReference(Widget, widgetId)) return false;
     const placements = await this.db.execute<{
       topic: string;
@@ -131,12 +134,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
         });
       }
     }
-    const checks = placements.map(
-      (row) => sql`
-      select 1 from ${sql.identifier(row.schema_name)}.${sql.identifier(row.table_name)}
-      where ${sql.identifier(row.column_name)} = ${widgetId}
-    `,
-    );
+    const checks = placements.map((row) => {
+      const route = "/api/" + row.topic.replaceAll(".", "/");
+      const excludeOwner =
+        owner?.route === route ? sql` and id <> ${owner.id}` : sql.empty();
+      return sql`
+        select 1 from ${sql.identifier(row.schema_name)}.${sql.identifier(row.table_name)}
+        where ${sql.identifier(row.column_name)} = ${widgetId}${excludeOwner}
+      `;
+    });
     const rows = await this.db.execute(sql`
       ${sql.join(checks, sql` union all `)} limit 2
     `);

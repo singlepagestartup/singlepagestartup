@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { directoryModels, directoryVariants } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
@@ -257,7 +258,7 @@ export function ClientComponent({
             storeId={props.ecommerceModuleStore.id}
             kind={kind}
             language={props.language}
-            canCreate={session.access.store.canManageCatalog === true}
+            canCreate={storeMembership(session.access.store).owner}
           />
         ) : (
           <StoreSectionStatus

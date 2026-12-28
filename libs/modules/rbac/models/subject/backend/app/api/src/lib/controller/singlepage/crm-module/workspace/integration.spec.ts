@@ -77,7 +77,7 @@ async function scenario(
   }
 }
 
-it("lets an administrator open a store by exact slug outside the first 100 results", () =>
+it("lists stores granted to an administrator and opens a linked store beyond the first page", () =>
   scenario(async (subject) => {
     const admin = await subject.create({ data: {} });
     jest
@@ -93,25 +93,31 @@ it("lets an administrator open a store by exact slug outside the first 100 resul
       )
       .returning();
     const client = directory(subject, admin.id);
-    const list = await client.stores();
-    expect(list).toHaveLength(100);
-    expect(list[0]).toMatchObject({
-      productCount: expect.any(Number),
-      employeeCount: expect.any(Number),
+    expect(await client.stores()).toEqual([]);
+    expect(await client.stores(stores[0].slug)).toEqual([]);
+    const hidden = stores[100];
+    const links = subject.module.subjectsToEcommerceModuleStores;
+    await links.create({
+      data: {
+        subjectId: admin.id,
+        ecommerceModuleStoreId: hidden.id,
+        variant: "owner",
+      },
     });
-    const hidden = stores.find(
-      (store) => !list.some((row) => row.id === store.id),
-    )!;
+    expect(await client.stores()).toEqual([
+      expect.objectContaining({
+        id: hidden.id,
+        productCount: expect.any(Number),
+        employeeCount: expect.any(Number),
+      }),
+    ]);
+    expect(await client.stores(stores[0].slug)).toEqual([]);
     await expect(client.stores(hidden.slug)).resolves.toMatchObject([
       {
         id: hidden.id,
         slug: hidden.slug,
         title: hidden.adminTitle,
-        canManageTasks: true,
-        canManageCatalog: true,
-        canManageEmployees: true,
-        canManageProviderSettings: false,
-        canReadCosts: true,
+        variants: ["owner"],
       },
     ]);
   }));
@@ -144,15 +150,13 @@ it("keeps worker, finance and owner rights scoped to the requested store and cal
       {
         id: first.id,
         slug: first.slug,
-        canReadCosts: true,
-        canManageEmployees: false,
-        canManageProviderSettings: false,
+        variants: ["crm-manager-finance"],
       },
     ]);
     await expect(client.stores(second.slug)).resolves.toMatchObject([
       {
         id: second.id,
-        canManageProviderSettings: true,
+        variants: ["owner"],
       },
     ]);
     await expect(client.stores(first.slug + "-missing")).resolves.toEqual([]);

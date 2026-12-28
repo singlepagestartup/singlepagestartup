@@ -70,7 +70,6 @@ function fixture() {
   const withStoreEmployeeLock = jest.fn(
     async (_actor: string, work: () => Promise<unknown>) => work(),
   );
-  const ensureProfileKnowledgeAccess = jest.fn().mockResolvedValue({});
   const owners = new Map<string, string>();
   const scopedPermissions = new Set<string>();
   const issueRecordPermissions = jest.fn(async (paths: readonly string[]) => {
@@ -95,7 +94,6 @@ function fixture() {
     chatOwnership,
     ...subjects,
     isAdmin: jest.fn(async (actor: string) => actor === admin),
-    socialModuleProfileKnowledgeAccessEnsure: ensureProfileKnowledgeAccess,
     protectedContent: {
       personalRoleId: async (id: string) => `role-${id}`,
       issueRecordPermissions,
@@ -134,7 +132,6 @@ function fixture() {
     chatsToThreads,
     grants,
     withStoreEmployeeLock,
-    ensureProfileKnowledgeAccess,
   };
 }
 
@@ -229,14 +226,6 @@ it("provisions one real employee and returns the same private thread on retries"
       variant: "default",
     }),
   ]);
-  expect(f.ensureProfileKnowledgeAccess).toHaveBeenCalledWith({
-    ownerRbacSubjectId: f.owner,
-    socialModuleProfileId: employee.profileId,
-    employeeChat: {
-      actorProfileId,
-      chatId: employee.chatId,
-    },
-  });
   await expect(
     f.service.scopeForChat(f.owner, chat as never, employee.threadId),
   ).resolves.toEqual({
@@ -326,6 +315,16 @@ it("keeps chats private to their authorized manager and excludes unlinked thread
   await expect(f.service.open(f.manager, employeeScope)).rejects.toThrow(
     "Permission error",
   );
+  await expect(f.service.open(f.admin, employeeScope)).rejects.toThrow(
+    "requires an owner",
+  );
+  await f.grants.create({
+    data: {
+      subjectId: f.admin,
+      ecommerceModuleStoreId: f.storeId,
+      variant: "owner",
+    },
+  });
   const adminChat = await f.service.open(f.admin, employeeScope);
   expect(adminChat).toMatchObject({
     id: employee.id,
@@ -354,7 +353,7 @@ it("keeps chats private to their authorized manager and excludes unlinked thread
   ).rejects.toThrow("Not Found error");
   await expect(
     f.service.open(f.admin, { ...employeeScope, storeId: f.otherStoreId }),
-  ).rejects.toThrow("Not Found error");
+  ).rejects.toThrow("Permission error");
   f.grants.records.splice(0, 1);
   await expect(
     f.service.scopeForChat(f.owner, ownerChat as never),
@@ -380,6 +379,16 @@ it("keeps the original thread as default and reopens each named thread within it
   await expect(f.service.createThread(f.manager, input)).rejects.toThrow(
     "Permission error",
   );
+  await expect(f.service.createThread(f.admin, input)).rejects.toThrow(
+    "requires an owner",
+  );
+  await f.grants.create({
+    data: {
+      subjectId: f.admin,
+      ecommerceModuleStoreId: f.storeId,
+      variant: "owner",
+    },
+  });
   const other = await f.service.createThread(f.admin, input);
   expect(other.chatId).not.toBe(named.chatId);
   expect(other.threadId).not.toBe(named.threadId);

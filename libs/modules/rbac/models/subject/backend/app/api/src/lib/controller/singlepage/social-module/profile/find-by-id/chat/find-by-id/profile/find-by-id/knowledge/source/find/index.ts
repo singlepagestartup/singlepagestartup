@@ -27,30 +27,6 @@ export class Handler {
         );
       }
 
-      // Repair grants from versions that predate the scoped attachment routes.
-      const ownerId = c.req.param("id")!;
-      const ownership =
-        await this.service.module.subjectsToSocialModuleProfiles.find({
-          params: {
-            filters: {
-              and: [
-                { column: "subjectId", method: "eq", value: ownerId },
-                {
-                  column: "socialModuleProfileId",
-                  method: "eq",
-                  value: targetSocialModuleProfileId,
-                },
-                { column: "variant", method: "eq", value: "assistant" },
-              ],
-            },
-          },
-        });
-      if (ownership.length)
-        await this.service.socialModuleProfileKnowledgeAccessEnsure({
-          ownerRbacSubjectId: ownerId,
-          socialModuleProfileId: targetSocialModuleProfileId,
-        });
-
       const storeId = c.get("storeEmployeeTrainingStoreId");
       const page = parsePagination(c);
       const sourceIds = await findProfileKnowledgeSourceIds({

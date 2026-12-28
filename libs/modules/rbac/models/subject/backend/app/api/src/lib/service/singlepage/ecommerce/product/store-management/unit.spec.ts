@@ -82,9 +82,7 @@ function fixture() {
   ]);
   const storeGrant = {
     id: storeId,
-    canManageCatalog: true,
-    canReadCosts: true,
-    canManageTasks: true,
+    variants: ["owner"],
   };
   const stores = jest.fn().mockResolvedValue([storeGrant]);
   const findOffers = jest.fn().mockResolvedValue([offer]);
@@ -309,7 +307,9 @@ it("updates the selected funnel from a one-off service product in the active sto
   expect(
     modules.ecommerce.storesToProductsToCrmModuleFunnels.assign,
   ).toHaveBeenCalledWith({ ...scope, ...workflow });
-  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   await expect(
     f.service.update(f.actorId, scope, { workflow }),
   ).rejects.toThrow(/Permission/);
@@ -345,7 +345,9 @@ it("returns the scoped product with its prices and orders", async () => {
 
 it("labels a read-only offer's billing mode without returning other offer settings", async () => {
   const f = fixture();
-  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   f.findOffers.mockResolvedValue([
     {
       ...f.offer,
@@ -519,7 +521,9 @@ it("merges localized fields for a legacy single-store product and refuses a stal
 
 it("rejects product edits by a viewer and lets the owner change only the selected SKU's shared price", async () => {
   const f = fixture();
-  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   await expect(
     f.service.update(f.actorId, f.scope, { product: f.localizedEdit }),
   ).rejects.toThrow("description cannot be edited");
@@ -894,7 +898,9 @@ it("validates the final USD price before committing a metered offer update", asy
 
 it("rejects image uploads from a viewer before writing bytes", async () => {
   const f = fixture();
-  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   await expect(
     f.service.uploadImage(f.actorId, f.scope, new File([], "image.png")),
   ).rejects.toThrow("Product images cannot be edited for this store");

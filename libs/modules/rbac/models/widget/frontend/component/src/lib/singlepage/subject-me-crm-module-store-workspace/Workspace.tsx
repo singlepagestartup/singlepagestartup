@@ -9,7 +9,7 @@ import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
   ICrmWorkspaceTaskQuery,
-  TCrmWorkspaceCommand,
+  ICrmWorkspaceInputs,
 } from "@sps/rbac/models/subject/sdk/model";
 import { storeEmployeeHref } from "../subject/me/ecommerce-module/store/paths";
 import { StoreHeader } from "../subject/me/ecommerce-module/store/StoreHeader";
@@ -72,10 +72,7 @@ interface IMove extends RequestMove {
   task: ICrmWorkspaceTask;
 }
 
-type TMove = Extract<
-  TCrmWorkspaceCommand,
-  { kind: "transition" }
->["transition"];
+type TMove = ICrmWorkspaceInputs["transition"];
 
 export function Workspace({
   widgetId,
@@ -162,7 +159,7 @@ export function Workspace({
     id: subjectId,
     params: { storeId, taskId: conflictId ?? "", limit: 1 },
   });
-  const mutation = subjectApi.crmWorkspace.useCommand(subjectId);
+  const mutation = subjectApi.crmWorkspace.useTransition(subjectId);
   const records = useMemo(() => {
     if (!selectedFunnel || !selectedStore || isDenied(tasks.error)) return [];
     return (tasks.data?.items ?? []).map((task) =>
@@ -234,7 +231,7 @@ export function Workspace({
     setFailure("");
     setConflictId(undefined);
     try {
-      await mutation.mutateAsync({ kind: "transition", transition: input });
+      await mutation.mutateAsync(input);
       setMessage("Этап задачи обновлён.");
     } catch (error) {
       if ((error as { status?: number }).status === 409) {

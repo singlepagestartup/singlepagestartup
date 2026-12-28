@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../store-membership";
 import { Component as EcommerceModuleOrder } from "@sps/ecommerce/models/order/frontend/component";
 import { OrderColumns } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/Columns";
 import { Component as StoreManagementTable } from "@sps/shared-frontend-components/singlepage/store-management-table";
@@ -93,7 +94,7 @@ export function ClientComponent({
       section="orders"
     >
       {(session) =>
-        session.access?.store.canManageTasks ? (
+        session.access && storeMembership(session.access.store).manager ? (
           <OrderList
             key={`${session.access.subjectId}:${session.access.store.id}`}
             subjectId={session.access.subjectId}

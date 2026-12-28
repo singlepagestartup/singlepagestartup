@@ -45,14 +45,16 @@ export class Service {
     const links = await this.service.module.subjectsToIdentities.find({
       params: {
         filters: {
-          and: [
-            { column: "subjectId", method: "eq", value: subjectId },
-            { column: "identityId", method: "eq", value: identityId },
-          ],
+          and: [{ column: "identityId", method: "eq", value: identityId }],
         },
+        limit: 2,
       },
     });
-    if (!links.length) {
+    if (
+      links.length !== 1 ||
+      links[0].subjectId !== subjectId ||
+      links[0].variant !== "default"
+    ) {
       throw new Error(
         "Authorization error. The identity does not belong to this Subject",
       );

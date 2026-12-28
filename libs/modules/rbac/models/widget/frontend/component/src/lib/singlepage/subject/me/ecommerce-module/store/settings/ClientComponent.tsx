@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../store-membership";
 import { StoreSection, type IStoreSectionContentProps } from "../StoreSection";
 import { StoreSectionStatus } from "../StoreSectionStatus";
 import { StoreSettingsForm } from "./StoreSettingsForm";
@@ -18,7 +19,7 @@ export function ClientComponent({
       section="settings"
     >
       {(session) =>
-        session.access?.store.canManageCatalog ? (
+        session.access && storeMembership(session.access.store).owner ? (
           <StoreSettingsForm
             key={session.access.subjectId + ":" + ecommerceModuleStore.id}
             subjectId={session.access.subjectId}

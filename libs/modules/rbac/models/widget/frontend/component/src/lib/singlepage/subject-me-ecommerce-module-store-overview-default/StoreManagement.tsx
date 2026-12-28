@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../subject/me/ecommerce-module/store/store-membership";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { ArrowUpRight, Kanban, Package, ShoppingBag } from "lucide-react";
 import Link from "next/link";
@@ -197,9 +198,7 @@ export function StoreManagement({
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="overview"
-      canOpen={(store) =>
-        store.canManageCatalog || store.canManageTasks !== false
-      }
+      canOpen={(store) => storeMembership(store).manager}
     >
       {({ access }) =>
         access && (

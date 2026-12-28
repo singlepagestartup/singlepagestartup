@@ -170,6 +170,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
+  isExclusivePlacement(
+    widgetId: string,
+    owner?: { route: string; id: string },
+  ) {
+    return this.repository.isExclusivePlacement(widgetId, owner);
+  }
+
   updatePrivateTextWidget({
     articleId,
     placementId,
@@ -178,7 +185,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     subtitle,
     description,
     exclusive,
-  }: IPrivateTextWidget & { placementId: string; exclusive?: boolean }) {
+    owner,
+  }: IPrivateTextWidget & {
+    placementId: string;
+    exclusive?: boolean;
+    owner?: { route: string; id: string };
+  }) {
     return this.repository.inTransaction(async () => {
       const placement = await this.repository.updatePrivatePlacement({
         id: placementId,
@@ -194,6 +206,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         exclusive &&
         !(await this.repository.isExclusivePlacement(
           placement.websiteBuilderModuleWidgetId,
+          owner,
         ))
       ) {
         throw new Error("Conflict error. Article Widget is shared");
@@ -244,7 +257,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async removePrivatePlacements(articleId: string, placementIds: string[]) {
+  async removePrivatePlacements(
+    articleId: string,
+    placementIds: string[],
+    ownership?: { route: string; ownerIds: ReadonlyMap<string, string> },
+  ) {
     if (!placementIds.length) {
       return;
     }
@@ -256,7 +273,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       const widgets = this.modules.websiteBuilder.widget;
       for (const { id, widgetId } of placements) {
         await widgets.lockForPublication(widgetId);
-        const exclusive = await this.repository.isExclusivePlacement(widgetId);
+        const ownerId = ownership?.ownerIds.get(widgetId);
+        const owner =
+          ownerId && ownership
+            ? { route: ownership.route, id: ownerId }
+            : undefined;
+        const exclusive = await this.repository.isExclusivePlacement(
+          widgetId,
+          owner,
+        );
         await this.delete({ id });
         if (exclusive) {
           await widgets.removePublicationWidget(widgetId);

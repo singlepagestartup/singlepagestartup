@@ -66,7 +66,11 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       },
       isPending: false,
     }),
-    changeCustomerWork: () => ({
+    askCustomerWork: () => ({
+      isPending: false,
+      mutateAsync: mockChangeWork,
+    }),
+    addCustomerWork: () => ({
       isPending: false,
       mutateAsync: mockChangeWork,
     }),
@@ -270,7 +274,6 @@ it("opens a new thread for the exact offer while the saved cart hides configurat
   expect(mockChangeWork).toHaveBeenCalledWith({
     id: "subject",
     data: {
-      operation: "ask",
       operationKey: expect.any(String),
       storeId: "store-a",
       productId: "product",
@@ -417,7 +420,6 @@ it("books the pinned service offer and opens its order discussion", async () => 
   expect(mockChangeWork).toHaveBeenCalledWith({
     id: "subject",
     data: expect.objectContaining({
-      operation: "add",
       offerId: "offer-b",
       storeId: "store-a",
     }),
@@ -495,7 +497,6 @@ it("shows a localized wallet tariff and books a USD-metered service in chat", as
   expect(mockChangeWork).toHaveBeenCalledWith({
     id: "subject",
     data: expect.objectContaining({
-      operation: "add",
       offerId: "offer-a",
       selection: expect.objectContaining({ billingModuleCurrencyId: "usd" }),
     }),

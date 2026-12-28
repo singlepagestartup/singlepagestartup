@@ -1,3 +1,14 @@
+export type TChatSettingsOperation =
+  | "detail"
+  | "threads"
+  | "actions"
+  | "update-chat"
+  | "delete-chat"
+  | "members"
+  | "create-thread"
+  | "update-thread"
+  | "delete-thread";
+
 export type TChatHistory = "all" | "future";
 
 export const chatHistoryTopics = [

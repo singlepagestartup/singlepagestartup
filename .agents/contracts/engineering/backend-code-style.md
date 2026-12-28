@@ -130,6 +130,72 @@ where the contract matches. Avoid a second dispatch layer, grouped Startup
 classes and handlers that construct a second service registry. A project
 changing one action should edit only that action's override.
 
+### Management by relationship, reading by audience
+
+**Управление по принадлежности, чтение по аудитории.** Classify the
+operation by what the caller can do and which facts authorize it. The HTTP
+verb alone cannot answer either question.
+
+| User need                                                | Entry point                                             | Decision                                                                                                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read a published record, placement or public child       | Owning model or relation SDK, direct GET                | Global Permission for that read, including the complete response. Retain the guest cache.                                                         |
+| Read a subscriber block                                  | Same direct SDK read with the reader's session          | Exact GET for the placement, widget and each separately protected child. Grant the intended product roles and the author's personal reading role. |
+| Edit a publication, product, funnel or stage             | Specific RBAC Subject action                            | Route Permission, authenticated actor, active authority over the parent and the stored link to the requested child.                               |
+| Open a private work thread or send a reply               | Scoped Subject action                                   | Check the buyer, participant, current assignment or store relationship for this action. Check the task, chat, thread and message together.        |
+| Read a delivered artifact                                | Scoped order operation and authorized file delivery     | Verify the order, recipient, delivered artifact and file. Authorize metadata and bytes, including HEAD, independently.                            |
+| Perform operator maintenance or execute a background job | Administrative CRUD or the designated service operation | Verify the operator or service credential and the scope of the operation. Enforce domain constraints on every write path.                         |
+
+#### Public and restricted reads
+
+Keep public reads independent of Subject login. Use the owning SDK's `find`
+and `findById` through the normal API. `IsAuthorizedMiddleware` checks the
+HTTP Permission for these requests too. Keep login, owner-only middleware
+and personal data out of public responses. Do not fetch a mixed graph with
+a privileged key, filter it in the browser or replace a cacheable public read
+with an authenticated Subject endpoint. A guest page can render its public
+portion while a signed-in client requests a protected continuation separately.
+
+A collection grant allows discovery. Review metadata, counts, filters, exact
+record URLs, populated responses, files and nested relations separately.
+A placement and its target have different IDs. A role-less GET on the article
+opens its public fields, so store a placeholder there for restricted text.
+Publish a specific record with an exact GET. Attach the selected roles before
+exposing a protected record. An absent exact Permission can fall back to a
+wider template. Verify effective grants, including archived links and root
+access, against both installed data and the seed. Neither `variant` nor a
+hidden button authorizes a request.
+
+Use the same cache and Consistency dependencies as other readers. Include
+changes to the content, permissions, role assignments and relevant relations
+in revalidation. A short propagation delay for cached reads is acceptable.
+After revalidation a revoked reader must lose the protected result. A guest
+must never receive another session's data. Recheck authority for every write
+and replay without relying on a cached page or a previous quote.
+
+#### Management and participation
+
+Use the [Subject action rules](#one-action-one-route-one-permission). A
+template grants entry to an operation. Check the actor, active parent
+relationship and each child in small, separately overridable policies.
+Recheck mutable facts inside the transaction. Never accept a GET grant,
+a purchase, a supplied parent ID or a former creator's ID as proof of
+authority to edit. Keep explicit administration on its own API. A project
+administrator using a store owner's route must satisfy that route's checks.
+
+For an existing article block, confirm the author's profile, the managed
+article, the placement and the authority to change its widget. A shared
+widget also affects other placements. Reject an in-place edit when the
+author cannot control the whole change. A purchased role or personal GET
+lets its holder read the block. Changing the audience is a separate
+decision. Preserve independently assigned grants on unrelated edits.
+
+A paid service illustrates why a private GET can require a Subject. The
+buyer may read the delivered result and write to the order conversation.
+Editing the seller's process requires the relationship to the store.
+An assigned agent can execute the authorized stage. A message reference
+alone cannot authorize a different task or attachment. See the
+[worked example](../../../libs/modules/rbac/README.md#paid-service-example).
+
 ### Ownership and purchased access
 
 For management, follow the active relationships from the signed-in Subject

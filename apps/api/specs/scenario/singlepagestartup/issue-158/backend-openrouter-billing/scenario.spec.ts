@@ -3,9 +3,7 @@ import Decimal from "decimal.js";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
-import {
-  withConsistencyDatabase,
-} from "@sps/shared-backend-api";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import {
   getDrizzle,
   getPostgresClient,
@@ -19,10 +17,13 @@ import { signJwt } from "@sps/backend-utils";
 import { bootstrap as bootstrapRbac } from "@sps/rbac/backend/app/api/src/lib/bootstrap";
 import {
   providerConnections,
-  changeProviderConnection,
+  connectStoreProvider,
+  revokeStoreProvider,
+  reconcileStoreProvider,
 } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/provider-connections";
 import {
-  changeCustomerWork,
+  askCustomerWork,
+  sendCustomerWorkMessage,
   customerWorkForThread,
 } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/customer-work";
 import { createScenarioAssembly } from "../../../test-utils/assembly";
@@ -153,14 +154,14 @@ it.each(["openrouter", "openai"] as const)(
               variant: "owner",
             },
           });
-          const employee = await rbac.subject.crmWorkspace.execute(owner.id, {
-            kind: "create-employee",
-            employee: {
+          const employee = await rbac.subject.crmWorkspace.createEmployee(
+            owner.id,
+            {
               storeId,
               name: "Phone support",
               operationKey: randomUUID(),
             },
-          });
+          );
           if (employee.kind !== "create-employee")
             throw new Error("Expected a store employee");
           const agentWallet = await open(employee.data.id);
@@ -193,10 +194,9 @@ it.each(["openrouter", "openai"] as const)(
             host: apiHost,
             options: customerOptions,
           };
-          const initial = await changeCustomerWork({
+          const initial = await askCustomerWork({
             ...customerSdk,
             data: {
-              operation: "ask",
               storeId,
               offerId: offer.id,
               productId: product.id,
@@ -233,10 +233,9 @@ it.each(["openrouter", "openai"] as const)(
             };
           };
           const workRequest = async (text: string) => {
-            const posted = await changeCustomerWork({
+            const posted = await sendCustomerWorkMessage({
               ...customerSdk,
               data: {
-                operation: "message",
                 storeId,
                 taskId: initial.taskId,
                 operationKey: randomUUID(),
@@ -263,12 +262,10 @@ it.each(["openrouter", "openai"] as const)(
             version: "test-v1",
           };
           const models = [{ capability: "text" as const, model, terms }];
-          const connected = await changeProviderConnection({
+          const connected = await connectStoreProvider({
             ...sdk,
+            agentSubjectId: task.assigneeId,
             data: {
-              operation: "connect",
-              storeId,
-              subjectId: task.assigneeId,
               provider,
               label: provider,
               externalAccount: "scenario-account",
@@ -373,7 +370,8 @@ it.each(["openrouter", "openai"] as const)(
           expect(payout).toMatchObject({
             id: transactionIds.get("payout"),
             recipientId: employee.data.id,
-            senderId: owner.id,
+            senderId: null,
+            senderWalletId: storeWallet,
           });
           const charge = new Decimal(
             provider === "openrouter" ? "0.001" : "0.00012",
@@ -408,12 +406,36 @@ it.each(["openrouter", "openai"] as const)(
             active: false,
           };
           await tx.insert(SubjectIdentity).values(oldConnection);
-          const post = (data: object, targetStoreId = storeId) =>
-            app.request(url.replace(storeId, targetStoreId), {
+          const post = ({
+            operation,
+            connectionId,
+            executionId,
+            taskId,
+            storeId: targetStoreId,
+            ...data
+          }: {
+            operation: string;
+            connectionId: string;
+            executionId?: string;
+            taskId?: string;
+            storeId: string;
+            [key: string]: unknown;
+          }) => {
+            const resource = `${url.replace(storeId, targetStoreId)}/${connectionId}/executions/${executionId || "missing"}`;
+            const action =
+              operation === "fund"
+                ? `tasks/${taskId}/advances`
+                : "reconciliation";
+            return app.request(`${resource}/${action}`, {
               ...options,
               method: "POST",
+              headers: {
+                ...options.headers,
+                "content-type": "application/json",
+              },
               body: JSON.stringify({ data }),
             });
+          };
           const otherStore = await ecommerce.store.create({ data: {} });
           await rbac.subjectsToEcommerceModuleStores.create({
             data: {
@@ -493,10 +515,7 @@ it.each(["openrouter", "openai"] as const)(
               },
               { connectionId: oldConnection.id, storeId },
             ]) {
-              const response = await post(
-                { ...command, ...scope },
-                scope.storeId,
-              );
+              const response = await post({ ...command, ...scope });
               expect(response.status).toBeGreaterThanOrEqual(400);
               expect(response.status).toBeLessThan(500);
             }
@@ -523,15 +542,11 @@ it.each(["openrouter", "openai"] as const)(
                   inputTokens: 12,
                   outputTokens: 6,
                 };
-          const statement = await changeProviderConnection({
+          const statement = await reconcileStoreProvider({
             ...sdk,
-            data: {
-              operation: "reconcile",
-              storeId,
-              connectionId: connected.id,
-              executionId: unknown.id,
-              resolution,
-            },
+            connectionId: connected.id,
+            executionId: unknown.id,
+            data: { resolution },
           });
           expect(statement.id).toBe(heldUnknown.id);
           await service.reconcile(30, storeId);
@@ -706,15 +721,11 @@ it.each(["openrouter", "openai"] as const)(
             await service.reconcile(30, storeId);
             expect(external).toHaveBeenCalledTimes(4);
           }
-          await changeProviderConnection({
+          await revokeStoreProvider({
             ...sdk,
-            data: {
-              operation: "revoke",
-              storeId,
-              subjectId: personal.subjectId,
-              connectionId: personal.id,
-              expectedVersion: personal.version,
-            },
+            agentSubjectId: personal.subjectId,
+            connectionId: personal.id,
+            expectedVersion: personal.version,
           });
           const revoked = (await providerConnections(sdk)).connections.find(
             (connection) => connection.id === personal.id,

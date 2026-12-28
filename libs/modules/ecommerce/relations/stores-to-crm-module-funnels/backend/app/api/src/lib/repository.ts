@@ -4,6 +4,7 @@ import {
   eq,
   count,
   countDistinct,
+  getTableColumns,
   desc,
   inArray,
   lt,
@@ -37,13 +38,49 @@ export class Repository extends DatabaseRepository<typeof Table> {
   transaction<T>(operation: () => Promise<T>) {
     return withConsistencyTransaction(this.db, operation);
   }
-  async owner(storeId: string, search: { id: string } | { slug: string }) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: storeId }],
-    });
-    const [row] = await this.db
-      .select()
+  private async trackScope(storeId?: string) {
+    await Promise.all([
+      trackRepositoryRead(
+        Store,
+        this.db,
+        storeId
+          ? {
+              and: [{ column: "id", method: "eq", value: storeId }],
+            }
+          : undefined,
+      ),
+      trackRepositoryRead(Funnel, this.db),
+      trackRepositoryRead(
+        Table,
+        this.db,
+        storeId
+          ? {
+              and: [{ column: "storeId", method: "eq", value: storeId }],
+            }
+          : undefined,
+      ),
+    ]);
+  }
+
+  private activeStore() {
+    return and(eq(Store.id, Table.storeId), activeRecord(Store));
+  }
+
+  private activeFunnel() {
+    return and(eq(Funnel.id, Table.funnelId), activeRecord(Funnel));
+  }
+
+  async owner(
+    storeId: string,
+    search: { id: string } | { slug: string },
+    lock = false,
+  ) {
+    await this.trackScope(storeId);
+    const query = this.db
+      .select(getTableColumns(Table))
       .from(Table)
+      .innerJoin(Store, this.activeStore())
+      .innerJoin(Funnel, this.activeFunnel())
       .where(
         and(
           activeRecord(Table),
@@ -53,6 +90,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
             : eq(Table.slug, search.slug),
         ),
       );
+    const [row] = await (lock
+      ? query.for("share", { of: [Store, Table] })
+      : query);
     return row;
   }
   async lockStore(id: string) {
@@ -81,13 +121,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select({ row: Funnel, storeId: Table.storeId, slug: Table.slug })
       .from(Table)
-      .innerJoin(Funnel, eq(Funnel.id, Table.funnelId));
+      .innerJoin(Store, this.activeStore())
+      .innerJoin(Funnel, this.activeFunnel());
   }
   async storeTaskCount(storeId: string) {
     await Promise.all([
-      trackRepositoryRead(Table, this.db, {
-        and: [{ column: "storeId", method: "eq", value: storeId }],
-      }),
+      this.trackScope(storeId),
       trackRepositoryRead(FunnelTask, this.db),
       trackRepositoryRead(Task, this.db),
     ]);
@@ -98,7 +137,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         FunnelTask,
         and(activeRecord(FunnelTask), eq(FunnelTask.funnelId, Table.funnelId)),
       )
-      .innerJoin(Task, eq(Task.id, FunnelTask.taskId))
+      .innerJoin(Task, and(activeRecord(Task), eq(Task.id, FunnelTask.taskId)))
+      .innerJoin(Store, this.activeStore())
+      .innerJoin(Funnel, this.activeFunnel())
       .where(
         and(
           activeRecord(Table),
@@ -118,7 +159,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }) {
     await Promise.all([
       trackRepositoryRead(FunnelTask, this.db),
-      trackRepositoryRead(Table, this.db),
+      trackRepositoryRead(Task, this.db),
+      this.trackScope(criteria.storeId),
     ]);
     return this.db
       .select({
@@ -127,10 +169,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
         storeId: Table.storeId,
       })
       .from(FunnelTask)
+      .innerJoin(Task, and(activeRecord(Task), eq(Task.id, FunnelTask.taskId)))
       .innerJoin(
         Table,
         and(activeRecord(Table), eq(Table.funnelId, FunnelTask.funnelId)),
       )
+      .innerJoin(Store, this.activeStore())
+      .innerJoin(Funnel, this.activeFunnel())
       .where(
         and(
           activeRecord(FunnelTask),
@@ -171,10 +216,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
     }
 
-    await trackRepositoryRead(Funnel, this.db);
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: input.storeId }],
-    });
+    await this.trackScope(input.storeId);
     const [rows, [summary]] = await Promise.all([
       this.read()
         .where(and(...predicates))
@@ -183,18 +225,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .offset(input.offset ?? 0),
       this.db
         .select({ total: count() })
-        .from(Table)
-        .innerJoin(Funnel, eq(Funnel.id, Table.funnelId))
-        .where(matches),
+        .from(this.read().where(matches).as("visible_funnels")),
     ]);
     return { rows, total: summary.total };
   }
 
   async candidates(storeId: string, kind: TFunnelKind) {
-    await trackRepositoryRead(Funnel, this.db);
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: storeId }],
-    });
+    await this.trackScope(storeId);
     const rows = await this.read().where(
       and(
         activeRecord(Table),
@@ -206,10 +243,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async trainingFunnels(storeId: string) {
-    await trackRepositoryRead(Funnel, this.db);
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: storeId }],
-    });
+    await this.trackScope(storeId);
     const rows = await this.read()
       .where(and(activeRecord(Table), eq(Table.storeId, storeId)))
       .orderBy(desc(Funnel.updatedAt), desc(Funnel.id));
@@ -234,8 +268,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async candidatesForForm(formId: string) {
-    await trackRepositoryRead(Funnel, this.db);
-    await trackRepositoryRead(Table, this.db);
+    await this.trackScope();
     const rows = await this.read().where(
       and(
         activeRecord(Table),

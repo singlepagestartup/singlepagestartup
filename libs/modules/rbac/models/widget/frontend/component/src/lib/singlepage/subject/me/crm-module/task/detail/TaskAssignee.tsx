@@ -1,7 +1,7 @@
 import type {
   ICrmWorkspaceParticipant,
   ICrmWorkspaceTaskDetail,
-  TCrmWorkspaceCommand,
+  ICrmWorkspaceInputs,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   settingsFormStyles,
@@ -16,10 +16,7 @@ import { memo, useId, useRef, useState, type FormEvent } from "react";
 import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import { storeEmployeeHref } from "../../../ecommerce-module/store/paths";
 
-type TAssignment = Extract<
-  TCrmWorkspaceCommand,
-  { kind: "assign" }
->["assignment"];
+type TAssignment = ICrmWorkspaceInputs["assign"];
 
 interface ITaskAssigneeProps {
   detail: ICrmWorkspaceTaskDetail;

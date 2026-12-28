@@ -1,0 +1,10 @@
+{
+  "id": "a8277e90-b1da-4754-b8db-6e7bacc5b0c7",
+  "createdAt": "2026-12-28T00:12:40.500Z",
+  "updatedAt": "2026-12-28T00:12:40.500Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/conversations/[crm.tasks.id]/selection",
+  "deletedAt": null
+}

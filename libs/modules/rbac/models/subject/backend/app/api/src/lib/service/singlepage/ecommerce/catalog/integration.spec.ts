@@ -1,3 +1,7 @@
+import { Service as CreateStore } from "../../../startup/ecommerce/catalog/store/create";
+import { Service as UpdateAttribute } from "../../../startup/ecommerce/catalog/attribute/update";
+import { Service as DeleteOfferAttribute } from "../../../startup/ecommerce/catalog/offer-attribute/delete";
+import { Service as UpdateProduct } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/product/update";
 import { ne } from "drizzle-orm";
 import { Service as ProductService } from "@sps/ecommerce/models/product/backend/app/api/src/lib/service";
 import { purgeFixture } from "../../../../../../../../../../../../../../tools/testing/purge-fixture";
@@ -5,7 +9,11 @@ import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
-import { createAppAssembly, CRUDService } from "@sps/shared-backend-api";
+import {
+  DefaultApp,
+  createAppAssembly,
+  CRUDService,
+} from "@sps/shared-backend-api";
 import { verifyJwt } from "@sps/backend-utils";
 import {
   KV_PROVIDER,
@@ -17,7 +25,7 @@ import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as Reservations } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service";
-import { Handler as CatalogHandler } from "../../../../controller/startup/ecommerce-module/catalog";
+import { Controller } from "../../../../controller";
 import type { Service as SubjectService } from "../../../../service";
 import { Service } from "../../../startup/ecommerce/catalog";
 import type { IConstructorProps } from "./index";
@@ -137,19 +145,6 @@ async function fixture(personalOwner: "alice" | "bob" = "alice") {
       subject.protectedContent.issueRecordPermissions(paths),
     validateWorkTariff: async () => undefined,
     entities: entities as IConstructorProps["entities"],
-    isAdmin: async (subjectId) => {
-      const links = await entities["subjects-to-roles"].find({
-        params: {
-          filters: {
-            and: [
-              { column: "subjectId", method: "eq", value: subjectId },
-              { column: "roleId", method: "eq", value: role.id },
-            ],
-          },
-        },
-      });
-      return links.length > 0;
-    },
     stock: reservations,
   });
   const store = await entities.stores.create({
@@ -182,6 +177,15 @@ async function fixture(personalOwner: "alice" | "bob" = "alice") {
   const app = new Hono();
   const subjectService = {
     ecommerceCatalog: service,
+    ecommerceModuleCatalogStoreCreate: new CreateStore({
+      ecommerceCatalog: service,
+    }),
+    ecommerceModuleCatalogAttributeUpdate: new UpdateAttribute({
+      ecommerceCatalog: service,
+    }),
+    ecommerceModuleCatalogOfferAttributeDelete: new DeleteOfferAttribute({
+      ecommerceCatalog: service,
+    }),
     isAuthorizedService: {
       async getSubjectId(token: string) {
         const claims = await verifyJwt(token, RBAC_JWT_SECRET!, {
@@ -201,9 +205,13 @@ async function fixture(personalOwner: "alice" | "bob" = "alice") {
       return { id: subjectId, authenticated: identities.length > 0 };
     },
   } as unknown as SubjectService;
-  app.post("/api/rbac/subjects/:id/ecommerce-module/catalogue-mutations", (c) =>
-    new CatalogHandler(subjectService, "mutation").execute(c),
+  const routes = new DefaultApp(
+    {} as never,
+    new Controller(subjectService),
+    {} as never,
   );
+  routes.useRoutes();
+  app.route("/api/rbac/subjects", routes.hono);
   const tokens: Record<string, string> = {};
   const now = Math.floor(Date.now() / 1000);
   for (const [name, person] of Object.entries(people)) {
@@ -224,21 +232,14 @@ async function fixture(personalOwner: "alice" | "bob" = "alice") {
     data?: unknown,
   ) =>
     app.request(
-      `/api/rbac/subjects/${people[actor].id}/ecommerce-module/catalogue-mutations`,
+      `/api/rbac/subjects/${people[actor].id}/ecommerce-module/${url}`,
       {
-        method: "POST",
+        method,
         headers: {
           Authorization: `Bearer ${tokens[actor]}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          data: {
-            entity: url.split("/")[3],
-            recordId: url.split("/")[4],
-            method,
-            data: data ?? {},
-          },
-        }),
+        body: method === "DELETE" ? undefined : JSON.stringify({ data }),
       },
     );
   return {
@@ -346,7 +347,7 @@ it("applies the project's Product selection to the catalog count", async () => {
 
 it("authenticates Subject Store creation and assigns only the caller’s owner grant", async () => {
   const f = await fixture();
-  const response = await f.request("/api/ecommerce/stores", "alice", "POST", {
+  const response = await f.request("stores", "alice", "POST", {
     slug: `issue414-raw-store-${f.suffix}`,
   });
   expect(response.status).toBe(201);
@@ -416,15 +417,20 @@ it("locks real stock rows and rejects cross-owner updates, lowering, deletion an
   });
   expect(
     (
-      await f.request(`/api/ecommerce/attributes/${stock.id}`, "bob", "PATCH", {
-        number: "3",
-      })
+      await f.request(
+        `stores/${f.store.id}/attributes/${stock.id}`,
+        "bob",
+        "PATCH",
+        {
+          number: "3",
+        },
+      )
     ).status,
   ).toBe(403);
   expect(
     (
       await f.request(
-        `/api/ecommerce/attributes/${stock.id}`,
+        `stores/${f.store.id}/attributes/${stock.id}`,
         "buyer",
         "PATCH",
         { number: "3" },
@@ -434,7 +440,7 @@ it("locks real stock rows and rejects cross-owner updates, lowering, deletion an
   expect(
     (
       await f.request(
-        `/api/ecommerce/attributes/${stock.id}`,
+        `stores/${f.store.id}/attributes/${stock.id}`,
         "alice",
         "PATCH",
         { number: "1" },
@@ -444,7 +450,7 @@ it("locks real stock rows and rejects cross-owner updates, lowering, deletion an
   expect(
     (
       await f.request(
-        `/api/ecommerce/stores-to-products-to-attributes/${stockLink.id}`,
+        `stores/${f.store.id}/offers/${result.offer.id}/attribute-links/${stockLink.id}`,
         "alice",
         "DELETE",
       )
@@ -453,8 +459,18 @@ it("locks real stock rows and rejects cross-owner updates, lowering, deletion an
   expect(
     (
       await f.request(
-        `/api/ecommerce/attributes/${stock.id}`,
+        `stores/${f.store.id}/attributes/${stock.id}`,
         "admin",
+        "PATCH",
+        { number: "2" },
+      )
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await f.request(
+        `stores/${f.store.id}/attributes/${stock.id}`,
+        "alice",
         "PATCH",
         { number: "2" },
       )
@@ -465,29 +481,21 @@ it("locks real stock rows and rejects cross-owner updates, lowering, deletion an
   );
 });
 
-it("preserves the normal Product admin metadata conflict check through Subject mutations", async () => {
+it("preserves the metadata revision check when a product owner submits a stale edit", async () => {
   const f = await fixture();
-  await f.service.mutation({
-    subjectId: f.people.admin.id,
+  await new UpdateProduct({ ecommerceCatalog: f.service }).execute({
+    subjectId: f.people.alice.id,
+    productId: f.product.id,
     data: {
-      entity: "products",
-      method: "PATCH",
-      recordId: f.product.id,
-      data: {
-        metadata: { summary: "Current metadata" },
-        _expectedMetadata: {},
-      },
+      metadata: { summary: "Current metadata" },
+      _expectedMetadata: {},
     },
   });
   await expect(
-    f.service.mutation({
-      subjectId: f.people.admin.id,
-      data: {
-        entity: "products",
-        method: "PATCH",
-        recordId: f.product.id,
-        data: { metadata: { summary: "Stale editor" }, _expectedMetadata: {} },
-      },
+    new UpdateProduct({ ecommerceCatalog: f.service }).execute({
+      subjectId: f.people.alice.id,
+      productId: f.product.id,
+      data: { metadata: { summary: "Stale editor" }, _expectedMetadata: {} },
     }),
   ).rejects.toThrow("Metadata changed");
   expect(

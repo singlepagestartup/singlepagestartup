@@ -1,3 +1,9 @@
+import { Service as CreateStoreAttribute } from "../../../startup/ecommerce/catalog/store-attribute/create";
+import { Service as CreateAttributeCurrency } from "../../../startup/ecommerce/catalog/attribute-currency/create";
+import { Service as CreateOffer } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/offer/create";
+import { Service as UpdateAttribute } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/attribute/update";
+import { Service as UpdateStore } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/store/update";
+import { Service as CreateStore } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/store/create";
 import { randomUUID } from "node:crypto";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import { Service, type IConstructorProps, type IRecord } from "./index";
@@ -69,7 +75,6 @@ function setup(onCommit?: () => void) {
       },
     },
     entities: {},
-    isAdmin: async (subjectId) => subjectId === admin,
     validateWorkTariff: jest.fn(async () => undefined),
     stock: {
       async withOfferLocks({ offerIds }, operation) {
@@ -206,9 +211,7 @@ function newStoreProduct(onCommit?: () => void) {
     },
     ecommerceCatalog: service,
     crmWorkspace: {
-      stores: async () => [
-        { id: storeId, canManageCatalog: true, canReadCosts: true },
-      ],
+      stores: async () => [{ id: storeId, variants: ["owner"] }],
     },
     storeCatalogDirectories: { findAttributes },
     modules: {
@@ -459,7 +462,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     expect(f.storePublicImage).not.toHaveBeenCalled();
     expect(f.tables).toEqual(before);
   });
-  test("only a store owner or admin can change delivery and add-on links for its product", async () => {
+  test("only a store owner or an authorized operator can change delivery and add-on links for its product", async () => {
     const { service, tables } = setup();
     const targetStoresToProductsId = randomUUID();
     const data = {
@@ -478,7 +481,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     ).rejects.toThrow("another owner");
     expect(save).not.toHaveBeenCalled();
     await service.mutate({ ...create, subjectId: owner }, save);
-    await service.mutate({ ...create, subjectId: admin }, save);
+    await service.mutate({ ...create, operator: true }, save);
     expect(save).toHaveBeenCalledTimes(2);
 
     const id = randomUUID();
@@ -618,13 +621,10 @@ describe("seller catalogue ownership and atomic writes", () => {
       }),
     ).rejects.toThrow("original store offer");
     await expect(
-      service.mutation({
+      new CreateOffer({ ecommerceCatalog: service }).execute({
         subjectId: owner,
-        data: {
-          entity: "stores-to-products",
-          method: "POST",
-          data: { storeId, productId, sku: randomUUID() },
-        },
+        storeId: storeId,
+        data: { productId: productId, sku: randomUUID() },
       }),
     ).rejects.toThrow("original store offer");
     expect(tables["stores-to-products"]).toHaveLength(1);
@@ -706,7 +706,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     ).rejects.toThrow("Validation error.");
   });
 
-  test("keeps one canonical price formula through scoped edits and legacy catalogue requests", async () => {
+  test("keeps one canonical price formula through scoped edits and attribute changes", async () => {
     const { service, tables } = setup();
     const scope = {
       owner: { type: "product" as const, id: productId },
@@ -726,14 +726,11 @@ describe("seller catalogue ownership and atomic writes", () => {
     });
     expect(legacy.string).toBeUndefined();
     const edit = (data: Record<string, unknown>) =>
-      service.mutation({
+      new UpdateAttribute({ ecommerceCatalog: service }).execute({
         subjectId: owner,
-        data: {
-          entity: "attributes",
-          method: "PATCH",
-          recordId: created.id,
-          data,
-        },
+        storeId,
+        attributeId: created.id,
+        data: data,
       });
     await expect(
       edit({ string: { en: "unit_price * quantity", ru: "unit_price" } }),
@@ -773,7 +770,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     ]);
   });
 
-  test("accepts Admin formula edits and preserves localized text on an attribute with two keys", async () => {
+  test("accepts owner formula edits and preserves localized text on an attribute with two keys", async () => {
     const { service, tables } = setup();
     const created = await service.setAttribute({
       subjectId: owner,
@@ -796,14 +793,11 @@ describe("seller catalogue ownership and atomic writes", () => {
       attributeKeyId: keyId,
     });
     const edit = (data: Record<string, unknown>) =>
-      service.mutation({
+      new UpdateAttribute({ ecommerceCatalog: service }).execute({
         subjectId: owner,
-        data: {
-          entity: "attributes",
-          method: "PATCH",
-          recordId: created.id,
-          data,
-        },
+        storeId,
+        attributeId: created.id,
+        data: data,
       });
     const string = { en: "Shipping surcharge", ru: "Доплата за доставку" };
     await expect(
@@ -850,12 +844,12 @@ describe("seller catalogue ownership and atomic writes", () => {
       },
     ]) {
       await expect(
-        service.setAttribute({ subjectId: admin, data }),
+        service.setAttribute({ subjectId: owner, data }),
       ).rejects.toThrow();
     }
     await expect(
       service.setAttribute({
-        subjectId: admin,
+        subjectId: owner,
         data: { ...formula, owner: { type: "offer", id: offerId } },
       }),
     ).resolves.toMatchObject({ formula: "unit_price" });
@@ -863,23 +857,22 @@ describe("seller catalogue ownership and atomic writes", () => {
       subjectId: owner,
       data: { ...formula, owner: { type: "product", id: productId } },
     });
-    for (const [entity, data] of [
-      ["stores-to-attributes", { storeId }],
-      [
-        "attributes-to-billing-module-currencies",
-        { billingModuleCurrencyId: currencyId },
-      ],
-    ] as const) {
-      await expect(
-        service.mutation({
-          subjectId: admin,
-          data: {
-            entity,
-            method: "POST",
-            data: { ...data, attributeId: value.id },
-          },
+    for (const link of [
+      () =>
+        new CreateStoreAttribute({ ecommerceCatalog: service }).execute({
+          subjectId: owner,
+          storeId,
+          data: { attributeId: value.id },
         }),
-      ).rejects.toThrow(
+      () =>
+        new CreateAttributeCurrency({ ecommerceCatalog: service }).execute({
+          subjectId: owner,
+          storeId,
+          attributeId: value.id,
+          data: { billingModuleCurrencyId: currencyId },
+        }),
+    ]) {
+      await expect(link()).rejects.toThrow(
         "A price formula belongs to a product or offer and has no currency",
       );
     }
@@ -900,9 +893,9 @@ describe("seller catalogue ownership and atomic writes", () => {
     ).resolves.toMatchObject({ formula: "length * width" });
   });
 
-  test("another seller and a buyer cannot modify the offer; admins can", async () => {
+  test("refuses unrelated subjects on the seller path and accepts the operator path", async () => {
     const { service } = setup();
-    for (const subjectId of [other, randomUUID()]) {
+    for (const subjectId of [other, admin, randomUUID()]) {
       await expect(
         service.mutate(
           {
@@ -919,7 +912,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     await expect(
       service.mutate(
         {
-          subjectId: admin,
+          operator: true,
           entity: "stores-to-products",
           id: offerId,
           method: "PATCH",
@@ -986,7 +979,7 @@ describe("seller catalogue ownership and atomic writes", () => {
       { entity: "attribute-keys", id: keyId, method: "DELETE", data: {} },
     ]) {
       await expect(
-        service.mutate({ subjectId: admin, ...mutation }, async () => "saved"),
+        service.mutate({ operator: true, ...mutation }, async () => "saved"),
       ).rejects.toThrow(/reservations/);
     }
     expect(locks.some((ids) => ids.includes(offerId))).toBe(true);
@@ -1103,7 +1096,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     await expect(
       service.findOrCreate(
         {
-          subjectId: admin,
+          operator: true,
           entity: "products",
           method: "POST",
           data: { title: { en: "Wardrobe" } },
@@ -1116,56 +1109,37 @@ describe("seller catalogue ownership and atomic writes", () => {
   });
 });
 
-test("a signed-in buyer cannot create a standalone Product through the seller mutation", async () => {
-  const { service, tables } = setup();
-  const count = tables.products.length;
-  await expect(
-    service.mutation({
-      subjectId: randomUUID(),
-      data: {
-        entity: "products",
-        method: "POST",
-        data: { slug: "standalone" },
-      },
-    }),
-  ).rejects.toThrow("Create a seller product through a store offer");
-  expect(tables.products).toHaveLength(count);
-});
-
 test("a stale store form cannot overwrite translations saved by another editor", async () => {
   const { service, tables } = setup();
   const store = tables.stores[0];
   store.updatedAt = new Date("2026-01-05T12:30:00.123Z");
   store.title = { ru: "Студия", en: "Studio" };
   const patch = {
-    entity: "stores",
-    method: "PATCH",
-    recordId: store.id,
     data: { title: { ru: "Мастерская", en: "Studio" } },
   } as const;
   await expect(
-    service.mutation({
+    new UpdateStore({ ecommerceCatalog: service }).execute({
       subjectId: owner,
-      data: { ...patch, expectedUpdatedAt: "2026-01-05T12:30:00.122Z" },
+      storeId: store.id,
+      expectedUpdatedAt: "2026-01-05T12:30:00.122Z",
+      data: patch.data,
     }),
   ).rejects.toThrow("Store settings have changed");
   expect(tables.stores[0].title).toEqual({ ru: "Студия", en: "Studio" });
-  const updated = await service.mutation({
+  const updated = await new UpdateStore({ ecommerceCatalog: service }).execute({
     subjectId: owner,
-    data: { ...patch, expectedUpdatedAt: "2026-01-05T12:30:00.123Z" },
+    storeId: store.id,
+    expectedUpdatedAt: "2026-01-05T12:30:00.123Z",
+    data: patch.data,
   });
   expect(updated?.title).toEqual(patch.data.title);
 });
 
-test("Subject mutations create caller ownership and reject foreign edits and ownership grants", async () => {
+test("assigns a new store to its creator and rejects unrelated subjects, including a project admin", async () => {
   const { service, tables } = setup();
-  const store = await service.mutation({
+  const store = await new CreateStore({ ecommerceCatalog: service }).execute({
     subjectId: owner,
-    data: {
-      entity: "stores",
-      method: "POST",
-      data: { title: { en: "New store" } },
-    },
+    data: { title: { en: "New store" } },
   });
   expect(
     tables["subjects-to-ecommerce-module-stores"].find(
@@ -1173,41 +1147,21 @@ test("Subject mutations create caller ownership and reject foreign edits and own
     )?.subjectId,
   ).toBe(owner);
   await expect(
-    service.mutation({
+    new UpdateStore({ ecommerceCatalog: service }).execute({
       subjectId: other,
-      data: {
-        entity: "stores",
-        method: "PATCH",
-        recordId: store.id,
-        data: { title: { en: "Other store" } },
-      },
+      storeId: store.id,
+      data: { title: { en: "Other store" } },
     }),
   ).rejects.toThrow("another owner");
   await expect(
-    service.mutation({
-      subjectId: owner,
-      data: {
-        entity: "subjects-to-ecommerce-module-stores",
-        method: "POST",
-        data: {
-          subjectId: owner,
-          ecommerceModuleStoreId: otherStoreId,
-          variant: "owner",
-        },
-      },
+    new UpdateStore({ ecommerceCatalog: service }).execute({
+      subjectId: admin,
+      storeId: store.id,
+      data: { title: { en: "Admin store" } },
     }),
   ).rejects.toThrow("another owner");
-  await service.mutation({
-    subjectId: admin,
-    data: {
-      entity: "stores",
-      method: "PATCH",
-      recordId: store.id,
-      data: { title: { en: "Admin store" } },
-    },
-  });
   expect(tables.stores.find((row) => row.id === store.id)?.title).toEqual({
-    en: "Admin store",
+    en: "New store",
   });
 });
 
@@ -1306,7 +1260,7 @@ describe("administrator-managed offers", () => {
         method: "PATCH",
         id: offerId,
         data: { settings: { walletDeposit: false } },
-        subjectId: admin,
+        operator: true,
       },
       save,
     );

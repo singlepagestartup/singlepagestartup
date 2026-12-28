@@ -4,6 +4,7 @@
  * When: assignments compete or the opening transaction fails.
  * Then: the stores keep separate wallets and a failed opening leaves no partial assignment.
  */
+import { Service as CreateStore } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/store/create";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -46,13 +47,9 @@ it("creates a revenue account without granting the creator personal access per s
       const owner = await subject.create({ data: {} });
       const worker = await subject.create({ data: {} });
       async function store(title: string, subjectId = owner.id) {
-        return subject.ecommerceCatalog.mutation({
-          subjectId,
-          data: {
-            entity: "stores",
-            method: "POST",
-            data: { title: { en: title }, adminTitle: title },
-          },
+        return new CreateStore(subject).execute({
+          subjectId: subjectId,
+          data: { title: { en: title }, adminTitle: title },
         });
       }
 

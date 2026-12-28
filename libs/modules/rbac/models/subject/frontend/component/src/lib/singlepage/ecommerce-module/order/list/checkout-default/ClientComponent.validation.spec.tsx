@@ -46,7 +46,14 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       refetch: mockWalletRefetch,
     }),
     wallets: () => ({ data: undefined, isPending: false }),
-    changeCustomerWork: () => ({ mutateAsync: openWork, isPending: false }),
+    enterCustomerOrderDiscussion: () => ({
+      mutateAsync: openWork,
+      isPending: false,
+    }),
+    openCustomerCartDiscussion: () => ({
+      mutateAsync: openWork,
+      isPending: false,
+    }),
     identityFind: () => ({ data: identityRows }),
     ecommerceModuleOrderCheckout: () => ({
       mutateAsync: checkout,
@@ -265,7 +272,6 @@ it("opens the service discussion and charges only the selected prepaid product i
     expect(openWork).toHaveBeenCalledWith({
       id: "subject",
       data: {
-        operation: "enter-order-discussion",
         orderId: "cover",
         storeId: "store",
         taskId: "task",
@@ -408,7 +414,6 @@ it("starts the discussion for the exact saved service order after an explicit cl
   expect(openWork).toHaveBeenCalledWith({
     id: "subject",
     data: {
-      operation: "open-cart-discussion",
       orderId: "cover",
       storeId: "store",
       offerId: "offer",

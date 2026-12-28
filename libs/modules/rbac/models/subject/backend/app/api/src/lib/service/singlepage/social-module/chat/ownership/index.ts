@@ -6,8 +6,8 @@ import { Service as Grants } from "../../../../startup/social-module/chat/grants
 export class Service {
   constructor(private readonly subject: SubjectService) {}
 
-  async isOwner(subjectId: string, chatId: string) {
-    const links = await this.subject.module.subjectsToSocialModuleChats.find({
+  async ownerMembership(subjectId: string, chatId: string) {
+    const [owner] = await this.subject.module.subjectsToSocialModuleChats.find({
       params: {
         filters: {
           and: [
@@ -18,7 +18,13 @@ export class Service {
         },
       },
     });
-    return links.length > 0;
+    return owner?.variant === "owner"
+      ? ({ variant: owner.variant } as const)
+      : undefined;
+  }
+
+  async isOwner(subjectId: string, chatId: string) {
+    return Boolean(await this.ownerMembership(subjectId, chatId));
   }
 
   async assertOwner(subjectId: string, chatId: string) {

@@ -41,7 +41,7 @@ const mockChat = {
   id: "chat",
   title: { en: "Team chat", ru: "Команда" },
   variant: "ai-chat",
-  canManageChat: true,
+  chatMembership: { variant: "owner" as const },
   createdAt: "2026-01-01",
 } as unknown as IComponentPropsExtended["socialModuleChat"];
 const mockChats = [
@@ -456,7 +456,7 @@ it("shows the seller conversation without settings or thread creation", () => {
       socialModuleChat={{
         ...employeeChat,
         variant: "order-support",
-        canManageChat: true,
+        chatMembership: { variant: "owner" as const },
       }}
       socialModuleThreadId={defaultThread.id}
     />,
@@ -470,7 +470,7 @@ it("keeps staff chat tools out of customer order conversations", () => {
   const orderChat = {
     ...employeeChat,
     variant: "customer-work",
-    canManageChat: false,
+    chatMembership: undefined,
   };
   const { rerender } = render(employeeOverview(defaultThread.id, orderChat));
   expect(screen.queryByTestId("conversation")).toBeNull();
@@ -514,7 +514,7 @@ it.each(["default", "store-employee", "customer-work"])(
       variant,
       participants: [mockProfile, employee],
       taskChatStaff: true,
-      canManageChat: false,
+      chatMembership: undefined,
     };
     render(
       <Component
@@ -547,7 +547,7 @@ it("keeps an intake task in its own thread of a customer's existing chat", () =>
   mockThreads = [documentThread, defaultThread];
   const taskChat = {
     ...mockChat,
-    canManageChat: false,
+    chatMembership: undefined,
     taskChatStaff: true,
     taskChatThreadId: defaultThread.id,
   };
@@ -784,7 +784,8 @@ it("saves task settings and a cover separately, renames primary thread, and mana
   const taskChat = {
     ...mockChat,
     variant: "default",
-    canManageChat: true,
+    chatMembership: undefined,
+    storeMembership: { variant: "owner" as const },
     mainThreadId: defaultThread.id,
     protectedProfileIds: ["buyer"],
     participants: [mockProfile, buyer, visitor],

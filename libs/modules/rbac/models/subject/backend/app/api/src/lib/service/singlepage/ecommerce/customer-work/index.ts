@@ -136,6 +136,7 @@ import {
 import { OrderChatCheckout } from "../../../startup/ecommerce/customer-work/checkout";
 import { readOrderPdfText } from "../order/work/utils";
 
+import type { TChatSettingsOperation } from "@sps/rbac/models/subject/sdk/model/src/lib/chat-access";
 import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 import {
   Service as CustomerDelivery,
@@ -357,6 +358,35 @@ export class Service {
     return new ProductAgent(this.subject);
   }
 
+  async assertOfferScope(input: ICustomerWorkOfferScope) {
+    const offer =
+      await this.subject.modules.ecommerce.storesToProducts.findById({
+        id: input.offerId,
+      });
+    if (
+      !offer ||
+      offer.storeId !== input.storeId ||
+      offer.productId !== input.productId
+    ) {
+      throw new Error(
+        "Not Found error. This offer is unavailable for the selected product",
+      );
+    }
+  }
+  async assertOrderScope(customerId: string, storeId: string, orderId: string) {
+    await this.subject.ecommerceModuleOrderAssertAccess({
+      subjectId: customerId,
+      orderId,
+    });
+    const links = await this.subject.modules.ecommerce.storesToOrders.find(
+      criteria({ storeId, orderId }),
+    );
+    if (
+      !links.some((row) => row.storeId === storeId && row.orderId === orderId)
+    ) {
+      throw new Error("Not Found error. Order is unavailable in this store");
+    }
+  }
   async execute(
     customerId: string,
     command: TCustomerWorkCommand,
@@ -1558,7 +1588,7 @@ export class Service {
     viewerProfileId?: string;
     edit: boolean;
     targetProfileId?: string;
-    settingsOperation?: string;
+    settingsOperation?: TChatSettingsOperation;
   }) {
     const chat = await this.social.chat.findById({ id: chatId });
     if (!chat) {
@@ -1652,6 +1682,18 @@ export class Service {
       }
       return;
     }
+    if (targetProfileId) {
+      await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+    }
+    if (managesChat && chat.variant !== "customer-work") {
+      const tasks = await this.social.chatsToCrmModuleTasks.find(
+        criteria({ chatId }),
+      );
+      if (!tasks.length) {
+        await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+        return;
+      }
+    }
     const access = (await this.chatAccess(subjectId, [chat])).get(chatId);
     if (!access) {
       throw new Error(
@@ -1671,7 +1713,7 @@ export class Service {
       );
     }
     if (managesChat && access === "ordinary") {
-      await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+      throw new Error("Not Found error. The task conversation changed");
     }
     if (access === "customer" || access === "staff") {
       const staff = access === "staff";
@@ -1898,7 +1940,7 @@ export class Service {
     };
   }
 
-  private async taskForCustomer(customerId: string, scope: ICustomerWorkScope) {
+  async taskForCustomer(customerId: string, scope: ICustomerWorkScope) {
     const task = await this.crm.task.get(scope);
     if (
       task.customerId !== customerId ||
@@ -2824,7 +2866,11 @@ export class Service {
   }
 
   private async assignedAgentProfile(task: CrmTask, chatId: string) {
-    if (task.assigneeKind !== "ai" || !task.assigneeId) {
+    if (
+      task.assigneeKind !== "ai" ||
+      !task.assigneeId ||
+      !(await this.storeWorker(task, task.assigneeId))
+    ) {
       return undefined;
     }
     const storefront = isStorefrontConsultation(task);
@@ -6108,7 +6154,12 @@ export class Service {
     const requesterId = staffId || task.customerId;
     if (
       !scope.profiles.get(requesterId)?.includes(scope.authors[0]) ||
-      (staffId && !(await this.storeWorker(task, staffId)))
+      (staffId &&
+        !(await this.subject.crmWorkspace.canParticipateInChat(
+          staffId,
+          task,
+          scope.chatId,
+        )))
     )
       return;
     const actionId = uuidV5("customer-work-reply-action", messageId);
@@ -9930,8 +9981,7 @@ ${text.slice(0, 16000)}`,
       assigneeId: execution.executorId,
     };
     const profile = await this.assignedAgentProfile(original, channel.chatId);
-    if (!profile || !(await this.storeWorker(task, execution.executorId)))
-      return false;
+    if (!profile) return false;
     const keys = executionReplyKeys(execution.id);
     const [previous] = await this.social.message.find(
       inIds("workReplyKey", keys),
@@ -10069,8 +10119,7 @@ ${text.slice(0, 16000)}`,
           !profile ||
           (training && profile.id !== training.profileId) ||
           task.assigneeKind !== "ai" ||
-          !input.text.trim() ||
-          !(await this.storeWorker(task, input.assigneeId))
+          !input.text.trim()
         ) {
           throw new Error(
             "Forbidden error. The current agent cannot send a response",
@@ -10106,6 +10155,11 @@ ${text.slice(0, 16000)}`,
         }
         const orderResultFileId = input.orderResultFileId;
         const documentId = orderResultFileId;
+        if (!(await this.storeWorker(task, input.assigneeId))) {
+          throw new Error(
+            "Forbidden error. The assigned agent no longer belongs to this store",
+          );
+        }
         const message = await this.publishWorkReply(
           {
             ...channel,
@@ -10251,7 +10305,7 @@ ${text.slice(0, 16000)}`,
         return { messageId: previous.id };
       }
       const channel = await this.findChannel(task.id);
-      if (!channel || !(await this.storeWorker(task, task.assigneeId))) {
+      if (!channel) {
         return;
       }
       const profile = await this.assignedAgentProfile(task, channel.chatId);

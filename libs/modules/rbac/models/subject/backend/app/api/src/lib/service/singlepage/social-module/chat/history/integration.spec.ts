@@ -497,13 +497,16 @@ it("rolls back the entire chat deletion when a child refuses removal", async () 
   await expect(
     getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        const chat = await social.chat.create({ data: { slug: randomUUID() } });
+        const owner = await subject.create({ data: {} });
+        const chat = await subject.chatOwnership.create(owner.id, {
+          slug: randomUUID(),
+        });
         const button = await social.action.recordChatButton(randomUUID(), {});
         const placement = await social.chatsToActions.create({
           data: { chatId: chat.id, actionId: button.id },
         });
         await expect(
-          subject.socialChatSettings.deleteChat(chat.id),
+          subject.socialChatSettings.deleteChat(chat.id, owner.id),
         ).rejects.toThrow("Use the conversation button");
         await expect(
           social.chat.findById({ id: chat.id }),
@@ -627,13 +630,17 @@ it("archives a shared message and cover without deleting the other chat or autho
         };
         await expect(social.message.count(filter)).resolves.toBe(2);
         const remove = async (id: string) => {
-          const row = await subject.socialChatSettings.deleteChat(id);
+          const row = await subject.socialChatSettings.deleteChat(id, owner.id);
           return {
             id,
             deletedAt: row.deletedAt!.toISOString(),
             confirm: true as const,
           };
         };
+        await expect(
+          subject.socialChatSettings.deleteChat(chat.id, reader.id),
+        ).rejects.toThrow("Only the chat owner");
+        expect(await social.message.count(filter)).toBe(2);
         const hidden = await remove(chat.id);
         const trash = { deleted: "only" as const };
         await expect(

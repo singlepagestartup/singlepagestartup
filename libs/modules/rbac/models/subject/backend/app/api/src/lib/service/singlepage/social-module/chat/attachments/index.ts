@@ -216,9 +216,6 @@ export class Service {
       const after = await history.start(scope);
       return history.visible(scope, after, messages);
     }
-    if (await history.canObserve(scope)) {
-      return messages;
-    }
     return [];
   }
 

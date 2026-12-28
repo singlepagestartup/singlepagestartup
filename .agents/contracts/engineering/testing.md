@@ -95,6 +95,18 @@ After revocation and revalidation, verify that the affected section shows
 the API error, clears the denied data and keeps unrelated navigation and
 successful reads available. Verify access again after reassignment.
 
+### Management by relationship, reading by audience
+
+For [audience and relationship checks](backend-code-style.md#management-by-relationship-reading-by-audience)
+exercise the guest, a reader with a product role, the current manager and
+a former manager. A single actor can hold two independent rights. Remove
+one and prove the other still works. Test direct GETs on a placement and
+its target, then a write as a reader. Verify the public response stays
+cacheable and excludes protected fields. For a paid service, follow the
+order through a real thread and artifact. Swap IDs with another order and
+check both the response and persisted effects. Include an authorized
+message, stage transition and download so an unconditional denial fails.
+
 ## Organize and extend a scenario
 
 - Keep one scenario per independent outcome, with a stable capability name.

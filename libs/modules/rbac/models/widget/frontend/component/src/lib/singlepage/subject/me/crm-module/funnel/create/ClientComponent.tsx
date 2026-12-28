@@ -54,7 +54,6 @@ function CreateFunnelView({
 }: ICreateFunnelViewProps) {
   const router = useRouter();
   const ru = language === "ru";
-  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const denied = hasStatus(options.error, 401, 403);
 
   return (
@@ -93,7 +92,6 @@ function CreateFunnelView({
               storeSlug={store.slug}
               language={language}
               options={options.data}
-              execute={command.mutateAsync}
               onCreated={(funnel) =>
                 router.replace(
                   funnelEditHref(language, store.slug, funnel.slug),

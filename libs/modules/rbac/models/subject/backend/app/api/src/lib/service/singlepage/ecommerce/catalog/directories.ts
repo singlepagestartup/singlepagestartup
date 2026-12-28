@@ -1,3 +1,4 @@
+import { catalogAccess } from "../../crm/workspace";
 import { route as attributeKeysRoute } from "@sps/ecommerce/models/attribute-key/sdk/model";
 import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
 import { route as categoriesRoute } from "@sps/ecommerce/models/category/sdk/model";
@@ -30,7 +31,7 @@ export class Service {
     if (access?.id !== storeId) {
       throw new Error("Permission error. Store catalog access is required");
     }
-    return access;
+    return catalogAccess(access.variants);
   }
 
   private async canCreate(
@@ -140,14 +141,10 @@ export class Service {
   }
 
   private async canEditShared(
-    subjectId: string,
     kind: "categories" | "attribute-keys",
     id: string,
     token?: string,
   ) {
-    if (await this.subject.isAdmin(subjectId)) {
-      return true;
-    }
     if (!token) {
       return false;
     }
@@ -204,7 +201,7 @@ export class Service {
       (await this.canCreate(subjectId, storeId, access.canManageCatalog)) &&
       (kind === "attributes"
         ? await this.localAttribute(subjectId, storeId, id)
-        : await this.canEditShared(subjectId, kind, id, token));
+        : await this.canEditShared(kind, id, token));
     let canChangeField = false;
     if (canEdit && kind === "attribute-keys") {
       const links = await ecommerce.attributeKeysToAttributes.find({

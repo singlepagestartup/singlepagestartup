@@ -79,6 +79,7 @@ export class Handler {
           removeCover: data.removeCover,
           coverFile,
         },
+        id,
       );
 
       return c.json({

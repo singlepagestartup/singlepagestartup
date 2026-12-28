@@ -70,6 +70,8 @@ function fixture() {
   };
   const owners = new Set<string>();
   const chatOwnership = {
+    ownerMembership: async (id: string, chatId: string) =>
+      owners.has(id + ":" + chatId) ? { variant: "owner" } : undefined,
     isOwner: async (id: string, chatId: string) =>
       owners.has(id + ":" + chatId),
     assertOwner: async (id: string, chatId: string) => {
@@ -81,7 +83,13 @@ function fixture() {
   const storeOwners = new Set<string>();
   const hasGrant = jest.fn().mockResolvedValue(true);
   const workspace = {
-    employees: { scopeForChat },
+    employees: {
+      scopeForChat,
+      ownerMembership: async (id: string, storeId: string) =>
+        storeId === "store" && storeOwners.has(id)
+          ? { variant: "owner" }
+          : undefined,
+    },
     isStoreOwner: async (id: string, storeId: string) =>
       storeId === "store" && storeOwners.has(id),
     canParticipateInChat: async () => false,
@@ -182,7 +190,7 @@ it("requires the actor's explicit owner link for ordinary chat, roster and threa
     "create-thread",
     "update-thread",
     "delete-thread",
-  ]) {
+  ] as const) {
     const props = {
       chatId: "ordinary",
       edit: true,
@@ -211,7 +219,7 @@ it("requires a recorded owner even for staff already admitted to employee traini
     chatId: trainingChat.id,
     edit: true,
     settingsOperation: "update-chat",
-  };
+  } as const;
   await expect(service.assertChatAccess(props)).rejects.toThrow("owner");
   owners.add("viewer:" + trainingChat.id);
   await expect(service.assertChatAccess(props)).resolves.toBeUndefined();
@@ -227,7 +235,7 @@ it("lets the current store owner manage the task roster and rejects a former own
     chatId: "other-order",
     edit: true,
     settingsOperation: "members",
-  };
+  } as const;
   storeOwners.add("viewer");
   hasGrant.mockResolvedValue(false);
   await expect(service.assertChatAccess(request)).resolves.toMatchObject({

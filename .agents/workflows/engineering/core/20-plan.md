@@ -30,6 +30,8 @@ and the supported data that each proposed upgrade step protects.
 
 For MCP or API changes that reach an MCP client, identify the owning layer, the published contract and the client behavior the plan will verify. Use the [MCP development contract](../../../contracts/engineering/mcp.md).
 
+For each planned endpoint, specify the reading audience, cache policy and tests for a broken ownership link using [Management by relationship, reading by audience](../../../contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience).
+
 For protected user actions, apply [One action, one route, one Permission](../../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
 Map each action to its Subject method and path, intended grants, relationship
 checks, SDK method and independent Startup override. Cover every caller of a

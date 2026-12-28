@@ -19,9 +19,6 @@ import { getLocalizedText } from "@sps/shared-utils/localized-text";
 import type { IPublicationProductInterval } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publication-products";
 import {
   catalogCreateOfferSchema,
-  catalogMutationSchema,
-  catalogEntitySchemas,
-  type ICatalogMutationInput,
   catalogSetAttributeSchema,
   type ICatalogCreateOfferInput,
   type ICatalogCreateOfferResult,
@@ -48,7 +45,6 @@ export interface IConstructorProps {
     withCatalogLock<T>(keys: string[], operation: () => Promise<T>): Promise<T>;
   };
   entities: Record<string, IEntityService>;
-  isAdmin(subjectId: string): Promise<boolean>;
   validateWorkTariff(offerId: string, expression?: string): Promise<unknown>;
   stock: {
     withOfferLocks<T>(
@@ -64,6 +60,13 @@ export interface IMutation {
   subjectId?: string;
   expectedUpdatedAt?: string;
   operator?: boolean;
+  scope?: {
+    storeId: string;
+    offerId?: string;
+    productId?: string;
+    attributeId?: string;
+    parentColumn?: string;
+  };
   entity: string;
   id?: string;
   method: string;
@@ -112,7 +115,6 @@ export class Service {
   }
 
   async storeScope(subjectId: string) {
-    const admin = await this.dependencies.isAdmin(subjectId);
     const grants = await this.find("subjects-to-ecommerce-module-stores", {
       subjectId,
       variant: "owner",
@@ -120,13 +122,22 @@ export class Service {
     const ids = new Set(
       grants.map((grant) => String(grant.ecommerceModuleStoreId)),
     );
-    return { admin, ids };
+    return { ids };
   }
 
   async context(subjectId: string) {
-    const { admin, ids } = await this.storeScope(subjectId);
-    const stores = await this.entity("stores").find();
-    const ownedStores = stores.filter((store) => admin || ids.has(store.id));
+    const { ids } = await this.storeScope(subjectId);
+    const ownedStores = ids.size
+      ? (
+          await this.entity("stores").find({
+            params: {
+              filters: {
+                and: [{ column: "id", method: "inArray", value: [...ids] }],
+              },
+            },
+          })
+        ).filter((store) => ids.has(store.id))
+      : [];
     const [products, currencies] = await Promise.all([
       this.entity("products").find({
         params: {
@@ -148,14 +159,11 @@ export class Service {
     const activeStoreIds = new Set(ownedStores.map((store) => store.id));
     const writable = (offer: IRecord) =>
       activeStoreIds.has(String(offer.storeId)) &&
-      (admin ||
-        !(offer.settings as IOffer["settings"] | undefined)?.walletDeposit);
+      !(offer.settings as IOffer["settings"] | undefined)?.walletDeposit;
     const writableOffers = offers.filter(writable);
     const writableOfferIds = new Set(writableOffers.map((offer) => offer.id));
     const editableProducts = new Set(
-      admin
-        ? products.map((product) => product.id)
-        : grants.map((grant) => String(grant.ecommerceModuleProductId)),
+      grants.map((grant) => String(grant.ecommerceModuleProductId)),
     );
     // An archived SKU retains the product's store without making the SKU visible.
     const unavailableProducts = new Set<string>();
@@ -164,7 +172,12 @@ export class Service {
       const productId = String(offer.productId);
       if (!writable(offer)) {
         unavailableProducts.add(productId);
-      } else if (!admin || editableProducts.has(productId)) {
+      } else if (
+        storeIdByProductId[productId] &&
+        storeIdByProductId[productId] !== offer.storeId
+      ) {
+        unavailableProducts.add(productId);
+      } else {
         editableProducts.add(productId);
         storeIdByProductId[productId] = String(offer.storeId);
       }
@@ -313,10 +326,6 @@ export class Service {
           ];
         });
     });
-    const productIds = new Set([
-      ...ownedProductIds,
-      ...writableOffers.map((offer) => String(offer.productId)),
-    ]);
     const serviceProductIds = new Set(
       products
         .filter((product) => product.kind === "service")
@@ -340,9 +349,9 @@ export class Service {
           return [];
         }
         const visible =
-          link.variant === "fulfilled-by"
-            ? writableOfferIds.has(source.id)
-            : productIds.has(String(source.productId));
+          writableOfferIds.has(source.id) &&
+          (link.variant === "fulfilled-by" ||
+            editableProducts.has(String(source.productId)));
         return visible ? [{ ...link, sourceProductId: source.productId }] : [];
       }),
       attributes,
@@ -549,10 +558,10 @@ export class Service {
     subjectId: string,
     type: "store" | "product" | "offer",
     id: string,
-    admin?: boolean,
+    admin = false,
     storeId?: string,
   ) {
-    if (admin ?? (await this.dependencies.isAdmin(subjectId))) {
+    if (admin) {
       return;
     }
     if (type === "store") {
@@ -569,9 +578,11 @@ export class Service {
     if (type === "offer") {
       const offer = await this.record("stores-to-products", id);
       this.assertSellerOffers([offer]);
+      if (storeId && offer.storeId !== storeId) this.denied();
       await this.assertOwner(subjectId, "store", String(offer.storeId), false);
       return;
     }
+    await this.record("products", id);
     const { offers, archived } = await this.productOffers(id);
     const links = [...offers, ...archived];
     this.assertSellerOffers(links);
@@ -590,6 +601,42 @@ export class Service {
       this.denied();
     }
     await this.assertStandaloneProductOwner(subjectId, id);
+  }
+
+  async assertLink(
+    entity: keyof typeof catalogReadRoutes,
+    column: string,
+    parentId: string,
+    linkId: string,
+  ) {
+    const link = await this.record(entity, linkId);
+    if (link[column] !== parentId) this.denied();
+  }
+
+  async assertStoreOffer(subjectId: string, storeId: string, offerId: string) {
+    const offer = await this.record("stores-to-products", offerId);
+    if (offer.storeId !== storeId) this.denied();
+    await this.assertOwner(subjectId, "offer", offerId);
+  }
+
+  async assertStoreAttribute(
+    subjectId: string,
+    storeId: string,
+    attributeId: string,
+  ) {
+    const owners = await this.attributeOwners(attributeId);
+    if (!owners.length) this.denied();
+    for (const owner of owners) {
+      if (owner.type === "offer") {
+        await this.assertStoreOffer(subjectId, storeId, owner.id);
+      } else if (owner.type === "product") {
+        await this.assertOwner(subjectId, "product", owner.id, false, storeId);
+      } else if (owner.id !== storeId) {
+        this.denied();
+      } else {
+        await this.assertOwner(subjectId, "store", storeId);
+      }
+    }
   }
 
   private async assertStandaloneProductOwner(subjectId: string, id: string) {
@@ -615,7 +662,7 @@ export class Service {
     subjectId: string,
     storeId: string,
     productId: string,
-    admin?: boolean,
+    admin = false,
   ) {
     if (await this.isPublicationProduct(productId)) {
       throw new Error(
@@ -629,7 +676,7 @@ export class Service {
         "Conflict error. This product already belongs to another store",
       );
     }
-    if (admin ?? (await this.dependencies.isAdmin(subjectId))) {
+    if (admin) {
       return;
     }
     this.assertSellerOffers(links);
@@ -777,18 +824,124 @@ export class Service {
     return [];
   }
 
+  async createRecord(
+    entity: keyof typeof catalogReadRoutes,
+    input: {
+      subjectId: string;
+      scope?: IMutation["scope"];
+      data: Record<string, unknown>;
+    },
+  ) {
+    return this.mutate(
+      {
+        subjectId: input.subjectId,
+        scope: input.scope,
+        entity,
+        method: "POST",
+        data: input.data,
+      },
+      () => this.createPublic(entity, { data: input.data }),
+      async (created) => created,
+    );
+  }
+
+  async updateRecord(
+    entity: keyof typeof catalogReadRoutes,
+    input: {
+      subjectId: string;
+      scope?: IMutation["scope"];
+      id: string;
+      data: Record<string, unknown>;
+      expectedUpdatedAt?: string;
+    },
+  ) {
+    return this.mutate(
+      {
+        subjectId: input.subjectId,
+        scope: input.scope,
+        entity,
+        method: "PATCH",
+        id: input.id,
+        data: input.data,
+        expectedUpdatedAt: input.expectedUpdatedAt,
+      },
+      () => this.entity(entity).update({ id: input.id, data: input.data }),
+    );
+  }
+
+  async deleteRecord(
+    entity: keyof typeof catalogReadRoutes,
+    input: {
+      subjectId: string;
+      scope?: IMutation["scope"];
+      id: string;
+      data?: Record<string, unknown>;
+    },
+  ) {
+    const service = this.entity(entity);
+    return this.mutate(
+      {
+        subjectId: input.subjectId,
+        scope: input.scope,
+        entity,
+        method: "DELETE",
+        id: input.id,
+        data: input.data ?? {},
+      },
+      async () => {
+        if (!service.delete)
+          throw new Error(
+            "Configuration error. Catalogue entity cannot be deleted",
+          );
+        return service.delete({ id: input.id });
+      },
+    );
+  }
+
   protected async authorize(props: IMutation, previous?: IRecord) {
-    const admin =
-      props.operator ||
-      Boolean(
-        props.subjectId && (await this.dependencies.isAdmin(props.subjectId)),
-      );
+    const admin = props.operator === true;
     const subjectId = props.subjectId ?? "";
     if (!admin && !subjectId) {
       this.denied();
     }
     const data = { ...previous, ...props.data };
     const creating = props.method === "POST";
+    if (props.scope && !admin) {
+      const { storeId, offerId, productId, attributeId, parentColumn } =
+        props.scope;
+      await this.assertOwner(subjectId, "store", storeId);
+      if (offerId) await this.assertStoreOffer(subjectId, storeId, offerId);
+      if (productId)
+        await this.assertOwner(subjectId, "product", productId, false, storeId);
+      if (attributeId)
+        await this.assertStoreAttribute(subjectId, storeId, attributeId);
+      if (
+        previous &&
+        parentColumn &&
+        previous[parentColumn] !== props.data[parentColumn]
+      ) {
+        this.denied();
+      }
+      if (
+        props.entity === "stores-to-products-to-stores-to-products" &&
+        previous &&
+        data.targetStoresToProductsId !== previous.targetStoresToProductsId
+      )
+        this.denied();
+      if (
+        props.entity === "products-to-attributes" ||
+        props.entity === "stores-to-products-to-attributes" ||
+        props.entity === "stores-to-attributes"
+      ) {
+        if (previous && previous.attributeId !== data.attributeId)
+          this.denied();
+        await this.assertStoreAttribute(
+          subjectId,
+          storeId,
+          String(data.attributeId),
+        );
+      }
+    }
     if (props.entity.startsWith("subjects-to-ecommerce-module-")) {
       if (!admin) {
         this.denied();
@@ -799,6 +952,11 @@ export class Service {
       return;
     }
     if (["stores", "products"].includes(props.entity)) {
+      if (creating && !admin && props.entity === "products") {
+        throw new Error(
+          "Permission error. Create a seller product through a store offer",
+        );
+      }
       if (!creating) {
         await this.assertOwner(
           subjectId,
@@ -955,7 +1113,7 @@ export class Service {
           [previous?.attributeId, data.attributeId].filter(Boolean).map(String),
         ),
       ]) {
-        await this.assertAttribute(subjectId, id, admin, creating);
+        await this.assertAttribute(subjectId, id, admin);
       }
       if (!data[column] || !data.attributeId) {
         throw new Error(
@@ -1731,79 +1889,6 @@ export class Service {
     return titles;
   }
 
-  async mutation(props: { subjectId: string; data: ICatalogMutationInput }) {
-    const input = catalogMutationSchema.parse(props.data);
-    const entitySchema = catalogEntitySchemas[input.entity];
-    const values = { ...input.data };
-    if (input.entity === "attributes") {
-      for (const field of ["date", "datetime"]) {
-        if (typeof values[field] === "string") {
-          values[field] = new Date(values[field]);
-        }
-      }
-    }
-    if (input.entity === "products" && input.method === "PATCH") {
-      delete values._expectedMetadata;
-    }
-    const parsed = (
-      input.method === "PATCH" ? entitySchema.partial() : entitySchema
-    )
-      .strict()
-      .safeParse(values);
-    if (input.method !== "DELETE" && !parsed.success) {
-      throw new Error("Validation error. Invalid catalogue record values");
-    }
-    const data: Record<string, unknown> =
-      input.method === "DELETE" ? {} : parsed.data!;
-    if (input.method === "PATCH") {
-      for (const key of Object.keys(data)) {
-        if (!Object.hasOwn(values, key)) {
-          delete data[key];
-        }
-      }
-      if (
-        input.entity === "products" &&
-        Object.hasOwn(input.data, "_expectedMetadata")
-      ) {
-        data._expectedMetadata = input.data._expectedMetadata;
-      }
-    }
-    const entity = this.entity(input.entity);
-    return this.mutate(
-      {
-        subjectId: props.subjectId,
-        entity: input.entity,
-        method: input.method,
-        id: input.recordId,
-        expectedUpdatedAt: input.expectedUpdatedAt,
-        data,
-      },
-      async () => {
-        if (input.method === "POST") {
-          // Ownership and order assignments never inherit catalog visibility.
-          if (
-            input.entity === "subjects-to-ecommerce-module-stores" ||
-            input.entity === "subjects-to-ecommerce-module-products" ||
-            input.entity === "subjects-to-ecommerce-module-orders"
-          ) {
-            return entity.create({ data });
-          }
-          return this.createPublic(input.entity, { data });
-        }
-        if (input.method === "PATCH") {
-          return entity.update({ id: input.recordId!, data });
-        }
-        if (!entity.delete) {
-          throw new Error(
-            "Configuration error. Catalogue entity cannot be deleted",
-          );
-        }
-        return entity.delete({ id: input.recordId! });
-      },
-      async (record) => record,
-    );
-  }
-
   private offerCreationKeys(subjectId: string) {
     return [
       "ecommerce-catalog",
@@ -1828,10 +1913,7 @@ export class Service {
     ) => Promise<void>;
   }): Promise<ICatalogCreateOfferResult> {
     const input = catalogCreateOfferSchema.parse(props.data);
-    if (
-      input.settings?.walletDeposit &&
-      !(await this.dependencies.isAdmin(props.subjectId))
-    ) {
+    if (input.settings?.walletDeposit) {
       throw new Error(
         "Permission error. Wallet deposits require an administrator",
       );
@@ -2013,11 +2095,7 @@ export class Service {
               await this.validateOfferStocks(offerIds);
               return created;
             }
-            await this.assertAttribute(
-              props.subjectId,
-              match.id,
-              await this.dependencies.isAdmin(props.subjectId),
-            );
+            await this.assertAttribute(props.subjectId, match.id, false);
             if (isPriceFormula) {
               for (const owner of await this.formulaOwners(match.id)) {
                 await this.validateOwnedFormula(value, owner);

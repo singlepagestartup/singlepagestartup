@@ -176,44 +176,69 @@ export const storefrontDialogTurnSchema = z.discriminatedUnion("kind", [
 ]);
 export type TStorefrontDialogTurn = z.infer<typeof storefrontDialogTurnSchema>;
 
-export const storefrontCommandSchema = z.discriminatedUnion("operation", [
-  z
-    .object({
-      operation: z.literal("dialog"),
-      turn: storefrontDialogTurnSchema,
-      fromThread: z.literal(true).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("open-consultation"),
-      productId: z.uuid().optional(),
-      operationKey: z.uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("order-product"),
-      productId: z.uuid(),
-      operationKey: z.uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("order-recommendation"),
-      messageId: z.uuid(),
-      productId: z.uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("resume"),
-      taskId: z.uuid(),
-    })
-    .strict(),
-  z.object({ operation: z.literal("exit") }).strict(),
+export const storefrontStoreSchema = z.union([
+  z.literal("primary"),
+  z.uuid().toLowerCase(),
 ]);
-export type TStorefrontCommand = z.infer<typeof storefrontCommandSchema>;
+export const storefrontOpenConsultationSchema = z
+  .object({
+    operationKey: z.uuid(),
+    productId: z.uuid().optional(),
+  })
+  .strict();
+export const storefrontOrderProductSchema = z
+  .object({ operationKey: z.uuid() })
+  .strict();
+
+export function storefrontDialogProduct(value: string) {
+  return (
+    readStorefrontOrderCallback(value) ??
+    z
+      .uuid()
+      .safeParse(
+        value.startsWith("sf:order:")
+          ? value.slice("sf:order:".length)
+          : undefined,
+      )
+      .data?.toLowerCase()
+  );
+}
+
+export const storefrontDialogSchema = z
+  .object({
+    turn: storefrontDialogTurnSchema,
+    fromThread: z.literal(true).optional(),
+  })
+  .strict()
+  .refine(
+    ({ turn }) =>
+      turn.kind !== "button" || !storefrontDialogProduct(turn.value),
+    { message: "Order through the product button route" },
+  );
+
+export const storefrontDialogOrderSchema = dialogInput
+  .extend({
+    value: z.string().min(1).max(64),
+    fromThread: z.literal(true).optional(),
+    threadId: z.uuid().optional(),
+  })
+  .strict();
+
+export type IStorefrontDialogInput = z.infer<typeof storefrontDialogSchema>;
+export type IStorefrontOpenConsultationInput = z.infer<
+  typeof storefrontOpenConsultationSchema
+>;
+export type IStorefrontOrderProductInput = z.infer<
+  typeof storefrontOrderProductSchema
+> & { productId: string };
+export type IStorefrontOrderRecommendationInput = {
+  messageId: string;
+  productId: string;
+};
+export type IStorefrontDialogOrderInput = z.infer<
+  typeof storefrontDialogOrderSchema
+> &
+  IStorefrontOrderRecommendationInput;
 
 export interface IStorefrontResult {
   view?: ICustomerWorkView;

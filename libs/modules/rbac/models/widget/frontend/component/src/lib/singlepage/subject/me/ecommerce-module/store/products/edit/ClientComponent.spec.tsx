@@ -14,7 +14,6 @@ import { cloneElement, type ReactNode } from "react";
 import { ClientComponent } from "./ClientComponent";
 
 const mockCatalog = jest.fn();
-const mockChangeOffer = jest.fn();
 const mockUpdate = jest.fn();
 const mockRead = jest.fn();
 const mockUpdateRelation = jest.fn();
@@ -30,7 +29,6 @@ jest.mock("next/link", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    ecommerceModuleCatalogMutation: () => ({ mutateAsync: mockChangeOffer }),
     ecommerceModuleCatalogContext: (...args: unknown[]) => mockCatalog(...args),
     storeCatalogDirectories: {
       useList: () => ({
@@ -57,7 +55,7 @@ jest.mock("../../StoreSection", () => ({
     children({
       access: {
         subjectId: "seller",
-        store: { canManageCatalog: true, canManageTasks: true },
+        store: { variants: ["owner"] },
       },
     }),
 }));

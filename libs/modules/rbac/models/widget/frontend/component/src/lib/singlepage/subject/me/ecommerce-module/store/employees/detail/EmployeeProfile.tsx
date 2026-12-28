@@ -209,7 +209,7 @@ function EmployeePayout({
   const { wallets, selectedWalletId } = payout;
   const [choice, setChoice] = useState("");
   const [error, setError] = useState(false);
-  const command = subjectApi.crmWorkspace.useCommand(actor.id);
+  const workWallet = subjectApi.crmWorkspace.useSetEmployeeWorkWallet(actor.id);
   const current = wallets.find(({ id }) => id === selectedWalletId);
   const walletId =
     wallets.find(({ id }) => id === choice)?.id ??
@@ -219,9 +219,10 @@ function EmployeePayout({
   async function save() {
     setError(false);
     try {
-      await command.mutateAsync({
-        kind: "set-employee-work-wallet",
-        employee: { storeId, subjectId, ...(walletId && { walletId }) },
+      await workWallet.mutateAsync({
+        storeId,
+        subjectId,
+        ...(walletId && { walletId }),
       });
       setChoice("");
     } catch {
@@ -249,7 +250,7 @@ function EmployeePayout({
             ui="shadcn"
             aria-label={ru ? "Счёт исполнителя в USD" : "Employee USD account"}
             value={walletId ?? ""}
-            disabled={command.isPending}
+            disabled={workWallet.isPending}
             options={wallets.map(({ id, title }) => ({
               value: id,
               label: title,
@@ -278,7 +279,7 @@ function EmployeePayout({
         type="button"
         className="w-fit"
         disabled={
-          command.isPending ||
+          workWallet.isPending ||
           Boolean(wallets.length && (!walletId || walletId === current?.id))
         }
         onClick={() => void save()}
@@ -327,7 +328,8 @@ interface IEmployeeProfileViewProps extends IEmployeeProfileProps {
 function EmployeeProfileView(props: IEmployeeProfileViewProps) {
   const { actor, subjectId, storeId, language, profile } = props;
   const ru = language === "ru";
-  const command = subjectApi.crmWorkspace.useCommand(actor.id);
+  const chat = subjectApi.crmWorkspace.useOpenEmployeeChat(actor.id);
+  const thread = subjectApi.crmWorkspace.useCreateEmployeeThread(actor.id);
   const [error, setError] = useState("");
   const searchParams = useSearchParams();
   const threadRequest = useRef<{ title: string; key: string } | null>(null);
@@ -356,10 +358,7 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
   async function openChat() {
     setError("");
     try {
-      await command.mutateAsync({
-        kind: "open-employee-chat",
-        employee: { storeId, subjectId },
-      });
+      await chat.mutateAsync({ storeId, subjectId });
     } catch {
       setError(
         ru
@@ -384,14 +383,11 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
     if (threadRequest.current?.title !== title) {
       threadRequest.current = { title, key: crypto.randomUUID() };
     }
-    const result = await command.mutateAsync({
-      kind: "create-employee-thread",
-      employee: {
-        storeId,
-        subjectId,
-        title,
-        operationKey: threadRequest.current.key,
-      },
+    const result = await thread.mutateAsync({
+      storeId,
+      subjectId,
+      title,
+      operationKey: threadRequest.current.key,
     });
     if (result.kind !== "create-employee-thread") {
       throw new Error("Unexpected employee thread response");
@@ -465,14 +461,14 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
               threadListLimit={training.threads?.length}
               getThreadHref={getThreadHref}
               onCreateThread={createThread}
-              isCreatingThread={command.isPending}
+              isCreatingThread={thread.isPending}
             />
           ) : (
             <div className="grid justify-items-start gap-2">
               <button
                 type="button"
                 className={primaryClass}
-                disabled={command.isPending}
+                disabled={chat.isPending}
                 onClick={() => void openChat()}
               >
                 <MessageSquare aria-hidden="true" className="size-4" />

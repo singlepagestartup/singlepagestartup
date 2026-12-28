@@ -18,7 +18,6 @@ import type { IStoreFunnel as IFunnel } from "@sps/ecommerce/relations/stores-to
 import {
   getFunnelBySlugSchema,
   funnelEditCommands,
-  type TFunnelEditCommand,
   listFunnelsSchema,
   saveFunnelSchema,
 } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/sdk/model";
@@ -223,71 +222,210 @@ export function crmWorkspaceStaffMessageAuthor(sourceSystemId?: string | null) {
   return parsed.success ? parsed.data[1] : undefined;
 }
 
-export const crmWorkspaceCommandSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("save"), funnel: crmWorkspaceSaveSchema }),
-  ...funnelEditCommands,
-  z.object({
-    kind: z.literal("transition"),
-    transition: crmWorkspaceTransitionSchema,
+const participantIds = z.array(z.uuid()).max(100).optional();
+
+export const crmWorkspaceInputs = {
+  createEmployee: z.object({
+    storeId: z.uuid(),
+    name: z.string().trim().min(1).max(120),
+    operationKey: z.uuid(),
   }),
-  z.object({ kind: z.literal("assign"), assignment: crmWorkspaceAssignSchema }),
-  z.object({
-    kind: z.literal("set-employee-work-wallet"),
-    employee: crmWorkspaceEmployeeDetailSchema.extend({
-      walletId: z.uuid().optional(),
-    }),
+  setEmployeeWorkWallet: crmWorkspaceEmployeeDetailSchema.extend({
+    walletId: z.uuid().optional(),
   }),
-  z.object({
-    kind: z.literal("create-employee"),
-    employee: z.object({
-      storeId: z.uuid(),
-      name: z.string().trim().min(1).max(120),
-      operationKey: z.uuid(),
-    }),
+  openEmployeeChat: crmWorkspaceEmployeeDetailSchema,
+  createEmployeeThread: crmWorkspaceEmployeeDetailSchema.extend({
+    title: z.string().trim().min(1).max(120),
+    operationKey: z.uuid(),
   }),
-  z.object({
-    kind: z.literal("open-employee-chat"),
-    employee: crmWorkspaceEmployeeDetailSchema,
+  joinTaskChat: crmWorkspaceThreadSchema.pick({ storeId: true, taskId: true }),
+  openOrderWork: z.object({
+    storeId: z.uuid(),
+    orderId: z.uuid(),
+    participantIds,
   }),
-  z.object({
-    kind: z.literal("create-employee-thread"),
-    employee: crmWorkspaceEmployeeDetailSchema.extend({
-      title: z.string().trim().min(1).max(120),
-      operationKey: z.uuid(),
-    }),
+  askOffer: customerWorkOfferScopeSchema.extend({
+    operationKey: z.uuid(),
+    participantIds,
   }),
-  z.object({
-    kind: z.literal("fulfill"),
-    fulfillment: orderWorkFulfillmentSchema.extend({ orderId: z.uuid() }),
+  addOffer: customerWorkOfferScopeSchema.extend({
+    operationKey: z.uuid(),
+    participantIds,
   }),
-  z.object({
-    kind: z.literal("start-work"),
-    participantIds: z.array(z.uuid()).max(100).optional(),
-    work: customerWorkOfferScopeSchema.extend({
-      operation: z.enum(["ask", "add"]),
-      operationKey: z.uuid(),
-    }),
-  }),
-  z.object({
-    kind: z.literal("join-task-chat"),
-    task: crmWorkspaceThreadSchema.pick({ storeId: true, taskId: true }),
-  }),
-  z.object({
-    kind: z.literal("open-order-work"),
-    participantIds: z.array(z.uuid()).max(100).optional(),
-    order: z.object({ storeId: z.uuid(), orderId: z.uuid() }),
-  }),
-]);
+  fulfill: orderWorkFulfillmentSchema.extend({ orderId: z.uuid() }),
+  createFunnel: crmWorkspaceSaveSchema.omit({ funnelId: true }),
+  saveFunnelSettings: funnelEditCommands[0].shape.funnel,
+  createFunnelStage: funnelEditCommands[1].shape.funnel,
+  updateFunnelStage: funnelEditCommands[1].shape.funnel,
+  moveFunnelStage: funnelEditCommands[2].shape.funnel,
+  deleteFunnelStage: funnelEditCommands[3].shape.funnel,
+  transition: crmWorkspaceTransitionSchema,
+  assign: crmWorkspaceAssignSchema,
+} as const;
+
+export interface ICrmWorkspaceInputs {
+  createEmployee: z.input<typeof crmWorkspaceInputs.createEmployee>;
+  setEmployeeWorkWallet: z.input<
+    typeof crmWorkspaceInputs.setEmployeeWorkWallet
+  >;
+  openEmployeeChat: z.input<typeof crmWorkspaceInputs.openEmployeeChat>;
+  createEmployeeThread: z.input<typeof crmWorkspaceInputs.createEmployeeThread>;
+  joinTaskChat: z.input<typeof crmWorkspaceInputs.joinTaskChat>;
+  openOrderWork: z.input<typeof crmWorkspaceInputs.openOrderWork>;
+  askOffer: z.input<typeof crmWorkspaceInputs.askOffer>;
+  addOffer: z.input<typeof crmWorkspaceInputs.addOffer>;
+  fulfill: z.input<typeof crmWorkspaceInputs.fulfill>;
+  createFunnel: z.input<typeof crmWorkspaceInputs.createFunnel>;
+  saveFunnelSettings: z.input<typeof crmWorkspaceInputs.saveFunnelSettings>;
+  createFunnelStage: z.input<typeof crmWorkspaceInputs.createFunnelStage>;
+  updateFunnelStage: z.input<typeof crmWorkspaceInputs.updateFunnelStage>;
+  moveFunnelStage: z.input<typeof crmWorkspaceInputs.moveFunnelStage>;
+  deleteFunnelStage: z.input<typeof crmWorkspaceInputs.deleteFunnelStage>;
+  transition: z.input<typeof crmWorkspaceInputs.transition>;
+  assign: z.input<typeof crmWorkspaceInputs.assign>;
+}
+
+export const crmWorkspaceRoutes = {
+  createEmployee: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["createEmployee"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/employees`,
+    body: crmWorkspaceInputs.createEmployee.omit({ storeId: true }).strip()
+      .parse,
+  },
+  setEmployeeWorkWallet: {
+    method: "PATCH",
+    path: (input: ICrmWorkspaceInputs["setEmployeeWorkWallet"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/employees/${encodeURIComponent(input.subjectId)}/work-wallet`,
+    body: crmWorkspaceInputs.setEmployeeWorkWallet
+      .omit({ storeId: true, subjectId: true })
+      .strip().parse,
+  },
+  openEmployeeChat: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["openEmployeeChat"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/employees/${encodeURIComponent(input.subjectId)}/chat`,
+    body: crmWorkspaceInputs.openEmployeeChat
+      .omit({ storeId: true, subjectId: true })
+      .strip().parse,
+  },
+  createEmployeeThread: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["createEmployeeThread"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/employees/${encodeURIComponent(input.subjectId)}/threads`,
+    body: crmWorkspaceInputs.createEmployeeThread
+      .omit({ storeId: true, subjectId: true })
+      .strip().parse,
+  },
+  joinTaskChat: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["joinTaskChat"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/tasks/${encodeURIComponent(input.taskId)}/chat`,
+    body: crmWorkspaceInputs.joinTaskChat
+      .omit({ storeId: true, taskId: true })
+      .strip().parse,
+  },
+  openOrderWork: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["openOrderWork"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/orders/${encodeURIComponent(input.orderId)}/work`,
+    body: crmWorkspaceInputs.openOrderWork
+      .omit({ storeId: true, orderId: true })
+      .strip().parse,
+  },
+  askOffer: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["askOffer"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/offers/${encodeURIComponent(input.offerId)}/questions`,
+    body: crmWorkspaceInputs.askOffer
+      .omit({ storeId: true, offerId: true })
+      .strip().parse,
+  },
+  addOffer: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["addOffer"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/offers/${encodeURIComponent(input.offerId)}/cart`,
+    body: crmWorkspaceInputs.addOffer
+      .omit({ storeId: true, offerId: true })
+      .strip().parse,
+  },
+  fulfill: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["fulfill"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/orders/${encodeURIComponent(input.orderId)}/tasks/${encodeURIComponent(input.taskId)}/fulfillment`,
+    body: crmWorkspaceInputs.fulfill
+      .omit({ storeId: true, orderId: true, taskId: true })
+      .strip().parse,
+  },
+  createFunnel: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["createFunnel"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/funnels`,
+    body: crmWorkspaceInputs.createFunnel.omit({ storeId: true }).strip().parse,
+  },
+  saveFunnelSettings: {
+    method: "PATCH",
+    path: (input: ICrmWorkspaceInputs["saveFunnelSettings"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/funnels/${encodeURIComponent(input.funnelId)}/settings`,
+    body: crmWorkspaceInputs.saveFunnelSettings
+      .omit({ storeId: true, funnelId: true })
+      .strip().parse,
+  },
+  createFunnelStage: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["createFunnelStage"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/funnels/${encodeURIComponent(input.funnelId)}/stages`,
+    body: crmWorkspaceInputs.createFunnelStage
+      .omit({ storeId: true, funnelId: true })
+      .strip().parse,
+  },
+  updateFunnelStage: {
+    method: "PATCH",
+    path: (input: ICrmWorkspaceInputs["updateFunnelStage"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/funnels/${encodeURIComponent(input.funnelId)}/stages/${encodeURIComponent(input.stage.id)}`,
+    body: crmWorkspaceInputs.updateFunnelStage
+      .omit({ storeId: true, funnelId: true })
+      .strip().parse,
+  },
+  moveFunnelStage: {
+    method: "PATCH",
+    path: (input: ICrmWorkspaceInputs["moveFunnelStage"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/funnels/${encodeURIComponent(input.funnelId)}/stages/${encodeURIComponent(input.stageId)}/position`,
+    body: crmWorkspaceInputs.moveFunnelStage
+      .omit({ storeId: true, funnelId: true, stageId: true })
+      .strip().parse,
+  },
+  deleteFunnelStage: {
+    method: "DELETE",
+    path: (input: ICrmWorkspaceInputs["deleteFunnelStage"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/funnels/${encodeURIComponent(input.funnelId)}/stages/${encodeURIComponent(input.stageId)}`,
+    query: crmWorkspaceInputs.deleteFunnelStage
+      .omit({ storeId: true, funnelId: true, stageId: true })
+      .strip().parse,
+  },
+  transition: {
+    method: "POST",
+    path: (input: ICrmWorkspaceInputs["transition"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/tasks/${encodeURIComponent(input.taskId)}/transitions`,
+    body: crmWorkspaceInputs.transition
+      .omit({ storeId: true, taskId: true })
+      .strip().parse,
+  },
+  assign: {
+    method: "PATCH",
+    path: (input: ICrmWorkspaceInputs["assign"]) =>
+      `stores/${encodeURIComponent(input.storeId)}/tasks/${encodeURIComponent(input.taskId)}/assignee`,
+    body: crmWorkspaceInputs.assign
+      .omit({ storeId: true, taskId: true })
+      .strip().parse,
+  },
+} as const;
 
 export interface ICrmWorkspaceStore {
   id: string;
   title: string;
   slug: string;
-  canReadCosts: boolean;
-  canManageCatalog?: boolean;
-  canManageTasks?: boolean;
-  canManageEmployees: boolean;
-  canManageProviderSettings?: boolean;
+  variants: string[];
 }
 export interface ICrmWorkspaceStoreListItem extends ICrmWorkspaceStore {
   productCount: number;
@@ -441,7 +579,7 @@ export interface ICrmWorkspaceTaskQuery extends z.input<
 export interface ICrmWorkspaceTaskDetailQuery extends z.input<
   typeof crmWorkspaceTaskDetailSchema
 > {}
-export type TCrmWorkspaceCommand = z.input<typeof crmWorkspaceCommandSchema>;
+
 export interface ICrmWorkspaceThreadQuery extends z.input<
   typeof crmWorkspaceThreadSchema
 > {}
@@ -452,27 +590,43 @@ export interface ICrmWorkspaceThreadMessage extends z.input<
   files?: File[];
 }
 
-export type TCrmWorkspaceCommandResult =
-  | { kind: "set-employee-work-wallet"; data: { id: string; walletId: string } }
-  | { kind: "save"; data: ICrmWorkspaceFunnel }
-  | {
-      [K in TFunnelEditCommand["kind"]]: {
-        kind: K;
-        data: ICrmWorkspaceFunnel;
-      };
-    }[TFunnelEditCommand["kind"]]
-  | {
-      kind: "create-employee" | "open-employee-chat" | "create-employee-thread";
-      data: ICrmWorkspaceEmployeeChat;
-    }
-  | { kind: "fulfill"; data: IOrderPhysicalEvent }
-  | {
-      kind: "start-work";
-      data: { id: string; chatId: string; threadId: string };
-    }
-  | {
-      kind: "join-task-chat";
-      data: { id: string; chatId: string; threadId: string };
-    }
-  | { kind: "open-order-work"; data: { id: string } }
-  | { kind: "transition" | "assign"; data: ICrmWorkspaceTask };
+export interface ICrmWorkspaceResults {
+  createEmployee: { kind: "create-employee"; data: ICrmWorkspaceEmployeeChat };
+  setEmployeeWorkWallet: {
+    kind: "set-employee-work-wallet";
+    data: { id: string; walletId: string };
+  };
+  openEmployeeChat: {
+    kind: "open-employee-chat";
+    data: ICrmWorkspaceEmployeeChat;
+  };
+  createEmployeeThread: {
+    kind: "create-employee-thread";
+    data: ICrmWorkspaceEmployeeChat;
+  };
+  joinTaskChat: {
+    kind: "join-task-chat";
+    data: { id: string; chatId: string; threadId: string };
+  };
+  openOrderWork: { kind: "open-order-work"; data: { id: string } };
+  askOffer: {
+    kind: "start-work";
+    data: { id: string; chatId: string; threadId: string };
+  };
+  addOffer: {
+    kind: "start-work";
+    data: { id: string; chatId: string; threadId: string };
+  };
+  fulfill: { kind: "fulfill"; data: IOrderPhysicalEvent };
+  createFunnel: { kind: "save"; data: ICrmWorkspaceFunnel };
+  saveFunnelSettings: {
+    kind: "save-funnel-settings";
+    data: ICrmWorkspaceFunnel;
+  };
+  createFunnelStage: { kind: "save-funnel-stage"; data: ICrmWorkspaceFunnel };
+  updateFunnelStage: { kind: "save-funnel-stage"; data: ICrmWorkspaceFunnel };
+  moveFunnelStage: { kind: "move-funnel-stage"; data: ICrmWorkspaceFunnel };
+  deleteFunnelStage: { kind: "delete-funnel-stage"; data: ICrmWorkspaceFunnel };
+  transition: { kind: "transition"; data: ICrmWorkspaceTask };
+  assign: { kind: "assign"; data: ICrmWorkspaceTask };
+}

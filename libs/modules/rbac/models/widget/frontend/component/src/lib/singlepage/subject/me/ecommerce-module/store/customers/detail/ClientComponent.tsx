@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
@@ -137,7 +138,7 @@ export function ClientComponent({
       language={language}
     >
       {(session) =>
-        session.access?.store.canManageTasks ? (
+        session.access && storeMembership(session.access.store).manager ? (
           <CustomerDetailReader
             store={session.access.store}
             customerId={rbacSubjectId}

@@ -13,8 +13,15 @@ jest.mock("@sps/shared-frontend-client-api", () => ({
 jest.mock("@sps/shared-frontend-client-store", () => ({
   globalActionsStore: { getState: () => ({ addAction: mockAddAction }) },
 }));
-jest.mock("@sps/rbac/models/subject/sdk/server", () => ({ api: {} }));
+jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
+  api: { crmWorkspace: { createEmployee: jest.fn() } },
+}));
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
+  crmWorkspaceRoutes: {
+    createEmployee: {
+      path: ({ storeId }: { storeId: string }) => `stores/${storeId}/employees`,
+    },
+  },
   route: "/api/rbac/subjects",
   clientHost: "http://localhost:4000",
 }));
@@ -48,7 +55,10 @@ it("refreshes the owner's employees and profile lists when an employee is create
     },
   };
 
-  await (crmWorkspace.useCommand("owner") as any).onSuccess(result, command);
+  await (crmWorkspace.useCreateEmployee("owner") as any).onSuccess(
+    result,
+    command.employee,
+  );
 
   for (const key of keys) {
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
@@ -57,7 +67,7 @@ it("refreshes the owner's employees and profile lists when an employee is create
   expect(mockAddAction).toHaveBeenCalledWith(
     expect.objectContaining({
       type: "mutation",
-      name: owner + "/crm-module/workspace/command",
+      name: owner + "/crm-module/workspace/stores/store/employees",
       props: { kind: command.kind },
       result: { kind: result.kind, id: result.data.id },
     }),

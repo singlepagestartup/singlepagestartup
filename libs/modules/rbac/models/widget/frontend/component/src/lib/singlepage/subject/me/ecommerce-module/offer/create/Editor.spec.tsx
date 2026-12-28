@@ -25,22 +25,25 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       mutateAsync: setAttribute,
       isPending: false,
     }),
-    ecommerceModuleCatalogMutation: () => ({
+    ecommerceModuleCatalogOfferUpdate: () => ({
+      mutateAsync: updateOffer,
       isPending: false,
-      mutateAsync: (props: any) => {
-        if (props.data.entity === "products") {
-          return updateProduct(props);
-        }
-        const action =
-          props.data.entity === "stores-to-products"
-            ? updateOffer
-            : props.data.entity === "attributes"
-              ? deleteAttribute
-              : props.data.method === "POST"
-                ? createLink
-                : deleteLink;
-        return action(props);
-      },
+    }),
+    ecommerceModuleCatalogProductUpdate: () => ({
+      mutateAsync: updateProduct,
+      isPending: false,
+    }),
+    ecommerceModuleCatalogAttributeDelete: () => ({
+      mutateAsync: deleteAttribute,
+      isPending: false,
+    }),
+    ecommerceModuleCatalogOfferLinkCreate: () => ({
+      mutateAsync: createLink,
+      isPending: false,
+    }),
+    ecommerceModuleCatalogOfferLinkDelete: () => ({
+      mutateAsync: deleteLink,
+      isPending: false,
     }),
   },
 }));
@@ -198,12 +201,11 @@ test.each([
     await waitFor(() =>
       expect(updateOffer).toHaveBeenCalledWith(
         expect.objectContaining({
+          storeId: offer.storeId,
+          offerId: offer.id,
           data: expect.objectContaining({
-            recordId: offer.id,
-            data: expect.objectContaining({
-              settings: expect.objectContaining({
-                ...(expected && { workPaymentMode: "fixed-result" }),
-              }),
+            settings: expect.objectContaining({
+              ...(expected && { workPaymentMode: "fixed-result" }),
             }),
           }),
         }),
@@ -259,14 +261,11 @@ test("editing an offer sends its actual price, stock and packaging through the o
   expect(updateOffer).toHaveBeenCalledWith(
     expect.objectContaining({
       id: "owner",
+      storeId: "store",
+      offerId: "offer",
       data: expect.objectContaining({
-        entity: "stores-to-products",
-        method: "PATCH",
-        recordId: "offer",
-        data: expect.objectContaining({
-          settings: expect.objectContaining({
-            packages: [expect.objectContaining({ count: 2, weight_kg: "30" })],
-          }),
+        settings: expect.objectContaining({
+          packages: [expect.objectContaining({ count: 2, weight_kg: "30" })],
         }),
       }),
     }),
@@ -284,12 +283,8 @@ test("the product owner can save a product quantity limit from the seller catalo
   await screen.findByText("Product quantity limit saved.");
   expect(updateProduct).toHaveBeenCalledWith({
     id: "owner",
-    data: {
-      entity: "products",
-      method: "PATCH",
-      recordId: "product",
-      data: { singleUnitPerOrder: true },
-    },
+    productId: "product",
+    data: { singleUnitPerOrder: true },
   });
   expect(updateOffer).not.toHaveBeenCalled();
   expect(refresh).toHaveBeenCalled();
@@ -306,7 +301,8 @@ test("unlimited stock removes the stock attribute while archiving only changes a
   await waitFor(() =>
     expect(deleteAttribute).toHaveBeenCalledWith({
       id: "owner",
-      data: { entity: "attributes", method: "DELETE", recordId: "stock" },
+      storeId: "store",
+      attributeId: "stock",
     }),
   );
   await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -315,12 +311,9 @@ test("unlimited stock removes the stock attribute while archiving only changes a
   await waitFor(() =>
     expect(updateOffer).toHaveBeenCalledWith({
       id: "owner",
-      data: {
-        entity: "stores-to-products",
-        method: "PATCH",
-        recordId: "offer",
-        data: { variant: "hidden" },
-      },
+      storeId: "store",
+      offerId: "offer",
+      data: { variant: "hidden" },
     }),
   );
   expect(setAttribute).not.toHaveBeenCalled();
@@ -414,15 +407,12 @@ test("the product owner can link a contractor's offer to the product", async () 
   await waitFor(() =>
     expect(createLink).toHaveBeenCalledWith({
       id: "owner",
+      storeId: "store",
+      offerId: "offer",
       data: {
-        entity: "stores-to-products-to-stores-to-products",
-        method: "POST",
-        data: {
-          sourceStoresToProductsId: "offer",
-          targetStoresToProductsId: "delivery",
-          variant: "delivery",
-          recurrence: "first",
-        },
+        targetStoresToProductsId: "delivery",
+        variant: "delivery",
+        recurrence: "first",
       },
     }),
   );

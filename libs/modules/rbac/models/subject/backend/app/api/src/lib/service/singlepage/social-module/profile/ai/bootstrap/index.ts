@@ -33,10 +33,6 @@ export interface IConstructorProps {
     "profile" | "profilesToChats"
   >;
   subjectsToSocialModuleProfiles: SubjectsToSocialModuleProfilesService;
-  ensureKnowledgeAccess: (props: {
-    ownerRbacSubjectId: string;
-    socialModuleProfileId: string;
-  }) => Promise<unknown>;
   connectProfile?: (props: {
     subjectId: string;
     profileId: string;
@@ -52,14 +48,12 @@ export class Service {
     "profile" | "profilesToChats"
   >;
   protected subjectsToSocialModuleProfiles: SubjectsToSocialModuleProfilesService;
-  protected ensureKnowledgeAccess: IConstructorProps["ensureKnowledgeAccess"];
   protected connectProfile: IConstructorProps["connectProfile"];
 
   constructor(props: IConstructorProps) {
     this.findSubjects = props.findSubjects;
     this.social = props.social;
     this.subjectsToSocialModuleProfiles = props.subjectsToSocialModuleProfiles;
-    this.ensureKnowledgeAccess = props.ensureKnowledgeAccess;
     this.connectProfile = props.connectProfile;
   }
 
@@ -272,6 +266,16 @@ export class Service {
       );
     }
 
+    if (!profileSubjectRelations?.length) {
+      await subjectsToSocialModuleProfilesApi.create({
+        data: {
+          subjectId: props.ownerRbacSubject.id,
+          socialModuleProfileId: profile.id,
+          variant: "assistant",
+        },
+        options: { headers: props.headers },
+      });
+    }
     return profile;
   }
 
@@ -363,11 +367,6 @@ export class Service {
       adminTitle: props.adminTitle,
       titleTranslations: props.titleTranslations,
       relationVariant: props.relationVariant,
-    });
-
-    await this.ensureKnowledgeAccess({
-      ownerRbacSubjectId: props.ownerRbacSubject.id,
-      socialModuleProfileId: socialModuleProfile.id,
     });
 
     await this.ensureProfileConnectedToChat({

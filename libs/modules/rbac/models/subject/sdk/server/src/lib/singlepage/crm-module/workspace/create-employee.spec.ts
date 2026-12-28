@@ -1,6 +1,6 @@
 import { crmWorkspace } from "./index";
 
-it("posts the store employee command as the authenticated owner", async () => {
+it("posts a new employee to the store as the authenticated owner", async () => {
   const command = {
     kind: "create-employee",
     employee: {
@@ -23,19 +23,21 @@ it("posts the store employee command as the authenticated owner", async () => {
     .mockResolvedValue(Response.json({ data: result }));
   try {
     await expect(
-      crmWorkspace.command({
+      crmWorkspace.createEmployee({
         id: "owner",
         host: "http://api.test",
         params: undefined,
         options: { headers: { Authorization: "Bearer owner" } },
-        data: command,
+        data: command.employee,
       }),
     ).resolves.toEqual(result);
     expect(fetch).toHaveBeenCalledWith(
-      "http://api.test/api/rbac/subjects/owner/crm-module/workspace/command",
+      "http://api.test/api/rbac/subjects/owner/crm-module/workspace/stores/2b505c62-f992-4d61-8667-492aed4d13ad/employees",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ data: command }),
+        body: JSON.stringify({
+          data: { name: "Ирина", operationKey: command.employee.operationKey },
+        }),
       }),
     );
     const headers = new Headers(fetch.mock.calls[0][1]?.headers);

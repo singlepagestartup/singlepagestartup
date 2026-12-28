@@ -14,6 +14,8 @@ export interface IScope {
   assigneeId: ITask["assigneeId"];
   assignedAgentId?: string | null;
   sharedCustomerChannel: boolean;
+  chatMembership?: { variant: "owner" };
+  storeMembership?: { variant: "owner" };
 }
 
 export class Service {
@@ -22,17 +24,18 @@ export class Service {
   async presentation(subjectId: string, chatId: string) {
     const scope = await this.scope(subjectId, chatId);
     if (!scope) {
-      return { canManageChat: false };
+      return {};
     }
     const protectedProfileIds = await this.protectedProfiles(scope, chatId);
     return {
-      canManageChat: true,
+      chatMembership: scope.chatMembership,
+      storeMembership: scope.storeMembership,
       mainThreadId: scope.mainThreadId,
       protectedProfileIds,
     };
   }
 
-  async canSendServiceChat(actorId: string, chatId: string) {
+  async serviceTask(actorId: string, chatId: string) {
     const [link] = await this.subject.modules.social.chatsToCrmModuleTasks.find(
       criteria({ chatId }),
     );
@@ -47,12 +50,15 @@ export class Service {
       taskId: task.id,
     });
     if (funnel.kind !== "individual-service") return undefined;
-    return this.subject.crmWorkspace.canSendTaskChat(
-      actorId,
-      task,
-      false,
-      funnel.kind,
-    );
+    return {
+      status: task.status,
+      assigneeKind: task.assigneeKind,
+      assigneeId: task.assigneeId === actorId ? actorId : undefined,
+      storeMembership: await this.subject.crmWorkspace.serviceChatMembership(
+        actorId,
+        task,
+      ),
+    };
   }
 
   async sharedCustomerThread(task: ITask, chatId: string) {
@@ -98,13 +104,14 @@ export class Service {
       return null;
     }
     const workspace = this.subject.crmWorkspace;
-    const storeOwner =
-      !sharedCustomerChannel &&
-      (await workspace.isStoreOwner(subjectId, task.storeId));
-    if (!storeOwner) {
-      if (!(await this.subject.chatOwnership.isOwner(subjectId, chatId))) {
-        return null;
-      }
+    const storeMembership = sharedCustomerChannel
+      ? undefined
+      : await workspace.employees.ownerMembership(subjectId, task.storeId);
+    const chatMembership = storeMembership
+      ? undefined
+      : await this.subject.chatOwnership.ownerMembership(subjectId, chatId);
+    if (!storeMembership) {
+      if (!chatMembership) return null;
       if (
         task.customerId !== subjectId &&
         !(await workspace.canParticipateInChat(subjectId, task, chatId))
@@ -123,6 +130,8 @@ export class Service {
         funnel.kind === "individual-service" ? task.assignedAgentId : undefined,
       chatId,
       mainThreadId: channel.threadId,
+      chatMembership,
+      storeMembership,
       sharedCustomerChannel,
       customerId: task.customerId,
       assigneeId: task.assigneeId,

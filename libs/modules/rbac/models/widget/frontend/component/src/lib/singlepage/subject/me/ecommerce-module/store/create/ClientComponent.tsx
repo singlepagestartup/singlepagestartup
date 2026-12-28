@@ -17,7 +17,7 @@ function StoreForm({
   language: string;
 }) {
   const router = useRouter();
-  const create = subjectApi.ecommerceModuleCatalogMutation();
+  const create = subjectApi.ecommerceModuleCatalogStoreCreate();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const ru = language === "ru";
@@ -30,11 +30,7 @@ function StoreForm({
     try {
       const store = await create.mutateAsync({
         id: subjectId,
-        data: {
-          method: "POST",
-          entity: "stores",
-          data: { title: { [language]: title }, adminTitle: title },
-        },
+        data: { title: { [language]: title }, adminTitle: title },
       });
       router.push(storeSectionHref(language, String(store.slug), "settings"));
     } catch (failure) {

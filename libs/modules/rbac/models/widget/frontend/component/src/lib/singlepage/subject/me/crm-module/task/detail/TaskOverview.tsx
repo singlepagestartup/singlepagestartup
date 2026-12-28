@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import type {
   ICrmWorkspaceTaskDetail,
-  TCrmWorkspaceCommand,
+  ICrmWorkspaceInputs,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Field } from "../../../../../subject-me-crm-module-store-workspace/Fields";
 import {
@@ -34,16 +34,11 @@ interface ITaskOverviewProps {
   moveAction?: ReactNode;
   commandPending?: boolean;
   language: string;
-  onAssign: (
-    input: Extract<TCrmWorkspaceCommand, { kind: "assign" }>["assignment"],
-  ) => Promise<unknown>;
+  onAssign: (input: ICrmWorkspaceInputs["assign"]) => Promise<unknown>;
   onFulfill: (fulfillment: IFulfillmentCommand) => Promise<unknown>;
 }
 
-type IFulfillmentCommand = Extract<
-  TCrmWorkspaceCommand,
-  { kind: "fulfill" }
->["fulfillment"];
+type IFulfillmentCommand = ICrmWorkspaceInputs["fulfill"];
 
 type TStageState =
   | "pending"

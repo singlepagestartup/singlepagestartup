@@ -403,7 +403,8 @@ function ChatOverview(props: IComponentPropsExtended) {
     !orderSupport &&
     !accessDenied &&
     !scopedThreadId &&
-    props.socialModuleChat.canManageChat === true;
+    (props.socialModuleChat.chatMembership?.variant === "owner" ||
+      props.socialModuleChat.storeMembership?.variant === "owner");
   const canManageMembers = canManageChat && !employeeChat;
   const chooseHistory =
     standardChat && props.socialModuleChat.variant === "default";

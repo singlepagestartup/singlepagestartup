@@ -69,7 +69,8 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       data: { consultation: false, order: false },
       isPending: false,
     }),
-    changeCustomerWork: () => ({ isPending: false }),
+    enterCustomerOrderDiscussion: () => ({ isPending: false }),
+    openCustomerCartDiscussion: () => ({ isPending: false }),
     identityFind: () => ({ data: [] }),
     ecommerceModuleOrderUpdate: () => ({
       mutateAsync: jest.fn(),

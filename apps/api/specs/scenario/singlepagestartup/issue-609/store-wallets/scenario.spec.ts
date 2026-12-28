@@ -9,7 +9,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
+import { signJwt } from "@sps/backend-utils";
+import { RBAC_JWT_SECRET, KV_PROVIDER } from "@sps/shared-utils";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import {
   getDrizzle,
@@ -496,13 +497,11 @@ it("keeps all SKUs in one store and lets only current owners manage their produc
       expect(response.status).toBe(409);
       // The product still belongs to one store when the same person owns both.
       await join(b, second.id);
-      const direct = await b.request(shop(b) + "/catalogue-mutations", "POST", {
-        data: {
-          entity: "stores-to-products",
-          method: "POST",
-          data: { ...link, sku: randomUUID() },
-        },
-      });
+      const direct = await b.request(
+        shop(b) + `/stores/${second.id}/offers`,
+        "POST",
+        { data: { productId: product.id, sku: randomUUID() } },
+      );
       expect(direct.status).toBe(409);
       const savedOffers = await ecommerce.storesToProducts.find({
         params: {
@@ -644,6 +643,216 @@ it("gives the store's successor access to a legacy product even when its creator
       expect(former.ownedProductIds).not.toContain(item.id);
       expect((await edit(owner)).status).toBe(403);
       expect((await edit(successor)).status).toBe(200);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 120000);
+
+it("lets either linked owner maintain the same funnel and enforces a separate permission for each stage action", async () => {
+  const { subject, session } = await walletSessions();
+  const rollback = new Error("Discard store workflow");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const owner = await session(null),
+        other = await session(null),
+        unrelated = await session("admin");
+      const store = await subject.modules.ecommerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      const foreign = await subject.modules.ecommerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      const memberships = subject.module.subjectsToEcommerceModuleStores;
+      const grant = (actor: Session, storeId = store.id) =>
+        memberships.create({
+          data: {
+            subjectId: actor.id,
+            ecommerceModuleStoreId: storeId,
+            variant: "owner",
+          },
+        });
+      const first = await grant(owner);
+      await grant(other);
+      await grant(other, foreign.id);
+      const workflows = (actor: Session, storeId = store.id) =>
+        actor.path + "/crm-module/workspace/stores/" + storeId + "/funnels";
+      const initial = {
+        id: "brief",
+        name: "Brief",
+        actions: [],
+        defaultAssigneeSubjectId: other.id,
+      };
+      const draft = {
+        name: "Consulting",
+        kind: "consultation",
+        operationKey: randomUUID(),
+        definition: { initialStageId: "brief", stages: [initial] },
+      };
+      expect(
+        (await unrelated.request(workflows(unrelated), "POST", { data: draft }))
+          .status,
+      ).toBe(403);
+      interface IResult {
+        data: {
+          id: string;
+          revision: number;
+          name: string;
+          definition: { stages: { id: string; name: string }[] };
+          bindings: { formIds: string[] };
+        };
+      }
+      const { data: created } = await owner.read<IResult>(
+        workflows(owner),
+        "POST",
+        { data: draft },
+      );
+      const funnel = (actor: Session, storeId = store.id) =>
+        workflows(actor, storeId) + "/" + created.id;
+      const stages = (actor: Session) => funnel(actor) + "/stages";
+      const stage = { ...initial, id: "review", name: "Review" };
+      const add = { expectedRevision: created.revision, stage };
+      expect(
+        (await owner.request(stages(other), "POST", { data: add })).status,
+      ).toBe(401);
+      expect(
+        (
+          await other.request(funnel(other, foreign.id) + "/stages", "POST", {
+            data: add,
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await other.request(stages(other), "POST", {
+            data: { ...add, storeId: foreign.id },
+          })
+        ).status,
+      ).toBe(422);
+      const { data: added } = await other.read<IResult>(stages(other), "POST", {
+        data: add,
+      });
+      expect(added.definition.stages.map((s) => s.id)).toEqual([
+        "brief",
+        "review",
+      ]);
+      const change = {
+        expectedRevision: added.revision,
+        stage: { ...stage, name: "Approval" },
+      };
+      expect(
+        (
+          await other.request(stages(other) + "/brief", "PATCH", {
+            data: change,
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (await other.request(stages(other), "POST", { data: change })).status,
+      ).toBe(409);
+      await memberships.delete({ id: first.id });
+      expect(
+        (
+          await owner.request(stages(owner) + "/review", "PATCH", {
+            data: change,
+          })
+        ).status,
+      ).toBe(403);
+      const { data: edited } = await other.read<IResult>(
+        stages(other) + "/review",
+        "PATCH",
+        { data: change },
+      );
+      expect(
+        edited.definition.stages.find((s) => s.id === "review")?.name,
+      ).toBe("Approval");
+      const del = stages(other) + "/review";
+      const { role } = subject.module;
+      const { permission, rolesToPermissions } = role.module;
+      const [admin] = await role.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
+        },
+      });
+      const removal = await permission.resolveByRoute({
+        permission: { type: "HTTP", route: del, method: "DELETE" },
+      });
+      await rolesToPermissions.create({
+        data: { roleId: admin.id, permissionId: removal.permission!.id },
+      });
+      expect(
+        (
+          await other.request(
+            del +
+              "?expectedRevision=" +
+              edited.revision +
+              "&targetStageId=brief",
+            "DELETE",
+          )
+        ).status,
+      ).toBe(403);
+      const { data: renamed } = await other.read<IResult>(
+        funnel(other) + "/settings",
+        "PATCH",
+        {
+          data: {
+            expectedRevision: edited.revision,
+            name: "Updated consulting",
+          },
+        },
+      );
+      expect(renamed.name).toBe("Updated consulting");
+      expect(renamed.bindings).toEqual(created.bindings);
+      expect(renamed.definition.stages.map((s) => s.id)).toEqual([
+        "brief",
+        "review",
+      ]);
+      expect((await other.request(del, "PATCH", { data: change })).status).toBe(
+        409,
+      );
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 120000);
+
+it("requires an operator for direct order links, URL imports and bulk notification delivery", async () => {
+  const { subject, session } = await walletSessions();
+  const rollback = new Error("Discard permission checks");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const buyer = await session(),
+        operator = await session("admin");
+      for (const [method, route] of [
+        ["POST", "/api/rbac/subjects-to-ecommerce-module-orders"],
+        [
+          "DELETE",
+          "/api/rbac/subjects-to-ecommerce-module-orders/" + randomUUID(),
+        ],
+        ["POST", "/api/file-storage/files/create-from-url"],
+        ["POST", "/api/notification/topics/send-all"],
+      ]) {
+        const check = async (actor?: Session) =>
+          subject.isAuthorizedService.execute({
+            authorization: {
+              value: actor
+                ? await signJwt(
+                    {
+                      subjectId: actor.id,
+                      type: "access",
+                      lifetimeInSeconds: 120,
+                    },
+                    RBAC_JWT_SECRET!,
+                  )
+                : undefined,
+            },
+            permission: { type: "HTTP", method, route },
+          });
+        await expect(check()).rejects.toThrow("Permission error");
+        await expect(check(buyer)).rejects.toThrow("Permission error");
+        await expect(check(operator)).resolves.toMatchObject({
+          ok: true,
+          public: false,
+        });
+      }
       throw rollback;
     }),
   ).rejects.toBe(rollback);

@@ -18,8 +18,8 @@ export const notRevalidatingRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/(?:stores\/[^/]+\/customer-work|ecommerce-module\/stores\/[^/]+\/conversations|crm-module\/workspace\/(?:command|thread))\/?$/,
-    methods: ["POST"],
+      /^\/api\/rbac\/subjects\/[^/]+\/(?:stores\/[^/]+\/customer-work|ecommerce-module\/stores\/[^/]+\/conversations|crm-module\/workspace\/(?:stores|thread))(?:\/|$)/,
+    methods: ["POST", "PATCH", "DELETE"],
   },
   {
     regexPath:

@@ -237,15 +237,20 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       useEmployee: jest.fn(),
       useOrder: jest.fn(),
       useTasks: jest.fn(),
-      useCommand: jest.fn(),
+      useCreateEmployee: jest.fn(),
+      useSetEmployeeWorkWallet: jest.fn(),
+      useOpenEmployeeChat: jest.fn(),
+      useCreateEmployeeThread: jest.fn(),
     },
     providerConnections: jest.fn(),
     useSubjectProviderConnection: jest.fn(() => ({
       data: { connections: [] },
     })),
-    changeProviderConnection: jest.fn(),
+    connectStoreProvider: jest.fn(),
+    rotateStoreProvider: jest.fn(),
+    revokeStoreProvider: jest.fn(),
     ecommerceModuleOfferCreate: jest.fn(),
-    ecommerceModuleCatalogMutation: jest.fn(),
+    ecommerceModuleCatalogStoreUpdate: jest.fn(),
     storeProducts: {
       useList: jest.fn(),
       useDetail: jest.fn(),
@@ -270,11 +275,7 @@ const ownerStore = {
   id: "store-1",
   slug: "shop",
   title: "Лавка",
-  canReadCosts: true,
-  canManageEmployees: true,
-  canManageCatalog: true,
-  canManageTasks: true,
-  canManageProviderSettings: true,
+  variants: ["owner"],
 };
 
 const managedProduct: IStoreProduct = {
@@ -341,9 +342,11 @@ beforeEach(() => {
     data: { productCount: 2, orderCount: 0, taskCount: 37 },
   } as ReturnType<typeof workspace.useOverview>);
   saveStore.mockReset().mockResolvedValue({ id: "store-1", slug: "shop" });
-  jest.mocked(subjectApi.ecommerceModuleCatalogMutation).mockReturnValue({
+  jest.mocked(subjectApi.ecommerceModuleCatalogStoreUpdate).mockReturnValue({
     mutateAsync: saveStore,
-  } as unknown as ReturnType<typeof subjectApi.ecommerceModuleCatalogMutation>);
+  } as unknown as ReturnType<
+    typeof subjectApi.ecommerceModuleCatalogStoreUpdate
+  >);
   catalog.useList.mockReturnValue({
     data: { items: [managedProduct], total: 1 },
   } as unknown as ReturnType<typeof catalog.useList>);
@@ -368,9 +371,18 @@ beforeEach(() => {
   workspace.useOptions.mockReturnValue({
     data: { canManageEmployees: true, employees: [], currencies: [] },
   } as unknown as ReturnType<typeof workspace.useOptions>);
-  workspace.useCommand.mockReturnValue({
+  workspace.useCreateEmployee.mockReturnValue({
     mutateAsync: jest.fn(),
-  } as unknown as ReturnType<typeof workspace.useCommand>);
+  } as unknown as ReturnType<typeof workspace.useCreateEmployee>);
+  workspace.useSetEmployeeWorkWallet.mockReturnValue({
+    mutateAsync: jest.fn(),
+  } as unknown as ReturnType<typeof workspace.useSetEmployeeWorkWallet>);
+  workspace.useOpenEmployeeChat.mockReturnValue({
+    mutateAsync: jest.fn(),
+  } as unknown as ReturnType<typeof workspace.useOpenEmployeeChat>);
+  workspace.useCreateEmployeeThread.mockReturnValue({
+    mutateAsync: jest.fn(),
+  } as unknown as ReturnType<typeof workspace.useCreateEmployeeThread>);
   jest
     .mocked(subjectApi.ecommerceModuleOfferCreate)
     .mockReturnValue(
@@ -476,7 +488,7 @@ const assignedWallet = {
 };
 
 it("shows the assigned wallet once and opens a transfer to its exact currency and store", () => {
-  useStoresData({ ...ownerStore, canManageProviderSettings: false });
+  useStoresData(ownerStore);
   mockStoreWallets.mockReturnValue({ data: [assignedWallet] });
   render(<StoreWallets variant={storeWalletsVariant} {...props} />);
   expect(mockStoreWallets).toHaveBeenCalledWith({
@@ -815,7 +827,7 @@ it("loads accounts independently of the CRM navigation and retries the failed wa
 });
 
 it("shows overview totals to a store manager without catalog editing rights", () => {
-  useStoresData({ ...ownerStore, canManageCatalog: false });
+  useStoresData({ ...ownerStore, variants: ["crm-manager"] });
   render(<Overview variant={overviewVariant} {...props} language="en" />);
   expect(screen.getByRole("link", { name: "Orders 0" })).toHaveAttribute(
     "href",
@@ -904,14 +916,10 @@ it("saves changed store translations and keeps other locales and fields", async 
   );
   expect(saveStore).toHaveBeenCalledWith({
     id: "owner",
+    storeId: "store-1",
     data: {
-      entity: "stores",
-      method: "PATCH",
-      recordId: "store-1",
-      data: {
-        title: { ru: "Фотолавка", en: "Shop", fr: "Boutique" },
-        shortDescription: { en: "" },
-      },
+      title: { ru: "Фотолавка", en: "Shop", fr: "Boutique" },
+      shortDescription: { en: "" },
     },
   });
   expect(mockRefresh).toHaveBeenCalled();
@@ -940,7 +948,7 @@ it("displays saved formatted descriptions in the editor and preserves them on un
   );
   fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
   await screen.findByRole("status");
-  expect(saveStore.mock.calls[0][0].data.data).toEqual({
+  expect(saveStore.mock.calls[0][0].data).toEqual({
     adminTitle: "Updated admin name",
   });
 });
@@ -990,7 +998,7 @@ it("saves an edit made inside the formatted description", async () => {
   await waitFor(() => expect(submit).toBeEnabled());
   fireEvent.click(submit);
   await screen.findByRole("status");
-  const descriptions = saveStore.mock.calls[0][0].data.data.description;
+  const descriptions = saveStore.mock.calls[0][0].data.description;
   expect(JSON.parse(descriptions.ru).content[0].content[0].text).toBe(
     "Новое описание",
   );
@@ -1009,7 +1017,7 @@ it("opens the saved locale-specific store address after a rename", async () => {
       "/en/ecommerce/stores/photo-shop/settings",
     ),
   );
-  expect(saveStore.mock.calls[0][0].data.data).toEqual({ slug: "photo-shop" });
+  expect(saveStore.mock.calls[0][0].data).toEqual({ slug: "photo-shop" });
 });
 
 it("keeps the typed slug after a conflict and allows another attempt", async () => {
@@ -1050,7 +1058,7 @@ it("keeps edits on a stale version and retries with the refreshed translations a
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Настройки магазина изменились.",
   );
-  expect(saveStore.mock.calls[0][0].data.expectedUpdatedAt).toBe(initial);
+  expect(saveStore.mock.calls[0][0].expectedUpdatedAt).toBe(initial);
   expect(submit).toBeDisabled();
   expect(name).toHaveValue("Моя лавка");
   fireEvent.click(
@@ -1061,7 +1069,7 @@ it("keeps edits on a stale version and retries with the refreshed translations a
   expect(name).toHaveValue("Моя лавка");
   fireEvent.click(submit);
   await screen.findByRole("status");
-  expect(saveStore.mock.calls[1][0].data).toMatchObject({
+  expect(saveStore.mock.calls[1][0]).toMatchObject({
     expectedUpdatedAt: latest,
     data: {
       title: {
@@ -1091,7 +1099,7 @@ it.each([true, false])(
   "keeps store settings read-only without catalog access (authenticated=%s)",
   (authenticated) => {
     mockAuthenticated = authenticated;
-    useStoresData({ ...ownerStore, canManageCatalog: false });
+    useStoresData({ ...ownerStore, variants: ["crm-manager"] });
     render(<Settings variant={settingsVariant} {...props} />);
     expect(
       screen.getByRole("heading", { level: 1, name: "Лавка" }),
@@ -1103,7 +1111,7 @@ it.each([true, false])(
     expect(
       screen.queryByRole("form", { name: "Настройки магазина" }),
     ).toBeNull();
-    expect(subjectApi.ecommerceModuleCatalogMutation).not.toHaveBeenCalled();
+    expect(subjectApi.ecommerceModuleCatalogStoreUpdate).not.toHaveBeenCalled();
   },
 );
 
@@ -1249,7 +1257,7 @@ it("links to employee details for readers and shows the creation link only to ma
       total: 2,
     },
   } as ReturnType<typeof workspace.useEmployees>);
-  useStoresData({ ...ownerStore, canManageEmployees: false });
+  useStoresData({ ...ownerStore, variants: ["crm-manager"] });
   const { unmount } = render(
     <Employees variant={employeesVariant} {...props} />,
   );
@@ -1301,9 +1309,9 @@ it("navigates to the employee profile after creation", async () => {
     kind: "create-employee",
     data: { id: "employee-new" },
   });
-  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
-    typeof workspace.useCommand
-  >);
+  workspace.useCreateEmployee.mockReturnValue({
+    mutateAsync,
+  } as unknown as ReturnType<typeof workspace.useCreateEmployee>);
   render(<EmployeeCreate variant={employeeCreateVariant} {...props} />);
 
   fireEvent.change(screen.getByLabelText("Имя сотрудника"), {
@@ -1315,12 +1323,9 @@ it("navigates to the employee profile after creation", async () => {
     expect(mockPush).toHaveBeenCalledWith(`${path}/employees/employee-new`),
   );
   expect(mutateAsync).toHaveBeenCalledWith({
-    kind: "create-employee",
-    employee: {
-      storeId: "store-1",
-      name: "Михаил",
-      operationKey: expect.any(String),
-    },
+    storeId: "store-1",
+    name: "Михаил",
+    operationKey: expect.any(String),
   });
 });
 
@@ -1370,7 +1375,7 @@ it("shows the key for the selected AI employee only to its authorized operator",
       ).toBeVisible();
       expect(screen.getByLabelText("Новый API-ключ")).toBeVisible();
 
-      useStoresData({ ...ownerStore, canManageProviderSettings: false });
+      useStoresData({ ...ownerStore, variants: ["crm-manager"] });
       rerender(page());
       expect(
         screen.queryByRole("region", { name: "API-ключ агента" }),
@@ -1386,9 +1391,9 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
     kind: "set-employee-work-wallet",
     data: { walletId: "agent-usd" },
   });
-  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
-    typeof workspace.useCommand
-  >);
+  workspace.useSetEmployeeWorkWallet.mockReturnValue({
+    mutateAsync,
+  } as unknown as ReturnType<typeof workspace.useSetEmployeeWorkWallet>);
   workspace.useTasks.mockReturnValue({
     data: { items: [] },
   } as unknown as ReturnType<typeof workspace.useTasks>);
@@ -1422,8 +1427,8 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "set-employee-work-wallet",
-      employee: { storeId: "store-1", subjectId: employee.id },
+      storeId: "store-1",
+      subjectId: employee.id,
     }),
   );
   const wallets = [{ id: "agent-usd", title: "Анна USD" }];
@@ -1444,12 +1449,9 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "set-employee-work-wallet",
-      employee: {
-        storeId: "store-1",
-        subjectId: employee.id,
-        walletId: "second-usd",
-      },
+      storeId: "store-1",
+      subjectId: employee.id,
+      walletId: "second-usd",
     }),
   );
   rerender(show(wallets));
@@ -1458,12 +1460,9 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "set-employee-work-wallet",
-      employee: {
-        storeId: "store-1",
-        subjectId: employee.id,
-        walletId: "agent-usd",
-      },
+      storeId: "store-1",
+      subjectId: employee.id,
+      walletId: "agent-usd",
     }),
   );
   rerender(show(wallets, "agent-usd"));
@@ -1478,9 +1477,12 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     kind: "open-employee-chat",
     data: { chatId: "chat", threadId: "training-thread" },
   });
-  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
-    typeof workspace.useCommand
-  >);
+  workspace.useCreateEmployeeThread.mockReturnValue({
+    mutateAsync,
+  } as unknown as ReturnType<typeof workspace.useCreateEmployeeThread>);
+  workspace.useOpenEmployeeChat.mockReturnValue({
+    mutateAsync,
+  } as unknown as ReturnType<typeof workspace.useOpenEmployeeChat>);
   workspace.useTasks.mockReturnValue({
     data: {
       items: [
@@ -1542,8 +1544,8 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "open-employee-chat",
-      employee: { storeId: "store-1", subjectId: "employee-1" },
+      storeId: "store-1",
+      subjectId: "employee-1",
     }),
   );
 
@@ -1639,13 +1641,10 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     });
   await expect(onCreateThread("Палитра")).rejects.toThrow();
   expect(mutateAsync).toHaveBeenCalledWith({
-    kind: "create-employee-thread",
-    employee: {
-      storeId: "store-1",
-      subjectId: "employee-1",
-      title: "Палитра",
-      operationKey: expect.any(String),
-    },
+    storeId: "store-1",
+    subjectId: "employee-1",
+    title: "Палитра",
+    operationKey: expect.any(String),
   });
   const failedRequest = mutateAsync.mock.lastCall![0];
   await expect(onCreateThread("Палитра")).resolves.toBe("palette");
@@ -1835,7 +1834,7 @@ it("keeps the management editor private when a store visitor opens its URL", () 
 });
 
 it("serves the store editor at settings and reserves editing for catalog managers", () => {
-  useStoresData({ ...ownerStore, canManageCatalog: false });
+  useStoresData({ ...ownerStore, variants: ["crm-manager"] });
   const { unmount } = render(<Settings variant={settingsVariant} {...props} />);
 
   expect(providerConnections).not.toHaveBeenCalled();

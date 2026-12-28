@@ -3,10 +3,7 @@
 import { type ReactNode, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import type {
-  ICustomerWorkView,
-  TCustomerWorkCommand,
-} from "@sps/rbac/models/subject/sdk/model";
+import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 
 interface IProps {
@@ -29,7 +26,9 @@ export function OrderActions({
   const ru = language === "ru";
   const [error, setError] = useState("");
   const retry = useRef<{ payload: string; key: string } | undefined>(undefined);
-  const mutation = api.changeCustomerWork();
+  const handoff = api.requestCustomerHandoff();
+  const confirmCart = api.confirmCustomerCart();
+  const isPending = handoff.isPending || confirmCart.isPending;
 
   async function change(operation: "handoff" | "confirm-cart") {
     const proposalId = work.cartProposal?.id ?? "";
@@ -42,13 +41,14 @@ export function OrderActions({
       taskId: work.taskId,
       operationKey: retry.current.key,
     };
-    const data: TCustomerWorkCommand =
-      operation === "confirm-cart"
-        ? { ...command, operation, proposalId }
-        : { ...command, operation };
     setError("");
     try {
-      await mutation.mutateAsync({ id: subjectId, data });
+      if (operation === "confirm-cart")
+        await confirmCart.mutateAsync({
+          id: subjectId,
+          data: { ...command, proposalId },
+        });
+      else await handoff.mutateAsync({ id: subjectId, data: command });
       retry.current = undefined;
     } catch (error) {
       setError(
@@ -69,7 +69,7 @@ export function OrderActions({
             type="button"
             variant="outline"
             className="min-h-11 justify-self-start"
-            disabled={mutation.isPending}
+            disabled={isPending}
             onClick={() => void change("handoff")}
           >
             {ru ? "Позвать менеджера" : "Ask for a manager"}
@@ -119,7 +119,7 @@ export function OrderActions({
               className="mt-2 min-h-11"
               type="button"
               variant="primary"
-              disabled={mutation.isPending}
+              disabled={isPending}
               onClick={() => void change("confirm-cart")}
             >
               {ru ? "Добавить в корзину" : "Add this choice to my cart"}

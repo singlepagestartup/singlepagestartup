@@ -880,6 +880,15 @@ it.each([
         ],
       },
       module: {
+        subjectsToEcommerceModuleStores: {
+          findWithCustomers: async () => [
+            {
+              subjectId: task.assigneeId,
+              ecommerceModuleStoreId: task.storeId,
+              variant: "crm-agent",
+            },
+          ],
+        },
         subjectsToSocialModuleProfiles: {
           find: async ({
             params,

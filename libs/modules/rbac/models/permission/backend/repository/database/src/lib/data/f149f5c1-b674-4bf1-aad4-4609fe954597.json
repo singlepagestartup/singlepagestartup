@@ -1,0 +1,10 @@
+{
+  "id": "f149f5c1-b674-4bf1-aad4-4609fe954597",
+  "createdAt": "2026-12-28T00:12:40.500Z",
+  "updatedAt": "2026-12-28T00:12:40.500Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/conversations/products/[ecommerce.products.id]/orders",
+  "deletedAt": null
+}

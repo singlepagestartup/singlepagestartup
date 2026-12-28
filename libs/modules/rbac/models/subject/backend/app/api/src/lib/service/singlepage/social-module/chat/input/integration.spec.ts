@@ -177,9 +177,9 @@ it.each(["execution", "attempt"])(
           assert(product);
           const buyer = await subject.create({ data: {} });
           customerId = buyer.id;
-          const conversation = await subject.storefront.execute(
+          const conversation = await subject.storefront.openConsultation(
             buyer.id,
-            { operation: "open-consultation", operationKey: randomUUID() },
+            { operationKey: randomUUID() },
             { channel: "web", storeId: store.id },
           );
           const thread = conversation.view;
@@ -209,12 +209,7 @@ it.each(["execution", "attempt"])(
           });
           const options = { channel: "web" as const, storeId: store.id };
           const selected = () => subject.storefront.selected(buyer.id, options);
-          const exit = () =>
-            subject.storefront.execute(
-              buyer.id,
-              { operation: "exit" },
-              options,
-            );
+          const exit = () => subject.storefront.exit(buyer.id, options);
           const assertSingleOrder = async () => {
             const orders =
               await subject.module.subjectsToEcommerceModuleOrders.find(
@@ -233,10 +228,9 @@ it.each(["execution", "attempt"])(
             ]);
           };
           const click = () =>
-            subject.storefront.execute(
+            subject.storefront.orderRecommendation(
               buyer.id,
               {
-                operation: "order-recommendation",
                 productId: product.productId,
                 messageId: message.id,
               },

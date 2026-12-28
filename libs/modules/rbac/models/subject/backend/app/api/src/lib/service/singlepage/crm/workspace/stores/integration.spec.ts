@@ -1,3 +1,4 @@
+import { Service as CreateStore } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/store/create";
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { eq } from "drizzle-orm";
@@ -42,13 +43,9 @@ it("counts the directory and overview records visible in each granted store", as
       const store = await ecommerce.store.create({ data: {} });
       const owner = await subject.create({ data: {} });
       expect(await subject.crmWorkspace.stores(owner.id)).toEqual([]);
-      const empty = await subject.ecommerceCatalog.mutation({
+      const empty = await new CreateStore(subject).execute({
         subjectId: owner.id,
-        data: {
-          entity: "stores",
-          method: "POST",
-          data: { title: { ru: "Новый магазин" }, adminTitle: "Новый магазин" },
-        },
+        data: { title: { ru: "Новый магазин" }, adminTitle: "Новый магазин" },
       });
       expect(empty.slug).toEqual(expect.any(String));
       expect(empty.slug).not.toBe("");
@@ -57,7 +54,7 @@ it("counts the directory and overview records visible in each granted store", as
           id: empty.id,
           slug: empty.slug,
           title: "Новый магазин",
-          canManageProviderSettings: true,
+          variants: ["owner"],
           productCount: 0,
           employeeCount: 0,
         }),
@@ -271,8 +268,7 @@ it("counts the directory and overview records visible in each granted store", as
           total: 1,
         });
       }
-      await subject.providerConnections.change(owner.id, {
-        operation: "connect",
+      await subject.providerConnections.connect(owner.id, {
         storeId: store.id,
         subjectId: agent.id,
         provider: "openai",
@@ -297,10 +293,10 @@ it("counts the directory and overview records visible in each granted store", as
         operationKey: randomUUID(),
         definition: { initialStageId: serviceStage.id, stages: [serviceStage] },
       };
-      const saved = await subject.crmWorkspace.execute(owner.id, {
-        kind: "save",
-        funnel: serviceFunnel,
-      });
+      const saved = await subject.crmWorkspace.createFunnel(
+        owner.id,
+        serviceFunnel,
+      );
       expect(saved).toMatchObject({
         kind: "save",
         data: {
@@ -316,30 +312,22 @@ it("counts the directory and overview records visible in each granted store", as
         },
       });
       await expect(
-        subject.crmWorkspace.execute(owner.id, {
-          kind: "save",
-          funnel: {
-            ...serviceFunnel,
-            operationKey: randomUUID(),
-            definition: {
-              initialStageId: serviceStage.id,
-              stages: [{ ...serviceStage, decisionModelId: "unassigned" }],
-            },
+        subject.crmWorkspace.createFunnel(owner.id, {
+          ...serviceFunnel,
+          operationKey: randomUUID(),
+          definition: {
+            initialStageId: serviceStage.id,
+            stages: [{ ...serviceStage, decisionModelId: "unassigned" }],
           },
         }),
       ).rejects.toThrow("Decision model must be available");
       await expect(
-        subject.crmWorkspace.execute(owner.id, {
-          kind: "save",
-          funnel: {
-            ...serviceFunnel,
-            operationKey: randomUUID(),
-            definition: {
-              initialStageId: serviceStage.id,
-              stages: [
-                { ...serviceStage, provider: { modelId: "unassigned" } },
-              ],
-            },
+        subject.crmWorkspace.createFunnel(owner.id, {
+          ...serviceFunnel,
+          operationKey: randomUUID(),
+          definition: {
+            initialStageId: serviceStage.id,
+            stages: [{ ...serviceStage, provider: { modelId: "unassigned" } }],
           },
         }),
       ).rejects.toThrow("work model must be available");
@@ -348,25 +336,22 @@ it("counts the directory and overview records visible in each granted store", as
         [empty.id, agent.id],
       ]) {
         await expect(
-          subject.crmWorkspace.execute(owner.id, {
-            kind: "save",
-            funnel: {
-              storeId,
-              name: "Service",
-              kind: "individual-service",
-              operationKey: randomUUID(),
-              definition: {
-                initialStageId: "work",
-                stages: [
-                  {
-                    id: "work",
-                    name: "Work",
-                    instruction: "",
-                    actions: [],
-                    defaultAssigneeSubjectId,
-                  },
-                ],
-              },
+          subject.crmWorkspace.createFunnel(owner.id, {
+            storeId,
+            name: "Service",
+            kind: "individual-service",
+            operationKey: randomUUID(),
+            definition: {
+              initialStageId: "work",
+              stages: [
+                {
+                  id: "work",
+                  name: "Work",
+                  instruction: "",
+                  actions: [],
+                  defaultAssigneeSubjectId,
+                },
+              ],
             },
           }),
         ).rejects.toThrow("assignee must be linked to this store");

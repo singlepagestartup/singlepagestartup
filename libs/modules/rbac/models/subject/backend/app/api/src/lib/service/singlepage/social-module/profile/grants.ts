@@ -1,4 +1,14 @@
-import type { IConstructorProps } from "./knowledge/access";
+import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
+import type { Service as RoleService } from "@sps/rbac/models/role/backend/app/api/src/lib/service";
+import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
+import type { Service as SubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
+
+export interface IConstructorProps {
+  permission: PermissionService;
+  role: RoleService;
+  rolesToPermissions: RolesToPermissionsService;
+  subjectsToRoles: SubjectsToRolesService;
+}
 
 export class Service {
   constructor(private readonly services: IConstructorProps) {}

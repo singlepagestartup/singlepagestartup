@@ -173,10 +173,9 @@ function recommendation(prefix = "execution") {
   Object.assign(service, { products: catalog });
   catalog.mockResolvedValue([{ productId, offerId, order: true }]);
   const click = (id = productId) =>
-    service.execute(
+    service.orderRecommendation(
       customerId,
       {
-        operation: "order-recommendation",
         messageId: message.id,
         productId: id,
       },
@@ -301,7 +300,13 @@ it("revalidates the specific recommended configuration even when another offer b
         : [{ productId: f.productId, offerId: f.offerId, order: true }],
   );
   await expect(f.click()).rejects.toThrow("cannot be ordered");
-  expect(f.catalog).toHaveBeenCalledWith(f.storeId, f.productId, false, alternativeId, f.customerId);
+  expect(f.catalog).toHaveBeenCalledWith(
+    f.storeId,
+    f.productId,
+    false,
+    alternativeId,
+    f.customerId,
+  );
   expect(f.openStorefrontOrder).not.toHaveBeenCalled();
   expect(f.source.status).toBe("active");
 });
@@ -517,10 +522,9 @@ it("rejects a thread from another store on an explicitly scoped route", async ()
   };
   const service = new Service(subject as never);
   await expect(
-    service.execute(
+    service.sendDialog(
       customerId,
       {
-        operation: "dialog",
         fromThread: true,
         turn: {
           kind: "text",

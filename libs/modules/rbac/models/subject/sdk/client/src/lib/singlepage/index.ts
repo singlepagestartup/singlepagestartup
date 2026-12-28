@@ -6,11 +6,29 @@ import {
   customerWorkForOrder,
   customerWorkForThread,
   customerWorkAttachment,
-  changeCustomerWork,
+  askCustomerWork,
+  addCustomerWork,
+  openCustomerCartDiscussion,
+  enterCustomerOrderDiscussion,
+  beginCustomerCheckout,
+  answerCustomerCheckout,
+  confirmCustomerCart,
+  sendCustomerWorkMessage,
+  requestCustomerHandoff,
+  approveCustomerBudget,
+  rememberCustomerWork,
+  forgetCustomerWork,
+  updateCustomerWorkNote,
 } from "./ecommerce-module/customer-work";
 import {
   storefrontConversations,
-  changeStorefrontConversation,
+  storefrontDialog,
+  storefrontOpenConsultation,
+  storefrontOrderProduct,
+  storefrontOrderRecommendation,
+  storefrontDialogOrder,
+  storefrontResume,
+  storefrontExit,
 } from "./ecommerce-module/storefront";
 import { socialModuleProfileChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
 import {
@@ -24,17 +42,80 @@ import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
 import * as walletOperations from "./wallet-accounts";
 import {
+  storeAgentProviderConnections,
+  connectStoreProvider,
+  rotateStoreProvider,
+  revokeStoreProvider,
+  adminAgentProviderConnections,
+  connectAdminProvider,
+  rotateAdminProvider,
+  revokeAdminProvider,
   providerConnections,
+  providerAssociationSettings,
+  reconcileStoreProvider,
+  fundStoreProvider,
   useSubjectProviderConnection,
-  changeProviderConnection,
   type IProps as IProviderConnectionsProps,
-  type IChangeProps as IChangeProviderConnectionProps,
 } from "./provider-connections";
 import {
   storeCatalogDirectories,
   storeProducts,
-  mutation as ecommerceModuleCatalogMutation,
-  type IMutationProps as IEcommerceModuleCatalogMutationProps,
+  storeCreate as ecommerceModuleCatalogStoreCreate,
+  type IStoreCreateProps as IEcommerceModuleCatalogStoreCreateProps,
+  storeUpdate as ecommerceModuleCatalogStoreUpdate,
+  type IStoreUpdateProps as IEcommerceModuleCatalogStoreUpdateProps,
+  storeDelete as ecommerceModuleCatalogStoreDelete,
+  type IStoreDeleteProps as IEcommerceModuleCatalogStoreDeleteProps,
+  productUpdate as ecommerceModuleCatalogProductUpdate,
+  type IProductUpdateProps as IEcommerceModuleCatalogProductUpdateProps,
+  productDelete as ecommerceModuleCatalogProductDelete,
+  type IProductDeleteProps as IEcommerceModuleCatalogProductDeleteProps,
+  createStoreOfferRecord as ecommerceModuleCatalogOfferCreate,
+  type ICreateStoreOfferRecordProps as IEcommerceModuleCatalogOfferCreateProps,
+  offerUpdate as ecommerceModuleCatalogOfferUpdate,
+  type IOfferUpdateProps as IEcommerceModuleCatalogOfferUpdateProps,
+  offerDelete as ecommerceModuleCatalogOfferDelete,
+  type IOfferDeleteProps as IEcommerceModuleCatalogOfferDeleteProps,
+  offerLinkCreate as ecommerceModuleCatalogOfferLinkCreate,
+  type IOfferLinkCreateProps as IEcommerceModuleCatalogOfferLinkCreateProps,
+  offerLinkUpdate as ecommerceModuleCatalogOfferLinkUpdate,
+  type IOfferLinkUpdateProps as IEcommerceModuleCatalogOfferLinkUpdateProps,
+  offerLinkDelete as ecommerceModuleCatalogOfferLinkDelete,
+  type IOfferLinkDeleteProps as IEcommerceModuleCatalogOfferLinkDeleteProps,
+  attributeUpdate as ecommerceModuleCatalogAttributeUpdate,
+  type IAttributeUpdateProps as IEcommerceModuleCatalogAttributeUpdateProps,
+  attributeDelete as ecommerceModuleCatalogAttributeDelete,
+  type IAttributeDeleteProps as IEcommerceModuleCatalogAttributeDeleteProps,
+  storeAttributeCreate as ecommerceModuleCatalogStoreAttributeCreate,
+  type IStoreAttributeCreateProps as IEcommerceModuleCatalogStoreAttributeCreateProps,
+  storeAttributeUpdate as ecommerceModuleCatalogStoreAttributeUpdate,
+  type IStoreAttributeUpdateProps as IEcommerceModuleCatalogStoreAttributeUpdateProps,
+  storeAttributeDelete as ecommerceModuleCatalogStoreAttributeDelete,
+  type IStoreAttributeDeleteProps as IEcommerceModuleCatalogStoreAttributeDeleteProps,
+  productAttributeCreate as ecommerceModuleCatalogProductAttributeCreate,
+  type IProductAttributeCreateProps as IEcommerceModuleCatalogProductAttributeCreateProps,
+  productAttributeUpdate as ecommerceModuleCatalogProductAttributeUpdate,
+  type IProductAttributeUpdateProps as IEcommerceModuleCatalogProductAttributeUpdateProps,
+  productAttributeDelete as ecommerceModuleCatalogProductAttributeDelete,
+  type IProductAttributeDeleteProps as IEcommerceModuleCatalogProductAttributeDeleteProps,
+  offerAttributeCreate as ecommerceModuleCatalogOfferAttributeCreate,
+  type IOfferAttributeCreateProps as IEcommerceModuleCatalogOfferAttributeCreateProps,
+  offerAttributeUpdate as ecommerceModuleCatalogOfferAttributeUpdate,
+  type IOfferAttributeUpdateProps as IEcommerceModuleCatalogOfferAttributeUpdateProps,
+  offerAttributeDelete as ecommerceModuleCatalogOfferAttributeDelete,
+  type IOfferAttributeDeleteProps as IEcommerceModuleCatalogOfferAttributeDeleteProps,
+  attributeKeyLinkCreate as ecommerceModuleCatalogAttributeKeyLinkCreate,
+  type IAttributeKeyLinkCreateProps as IEcommerceModuleCatalogAttributeKeyLinkCreateProps,
+  attributeKeyLinkUpdate as ecommerceModuleCatalogAttributeKeyLinkUpdate,
+  type IAttributeKeyLinkUpdateProps as IEcommerceModuleCatalogAttributeKeyLinkUpdateProps,
+  attributeKeyLinkDelete as ecommerceModuleCatalogAttributeKeyLinkDelete,
+  type IAttributeKeyLinkDeleteProps as IEcommerceModuleCatalogAttributeKeyLinkDeleteProps,
+  attributeCurrencyCreate as ecommerceModuleCatalogAttributeCurrencyCreate,
+  type IAttributeCurrencyCreateProps as IEcommerceModuleCatalogAttributeCurrencyCreateProps,
+  attributeCurrencyUpdate as ecommerceModuleCatalogAttributeCurrencyUpdate,
+  type IAttributeCurrencyUpdateProps as IEcommerceModuleCatalogAttributeCurrencyUpdateProps,
+  attributeCurrencyDelete as ecommerceModuleCatalogAttributeCurrencyDelete,
+  type IAttributeCurrencyDeleteProps as IEcommerceModuleCatalogAttributeCurrencyDeleteProps,
   context as ecommerceModuleCatalogContext,
   type IContextProps as IEcommerceModuleCatalogContextProps,
   offerCreate as ecommerceModuleOfferCreate,
@@ -547,8 +628,34 @@ export type IProps = {
   IDiagnosticSummaryProps: IDiagnosticQuery | null | undefined;
   IDiagnosticEventProps: string | null | undefined;
   IProviderConnectionsProps: IProviderConnectionsProps;
-  IChangeProviderConnectionProps: IChangeProviderConnectionProps;
-  IEcommerceModuleCatalogMutationProps: IEcommerceModuleCatalogMutationProps;
+  IEcommerceModuleCatalogStoreCreateProps: IEcommerceModuleCatalogStoreCreateProps;
+  IEcommerceModuleCatalogStoreUpdateProps: IEcommerceModuleCatalogStoreUpdateProps;
+  IEcommerceModuleCatalogStoreDeleteProps: IEcommerceModuleCatalogStoreDeleteProps;
+  IEcommerceModuleCatalogProductUpdateProps: IEcommerceModuleCatalogProductUpdateProps;
+  IEcommerceModuleCatalogProductDeleteProps: IEcommerceModuleCatalogProductDeleteProps;
+  IEcommerceModuleCatalogOfferCreateProps: IEcommerceModuleCatalogOfferCreateProps;
+  IEcommerceModuleCatalogOfferUpdateProps: IEcommerceModuleCatalogOfferUpdateProps;
+  IEcommerceModuleCatalogOfferDeleteProps: IEcommerceModuleCatalogOfferDeleteProps;
+  IEcommerceModuleCatalogOfferLinkCreateProps: IEcommerceModuleCatalogOfferLinkCreateProps;
+  IEcommerceModuleCatalogOfferLinkUpdateProps: IEcommerceModuleCatalogOfferLinkUpdateProps;
+  IEcommerceModuleCatalogOfferLinkDeleteProps: IEcommerceModuleCatalogOfferLinkDeleteProps;
+  IEcommerceModuleCatalogAttributeUpdateProps: IEcommerceModuleCatalogAttributeUpdateProps;
+  IEcommerceModuleCatalogAttributeDeleteProps: IEcommerceModuleCatalogAttributeDeleteProps;
+  IEcommerceModuleCatalogStoreAttributeCreateProps: IEcommerceModuleCatalogStoreAttributeCreateProps;
+  IEcommerceModuleCatalogStoreAttributeUpdateProps: IEcommerceModuleCatalogStoreAttributeUpdateProps;
+  IEcommerceModuleCatalogStoreAttributeDeleteProps: IEcommerceModuleCatalogStoreAttributeDeleteProps;
+  IEcommerceModuleCatalogProductAttributeCreateProps: IEcommerceModuleCatalogProductAttributeCreateProps;
+  IEcommerceModuleCatalogProductAttributeUpdateProps: IEcommerceModuleCatalogProductAttributeUpdateProps;
+  IEcommerceModuleCatalogProductAttributeDeleteProps: IEcommerceModuleCatalogProductAttributeDeleteProps;
+  IEcommerceModuleCatalogOfferAttributeCreateProps: IEcommerceModuleCatalogOfferAttributeCreateProps;
+  IEcommerceModuleCatalogOfferAttributeUpdateProps: IEcommerceModuleCatalogOfferAttributeUpdateProps;
+  IEcommerceModuleCatalogOfferAttributeDeleteProps: IEcommerceModuleCatalogOfferAttributeDeleteProps;
+  IEcommerceModuleCatalogAttributeKeyLinkCreateProps: IEcommerceModuleCatalogAttributeKeyLinkCreateProps;
+  IEcommerceModuleCatalogAttributeKeyLinkUpdateProps: IEcommerceModuleCatalogAttributeKeyLinkUpdateProps;
+  IEcommerceModuleCatalogAttributeKeyLinkDeleteProps: IEcommerceModuleCatalogAttributeKeyLinkDeleteProps;
+  IEcommerceModuleCatalogAttributeCurrencyCreateProps: IEcommerceModuleCatalogAttributeCurrencyCreateProps;
+  IEcommerceModuleCatalogAttributeCurrencyUpdateProps: IEcommerceModuleCatalogAttributeCurrencyUpdateProps;
+  IEcommerceModuleCatalogAttributeCurrencyDeleteProps: IEcommerceModuleCatalogAttributeCurrencyDeleteProps;
   IEcommerceModuleCatalogContextProps: IEcommerceModuleCatalogContextProps;
   IEcommerceModuleOfferCreateProps: IEcommerceModuleOfferCreateProps;
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
@@ -758,9 +865,27 @@ export const api = {
   customerWorkForOrder,
   customerWorkForThread,
   customerWorkAttachment,
-  changeCustomerWork,
+  askCustomerWork,
+  addCustomerWork,
+  openCustomerCartDiscussion,
+  enterCustomerOrderDiscussion,
+  beginCustomerCheckout,
+  answerCustomerCheckout,
+  confirmCustomerCart,
+  sendCustomerWorkMessage,
+  requestCustomerHandoff,
+  approveCustomerBudget,
+  rememberCustomerWork,
+  forgetCustomerWork,
+  updateCustomerWorkNote,
   storefrontConversations,
-  changeStorefrontConversation,
+  storefrontDialog,
+  storefrontOpenConsultation,
+  storefrontOrderProduct,
+  storefrontOrderRecommendation,
+  storefrontDialogOrder,
+  storefrontResume,
+  storefrontExit,
   orderWork,
   protectedFileContent,
   protectedFileContentHeaders,
@@ -769,13 +894,50 @@ export const api = {
   queueWorkKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,
+  storeAgentProviderConnections,
+  connectStoreProvider,
+  rotateStoreProvider,
+  revokeStoreProvider,
+  adminAgentProviderConnections,
+  connectAdminProvider,
+  rotateAdminProvider,
+  revokeAdminProvider,
   providerConnections,
+  providerAssociationSettings,
+  reconcileStoreProvider,
+  fundStoreProvider,
   useSubjectProviderConnection,
-  changeProviderConnection,
   ...walletOperations,
   storeCatalogDirectories,
   storeProducts,
-  ecommerceModuleCatalogMutation,
+  ecommerceModuleCatalogStoreCreate,
+  ecommerceModuleCatalogStoreUpdate,
+  ecommerceModuleCatalogStoreDelete,
+  ecommerceModuleCatalogProductUpdate,
+  ecommerceModuleCatalogProductDelete,
+  ecommerceModuleCatalogOfferCreate,
+  ecommerceModuleCatalogOfferUpdate,
+  ecommerceModuleCatalogOfferDelete,
+  ecommerceModuleCatalogOfferLinkCreate,
+  ecommerceModuleCatalogOfferLinkUpdate,
+  ecommerceModuleCatalogOfferLinkDelete,
+  ecommerceModuleCatalogAttributeUpdate,
+  ecommerceModuleCatalogAttributeDelete,
+  ecommerceModuleCatalogStoreAttributeCreate,
+  ecommerceModuleCatalogStoreAttributeUpdate,
+  ecommerceModuleCatalogStoreAttributeDelete,
+  ecommerceModuleCatalogProductAttributeCreate,
+  ecommerceModuleCatalogProductAttributeUpdate,
+  ecommerceModuleCatalogProductAttributeDelete,
+  ecommerceModuleCatalogOfferAttributeCreate,
+  ecommerceModuleCatalogOfferAttributeUpdate,
+  ecommerceModuleCatalogOfferAttributeDelete,
+  ecommerceModuleCatalogAttributeKeyLinkCreate,
+  ecommerceModuleCatalogAttributeKeyLinkUpdate,
+  ecommerceModuleCatalogAttributeKeyLinkDelete,
+  ecommerceModuleCatalogAttributeCurrencyCreate,
+  ecommerceModuleCatalogAttributeCurrencyUpdate,
+  ecommerceModuleCatalogAttributeCurrencyDelete,
   ecommerceModuleCatalogContext,
   ecommerceModuleOfferCreate,
   ecommerceModuleCatalogAttributeSet,

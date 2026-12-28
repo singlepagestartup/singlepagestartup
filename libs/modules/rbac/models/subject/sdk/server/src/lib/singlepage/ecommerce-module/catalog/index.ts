@@ -1,22 +1,41 @@
-import { route, serverHost } from "@sps/rbac/models/subject/sdk/model";
+import type { z } from "zod";
 import type {
+  catalogStoreCreate,
+  catalogStoreUpdate,
+  catalogProductUpdate,
+  catalogOfferCreate,
+  catalogOfferUpdate,
+  catalogOfferLinkCreate,
+  catalogOfferLinkUpdate,
+  catalogAttributeUpdate,
+  catalogStoreAttributeCreate,
+  catalogStoreAttributeUpdate,
+  catalogProductAttributeCreate,
+  catalogProductAttributeUpdate,
+  catalogOfferAttributeCreate,
+  catalogOfferAttributeUpdate,
+  catalogAttributeKeyLinkCreate,
+  catalogAttributeKeyLinkUpdate,
+  catalogAttributeCurrencyCreate,
+  catalogAttributeCurrencyUpdate,
   IStoreProductCreateOfferInput,
   ICatalogCreateOfferResult,
   ICatalogSetAttributeInput,
   ICatalogContext,
-  ICatalogMutationInput,
-  ICatalogMutationResult,
+  ICatalogRecord,
   IStoreProductList,
   IStoreProductDetail,
   IStoreProductUpdate,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/ecommerce-catalog";
-import type {
-  IStoreCatalogDirectoryPage,
-  IStoreCatalogDirectoryDetail,
-  IStoreCatalogDirectoryUpdate,
-  IStoreCatalogDirectoryItem,
-  IStoreCatalogDirectoryCreate,
-  TStoreCatalogDirectoryKind,
+import {
+  route,
+  serverHost,
+  type IStoreCatalogDirectoryPage,
+  type IStoreCatalogDirectoryDetail,
+  type IStoreCatalogDirectoryUpdate,
+  type IStoreCatalogDirectoryItem,
+  type IStoreCatalogDirectoryCreate,
+  type TStoreCatalogDirectoryKind,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
 import {
@@ -34,10 +53,6 @@ export interface IOfferCreateProps extends IOptions {
   data: IStoreProductCreateOfferInput;
   images?: File[];
 }
-export interface IMutationProps extends IOptions {
-  data: ICatalogMutationInput;
-}
-export type IMutationResult = ICatalogMutationResult;
 export interface IAttributeSetProps extends IOptions {
   data: ICatalogSetAttributeInput;
 }
@@ -59,6 +74,10 @@ async function request<T>(
   } else {
     headers.set("Content-Type", "application/json");
   }
+  const expectedUpdatedAt =
+    "expectedUpdatedAt" in props && typeof props.expectedUpdatedAt === "string"
+      ? props.expectedUpdatedAt
+      : undefined;
   const options: NextRequestOptions = {
     credentials: "include",
     ...props.options,
@@ -66,11 +85,11 @@ async function request<T>(
     cache: "no-store",
     headers,
     body:
-      method === "GET"
+      method === "GET" || method === "DELETE"
         ? undefined
         : multipart
           ? data
-          : JSON.stringify({ data }),
+          : JSON.stringify({ data, expectedUpdatedAt }),
     next: { ...props.options?.next, revalidate: 0, cache: "no-store" },
   };
   const res = await fetch(
@@ -102,8 +121,468 @@ export function context(props: IContextProps): Promise<IContextResult> {
   return request(props, "catalogue-context", undefined, "GET");
 }
 
-export function mutation(props: IMutationProps): Promise<IMutationResult> {
-  return request(props, "catalogue-mutations", props.data);
+export interface IStoreCreateProps extends IOptions {
+  data: z.input<typeof catalogStoreCreate>;
+}
+export type IStoreCreateResult = ICatalogRecord;
+export function storeCreate(
+  props: IStoreCreateProps,
+): Promise<IStoreCreateResult> {
+  return request(props, `stores`, props.data, "POST");
+}
+
+export interface IStoreUpdateProps extends IOptions {
+  storeId: string;
+  data: z.input<typeof catalogStoreUpdate>;
+  expectedUpdatedAt?: string;
+}
+export type IStoreUpdateResult = ICatalogRecord;
+export function storeUpdate(
+  props: IStoreUpdateProps,
+): Promise<IStoreUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IStoreDeleteProps extends IOptions {
+  storeId: string;
+}
+export type IStoreDeleteResult = ICatalogRecord;
+export function storeDelete(
+  props: IStoreDeleteProps,
+): Promise<IStoreDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IProductUpdateProps extends IOptions {
+  productId: string;
+  data: z.input<typeof catalogProductUpdate>;
+}
+export type IProductUpdateResult = ICatalogRecord;
+export function productUpdate(
+  props: IProductUpdateProps,
+): Promise<IProductUpdateResult> {
+  return request(
+    props,
+    `products/${encodeURIComponent(props.productId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IProductDeleteProps extends IOptions {
+  productId: string;
+}
+export type IProductDeleteResult = ICatalogRecord;
+export function productDelete(
+  props: IProductDeleteProps,
+): Promise<IProductDeleteResult> {
+  return request(
+    props,
+    `products/${encodeURIComponent(props.productId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface ICreateStoreOfferRecordProps extends IOptions {
+  storeId: string;
+  data: z.input<typeof catalogOfferCreate>;
+}
+export type ICreateStoreOfferRecordResult = ICatalogRecord;
+export function createStoreOfferRecord(
+  props: ICreateStoreOfferRecordProps,
+): Promise<ICreateStoreOfferRecordResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers`,
+    props.data,
+    "POST",
+  );
+}
+
+export interface IOfferUpdateProps extends IOptions {
+  storeId: string;
+  offerId: string;
+  data: z.input<typeof catalogOfferUpdate>;
+}
+export type IOfferUpdateResult = ICatalogRecord;
+export function offerUpdate(
+  props: IOfferUpdateProps,
+): Promise<IOfferUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IOfferDeleteProps extends IOptions {
+  storeId: string;
+  offerId: string;
+}
+export type IOfferDeleteResult = ICatalogRecord;
+export function offerDelete(
+  props: IOfferDeleteProps,
+): Promise<IOfferDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IOfferLinkCreateProps extends IOptions {
+  storeId: string;
+  offerId: string;
+  data: z.input<typeof catalogOfferLinkCreate>;
+}
+export type IOfferLinkCreateResult = ICatalogRecord;
+export function offerLinkCreate(
+  props: IOfferLinkCreateProps,
+): Promise<IOfferLinkCreateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}/links`,
+    props.data,
+    "POST",
+  );
+}
+
+export interface IOfferLinkUpdateProps extends IOptions {
+  storeId: string;
+  offerId: string;
+  linkId: string;
+  data: z.input<typeof catalogOfferLinkUpdate>;
+}
+export type IOfferLinkUpdateResult = ICatalogRecord;
+export function offerLinkUpdate(
+  props: IOfferLinkUpdateProps,
+): Promise<IOfferLinkUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}/links/${encodeURIComponent(props.linkId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IOfferLinkDeleteProps extends IOptions {
+  storeId: string;
+  offerId: string;
+  linkId: string;
+}
+export type IOfferLinkDeleteResult = ICatalogRecord;
+export function offerLinkDelete(
+  props: IOfferLinkDeleteProps,
+): Promise<IOfferLinkDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}/links/${encodeURIComponent(props.linkId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IAttributeUpdateProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+  data: z.input<typeof catalogAttributeUpdate>;
+}
+export type IAttributeUpdateResult = ICatalogRecord;
+export function attributeUpdate(
+  props: IAttributeUpdateProps,
+): Promise<IAttributeUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IAttributeDeleteProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+}
+export type IAttributeDeleteResult = ICatalogRecord;
+export function attributeDelete(
+  props: IAttributeDeleteProps,
+): Promise<IAttributeDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IStoreAttributeCreateProps extends IOptions {
+  storeId: string;
+  data: z.input<typeof catalogStoreAttributeCreate>;
+}
+export type IStoreAttributeCreateResult = ICatalogRecord;
+export function storeAttributeCreate(
+  props: IStoreAttributeCreateProps,
+): Promise<IStoreAttributeCreateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attribute-links`,
+    props.data,
+    "POST",
+  );
+}
+
+export interface IStoreAttributeUpdateProps extends IOptions {
+  storeId: string;
+  linkId: string;
+  data: z.input<typeof catalogStoreAttributeUpdate>;
+}
+export type IStoreAttributeUpdateResult = ICatalogRecord;
+export function storeAttributeUpdate(
+  props: IStoreAttributeUpdateProps,
+): Promise<IStoreAttributeUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attribute-links/${encodeURIComponent(props.linkId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IStoreAttributeDeleteProps extends IOptions {
+  storeId: string;
+  linkId: string;
+}
+export type IStoreAttributeDeleteResult = ICatalogRecord;
+export function storeAttributeDelete(
+  props: IStoreAttributeDeleteProps,
+): Promise<IStoreAttributeDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attribute-links/${encodeURIComponent(props.linkId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IProductAttributeCreateProps extends IOptions {
+  storeId: string;
+  productId: string;
+  data: z.input<typeof catalogProductAttributeCreate>;
+}
+export type IProductAttributeCreateResult = ICatalogRecord;
+export function productAttributeCreate(
+  props: IProductAttributeCreateProps,
+): Promise<IProductAttributeCreateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/products/${encodeURIComponent(props.productId)}/attribute-links`,
+    props.data,
+    "POST",
+  );
+}
+
+export interface IProductAttributeUpdateProps extends IOptions {
+  storeId: string;
+  productId: string;
+  linkId: string;
+  data: z.input<typeof catalogProductAttributeUpdate>;
+}
+export type IProductAttributeUpdateResult = ICatalogRecord;
+export function productAttributeUpdate(
+  props: IProductAttributeUpdateProps,
+): Promise<IProductAttributeUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/products/${encodeURIComponent(props.productId)}/attribute-links/${encodeURIComponent(props.linkId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IProductAttributeDeleteProps extends IOptions {
+  storeId: string;
+  productId: string;
+  linkId: string;
+}
+export type IProductAttributeDeleteResult = ICatalogRecord;
+export function productAttributeDelete(
+  props: IProductAttributeDeleteProps,
+): Promise<IProductAttributeDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/products/${encodeURIComponent(props.productId)}/attribute-links/${encodeURIComponent(props.linkId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IOfferAttributeCreateProps extends IOptions {
+  storeId: string;
+  offerId: string;
+  data: z.input<typeof catalogOfferAttributeCreate>;
+}
+export type IOfferAttributeCreateResult = ICatalogRecord;
+export function offerAttributeCreate(
+  props: IOfferAttributeCreateProps,
+): Promise<IOfferAttributeCreateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}/attribute-links`,
+    props.data,
+    "POST",
+  );
+}
+
+export interface IOfferAttributeUpdateProps extends IOptions {
+  storeId: string;
+  offerId: string;
+  linkId: string;
+  data: z.input<typeof catalogOfferAttributeUpdate>;
+}
+export type IOfferAttributeUpdateResult = ICatalogRecord;
+export function offerAttributeUpdate(
+  props: IOfferAttributeUpdateProps,
+): Promise<IOfferAttributeUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}/attribute-links/${encodeURIComponent(props.linkId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IOfferAttributeDeleteProps extends IOptions {
+  storeId: string;
+  offerId: string;
+  linkId: string;
+}
+export type IOfferAttributeDeleteResult = ICatalogRecord;
+export function offerAttributeDelete(
+  props: IOfferAttributeDeleteProps,
+): Promise<IOfferAttributeDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/offers/${encodeURIComponent(props.offerId)}/attribute-links/${encodeURIComponent(props.linkId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IAttributeKeyLinkCreateProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+  data: z.input<typeof catalogAttributeKeyLinkCreate>;
+}
+export type IAttributeKeyLinkCreateResult = ICatalogRecord;
+export function attributeKeyLinkCreate(
+  props: IAttributeKeyLinkCreateProps,
+): Promise<IAttributeKeyLinkCreateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}/keys`,
+    props.data,
+    "POST",
+  );
+}
+
+export interface IAttributeKeyLinkUpdateProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+  linkId: string;
+  data: z.input<typeof catalogAttributeKeyLinkUpdate>;
+}
+export type IAttributeKeyLinkUpdateResult = ICatalogRecord;
+export function attributeKeyLinkUpdate(
+  props: IAttributeKeyLinkUpdateProps,
+): Promise<IAttributeKeyLinkUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}/keys/${encodeURIComponent(props.linkId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IAttributeKeyLinkDeleteProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+  linkId: string;
+}
+export type IAttributeKeyLinkDeleteResult = ICatalogRecord;
+export function attributeKeyLinkDelete(
+  props: IAttributeKeyLinkDeleteProps,
+): Promise<IAttributeKeyLinkDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}/keys/${encodeURIComponent(props.linkId)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+export interface IAttributeCurrencyCreateProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+  data: z.input<typeof catalogAttributeCurrencyCreate>;
+}
+export type IAttributeCurrencyCreateResult = ICatalogRecord;
+export function attributeCurrencyCreate(
+  props: IAttributeCurrencyCreateProps,
+): Promise<IAttributeCurrencyCreateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}/currencies`,
+    props.data,
+    "POST",
+  );
+}
+
+export interface IAttributeCurrencyUpdateProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+  linkId: string;
+  data: z.input<typeof catalogAttributeCurrencyUpdate>;
+}
+export type IAttributeCurrencyUpdateResult = ICatalogRecord;
+export function attributeCurrencyUpdate(
+  props: IAttributeCurrencyUpdateProps,
+): Promise<IAttributeCurrencyUpdateResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}/currencies/${encodeURIComponent(props.linkId)}`,
+    props.data,
+    "PATCH",
+  );
+}
+
+export interface IAttributeCurrencyDeleteProps extends IOptions {
+  storeId: string;
+  attributeId: string;
+  linkId: string;
+}
+export type IAttributeCurrencyDeleteResult = ICatalogRecord;
+export function attributeCurrencyDelete(
+  props: IAttributeCurrencyDeleteProps,
+): Promise<IAttributeCurrencyDeleteResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.storeId)}/attributes/${encodeURIComponent(props.attributeId)}/currencies/${encodeURIComponent(props.linkId)}`,
+    undefined,
+    "DELETE",
+  );
 }
 
 export function storeProductsPath(storeId: string, productId?: string) {

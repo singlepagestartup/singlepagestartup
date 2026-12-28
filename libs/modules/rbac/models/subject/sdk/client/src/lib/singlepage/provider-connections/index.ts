@@ -15,10 +15,12 @@ import {
 } from "@sps/shared-frontend-client-api";
 import { route as subjectsToIdentitiesRoute } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 export type IProps = IServerProps["IProviderConnectionsProps"];
-export type IChangeProps = IServerProps["IChangeProviderConnectionProps"];
-type ISubjectProps = IServerProps["ISubjectProviderConnectionProps"];
-const settingsPath = ({ id, storeId }: { id: string; storeId?: string }) =>
-  `${route}/${encodeURIComponent(id)}${storeId ? `/stores/${encodeURIComponent(storeId)}` : ""}/provider-connections`;
+export interface ISubjectProps {
+  id: string;
+  storeId?: string;
+  subjectId: string;
+  options?: IProps["options"];
+}
 const associationTopics = [
   "rbac.subjects-to-identities",
   "rbac.identities",
@@ -34,19 +36,20 @@ function authorized<T extends { options?: IProps["options"] }>(props: T) {
     },
   };
 }
-export function providerConnections(props: IProps) {
-  const path = settingsPath(props);
-  const enabled = Boolean(props.id && props.storeId);
+
+function useSettings<T>(
+  path: string,
+  enabled: boolean,
+  read: () => Promise<T>,
+  before?: string,
+) {
   useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    return subscription(path, queryClient);
+    return enabled ? subscription(path, queryClient) : undefined;
   }, [enabled, path]);
   return useQuery({
     queryKey: consistencyQueryKey(
       path,
-      props.before ? { before: props.before } : undefined,
+      before ? { before } : undefined,
       clientHost,
     ),
     enabled,
@@ -58,53 +61,152 @@ export function providerConnections(props: IProps) {
         "rbac.executions",
       ],
     },
-    queryFn: () => api.providerConnections(authorized(props)),
+    queryFn: read,
     staleTime: 0,
+    retry: false,
   });
 }
 export function useSubjectProviderConnection(props: ISubjectProps) {
-  const path = settingsPath(props);
-  const enabled = Boolean(props.id && props.subjectId);
-  useEffect(() => {
-    if (!enabled) return;
-    return subscription(path, queryClient);
-  }, [enabled, path]);
-  return useQuery({
-    queryKey: consistencyQueryKey(
-      path,
-      { view: "associations", subjectId: props.subjectId },
-      clientHost,
-    ),
-    enabled,
-    meta: { topics: associationTopics },
-    retry: false,
-    queryFn: () => api.providerAssociationSettings(authorized(props)),
-  });
+  const { id, storeId, subjectId: agentSubjectId, options } = props;
+  const path = [
+    route,
+    encodeURIComponent(id),
+    ...(storeId ? ["stores", encodeURIComponent(storeId)] : []),
+    "agents",
+    encodeURIComponent(agentSubjectId),
+    "provider-connections",
+  ].join("/");
+  return useSettings(path, Boolean(id && agentSubjectId), () =>
+    storeId
+      ? api.storeAgentProviderConnections(
+          authorized({ id, storeId, agentSubjectId, options }),
+        )
+      : api.adminAgentProviderConnections(
+          authorized({ id, agentSubjectId, options }),
+        ),
+  );
 }
-
 // Keep write-only credentials out of mutation caches, realtime events and sessionStorage.
-export async function changeProviderConnection(props: IChangeProps) {
-  const result = await api.changeProviderConnection({
-    ...authorized(props),
-    data: props.data,
-  });
-  // A Subject may appear in multiple store views as well as the admin editor.
-  const paths = new Set([settingsPath(props)]);
-  if ("subjectId" in props.data) {
-    for (const {
-      queryKey: [path],
-    } of queryClient.getQueryCache().getAll()) {
-      if (
-        typeof path === "string" &&
-        path.startsWith(route + "/") &&
-        path.endsWith("/provider-connections")
-      )
-        paths.add(path);
-    }
+async function refresh(request: Promise<{ id: string }>) {
+  const result = await request;
+  const paths = new Set<string>([subjectsToIdentitiesRoute]);
+  for (const {
+    queryKey: [path],
+  } of queryClient.getQueryCache().getAll()) {
+    if (
+      typeof path === "string" &&
+      path.startsWith(route + "/") &&
+      path.includes("/provider-connections")
+    )
+      paths.add(path);
   }
-  await Promise.all([
-    ...Array.from(paths, (path) => invalidateRouteQueries(queryClient, path)),
-    invalidateRouteQueries(queryClient, subjectsToIdentitiesRoute),
-  ]);
+  await Promise.all(
+    Array.from(paths, (path) => invalidateRouteQueries(queryClient, path)),
+  );
   return result;
+}
+export function storeAgentProviderConnections(
+  props: IServerProps["IStoreAgentProviderConnectionsProps"],
+) {
+  const path = [
+    route,
+    encodeURIComponent(props.id),
+    ...[
+      "stores",
+      props.storeId,
+      "agents",
+      props.agentSubjectId,
+      "provider-connections",
+    ].map(encodeURIComponent),
+  ].join("/");
+  return useSettings(
+    path,
+    Boolean(props.id && props.storeId && props.agentSubjectId),
+    () => api.storeAgentProviderConnections(authorized(props)),
+  );
+}
+export function connectStoreProvider(
+  props: IServerProps["IConnectStoreProviderProps"],
+) {
+  return refresh(api.connectStoreProvider(authorized(props)));
+}
+export function rotateStoreProvider(
+  props: IServerProps["IRotateStoreProviderProps"],
+) {
+  return refresh(api.rotateStoreProvider(authorized(props)));
+}
+export function revokeStoreProvider(
+  props: IServerProps["IRevokeStoreProviderProps"],
+) {
+  return refresh(api.revokeStoreProvider(authorized(props)));
+}
+export function adminAgentProviderConnections(
+  props: IServerProps["IAdminAgentProviderConnectionsProps"],
+) {
+  const path = [
+    route,
+    encodeURIComponent(props.id),
+    ...["agents", props.agentSubjectId, "provider-connections"].map(
+      encodeURIComponent,
+    ),
+  ].join("/");
+  return useSettings(path, Boolean(props.id && props.agentSubjectId), () =>
+    api.adminAgentProviderConnections(authorized(props)),
+  );
+}
+export function connectAdminProvider(
+  props: IServerProps["IConnectAdminProviderProps"],
+) {
+  return refresh(api.connectAdminProvider(authorized(props)));
+}
+export function rotateAdminProvider(
+  props: IServerProps["IRotateAdminProviderProps"],
+) {
+  return refresh(api.rotateAdminProvider(authorized(props)));
+}
+export function revokeAdminProvider(
+  props: IServerProps["IRevokeAdminProviderProps"],
+) {
+  return refresh(api.revokeAdminProvider(authorized(props)));
+}
+export function providerConnections(
+  props: IServerProps["IProviderConnectionsProps"],
+) {
+  const path = [
+    route,
+    encodeURIComponent(props.id),
+    ...["stores", props.storeId, "provider-connections"].map(
+      encodeURIComponent,
+    ),
+  ].join("/");
+  return useSettings(
+    path,
+    Boolean(props.id && props.storeId),
+    () => api.providerConnections(authorized(props)),
+    props.before,
+  );
+}
+export function providerAssociationSettings(
+  props: IServerProps["IProviderAssociationSettingsProps"],
+) {
+  const path = [
+    route,
+    encodeURIComponent(props.id),
+    ...["stores", props.storeId, "provider-connections", "associations"].map(
+      encodeURIComponent,
+    ),
+  ].join("/");
+  return useSettings(path, Boolean(props.id && props.storeId), () =>
+    api.providerAssociationSettings(authorized(props)),
+  );
+}
+export function reconcileStoreProvider(
+  props: IServerProps["IReconcileStoreProviderProps"],
+) {
+  return refresh(api.reconcileStoreProvider(authorized(props)));
+}
+export function fundStoreProvider(
+  props: IServerProps["IFundStoreProviderProps"],
+) {
+  return refresh(api.fundStoreProvider(authorized(props)));
 }

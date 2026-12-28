@@ -1,0 +1,10 @@
+{
+  "id": "8a33b7cc-bbc6-4b99-bdac-d94838e4a080",
+  "createdAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/stores/[ecommerce.stores.id]/tasks/[crm.tasks.id]/chat",
+  "deletedAt": null
+}

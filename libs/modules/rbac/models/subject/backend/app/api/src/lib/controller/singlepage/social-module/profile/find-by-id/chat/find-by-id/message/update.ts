@@ -77,7 +77,10 @@ export class Handler {
       let data: Partial<ISocialModuleMessage> = {};
 
       try {
-        const { id: _messageId, ...update } = JSON.parse(dataField) ?? {};
+        const update = JSON.parse(dataField);
+        if (!update || typeof update !== "object" || Array.isArray(update)) {
+          throw new Error("Invalid message");
+        }
         data = update;
       } catch (error) {
         throw new Error(
@@ -89,6 +92,9 @@ export class Handler {
           "Forbidden error. Work conversation messages use the assigned workflow",
         );
       }
+
+      const { description, title, subtitle, metadata } = data;
+      data = { description, title, subtitle, metadata };
 
       const files = formData
         .getAll("files")

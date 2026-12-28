@@ -116,13 +116,10 @@ it("keeps employee training private and reports insufficient store funds in the 
         "25",
       );
 
-      const created = await subject.crmWorkspace.execute(owner.id, {
-        kind: "create-employee",
-        employee: {
-          storeId: store.id,
-          name: "Store employee",
-          operationKey: randomUUID(),
-        },
+      const created = await subject.crmWorkspace.createEmployee(owner.id, {
+        storeId: store.id,
+        name: "Store employee",
+        operationKey: randomUUID(),
       });
       if (created.kind !== "create-employee") {
         throw new Error("Expected the employee's training chat");
@@ -614,7 +611,10 @@ it("keeps employee training private and reports insufficient store funds in the 
                 },
                 callStock,
               );
-              const mcpClient = new McpClient({ name: "employee", version: "1" });
+              const mcpClient = new McpClient({
+                name: "employee",
+                version: "1",
+              });
               const [clientTransport, serverTransport] =
                 InMemoryTransport.createLinkedPair();
               await mcpServer.connect(serverTransport);
@@ -1026,15 +1026,15 @@ it("manages the employee profile and keeps training attachments in its private S
           operationKey: randomUUID(),
         },
       };
-      const created = await subject.crmWorkspace.execute(
+      const created = await subject.crmWorkspace.createEmployee(
         owner.id,
-        createEmployee,
+        createEmployee.employee,
       );
       if (created.kind !== "create-employee") {
         throw new Error("Expected an employee and staff conversation");
       }
       await expect(
-        subject.crmWorkspace.execute(owner.id, createEmployee),
+        subject.crmWorkspace.createEmployee(owner.id, createEmployee.employee),
       ).resolves.toEqual(created);
       const { id, profileId, chatId, threadId } = created.data;
       await connectAgentProvider(subject, owner.id, store.id, id, secret);
@@ -1142,7 +1142,18 @@ it("manages the employee profile and keeps training attachments in its private S
           edit: true,
           settingsOperation: "update-chat",
         }),
-      ).rejects.toThrow("chat owner");
+      ).resolves.toMatchObject({
+        staff: true,
+        taskChatScope: expect.objectContaining({ chatId: shopperChat.id }),
+      });
+      await expect(
+        subject.customerWork.assertChatAccess({
+          subjectId: buyer.id,
+          chatId: shopperChat.id,
+          edit: true,
+          settingsOperation: "delete-chat",
+        }),
+      ).rejects.toThrow("conversation must be preserved");
       await expect(
         subject.customerWork.assertChatAccess({
           subjectId: owner.id,
@@ -1273,24 +1284,22 @@ it("manages the employee profile and keeps training attachments in its private S
           );
         });
       try {
-        const commandPath = `${subjectRoute}/${owner.id}/crm-module/workspace/command`;
-        const command = {
-          kind: "create-employee-thread",
-          employee: {
-            ...employeeScope,
-            title: "Инструкции",
-            operationKey: randomUUID(),
-          },
-        };
+        const createThreadPath = `${subjectRoute}/${owner.id}/crm-module/workspace/stores/${employeeScope.storeId}/employees/${employeeScope.subjectId}/threads`;
+        const threadInput = { title: "Инструкции", operationKey: randomUUID() };
         const newlyCreated = await request(
           owner.id,
-          commandPath,
+          createThreadPath,
           "POST",
-          command,
+          threadInput,
         );
         const newThreadId = (await newlyCreated.json()).data.data.threadId;
         expect(newThreadId).not.toBe(threadId);
-        const replay = await request(owner.id, commandPath, "POST", command);
+        const replay = await request(
+          owner.id,
+          createThreadPath,
+          "POST",
+          threadInput,
+        );
         expect((await replay.json()).data.data.threadId).toBe(newThreadId);
         const threadListPath = `${subjectRoute}/${owner.id}/social-module/chats/${chatId}/threads`;
         const filtered = await request(
@@ -1494,7 +1503,7 @@ it("manages the employee profile and keeps training attachments in its private S
           ...initial.training,
           threads: [
             { id: threadId, title: "Редактор" },
-            { id: newThreadId, title: command.employee.title },
+            { id: newThreadId, title: threadInput.title },
           ],
         });
         await expect(
@@ -1639,9 +1648,8 @@ it("manages the employee profile and keeps training attachments in its private S
         expect(preference?.text).not.toContain(firstNote.content);
         const conn = await rbac.subjectsToIdentities.providerConnection(id);
         if (!conn) throw new Error("Missing staff provider connection");
-        await subject.providerConnections.change(owner.id, {
+        await subject.providerConnections.revoke(owner.id, {
           ...employeeScope,
-          operation: "revoke",
           connectionId: conn.id,
           expectedVersion: conn.version,
         });
@@ -1785,9 +1793,10 @@ it("indexes each employee's training note with its current personal key", async 
           },
         });
         const employee = async (name: string) => {
-          const row = await subject.crmWorkspace.execute(owner.id, {
-            kind: "create-employee",
-            employee: { storeId: store.id, name, operationKey: randomUUID() },
+          const row = await subject.crmWorkspace.createEmployee(owner.id, {
+            storeId: store.id,
+            name,
+            operationKey: randomUUID(),
           });
           if (row.kind !== "create-employee")
             throw new Error("Missing employee");
@@ -1883,8 +1892,7 @@ it("indexes each employee's training note with its current personal key", async 
           const secondConnection =
             await rbac.subjectsToIdentities.providerConnection(second.id);
           if (!secondConnection) throw new Error("Missing second connection");
-          await subject.providerConnections.change(owner.id, {
-            operation: "rotate",
+          await subject.providerConnections.rotate(owner.id, {
             storeId: store.id,
             subjectId: second.id,
             connectionId: secondConnection.id,
@@ -1900,18 +1908,16 @@ it("indexes each employee's training note with its current personal key", async 
             connectionId: original.id,
           };
           const rotatedKey = "fixture-rotated-editor-key";
-          await subject.providerConnections.change(owner.id, {
+          await subject.providerConnections.rotate(owner.id, {
             ...target,
-            operation: "rotate",
             expectedVersion: original.version,
             secret: rotatedKey,
           });
           await index(first, "Keep dimensions in millimetres.", rotatedKey);
           const rotated = await connection();
           if (!rotated) throw new Error("Missing rotated connection");
-          await subject.providerConnections.change(owner.id, {
+          await subject.providerConnections.revoke(owner.id, {
             ...target,
-            operation: "revoke",
             expectedVersion: rotated.version,
           });
           const before = network.mock.calls.length;

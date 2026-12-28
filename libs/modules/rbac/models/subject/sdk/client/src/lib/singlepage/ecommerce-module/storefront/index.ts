@@ -2,7 +2,11 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { clientHost, route } from "@sps/rbac/models/subject/sdk/model";
+import {
+  clientHost,
+  route,
+  type IStorefrontResult,
+} from "@sps/rbac/models/subject/sdk/model";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import {
@@ -13,7 +17,13 @@ import {
 } from "@sps/shared-frontend-client-api";
 import {
   storefrontConversationsPath,
-  type IStorefrontCommandProps,
+  type IStorefrontDialogProps,
+  type IStorefrontOpenConsultationProps,
+  type IStorefrontOrderProductProps,
+  type IStorefrontOrderRecommendationProps,
+  type IStorefrontDialogOrderProps,
+  type IStorefrontResumeProps,
+  type IStorefrontExitProps,
   type IStorefrontCustomerRequest,
 } from "../../../../../../server/src/lib/singlepage/ecommerce-module/storefront";
 
@@ -52,11 +62,23 @@ export function storefrontConversations(
   });
 }
 
-export function changeStorefrontConversation() {
-  return useMutation({
-    mutationKey: [storefrontConversationsPath(":id")],
-    mutationFn: (props: IStorefrontCommandProps) =>
-      api.changeStorefrontConversation({
+interface IStorefrontMutation<T extends IStorefrontCustomerRequest> {
+  method: "POST" | "PATCH" | "DELETE";
+  path: string;
+  execute: (props: T) => Promise<IStorefrontResult>;
+  previousThread?: (props: T) => string | undefined;
+}
+
+function useConversationWrite<T extends IStorefrontCustomerRequest>(
+  action: IStorefrontMutation<T>,
+) {
+  return useMutation<IStorefrontResult, Error, T>({
+    mutationKey: [
+      storefrontConversationsPath(":id") + action.path,
+      action.method,
+    ],
+    mutationFn: (props) =>
+      action.execute({
         ...props,
         host: props.host ?? clientHost,
         options: {
@@ -64,7 +86,8 @@ export function changeStorefrontConversation() {
           headers: saturateHeaders(props.options?.headers),
         },
       }),
-    onSuccess: async (result, { id, data, storeId }) => {
+    onSuccess: async (result, variables) => {
+      const { id, storeId } = variables;
       const paths = new Set([
         storefrontConversationsPath(id, storeId),
         storefrontConversationsPath(id),
@@ -76,11 +99,10 @@ export function changeStorefrontConversation() {
       if (result.view?.orderId || result.conversation?.orderId) {
         paths.add(`${route}/${id}/ecommerce-module/orders`);
       }
-      if (data.operation === "dialog" && result.conversation) {
+      if (action.previousThread && result.conversation) {
         const threads = new Set([result.conversation.threadId]);
-        if (data.turn.kind !== "start" && data.turn.threadId) {
-          threads.add(data.turn.threadId);
-        }
+        const previous = action.previousThread(variables);
+        if (previous) threads.add(previous);
         const subjectPrefix = `${route}/${id}/social-module/profiles/`;
         const suffixes = Array.from(
           threads,
@@ -97,5 +119,64 @@ export function changeStorefrontConversation() {
         Array.from(paths, (path) => invalidateRouteQueries(queryClient, path)),
       );
     },
+  });
+}
+
+export function storefrontDialog() {
+  return useConversationWrite<IStorefrontDialogProps>({
+    method: "POST",
+    path: "/dialog",
+    execute: api.storefrontDialog,
+    previousThread: ({ data }) =>
+      data.turn.kind === "start" ? undefined : data.turn.threadId,
+  });
+}
+
+export function storefrontOpenConsultation() {
+  return useConversationWrite<IStorefrontOpenConsultationProps>({
+    method: "POST",
+    path: "/consultations",
+    execute: api.storefrontOpenConsultation,
+  });
+}
+
+export function storefrontOrderProduct() {
+  return useConversationWrite<IStorefrontOrderProductProps>({
+    method: "POST",
+    path: "/products/:productId/orders",
+    execute: api.storefrontOrderProduct,
+  });
+}
+
+export function storefrontOrderRecommendation() {
+  return useConversationWrite<IStorefrontOrderRecommendationProps>({
+    method: "POST",
+    path: "/messages/:messageId/products/:productId/orders",
+    execute: api.storefrontOrderRecommendation,
+  });
+}
+
+export function storefrontDialogOrder() {
+  return useConversationWrite<IStorefrontDialogOrderProps>({
+    method: "POST",
+    path: "/messages/:messageId/products/:productId/order-replies",
+    execute: api.storefrontDialogOrder,
+    previousThread: ({ data }) => data.threadId,
+  });
+}
+
+export function storefrontResume() {
+  return useConversationWrite<IStorefrontResumeProps>({
+    method: "PATCH",
+    path: "/:taskId/selection",
+    execute: api.storefrontResume,
+  });
+}
+
+export function storefrontExit() {
+  return useConversationWrite<IStorefrontExitProps>({
+    method: "DELETE",
+    path: "/selection",
+    execute: api.storefrontExit,
   });
 }

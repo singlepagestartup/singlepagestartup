@@ -13,7 +13,7 @@ jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@sps/shared-ui-shadcn", () => ({ settingsFormStyles: {} }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    ecommerceModuleCatalogMutation: () => ({
+    ecommerceModuleCatalogStoreCreate: () => ({
       isPending: mockPending,
       mutateAsync: mockCreate,
     }),
@@ -46,11 +46,7 @@ it("creates the named store for the current subject and opens its settings", asy
   expect(mockCreate).toHaveBeenCalledTimes(1);
   expect(mockCreate).toHaveBeenCalledWith({
     id: "seller",
-    data: {
-      method: "POST",
-      entity: "stores",
-      data: { adminTitle: "Мой магазин", title: { ru: "Мой магазин" } },
-    },
+    data: { adminTitle: "Мой магазин", title: { ru: "Мой магазин" } },
   });
   await waitFor(() =>
     expect(mockPush).toHaveBeenCalledWith(

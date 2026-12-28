@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
@@ -1025,9 +1026,9 @@ export function ClientComponent({
       section="products"
     >
       {(session) =>
-        session.access?.store.canManageCatalog ? (
+        session.access && storeMembership(session.access.store).owner ? (
           <ProductEdit
-            canManageBank={session.access.store.canManageProviderSettings}
+            canManageBank={storeMembership(session.access.store).owner}
             key={`${session.access.subjectId}:${ecommerceModuleStore.id}:${ecommerceModuleProductId}:${language}`}
             subjectId={session.access.subjectId}
             storeId={ecommerceModuleStore.id}

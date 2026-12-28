@@ -306,6 +306,17 @@ keep `@injectFromBase()` when the subclass inherits its injected constructor.
 - Implements `IController` from `@sps/shared-backend-api`
 - Located under `backend/app/api/src/lib/controller/`
 
+#### Management by relationship, reading by audience
+
+**Управление по принадлежности, чтение по аудитории.** Keep published records
+on the owning model and relation SDKs so guests can reuse cached responses.
+Global RBAC Permissions govern each read. A subscription can unlock specific
+records. A Subject action follows stored relationships to determine who can
+edit a record or participate in a private conversation. See the
+[decision table](.agents/contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience),
+[paid service example](libs/modules/rbac/README.md#paid-service-example) and
+[review checklist](.agents/workflows/engineering/review_pr.md#management-by-relationship-reading-by-audience).
+
 #### One action, one route, one Permission
 
 For user actions with separate access rules, expose each action through

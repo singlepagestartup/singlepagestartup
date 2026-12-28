@@ -1,8 +1,5 @@
 import Decimal from "decimal.js";
-import type {
-  IConnectionCommand,
-  IProviderSettings,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
+import type { IProviderSettings } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { Service as Executions } from "../index";
 
 function reportedAmount(value: string) {
@@ -80,9 +77,5 @@ export class ProviderConnections {
       },
     );
     return { ...settings, operations };
-  }
-
-  change(actorId: string, command: IConnectionCommand) {
-    return this.connections.change(actorId, command);
   }
 }

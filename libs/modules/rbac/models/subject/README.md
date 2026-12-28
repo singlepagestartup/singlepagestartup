@@ -38,6 +38,32 @@ Retire only the generated entries. Archived exact permissions still mask the
 template, and archived role links still restrict it. Verify the effective
 routes before rollout. Keep custom restrictions and unrelated personal grants.
 
+### Upgrading Subject actions and audiences
+
+Load the Permission and role-link snapshots together. A Permission without
+role links can be public. Compare custom grants and archived links with the
+new method and full path before switching clients. See the [Subject API](sdk/model/src/lib/paths.yaml)
+and the [paid service example](../../README.md#paid-service-example).
+
+| Client operation         | Upgrade                                                                                                                                                                                                                                            |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seller catalogue and CRM | Replace `catalogue-mutations` and `workspace/command` with the scoped method for the store and target. Keep the existing `owner` links. Send the revision on stage and settings edits.                                                             |
+| Order fulfillment        | Use the store workspace route with the order and task IDs. Keep the existing operation key on retries.                                                                                                                                             |
+| Buyer and storefront     | Move each operation to its own conversation, order, offer or task path. Keep the caller’s session, file order and operation key.                                                                                                                   |
+| Provider credentials     | Select the operator or store route and the specific agent, connection and execution. Preserve the expected credential version.                                                                                                                     |
+| Personal chat            | The existing `user` role can create a chat, change its settings, invite or remove members, search for people or agents, read the cover and delete the chat. Each operation still checks the current relationships.                                 |
+| Delivered result         | The `user` role has separate POST and DELETE Permissions for `…/orders/:orderId/work/artifacts/:artifactId/knowledge`. Saving requires the buyer's exact GET for the delivered file. Removing the saved copy leaves the delivered original intact. |
+| Maintenance              | The default `admin` role restricts raw creation and deletion of Subject–Order links, file imports by URL and bulk notifications. Buyer and seller flows use the scoped operations.                                                                 |
+
+For old installations, review personal write grants before retiring them.
+A custom restriction can intentionally narrow a template. Never remove a final
+role link as a shortcut to granting or revoking access. Personal reads and
+purchased audiences still use their own grants. Inspect
+[legacy private blocks](../../../blog/models/article/README.md#author-access-to-private-blocks)
+and [assistant assignments](../../relations/subjects-to-social-module-profiles/README.md).
+Test a guest, a buyer, two store owners and a former participant before
+enabling writes. Revalidate and repeat the same reads in a second session.
+
 ## Layering Boundary
 
 - RBAC subject is the orchestration layer for authenticated ecommerce cart/product flows.
@@ -54,7 +80,26 @@ same paths from `this.service`. For checkout, use the resolved Order's
 `paymentIntent` and `ordersToBillingModulePaymentIntents` so both payment and
 reservation handling respect its overrides.
 
-The store owner can fund or reconcile provider work through `/api/rbac/subjects/:id/stores/:storeId/provider-connections`. Both commands require the Execution ID and its provider connection ID. RBAC uses the Execution’s reservation to apply the command.
+### Provider keys and payments
+
+A store owner manages an assigned agent’s keys at
+`/api/rbac/subjects/:id/stores/:storeId/agents/:agentSubjectId/provider-connections`.
+Only an agent assigned to that store through `crm-agent` alone qualifies.
+If another store also employs the agent or the agent has an `assistant`
+assignment, the administrator manages the shared credential at
+`/api/rbac/subjects/:id/agents/:agentSubjectId/provider-connections`.
+Store history still includes executions for these assistants.
+GET returns the agent’s settings. POST connects a key. PATCH and DELETE use
+`/:connectionId` and require the current version. DELETE reads it from
+`?expectedVersion=<UUID>`.
+
+The store owner reads execution history at
+`/api/rbac/subjects/:id/stores/:storeId/provider-connections` and agent
+settings at `/associations` under that path. The Execution’s reservation
+determines which provider the owner can pay or reconcile. Append
+`/:connectionId/executions/:executionId/reconciliation` to request reconciliation
+or `/:connectionId/executions/:executionId/tasks/:taskId/advances` to fund
+the task. Both operations use POST.
 
 ### Current-Subject cart components
 
@@ -74,10 +119,40 @@ A guest can open the consultant and book a service with the access token
 issued at session initialization. Both actions require the current Subject
 to own the session. The account inbox and wallet charges require sign-in.
 The project grants the following Subject operations through HTTP Permissions
-for GET and POST.
+on the customer routes.
 
-- `/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/conversations` accepts a store UUID or `primary`.
-- `/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/customer-work` accepts a store UUID.
+The buyer lists conversations with GET on
+`/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/conversations`.
+A store UUID selects a specific seller. The `primary` alias follows the
+current storefront, including the selected thread when replying from chat.
+The following actions use the same prefix and have individual HTTP Permissions.
+
+- `POST /dialog` sends a message or opens the consultant menu. Only text messages accept files.
+- `POST /consultations` opens a consultation with an optional product.
+- `POST /products/:productId/orders` starts a product order.
+- `POST /messages/:messageId/products/:productId/orders` orders a product from the buyer's recommendation.
+- `POST /messages/:messageId/products/:productId/order-replies` records a dialog button and returns the order conversation.
+- `PATCH /:taskId/selection` resumes a conversation belonging to this buyer and store.
+- `DELETE /selection` clears the web selection for this store.
+
+Customer work uses its own paths.
+
+- `/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/customer-work/` scopes buyer actions to one store.
+
+Buyer work uses a separate Permission for each action. Existing guests keep
+their signed buyer session. The API checks the requested task against the
+buyer and store, and the order against the buyer's order link and store.
+`customerWork` reads `tasks/{taskId}`, while `customerWorkForOrder` reads
+`orders/{orderId}/discussion`. The client SDK exposes a separate mutation
+for each operation, including creating, editing and deleting personal notes.
+Pass an operation key with each write. The SDK puts resource identifiers in
+the path and sends the remaining fields as JSON. For note deletion the key
+travels in the query string.
+
+`customerWorkAvailability` reads `products/{productId}/offers/{offerId}/availability`.
+The quote uses the active provider connection for the stage employee and the
+store's current funding terms. Its response is private and uncached. Public
+product details use the ecommerce SDK and its normal read cache.
 
 Thread details use the Subject's GET permission for
 `customer-work/threads/[social.threads.id]`. A message attachment also
@@ -133,10 +208,9 @@ checks exact permissions and manages Role grants for files and Article text.
   last role from a stream grant closes the stream.
   See [article setup](../../../blog/relations/articles-to-file-storage-module-files/README.md#private-article-attachments).
 - For a `chat-attachment`, a member needs an active Profile and access to
-  the Message in the chat history. An observer with a role granting
-  the HTTP wildcard permission (method `*`, path `*`) can read an ordinary
-  chat, its attachment index and its files without joining. This grants no
-  editing rights. A grant for one file alone does not grant chat access.
+  the Message in the chat history. Inbox, attachment index and file reads
+  require membership even for an account with the root HTTP permission.
+  A grant for one file alone does not grant chat access.
   The File must belong to one Message in exactly one Chat and Thread. The
   server checks these links again when returning the filename and media type.
   The personal Subject route rejects group files.
@@ -601,7 +675,9 @@ must be available even when the browser's cookie-change event has already fired.
 - `POST /rbac/subjects/:id/identities/:identityId/email-change/code` sends a verification code through the Notification service. An empty data object requests a code for the current address; a new `email` requires the `verificationId` returned by verifying the current address.
 - `POST /rbac/subjects/:id/identities/:identityId/email-change/verify` verifies `challengeId` and the six-digit `code`. Current-address verification returns a `verificationId`; new-address verification saves the email and returns the public Identity fields.
 
-These routes use owner middleware and concrete permissions in the Subject's private account role. Email codes expire after ten minutes, are stored as keyed hashes, and are consumed atomically. An incorrect code consumes that challenge; another code can be requested after the per-stage, one-minute sending limit. Password changes use the existing owner Identity update method with the current password and a new password; the form requires its repeated value before submitting.
+Each route has a method-specific Permission. The Subject must have an active
+session and a single `default` link to the requested Identity. The service
+rechecks that link when committing a change of address. Email codes expire after ten minutes, are stored as keyed hashes, and are consumed atomically. An incorrect code consumes that challenge; another code can be requested after the per-stage, one-minute sending limit. Password changes use the existing owner Identity update method with the current password and a new password; the form requires its repeated value before submitting.
 
 ### Purchase details
 
@@ -1086,23 +1162,24 @@ During bootstrap, the personal AI profile and system `telegram-bot` profile are
 connected when missing. Existing manually connected AI profiles remain chat
 participants, and only duplicate relations for the same profile are removed.
 
-The same idempotent bootstrap ensures a profile-specific Knowledge owner role
-for the authenticated owner subject. The role uses only existing RBAC models
-and relations (`role`, `permission`, `roles-to-permissions`, and
-`subjects-to-roles`). Permission paths contain the exact target AI profile UUID;
-only explicitly bracketed requester profile, chat, and Knowledge Source ids
-are dynamic masks.
-
 ### Subject-scoped assistant management API
 
-The Telegram Assistant uses only authenticated subject routes under the
-requesting Social profile and chat. The manageable-profile collection returns
-connected `artificial-intelligence` profiles that have an Agent RBAC subject;
-requester-profile ownership, chat ownership, target eligibility, and linked
-resource checks remain enforced by route middleware on every request.
-Telegram bootstrap idempotently provisions exact target-profile permission
-paths for every connected AI profile, so multiple-profile selection does not
-depend on a global admin wildcard.
+A signed-in person uses their own active profile in the selected chat.
+For a personal assistant, verify the chat owner, both memberships, the
+human Subject’s `assistant` link to the target profile and its technical
+agent identity. A store employee uses the store’s training conversation
+and the current store assignment. Inviting an agent to a group gives
+participants no editing rights. Only the agent uses its identity as sender.
+
+Registration and Telegram bootstrap create the relevant links. Opening
+knowledge, inviting a profile or reading a list never provisions a management
+role. For existing accounts, follow the
+[profile assignment checks](../../relations/subjects-to-social-module-profiles/README.md)
+before restoring a missing link. Review
+[shared and private skills](../../../social/models/skill/README.md) separately.
+Use the Subject routes in [OpenAPI](sdk/model/src/lib/paths.yaml). Each action
+has its own method and path. The middleware checks the current relationships
+even when an old Permission still matches the path.
 
 Linked Skills and Knowledge Sources accept bounded `limit` and `offset`
 queries while keeping the existing plain-array response. Available Skills are
@@ -1198,7 +1275,11 @@ and returns the saved Identity through its output schema; it never echoes
 submitted passwords. Forms use the loaded Identity data and do not query the
 general Identity collection again.
 
-Personal Profile saves and avatar reads/uploads use concrete owner routes.
+Personal Profile and avatar changes use the Subject routes with the current
+owner check. A profile-specific read grant cannot authorize a change.
+If more than one personal profile qualifies during sign-in, the account
+keeps its existing links. Bootstrap grants only account reads until a
+single personal profile can be identified. No slug selects the owner.
 The avatar reader returns only the selected Profile's file and relation.
 RBAC passes that file into the Social Profile avatar view, so account controls
 do not need access to general file or relation collections. Profile, Identity
@@ -1435,8 +1516,8 @@ or Profile requests. Participant changes invalidate the tracked Chat response.
 
 The `social-module-profile-find` render-reader returns the current Subject's
 Profiles. Its optional `params.socialModuleChatId` restricts them to membership
-in that Chat; the existing administrator fallback retains only the administrator's
-own Profiles. The ordinary Chat overview chooses one allowed identity before
+in that Chat. An administrator also needs membership. The ordinary Chat
+overview chooses one allowed personal identity before
 loading details. SDK query identity includes parameters, API host and principal.
 No additional public permissions or relation graph are needed.
 
@@ -1451,11 +1532,11 @@ to their interactive views.
 `socialModuleProfileFindByIdChatFind` accepts `includeSubjectProfiles` and
 `includeParticipants`. Subject expansion validates the requested owned Profile,
 collects all owned Profile memberships, deduplicates Chat IDs and reads one
-collection. Administrative scope uses the existing Chat lifecycle role check.
+collection. A root HTTP permission never expands the personal inbox.
 Customer order conversations appear only for the customer who owns the linked task. This check also applies to administrators browsing Social. The collection and direct chat link use the same access rule.
 A standalone chat with one thread opens its messages and keeps the inbox in the sidebar. Selecting a chat with multiple threads shows its thread list in the same sidebar. The back arrow returns to the inbox. An owner can create the first additional thread from chat settings.
 
-The account inbox and the thread sidebar request `membershipsOnly=true` so even an administrator sees personal conversations there. Administrative SDK callers can use the existing role scope. The inbox searches stored titles before paging through conversations visible to the current Subject.
+The account inbox and thread sidebar both use the same membership checks. The inbox searches stored titles before paging through conversations visible to the current Subject.
 Participant expansion runs in bulk after access validation. Query identity
 includes these parameters, API host and current principal. A loaded list row
 uses `dataSource="props"` and retains the parent collection subscription.
@@ -1548,11 +1629,24 @@ after a restart.
 
 ## Store overview
 
-A store owner, CRM manager or administrator can read the store totals with
+A store owner, CRM manager or CRM finance manager can read the store totals with
 `crmWorkspace.overview({ id, params: { storeId } })`. The API counts each
 visible product once and uses the same placed-order rule as the store’s order
 list. The task total includes open and closed tasks whose primary funnel belongs
 to the store. Employee training tasks are excluded.
+
+## CRM stage revisions
+
+When saving a stage, pass the current funnel revision as `expectedRevision`.
+Use `crmWorkspace.createFunnelStage` for a new stage and
+`crmWorkspace.updateFunnelStage` for an existing stage. The API checks that
+the URL identifies the same stage as `data.stage.id`.
+
+`crmWorkspace.deleteFunnelStage` sends a DELETE request to
+`/api/rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/funnels/{funnelId}/stages/{stageId}`.
+Pass `expectedRevision` and the optional destination `targetStageId` in the
+query string. The API checks the revision while holding the funnel lock.
+A conflict returns 409. Reload the funnel before retrying.
 
 ## Seller catalogue
 
@@ -1585,21 +1679,27 @@ relevant offers and retain outstanding reservations. Used offers stop new sales
 with `variant="hidden"`; their invoices and purchase history remain available.
 Physical deletion of a referenced offer is refused.
 
-The existing `ecommerceModuleCatalogMutation` is a legacy dispatcher. Use
-separate Subject routes for new actions. This dispatcher creates, updates or deletes a catalogue model
-or relation through `POST /:id/ecommerce-module/catalogue-mutations`. Its input
-names the entity, operation and record ID; record values follow that entity's
-SDK schema. Creating a Store through this operation assigns the current
-Subject as its owner.
-Ownership grants require an administrator. All seller routes pass the normal
-permission check, require a signed-in caller matching `:id`, then verify
-catalogue ownership in the Subject service. Sellers create a Product through the
-Store offer operation, which saves the Product, offer and prices in one transaction.
+Each catalogue action has its own HTTP Permission. The Subject in the
+path must match the signed-in seller. Creating a Store assigns its first
+owner in the same transaction. An active owner manages the Store and its
+offers. A seller can edit a standalone Product through a direct owner link.
+After the first offer, the Product belongs to the Store, including when all
+its offers are archived. Only that Store can list it again.
+
+The [Subject catalogue operations](sdk/model/src/lib/paths.yaml) use
+`POST` on a collection and `PATCH` or `DELETE` on one record. The SDK
+takes resource IDs from the path. Create and update requests carry
+`{ data }`. Store updates also accept `expectedUpdatedAt` for concurrent
+edits. A link belongs to the parent in its path. Sellers use the scoped
+attribute form to create values. Administrative CRUD controls direct
+creation of standalone Products and Attributes, key maintenance and
+assignments between Subjects and Stores, Products or Orders.
 
 Admin v2 uses the SDK of the model or relation being edited. The API checks
-the permission for the HTTP method and path. An exact CRUD permission with
-no roles makes that operation public, including catalogue and ownership
-writes. Assign a role to restrict the operation. In the default configuration
+the permission for the HTTP method and path. A Permission with no role links
+can make an operation public. Keep raw writes, including ownership changes,
+restricted to authorized maintenance clients. The scoped Subject routes
+perform the seller checks described above. In the default configuration
 the admin role holds the wildcard grant. Saving the Product form creates one
 Product. An administrator can assign a standalone Product to a Subject
 through the Subject–Product relation form. Direct Attribute
@@ -1676,8 +1776,7 @@ existing policies.
    The first lock gives access to the author. The sidebar always shows the
    **Article access** options. To sell access, choose **Paid blocks**.
    Create products in **My stores**. In the editor, search across all
-   available stores or filter by store. Owners see their stores and
-   administrators see all stores. Hidden stores and products are excluded.
+   available stores or filter by store. Owners see the stores they manage. Hidden stores and products are excluded.
    You can select physical goods, downloads, services and subscriptions
    from several stores. Changing the filter keeps your selections.
    The article stays with its author profile and links directly to the

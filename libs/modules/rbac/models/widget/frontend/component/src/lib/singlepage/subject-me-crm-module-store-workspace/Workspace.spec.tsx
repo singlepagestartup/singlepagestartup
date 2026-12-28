@@ -37,7 +37,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       useFunnels: jest.fn(),
       useTasks: jest.fn(),
       useDetail: jest.fn(),
-      useCommand: jest.fn(),
+      useTransition: jest.fn(),
     },
   },
 }));
@@ -66,14 +66,21 @@ const options: ICrmWorkspaceOptions = {
   employees: [],
   canManageEmployees: true,
 };
-type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];
+type Execute = ReturnType<typeof workspace.useTransition>["mutateAsync"];
 const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();
 
 beforeEach(() => {
   workspace.useStores.mockClear();
   execute.mockReset();
   workspace.useStores.mockReturnValue({
-    data: [{ id: funnel.storeId, slug: "shop", title: "Магазин" }],
+    data: [
+      {
+        id: funnel.storeId,
+        slug: "shop",
+        title: "Магазин",
+        variants: ["owner"],
+      },
+    ],
     isSuccess: true,
   } as ReturnType<typeof workspace.useStores>);
   workspace.useOptions.mockReturnValue({
@@ -118,9 +125,9 @@ beforeEach(() => {
   workspace.useDetail.mockReturnValue(
     {} as ReturnType<typeof workspace.useDetail>,
   );
-  workspace.useCommand.mockReturnValue({
+  workspace.useTransition.mockReturnValue({
     mutateAsync: execute,
-  } as unknown as ReturnType<typeof workspace.useCommand>);
+  } as unknown as ReturnType<typeof workspace.useTransition>);
   window.history.replaceState({}, "", "/ru/ecommerce/stores/shop/crm");
 });
 
@@ -222,7 +229,14 @@ it("opens only tasks of the shop named in the board URL", () => {
       ({
         data:
           id === "owner-1" && slug === "shop"
-            ? [{ id: funnel.storeId, slug: "shop", title: "Магазин" }]
+            ? [
+                {
+                  id: funnel.storeId,
+                  slug: "shop",
+                  title: "Магазин",
+                  variants: ["owner"],
+                },
+              ]
             : [
                 {
                   id: "store-2",

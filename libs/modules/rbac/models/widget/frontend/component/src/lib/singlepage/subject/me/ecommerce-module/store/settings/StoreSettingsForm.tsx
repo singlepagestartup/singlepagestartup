@@ -90,7 +90,7 @@ export function StoreSettingsForm({
 }: IStoreSettingsFormProps) {
   const ru = language === "ru";
   const router = useRouter();
-  const update = subjectApi.ecommerceModuleCatalogMutation();
+  const update = subjectApi.ecommerceModuleCatalogStoreUpdate();
   const [refreshing, startRefresh] = useTransition();
   const busy = update.isPending || refreshing;
   const [draft, setDraft] = useState<Partial<TEditableFields>>({});
@@ -102,7 +102,9 @@ export function StoreSettingsForm({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const values = { ...store, ...draft };
-  const changes: Partial<TEditableFields> = {};
+  const changes: {
+    [K in keyof TEditableFields]?: NonNullable<TEditableFields[K]>;
+  } = {};
   for (const field of ["adminTitle", "slug", "variant"] as const) {
     const value = draft[field]?.trim();
     if (value !== undefined && value !== store[field]) changes[field] = value;
@@ -163,13 +165,9 @@ export function StoreSettingsForm({
       const expectedUpdatedAt = draftVersion ?? version;
       const result = await update.mutateAsync({
         id: subjectId,
-        data: {
-          entity: "stores",
-          method: "PATCH",
-          recordId: store.id,
-          ...(expectedUpdatedAt && { expectedUpdatedAt }),
-          data: changes,
-        },
+        storeId: store.id,
+        ...(expectedUpdatedAt && { expectedUpdatedAt }),
+        data: changes,
       });
       const savedSlug =
         typeof result.slug === "string" ? result.slug : changes.slug;

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
 import { Service } from "./index";
-import type { TCrmWorkspaceCommand } from "@sps/rbac/models/subject/sdk/model";
 import { Service as AssignmentCandidates } from "./assignment-candidates";
 
 function fixture() {
@@ -66,7 +65,16 @@ function fixture() {
     isAdmin: jest.fn(async () => true),
     findById: jest.fn(async ({ id }: { id: string }) => ({ id, slug: id })),
     module: {
-      subjectsToEcommerceModuleStores: { find: jest.fn(async () => []) },
+      subjectsToEcommerceModuleStores: {
+        lockMemberships: jest.fn().mockResolvedValue(undefined),
+        find: jest.fn(async () => [
+          {
+            subjectId: actorId,
+            ecommerceModuleStoreId: storeId,
+            variant: "owner",
+          },
+        ]),
+      },
       subjectsToSocialModuleProfiles: { find: jest.fn(async () => []) },
     },
     modules: {
@@ -255,18 +263,15 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
     ).resolves.toMatchObject({ assignmentCandidates: roster });
     expect(memberships).toEqual([]);
     await expect(
-      f.service.execute(f.actorId, {
-        kind: "assign",
-        assignment: { ...f.assignment, assigneeId: randomUUID() },
+      f.service.assign(f.actorId, {
+        ...f.assignment,
+        assigneeId: randomUUID(),
       }),
     ).rejects.toThrow("assignee must be available for this task");
     expect(assignments).toEqual([]);
     expect(memberships).toEqual([]);
     await expect(
-      f.service.execute(f.actorId, {
-        kind: "assign",
-        assignment: f.assignment,
-      }),
+      f.service.assign(f.actorId, f.assignment),
     ).resolves.toMatchObject({
       kind: "assign",
       data: { id: f.task.id, assigneeId: person.id, assigneeKind: person.kind },
@@ -284,12 +289,9 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
         taskId: f.task.id,
       }),
     ).resolves.toMatchObject({ assignmentCandidates: roster });
-    await expect(
-      f.service.execute(f.actorId, {
-        kind: "assign",
-        assignment: f.assignment,
-      }),
-    ).rejects.toThrow("The task is closed");
+    await expect(f.service.assign(f.actorId, f.assignment)).rejects.toThrow(
+      "The task is closed",
+    );
     expect(assignments).toEqual([
       { assigneeId: person.id, assigneeKind: person.kind },
     ]);
@@ -342,7 +344,9 @@ it("resumes an unanswered reply after a manual CRM transition assigns another ag
       reason: "Move the task",
     },
   };
-  await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
+  await expect(
+    f.service.transition(f.actorId, command.transition),
+  ).resolves.toMatchObject({
     kind: "transition",
     data: resumed,
   });
@@ -350,7 +354,9 @@ it("resumes an unanswered reply after a manual CRM transition assigns another ag
   expect(workerNotifications).toEqual([notification]);
 
   f.assignStageEmployee.mockResolvedValue(moved);
-  await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
+  await expect(
+    f.service.transition(f.actorId, command.transition),
+  ).resolves.toMatchObject({
     kind: "transition",
     data: moved,
   });
@@ -390,16 +396,13 @@ it("continues an opted-in cover after a manual transition with the same assignee
   });
   const { storeId, taskId, expectedRevision } = f.assignment;
   await expect(
-    f.service.execute(f.actorId, {
-      kind: "transition",
-      transition: {
-        storeId,
-        taskId,
-        expectedRevision,
-        operationKey: randomUUID(),
-        actionId: "make",
-        reason: "Brief is ready",
-      },
+    f.service.transition(f.actorId, {
+      storeId,
+      taskId,
+      expectedRevision,
+      operationKey: randomUUID(),
+      actionId: "make",
+      reason: "Brief is ready",
     }),
   ).resolves.toMatchObject({
     kind: "transition",
@@ -477,10 +480,7 @@ it("lets a manager who owns a legacy test as buyer take the task, then return it
     workerNotifications.push({ taskId, inTransaction: f.inTaskTransaction() });
   });
   await expect(
-    f.service.execute(manager.id, {
-      kind: "assign",
-      assignment: { ...f.assignment, assigneeId: manager.id },
-    }),
+    f.service.assign(manager.id, { ...f.assignment, assigneeId: manager.id }),
   ).resolves.toMatchObject({
     kind: "assign",
     data: taken,
@@ -489,13 +489,10 @@ it("lets a manager who owns a legacy test as buyer take the task, then return it
   Object.assign(f.task, taken);
 
   await expect(
-    f.service.execute(manager.id, {
-      kind: "assign",
-      assignment: {
-        ...f.assignment,
-        operationKey: randomUUID(),
-        expectedRevision: 4,
-      },
+    f.service.assign(manager.id, {
+      ...f.assignment,
+      operationKey: randomUUID(),
+      expectedRevision: 4,
     }),
   ).resolves.toMatchObject({
     kind: "assign",
@@ -675,9 +672,9 @@ it("withholds training tasks from CRM detail and assignments", async () => {
   await expect(
     f.service.detail(f.actorId, { storeId, taskId }),
   ).rejects.toThrow("Not Found error");
-  await expect(
-    f.service.execute(f.actorId, { kind: "assign", assignment: f.assignment }),
-  ).rejects.toThrow("Not Found error");
+  await expect(f.service.assign(f.actorId, f.assignment)).rejects.toThrow(
+    "Not Found error",
+  );
   expect(f.task).toEqual(trainingTask);
 });
 
@@ -719,35 +716,39 @@ it.each(["owner", "crm-manager"])(
     });
     f.findOffers.mockResolvedValue([offer]);
     f.findProducts.mockResolvedValue([product]);
-    const commands: TCrmWorkspaceCommand[] = [
-      { kind: "save-funnel-settings", funnel: { ...base, name: "Воронка" } },
-      {
-        kind: "save-funnel-stage",
-        funnel: { ...base, stage: saved.definition.stages[0] },
-      },
-      {
-        kind: "move-funnel-stage",
-        funnel: { ...base, stageId: "brief", targetStageId: "review" },
-      },
-      {
-        kind: "delete-funnel-stage",
-        funnel: { ...base, stageId: "review", targetStageId: "brief" },
-      },
+    const edits = [
+      () =>
+        f.service.saveFunnelSettings(f.actorId, { ...base, name: "Воронка" }),
+      () =>
+        f.service.createFunnelStage(f.actorId, {
+          ...base,
+          stage: { ...saved.definition.stages[0], id: "intro" },
+        }),
+      () =>
+        f.service.updateFunnelStage(f.actorId, {
+          ...base,
+          stage: saved.definition.stages[0],
+        }),
+      () =>
+        f.service.moveFunnelStage(f.actorId, {
+          ...base,
+          stageId: "brief",
+          targetStageId: "review",
+        }),
+      () =>
+        f.service.deleteFunnelStage(f.actorId, {
+          ...base,
+          stageId: "review",
+          targetStageId: "brief",
+        }),
     ];
-    for (const command of commands) {
-      await expect(f.service.execute(f.actorId, command)).rejects.toThrow(
-        "Store CRM access",
-      );
+    for (const edit of edits) {
+      await expect(edit()).rejects.toThrow("Store CRM access");
       expect(persisted).toBeUndefined();
     }
     findGrants.mockResolvedValue([{ ...grant, variant }]);
-    for (const command of commands) {
-      await expect(
-        f.service.execute(f.actorId, command),
-      ).resolves.toMatchObject({
-        kind: command.kind,
-        data: saved,
-      });
+    for (const edit of edits) {
+      await expect(edit()).resolves.toMatchObject({ data: saved });
     }
   },
 );
@@ -797,51 +798,19 @@ it("validates the saved stage employee in the selected store", async () => {
     saved = { ...saved, definition };
     return saved;
   });
-  await expect(f.service.execute(f.actorId, command)).rejects.toThrow(
-    "assignee must be linked to this store",
-  );
+  await expect(
+    f.service.updateFunnelStage(f.actorId, command.funnel),
+  ).rejects.toThrow("assignee must be linked to this store");
   expect(saved.definition.stages[0].defaultAssigneeSubjectId).toBe(f.actorId);
   await expect(
-    f.service.execute(f.actorId, {
-      ...command,
-      funnel: {
-        ...command.funnel,
-        stage: { ...command.funnel.stage, defaultAssigneeSubjectId: f.actorId },
-      },
+    f.service.updateFunnelStage(f.actorId, {
+      ...command.funnel,
+      stage: { ...command.funnel.stage, defaultAssigneeSubjectId: f.actorId },
     }),
   ).resolves.toMatchObject({
     kind: command.kind,
     data: {
       definition: { stages: [{ defaultAssigneeSubjectId: f.actorId }] },
-    },
-  });
-});
-
-it("updates the funnel without changing its form bindings", async () => {
-  const f = fixture();
-  const funnel = {
-    storeId: f.task.storeId,
-    funnelId: randomUUID(),
-    expectedRevision: 3,
-    kind: "consultation" as const,
-    name: "Consultation",
-    definition: {
-      initialStageId: "reply",
-      stages: [{ id: "reply", name: "Reply", actions: [] }],
-    },
-  };
-
-  await expect(
-    f.service.execute(f.actorId, {
-      kind: "save",
-      funnel,
-    }),
-  ).resolves.toMatchObject({
-    kind: "save",
-    data: {
-      name: funnel.name,
-      definition: funnel.definition,
-      bindings: f.originalBindings,
     },
   });
 });

@@ -60,7 +60,6 @@ function EditFunnelView({
   options,
 }: IEditFunnelViewProps) {
   const ru = language === "ru";
-  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const denied =
     hasStatus(funnel.error, 401, 403) || hasStatus(options.error, 401, 403);
   const missing = hasStatus(funnel.error, 404);
@@ -118,7 +117,6 @@ function EditFunnelView({
                 language={language}
                 initial={funnel.data}
                 options={options.data}
-                execute={command.mutateAsync}
                 readFunnel={async () => {
                   const { data } = await funnel.refetch({ throwOnError: true });
                   if (!data) throw new Error("Не удалось загрузить воронку.");

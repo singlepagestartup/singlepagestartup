@@ -11,6 +11,11 @@ export default async function Component(props: IComponentProps) {
     socialModuleProfileId: props.socialModuleProfile.id,
     socialModuleChatId: props.socialModuleChatId,
   });
-  if (chat.canManageChat !== true) return null;
+  if (
+    chat.variant === "order-support" ||
+    (chat.chatMembership?.variant !== "owner" &&
+      chat.storeMembership?.variant !== "owner")
+  )
+    return null;
   return <ChildComponent {...props} />;
 }

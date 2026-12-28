@@ -106,8 +106,43 @@ import type { IExecuteProps as IEcommerceOrderAccessProps } from "./ecommerce/or
 import { Service as CrmFormRequestCreate } from "../startup/crm/form/request";
 import type { IExecuteProps as ICrmFormRequestCreateProps } from "./crm/form/request";
 import { Service as OrderWork } from "../startup/ecommerce/order/work";
+import { Service as OrderWorkRead } from "../startup/ecommerce/order/work/read";
+import { Service as OrderWorkArtifact } from "../startup/ecommerce/order/work/artifact/read";
+import { Service as OrderWorkArtifactKnowledgeCreate } from "../startup/ecommerce/order/work/artifact/knowledge/create";
+import { Service as OrderWorkArtifactKnowledgeDelete } from "../startup/ecommerce/order/work/artifact/knowledge/delete";
 import { Service as PlacedOrderSupport } from "../startup/ecommerce/order/support";
 import { Service as CrmWorkspace } from "../startup/crm/workspace";
+import { Service as CatalogStoreCreate } from "../startup/ecommerce/catalog/store/create";
+import { Service as CatalogStoreUpdate } from "../startup/ecommerce/catalog/store/update";
+import { Service as CatalogStoreDelete } from "../startup/ecommerce/catalog/store/delete";
+import { Service as CatalogProductUpdate } from "../startup/ecommerce/catalog/product/update";
+import { Service as CatalogProductDelete } from "../startup/ecommerce/catalog/product/delete";
+import { Service as CatalogOfferCompose } from "../startup/ecommerce/catalog/offer/compose";
+import { Service as CatalogAttributeSet } from "../startup/ecommerce/catalog/attribute/set";
+import { Service as CatalogContext } from "../startup/ecommerce/catalog/context";
+import { Service as CatalogOfferCreate } from "../startup/ecommerce/catalog/offer/create";
+import { Service as CatalogOfferUpdate } from "../startup/ecommerce/catalog/offer/update";
+import { Service as CatalogOfferDelete } from "../startup/ecommerce/catalog/offer/delete";
+import { Service as CatalogOfferLinkCreate } from "../startup/ecommerce/catalog/offer-link/create";
+import { Service as CatalogOfferLinkUpdate } from "../startup/ecommerce/catalog/offer-link/update";
+import { Service as CatalogOfferLinkDelete } from "../startup/ecommerce/catalog/offer-link/delete";
+import { Service as CatalogAttributeUpdate } from "../startup/ecommerce/catalog/attribute/update";
+import { Service as CatalogAttributeDelete } from "../startup/ecommerce/catalog/attribute/delete";
+import { Service as CatalogStoreAttributeCreate } from "../startup/ecommerce/catalog/store-attribute/create";
+import { Service as CatalogStoreAttributeUpdate } from "../startup/ecommerce/catalog/store-attribute/update";
+import { Service as CatalogStoreAttributeDelete } from "../startup/ecommerce/catalog/store-attribute/delete";
+import { Service as CatalogProductAttributeCreate } from "../startup/ecommerce/catalog/product-attribute/create";
+import { Service as CatalogProductAttributeUpdate } from "../startup/ecommerce/catalog/product-attribute/update";
+import { Service as CatalogProductAttributeDelete } from "../startup/ecommerce/catalog/product-attribute/delete";
+import { Service as CatalogOfferAttributeCreate } from "../startup/ecommerce/catalog/offer-attribute/create";
+import { Service as CatalogOfferAttributeUpdate } from "../startup/ecommerce/catalog/offer-attribute/update";
+import { Service as CatalogOfferAttributeDelete } from "../startup/ecommerce/catalog/offer-attribute/delete";
+import { Service as CatalogAttributeKeyLinkCreate } from "../startup/ecommerce/catalog/attribute-key-link/create";
+import { Service as CatalogAttributeKeyLinkUpdate } from "../startup/ecommerce/catalog/attribute-key-link/update";
+import { Service as CatalogAttributeKeyLinkDelete } from "../startup/ecommerce/catalog/attribute-key-link/delete";
+import { Service as CatalogAttributeCurrencyCreate } from "../startup/ecommerce/catalog/attribute-currency/create";
+import { Service as CatalogAttributeCurrencyUpdate } from "../startup/ecommerce/catalog/attribute-currency/update";
+import { Service as CatalogAttributeCurrencyDelete } from "../startup/ecommerce/catalog/attribute-currency/delete";
 import { Service as StoreCatalogDirectories } from "../startup/ecommerce/catalog/directories";
 import { Service as StoreProducts } from "../startup/ecommerce/product/store-management";
 import "reflect-metadata";
@@ -203,6 +238,8 @@ import type {
   IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
 import { Service as ChatSettings } from "../startup/social-module/chat/settings";
+import { Service as ChatAgentManagement } from "../startup/social-module/profile/management";
+import { Service as ChatAgentInvitations } from "../startup/social-module/chat/invitations";
 import { Service as ChatOwnership } from "../startup/social-module/chat/ownership";
 import { Service as ChatGrants } from "../startup/social-module/chat/grants";
 import { Service as ChatLifecycleService } from "../startup/social-module/chat/lifecycle";
@@ -229,8 +266,6 @@ import {
   selectSchema,
   type IModel,
 } from "@sps/rbac/models/subject/sdk/model";
-import { Service as SocialProfileKnowledgeAccessService } from "../startup/social-module/profile/knowledge/access";
-import type { IEnsureSocialProfileKnowledgeAccessProps } from "./social-module/profile/knowledge/access";
 import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-module/profile/avatar";
 import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./social-module/profile/avatar";
 
@@ -239,7 +274,27 @@ import {
   type IProviderConnectionOperations,
 } from "../startup/provider-connections";
 
+import { Service as ProviderStoreAgent } from "../startup/provider-connections/store-agent";
+import { Service as ProviderConnectStore } from "../startup/provider-connections/connect-store";
+import { Service as ProviderRotateStore } from "../startup/provider-connections/rotate-store";
+import { Service as ProviderRevokeStore } from "../startup/provider-connections/revoke-store";
+import { Service as ProviderAdminAgent } from "../startup/provider-connections/admin-agent";
+import { Service as ProviderConnectAdmin } from "../startup/provider-connections/connect-admin";
+import { Service as ProviderRotateAdmin } from "../startup/provider-connections/rotate-admin";
+import { Service as ProviderRevokeAdmin } from "../startup/provider-connections/revoke-admin";
+import { Service as ProviderList } from "../startup/provider-connections/list";
+import { Service as ProviderAssociations } from "../startup/provider-connections/associations";
+import { Service as ProviderReconcile } from "../startup/provider-connections/reconcile";
+import { Service as ProviderFund } from "../startup/provider-connections/fund";
 import { Service as CustomerWork } from "../startup/ecommerce/customer-work";
+import { Service as StorefrontConversations } from "../startup/ecommerce/customer-work/storefront/list";
+import { Service as StorefrontDialog } from "../startup/ecommerce/customer-work/storefront/dialog";
+import { Service as StorefrontOpenConsultation } from "../startup/ecommerce/customer-work/storefront/open-consultation";
+import { Service as StorefrontOrderProduct } from "../startup/ecommerce/customer-work/storefront/order-product";
+import { Service as StorefrontOrderRecommendation } from "../startup/ecommerce/customer-work/storefront/order-recommendation";
+import { Service as StorefrontDialogOrder } from "../startup/ecommerce/customer-work/storefront/order-reply";
+import { Service as StorefrontResume } from "../startup/ecommerce/customer-work/storefront/resume";
+import { Service as StorefrontExit } from "../startup/ecommerce/customer-work/storefront/exit";
 import { Service as Storefront } from "../startup/ecommerce/customer-work/storefront";
 import { WorkLedger } from "../startup/billing/work-ledger";
 import { TelegramButtons } from "../startup/telegram/buttons";
@@ -359,8 +414,32 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new PurchaseAttempts(this.module, this.modules.ecommerce);
   }
 
+  get orderWorkRead() {
+    return new OrderWorkRead(this.orderWork);
+  }
+
+  get orderWorkArtifact() {
+    return new OrderWorkArtifact(this.orderWork);
+  }
+
+  get orderWorkArtifactKnowledgeCreate() {
+    return new OrderWorkArtifactKnowledgeCreate(this.orderWork);
+  }
+
+  get orderWorkArtifactKnowledgeDelete() {
+    return new OrderWorkArtifactKnowledgeDelete(this.orderWork);
+  }
+
   get orderWork() {
     return new OrderWork(this);
+  }
+
+  get chatAgentManagement() {
+    return new ChatAgentManagement(this);
+  }
+
+  get chatAgentInvitations() {
+    return new ChatAgentInvitations(this);
   }
 
   get chatOwnership() {
@@ -371,6 +450,99 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new CrmWorkspace(this);
   }
 
+  get ecommerceModuleCatalogStoreCreate() {
+    return new CatalogStoreCreate(this);
+  }
+  get ecommerceModuleCatalogStoreUpdate() {
+    return new CatalogStoreUpdate(this);
+  }
+  get ecommerceModuleCatalogStoreDelete() {
+    return new CatalogStoreDelete(this);
+  }
+  get ecommerceModuleCatalogProductUpdate() {
+    return new CatalogProductUpdate(this);
+  }
+  get ecommerceModuleCatalogProductDelete() {
+    return new CatalogProductDelete(this);
+  }
+  get ecommerceModuleCatalogOfferCompose() {
+    return new CatalogOfferCompose(this);
+  }
+  get ecommerceModuleCatalogAttributeSet() {
+    return new CatalogAttributeSet(this);
+  }
+  get ecommerceModuleCatalogContext() {
+    return new CatalogContext(this);
+  }
+  get ecommerceModuleCatalogOfferCreate() {
+    return new CatalogOfferCreate(this);
+  }
+  get ecommerceModuleCatalogOfferUpdate() {
+    return new CatalogOfferUpdate(this);
+  }
+  get ecommerceModuleCatalogOfferDelete() {
+    return new CatalogOfferDelete(this);
+  }
+  get ecommerceModuleCatalogOfferLinkCreate() {
+    return new CatalogOfferLinkCreate(this);
+  }
+  get ecommerceModuleCatalogOfferLinkUpdate() {
+    return new CatalogOfferLinkUpdate(this);
+  }
+  get ecommerceModuleCatalogOfferLinkDelete() {
+    return new CatalogOfferLinkDelete(this);
+  }
+  get ecommerceModuleCatalogAttributeUpdate() {
+    return new CatalogAttributeUpdate(this);
+  }
+  get ecommerceModuleCatalogAttributeDelete() {
+    return new CatalogAttributeDelete(this);
+  }
+  get ecommerceModuleCatalogStoreAttributeCreate() {
+    return new CatalogStoreAttributeCreate(this);
+  }
+  get ecommerceModuleCatalogStoreAttributeUpdate() {
+    return new CatalogStoreAttributeUpdate(this);
+  }
+  get ecommerceModuleCatalogStoreAttributeDelete() {
+    return new CatalogStoreAttributeDelete(this);
+  }
+  get ecommerceModuleCatalogProductAttributeCreate() {
+    return new CatalogProductAttributeCreate(this);
+  }
+  get ecommerceModuleCatalogProductAttributeUpdate() {
+    return new CatalogProductAttributeUpdate(this);
+  }
+  get ecommerceModuleCatalogProductAttributeDelete() {
+    return new CatalogProductAttributeDelete(this);
+  }
+  get ecommerceModuleCatalogOfferAttributeCreate() {
+    return new CatalogOfferAttributeCreate(this);
+  }
+  get ecommerceModuleCatalogOfferAttributeUpdate() {
+    return new CatalogOfferAttributeUpdate(this);
+  }
+  get ecommerceModuleCatalogOfferAttributeDelete() {
+    return new CatalogOfferAttributeDelete(this);
+  }
+  get ecommerceModuleCatalogAttributeKeyLinkCreate() {
+    return new CatalogAttributeKeyLinkCreate(this);
+  }
+  get ecommerceModuleCatalogAttributeKeyLinkUpdate() {
+    return new CatalogAttributeKeyLinkUpdate(this);
+  }
+  get ecommerceModuleCatalogAttributeKeyLinkDelete() {
+    return new CatalogAttributeKeyLinkDelete(this);
+  }
+  get ecommerceModuleCatalogAttributeCurrencyCreate() {
+    return new CatalogAttributeCurrencyCreate(this);
+  }
+  get ecommerceModuleCatalogAttributeCurrencyUpdate() {
+    return new CatalogAttributeCurrencyUpdate(this);
+  }
+  get ecommerceModuleCatalogAttributeCurrencyDelete() {
+    return new CatalogAttributeCurrencyDelete(this);
+  }
   get storeCatalogDirectories() {
     return new StoreCatalogDirectories(this);
   }
@@ -385,10 +557,70 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.providerConnectionOperations = operations;
   }
 
+  get providerStoreAgent() {
+    return new ProviderStoreAgent(this);
+  }
+  get providerConnectStore() {
+    return new ProviderConnectStore(this);
+  }
+  get providerRotateStore() {
+    return new ProviderRotateStore(this);
+  }
+  get providerRevokeStore() {
+    return new ProviderRevokeStore(this);
+  }
+  get providerAdminAgent() {
+    return new ProviderAdminAgent(this);
+  }
+  get providerConnectAdmin() {
+    return new ProviderConnectAdmin(this);
+  }
+  get providerRotateAdmin() {
+    return new ProviderRotateAdmin(this);
+  }
+  get providerRevokeAdmin() {
+    return new ProviderRevokeAdmin(this);
+  }
+  get providerList() {
+    return new ProviderList(this);
+  }
+  get providerAssociations() {
+    return new ProviderAssociations(this);
+  }
+  get providerReconcile() {
+    return new ProviderReconcile(this);
+  }
+  get providerFund() {
+    return new ProviderFund(this);
+  }
   get providerConnections() {
     return new ProviderConnections(this);
   }
 
+  get storefrontConversations() {
+    return new StorefrontConversations(this);
+  }
+  get storefrontDialog() {
+    return new StorefrontDialog(this);
+  }
+  get storefrontOpenConsultation() {
+    return new StorefrontOpenConsultation(this);
+  }
+  get storefrontOrderProduct() {
+    return new StorefrontOrderProduct(this);
+  }
+  get storefrontOrderRecommendation() {
+    return new StorefrontOrderRecommendation(this);
+  }
+  get storefrontDialogOrder() {
+    return new StorefrontDialogOrder(this);
+  }
+  get storefrontResume() {
+    return new StorefrontResume(this);
+  }
+  get storefrontExit() {
+    return new StorefrontExit(this);
+  }
   get storefront() {
     return new Storefront(this);
   }
@@ -676,15 +908,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async socialModuleProfileAvatarUpdate(
-    props: ISocialModuleProfileAvatarUpdateProps,
+    props: ISocialModuleProfileAvatarUpdateProps & { personalOwnerId?: string },
   ) {
+    const { personalOwnerId, ...input } = props;
     return new SocialModuleProfileAvatarUpdate({
+      assertOwner: personalOwnerId
+        ? (profileId) =>
+            new ProfileOwnership(this).assertOwner(personalOwnerId, profileId)
+        : undefined,
       file: this.modules.fileStorage.file,
       profile: this.modules.social.profile,
       relations:
         this.modules.social.profile.module.profilesToFileStorageModuleFiles,
       action: this.module.action,
-    }).execute(props);
+    }).execute(input);
   }
 
   async socialModuleProfileMcpCatalogOpen(
@@ -1330,10 +1567,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.getEcommerceProductCheckoutService().execute(props);
   }
 
-  async socialModuleChatLifecycleIsSubjectAdmin(props: { subjectId: string }) {
-    return this.getChatLifecycleService().isSubjectAdmin(props.subjectId);
-  }
-
   async socialModuleChatParticipants(props: IChatParticipantsProps) {
     return new ChatParticipants(this).execute(props);
   }
@@ -1356,6 +1589,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  async socialModuleChatCreate(props: {
+    subjectId: string;
+    data: Partial<ISocialModuleChat>;
+    requestedSocialModuleProfileId?: string;
+  }) {
+    return this.getChatLifecycleService().createPersonalChat(props);
+  }
+
   async socialModuleChatLifecycleCreateChatWithDefaultThread(props: {
     subjectId: string;
     data: Partial<ISocialModuleChat>;
@@ -1368,6 +1609,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async socialModuleChatLifecycleAssertSubjectOwnsChat(props: {
     subjectId: string;
     socialModuleChatId: string;
+    socialModuleProfileId?: string;
   }) {
     return this.getChatLifecycleService().assertSubjectOwnsChat(props);
   }
@@ -1444,8 +1686,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         this.module.subjectsToSocialModuleProfiles,
       resolvePersonalAiAgent: (personalAiAgentProps) =>
         this.telegramPersonalAiAgentEnsure(personalAiAgentProps),
-      ensureProfileManagementAccess: (accessProps) =>
-        this.socialModuleProfileKnowledgeAccessEnsure(accessProps),
     });
   }
 
@@ -1481,22 +1721,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       social: this.modules.social,
       subjectsToSocialModuleProfiles:
         this.module.subjectsToSocialModuleProfiles,
-      ensureKnowledgeAccess: (accessProps) =>
-        this.socialModuleProfileKnowledgeAccessEnsure(accessProps),
     }).execute(props);
-  }
-
-  async socialModuleProfileKnowledgeAccessEnsure(
-    props: IEnsureSocialProfileKnowledgeAccessProps,
-  ) {
-    const result = await new SocialProfileKnowledgeAccessService({
-      permission: this.module.role.module.permission,
-      role: this.module.role,
-      rolesToPermissions: this.module.role.module.rolesToPermissions,
-      subjectsToRoles: this.module.subjectsToRoles,
-    }).ensure(props);
-
-    return result;
   }
 
   async telegramSyncMembership(

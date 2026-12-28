@@ -29,17 +29,6 @@ export class Handler {
         throw new Error("Validation error. No socialModuleProfileId provided");
       }
 
-      const socialModuleProfile =
-        await this.service.modules.social.profile.findById({
-          id: socialModuleProfileId,
-        });
-
-      if (!socialModuleProfile) {
-        throw new Error(
-          "Not found error. Requested social-module profile not found",
-        );
-      }
-
       const body = await c.req.parseBody();
 
       if (typeof body["data"] !== "string") {
@@ -59,15 +48,11 @@ export class Handler {
         );
       }
 
-      const { socialModuleChat } =
-        await this.service.socialModuleChatLifecycleCreateChatWithDefaultThread(
-          {
-            subjectId: id,
-            requestedSocialModuleProfileId: socialModuleProfileId,
-            autoBootstrapProfile: false,
-            data,
-          },
-        );
+      const { socialModuleChat } = await this.service.socialModuleChatCreate({
+        subjectId: id,
+        requestedSocialModuleProfileId: socialModuleProfileId,
+        data,
+      });
 
       return c.json({
         data: {

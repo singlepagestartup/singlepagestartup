@@ -106,6 +106,13 @@ function FullChat(props: IComponentPropsExtended) {
   };
   const hasThreadFiles = useThreadHasFiles(threadScope, isCustomerWork);
   const staffView = Boolean(props.socialModuleChat.taskChatStaff);
+  const serviceTask = props.socialModuleChat.serviceTask;
+  const assignedManager =
+    serviceTask?.assigneeKind === "human" &&
+    serviceTask.assigneeId === props.data.id &&
+    ["owner", "crm-manager", "crm-manager-finance"].includes(
+      serviceTask.storeMembership?.variant ?? "",
+    );
   const workResult = api.customerWorkForThread({
     id: props.data.id,
     threadId:
@@ -204,7 +211,9 @@ function FullChat(props: IComponentPropsExtended) {
       (isCustomerWork && !staffView) || isEmployeeChat
         ? "order"
         : isArtificialIntelligenceAssistant &&
-            props.socialModuleChat.canManageChat === true
+            props.socialModuleChat.variant !== "order-support" &&
+            (props.socialModuleChat.chatMembership?.variant === "owner" ||
+              props.socialModuleChat.storeMembership?.variant === "owner")
           ? "assistant"
           : undefined,
     catalogRevision: [
@@ -492,7 +501,8 @@ function FullChat(props: IComponentPropsExtended) {
         composer={
           !isSupport &&
           staffView &&
-          props.socialModuleChat.canSendServiceChat === false &&
+          serviceTask &&
+          (serviceTask.status === "closed" || !assignedManager) &&
           !completedThread ? (
             <p className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
               {ru

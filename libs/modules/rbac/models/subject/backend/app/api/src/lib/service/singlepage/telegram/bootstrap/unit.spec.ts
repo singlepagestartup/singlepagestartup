@@ -692,7 +692,6 @@ describe("Given: Telegram automatic chat participants", () => {
    * Then: the personal and system profiles are connected and existing profiles remain untouched.
    */
   it("Then: connects required profiles without deleting existing relations", async () => {
-    const ensureProfileManagementAccess = jest.fn().mockResolvedValue({});
     const profilesToChats = {
       find: jest.fn().mockResolvedValue([
         {
@@ -739,7 +738,6 @@ describe("Given: Telegram automatic chat participants", () => {
         profilesToChats,
         profile,
       } as any,
-      ensureProfileManagementAccess,
     });
 
     await (service as any).ensureTelegramAutomaticProfilesForChat({
@@ -779,10 +777,6 @@ describe("Given: Telegram automatic chat participants", () => {
           "X-RBAC-SECRET-KEY": "test-rbac-secret",
         },
       },
-    });
-    expect(ensureProfileManagementAccess).toHaveBeenCalledWith({
-      ownerRbacSubjectId: "owner-1",
-      socialModuleProfileId: "global-ai-profile",
     });
   });
 });

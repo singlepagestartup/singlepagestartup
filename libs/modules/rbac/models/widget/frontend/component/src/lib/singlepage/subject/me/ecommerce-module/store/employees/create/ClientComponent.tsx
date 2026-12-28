@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import {
   StoreSection,
@@ -26,7 +27,7 @@ export function ClientComponent({
           <h1 className={settingsFormStyles.title}>
             {ru ? "Новый сотрудник" : "New employee"}
           </h1>
-          {session.access?.store.canManageEmployees ? (
+          {session.access && storeMembership(session.access.store).owner ? (
             <EmployeeForm
               subjectId={session.access.subjectId}
               storeId={session.access.store.id}

@@ -33,24 +33,32 @@ export class Service {
     return this.subject.modules.social;
   }
 
-  async canManage(actorId: string, storeId: string) {
-    const [admin, owners] = await Promise.all([
-      this.subject.isAdmin(actorId),
-      this.subject.module.subjectsToEcommerceModuleStores.find(
+  async ownerMembership(actorId: string, storeId: string) {
+    const owners =
+      await this.subject.module.subjectsToEcommerceModuleStores.find(
         criteria({
           subjectId: actorId,
           ecommerceModuleStoreId: storeId,
           variant: "owner",
         }),
-      ),
-    ]);
-    return admin || owners.length > 0;
+      );
+    const owner = owners.find(
+      (link) =>
+        link.subjectId === actorId &&
+        link.ecommerceModuleStoreId === storeId &&
+        link.variant === "owner",
+    );
+    return owner ? { variant: "owner" as const } : undefined;
+  }
+
+  async canManage(actorId: string, storeId: string) {
+    return Boolean(await this.ownerMembership(actorId, storeId));
   }
 
   private async assertManager(actorId: string, storeId: string) {
     if (!(await this.canManage(actorId, storeId))) {
       throw new Error(
-        "Permission error. Store employee management requires an owner or administrator",
+        "Permission error. Store employee management requires an owner",
       );
     }
   }
@@ -347,15 +355,7 @@ export class Service {
     );
     const [existing] = await this.social.chat.find(criteria({ slug }));
     if (existing) {
-      const { chatId, threadId, actorProfileId } = await this.scopeForChat(
-        actorId,
-        existing,
-      );
-      await this.ensureProfileManagement(actorId, {
-        chatId,
-        actorProfileId,
-        profileId: employee.profileId,
-      });
+      const { chatId, threadId } = await this.scopeForChat(actorId, existing);
       return {
         id: employee.id,
         profileId: employee.profileId,
@@ -385,37 +385,12 @@ export class Service {
     const grants = new ChatGrants(this.subject);
     await grants.grantScoped(actorId, chat.id);
 
-    await this.ensureProfileManagement(actorId, {
-      chatId: chat.id,
-      actorProfileId,
-      profileId: employee.profileId,
-    });
     return {
       id: employee.id,
       profileId: employee.profileId,
       chatId: chat.id,
       threadId: thread.id,
     };
-  }
-
-  private async ensureProfileManagement(
-    actorId: string,
-    scope: Pick<
-      IStoreEmployeeTrainingScope,
-      "chatId" | "actorProfileId" | "profileId"
-    >,
-  ) {
-    if (await this.subject.isAdmin(actorId)) {
-      return;
-    }
-    await this.subject.socialModuleProfileKnowledgeAccessEnsure({
-      ownerRbacSubjectId: actorId,
-      socialModuleProfileId: scope.profileId,
-      employeeChat: {
-        chatId: scope.chatId,
-        actorProfileId: scope.actorProfileId,
-      },
-    });
   }
 
   async open(actorId: string, input: { storeId: string; subjectId: string }) {

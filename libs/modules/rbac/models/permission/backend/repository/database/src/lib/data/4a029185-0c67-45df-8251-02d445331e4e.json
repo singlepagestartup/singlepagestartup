@@ -1,0 +1,10 @@
+{
+  "id": "4a029185-0c67-45df-8251-02d445331e4e",
+  "createdAt": "2026-12-28T00:24:02.290Z",
+  "updatedAt": "2026-12-28T00:24:02.290Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/avatar",
+  "deletedAt": null
+}

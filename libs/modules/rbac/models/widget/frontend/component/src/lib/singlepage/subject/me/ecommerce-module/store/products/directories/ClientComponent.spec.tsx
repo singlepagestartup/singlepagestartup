@@ -15,7 +15,7 @@ jest.mock("@sps/social/models/profile/frontend/component", () => ({
 jest.mock("../../StoreSection", () => ({
   StoreSection: ({ children }) =>
     children({
-      access: { subjectId: "subject", store: { canManageCatalog: true } },
+      access: { subjectId: "subject", store: { variants: ["owner"] } },
     }),
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({

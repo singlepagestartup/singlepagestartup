@@ -191,9 +191,10 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           );
         }
         const createEmployee = async (name: string) => {
-          const result = await subject.crmWorkspace.execute(owner.id, {
-            kind: "create-employee",
-            employee: { storeId: store.id, name, operationKey: randomUUID() },
+          const result = await subject.crmWorkspace.createEmployee(owner.id, {
+            storeId: store.id,
+            name,
+            operationKey: randomUUID(),
           });
           if (result.kind !== "create-employee")
             throw new Error("Expected a store employee");
@@ -321,16 +322,23 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         const walletBalance = (id: string) =>
           billing.walletsToCurrencies.total(id, usd.id);
         const orderIds = async () =>
-          (await ecommerce.storesToOrders.find({
-            params: {
-              filters: {
-                and: [{ column: "storeId", method: "eq", value: store.id }],
+          (
+            await ecommerce.storesToOrders.find({
+              params: {
+                filters: {
+                  and: [{ column: "storeId", method: "eq", value: store.id }],
+                },
               },
-            },
-          })).map(({ orderId }) => orderId).sort();
+            })
+          )
+            .map(({ orderId }) => orderId)
+            .sort();
         const briefReplies = async () =>
-          (await work.viewForOrder(buyer.id, store.id, orderScope.orderId))
-            ?.messages.filter(({ kind, body }) => kind === "operator" && body === pdfReply);
+          (
+            await work.viewForOrder(buyer.id, store.id, orderScope.orderId)
+          )?.messages.filter(
+            ({ kind, body }) => kind === "operator" && body === pdfReply,
+          );
         const originalOrders = await orderIds();
         const purchases = () =>
           ecommerce.ordersToBillingModuleTransactions.findAllocations({

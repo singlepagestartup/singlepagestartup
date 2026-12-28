@@ -1,0 +1,10 @@
+{
+  "id": "3e032c66-1cfa-4ce7-8b11-818f0eb39f50",
+  "createdAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/stores/[ecommerce.stores.id]/employees/[employeeSubjectId]/threads",
+  "deletedAt": null
+}

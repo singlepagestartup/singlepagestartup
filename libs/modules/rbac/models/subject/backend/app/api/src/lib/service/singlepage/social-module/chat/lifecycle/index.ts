@@ -9,9 +9,11 @@ import {
 } from "@sps/social/models/thread/sdk/model";
 
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
+import { Service as ProfileOwnership } from "../../../../startup/social-module/profile/ownership";
 
 import type { Service as SubjectService } from "../../../index";
 import { storeEmployeeChatSlugPrefix } from "../../../crm/workspace/employees";
+import { Service as Membership } from "../../../../startup/social-module/chat/membership";
 import { Service as Grants } from "../../../../startup/social-module/chat/grants";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 
@@ -20,6 +22,47 @@ export class Service {
 
   constructor(service: SubjectService) {
     this.service = service;
+  }
+
+  async createPersonalChat(props: {
+    subjectId: string;
+    data: Partial<ISocialModuleChat>;
+    requestedSocialModuleProfileId?: string;
+  }) {
+    const input = props.data;
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new Error("Validation error. Invalid chat payload");
+    }
+    if (
+      (input.variant !== undefined &&
+        !["default", "ai-chat", "knowledge"].includes(input.variant)) ||
+      input.sourceSystemId != null ||
+      input.id != null ||
+      input.slug != null ||
+      "deletedAt" in input
+    ) {
+      throw new Error(
+        "Forbidden error. Chat identity and business conversations are managed by the server",
+      );
+    }
+    const data: Partial<ISocialModuleChat> = {
+      variant: input.variant ?? "default",
+      title: input.title,
+      description: input.description,
+    };
+
+    return this.service.repository.withSubjectLock(
+      { subjectId: props.subjectId, savepoint: true },
+      async () => {
+        const profileId = await this.resolvePersonalProfileId(props);
+        return this.createChatWithDefaultThread({
+          subjectId: props.subjectId,
+          requestedSocialModuleProfileId: profileId,
+          autoBootstrapProfile: false,
+          data,
+        });
+      },
+    );
   }
 
   async createChatWithDefaultThread(props: {
@@ -84,7 +127,15 @@ export class Service {
   async assertSubjectOwnsChat(props: {
     subjectId: string;
     socialModuleChatId: string;
+    socialModuleProfileId?: string;
   }) {
+    if (props.socialModuleProfileId) {
+      return new Membership(this.service).assertProfileCanAccessChat({
+        subjectId: props.subjectId,
+        profileId: props.socialModuleProfileId,
+        chatId: props.socialModuleChatId,
+      });
+    }
     const chat = await this.service.modules.social.chat.findById({
       id: props.socialModuleChatId,
     });
@@ -99,10 +150,6 @@ export class Service {
       }
       return;
     }
-    if (await this.isSubjectAdmin(props.subjectId)) {
-      return;
-    }
-
     const socialModuleProfileIds = await this.getSubjectLinkedProfileIds({
       subjectId: props.subjectId,
       requireAny: true,
@@ -128,7 +175,9 @@ export class Service {
         },
       });
 
-    if (!socialModuleProfilesToChats?.length) {
+    if (
+      !socialModuleProfilesToChats?.some((link) => link.variant !== "hidden")
+    ) {
       throw new Error(
         "Authorization error. Requested social-module chat does not belong to subject",
       );
@@ -177,31 +226,22 @@ export class Service {
         },
       });
 
-    if (!socialModuleProfilesToChats?.length) {
-      if (await this.isSubjectAdmin(props.subjectId)) {
-        const fallbackSocialModuleProfileId = socialModuleProfileIds[0];
-
-        if (!fallbackSocialModuleProfileId) {
-          throw new Error(
-            "Not found error. Requested subject has no social-module profile",
-          );
-        }
-
-        return fallbackSocialModuleProfileId;
-      }
-
+    const activeLinks = socialModuleProfilesToChats.filter(
+      (link) => link.variant !== "hidden",
+    );
+    if (!activeLinks.length) {
       throw new Error(
         "Authorization error. Requested social-module chat does not belong to subject",
       );
     }
 
-    if (socialModuleProfilesToChats.length > 1) {
+    if (activeLinks.length > 1) {
       throw new Error(
         "Validation error. Subject has multiple profiles in the requested chat",
       );
     }
 
-    const socialModuleProfileId = socialModuleProfilesToChats[0]?.profileId;
+    const socialModuleProfileId = activeLinks[0]?.profileId;
 
     if (!socialModuleProfileId) {
       throw new Error(
@@ -236,7 +276,9 @@ export class Service {
         },
       });
 
-    if (!socialModuleChatsToThreads?.length) {
+    if (
+      !socialModuleChatsToThreads?.some((link) => link.variant !== "hidden")
+    ) {
       throw new Error(
         "Validation error. Requested thread is not linked to the requested chat",
       );
@@ -355,6 +397,59 @@ export class Service {
       }
     }
     return undefined;
+  }
+
+  protected async resolvePersonalProfileId(props: {
+    subjectId: string;
+    requestedSocialModuleProfileId?: string;
+  }): Promise<string> {
+    const owner = new ProfileOwnership(this.service);
+    if (props.requestedSocialModuleProfileId) {
+      await owner.assertOwner(
+        props.subjectId,
+        props.requestedSocialModuleProfileId,
+      );
+      return props.requestedSocialModuleProfileId;
+    }
+    const linked = await this.getSubjectLinkedProfileIds({
+      subjectId: props.subjectId,
+    });
+    if (linked.length) {
+      const profiles = await this.service.modules.social.profile.find({
+        params: {
+          filters: {
+            and: [
+              { column: "id", method: "inArray", value: linked },
+              {
+                column: "variant",
+                method: "inArray",
+                value: ["default", "telegram"],
+              },
+            ],
+          },
+        },
+      });
+      const personal = profiles.filter(
+        (profile) => profile.variant === "default",
+      );
+      const candidates = personal.length ? personal : profiles;
+      if (candidates.length > 1) {
+        throw new Error(
+          "Conflict error. Choose one personal profile for the chat",
+        );
+      }
+      if (candidates.length === 1) {
+        await owner.assertOwner(props.subjectId, candidates[0].id);
+        return candidates[0].id;
+      }
+    }
+    const { profile } = await this.service.socialModuleProfileOwnershipEnsure({
+      subjectId: props.subjectId,
+    });
+    if (profile) return profile.id;
+    throw new Error(
+      "Not Found error. A personal profile is required for this chat",
+    );
   }
 
   protected async resolveSubjectProfileId(props: {
@@ -517,9 +612,5 @@ export class Service {
     }
 
     return linkedProfileIds;
-  }
-
-  async isSubjectAdmin(subjectId: string): Promise<boolean> {
-    return this.service.isAuthorizedService.hasRootPermission(subjectId);
   }
 }

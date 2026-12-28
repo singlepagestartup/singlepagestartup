@@ -57,6 +57,10 @@ export class Service {
             await this.service.socialModuleProfileOwnershipEnsure({
               subjectId: subject.id,
             });
+          if (!profile)
+            throw new Error(
+              "Conflict error. Multiple personal profiles for this Subject",
+            );
           if (
             input.categoryId &&
             !(await this.service.modules.blog.category.findById({

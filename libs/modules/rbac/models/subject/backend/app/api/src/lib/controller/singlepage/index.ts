@@ -1,4 +1,48 @@
-import { Handler as AuthorPublications } from "../startup/blog/article/publications";
+import { Handler as BuyerCustomerWorkAvailability } from "../startup/ecommerce-module/customer-work/customer-work-availability";
+import { Handler as BuyerCustomerWorkForOrder } from "../startup/ecommerce-module/customer-work/customer-work-for-order";
+import { Handler as BuyerCustomerWork } from "../startup/ecommerce-module/customer-work/customer-work";
+import { Handler as BuyerAskCustomerWork } from "../startup/ecommerce-module/customer-work/ask-customer-work";
+import { Handler as BuyerAddCustomerWork } from "../startup/ecommerce-module/customer-work/add-customer-work";
+import { Handler as BuyerOpenCustomerCartDiscussion } from "../startup/ecommerce-module/customer-work/open-customer-cart-discussion";
+import { Handler as BuyerEnterCustomerOrderDiscussion } from "../startup/ecommerce-module/customer-work/enter-customer-order-discussion";
+import { Handler as BuyerBeginCustomerCheckout } from "../startup/ecommerce-module/customer-work/begin-customer-checkout";
+import { Handler as BuyerAnswerCustomerCheckout } from "../startup/ecommerce-module/customer-work/answer-customer-checkout";
+import { Handler as BuyerConfirmCustomerCart } from "../startup/ecommerce-module/customer-work/confirm-customer-cart";
+import { Handler as BuyerSendCustomerWorkMessage } from "../startup/ecommerce-module/customer-work/send-customer-work-message";
+import { Handler as BuyerRequestCustomerHandoff } from "../startup/ecommerce-module/customer-work/request-customer-handoff";
+import { Handler as BuyerApproveCustomerBudget } from "../startup/ecommerce-module/customer-work/approve-customer-budget";
+import { Handler as BuyerRememberCustomerWork } from "../startup/ecommerce-module/customer-work/remember-customer-work";
+import { Handler as BuyerForgetCustomerWork } from "../startup/ecommerce-module/customer-work/forget-customer-work";
+import { Handler as BuyerUpdateCustomerWorkNote } from "../startup/ecommerce-module/customer-work/update-customer-work-note";
+import { Handler as CrmCreateEmployee } from "../startup/crm-module/workspace/create-employee";
+import { Handler as CrmSetEmployeeWorkWallet } from "../startup/crm-module/workspace/set-employee-work-wallet";
+import { Handler as CrmOpenEmployeeChat } from "../startup/crm-module/workspace/open-employee-chat";
+import { Handler as CrmCreateEmployeeThread } from "../startup/crm-module/workspace/create-employee-thread";
+import { Handler as CrmJoinTaskChat } from "../startup/crm-module/workspace/join-task-chat";
+import { Handler as CrmOpenOrderWork } from "../startup/crm-module/workspace/open-order-work";
+import { Handler as CrmAskOffer } from "../startup/crm-module/workspace/ask-offer";
+import { Handler as CrmAddOffer } from "../startup/crm-module/workspace/add-offer";
+import { Handler as CrmFulfill } from "../startup/crm-module/workspace/fulfill";
+import { Handler as CrmCreateFunnel } from "../startup/crm-module/workspace/create-funnel";
+import { Handler as CrmSaveFunnelSettings } from "../startup/crm-module/workspace/save-funnel-settings";
+import { Handler as CrmCreateFunnelStage } from "../startup/crm-module/workspace/create-funnel-stage";
+import { Handler as CrmUpdateFunnelStage } from "../startup/crm-module/workspace/update-funnel-stage";
+import { Handler as CrmMoveFunnelStage } from "../startup/crm-module/workspace/move-funnel-stage";
+import { Handler as CrmDeleteFunnelStage } from "../startup/crm-module/workspace/delete-funnel-stage";
+import { Handler as CrmTransition } from "../startup/crm-module/workspace/transition";
+import { Handler as CrmAssign } from "../startup/crm-module/workspace/assign";
+import {
+  RequestPublicationProfile,
+  RequestPublicationArticle,
+  RequestPublicationWidget,
+} from "@sps/rbac/models/subject/backend/app/middlewares";
+import { Handler as PublicationWorkspace } from "../startup/blog/article/publications/workspace";
+import { Handler as PublicationCreate } from "../startup/blog/article/publications/create";
+import { Handler as PublicationUpdate } from "../startup/blog/article/publications/update";
+import { Handler as PublicationDelete } from "../startup/blog/article/publications/delete";
+import { Handler as PublicationCreateWidget } from "../startup/blog/article/publications/create-widget";
+import { Handler as PublicationUpdateWidget } from "../startup/blog/article/publications/update-widget";
+import { Handler as PublicationFile } from "../startup/blog/article/publications/file";
 import { Handler as AuthorPublicationProducts } from "../startup/ecommerce-module/publication-products";
 import { Handler as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
 import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
@@ -6,9 +50,58 @@ import { Handler as ProtectedFile } from "../startup/protected-file";
 import { Handler as OrderPaymentProvider } from "../startup/ecommerce-module/order/payment-intent/provider";
 import { Handler as OrderPaymentCheck } from "../startup/ecommerce-module/order/payment-intent/check";
 import { Handler as OrderPaymentWebhook } from "../startup/ecommerce-module/order/payment-intent/provider-webhook";
-import { Handler as ProviderConnections } from "../startup/provider-connections";
 import { Handler as CustomerWork } from "../startup/ecommerce-module/customer-work";
-import { Handler as EcommerceCatalog } from "../startup/ecommerce-module/catalog";
+import { Handler as CatalogStoreCreate } from "../startup/ecommerce-module/catalog/store/create";
+import { Handler as CatalogStoreUpdate } from "../startup/ecommerce-module/catalog/store/update";
+import { Handler as CatalogStoreDelete } from "../startup/ecommerce-module/catalog/store/delete";
+import { Handler as CatalogProductUpdate } from "../startup/ecommerce-module/catalog/product/update";
+import { Handler as CatalogProductDelete } from "../startup/ecommerce-module/catalog/product/delete";
+import { Handler as CatalogOfferCreate } from "../startup/ecommerce-module/catalog/offer/create";
+import { Handler as CatalogOfferUpdate } from "../startup/ecommerce-module/catalog/offer/update";
+import { Handler as CatalogOfferDelete } from "../startup/ecommerce-module/catalog/offer/delete";
+import { Handler as CatalogOfferLinkCreate } from "../startup/ecommerce-module/catalog/offer-link/create";
+import { Handler as CatalogOfferLinkUpdate } from "../startup/ecommerce-module/catalog/offer-link/update";
+import { Handler as CatalogOfferLinkDelete } from "../startup/ecommerce-module/catalog/offer-link/delete";
+import { Handler as CatalogAttributeUpdate } from "../startup/ecommerce-module/catalog/attribute/update";
+import { Handler as CatalogAttributeDelete } from "../startup/ecommerce-module/catalog/attribute/delete";
+import { Handler as CatalogStoreAttributeCreate } from "../startup/ecommerce-module/catalog/store-attribute/create";
+import { Handler as CatalogStoreAttributeUpdate } from "../startup/ecommerce-module/catalog/store-attribute/update";
+import { Handler as CatalogStoreAttributeDelete } from "../startup/ecommerce-module/catalog/store-attribute/delete";
+import { Handler as CatalogProductAttributeCreate } from "../startup/ecommerce-module/catalog/product-attribute/create";
+import { Handler as CatalogProductAttributeUpdate } from "../startup/ecommerce-module/catalog/product-attribute/update";
+import { Handler as CatalogProductAttributeDelete } from "../startup/ecommerce-module/catalog/product-attribute/delete";
+import { Handler as CatalogOfferAttributeCreate } from "../startup/ecommerce-module/catalog/offer-attribute/create";
+import { Handler as CatalogOfferAttributeUpdate } from "../startup/ecommerce-module/catalog/offer-attribute/update";
+import { Handler as CatalogOfferAttributeDelete } from "../startup/ecommerce-module/catalog/offer-attribute/delete";
+import { Handler as CatalogAttributeKeyLinkCreate } from "../startup/ecommerce-module/catalog/attribute-key-link/create";
+import { Handler as CatalogAttributeKeyLinkUpdate } from "../startup/ecommerce-module/catalog/attribute-key-link/update";
+import { Handler as CatalogAttributeKeyLinkDelete } from "../startup/ecommerce-module/catalog/attribute-key-link/delete";
+import { Handler as CatalogAttributeCurrencyCreate } from "../startup/ecommerce-module/catalog/attribute-currency/create";
+import { Handler as CatalogAttributeCurrencyUpdate } from "../startup/ecommerce-module/catalog/attribute-currency/update";
+import { Handler as CatalogAttributeCurrencyDelete } from "../startup/ecommerce-module/catalog/attribute-currency/delete";
+import { Handler as ProviderStoreAgent } from "../startup/provider-connections/store-agent";
+import { Handler as ProviderConnectStore } from "../startup/provider-connections/connect-store";
+import { Handler as ProviderRotateStore } from "../startup/provider-connections/rotate-store";
+import { Handler as ProviderRevokeStore } from "../startup/provider-connections/revoke-store";
+import { Handler as ProviderAdminAgent } from "../startup/provider-connections/admin-agent";
+import { Handler as ProviderConnectAdmin } from "../startup/provider-connections/connect-admin";
+import { Handler as ProviderRotateAdmin } from "../startup/provider-connections/rotate-admin";
+import { Handler as ProviderRevokeAdmin } from "../startup/provider-connections/revoke-admin";
+import { Handler as ProviderList } from "../startup/provider-connections/list";
+import { Handler as ProviderAssociations } from "../startup/provider-connections/associations";
+import { Handler as ProviderReconcile } from "../startup/provider-connections/reconcile";
+import { Handler as ProviderFund } from "../startup/provider-connections/fund";
+import { Handler as StorefrontConversations } from "../startup/ecommerce-module/storefront/list";
+import { Handler as StorefrontDialog } from "../startup/ecommerce-module/storefront/dialog";
+import { Handler as StorefrontOpenConsultation } from "../startup/ecommerce-module/storefront/open-consultation";
+import { Handler as StorefrontOrderProduct } from "../startup/ecommerce-module/storefront/order-product";
+import { Handler as StorefrontOrderRecommendation } from "../startup/ecommerce-module/storefront/order-recommendation";
+import { Handler as StorefrontDialogOrder } from "../startup/ecommerce-module/storefront/order-reply";
+import { Handler as StorefrontResume } from "../startup/ecommerce-module/storefront/resume";
+import { Handler as StorefrontExit } from "../startup/ecommerce-module/storefront/exit";
+import { Handler as CatalogOfferCompose } from "../startup/ecommerce-module/catalog/offer/compose";
+import { Handler as CatalogAttributeSet } from "../startup/ecommerce-module/catalog/attribute/set";
+import { Handler as CatalogContext } from "../startup/ecommerce-module/catalog/context";
 import { Handler as StoreCatalogDirectories } from "../startup/ecommerce-module/catalog/directories";
 import { Handler as StoreProducts } from "../startup/ecommerce-module/product/store-management";
 import { Handler as BlogArticleCreate } from "../startup/blog/article/create";
@@ -38,6 +131,12 @@ import {
   RBAC_RATE_LIMIT_SESSION_ATTEMPTS_PER_ADDRESS,
 } from "@sps/shared-utils";
 import {
+  RequestCustomerWorkResource,
+  RequestWorkspaceResource,
+  RequestStorefrontStore,
+  RequestStorefrontResource,
+  RequestProviderResource,
+  RequestCatalogResource,
   RequestCustomerWorkChat,
   RequestProfileSubjectIdOwner,
   RequestRateLimit,
@@ -102,6 +201,9 @@ import { Handler as EcommerceModuleOrderCheckout } from "../startup/ecommerce-mo
 import { Handler as CrmModuleFromRequestCreate } from "../startup/crm-module/from/request/create";
 import { Handler as OrderSupport } from "../startup/ecommerce-module/order/id/support";
 import { Handler as OrderWork } from "../startup/ecommerce-module/order/id/work";
+import { Handler as OrderWorkArtifact } from "../startup/ecommerce-module/order/id/work/artifact/read";
+import { Handler as OrderWorkArtifactKnowledgeCreate } from "../startup/ecommerce-module/order/id/work/artifact/knowledge/create";
+import { Handler as OrderWorkArtifactKnowledgeDelete } from "../startup/ecommerce-module/order/id/work/artifact/knowledge/delete";
 import { Handler as CrmWorkspace } from "../startup/crm-module/workspace";
 
 import { Handler as SocialModuleProfileFindByIdChatFind } from "../startup/social-module/profile/find-by-id/chat/find";
@@ -226,6 +328,37 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       activeSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
     });
+    const identityOwner = new RequestSubjectOwnsIdentity(
+      () => this.service.module.subjectsToIdentities,
+    ).init();
+    const customerResource = new RequestCustomerWorkResource();
+    const customerTask = customerResource.init(
+      (customerId, storeId, taskId) =>
+        this.service.customerWork.taskForCustomer(customerId, {
+          storeId,
+          taskId,
+        }),
+      "taskId",
+    );
+    const customerOrder = customerResource.init(
+      (customerId, storeId, orderId) =>
+        this.service.customerWork.assertOrderScope(
+          customerId,
+          storeId,
+          orderId,
+        ),
+      "orderId",
+    );
+    const customerOffer = customerResource.init(
+      (_customerId, storeId, productId, offerId) =>
+        this.service.customerWork.assertOfferScope({
+          storeId,
+          productId,
+          offerId,
+        }),
+      "productId",
+      "offerId",
+    );
     const privatePermission = new RequestPrivatePermission().init();
     const authenticatedAdmin = new RequestAuthenticatedAdmin().init({
       authenticationMe: (props) => this.service.authenticationMe(props),
@@ -269,6 +402,21 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     const crmSignedInSubject = signedInSubject;
     const profilePath = "/:id/social-module/profiles/:profileId";
     const publications = profilePath + "/publications";
+    const publicationsService = this.service.authorPublications;
+    const publicationProfile = new RequestPublicationProfile().init((scope) =>
+      publicationsService.assertProfile(scope),
+    );
+    const publicationArticle = new RequestPublicationArticle().init((scope) =>
+      publicationsService.managedArticle(scope),
+    );
+    const publicationWidget = new RequestPublicationWidget().init((scope) =>
+      publicationsService.assertPlacement(scope),
+    );
+    const publicationAccess = [
+      signedInSubject,
+      publicationProfile,
+      publicationArticle,
+    ];
     const publicationBodyLimit = new RequestBodyFitsLimitMiddleware({
       maxBytes: publicationInlineImageLimits.maxMediaBytes + 1024 * 1024,
       limitName: "publication upload limit",
@@ -360,13 +508,225 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         new CrmWorkspace(this.service.crmWorkspace, "detail").execute(c),
       middlewares: [crmSignedInSubject],
     };
-    const crmCommand = {
-      method: "POST" as const,
-      path: "/:id/crm-module/workspace/command",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "command").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
+    const workspace = this.service.crmWorkspace;
+    const resource = new RequestWorkspaceResource();
+
+    const storefrontStore = new RequestStorefrontStore().init(
+      (customerId, storeId) =>
+        this.service.storefront.ensureStorefrontAccess(customerId, storeId),
+    );
+    const storefrontResource = new RequestStorefrontResource();
+    const storefrontTask = storefrontResource.init(
+      (customerId, storeId, taskId) =>
+        this.service.storefront.ensureTaskAccess(customerId, storeId, taskId),
+      "taskId",
+    );
+    const storefrontProduct = storefrontResource.init(
+      (customerId, storeId, productId) =>
+        this.service.storefront.ensureProductAccess(
+          customerId,
+          storeId,
+          productId,
+        ),
+      "productId",
+    );
+    const storefrontRecommendation = storefrontResource.init(
+      (customerId, storeId, messageId, productId) =>
+        this.service.storefront.ensureRecommendationAccess(
+          customerId,
+          storeId,
+          messageId,
+          productId,
+        ),
+      "messageId",
+      "productId",
+    );
+    const providerAccess = new RequestProviderResource();
+    const providerStoreOwner = providerAccess.init(
+      (actorId, storeId) =>
+        this.service.providerConnections.assertOwner(actorId, storeId),
+      "storeId",
+    );
+    const providerStoreAgent = providerAccess.init(
+      (actorId, storeId, agentId) =>
+        this.service.providerConnections.assertManageAgent(
+          actorId,
+          storeId,
+          agentId,
+        ),
+      "storeId",
+      "agentSubjectId",
+    );
+    const providerAdminAgent = providerAccess.init(
+      (actorId, agentId) =>
+        this.service.providerConnections.assertManageAgent(
+          actorId,
+          undefined,
+          agentId,
+        ),
+      "agentSubjectId",
+    );
+    const providerAgentConnection = providerAccess.init(
+      (_actorId, agentId, connectionId) =>
+        this.service.providerConnections.requireConnection(
+          agentId,
+          connectionId,
+        ),
+      "agentSubjectId",
+      "connectionId",
+    );
+    const providerReservation = providerAccess.init(
+      (actorId, storeId, connectionId, executionId) =>
+        this.service.providerConnections.reservationAgent(actorId, {
+          storeId,
+          connectionId,
+          executionId,
+        }),
+      "storeId",
+      "connectionId",
+      "executionId",
+    );
+    const providerTask = providerAccess.init(
+      (actorId, storeId, connectionId, executionId, taskId) =>
+        this.service.providerConnections.reservationAgent(actorId, {
+          storeId,
+          connectionId,
+          executionId,
+          taskId,
+        }),
+      "storeId",
+      "connectionId",
+      "executionId",
+      "taskId",
+    );
+    const catalogAccess = new RequestCatalogResource();
+    const catalog = this.service.ecommerceCatalog;
+    const catalogStoreOwner = catalogAccess.init(
+      (actorId, storeId) => catalog.assertOwner(actorId, "store", storeId),
+      "storeId",
+    );
+    const catalogProductOwner = catalogAccess.init(
+      (actorId, productId) =>
+        catalog.assertOwner(actorId, "product", productId),
+      "productId",
+    );
+    const catalogStoreProduct = catalogAccess.init(
+      (actorId, storeId, productId) =>
+        catalog.assertOwner(actorId, "product", productId, false, storeId),
+      "storeId",
+      "productId",
+    );
+    const catalogStoreOffer = catalogAccess.init(
+      (actorId, storeId, offerId) =>
+        catalog.assertStoreOffer(actorId, storeId, offerId),
+      "storeId",
+      "offerId",
+    );
+    const catalogStoreAttribute = catalogAccess.init(
+      (actorId, storeId, attributeId) =>
+        catalog.assertStoreAttribute(actorId, storeId, attributeId),
+      "storeId",
+      "attributeId",
+    );
+    const catalogOfferLinkScope = catalogAccess.init(
+      (_subjectId, parentId, linkId) =>
+        catalog.assertLink(
+          "stores-to-products-to-stores-to-products",
+          "sourceStoresToProductsId",
+          parentId,
+          linkId,
+        ),
+      "offerId",
+      "linkId",
+    );
+    const catalogStoreAttributeScope = catalogAccess.init(
+      (_subjectId, parentId, linkId) =>
+        catalog.assertLink("stores-to-attributes", "storeId", parentId, linkId),
+      "storeId",
+      "linkId",
+    );
+    const catalogProductAttributeScope = catalogAccess.init(
+      (_subjectId, parentId, linkId) =>
+        catalog.assertLink(
+          "products-to-attributes",
+          "productId",
+          parentId,
+          linkId,
+        ),
+      "productId",
+      "linkId",
+    );
+    const catalogOfferAttributeScope = catalogAccess.init(
+      (_subjectId, parentId, linkId) =>
+        catalog.assertLink(
+          "stores-to-products-to-attributes",
+          "storesToProductsId",
+          parentId,
+          linkId,
+        ),
+      "offerId",
+      "linkId",
+    );
+    const catalogAttributeKeyLinkScope = catalogAccess.init(
+      (_subjectId, parentId, linkId) =>
+        catalog.assertLink(
+          "attribute-keys-to-attributes",
+          "attributeId",
+          parentId,
+          linkId,
+        ),
+      "attributeId",
+      "linkId",
+    );
+    const catalogAttributeCurrencyScope = catalogAccess.init(
+      (_subjectId, parentId, linkId) =>
+        catalog.assertLink(
+          "attributes-to-billing-module-currencies",
+          "attributeId",
+          parentId,
+          linkId,
+        ),
+      "attributeId",
+      "linkId",
+    );
+    const storeManager = resource.init((actorId, storeId) =>
+      workspace.access(actorId, storeId),
+    );
+    const storeStaff = resource.init((actorId, storeId) =>
+      workspace.taskAccess(actorId, storeId),
+    );
+    const storeOwner = resource.init((actorId, storeId) =>
+      workspace.assertEmployeeOwner(actorId, storeId),
+    );
+    const storeEmployee = resource.init(
+      (actorId, storeId, subjectId) =>
+        workspace.employees.assertAgent(actorId, storeId, subjectId),
+      "subjectId",
+    );
+    const storeTask = resource.init(
+      (actorId, storeId, taskId) =>
+        workspace.assertTaskScope(actorId, storeId, taskId),
+      "taskId",
+    );
+    const storeFunnel = resource.init(
+      (_actorId, storeId, funnelId) => workspace.storeFunnel(storeId, funnelId),
+      "funnelId",
+    );
+    const storeStage = resource.init(
+      (_actorId, storeId, funnelId, stageId) =>
+        workspace.assertStage(storeId, funnelId, stageId),
+      "funnelId",
+      "stageId",
+    );
+    const storeOrder = resource.init(
+      (_actorId, storeId, orderId) =>
+        workspace.assertWorkspaceOrder(storeId, orderId),
+      "orderId",
+    );
+    const storeOffer = resource.init(
+      (_actorId, storeId, offerId) => workspace.assertOffer(storeId, offerId),
+      "offerId",
+    );
     const crmTaskRoutes = [
       { method: "GET", path: "intake", operation: "intake" },
       { method: "GET", path: "thread", operation: "thread" },
@@ -376,40 +736,29 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       { method: "GET", path: "artifact", operation: "artifact" },
       { method: "HEAD", path: "artifact", operation: "artifact" },
     ] as const;
-    const orderWorkRoutes = [
-      {
-        method: "GET" as const,
-        path: "/:id/ecommerce-module/orders/:orderId/work",
-      },
-      {
-        method: "GET" as const,
-        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId",
-      },
-      {
-        method: "HEAD" as const,
-        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId",
-      },
-      {
-        method: "POST" as const,
-        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId/knowledge",
-      },
-      {
-        method: "DELETE" as const,
-        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId/knowledge",
-      },
-      {
-        method: "POST" as const,
-        path: "/:id/ecommerce-module/orders/:orderId/work/fulfillment",
-      },
-    ].map(({ method, path }) => ({
-      method,
-      path,
-      handler: (c: Context) => new OrderWork(this.service.orderWork).execute(c),
-      middlewares: [crmSignedInSubject],
-    }));
+    const customerChat = new RequestCustomerWorkChat(this.service.customerWork);
+    const chatSubjectOwner = new RequestSubjectIdOwner().init({
+      activeSubjectId: (token) =>
+        this.service.isAuthorizedService.getSubjectId(token),
+    });
+    const chatProfileOwner = new RequestProfileSubjectIdOwner().init({
+      activeProfileOnly: true,
+      activeSubjectId: (token) =>
+        this.service.isAuthorizedService.getSubjectId(token),
+    });
+    const chatParticipant = new RequestSubjectOwnsSocialModuleChat(
+      this.service,
+    ).init();
+    const chatMemberProfile = new RequestSubjectOwnsSocialModuleChat(
+      this.service,
+    ).init({ requireProfile: true });
+    const chatThread = new RequestSocialModuleThreadBelongsToChat(
+      this.service,
+    ).init();
     const modelFavoritesPath =
       "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/openrouter/model-favorites";
     const authenticatedProfileOwner = new RequestProfileSubjectIdOwner().init({
+      activeProfileOnly: true,
       requireJwt: true,
       activeSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
@@ -419,7 +768,45 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     const threadReadPath =
       "/:id/social-module/chats/:socialModuleChatId/threads/:socialModuleThreadId/read";
     const routes: Parameters<typeof this.bindHttpRoutes>[0] = [
-      ...orderWorkRoutes,
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/orders/:orderId/work",
+        handler: (c: Context) =>
+          new OrderWork(this.service.orderWorkRead).execute(c),
+        middlewares: [crmSignedInSubject],
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId",
+        handler: (c: Context) =>
+          new OrderWorkArtifact(this.service.orderWorkArtifact).execute(c),
+        middlewares: [crmSignedInSubject],
+      },
+      {
+        method: "HEAD",
+        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId",
+        handler: (c: Context) =>
+          new OrderWorkArtifact(this.service.orderWorkArtifact).execute(c),
+        middlewares: [crmSignedInSubject],
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId/knowledge",
+        handler: (c: Context) =>
+          new OrderWorkArtifactKnowledgeCreate(
+            this.service.orderWorkArtifactKnowledgeCreate,
+          ).execute(c),
+        middlewares: [crmSignedInSubject],
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId/knowledge",
+        handler: (c: Context) =>
+          new OrderWorkArtifactKnowledgeDelete(
+            this.service.orderWorkArtifactKnowledgeDelete,
+          ).execute(c),
+        middlewares: [crmSignedInSubject],
+      },
       {
         method: "POST",
         path: "/:id/ecommerce-module/orders/:orderId/support",
@@ -460,18 +847,190 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: (c: Context) => new CustomerWork(this.service).forThread(c),
         middlewares: [customerSession],
       },
-      ...(["GET", "POST"] as const).map((method) => ({
-        method,
+      {
+        method: "GET",
         path: "/:id/ecommerce-module/stores/:store/conversations",
-        handler: (c: Context) => new CustomerWork(this.service).storefront(c),
-        middlewares: [customerSession],
-      })),
-      ...(["GET", "POST"] as const).map((method) => ({
-        method,
-        path: "/:id/stores/:storeId/customer-work",
-        handler: (c: Context) => new CustomerWork(this.service).execute(c),
-        middlewares: [customerSession],
-      })),
+        middlewares: [customerSession, storefrontStore],
+        handler: (c: Context) =>
+          new StorefrontConversations(
+            this.service.storefrontConversations,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:store/conversations/dialog",
+        middlewares: [customerSession, storefrontStore],
+        handler: (c: Context) =>
+          new StorefrontDialog(this.service.storefrontDialog).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:store/conversations/consultations",
+        middlewares: [customerSession, storefrontStore],
+        handler: (c: Context) =>
+          new StorefrontOpenConsultation(
+            this.service.storefrontOpenConsultation,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:store/conversations/products/:productId/orders",
+        middlewares: [customerSession, storefrontStore, storefrontProduct],
+        handler: (c: Context) =>
+          new StorefrontOrderProduct(
+            this.service.storefrontOrderProduct,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:store/conversations/messages/:messageId/products/:productId/orders",
+        middlewares: [
+          customerSession,
+          storefrontStore,
+          storefrontRecommendation,
+        ],
+        handler: (c: Context) =>
+          new StorefrontOrderRecommendation(
+            this.service.storefrontOrderRecommendation,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:store/conversations/messages/:messageId/products/:productId/order-replies",
+        middlewares: [
+          customerSession,
+          storefrontStore,
+          storefrontRecommendation,
+        ],
+        handler: (c: Context) =>
+          new StorefrontDialogOrder(this.service.storefrontDialogOrder).execute(
+            c,
+          ),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:store/conversations/:taskId/selection",
+        middlewares: [customerSession, storefrontStore, storefrontTask],
+        handler: (c: Context) =>
+          new StorefrontResume(this.service.storefrontResume).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:store/conversations/selection",
+        middlewares: [customerSession, storefrontStore],
+        handler: (c: Context) =>
+          new StorefrontExit(this.service.storefrontExit).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/stores/:storeId/customer-work/products/:productId/offers/:offerId/availability",
+        middlewares: [customerSession, customerOffer],
+        handler: (c: Context) =>
+          new BuyerCustomerWorkAvailability(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/stores/:storeId/customer-work/orders/:orderId/discussion",
+        middlewares: [customerSession, customerOrder],
+        handler: (c: Context) =>
+          new BuyerCustomerWorkForOrder(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) => new BuyerCustomerWork(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/products/:productId/offers/:offerId/questions",
+        middlewares: [customerSession, customerOffer],
+        handler: (c: Context) =>
+          new BuyerAskCustomerWork(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/products/:productId/offers/:offerId/cart",
+        middlewares: [customerSession, customerOffer],
+        handler: (c: Context) =>
+          new BuyerAddCustomerWork(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/orders/:orderId/products/:productId/offers/:offerId/discussion",
+        middlewares: [customerSession, customerOrder, customerOffer],
+        handler: (c: Context) =>
+          new BuyerOpenCustomerCartDiscussion(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/orders/:orderId/tasks/:taskId/discussion",
+        middlewares: [customerSession, customerOrder, customerTask],
+        handler: (c: Context) =>
+          new BuyerEnterCustomerOrderDiscussion(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/checkout",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerBeginCustomerCheckout(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/messages/:messageId/checkout",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerAnswerCustomerCheckout(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/proposals/:proposalId/confirmation",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerConfirmCustomerCart(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/messages",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerSendCustomerWorkMessage(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/handoff",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerRequestCustomerHandoff(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/budget-approvals",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerApproveCustomerBudget(this.service).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/notes",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerRememberCustomerWork(this.service).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/notes/:sourceId",
+        middlewares: [customerSession, customerTask],
+        handler: (c: Context) =>
+          new BuyerForgetCustomerWork(this.service).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/stores/:storeId/customer-work/tasks/:taskId/notes/:sourceId",
+        handler: (c: Context) =>
+          new BuyerUpdateCustomerWorkNote(this.service).execute(c),
+      },
       crmStores,
       // The app registers middleware by path for every method. Bind each shared chain once.
       {
@@ -880,7 +1439,112 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       crmFunnel,
       crmTasks,
       crmDetail,
-      crmCommand,
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/employees",
+        middlewares: [crmSignedInSubject, storeOwner],
+        handler: (c: Context) => new CrmCreateEmployee(workspace).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/crm-module/workspace/stores/:storeId/employees/:subjectId/work-wallet",
+        middlewares: [crmSignedInSubject, storeOwner, storeEmployee],
+        handler: (c: Context) =>
+          new CrmSetEmployeeWorkWallet(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/employees/:subjectId/chat",
+        middlewares: [crmSignedInSubject, storeOwner, storeEmployee],
+        handler: (c: Context) => new CrmOpenEmployeeChat(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/employees/:subjectId/threads",
+        middlewares: [crmSignedInSubject, storeOwner, storeEmployee],
+        handler: (c: Context) =>
+          new CrmCreateEmployeeThread(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/tasks/:taskId/chat",
+        middlewares: [crmSignedInSubject, storeStaff, storeTask],
+        handler: (c: Context) => new CrmJoinTaskChat(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/orders/:orderId/work",
+        middlewares: [crmSignedInSubject, storeStaff, storeOrder],
+        handler: (c: Context) => new CrmOpenOrderWork(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/offers/:offerId/questions",
+        middlewares: [crmSignedInSubject, storeStaff, storeOffer],
+        handler: (c: Context) => new CrmAskOffer(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/offers/:offerId/cart",
+        middlewares: [crmSignedInSubject, storeStaff, storeOffer],
+        handler: (c: Context) => new CrmAddOffer(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/orders/:orderId/tasks/:taskId/fulfillment",
+        middlewares: [crmSignedInSubject, storeStaff, storeOrder, storeTask],
+        handler: (c: Context) => new CrmFulfill(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/funnels",
+        middlewares: [crmSignedInSubject, storeManager],
+        handler: (c: Context) => new CrmCreateFunnel(workspace).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/settings",
+        middlewares: [crmSignedInSubject, storeManager, storeFunnel],
+        handler: (c: Context) =>
+          new CrmSaveFunnelSettings(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages",
+        middlewares: [crmSignedInSubject, storeManager, storeFunnel],
+        handler: (c: Context) => new CrmCreateFunnelStage(workspace).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages/:stageId",
+        middlewares: [crmSignedInSubject, storeManager, storeStage],
+        handler: (c: Context) => new CrmUpdateFunnelStage(workspace).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages/:stageId/position",
+        middlewares: [crmSignedInSubject, storeManager, storeStage],
+        handler: (c: Context) => new CrmMoveFunnelStage(workspace).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages/:stageId",
+        middlewares: [crmSignedInSubject, storeManager, storeStage],
+        handler: (c: Context) => new CrmDeleteFunnelStage(workspace).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/crm-module/workspace/stores/:storeId/tasks/:taskId/transitions",
+        middlewares: [crmSignedInSubject, storeManager, storeTask],
+        handler: (c: Context) => new CrmTransition(workspace).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/crm-module/workspace/stores/:storeId/tasks/:taskId/assignee",
+        middlewares: [crmSignedInSubject, storeManager, storeTask],
+        handler: (c: Context) => new CrmAssign(workspace).execute(c),
+      },
+
       ...crmTaskRoutes.map(({ method, path, operation }) => ({
         method,
         path: `/:id/crm-module/workspace/${path}`,
@@ -888,20 +1552,116 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new CrmWorkspace(this.service.crmWorkspace, operation).execute(c),
         middlewares: [crmSignedInSubject],
       })),
-      ...(["GET", "POST"] as const).map((method) => ({
-        method,
-        path: "/:id/provider-connections",
+      {
+        method: "GET",
+        path: "/:id/stores/:storeId/agents/:agentSubjectId/provider-connections",
+        middlewares: [signedInSubject, providerStoreOwner, providerStoreAgent],
         handler: (c: Context) =>
-          new ProviderConnections(this.service).execute(c),
-        middlewares: [authenticatedAdmin],
-      })),
-      ...(["GET", "POST"] as const).map((method) => ({
-        method,
+          new ProviderStoreAgent(this.service.providerStoreAgent).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/agents/:agentSubjectId/provider-connections",
+        middlewares: [signedInSubject, providerStoreOwner, providerStoreAgent],
+        handler: (c: Context) =>
+          new ProviderConnectStore(this.service.providerConnectStore).execute(
+            c,
+          ),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/stores/:storeId/agents/:agentSubjectId/provider-connections/:connectionId",
+        middlewares: [
+          signedInSubject,
+          providerStoreOwner,
+          providerStoreAgent,
+          providerAgentConnection,
+        ],
+        handler: (c: Context) =>
+          new ProviderRotateStore(this.service.providerRotateStore).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/stores/:storeId/agents/:agentSubjectId/provider-connections/:connectionId",
+        middlewares: [
+          signedInSubject,
+          providerStoreOwner,
+          providerStoreAgent,
+          providerAgentConnection,
+        ],
+        handler: (c: Context) =>
+          new ProviderRevokeStore(this.service.providerRevokeStore).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/agents/:agentSubjectId/provider-connections",
+        middlewares: [signedInSubject, authenticatedAdmin, providerAdminAgent],
+        handler: (c: Context) =>
+          new ProviderAdminAgent(this.service.providerAdminAgent).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/agents/:agentSubjectId/provider-connections",
+        middlewares: [signedInSubject, authenticatedAdmin, providerAdminAgent],
+        handler: (c: Context) =>
+          new ProviderConnectAdmin(this.service.providerConnectAdmin).execute(
+            c,
+          ),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/agents/:agentSubjectId/provider-connections/:connectionId",
+        middlewares: [
+          signedInSubject,
+          authenticatedAdmin,
+          providerAdminAgent,
+          providerAgentConnection,
+        ],
+        handler: (c: Context) =>
+          new ProviderRotateAdmin(this.service.providerRotateAdmin).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/agents/:agentSubjectId/provider-connections/:connectionId",
+        middlewares: [
+          signedInSubject,
+          authenticatedAdmin,
+          providerAdminAgent,
+          providerAgentConnection,
+        ],
+        handler: (c: Context) =>
+          new ProviderRevokeAdmin(this.service.providerRevokeAdmin).execute(c),
+      },
+      {
+        method: "GET",
         path: "/:id/stores/:storeId/provider-connections",
+        middlewares: [signedInSubject, providerStoreOwner],
         handler: (c: Context) =>
-          new ProviderConnections(this.service).execute(c),
-        middlewares: [new RequestSubjectIdOwner().init({ requireJwt: true })],
-      })),
+          new ProviderList(this.service.providerList).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/stores/:storeId/provider-connections/associations",
+        middlewares: [signedInSubject, providerStoreOwner],
+        handler: (c: Context) =>
+          new ProviderAssociations(this.service.providerAssociations).execute(
+            c,
+          ),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/provider-connections/:connectionId/executions/:executionId/reconciliation",
+        middlewares: [signedInSubject, providerStoreOwner, providerReservation],
+        handler: (c: Context) =>
+          new ProviderReconcile(this.service.providerReconcile).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/stores/:storeId/provider-connections/:connectionId/executions/:executionId/tasks/:taskId/advances",
+        middlewares: [signedInSubject, providerStoreOwner, providerTask],
+        handler: (c: Context) =>
+          new ProviderFund(this.service.providerFund).execute(c),
+      },
       {
         method: "POST",
         path: "/ecommerce-module/orders/payment-intents/:provider/webhook",
@@ -931,30 +1691,356 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: "/:id/ecommerce-module/catalogue-mutations",
-        handler: (c) =>
-          new EcommerceCatalog(this.service, "mutation").execute(c),
-        middlewares: [new RequestSubjectIdOwner().init({ requireJwt: true })],
+        path: "/:id/ecommerce-module/stores",
+        middlewares: [signedInSubject],
+        handler: (c: Context) =>
+          new CatalogStoreCreate(
+            this.service.ecommerceModuleCatalogStoreCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new CatalogStoreUpdate(
+            this.service.ecommerceModuleCatalogStoreUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new CatalogStoreDelete(
+            this.service.ecommerceModuleCatalogStoreDelete,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/products/:productId",
+        middlewares: [signedInSubject, catalogProductOwner],
+        handler: (c: Context) =>
+          new CatalogProductUpdate(
+            this.service.ecommerceModuleCatalogProductUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/products/:productId",
+        middlewares: [signedInSubject, catalogProductOwner],
+        handler: (c: Context) =>
+          new CatalogProductDelete(
+            this.service.ecommerceModuleCatalogProductDelete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new CatalogOfferCreate(
+            this.service.ecommerceModuleCatalogOfferCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
+        handler: (c: Context) =>
+          new CatalogOfferUpdate(
+            this.service.ecommerceModuleCatalogOfferUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
+        handler: (c: Context) =>
+          new CatalogOfferDelete(
+            this.service.ecommerceModuleCatalogOfferDelete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/links",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
+        handler: (c: Context) =>
+          new CatalogOfferLinkCreate(
+            this.service.ecommerceModuleCatalogOfferLinkCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreOffer,
+          catalogOfferLinkScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogOfferLinkUpdate(
+            this.service.ecommerceModuleCatalogOfferLinkUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreOffer,
+          catalogOfferLinkScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogOfferLinkDelete(
+            this.service.ecommerceModuleCatalogOfferLinkDelete,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeUpdate(
+            this.service.ecommerceModuleCatalogAttributeUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeDelete(
+            this.service.ecommerceModuleCatalogAttributeDelete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/attribute-links",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new CatalogStoreAttributeCreate(
+            this.service.ecommerceModuleCatalogStoreAttributeCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/attribute-links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttributeScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogStoreAttributeUpdate(
+            this.service.ecommerceModuleCatalogStoreAttributeUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/attribute-links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttributeScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogStoreAttributeDelete(
+            this.service.ecommerceModuleCatalogStoreAttributeDelete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/products/:productId/attribute-links",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreProduct],
+        handler: (c: Context) =>
+          new CatalogProductAttributeCreate(
+            this.service.ecommerceModuleCatalogProductAttributeCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/products/:productId/attribute-links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreProduct,
+          catalogProductAttributeScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogProductAttributeUpdate(
+            this.service.ecommerceModuleCatalogProductAttributeUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/products/:productId/attribute-links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreProduct,
+          catalogProductAttributeScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogProductAttributeDelete(
+            this.service.ecommerceModuleCatalogProductAttributeDelete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/attribute-links",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
+        handler: (c: Context) =>
+          new CatalogOfferAttributeCreate(
+            this.service.ecommerceModuleCatalogOfferAttributeCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/attribute-links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreOffer,
+          catalogOfferAttributeScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogOfferAttributeUpdate(
+            this.service.ecommerceModuleCatalogOfferAttributeUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/attribute-links/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreOffer,
+          catalogOfferAttributeScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogOfferAttributeDelete(
+            this.service.ecommerceModuleCatalogOfferAttributeDelete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId/keys",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeKeyLinkCreate(
+            this.service.ecommerceModuleCatalogAttributeKeyLinkCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId/keys/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+          catalogAttributeKeyLinkScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeKeyLinkUpdate(
+            this.service.ecommerceModuleCatalogAttributeKeyLinkUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId/keys/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+          catalogAttributeKeyLinkScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeKeyLinkDelete(
+            this.service.ecommerceModuleCatalogAttributeKeyLinkDelete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId/currencies",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeCurrencyCreate(
+            this.service.ecommerceModuleCatalogAttributeCurrencyCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId/currencies/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+          catalogAttributeCurrencyScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeCurrencyUpdate(
+            this.service.ecommerceModuleCatalogAttributeCurrencyUpdate,
+          ).execute(c),
+      },
+      {
+        method: "DELETE",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes/:attributeId/currencies/:linkId",
+        middlewares: [
+          signedInSubject,
+          catalogStoreOwner,
+          catalogStoreAttribute,
+          catalogAttributeCurrencyScope,
+        ],
+        handler: (c: Context) =>
+          new CatalogAttributeCurrencyDelete(
+            this.service.ecommerceModuleCatalogAttributeCurrencyDelete,
+          ).execute(c),
       },
       {
         method: "GET",
         path: "/:id/ecommerce-module/catalogue-context",
-        handler: (c) =>
-          new EcommerceCatalog(this.service, "context").execute(c),
-        middlewares: [new RequestSubjectIdOwner().init({ requireJwt: true })],
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/offers",
-        handler: (c) => new EcommerceCatalog(this.service, "offer").execute(c),
-        middlewares: [new RequestSubjectIdOwner().init({ requireJwt: true })],
+        handler: (c: Context) =>
+          new CatalogContext(
+            this.service.ecommerceModuleCatalogContext,
+          ).execute(c),
+        middlewares: [signedInSubject],
       },
       {
         method: "POST",
         path: "/:id/ecommerce-module/catalogue-attributes",
-        handler: (c) =>
-          new EcommerceCatalog(this.service, "attribute").execute(c),
-        middlewares: [new RequestSubjectIdOwner().init({ requireJwt: true })],
+        handler: (c: Context) =>
+          new CatalogAttributeSet(
+            this.service.ecommerceModuleCatalogAttributeSet,
+          ).execute(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/offers",
+        handler: (c: Context) =>
+          new CatalogOfferCompose(
+            this.service.ecommerceModuleCatalogOfferCompose,
+          ).execute(c),
+        middlewares: [signedInSubject],
       },
       ...(["GET", "PATCH"] as const).map((method) => ({
         method,
@@ -1008,43 +2094,61 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:id/blog-module/publications",
         handler: (c) =>
-          new AuthorPublications(this.service.authorPublications).workspace(c),
+          new PublicationWorkspace(publicationsService.workspace).execute(c),
         middlewares: [signedInSubject],
       },
       {
         method: "POST",
         path: publications,
         handler: (c) =>
-          new AuthorPublications(this.service.authorPublications).create(c),
-        middlewares: [signedInSubject, publicationBodyLimit],
+          new PublicationCreate(publicationsService.create).execute(c),
+        middlewares: [
+          signedInSubject,
+          publicationProfile,
+          publicationBodyLimit,
+        ],
       },
       {
         method: "PATCH",
         path: publications + "/:articleId",
         handler: (c) =>
-          new AuthorPublications(this.service.authorPublications).update(c),
-        middlewares: [signedInSubject, publicationBodyLimit],
+          new PublicationUpdate(publicationsService.update).execute(c),
+        middlewares: [...publicationAccess, publicationBodyLimit],
       },
       {
         method: "DELETE",
         path: publications + "/:articleId",
         handler: (c) =>
-          new AuthorPublications(this.service.authorPublications).delete(c),
-        middlewares: [signedInSubject],
+          new PublicationDelete(publicationsService.delete).execute(c),
+        middlewares: publicationAccess,
       },
       {
         method: "POST",
         path: publications + "/:articleId/widgets",
         handler: (c) =>
-          new AuthorPublications(this.service.authorPublications).widget(c),
-        middlewares: [signedInSubject],
+          new PublicationCreateWidget(publicationsService.createWidget).execute(
+            c,
+          ),
+        middlewares: publicationAccess,
+      },
+      {
+        method: "PATCH",
+        path: publications + "/:articleId/widgets/:placementId",
+        handler: (c) =>
+          new PublicationUpdateWidget(publicationsService.updateWidget).execute(
+            c,
+          ),
+        middlewares: [...publicationAccess, publicationWidget],
       },
       {
         method: "POST",
         path: publications + "/:articleId/files",
         handler: (c) =>
-          new AuthorPublications(this.service.authorPublications).file(c),
-        middlewares: [signedInSubject, new RequestBodyFitsUploadLimit().init()],
+          new PublicationFile(publicationsService.file).execute(c),
+        middlewares: [
+          ...publicationAccess,
+          new RequestBodyFitsUploadLimit().init(),
+        ],
       },
       {
         method: "GET",
@@ -1144,14 +2248,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:id/identities/:identityId/email-change/code",
         handler: (c) =>
           new IdentityChangeEmail(this.service).execute(c, "request"),
-        middlewares: [new RequestSubjectIdOwner().init()],
+        middlewares: [customerSession, identityOwner],
       },
       {
         method: "POST",
         path: "/:id/identities/:identityId/email-change/verify",
         handler: (c) =>
           new IdentityChangeEmail(this.service).execute(c, "verify"),
-        middlewares: [new RequestSubjectIdOwner().init()],
+        middlewares: [customerSession, identityOwner],
       },
       {
         method: "GET",
@@ -1171,19 +2275,19 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:id/social-module/profiles/:socialModuleProfileId/avatar",
         handler: (c, next) =>
           new SubjectProfileAvatarUpdate(this.service).execute(c, next),
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/avatar",
         handler: (c) => new SubjectProfileAvatarFind(this.service).execute(c),
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "PATCH",
         path: "/:id/social-module/profiles/:socialModuleProfileId",
-        handler: (c, next) => new SubjectProfileUpdate().execute(c),
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        handler: (c, next) => new SubjectProfileUpdate(this.service).execute(c),
+        middlewares: [personalProfileOwner],
       },
       {
         method: "GET",
@@ -1378,8 +2482,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: this.socialModuleProfileFindByIdChatFindByIdProfileFind,
         middlewares: [
           new RequestSubjectIdOwner().init(),
-          new RequestProfileSubjectIdOwner().init(),
-          new RequestSubjectOwnsSocialModuleChat(this.service).init(),
+          authenticatedProfileOwner,
+          chatParticipant,
+          customerChat.init(false),
         ],
       },
       {
@@ -1389,8 +2494,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillAvailable,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(false),
         ],
       },
       {
@@ -1487,10 +2593,11 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler:
           this.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillLink,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init({
             requireLinkedSkill: false,
           }),
+          customerChat.init(true),
         ],
       },
       {
@@ -1509,8 +2616,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUnlink,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1526,11 +2634,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "PATCH",
         path: "/:uuid/identities/:identityUuid",
         handler: this.identitiesUpdate,
-        middlewares: [
-          new RequestSubjectOwnsIdentity(
-            () => this.service.module.subjectsToIdentities,
-          ).init(),
-        ],
+        middlewares: [customerSession, identityOwner],
       },
       {
         method: "POST",
@@ -1548,6 +2652,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "DELETE",
         path: "/:uuid/identities/:identityUuid",
         handler: this.identitiesDelete,
+        middlewares: [customerSession, identityOwner],
       },
       {
         method: "GET",
@@ -1559,25 +2664,25 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId",
         handler: this.socialModuleProfileFindByIdChatFindById,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(false, "detail")],
       },
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/cover",
         handler: this.socialModuleChatCoverContent,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(false)],
       },
       {
         method: "POST",
         path: "/:id/social-module/chats",
         handler: this.socialModuleChatCreate,
-        middlewares: [new RequestSubjectIdOwner().init()],
+        middlewares: [chatSubjectOwner],
       },
       {
         method: "PATCH",
         path: "/:id/social-module/chats/:socialModuleChatId",
         handler: this.socialModuleChatFindByIdUpdate,
-        middlewares: [new RequestSubjectIdOwner().init()],
+        middlewares: [chatSubjectOwner, customerChat.init(true, "update-chat")],
       },
       {
         method: "GET",
@@ -1585,7 +2690,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: this.socialModuleChatFindByIdThreadFind,
         middlewares: [
           new RequestSubjectIdOwner().init(),
-          new RequestSubjectOwnsSocialModuleChat(this.service).init(),
+          chatParticipant,
+          customerChat.init(false, "threads"),
         ],
       },
       {
@@ -1594,7 +2700,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: this.socialModuleChatFindByIdThreadCreate,
         middlewares: [
           new RequestSubjectIdOwner().init(),
-          new RequestSubjectOwnsSocialModuleChat(this.service).init(),
+          chatParticipant,
+          customerChat.init(true, "create-thread"),
         ],
       },
       {
@@ -1603,15 +2710,21 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: this.socialModuleChatFindByIdThreadUpdate,
         middlewares: [
           new RequestSubjectIdOwner().init(),
-          new RequestSubjectOwnsSocialModuleChat(this.service).init(),
-          new RequestSocialModuleThreadBelongsToChat(this.service).init(),
+          chatParticipant,
+          chatThread,
+          customerChat.init(true, "update-thread"),
         ],
       },
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/threads/:socialModuleThreadId/presence",
         handler: (c: Context) => new ChatPresence(this.service).execute(c),
-        middlewares: [authenticatedProfileOwner],
+        middlewares: [
+          authenticatedProfileOwner,
+          chatMemberProfile,
+          chatThread,
+          customerChat.init(false),
+        ],
       },
       {
         method: "POST",
@@ -1619,7 +2732,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: (c: Context) => new ChatTyping(this.service).execute(c),
         middlewares: [
           authenticatedProfileOwner,
-          new RequestSocialModuleThreadBelongsToChat(this.service).init(),
+          chatMemberProfile,
+          chatThread,
+          customerChat.init(false),
         ],
       },
       {
@@ -1633,8 +2748,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
             activeSubjectId: (token) =>
               this.service.isAuthorizedService.getSubjectId(token),
           }),
-          new RequestSubjectOwnsSocialModuleChat(this.service).init(),
-          new RequestSocialModuleThreadBelongsToChat(this.service).init(),
+          chatParticipant,
+          chatThread,
+          customerChat.init(false),
         ],
       },
       {
@@ -1643,55 +2759,57 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: this.socialModuleChatFindByIdThreadDelete,
         middlewares: [
           new RequestSubjectIdOwner().init(),
-          new RequestSubjectOwnsSocialModuleChat(this.service).init(),
-          new RequestSocialModuleThreadBelongsToChat(this.service).init(),
+          chatParticipant,
+          chatThread,
+          customerChat.init(true, "delete-thread"),
         ],
       },
       {
         method: "POST",
         path: "/:id/social-module/chats/:socialModuleChatId/profiles",
         handler: this.socialModuleChatFindByIdProfileCreate,
-        middlewares: [new RequestSubjectIdOwner().init()],
+        middlewares: [chatSubjectOwner, customerChat.init(true, "members")],
       },
       {
         method: "GET",
         path: "/:id/social-module/chats/:socialModuleChatId/profiles/search",
         handler: this.socialModuleChatFindByIdProfileSearch,
-        middlewares: [new RequestSubjectIdOwner().init()],
+        middlewares: [chatSubjectOwner, customerChat.init(false, "members")],
       },
       {
         method: "GET",
         path: "/:id/social-module/chats/:socialModuleChatId/agent-subjects/search",
         handler: this.socialModuleChatFindByIdAgentSubjectSearch,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
-          new RequestSubjectOwnsSocialModuleChat(this.service).init(),
+          chatSubjectOwner,
+          chatParticipant,
+          customerChat.init(false, "members"),
         ],
       },
       {
         method: "DELETE",
         path: "/:id/social-module/chats/:socialModuleChatId/profiles/:socialModuleProfileId",
         handler: this.socialModuleChatFindByIdProfileDelete,
-        middlewares: [new RequestSubjectIdOwner().init()],
+        middlewares: [chatSubjectOwner, customerChat.init(true, "members")],
       },
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/messages",
         handler: this.socialModuleProfileFindByIdChatFindByIdMessageFind,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(false)],
       },
       {
         method: "POST",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/messages",
         handler: this.socialModuleProfileFindByIdChatFindByIdMessageCreate,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(false)],
       },
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/threads/:socialModuleThreadId/messages",
         handler:
           this.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageFind,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, chatThread, customerChat.init(false)],
       },
       {
         method: "POST",
@@ -1699,7 +2817,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler:
           this
             .socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, chatThread, customerChat.init(false)],
       },
       {
         method: "POST",
@@ -1707,55 +2825,64 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler:
           this
             .socialModuleProfileFindByIdChatFindByIdThreadFindByIdSkillFindByIdRun,
-        middlewares: [
-          new RequestProfileSubjectIdOwner().init(),
-          new RequestSocialModuleThreadBelongsToChat(this.service).init(),
-        ],
+        middlewares: [chatProfileOwner, chatThread, customerChat.init(true)],
       },
       {
         method: "PATCH",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/messages/:socialModuleMessageId",
         handler: this.socialModuleProfileFindByIdChatFindByIdMessageUpdate,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(true)],
       },
       {
         method: "DELETE",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/messages/:socialModuleMessageId",
         handler: this.socialModuleProfileFindByIdChatFindByIdMessageDelete,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(true)],
       },
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/actions",
         handler: this.socialModuleProfileFindByIdChatFindByIdActionFind,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(false, "actions")],
       },
       {
         method: "POST",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/actions",
         handler: this.socialModuleProfileFindByIdChatFindByIdActionCreate,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [
+          chatProfileOwner,
+          chatMemberProfile,
+          customerChat.init(true),
+        ],
       },
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/openrouter/models",
         handler:
           this.socialModuleProfileFindByIdChatFindByIdOpenrouterModelFind,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(false)],
       },
       {
         method: "GET",
         path: modelFavoritesPath,
         handler:
           this.socialModuleProfileFindByIdChatFindByIdOpenrouterModelFavorites,
-        middlewares: [authenticatedProfileOwner],
+        middlewares: [
+          authenticatedProfileOwner,
+          chatMemberProfile,
+          customerChat.init(false),
+        ],
       },
       {
         method: "PATCH",
         path: modelFavoritesPath,
         handler:
           this.socialModuleProfileFindByIdChatFindByIdOpenrouterModelFavorites,
-        middlewares: [authenticatedProfileOwner],
+        middlewares: [
+          authenticatedProfileOwner,
+          chatMemberProfile,
+          customerChat.init(false),
+        ],
       },
       {
         method: "PATCH",
@@ -1763,8 +2890,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler:
           this.socialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1774,8 +2902,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdAvatarUpdate,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1784,8 +2913,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler:
           this.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillFind,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(false),
         ],
       },
       {
@@ -1795,8 +2925,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillCreate,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1806,8 +2937,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUpdate,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1817,8 +2949,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFind,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(false),
         ],
       },
       {
@@ -1828,8 +2961,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceCreate,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1839,8 +2973,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdUpdate,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1850,8 +2985,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdReindex,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1861,8 +2997,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           this
             .socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete,
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1870,8 +3007,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/profiles/:targetSocialModuleProfileId/knowledge/sources/:knowledgeModuleSourceId/files",
         handler: (c) => new KnowledgeSourceFiles(this.service).execute(c),
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(false),
         ],
       },
       {
@@ -1879,8 +3017,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/profiles/:targetSocialModuleProfileId/knowledge/sources/:knowledgeModuleSourceId/files",
         handler: (c) => new KnowledgeSourceFiles(this.service).execute(c),
         middlewares: [
-          new RequestSubjectIdOwner().init(),
+          authenticatedProfileOwner,
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
+          customerChat.init(true),
         ],
       },
       {
@@ -1914,31 +3053,31 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/knowledge/sources",
         handler: this.socialModuleProfileFindByIdKnowledgeSourceFind,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "POST",
         path: "/:id/social-module/profiles/:socialModuleProfileId/knowledge/sources",
         handler: this.socialModuleProfileFindByIdKnowledgeSourceCreate,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "PATCH",
         path: "/:id/social-module/profiles/:socialModuleProfileId/knowledge/sources/:knowledgeModuleSourceId",
         handler: this.socialModuleProfileFindByIdKnowledgeSourceFindByIdUpdate,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "POST",
         path: "/:id/social-module/profiles/:socialModuleProfileId/knowledge/sources/:knowledgeModuleSourceId/reindex",
         handler: this.socialModuleProfileFindByIdKnowledgeSourceFindByIdReindex,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "DELETE",
         path: "/:id/social-module/profiles/:socialModuleProfileId/knowledge/sources/:knowledgeModuleSourceId",
         handler: this.socialModuleProfileFindByIdKnowledgeSourceFindByIdDelete,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "POST",
@@ -1950,35 +3089,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "DELETE",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId",
         handler: this.socialModuleProfileFindByIdChatFindByIdDelete,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [chatProfileOwner, customerChat.init(true, "delete-chat")],
       },
     ];
-    const customerChat = new RequestCustomerWorkChat(this.service.customerWork);
-    const chatPath = "/:id/social-module/chats/:socialModuleChatId";
-    const threadPath = chatPath + "/threads/:socialModuleThreadId";
-    const chatSettingsOperations = new Map([
-      [
-        "GET /:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId",
-        "detail",
-      ],
-      ["PATCH " + chatPath, "update-chat"],
-      [
-        "DELETE /:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId",
-        "delete-chat",
-      ],
-      ["POST " + chatPath + "/threads", "create-thread"],
-      ["GET " + chatPath + "/threads", "threads"],
-      [
-        "GET /:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/actions",
-        "actions",
-      ],
-      ["PATCH " + threadPath, "update-thread"],
-      ["DELETE " + threadPath, "delete-thread"],
-      ["GET " + chatPath + "/profiles/search", "members"],
-      ["GET " + chatPath + "/agent-subjects/search", "members"],
-      ["POST " + chatPath + "/profiles", "members"],
-      ["DELETE " + chatPath + "/profiles/:socialModuleProfileId", "members"],
-    ]);
     this.bindHttpRoutes([
       ...routes.map((route) => {
         // A callback can create a session on GET. Budget each OAuth step by
@@ -1996,30 +3109,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
             ],
           };
         }
-        if (!route.path.includes(":socialModuleChatId")) {
-          return route;
-        }
-        const read = route.method === "GET" || route.method === "HEAD";
-        const postMessage =
-          route.method === "POST" && route.path.endsWith("/messages");
-        const markThreadRead =
-          route.method === "POST" && route.path === threadReadPath;
-        const updateOwnFavorites =
-          route.method === "PATCH" && route.path === modelFavoritesPath;
-        return {
-          ...route,
-          middlewares: [
-            ...(route.middlewares ?? []),
-            customerChat.init(
-              !read &&
-                !postMessage &&
-                !markThreadRead &&
-                !updateOwnFavorites &&
-                route.path !== typingPath,
-              chatSettingsOperations.get(route.method + " " + route.path),
-            ),
-          ],
-        };
+        return route;
       }),
       ...this.httpRoutes,
     ]);

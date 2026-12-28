@@ -1,7 +1,6 @@
 import { getHttpErrorType } from "@sps/backend-utils";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import {
-  crmWorkspaceCommandSchema,
   crmWorkspaceEmployeeDetailSchema,
   crmWorkspaceEmployeeListSchema,
   crmWorkspaceFunnelBySlugSchema,
@@ -40,8 +39,7 @@ type TOperation =
   | "thread"
   | "send"
   | "attachment"
-  | "artifact"
-  | "command";
+  | "artifact";
 
 export class Handler {
   constructor(
@@ -57,15 +55,6 @@ export class Handler {
       });
     }
     try {
-      if (this.operation === "command") {
-        const raw: unknown = await c.req.json().catch(() => undefined);
-        const { data: command } = z
-          .object({ data: crmWorkspaceCommandSchema })
-          .parse(raw);
-        const result = await this.service.execute(actorId, command);
-        return c.json({ data: result });
-      }
-
       if (this.operation === "send") {
         const scope = crmWorkspaceThreadSchema.parse(c.req.query());
         const form = await c.req.formData();
@@ -211,7 +200,6 @@ export class Handler {
       case "send":
       case "attachment":
       case "artifact":
-      case "command":
         throw new Error("Internal error. Unsupported CRM workspace read");
     }
   }

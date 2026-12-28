@@ -61,7 +61,6 @@ interface IActor {
   email: string;
   options: { headers: Record<string, string> };
 }
-const actors = new Map<string, string>();
 const cleanup: (() => Promise<unknown>)[] = [];
 const attributes = new Set<string>();
 const newKeys = new Set<string>();
@@ -86,23 +85,7 @@ async function create(
   data: Parameters<typeof ecommerceModuleStoreApi.create>[0]["data"],
   options: { headers: Record<string, string> } = operator(),
 ) {
-  const subjectId = actors.get(options.headers.Authorization);
-  const entity =
-    api === ecommerceModuleStoreApi
-      ? "stores"
-      : api === ecommerceModuleStoresToProductsApi
-        ? "stores-to-products"
-        : api === ecommerceModuleStoresToProductsToStoresToProductsApi
-          ? "stores-to-products-to-stores-to-products"
-          : undefined;
-  const record =
-    subjectId && entity
-      ? await rbacModuleSubjectApi.ecommerceModuleCatalogMutation({
-          id: subjectId,
-          data: { entity, method: "POST", data },
-          options,
-        })
-      : await api.create({ data, options });
+  const record = await api.create({ data, options });
   cleanup.unshift(async () => {
     try {
       await api.delete({ id: record.id, options: operator() });
@@ -123,6 +106,45 @@ async function create(
   return record;
 }
 
+async function createStore(
+  actor: IActor,
+  data: Parameters<
+    typeof rbacModuleSubjectApi.ecommerceModuleCatalogStoreCreate
+  >[0]["data"],
+) {
+  const store = await rbacModuleSubjectApi.ecommerceModuleCatalogStoreCreate({
+    id: actor.id,
+    options: actor.options,
+    data,
+  });
+  cleanup.unshift(() =>
+    ecommerceModuleStoreApi.delete({ id: store.id, options: operator() }),
+  );
+  return store;
+}
+async function linkService(
+  actor: IActor,
+  storeId: string,
+  offerId: string,
+  targetStoresToProductsId: string,
+  variant: "delivery" | "add-on",
+) {
+  const link = await rbacModuleSubjectApi.ecommerceModuleCatalogOfferLinkCreate(
+    {
+      id: actor.id,
+      options: actor.options,
+      storeId,
+      offerId,
+      data: { targetStoresToProductsId, variant },
+    },
+  );
+  cleanup.unshift(() =>
+    ecommerceModuleStoresToProductsToStoresToProductsApi.delete({
+      id: link.id,
+      options: operator(),
+    }),
+  );
+}
 async function grantFixtureRead(path: string) {
   const permissions = await rbacModulePermissionApi.find({
     params: {
@@ -163,7 +185,6 @@ async function actor(name: string): Promise<IActor> {
     getRequiredEnv("RBAC_JWT_SECRET"),
     "HS256",
   );
-  actors.set(`Bearer ${token}`, person.id);
   return {
     id: person.id,
     email: `${name}-${suffix}@example.test`,
@@ -254,7 +275,19 @@ beforeAll(async () => {
     ["GET", "catalogue-context"],
     ["POST", "offers"],
     ["POST", "catalogue-attributes"],
-    ["POST", "catalogue-mutations"],
+    ["POST", "stores"],
+    [
+      "PATCH",
+      "stores/[ecommerce.stores.id]/attributes/[ecommerce.attributes.id]",
+    ],
+    [
+      "PATCH",
+      "stores/[ecommerce.stores.id]/offers/[ecommerce.stores-to-products.id]",
+    ],
+    [
+      "POST",
+      "stores/[ecommerce.stores.id]/offers/[ecommerce.stores-to-products.id]/links",
+    ],
   ]) {
     const path = `/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/${operation}`;
     const installed = await rbacModulePermissionApi.find({
@@ -322,14 +355,10 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   ).toContain("dummy");
   const seller = await actor("money-seller");
   const buyer = await actor("money-buyer");
-  const store = await create(
-    ecommerceModuleStoreApi,
-    {
-      slug: `issue414-money-store-${suffix}`,
-      title: { en: "Money test store" },
-    },
-    seller.options,
-  );
+  const store = await createStore(seller, {
+    slug: `issue414-money-store-${suffix}`,
+    title: { en: "Money test store" },
+  });
   const rub = await create(billingModuleCurrencyApi, {
     slug: `issue414-money-rub-${suffix}`,
     title: "RUB",
@@ -389,23 +418,19 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     },
     prices: [{ currencyId: usd.id, amount: "20" }],
   });
-  await create(
-    ecommerceModuleStoresToProductsToStoresToProductsApi,
-    {
-      sourceStoresToProductsId: main.offer.id,
-      targetStoresToProductsId: delivery.offer.id,
-      variant: "delivery",
-    },
-    seller.options,
+  await linkService(
+    seller,
+    store.id,
+    main.offer.id,
+    delivery.offer.id,
+    "delivery",
   );
-  await create(
-    ecommerceModuleStoresToProductsToStoresToProductsApi,
-    {
-      sourceStoresToProductsId: main.offer.id,
-      targetStoresToProductsId: assembly.offer.id,
-      variant: "add-on",
-    },
-    seller.options,
+  await linkService(
+    seller,
+    store.id,
+    main.offer.id,
+    assembly.offer.id,
+    "add-on",
   );
   const path = `/api/rbac/subjects/${buyer.id}/ecommerce-module/orders`;
   for (const [method, target] of [
@@ -864,14 +889,11 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
         .map((attempt) => attempt.orderId),
     ),
   ]).toEqual(usdOrderIds);
-  await rbacModuleSubjectApi.ecommerceModuleCatalogMutation({
+  await rbacModuleSubjectApi.ecommerceModuleCatalogOfferUpdate({
     id: seller.id,
-    data: {
-      entity: "stores-to-products",
-      method: "PATCH",
-      recordId: main.offer.id,
-      data: { variant: "hidden" },
-    },
+    storeId: store.id,
+    offerId: main.offer.id,
+    data: { variant: "hidden" },
     options: seller.options,
   });
   await expect(
@@ -981,16 +1003,14 @@ it("quotes the same contractor services for guests and buyers across two SKUs of
   const a = await actor("seller-a");
   const b = await actor("seller-b");
   const buyer = await actor("buyer");
-  const storeA = await create(
-    ecommerceModuleStoreApi,
-    { slug: `issue414-store-a-${suffix}`, title: { en: "Store A" } },
-    a.options,
-  );
-  const storeB = await create(
-    ecommerceModuleStoreApi,
-    { slug: `issue414-store-b-${suffix}`, title: { en: "Store B" } },
-    b.options,
-  );
+  const storeA = await createStore(a, {
+    slug: `issue414-store-a-${suffix}`,
+    title: { en: "Store A" },
+  });
+  const storeB = await createStore(b, {
+    slug: `issue414-store-b-${suffix}`,
+    title: { en: "Store B" },
+  });
   const rub = await create(billingModuleCurrencyApi, {
     slug: `issue414-rub-${suffix}`,
     title: "RUB",
@@ -1063,23 +1083,19 @@ it("quotes the same contractor services for guests and buyers across two SKUs of
     [deliveryA, assemblyA],
     [deliveryB, assemblyB],
   ] as const) {
-    await create(
-      ecommerceModuleStoresToProductsToStoresToProductsApi,
-      {
-        sourceStoresToProductsId: mainA.offer.id,
-        targetStoresToProductsId: delivery.offer.id,
-        variant: "delivery",
-      },
-      a.options,
+    await linkService(
+      a,
+      storeA.id,
+      mainA.offer.id,
+      delivery.offer.id,
+      "delivery",
     );
-    await create(
-      ecommerceModuleStoresToProductsToStoresToProductsApi,
-      {
-        sourceStoresToProductsId: mainA.offer.id,
-        targetStoresToProductsId: assembly.offer.id,
-        variant: "add-on",
-      },
-      a.options,
+    await linkService(
+      a,
+      storeA.id,
+      mainA.offer.id,
+      assembly.offer.id,
+      "add-on",
     );
   }
   const destination = {
@@ -1491,11 +1507,9 @@ it("allows direct Product CRUD for admin, denies a buyer and creates no owner or
 
 it("retains held-stock checks on the scoped seller operation", async () => {
   const admin = await adminActor("catalogue-stock-admin");
-  const store = await create(
-    ecommerceModuleStoreApi,
-    { slug: `issue414-raw-admin-${suffix}` },
-    admin.options,
-  );
+  const store = await createStore(admin, {
+    slug: `issue414-raw-admin-${suffix}`,
+  });
   const currency = await create(billingModuleCurrencyApi, {
     slug: `issue414-raw-admin-currency-${suffix}`,
     title: "Admin test currency",
@@ -1557,15 +1571,12 @@ it("retains held-stock checks on the scoped seller operation", async () => {
     },
   );
   const mutate = (number: string) =>
-    rbacModuleSubjectApi.ecommerceModuleCatalogMutation({
+    rbacModuleSubjectApi.ecommerceModuleCatalogAttributeUpdate({
       id: admin.id,
       options: admin.options,
-      data: {
-        entity: "attributes",
-        method: "PATCH",
-        recordId: stock!.id,
-        data: { number },
-      },
+      storeId: store.id,
+      attributeId: stock!.id,
+      data: { number },
     });
   await expect(mutate("1")).rejects.toThrow("outstanding reservations");
   await mutate("2");

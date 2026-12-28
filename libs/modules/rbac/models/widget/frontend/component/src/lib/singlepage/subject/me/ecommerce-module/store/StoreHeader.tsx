@@ -1,3 +1,4 @@
+import { storeMembership } from "./store-membership";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
 import type {
   ICrmWorkspaceStore,
@@ -27,7 +28,7 @@ interface IStoreHeaderProps {
   ecommerceModuleStore?: IEcommerceModuleStore;
   section: TStoreSection;
   directory?: TStoreCatalogDirectoryKind;
-  access?: Pick<ICrmWorkspaceStore, "canManageCatalog" | "canManageTasks">;
+  access?: Pick<ICrmWorkspaceStore, "variants">;
 }
 
 export function StoreHeader({
@@ -41,14 +42,13 @@ export function StoreHeader({
   access,
 }: IStoreHeaderProps) {
   const ru = language === "ru";
+  const { owner, manager } = storeMembership(access);
   const links = [
     {
       section: "overview",
       label: ru ? "Обзор" : "Overview",
       Icon: LayoutDashboard,
-      show: Boolean(
-        access && (access.canManageCatalog || access.canManageTasks !== false),
-      ),
+      show: manager,
     },
     {
       section: "products",
@@ -60,19 +60,19 @@ export function StoreHeader({
       section: "orders",
       label: ru ? "Заказы" : "Orders",
       Icon: ShoppingBag,
-      show: access?.canManageTasks === true,
+      show: manager,
     },
     {
       section: "customers",
       label: ru ? "Клиенты" : "Customers",
       Icon: ContactRound,
-      show: access?.canManageTasks === true,
+      show: manager,
     },
     {
       section: "employees",
       label: ru ? "Сотрудники" : "Employees",
       Icon: Users,
-      show: Boolean(access && access.canManageTasks !== false),
+      show: manager,
     },
     {
       section: "tasks",
@@ -84,7 +84,7 @@ export function StoreHeader({
       section: "funnels",
       label: ru ? "Воронки" : "Funnels",
       Icon: Workflow,
-      show: Boolean(access && access.canManageTasks !== false),
+      show: manager,
     },
     {
       section: "wallets",
@@ -96,7 +96,7 @@ export function StoreHeader({
       section: "settings",
       label: ru ? "Настройки" : "Settings",
       Icon: Settings,
-      show: access?.canManageCatalog,
+      show: owner,
     },
   ] as const;
 

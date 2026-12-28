@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import {
   StoreSection,
   type IStoreSectionContentProps,
@@ -32,7 +33,7 @@ export function ClientComponent({
             key={rbacSubjectId}
             actor={session.access.subject}
             canManageProviderKey={Boolean(
-              session.access.store.canManageProviderSettings,
+              storeMembership(session.access.store).owner,
             )}
             subjectId={rbacSubjectId}
             storeId={session.access.store.id}

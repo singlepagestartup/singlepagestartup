@@ -28,25 +28,37 @@ function discussionPath(language: string, chatId: string, threadId: string) {
 
 function OpenDiscussion(props: IOpenDiscussionProps) {
   const router = useRouter();
-  const mutation = api.changeCustomerWork();
+  const enter = api.enterCustomerOrderDiscussion();
+  const openCart = api.openCustomerCartDiscussion();
+  const isPending = enter.isPending || openCart.isPending;
   const operationKey = useRef<string | undefined>(undefined);
   const [error, setError] = useState(false);
   const ru = props.language === "ru";
 
   async function open() {
-    if (mutation.isPending) return;
+    if (isPending) return;
     setError(false);
     operationKey.current ??= crypto.randomUUID();
     try {
-      const result = await mutation.mutateAsync({
-        id: props.subjectId,
-        data: {
-          ...props.target,
-          operationKey: operationKey.current,
-          orderId: props.orderId,
-          storeId: props.storeId,
-        },
-      });
+      const scope = {
+        operationKey: operationKey.current,
+        orderId: props.orderId,
+        storeId: props.storeId,
+      };
+      const result =
+        props.target.operation === "enter-order-discussion"
+          ? await enter.mutateAsync({
+              id: props.subjectId,
+              data: { ...scope, taskId: props.target.taskId },
+            })
+          : await openCart.mutateAsync({
+              id: props.subjectId,
+              data: {
+                ...scope,
+                productId: props.target.productId,
+                offerId: props.target.offerId,
+              },
+            });
       if (props.canOpenDiscussion()) {
         props.onDiscussionOpen?.();
         router.push(
@@ -64,10 +76,10 @@ function OpenDiscussion(props: IOpenDiscussionProps) {
         type="button"
         variant={props.buttonVariant}
         className="min-h-11 w-full rounded-xl"
-        disabled={mutation.isPending}
+        disabled={isPending}
         onClick={() => void open()}
       >
-        {mutation.isPending
+        {isPending
           ? ru
             ? "Открываем обсуждение…"
             : "Opening discussion…"

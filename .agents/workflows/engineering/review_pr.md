@@ -460,6 +460,41 @@ scoped exception. An unanswered evidence question remains open. Passing tests,
 an import scan or a reply in the review thread do not resolve a verified
 architectural finding.
 
+### Management by relationship, reading by audience
+
+Apply [Управление по принадлежности, чтение по аудитории](../../contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience)
+to **every changed reader and action**, including callers, exports, previews,
+jobs and custom Startup implementations. Record the actor, method, path,
+effective Permission and role links, required stored relations, released
+fields or side effects, and cache scope. Trace a denial as well as a success.
+Mark confirmed violations **Changes requested**. State which actor can read
+or change which record, or which public reader loses caching. Request missing
+behavioral evidence when a required boundary remains unverified.
+
+- **Public reads.** Follow the model or relation SDK to its direct API and
+  global Permission. Reject a login requirement, Subject proxy or blanket
+  `no-store` added for public content. Inspect guest HTML, metadata, counts,
+  populated results and file URLs. A public article must not contain paid text.
+- **Audience.** Compare exact record grants with wider templates, archived
+  assignments and installed seed data. Test the placement, widget, nested
+  relation and bytes independently. A reader who bought a subscription can
+  read the selected block but cannot edit it or another author's publication.
+  Warm the guest and signed-in caches, revoke and verify after revalidation.
+- **Management.** Require the current relationship to the actual parent.
+  Reject a branch that treats a read Permission, a product role, a creator ID,
+  an admin flag or a supplied foreign key as the management relationship.
+  Confirm the caller cannot move the same product to a second store by adding
+  a SKU, even if they own both stores. Test a second SKU in the original store.
+- **Participation.** Trace [the paid service example](../../../libs/modules/rbac/README.md#paid-service-example)
+  from checkout to delivery. Try exchanging the thread, stage, message and
+  artifact IDs between orders. Check that the buyer cannot edit a funnel, a
+  previous assignee cannot submit the next stage and a second buyer cannot read
+  the first buyer's messages or files. Verify a legitimate reply and download.
+- **Independent operations.** Check actual HTTP verbs, SDK methods, route
+  middleware, effective services and overrides. Two URLs that still dispatch
+  arbitrary commands by body have the same defect as one URL. After a denied
+  write verify the record, events, billing and grants are unchanged.
+
 ### Subject action routes
 
 Apply [One action, one route, one Permission](../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
@@ -477,9 +512,8 @@ middleware, handler and service selected after Startup overrides.
   For store management trace the signed-in Subject, the active `owner` link
   and the link to the requested child. Check a second owner, a former creator,
   a foreign store and a store with no owners. Flag generated management roles,
-  per-child grants or access that survives through a creator link. A seller
-  listing another store's product can edit its own offer. Verify separately
-  who controls the shared product. For subscriptions trace the purchased
+  per-child grants or access that survives through a creator link. For
+  subscriptions trace the purchased
   role and its read permissions and verify that editing still requires ownership.
 - Follow a denied request into the rendered section. Reject new API flags,
   action lists and extra queries whose purpose is to hide frontend controls.

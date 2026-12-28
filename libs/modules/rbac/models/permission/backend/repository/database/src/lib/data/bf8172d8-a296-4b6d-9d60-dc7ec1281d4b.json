@@ -1,9 +1,10 @@
 {
   "id": "bf8172d8-a296-4b6d-9d60-dc7ec1281d4b",
   "createdAt": "2026-12-21T08:42:40.309Z",
-  "updatedAt": "2026-12-21T08:42:40.309Z",
+  "updatedAt": "2026-12-28T00:22:12.830Z",
   "variant": "default",
   "type": "HTTP",
   "method": "POST",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/provider-connections"
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/provider-connections",
+  "deletedAt": "2026-12-28T00:22:12.830Z"
 }

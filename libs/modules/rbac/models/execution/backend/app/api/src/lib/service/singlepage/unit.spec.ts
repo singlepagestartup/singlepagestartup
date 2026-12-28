@@ -3187,7 +3187,39 @@ it.each(["revoke", "rotate"] as const)(
           ) => Object.assign(connection, changes),
         },
         subjectsToEcommerceModuleStores: {
-          find: async () => [{ subjectId: ownerId }],
+          lockMemberships: async () => {},
+          find: async ({
+            params,
+          }: {
+            params: { filters: { and: { column: string; value: unknown }[] } };
+          }) => {
+            const requested = params.filters.and.find(
+              ({ column }) => column === "subjectId",
+            )?.value;
+            if (requested === ownerId)
+              return [
+                {
+                  subjectId: ownerId,
+                  ecommerceModuleStoreId: storeId,
+                  variant: "owner",
+                },
+              ];
+            if (requested === subjectId)
+              return [
+                {
+                  subjectId,
+                  ecommerceModuleStoreId: storeId,
+                  variant: "crm-agent",
+                },
+              ];
+            return [
+              {
+                subjectId: ownerId,
+                ecommerceModuleStoreId: storeId,
+                variant: "owner",
+              },
+            ];
+          },
         },
         action: { create: async () => ({ id: "audit" }) },
         subjectsToActions: { create: jest.fn() },
@@ -3222,12 +3254,12 @@ it.each(["revoke", "rotate"] as const)(
         connectionId: connection.id,
         expectedVersion: pin,
       };
-      await providers.change(
-        ownerId,
-        operation === "revoke"
-          ? { ...command, operation }
-          : { ...command, operation, secret: "synthetic-replacement-key" },
-      );
+      if (operation === "revoke") await providers.revoke(ownerId, command);
+      else
+        await providers.rotate(ownerId, {
+          ...command,
+          secret: "synthetic-replacement-key",
+        });
       expect(connection.version).not.toBe(pin);
       expect(connection.active).toBe(operation === "rotate");
       const internals = service as unknown as {
