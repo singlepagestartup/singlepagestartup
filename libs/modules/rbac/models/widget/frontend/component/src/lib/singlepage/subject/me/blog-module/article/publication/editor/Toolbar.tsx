@@ -71,19 +71,10 @@ export function Toolbar({
   return (
     <aside
       aria-label={text.articleControls}
-      className="grid min-w-0 gap-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
+      className="grid min-w-0 gap-4 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-full lg:-mt-8 lg:max-h-dvh lg:w-[19.2rem] lg:overflow-y-auto lg:py-8"
     >
       <div className="min-w-0 rounded-3xl border border-border bg-card">
         <div className="grid min-w-0 gap-3 p-4 lg:px-5">
-          {articleHref && (
-            <Link
-              href={articleHref}
-              className="inline-flex min-h-9 items-center justify-between gap-2 rounded-md text-sm font-medium hover:underline focus-visible:outline-ring"
-            >
-              {text.openArticle}
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-            </Link>
-          )}
           <div className="grid min-w-0 gap-2">
             <h3 className="text-sm font-semibold">{text.publicationStatus}</h3>
             <RadioGroup
@@ -193,7 +184,19 @@ export function Toolbar({
             <Eye aria-hidden="true" className="size-4" />
             {preview ? text.returnToEditor : text.previewArticle}
           </Button>
-          <Button type="submit" className="min-h-10" disabled={pending}>
+          {articleHref && (
+            <Button asChild variant="outline" className="min-h-10 gap-2">
+              <Link href={articleHref}>
+                <ArrowUpRight aria-hidden="true" className="size-4" />
+                {text.openArticle}
+              </Link>
+            </Button>
+          )}
+          <Button
+            type="submit"
+            className={articleHref ? "min-h-10 sm:col-span-full" : "min-h-10"}
+            disabled={pending}
+          >
             {pending
               ? text.saving
               : locked

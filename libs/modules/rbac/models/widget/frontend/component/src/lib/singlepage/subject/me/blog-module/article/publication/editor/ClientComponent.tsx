@@ -1224,7 +1224,8 @@ function Editor({
 
   return (
     <form
-      className="grid min-w-0 grid-cols-1 items-start gap-8 pb-20 lg:grid-cols-[minmax(0,1fr)_19.2rem] lg:gap-10"
+      data-slot="content-with-sidebar"
+      className="grid min-w-0 grid-cols-1 items-start pb-20 max-lg:gap-8 lg:col-span-full lg:row-span-full lg:grid-cols-subgrid lg:grid-rows-subgrid"
       data-module="blog"
       data-model={detail ? "article" : undefined}
       data-id={detail?.id}
@@ -1323,7 +1324,7 @@ function Editor({
         }
       />
 
-      <div className="mx-auto w-full min-w-0 max-w-[54rem] lg:col-start-1 lg:row-start-1 lg:mx-0">
+      <div className="mx-auto w-full min-w-0 max-w-[54rem] lg:col-start-1 lg:row-start-2 lg:mx-0">
         <div className="mb-3">
           <LanguageSwitch
             language={language}

@@ -17,12 +17,14 @@ export function Component(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn(
         "mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8",
+        // A two-column child shares the heading row so its sidebar can start beside the heading.
+        "lg:has-[>div>[data-slot=content-with-sidebar]]:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-10",
         props.data.className,
         props.className,
       )}
     >
       {title || subtitle || props.data.description?.[language] ? (
-        <header className="min-w-0 space-y-3">
+        <header className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1 lg:z-10">
           {title ? (
             <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               {title}
@@ -42,7 +44,9 @@ export function Component(props: IComponentPropsExtended) {
           ) : null}
         </header>
       ) : null}
-      <div className="min-w-0 w-full">{props.children}</div>
+      <div className="w-full min-w-0 lg:has-[>[data-slot=content-with-sidebar]]:contents">
+        {props.children}
+      </div>
     </section>
   );
 }
