@@ -47,6 +47,19 @@ Keep existing project overrides when regenerating a model or relation.
   Use `findByIdPopulate` for a deeply populated record and `findPopulate`
   for a populated collection when one is needed. Declare the full result
   type in SDK Model before implementing either reader.
+- Name a scoped read after the resource path. Start with the owning module
+  and model. Append `FindById` after each model selected by ID and `Find`
+  for a collection. Include a module name at each change of domain. For
+  example, `ecommerceModuleStoreFindByIdOrderFind` lists the orders of one
+  store. `ecommerceModuleStoreFindByIdOrderFindById` reads one of those orders.
+  `ecommerceModuleStoreFindByIdCrmModuleTaskFind` lists that store's CRM tasks.
+  Expose each operation directly on both Subject SDKs. Give each path ID a
+  required prop. Keep filters, search and pagination in `params`. A slug
+  filter on a collection still returns a collection.
+- Export each write schema and its input and result types from the owning
+  SDK Model. Import the named schema in the handler and the server SDK.
+  A shared mutation helper can infer its types from the supplied operation.
+  Keep unrelated schemas out of a shared workspace command object.
 - Implement `populate` in the owning services. Follow the declared relations
   down through the services that own the next records. Define the fields,
   leaves, pagination and cycle boundaries explicitly. For a single record,

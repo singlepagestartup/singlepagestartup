@@ -3,7 +3,7 @@
 import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreMembership } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 import { hasStatus } from "../../../../../../subject-me-crm-module-store-workspace/view-model";
 import { storeList } from "../../../../../../subject-me-crm-module-store-workspace/primitives";
@@ -18,7 +18,7 @@ import { localizedText } from "../../products/view-model";
 interface ICustomerDetailProps {
   subjectId: string;
   customerId: string;
-  store: ICrmWorkspaceStore;
+  store: IStoreMembership;
   language: string;
 }
 
@@ -28,9 +28,10 @@ function CustomerDetailReader({
   store,
   language,
 }: ICustomerDetailProps) {
-  const reading = subjectApi.crmWorkspace.useCustomer({
+  const reading = subjectApi.ecommerceModuleStoreFindByIdCustomerFindById({
     id: subjectId,
-    params: { storeId: store.id, customerId },
+    ecommerceModuleStoreId: store.id,
+    customerId,
   });
   return (
     <CustomerDetailView
@@ -44,7 +45,9 @@ function CustomerDetailReader({
 }
 
 interface ICustomerDetailViewProps extends ICustomerDetailProps {
-  reading: ReturnType<typeof subjectApi.crmWorkspace.useCustomer>;
+  reading: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCustomerFindById
+  >;
 }
 
 function CustomerDetailView({

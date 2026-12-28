@@ -174,7 +174,7 @@ it.each([
     const taskLinks = jest.fn().mockResolvedValue({ crmModuleTaskId: "task" });
     const service = new ProviderConnections({
       findById: jest.fn().mockResolvedValue({ variant: "agent" }),
-      crmWorkspace: { employees: { scopeForChat } },
+      storeEmployees: { scopeForChat },
       customerWork: {
         workFunding: async () => ({
           payer: payer === "customer" ? "customer" : "store-owner",
@@ -478,11 +478,9 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
   );
   const credentialForDispatch = jest.fn();
   const service = new ProviderConnections({
-    crmWorkspace: {
-      employees: {
-        agentProfile,
-        name: (profile: { adminTitle: string }) => profile.adminTitle,
-      },
+    storeEmployees: {
+      agentProfile,
+      name: (profile: { adminTitle: string }) => profile.adminTitle,
     },
     module: {
       identity: {

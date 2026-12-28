@@ -7,8 +7,8 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
-  ICrmWorkspaceCustomer,
-  ICrmWorkspaceStore,
+  IStoreCustomer,
+  IStoreMembership,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Component as StoreManagementTable } from "@sps/shared-frontend-components/singlepage/store-management-table";
 import type { IStoreTableParams } from "@sps/shared-frontend-components/singlepage/store-management-table/interface";
@@ -20,7 +20,7 @@ import { storeCustomerHref } from "../paths";
 import { localizedText } from "../products/view-model";
 
 interface ICustomerRowProps {
-  customer: ICrmWorkspaceCustomer;
+  customer: IStoreCustomer;
   language: string;
   storeSlug: string;
 }
@@ -68,16 +68,17 @@ function CustomerList({
   language,
   deniedMessage,
 }: {
-  store: ICrmWorkspaceStore;
+  store: IStoreMembership;
   subjectId: string;
   language: string;
   deniedMessage: string;
 }) {
   const ru = language === "ru";
   function useCustomersPage({ offset, limit, search }: IStoreTableParams) {
-    const result = subjectApi.crmWorkspace.useCustomers({
+    const result = subjectApi.ecommerceModuleStoreFindByIdCustomerFind({
       id: subjectId,
-      params: { storeId: store.id, offset, limit, ...(search && { search }) },
+      ecommerceModuleStoreId: store.id,
+      params: { offset, limit, ...(search && { search }) },
     });
     return { ...result, denied: hasStatus(result.error, 401, 403) };
   }
@@ -103,7 +104,7 @@ function CustomerList({
           <span>{ru ? "Заказы" : "Orders"}</span>
         </div>
       }
-      renderRow={(customer: ICrmWorkspaceCustomer) => (
+      renderRow={(customer: IStoreCustomer) => (
         <CustomerRow
           key={customer.subjectId}
           customer={customer}

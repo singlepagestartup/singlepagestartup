@@ -1389,7 +1389,7 @@ it("accepts buyer handoffs only while a store manager can take an AI-owned task"
   let managerAvailable = false;
   const service = new Service({
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
-    crmWorkspace: {
+    taskChat: {
       hasHandoffManager: async (storeId: string, customerId: string) =>
         managerAvailable &&
         storeId === task.storeId &&
@@ -1797,12 +1797,12 @@ it("resolves the exact product on each question independently of other cards, re
             : [],
       },
     },
-    crmWorkspace: {
+    taskChat: {
       canParticipateInChat: staffAccess,
       hasHandoffManager: async () => false,
-      employees: {
-        employee: async () => ({ id: assigneeId, profileId: consultantId }),
-      },
+    },
+    storeEmployees: {
+      employee: async () => ({ id: assigneeId, profileId: consultantId }),
     },
     repository: { withSubjectLock: jest.fn(async (_, callback) => callback()) },
     workspaceRead: {
@@ -2380,7 +2380,7 @@ it("reuses a cart with the delivery in the approved quote and rejects changed te
   const service = new Service({
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     repository: { withSubjectLock: jest.fn(async (_, run) => run()) },
-    crmWorkspace: { hasHandoffManager: async () => false },
+    taskChat: { hasHandoffManager: async () => false },
     module: {
       subjectsToEcommerceModuleStores: {
         get findWithCustomers() {

@@ -316,11 +316,11 @@ it.each([
   ["GET", subject + "/file-storage-module/files/" + recordId + "/content"],
   ["HEAD", subject + "/file-storage-module/files/" + recordId + "/content"],
   ["POST", subject + "/blog-module/articles"],
-  ["GET", subject + "/crm-module/workspace/orders"],
+  ["GET", subject + "/ecommerce-module/stores/" + recordId + "/orders"],
   [
     "POST",
     subject +
-      "/crm-module/workspace/stores/22222222-2222-4222-8222-222222222222/employees",
+      "/ecommerce-module/stores/22222222-2222-4222-8222-222222222222/employees",
   ],
   ["GET", "/api/host/pages/find-by-url"],
   ["GET", "/api/host/pages/content"],

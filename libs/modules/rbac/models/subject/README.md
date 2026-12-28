@@ -48,7 +48,7 @@ and the [paid service example](../../README.md#paid-service-example).
 | Client operation         | Upgrade                                                                                                                                                                                                                                            |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Seller catalogue and CRM | Replace `catalogue-mutations` and `workspace/command` with the scoped method for the store and target. Keep the existing `owner` links. Send the revision on stage and settings edits.                                                             |
-| Order fulfillment        | Use the store workspace route with the order and task IDs. Keep the existing operation key on retries.                                                                                                                                             |
+| Order fulfillment        | Use `…/stores/:storeId/orders/:orderId/crm-module/tasks/:taskId/fulfillment`. Keep the existing operation key on retries.                                                                                                                          |
 | Buyer and storefront     | Move each operation to its own conversation, order, offer or task path. Keep the caller’s session, file order and operation key.                                                                                                                   |
 | Provider credentials     | Select the operator or store route and the specific agent, connection and execution. Preserve the expected credential version.                                                                                                                     |
 | Personal chat            | The existing `user` role can create a chat, change its settings, invite or remove members, search for people or agents, read the cover and delete the chat. Each operation still checks the current relationships.                                 |
@@ -1627,10 +1627,76 @@ Enable `rbac-module-subjects-check` to resume interrupted Order processing
 and `notification-module-topics-send-all` to [dispatch queued messages](../../../notification/models/notification/README.md)
 after a restart.
 
+## Store and order reads
+
+Use the Subject SDK from the client or server reader. The URL starts with
+`/api/rbac/subjects/:id/ecommerce-module/stores`. The signed-in Subject
+selects a store through their active link. The server verifies each child
+against that store, even when the caller manages several stores.
+
+| SDK method                                      | GET suffix after `stores`    | Result                                                |
+| ----------------------------------------------- | ---------------------------- | ----------------------------------------------------- |
+| `ecommerceModuleStoreFind`                      | empty                        | Accessible stores, optionally filtered by `storeSlug` |
+| `ecommerceModuleStoreFindById`                  | `/:storeId`                  | One store and the caller's membership                 |
+| `ecommerceModuleStoreFindByIdOrderFind`         | `/:storeId/orders`           | One page of orders and the total                      |
+| `ecommerceModuleStoreFindByIdOrderFindById`     | `/:storeId/orders/:orderId`  | One order with its items, customers and linked tasks  |
+| `ecommerceModuleStoreFindByIdCrmModuleTaskFind` | `/:storeId/crm-module/tasks` | A page of tasks visible to this caller                |
+
+A client reader for the orders table can pass the page and search separately
+from the IDs. The detail reader uses the order ID from the selected row.
+
+```tsx
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+
+const scope = { id: subjectId, ecommerceModuleStoreId: storeId };
+const orders = subjectApi.ecommerceModuleStoreFindByIdOrderFind({
+  ...scope,
+  params: { offset, limit, search },
+});
+```
+
+```tsx
+const order = subjectApi.ecommerceModuleStoreFindByIdOrderFindById({
+  id: subjectId,
+  ecommerceModuleStoreId: storeId,
+  ecommerceModuleOrderId: orderId,
+});
+```
+
+Each call makes a single request. A route Permission can restrict the
+list independently of the detail. A missing store link denies the read
+with HTTP 403. An order from a different store returns HTTP 404. Repeating
+a path ID in the query returns HTTP 422.
+
+For the other operations, see the [Subject API paths](./sdk/model/src/lib/paths.yaml).
+Store actions use the same parent IDs. A task conversation continues under
+`/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId`.
+
+Store writes have their own input schemas and result types. For example,
+the server SDK takes the store and order IDs in the operation's `data`.
+It uses those IDs to build the URL and sends only the other fields in
+the body. Keep the existing session options when making this call.
+
+```ts
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import type { IStoreOpenOrderWorkInput } from "@sps/rbac/models/subject/sdk/model";
+
+const data: IStoreOpenOrderWorkInput = { storeId, orderId };
+const work = await subjectApi.ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen({
+  id: subjectId,
+  options,
+  data,
+});
+```
+
+When migrating custom handlers, import the schema for the action directly.
+For example, `storeOpenOrderWorkSchema` validates this input and
+`IStoreOpenOrderWorkResult` describes its response.
+
 ## Store overview
 
 A store owner, CRM manager or CRM finance manager can read the store totals with
-`crmWorkspace.overview({ id, params: { storeId } })`. The API counts each
+`ecommerceModuleStoreFindByIdOverview({ id, ecommerceModuleStoreId: storeId })`. The API counts each
 visible product once and uses the same placed-order rule as the store’s order
 list. The task total includes open and closed tasks whose primary funnel belongs
 to the store. Employee training tasks are excluded.
@@ -1638,12 +1704,12 @@ to the store. Employee training tasks are excluded.
 ## CRM stage revisions
 
 When saving a stage, pass the current funnel revision as `expectedRevision`.
-Use `crmWorkspace.createFunnelStage` for a new stage and
-`crmWorkspace.updateFunnelStage` for an existing stage. The API checks that
+Use `ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate` for a new stage and
+`ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate` for an existing stage. The API checks that
 the URL identifies the same stage as `data.stage.id`.
 
-`crmWorkspace.deleteFunnelStage` sends a DELETE request to
-`/api/rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/funnels/{funnelId}/stages/{stageId}`.
+`ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete` sends a DELETE request to
+`/api/rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/funnels/{funnelId}/stages/{stageId}`.
 Pass `expectedRevision` and the optional destination `targetStageId` in the
 query string. The API checks the revision while holding the funnel lock.
 A conflict returns 409. Reload the funnel before retrying.

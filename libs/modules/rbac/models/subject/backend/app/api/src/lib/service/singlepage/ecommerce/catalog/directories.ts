@@ -1,4 +1,4 @@
-import { catalogAccess } from "../../crm/workspace";
+import { catalogAccess } from "../../ecommerce/store/access";
 import { route as attributeKeysRoute } from "@sps/ecommerce/models/attribute-key/sdk/model";
 import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
 import { route as categoriesRoute } from "@sps/ecommerce/models/category/sdk/model";
@@ -26,7 +26,10 @@ export class Service {
       id: storeId,
     });
     const [access] = store
-      ? await this.subject.crmWorkspace.stores(subjectId, store.slug)
+      ? await this.subject.ecommerceModuleStoreFind.execute(
+          subjectId,
+          store.slug,
+        )
       : [];
     if (access?.id !== storeId) {
       throw new Error("Permission error. Store catalog access is required");

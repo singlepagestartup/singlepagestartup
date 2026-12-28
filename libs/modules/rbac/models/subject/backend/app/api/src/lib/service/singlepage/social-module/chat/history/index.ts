@@ -15,7 +15,7 @@ export type ChatHistorySubject = SubjectServiceDependencies<
   | "repository"
   | "customerWork"
   | "protectedContent"
-  | "crmWorkspace"
+  | "taskChatSettings"
 >;
 
 export class Service {

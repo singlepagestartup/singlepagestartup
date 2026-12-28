@@ -4,7 +4,7 @@ import type {
   TEvidenceKind,
 } from "@sps/crm/models/funnel/sdk/model";
 import type {
-  ICrmWorkspaceParticipant,
+  IStoreParticipant,
   ICrmWorkspaceTask,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { TaskActions } from "./primitives";
@@ -74,7 +74,7 @@ export const evidenceLabels: Record<TEvidenceKind, string> = {
   "order-created": "Заказ создан",
 };
 
-export function assigneeOptionGroups(people: ICrmWorkspaceParticipant[]) {
+export function assigneeOptionGroups(people: IStoreParticipant[]) {
   return [
     {
       label: "ИИ-сотрудники",

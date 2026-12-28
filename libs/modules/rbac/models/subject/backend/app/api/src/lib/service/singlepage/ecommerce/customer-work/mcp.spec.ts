@@ -70,10 +70,8 @@ function fixture() {
     .fn()
     .mockResolvedValue({ id: "agent-connection", version: "version" });
   const service = new Service({
-    crmWorkspace: {
-      employees: {
-        employee: async () => ({ id: "agent", profileId: "profile" }),
-      },
+    storeEmployees: {
+      employee: async () => ({ id: "agent", profileId: "profile" }),
     },
     providerConnections: { activeAgentConnection },
     messageDelivery: { scope: messageScope },

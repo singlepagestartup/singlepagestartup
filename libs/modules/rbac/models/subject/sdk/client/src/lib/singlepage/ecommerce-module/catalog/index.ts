@@ -148,9 +148,9 @@ export function offerCreate(props: IOfferCreateProps = {}) {
             `${productRoute}/count`,
             `${offerRoute}/count`,
             `${route}/${variables.id}/ecommerce-module/catalogue-context`,
-            `${route}/${variables.id}/crm-module/workspace/overview`,
-            `${route}/${variables.id}/crm-module/workspace/options`,
-            `${route}/${variables.id}/crm-module/workspace/stores`,
+            `${route}/${variables.id}/ecommerce-module/stores`,
+            `${route}/${variables.id}/ecommerce-module/stores/${data.offer.storeId}/overview`,
+            `${route}/${variables.id}/ecommerce-module/stores/${data.offer.storeId}/crm-module/task-options`,
           ].includes(String(query.queryKey[0])) ||
           query.queryKey[0] ===
             storeProductsRoute(variables.id, data.offer.storeId),
@@ -464,10 +464,7 @@ function useCatalogWrite<
             key.startsWith(base + "/ecommerce-module/stores/") ||
             key === base + "/ecommerce-module/catalogue-context" ||
             (["stores", "products", "stores-to-products"].includes(entity) &&
-              [
-                base + "/crm-module/workspace/stores",
-                base + "/crm-module/workspace/overview",
-              ].includes(key))
+              key === base + "/ecommerce-module/stores")
           );
         },
       });

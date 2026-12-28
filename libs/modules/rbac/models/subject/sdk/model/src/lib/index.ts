@@ -63,7 +63,15 @@ export * from "./telegram-personal-ai-agent";
 export * from "./telegram-command-topic";
 
 export * from "./token-revocation";
+export * from "./store";
+export * from "./store-order";
+export * from "./store-customer";
+export * from "./store-employee";
+export * from "./store-task-options";
 export * from "./crm-workspace";
+export * from "./store-funnel";
+export * from "./store-task";
+export * from "./ecommerce-store-paths";
 
 export * from "./attached-product";
 export * from "./customer-work";

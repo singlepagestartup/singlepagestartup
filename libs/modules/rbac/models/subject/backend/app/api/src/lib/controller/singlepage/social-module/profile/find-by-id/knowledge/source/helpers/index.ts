@@ -88,7 +88,7 @@ export async function resolveKnowledgeSourceScope(
   if (!chat || chat.variant === "hidden")
     throw new Error("Not Found error. Chat is unavailable");
   if (chat.variant === "store-employee") {
-    const scope = await props.service.crmWorkspace.employees.scopeForChat(
+    const scope = await props.service.storeEmployees.scopeForChat(
       props.subjectId,
       chat,
     );

@@ -229,19 +229,18 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     createStoreRevenueAccount: (input: unknown) => mockWalletWrite(input),
     endStoreWalletAssignment: (input: unknown) => mockWalletWrite(input),
     assignStoreWallet: (input: unknown) => mockWalletWrite(input),
-    crmWorkspace: {
-      useStores: jest.fn(),
-      useOverview: jest.fn(),
-      useOptions: jest.fn(),
-      useEmployees: jest.fn(),
-      useEmployee: jest.fn(),
-      useOrder: jest.fn(),
-      useTasks: jest.fn(),
-      useCreateEmployee: jest.fn(),
-      useSetEmployeeWorkWallet: jest.fn(),
-      useOpenEmployeeChat: jest.fn(),
-      useCreateEmployeeThread: jest.fn(),
-    },
+    ecommerceModuleStoreFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdOverview: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskOptions: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFind: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdOrderFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFind: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeCreate: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate:
+      jest.fn(),
     providerConnections: jest.fn(),
     useSubjectProviderConnection: jest.fn(() => ({
       data: { connections: [] },
@@ -259,7 +258,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 
-const workspace = jest.mocked(subjectApi.crmWorkspace);
+const subject = jest.mocked(subjectApi);
 const catalog = jest.mocked(subjectApi.storeProducts);
 const saveStore = jest.fn();
 const providerConnections = jest.mocked(subjectApi.providerConnections);
@@ -319,10 +318,10 @@ const managedProduct: IStoreProduct = {
   ],
 };
 
-function useStoresData(store: typeof ownerStore) {
-  workspace.useStores.mockReturnValue({
-    data: [store],
-  } as ReturnType<typeof workspace.useStores>);
+function useStoreData(store: typeof ownerStore) {
+  subject.ecommerceModuleStoreFindById.mockReturnValue({
+    data: store,
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindById>);
 }
 
 beforeEach(() => {
@@ -337,10 +336,10 @@ beforeEach(() => {
   mockStoreDescription = null;
   mockStoreUpdatedAt = undefined;
   mockStoreEnglishTitle = "Shop";
-  useStoresData(ownerStore);
-  workspace.useOverview.mockReturnValue({
+  useStoreData(ownerStore);
+  subject.ecommerceModuleStoreFindByIdOverview.mockReturnValue({
     data: { productCount: 2, orderCount: 0, taskCount: 37 },
-  } as ReturnType<typeof workspace.useOverview>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdOverview>);
   saveStore.mockReset().mockResolvedValue({ id: "store-1", slug: "shop" });
   jest.mocked(subjectApi.ecommerceModuleCatalogStoreUpdate).mockReturnValue({
     mutateAsync: saveStore,
@@ -368,21 +367,37 @@ beforeEach(() => {
       },
     },
   } as unknown as ReturnType<typeof catalog.useDetail>);
-  workspace.useOptions.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions.mockReturnValue({
     data: { canManageEmployees: true, employees: [], currencies: [] },
-  } as unknown as ReturnType<typeof workspace.useOptions>);
-  workspace.useCreateEmployee.mockReturnValue({
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >);
+  subject.ecommerceModuleStoreFindByIdEmployeeCreate.mockReturnValue({
     mutateAsync: jest.fn(),
-  } as unknown as ReturnType<typeof workspace.useCreateEmployee>);
-  workspace.useSetEmployeeWorkWallet.mockReturnValue({
-    mutateAsync: jest.fn(),
-  } as unknown as ReturnType<typeof workspace.useSetEmployeeWorkWallet>);
-  workspace.useOpenEmployeeChat.mockReturnValue({
-    mutateAsync: jest.fn(),
-  } as unknown as ReturnType<typeof workspace.useOpenEmployeeChat>);
-  workspace.useCreateEmployeeThread.mockReturnValue({
-    mutateAsync: jest.fn(),
-  } as unknown as ReturnType<typeof workspace.useCreateEmployeeThread>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdEmployeeCreate
+  >);
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.mockReturnValue(
+    {
+      mutateAsync: jest.fn(),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen.mockReturnValue(
+    {
+      mutateAsync: jest.fn(),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate.mockReturnValue(
+    {
+      mutateAsync: jest.fn(),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate
+    >,
+  );
   jest
     .mocked(subjectApi.ecommerceModuleOfferCreate)
     .mockReturnValue(
@@ -416,7 +431,11 @@ it("renders the store overview with linked totals and its own navigation", () =>
       filters: { and: [{ column: "slug", method: "eq", value: "shop" }] },
     },
   });
-  expect(workspace.useStores).toHaveBeenCalledWith("owner", "shop", false);
+  expect(subject.ecommerceModuleStoreFindById).toHaveBeenCalledWith({
+    id: "owner",
+    ecommerceModuleStoreId: "store-1",
+    params: { tasks: false },
+  });
   expect(
     screen.getByRole("heading", { level: 1, name: "Лавка" }),
   ).toBeInTheDocument();
@@ -437,9 +456,9 @@ it("renders the store overview with linked totals and its own navigation", () =>
       `${path}${route}`,
     );
   }
-  expect(workspace.useOverview).toHaveBeenCalledWith({
+  expect(subject.ecommerceModuleStoreFindByIdOverview).toHaveBeenCalledWith({
     id: "owner",
-    params: { storeId: "store-1" },
+    ecommerceModuleStoreId: "store-1",
   });
   expect(screen.getByRole("link", { name: "Обзор" })).toHaveAttribute(
     "aria-current",
@@ -463,7 +482,9 @@ it("renders the store overview with linked totals and its own navigation", () =>
   );
   expect(screen.queryByRole("form", { name: "Настройки магазина" })).toBeNull();
   expect(catalog.useList).not.toHaveBeenCalled();
-  expect(workspace.useOptions).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions,
+  ).not.toHaveBeenCalled();
   expect(subjectApi.ecommerceModuleOfferCreate).not.toHaveBeenCalled();
   expect(providerConnections).not.toHaveBeenCalled();
 });
@@ -488,7 +509,7 @@ const assignedWallet = {
 };
 
 it("shows the assigned wallet once and opens a transfer to its exact currency and store", () => {
-  useStoresData(ownerStore);
+  useStoreData(ownerStore);
   mockStoreWallets.mockReturnValue({ data: [assignedWallet] });
   render(<StoreWallets variant={storeWalletsVariant} {...props} />);
   expect(mockStoreWallets).toHaveBeenCalledWith({
@@ -806,9 +827,9 @@ it("reports a denied assignments request without hiding the accounts section", (
 });
 
 it("loads accounts independently of the CRM navigation and retries the failed wallet request", () => {
-  workspace.useStores.mockReturnValue({ isPending: true } as ReturnType<
-    typeof workspace.useStores
-  >);
+  subject.ecommerceModuleStoreFindById.mockReturnValue({
+    isPending: true,
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindById>);
   mockStoreWallets.mockReturnValue({ isPending: true });
   const { rerender } = render(
     <StoreWallets variant={storeWalletsVariant} {...props} />,
@@ -827,7 +848,7 @@ it("loads accounts independently of the CRM navigation and retries the failed wa
 });
 
 it("shows overview totals to a store manager without catalog editing rights", () => {
-  useStoresData({ ...ownerStore, variants: ["crm-manager"] });
+  useStoreData({ ...ownerStore, variants: ["crm-manager"] });
   render(<Overview variant={overviewVariant} {...props} language="en" />);
   expect(screen.getByRole("link", { name: "Orders 0" })).toHaveAttribute(
     "href",
@@ -839,7 +860,7 @@ it("shows overview totals to a store manager without catalog editing rights", ()
 it("keeps store totals private for a visitor", () => {
   mockAuthenticated = false;
   render(<Overview variant={overviewVariant} {...props} />);
-  expect(workspace.useOverview).not.toHaveBeenCalled();
+  expect(subject.ecommerceModuleStoreFindByIdOverview).not.toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith(path + "/products");
   expect(
     screen.queryByRole("region", { name: "Показатели магазина" }),
@@ -848,11 +869,13 @@ it("keeps store totals private for a visitor", () => {
 
 it("shows a retry action when the total request fails", () => {
   const refetch = jest.fn();
-  workspace.useOverview.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdOverview.mockReturnValue({
     isError: true,
     error: new Error("network"),
     refetch,
-  } as unknown as ReturnType<typeof workspace.useOverview>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdOverview
+  >);
   render(<Overview variant={overviewVariant} {...props} />);
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Не удалось загрузить показатели",
@@ -1099,7 +1122,7 @@ it.each([true, false])(
   "keeps store settings read-only without catalog access (authenticated=%s)",
   (authenticated) => {
     mockAuthenticated = authenticated;
-    useStoresData({ ...ownerStore, variants: ["crm-manager"] });
+    useStoreData({ ...ownerStore, variants: ["crm-manager"] });
     render(<Settings variant={settingsVariant} {...props} />);
     expect(
       screen.getByRole("heading", { level: 1, name: "Лавка" }),
@@ -1139,7 +1162,7 @@ it("shows the public catalog anonymously and product creation to the store manag
   mockAuthenticated = false;
   const { unmount } = render(<Products variant={productsVariant} {...props} />);
 
-  expect(workspace.useStores).not.toHaveBeenCalled();
+  expect(subject.ecommerceModuleStoreFindById).not.toHaveBeenCalled();
   const offer = screen
     .getByText("Каталог товара")
     .closest('[data-relation="stores-to-products"]');
@@ -1238,7 +1261,7 @@ it("localizes a product kind and shows each distinct offer price with its curren
 });
 
 it("links to employee details for readers and shows the creation link only to managers", () => {
-  workspace.useEmployees.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFind.mockReturnValue({
     data: {
       items: [
         {
@@ -1256,16 +1279,19 @@ it("links to employee details for readers and shows the creation link only to ma
       ],
       total: 2,
     },
-  } as ReturnType<typeof workspace.useEmployees>);
-  useStoresData({ ...ownerStore, variants: ["crm-manager"] });
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFind>);
+  useStoreData({ ...ownerStore, variants: ["crm-manager"] });
   const { unmount } = render(
     <Employees variant={employeesVariant} {...props} />,
   );
 
-  expect(workspace.useEmployees).toHaveBeenCalledWith({
-    id: "owner",
-    params: { storeId: "store-1", limit: 10, offset: 0 },
-  });
+  expect(subject.ecommerceModuleStoreFindByIdEmployeeFind).toHaveBeenCalledWith(
+    {
+      id: "owner",
+      ecommerceModuleStoreId: "store-1",
+      params: { limit: 10, offset: 0 },
+    },
+  );
   const employee = screen.getByRole("link", { name: "Анна" });
   expect(employee).toHaveAttribute("href", `${path}/employees/employee-1`);
   expect(employee).toHaveAccessibleDescription(
@@ -1288,7 +1314,7 @@ it("links to employee details for readers and shows the creation link only to ma
   ).toBeNull();
   unmount();
 
-  useStoresData(ownerStore);
+  useStoreData(ownerStore);
   render(<Employees variant={employeesVariant} {...props} language="en" />);
   const localizedEmployee = screen.getByRole("link", { name: "Anna" });
   expect(localizedEmployee).toHaveAttribute(
@@ -1309,9 +1335,11 @@ it("navigates to the employee profile after creation", async () => {
     kind: "create-employee",
     data: { id: "employee-new" },
   });
-  workspace.useCreateEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeCreate.mockReturnValue({
     mutateAsync,
-  } as unknown as ReturnType<typeof workspace.useCreateEmployee>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdEmployeeCreate
+  >);
   render(<EmployeeCreate variant={employeeCreateVariant} {...props} />);
 
   fireEvent.change(screen.getByLabelText("Имя сотрудника"), {
@@ -1323,19 +1351,24 @@ it("navigates to the employee profile after creation", async () => {
     expect(mockPush).toHaveBeenCalledWith(`${path}/employees/employee-new`),
   );
   expect(mutateAsync).toHaveBeenCalledWith({
-    storeId: "store-1",
-    name: "Михаил",
-    operationKey: expect.any(String),
+    id: "owner",
+    data: {
+      storeId: "store-1",
+      name: "Михаил",
+      operationKey: expect.any(String),
+    },
   });
 });
 
 it("shows the key for the selected AI employee only to its authorized operator", () => {
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "agent-2", kind: "ai", name: "Иван" },
-  } as ReturnType<typeof workspace.useEmployee>);
-  workspace.useTasks.mockReturnValue({
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockReturnValue({
     data: { items: [] },
-  } as unknown as ReturnType<typeof workspace.useTasks>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
+  >);
   const page = () => (
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1375,7 +1408,7 @@ it("shows the key for the selected AI employee only to its authorized operator",
       ).toBeVisible();
       expect(screen.getByLabelText("Новый API-ключ")).toBeVisible();
 
-      useStoresData({ ...ownerStore, variants: ["crm-manager"] });
+      useStoreData({ ...ownerStore, variants: ["crm-manager"] });
       rerender(page());
       expect(
         screen.queryByRole("region", { name: "API-ключ агента" }),
@@ -1391,12 +1424,18 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
     kind: "set-employee-work-wallet",
     data: { walletId: "agent-usd" },
   });
-  workspace.useSetEmployeeWorkWallet.mockReturnValue({
-    mutateAsync,
-  } as unknown as ReturnType<typeof workspace.useSetEmployeeWorkWallet>);
-  workspace.useTasks.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.mockReturnValue(
+    {
+      mutateAsync,
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockReturnValue({
     data: { items: [] },
-  } as unknown as ReturnType<typeof workspace.useTasks>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
+  >);
   const employee = {
     id: "employee-1",
     name: "Анна",
@@ -1407,12 +1446,14 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
     wallets: { id: string; title: string }[],
     selectedWalletId?: string,
   ) => {
-    workspace.useEmployee.mockReturnValue({
+    subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
       data: {
         ...employee,
         workPayout: { bankStoreId: "bank", wallets, selectedWalletId },
       },
-    } as ReturnType<typeof workspace.useEmployee>);
+    } as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById
+    >);
     return (
       <EmployeeDetail
         variant={employeeDetailVariant}
@@ -1427,8 +1468,11 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      storeId: "store-1",
-      subjectId: employee.id,
+      id: "owner",
+      data: {
+        storeId: "store-1",
+        subjectId: employee.id,
+      },
     }),
   );
   const wallets = [{ id: "agent-usd", title: "Анна USD" }];
@@ -1449,9 +1493,12 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      storeId: "store-1",
-      subjectId: employee.id,
-      walletId: "second-usd",
+      id: "owner",
+      data: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "second-usd",
+      },
     }),
   );
   rerender(show(wallets));
@@ -1460,9 +1507,12 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      storeId: "store-1",
-      subjectId: employee.id,
-      walletId: "agent-usd",
+      id: "owner",
+      data: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "agent-usd",
+      },
     }),
   );
   rerender(show(wallets, "agent-usd"));
@@ -1477,13 +1527,21 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     kind: "open-employee-chat",
     data: { chatId: "chat", threadId: "training-thread" },
   });
-  workspace.useCreateEmployeeThread.mockReturnValue({
-    mutateAsync,
-  } as unknown as ReturnType<typeof workspace.useCreateEmployeeThread>);
-  workspace.useOpenEmployeeChat.mockReturnValue({
-    mutateAsync,
-  } as unknown as ReturnType<typeof workspace.useOpenEmployeeChat>);
-  workspace.useTasks.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate.mockReturnValue(
+    {
+      mutateAsync,
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen.mockReturnValue(
+    {
+      mutateAsync,
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockReturnValue({
     data: {
       items: [
         {
@@ -1495,10 +1553,12 @@ it("keeps current tasks and shows the private chat only when the operator can tr
         },
       ],
     },
-  } as ReturnType<typeof workspace.useTasks>);
-  workspace.useEmployee.mockReturnValue({
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
+  >);
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "employee-1", name: "Анна", kind: "human", canTrain: false },
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   const { rerender } = render(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1507,19 +1567,18 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     />,
   );
 
-  expect(workspace.useTasks).toHaveBeenCalledWith(
-    {
-      id: "owner",
-      params: {
-        storeId: "store-1",
-        assigneeId: "employee-1",
-        current: true,
-        includeStageNames: true,
-        limit: 20,
-      },
+  expect(
+    subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind,
+  ).toHaveBeenCalledWith({
+    id: "owner",
+    ecommerceModuleStoreId: "store-1",
+    params: {
+      assigneeId: "employee-1",
+      current: true,
+      includeStageNames: true,
+      limit: 20,
     },
-    true,
-  );
+  });
   expect(screen.getByRole("link", { name: /Обложка/ })).toHaveAttribute(
     "href",
     `${path}/crm/tasks/task-1`,
@@ -1529,9 +1588,9 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   ).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Служебный чат" })).toBeNull();
 
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "employee-1", name: "Анна", kind: "ai", canTrain: true },
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   rerender(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1544,8 +1603,11 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      storeId: "store-1",
-      subjectId: "employee-1",
+      id: "owner",
+      data: {
+        storeId: "store-1",
+        subjectId: "employee-1",
+      },
     }),
   );
 
@@ -1561,9 +1623,9 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       threadId: "training-thread",
     },
   };
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: trainedEmployee,
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   rerender(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1641,10 +1703,13 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     });
   await expect(onCreateThread("Палитра")).rejects.toThrow();
   expect(mutateAsync).toHaveBeenCalledWith({
-    storeId: "store-1",
-    subjectId: "employee-1",
-    title: "Палитра",
-    operationKey: expect.any(String),
+    id: "owner",
+    data: {
+      storeId: "store-1",
+      subjectId: "employee-1",
+      title: "Палитра",
+      operationKey: expect.any(String),
+    },
   });
   const failedRequest = mutateAsync.mock.lastCall![0];
   await expect(onCreateThread("Палитра")).resolves.toBe("palette");
@@ -1652,9 +1717,9 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   expect(mutateAsync).toHaveBeenLastCalledWith(failedRequest);
   expect(mockPush).not.toHaveBeenCalled();
 
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { ...trainedEmployee, canTrain: false },
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   rerender(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1709,7 +1774,7 @@ it("opens the management product, its editor, linked funnel and its order", () =
 
 it("opens all order files from the first row and keeps each task's chat without a duplicate task link", () => {
   const createdAt = "2026-11-21T12:00:00.000Z";
-  workspace.useOrder.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdOrderFindById.mockReturnValue({
     data: {
       id: "order-1",
       createdAt,
@@ -1729,7 +1794,9 @@ it("opens all order files from the first row and keeps each task's chat without 
         { id: "review-task", label: "Проверка креатива" },
       ],
     },
-  } as unknown as ReturnType<typeof workspace.useOrder>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdOrderFindById
+  >);
   const orderPage = () => (
     <OrderDetail
       variant={orderDetailVariant}
@@ -1834,7 +1901,7 @@ it("keeps the management editor private when a store visitor opens its URL", () 
 });
 
 it("serves the store editor at settings and reserves editing for catalog managers", () => {
-  useStoresData({ ...ownerStore, variants: ["crm-manager"] });
+  useStoreData({ ...ownerStore, variants: ["crm-manager"] });
   const { unmount } = render(<Settings variant={settingsVariant} {...props} />);
 
   expect(providerConnections).not.toHaveBeenCalled();
@@ -1844,7 +1911,7 @@ it("serves the store editor at settings and reserves editing for catalog manager
   );
   unmount();
 
-  useStoresData(ownerStore);
+  useStoreData(ownerStore);
   render(<Settings variant={settingsVariant} {...props} />);
   expect(
     screen.getByRole("form", { name: "Настройки магазина" }),

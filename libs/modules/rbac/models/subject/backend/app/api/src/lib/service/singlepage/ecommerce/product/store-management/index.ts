@@ -1,4 +1,4 @@
-import { catalogAccess } from "../../../crm/workspace";
+import { catalogAccess } from "../../../ecommerce/store/access";
 import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
 import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
 import { route as attributesToBillingModuleCurrenciesRoute } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
@@ -63,7 +63,10 @@ export class Service {
       id: storeId,
     });
     const [access] = store
-      ? await this.subject.crmWorkspace.stores(subjectId, store.slug)
+      ? await this.subject.ecommerceModuleStoreFind.execute(
+          subjectId,
+          store.slug,
+        )
       : [];
     if (!access || access.id !== storeId) {
       throw new Error("Permission error. Store catalog access is required");
@@ -428,7 +431,7 @@ export class Service {
           )
         : undefined,
       canReadRelatedWork
-        ? this.subject.crmWorkspace.productFunnels(subjectId, scope)
+        ? this.subject.storeProductFunnels.execute(subjectId, scope)
         : undefined,
       canEdit &&
       product.kind === "service" &&

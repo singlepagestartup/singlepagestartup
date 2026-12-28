@@ -113,11 +113,15 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         const topUp = await createOffer(store.id, "Account top-up");
         const unrelatedOffer = await createOffer(store.id, "Separate item");
         const foreign = await createOffer(otherStore.id, "Other store top-up");
-        const employee = await subject.crmWorkspace.createEmployee(owner.id, {
-          storeId: store.id,
-          name: "Account expert",
-          operationKey: randomUUID(),
-        });
+        const employee =
+          await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+            owner.id,
+            {
+              storeId: store.id,
+              name: "Account expert",
+              operationKey: randomUUID(),
+            },
+          );
         if (employee.kind !== "create-employee") {
           throw new Error("Expected a store employee");
         }
@@ -275,11 +279,14 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         };
         const invalidKey = randomUUID();
         await expect(
-          subject.crmWorkspace.askOffer(owner.id, {
-            ...intake,
-            participantIds: [colleague.id, stranger.id],
-            operationKey: invalidKey,
-          }),
+          subject.ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate.execute(
+            owner.id,
+            {
+              ...intake,
+              participantIds: [colleague.id, stranger.id],
+              operationKey: invalidKey,
+            },
+          ),
         ).rejects.toThrow(/employee of this store/);
         expect(
           await crm.task.find({
@@ -296,15 +303,24 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             },
           }),
         ).toHaveLength(0);
-        const opened = await subject.crmWorkspace.askOffer(owner.id, intake);
+        const opened =
+          await subject.ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate.execute(
+            owner.id,
+            intake,
+          );
         if (opened.kind !== "start-work") {
           throw new Error("Expected task intake");
         }
         expect(
-          (await subject.crmWorkspace.askOffer(owner.id, intake)).data.id,
+          (
+            await subject.ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate.execute(
+              owner.id,
+              intake,
+            )
+          ).data.id,
         ).toBe(opened.data.id);
         const colleagueProfile =
-          await subject.crmWorkspace.employees.ensureActorProfile(colleague.id);
+          await subject.storeEmployees.ensureActorProfile(colleague.id);
         const memberships = await social.profilesToChats.find({
           params: {
             filters: {
@@ -320,16 +336,22 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           ).toHaveLength(1);
         }
         await expect(
-          subject.crmWorkspace.detail(colleague.id, {
-            storeId: store.id,
-            taskId: opened.data.id,
-          }),
+          subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.execute(
+            colleague.id,
+            {
+              storeId: store.id,
+              taskId: opened.data.id,
+            },
+          ),
         ).resolves.toMatchObject({ task: { id: opened.data.id } });
         await expect(
-          subject.crmWorkspace.detail(stranger.id, {
-            storeId: store.id,
-            taskId: opened.data.id,
-          }),
+          subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.execute(
+            stranger.id,
+            {
+              storeId: store.id,
+              taskId: opened.data.id,
+            },
+          ),
         ).rejects.toThrow();
         const ask = (customerId = buyer.id) =>
           subject.customerWork.execute(customerId, {
@@ -641,44 +663,61 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         };
         const openOrder = { storeId: store.id, orderId: orderId! };
         await expect(
-          subject.crmWorkspace.openOrderWork(stranger.id, {
-            ...openOrder,
-            participantIds: [colleague.id],
-          }),
+          subject.ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen.execute(
+            stranger.id,
+            {
+              ...openOrder,
+              participantIds: [colleague.id],
+            },
+          ),
         ).rejects.toThrow(/Permission|Not Found/);
-        const invited = await subject.crmWorkspace.openOrderWork(owner.id, {
-          ...openOrder,
-          participantIds: [colleague.id],
-        });
+        const invited =
+          await subject.ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen.execute(
+            owner.id,
+            {
+              ...openOrder,
+              participantIds: [colleague.id],
+            },
+          );
         expect(invited.data.id).toBe(purchase!.taskId);
-        const linked = await subject.crmWorkspace.openOrderWork(
-          owner.id,
-          openOrder,
-        );
+        const linked =
+          await subject.ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen.execute(
+            owner.id,
+            openOrder,
+          );
         expect(linked.data.id).toBe(purchase!.taskId);
         expect(
-          (await subject.crmWorkspace.openOrderWork(owner.id, openOrder)).data
-            .id,
+          (
+            await subject.ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen.execute(
+              owner.id,
+              openOrder,
+            )
+          ).data.id,
         ).toBe(linked.data.id);
         const purchaseChat = (
-          await subject.crmWorkspace.detail(owner.id, {
-            storeId: store.id,
-            taskId: linked.data.id,
-          })
+          await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.execute(
+            owner.id,
+            {
+              storeId: store.id,
+              taskId: linked.data.id,
+            },
+          )
         ).thread!;
-        const owned = await subject.crmWorkspace.chatSettings.scope(
+        const owned = await subject.taskChatSettings.scope(
           buyer.id,
           purchaseChat.chatId,
         );
         assert.ok(owned);
-        await subject.crmWorkspace.chatSettings.addParticipant(
-          owned,
-          buyer.id,
-          { profileId: colleagueProfile },
-        );
+        await subject.taskChatSettings.addParticipant(owned, buyer.id, {
+          profileId: colleagueProfile,
+        });
         expect(
-          (await subject.crmWorkspace.detail(colleague.id, purchaseScope))
-            .thread?.chatId,
+          (
+            await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.execute(
+              colleague.id,
+              purchaseScope,
+            )
+          ).thread?.chatId,
         ).toBe(purchaseChat.chatId);
         const orderMembers = await social.profilesToChats.find({
           params: {
@@ -691,29 +730,44 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           },
         });
         expect(orderMembers).toHaveLength(1);
-        const firstPage = await subject.crmWorkspace.tasks(colleague.id, {
-          storeId: store.id,
-          limit: 1,
-        });
+        const firstPage =
+          await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+            colleague.id,
+            {
+              storeId: store.id,
+              limit: 1,
+            },
+          );
         expect(firstPage.items).toHaveLength(1);
         assert.ok(firstPage.nextCursor);
-        const secondPage = await subject.crmWorkspace.tasks(colleague.id, {
-          storeId: store.id,
-          limit: 1,
-          cursor: firstPage.nextCursor,
-        });
+        const secondPage =
+          await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+            colleague.id,
+            {
+              storeId: store.id,
+              limit: 1,
+              cursor: firstPage.nextCursor,
+            },
+          );
         expect(
           new Set(
             [...firstPage.items, ...secondPage.items].map(({ id }) => id),
           ),
         ).toEqual(new Set([opened.data.id, linked.data.id]));
-        const assignedOnly = await subject.crmWorkspace.tasks(colleague.id, {
-          storeId: store.id,
-          assigneeId: colleague.id,
-        });
+        const assignedOnly =
+          await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+            colleague.id,
+            {
+              storeId: store.id,
+              assigneeId: colleague.id,
+            },
+          );
         expect(assignedOnly.items).toHaveLength(0);
         await expect(
-          subject.crmWorkspace.tasks(stranger.id, { storeId: store.id }),
+          subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+            stranger.id,
+            { storeId: store.id },
+          ),
         ).rejects.toThrow();
         const readPurchase = () =>
           subject.orderWork.read(buyer.id, purchaseScope);

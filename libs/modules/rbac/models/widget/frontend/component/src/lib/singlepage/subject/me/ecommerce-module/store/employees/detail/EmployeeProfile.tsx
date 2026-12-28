@@ -4,7 +4,7 @@ import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
-  ICrmWorkspaceEmployeeProfile,
+  IStoreEmployeeProfile,
   IModel as ISubject,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Select } from "@sps/ui-adapter";
@@ -105,20 +105,17 @@ function EmployeeTasks({
 }: IEmployeeProfileProps) {
   const ru = language === "ru";
   const [cursors, setCursors] = useState<string[]>([]);
-  const tasks = subjectApi.crmWorkspace.useTasks(
-    {
-      id: actor.id,
-      params: {
-        storeId,
-        assigneeId: subjectId,
-        limit: 20,
-        current: true,
-        includeStageNames: true,
-        cursor: cursors.at(-1),
-      },
+  const tasks = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFind({
+    id: actor.id,
+    ecommerceModuleStoreId: storeId,
+    params: {
+      assigneeId: subjectId,
+      limit: 20,
+      current: true,
+      includeStageNames: true,
+      cursor: cursors.at(-1),
     },
-    true,
-  );
+  });
   const denied = hasStatus(tasks.error, 401, 403);
   const data = denied ? undefined : tasks.data;
 
@@ -195,7 +192,7 @@ interface IEmployeePayoutProps extends Pick<
   IEmployeeProfileProps,
   "actor" | "subjectId" | "storeId" | "language"
 > {
-  payout: NonNullable<ICrmWorkspaceEmployeeProfile["workPayout"]>;
+  payout: NonNullable<IStoreEmployeeProfile["workPayout"]>;
 }
 
 function EmployeePayout({
@@ -209,7 +206,8 @@ function EmployeePayout({
   const { wallets, selectedWalletId } = payout;
   const [choice, setChoice] = useState("");
   const [error, setError] = useState(false);
-  const workWallet = subjectApi.crmWorkspace.useSetEmployeeWorkWallet(actor.id);
+  const workWallet =
+    subjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate({});
   const current = wallets.find(({ id }) => id === selectedWalletId);
   const walletId =
     wallets.find(({ id }) => id === choice)?.id ??
@@ -220,9 +218,12 @@ function EmployeePayout({
     setError(false);
     try {
       await workWallet.mutateAsync({
-        storeId,
-        subjectId,
-        ...(walletId && { walletId }),
+        id: actor.id,
+        data: {
+          storeId,
+          subjectId,
+          ...(walletId && { walletId }),
+        },
       });
       setChoice("");
     } catch {
@@ -304,9 +305,10 @@ function EmployeePayout({
 }
 
 export function EmployeeProfile(props: IEmployeeProfileProps) {
-  const profile = subjectApi.crmWorkspace.useEmployee({
+  const profile = subjectApi.ecommerceModuleStoreFindByIdEmployeeFindById({
     id: props.actor.id,
-    params: { storeId: props.storeId, subjectId: props.subjectId },
+    ecommerceModuleStoreId: props.storeId,
+    employeeSubjectId: props.subjectId,
   });
   return (
     <EmployeeProfileView
@@ -322,14 +324,22 @@ export function EmployeeProfile(props: IEmployeeProfileProps) {
 }
 
 interface IEmployeeProfileViewProps extends IEmployeeProfileProps {
-  profile: ReturnType<typeof subjectApi.crmWorkspace.useEmployee>;
+  profile: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdEmployeeFindById
+  >;
 }
 
 function EmployeeProfileView(props: IEmployeeProfileViewProps) {
   const { actor, subjectId, storeId, language, profile } = props;
   const ru = language === "ru";
-  const chat = subjectApi.crmWorkspace.useOpenEmployeeChat(actor.id);
-  const thread = subjectApi.crmWorkspace.useCreateEmployeeThread(actor.id);
+  const chat =
+    subjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen(
+      {},
+    );
+  const thread =
+    subjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate(
+      {},
+    );
   const [error, setError] = useState("");
   const searchParams = useSearchParams();
   const threadRequest = useRef<{ title: string; key: string } | null>(null);
@@ -358,7 +368,7 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
   async function openChat() {
     setError("");
     try {
-      await chat.mutateAsync({ storeId, subjectId });
+      await chat.mutateAsync({ id: actor.id, data: { storeId, subjectId } });
     } catch {
       setError(
         ru
@@ -384,10 +394,13 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
       threadRequest.current = { title, key: crypto.randomUUID() };
     }
     const result = await thread.mutateAsync({
-      storeId,
-      subjectId,
-      title,
-      operationKey: threadRequest.current.key,
+      id: actor.id,
+      data: {
+        storeId,
+        subjectId,
+        title,
+        operationKey: threadRequest.current.key,
+      },
     });
     if (result.kind !== "create-employee-thread") {
       throw new Error("Unexpected employee thread response");

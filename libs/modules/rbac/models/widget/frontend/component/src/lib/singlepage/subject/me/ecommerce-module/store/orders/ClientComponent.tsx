@@ -29,10 +29,10 @@ export function OrderList({
 }) {
   const ru = language === "ru";
   function useOrdersPage({ offset, limit, search }: IStoreTableParams) {
-    const result = subjectApi.crmWorkspace.useOrders({
+    const result = subjectApi.ecommerceModuleStoreFindByIdOrderFind({
       id: subjectId,
+      ecommerceModuleStoreId: storeId,
       params: {
-        storeId,
         offset,
         limit,
         ...(customerId && { customerId }),

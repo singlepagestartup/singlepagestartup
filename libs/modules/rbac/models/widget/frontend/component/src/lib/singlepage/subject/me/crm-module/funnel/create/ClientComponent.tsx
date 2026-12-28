@@ -27,11 +27,11 @@ function CreateFunnelReader({
   store,
   language,
 }: ICreateFunnelProps) {
-  const options = subjectApi.crmWorkspace.useOptions(
-    subjectId,
-    store.id,
-    "editor",
-  );
+  const options = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions({
+    id: subjectId,
+    ecommerceModuleStoreId: store.id,
+    params: { view: "editor" },
+  });
   return (
     <CreateFunnelView
       subjectId={subjectId}
@@ -43,7 +43,9 @@ function CreateFunnelReader({
 }
 
 interface ICreateFunnelViewProps extends ICreateFunnelProps {
-  options: ReturnType<typeof subjectApi.crmWorkspace.useOptions>;
+  options: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >;
 }
 
 function CreateFunnelView({

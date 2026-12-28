@@ -25,15 +25,17 @@ function EditFunnelReader({
   crmModuleFunnelSlug,
   language,
 }: IEditFunnelProps) {
-  const funnel = subjectApi.crmWorkspace.useFunnel({
+  const funnel =
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug({
+      id: subjectId,
+      ecommerceModuleStoreId: store.id,
+      params: { funnelSlug: crmModuleFunnelSlug },
+    });
+  const options = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions({
     id: subjectId,
-    params: { storeId: store.id, funnelSlug: crmModuleFunnelSlug },
+    ecommerceModuleStoreId: store.id,
+    params: { view: "editor" },
   });
-  const options = subjectApi.crmWorkspace.useOptions(
-    subjectId,
-    store.id,
-    "editor",
-  );
   return (
     <EditFunnelView
       subjectId={subjectId}
@@ -47,8 +49,12 @@ function EditFunnelReader({
 }
 
 interface IEditFunnelViewProps extends IEditFunnelProps {
-  funnel: ReturnType<typeof subjectApi.crmWorkspace.useFunnel>;
-  options: ReturnType<typeof subjectApi.crmWorkspace.useOptions>;
+  funnel: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug
+  >;
+  options: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >;
 }
 
 function EditFunnelView({

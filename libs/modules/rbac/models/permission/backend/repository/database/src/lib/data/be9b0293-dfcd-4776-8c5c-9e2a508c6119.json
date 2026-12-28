@@ -1,10 +1,10 @@
 {
   "id": "be9b0293-dfcd-4776-8c5c-9e2a508c6119",
   "createdAt": "2026-12-27T23:51:23.855Z",
-  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-28T17:42:36.520Z",
   "variant": "default",
   "type": "HTTP",
   "method": "PATCH",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/stores/[ecommerce.stores.id]/employees/[employeeSubjectId]/work-wallet",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/employees/[employeeSubjectId]/work-wallet",
   "deletedAt": null
 }

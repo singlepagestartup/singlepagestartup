@@ -132,13 +132,16 @@ it("keeps private chat paths and thread topics off the anonymous WebSocket broad
     ],
     [
       "PATCH",
-      `${subject}/crm-module/workspace/stores/${CID}/tasks/${TID}/assignee`,
+      `${subject}/ecommerce-module/stores/${CID}/crm-module/tasks/${TID}/assignee`,
     ],
     [
       "POST",
-      `${subject}/crm-module/workspace/stores/22222222-2222-4222-8222-222222222222/employees`,
+      `${subject}/ecommerce-module/stores/22222222-2222-4222-8222-222222222222/employees`,
     ],
-    ["POST", `${subject}/crm-module/workspace/thread`],
+    [
+      "POST",
+      `${subject}/ecommerce-module/stores/${CID}/crm-module/tasks/${TID}/social-module/chats/${CID}/threads/${TID}/messages`,
+    ],
     ["PATCH", `/api/social/messages/${MID}`],
     ["DELETE", `/api/social/threads-to-messages/${TID}`],
     ["PATCH", `/api/notification/notifications/${MID}`],

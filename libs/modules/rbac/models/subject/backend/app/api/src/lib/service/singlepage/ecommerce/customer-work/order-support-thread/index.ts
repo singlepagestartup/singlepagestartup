@@ -4,7 +4,7 @@ import { canDiscussCompletedOrder } from "@sps/rbac/models/subject/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 
 import type { Service as Subject } from "../../../index";
-import { Service as AssignmentCandidates } from "../../../../startup/crm/workspace/assignment-candidates";
+import { Service as AssignmentCandidates } from "../../../../startup/crm/task/assignment-candidates";
 import { Service as CustomerDelivery } from "../../../../startup/ecommerce/customer-work/delivery";
 import {
   customerWorkAttachmentDigest,
@@ -44,7 +44,7 @@ export class Service {
       canDiscussCompletedOrder(task) &&
       (subjectId === task.customerId ||
         (
-          await this.subject.crmWorkspace.humanStoreOwnerIds(task.storeId)
+          await this.subject.storeAccess.humanStoreOwnerIds(task.storeId)
         ).includes(subjectId))
     );
   }
@@ -111,16 +111,14 @@ export class Service {
         if (!allowCreateSupport) {
           return;
         }
-        const owners = await this.subject.crmWorkspace.humanStoreOwnerIds(
+        const owners = await this.subject.storeAccess.humanStoreOwnerIds(
           locked.storeId,
         );
         const candidates = new AssignmentCandidates(this.subject);
         let profileId: string | undefined;
         for (const ownerId of owners) {
           const id =
-            await this.subject.crmWorkspace.employees.ensureActorProfile(
-              ownerId,
-            );
+            await this.subject.storeEmployees.ensureActorProfile(ownerId);
           const profile = await this.social.profile.findById({ id });
           if (
             !profile ||

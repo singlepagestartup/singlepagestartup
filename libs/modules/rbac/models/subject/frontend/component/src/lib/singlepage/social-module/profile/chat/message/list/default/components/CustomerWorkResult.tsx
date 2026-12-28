@@ -44,18 +44,29 @@ function WorkspaceFile({
   scope,
 }: IProps & { scope: IWorkspaceScope }) {
   const { storeId, taskId, chatId } = scope;
-  const reading = api.crmWorkspace.useThread(subjectId, {
-    storeId,
-    taskId,
-    chatId,
-    threadId,
-  });
+  const reading =
+    api.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById(
+      {
+        id: subjectId,
+        ecommerceModuleStoreId: storeId,
+        crmModuleTaskId: taskId,
+        socialModuleChatId: chatId,
+        socialModuleThreadId: threadId,
+      },
+    );
   const loadArtifact = useCallback(
     (artifactId: string, signal?: AbortSignal, maxBytes?: number) =>
-      api.crmWorkspace.artifact(
-        subjectId,
-        { storeId, taskId, chatId, threadId, artifactId },
-        { signal, maxBytes },
+      api.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById(
+        {
+          id: subjectId,
+          ecommerceModuleStoreId: storeId,
+          crmModuleTaskId: taskId,
+          socialModuleChatId: chatId,
+          socialModuleThreadId: threadId,
+          artifactId,
+          options: { signal },
+          maxBytes,
+        },
       ),
     [subjectId, storeId, taskId, chatId, threadId],
   );

@@ -12,7 +12,7 @@ import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Service as ProfileOwnership } from "../../../../startup/social-module/profile/ownership";
 
 import type { Service as SubjectService } from "../../../index";
-import { storeEmployeeChatSlugPrefix } from "../../../crm/workspace/employees";
+import { storeEmployeeChatSlugPrefix } from "../../../ecommerce/store/employees";
 import { Service as Membership } from "../../../../startup/social-module/chat/membership";
 import { Service as Grants } from "../../../../startup/social-module/chat/grants";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";

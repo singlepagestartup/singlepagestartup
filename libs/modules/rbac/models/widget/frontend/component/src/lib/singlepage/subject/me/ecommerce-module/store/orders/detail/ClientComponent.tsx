@@ -6,7 +6,7 @@ import { WalletPayments } from "@sps/rbac/models/subject/frontend/component/src/
 import { OrderContents } from "./OrderContents";
 import { OrderStatusBadge } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/OrderStatusBadge";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreMembership } from "@sps/rbac/models/subject/sdk/model";
 import {
   Button,
   Select,
@@ -29,7 +29,7 @@ import { storeCustomerHref } from "../../paths";
 import { localizedText } from "../../products/view-model";
 
 interface IOrderProps {
-  store: ICrmWorkspaceStore;
+  store: IStoreMembership;
   orderId: string;
   subjectId: string;
   language: string;
@@ -41,9 +41,10 @@ function OrderDetailReader({
   subjectId,
   language,
 }: IOrderProps) {
-  const reading = subjectApi.crmWorkspace.useOrder({
+  const reading = subjectApi.ecommerceModuleStoreFindByIdOrderFindById({
     id: subjectId,
-    params: { storeId: store.id, orderId },
+    ecommerceModuleStoreId: store.id,
+    ecommerceModuleOrderId: orderId,
   });
   return (
     <OrderDetailView
@@ -57,7 +58,9 @@ function OrderDetailReader({
 }
 
 interface IOrderDetailViewProps extends IOrderProps {
-  reading: ReturnType<typeof subjectApi.crmWorkspace.useOrder>;
+  reading: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdOrderFindById
+  >;
 }
 
 function OrderDetailView({

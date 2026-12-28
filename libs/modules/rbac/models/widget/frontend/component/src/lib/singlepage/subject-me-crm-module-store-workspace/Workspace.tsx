@@ -9,7 +9,7 @@ import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
   ICrmWorkspaceTaskQuery,
-  ICrmWorkspaceInputs,
+  IStoreTransitionInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import { storeEmployeeHref } from "../subject/me/ecommerce-module/store/paths";
 import { StoreHeader } from "../subject/me/ecommerce-module/store/StoreHeader";
@@ -71,8 +71,6 @@ function restoreFocus(element?: HTMLElement | null) {
 interface IMove extends RequestMove {
   task: ICrmWorkspaceTask;
 }
-
-type TMove = ICrmWorkspaceInputs["transition"];
 
 export function Workspace({
   widgetId,
@@ -140,26 +138,31 @@ export function Workspace({
   )
     ? (filters.status as ICrmWorkspaceTaskQuery["status"])
     : undefined;
-  const tasks = subjectApi.crmWorkspace.useTasks(
+  const tasks = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFind({
+    id: subjectId,
+    ecommerceModuleStoreId: storeId,
+    params: {
+      funnelId: selectedFunnel?.id,
+      assigneeId: assigneeFilter,
+      status: normalizedStatus,
+      search: querySearch.trim() || undefined,
+      cursor: cursors.at(-1),
+      limit: 30,
+    },
+    reactQueryOptions: { enabled: initialized && Boolean(selectedFunnel) },
+  });
+  const conflict = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFindById(
     {
       id: subjectId,
-      params: {
-        storeId,
-        funnelId: selectedFunnel?.id,
-        assigneeId: assigneeFilter,
-        status: normalizedStatus,
-        search: querySearch.trim() || undefined,
-        cursor: cursors.at(-1),
-        limit: 30,
-      },
+      ecommerceModuleStoreId: storeId,
+      crmModuleTaskId: conflictId ?? "",
+      params: { limit: 1 },
     },
-    initialized && Boolean(selectedFunnel),
   );
-  const conflict = subjectApi.crmWorkspace.useDetail({
-    id: subjectId,
-    params: { storeId, taskId: conflictId ?? "", limit: 1 },
-  });
-  const mutation = subjectApi.crmWorkspace.useTransition(subjectId);
+  const mutation =
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate(
+      {},
+    );
   const records = useMemo(() => {
     if (!selectedFunnel || !selectedStore || isDenied(tasks.error)) return [];
     return (tasks.data?.items ?? []).map((task) =>
@@ -224,14 +227,14 @@ export function Workspace({
     [selectedFunnel?.id, tasks.data],
   );
 
-  async function completeMove(input: TMove) {
+  async function completeMove(input: IStoreTransitionInput) {
     setMove(undefined);
     setPending((current) => new Set(current).add(input.taskId));
     setMessage("");
     setFailure("");
     setConflictId(undefined);
     try {
-      await mutation.mutateAsync(input);
+      await mutation.mutateAsync({ id: subjectId, data: input });
       setMessage("Этап задачи обновлён.");
     } catch (error) {
       if ((error as { status?: number }).status === 409) {

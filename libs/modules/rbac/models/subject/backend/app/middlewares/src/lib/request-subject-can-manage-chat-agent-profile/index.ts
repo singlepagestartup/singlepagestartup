@@ -10,7 +10,7 @@ import type { SubjectServiceDependencies } from "@sps/rbac/models/subject/backen
 type IService = SubjectServiceDependencies<
   | "find"
   | "socialModuleChatLifecycleAssertSubjectOwnsChat"
-  | "crmWorkspace"
+  | "storeEmployees"
   | "chatAgentManagement"
 >;
 
@@ -65,7 +65,7 @@ export class Middleware {
           }
           const employeeScope =
             chat?.variant === "store-employee"
-              ? await this.service.crmWorkspace.employees.scopeForChat(id, chat)
+              ? await this.service.storeEmployees.scopeForChat(id, chat)
               : undefined;
           if (
             employeeScope &&

@@ -617,7 +617,7 @@ export class Service {
     storeId?: string,
   ) {
     if (storeId) {
-      return this.subject.crmWorkspace.storeOrderArtifact(
+      return this.subject.storeOrderFiles.storeOrderArtifact(
         customerId,
         storeId,
         orderId,
@@ -790,7 +790,7 @@ export class Service {
   ) {
     const tasks = this.subject.modules.crm.task;
     return tasks.withTask(input, async (task) => {
-      await this.subject.crmWorkspace.assertFulfillmentStaff(
+      await this.subject.storeOrderAccess.assertFulfillmentStaff(
         actorId,
         task.storeId,
       );

@@ -31,7 +31,7 @@ import {
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { stageWorkModelSelection } from "@sps/crm/models/funnel/sdk/model";
 import { SkillSelectionUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/skill-selection";
-import { EmployeeTrainingUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
+import { EmployeeTrainingUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/store/training";
 import { AgentCredentialUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/provider-connections";
 import Decimal from "decimal.js";
 import { inject, injectable } from "inversify";
@@ -69,7 +69,7 @@ import {
   type IWorkInputFile,
 } from "@sps/shared-third-parties";
 import { Repository } from "../../repository";
-import type { IProviderOperationsForTaskScope } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/reads";
+import type { IProviderOperationsForTaskScope } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/task/reads";
 import { Maintenance } from "../startup/maintenance";
 import { Records } from "../startup/records";
 import { StageDecisions } from "../startup/stage-decisions";

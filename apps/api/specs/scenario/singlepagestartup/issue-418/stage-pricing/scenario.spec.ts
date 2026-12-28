@@ -108,24 +108,28 @@ it.each([
               sku: randomUUID(),
             },
           });
-          const expert = await rbac.subject.crmWorkspace.createEmployee(
-            owner.id,
-            {
-              storeId: store.id,
-              name: "Store specialist",
-              operationKey: randomUUID(),
-            },
-          );
+          const expert =
+            await rbac.subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId: store.id,
+                name: "Store specialist",
+                operationKey: randomUUID(),
+              },
+            );
           if (expert.kind !== "create-employee") {
             throw new Error("Expected a store employee");
           }
           const selectAgentWallet = async (walletId?: string) => {
             const result =
-              await rbac.subject.crmWorkspace.setEmployeeWorkWallet(owner.id, {
-                storeId: store.id,
-                subjectId: expert.data.id,
-                walletId,
-              });
+              await rbac.subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
+                owner.id,
+                {
+                  storeId: store.id,
+                  subjectId: expert.data.id,
+                  walletId,
+                },
+              );
             if (result.kind !== "set-employee-work-wallet")
               throw new Error("No assigned agent USD wallet");
             return result.data.walletId;
@@ -225,10 +229,13 @@ it.each([
             "owned by this agent",
           );
           await expect(
-            rbac.subject.crmWorkspace.setEmployeeWorkWallet(buyer.id, {
-              storeId: store.id,
-              subjectId: expert.data.id,
-            }),
+            rbac.subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
+              buyer.id,
+              {
+                storeId: store.id,
+                subjectId: expert.data.id,
+              },
+            ),
           ).rejects.toThrow("Permission error");
           const one = await createAccount(expert.data.id);
           const two = await createAccount(expert.data.id);

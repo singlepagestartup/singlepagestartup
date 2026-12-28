@@ -3,7 +3,7 @@
 import { variant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { ICrmWorkspaceStoreListItem } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreListItem } from "@sps/rbac/models/subject/sdk/model";
 import { ChevronRight, Plus, Store } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
@@ -18,7 +18,7 @@ interface IStoresProps {
 
 interface IStoreRowProps {
   language: string;
-  store: ICrmWorkspaceStoreListItem;
+  store: IStoreListItem;
 }
 
 const columns =
@@ -81,12 +81,12 @@ const StoreRow = memo(function StoreRow({ store, language }: IStoreRowProps) {
 });
 
 export function Stores({ language, subjectId }: IStoresProps) {
-  const stores = subjectApi.crmWorkspace.useStores(subjectId);
+  const stores = subjectApi.ecommerceModuleStoreFind({ id: subjectId });
   return <StoresView language={language} stores={stores} />;
 }
 
 interface IStoresViewProps extends Pick<IStoresProps, "language"> {
-  stores: UseQueryResult<ICrmWorkspaceStoreListItem[]>;
+  stores: UseQueryResult<IStoreListItem[]>;
 }
 
 function StoresView({ language, stores }: IStoresViewProps) {

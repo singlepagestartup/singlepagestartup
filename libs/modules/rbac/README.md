@@ -62,12 +62,12 @@ the decision made after the method and path pass the Permission check.
 
 | Operation                      | Method and path                                                                                                        | Evidence required                                                                                            |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Add a stage                    | `POST /crm-module/workspace/stores/:storeId/funnels/:funnelId/stages`                                                  | Current store owner and a funnel of that store                                                               |
+| Add a stage                    | `POST /ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages`                                           | Current store owner and a funnel of that store                                                               |
 | Edit, move or remove the stage | `PATCH …/stages/:stageId`, `PATCH …/stages/:stageId/position`, `DELETE …/stages/:stageId`                              | Stage belongs to that funnel, revision is current, affected tasks have a valid destination when required     |
 | Open an order discussion       | `GET /stores/:storeId/customer-work/orders/:orderId/discussion`                                                        | Buyer, store and order match the linked work                                                                 |
 | Read and reply as the buyer    | `GET /stores/:storeId/customer-work/tasks/:taskId`, `POST …/tasks/:taskId/messages`                                    | Buyer owns this task and can use this thread. The server resolves the sender                                 |
 | Respond as a participant       | `POST /social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/threads/:socialModuleThreadId/messages` | Active personal identity, chat membership, matching thread and the work-specific rules for this conversation |
-| Fulfill an order               | `POST /crm-module/workspace/stores/:storeId/orders/:orderId/tasks/:taskId/fulfillment`                                 | Store authority, linked order and task, current work state                                                   |
+| Fulfill an order               | `POST /ecommerce-module/stores/:storeId/orders/:orderId/crm-module/tasks/:taskId/fulfillment`                          | Store authority, linked order and task, current work state                                                   |
 | Download a result              | `GET` or `HEAD /ecommerce-module/orders/:orderId/work/artifacts/:artifactId`                                           | Buyer, order, task and delivered file all match                                                              |
 
 In review, use two paid orders for one offer. Try the second order's
@@ -147,6 +147,11 @@ composes the checks for each resource in the path.
 - Do not put social chat/thread/profile ownership logic, billing rules, or other domain rules into the global authorization service.
 
 ### Store work in Social conversations
+
+Use the [store readers on the Subject SDK](./models/subject/README.md#store-and-order-reads)
+for a signed-in manager. The Ecommerce store scopes orders, employees and
+customers. CRM owns the store's tasks and funnels. A linked conversation
+continues through Social.
 
 Open **Funnels** on a store page to see its CRM funnels. The list lives at `/:language/ecommerce/stores/:storeSlug/crm/funnels`. Open `/new` under that path to create a funnel, or open `/:funnelSlug` to edit its stages and run a store test. Renaming a funnel preserves its address. The link in a test chat returns to the editor for that funnel.
 

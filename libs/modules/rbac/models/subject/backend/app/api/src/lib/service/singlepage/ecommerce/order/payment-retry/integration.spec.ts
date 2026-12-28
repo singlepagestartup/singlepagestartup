@@ -48,6 +48,7 @@ import { Service as RetryableIds } from "../../../../startup/ecommerce/order/ret
 import { walletProductRoleScope } from "../product-roles";
 import {
   CRUDService,
+  ExceptionFilter,
   consistencyContext,
   createAppAssembly,
   withConsistencyTransaction,
@@ -774,6 +775,9 @@ async function committedPreparedCheckout(
 }
 
 function installProviderRoutes(f: Awaited<ReturnType<typeof fixture>>) {
+  // The SDK reads the same JSON conflict response as it receives from apps/api.
+  const errors = new ExceptionFilter();
+  f.http.onError((error, c) => errors.catch(error, c));
   f.http.post(
     "/api/rbac/subjects/ecommerce-module/orders/payment-intents/:uuid/providers/:provider",
     (c, next) =>

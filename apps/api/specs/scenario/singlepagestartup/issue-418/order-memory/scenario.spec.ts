@@ -66,14 +66,15 @@ it("commits an order note, its profile link and its current vectors together on 
           variant: "owner",
         },
       });
-      const employee = await subject.crmWorkspace.createEmployee(
-        storeOwner.id,
-        {
-          storeId: store.id,
-          name: "Clock support",
-          operationKey: randomUUID(),
-        },
-      );
+      const employee =
+        await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+          storeOwner.id,
+          {
+            storeId: store.id,
+            name: "Clock support",
+            operationKey: randomUUID(),
+          },
+        );
       if (employee.kind !== "create-employee") {
         throw new Error("Missing test employee");
       }

@@ -328,11 +328,15 @@ it("uses the stage instruction and buyer's original photo to create a private il
         owner.id,
       );
       await billing.walletsToCurrencies.applyDelta(storeWallet, usd.id, "10");
-      const employee = await subject.crmWorkspace.createEmployee(owner.id, {
-        storeId: store.id,
-        name: "Botanical illustrator",
-        operationKey: randomUUID(),
-      });
+      const employee =
+        await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+          owner.id,
+          {
+            storeId: store.id,
+            name: "Botanical illustrator",
+            operationKey: randomUUID(),
+          },
+        );
       if (employee.kind !== "create-employee")
         throw new Error("Expected an employee");
       const selectedSkill = await social.skill.create({

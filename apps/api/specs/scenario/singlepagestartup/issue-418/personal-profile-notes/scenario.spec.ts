@@ -12,7 +12,7 @@ import {
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
 import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/sources";
-import { Service as Training } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/crm/workspace/training";
+import { Service as Training } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/store/training";
 import {
   embeddingResponse,
   useFixtureEmbeddings,
@@ -41,7 +41,7 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
           variant: "owner",
         },
       });
-      const employee = await subject.crmWorkspace.employees.create(owner.id, {
+      const employee = await subject.storeEmployees.create(owner.id, {
         storeId: store.id,
         name: "Training rollback",
         operationKey: randomUUID(),
@@ -58,7 +58,7 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
       if (!chat) {
         throw new Error("Missing training chat");
       }
-      const scope = await subject.crmWorkspace.employees.scopeForChat(
+      const scope = await subject.storeEmployees.scopeForChat(
         owner.id,
         chat,
         employee.threadId,
@@ -223,7 +223,9 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
         social.threadsToMessages.find({
           params: {
             filters: {
-              and: [{ column: "threadId", method: "eq", value: scope.threadId }],
+              and: [
+                { column: "threadId", method: "eq", value: scope.threadId },
+              ],
             },
           },
         });

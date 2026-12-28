@@ -128,11 +128,11 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
       (actorId, task) =>
         container
           .get<Service>(DI.IService)
-          .crmWorkspace.serviceChatManager(actorId, task),
+          .taskChat.serviceChatManager(actorId, task),
       (storeId) =>
         container
           .get<Service>(DI.IService)
-          .crmWorkspace.humanStoreOwnerIds(storeId),
+          .storeAccess.humanStoreOwnerIds(storeId),
     );
     modules.crm.task.configureOrderCompletion(async (task) => {
       await container

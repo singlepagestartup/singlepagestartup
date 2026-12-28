@@ -3754,6 +3754,31 @@ paths:
         "403": { description: The requested Subject does not match the caller }
 
   /rbac/subjects/{id}/ecommerce-module/stores:
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFind
+      summary: List stores managed by the signed-in subject
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: storeSlug,
+            in: query,
+            required: false,
+            schema: { type: string, minLength: 1 },
+          }
+        - { name: tasks, in: query, required: false, schema: { type: boolean } }
+      responses:
+        "200":
+          {
+            description: Accessible stores or the result of an exact slug lookup,
+          }
+        "401": { description: A signed-in subject is required }
+        "422": { description: The store slug is empty }
     post:
       tags: [rbac-subject]
       operationId: ecommerceModuleCatalogStoreCreate
@@ -3778,6 +3803,29 @@ paths:
         "401": { description: Sign in with the Subject in the path }
         "403": { description: Permission or ownership required }
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}:
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindById
+      summary: Read the linked store by ID
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: storeId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - { name: tasks, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: The requested store and the caller's membership }
+        "401": { description: A signed-in subject is required }
+        "403": { description: The caller has no access to the store }
+        "404": { description: Store not found }
     patch:
       tags: [rbac-subject]
       operationId: ecommerceModuleCatalogStoreUpdate
@@ -7842,32 +7890,7 @@ paths:
           {
             description: Attachment is outside the requested buyer or message scope,
           }
-  /rbac/subjects/{id}/crm-module/workspace/stores:
-    parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: storeSlug,
-          in: query,
-          required: false,
-          schema: { type: string, minLength: 1 },
-        }
-      - { name: tasks, in: query, required: false, schema: { type: boolean } }
-    get:
-      tags: [rbac-subject]
-      summary: List stores managed by the signed-in subject
-      responses:
-        "200":
-          {
-            description: Accessible stores or the result of an exact slug lookup,
-          }
-        "401": { description: A signed-in subject is required }
-        "422": { description: The store slug is empty }
-  /rbac/subjects/{id}/crm-module/workspace/options:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/task-options:
     parameters:
       - {
           name: id,
@@ -7877,49 +7900,26 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: view,
           in: query,
-          schema: { type: string, enum: [editor, products] },
-          description: The editor view loads participants. The products view searches eligible products in this store.,
-        }
-      - {
-          name: search,
-          in: query,
-          schema: { type: string, maxLength: 180 },
-          description: Product name to search for in the products view,
-        }
-      - {
-          name: language,
-          in: query,
-          schema: { type: string, enum: [ru, en], default: ru },
-          description: Preferred language for product names,
-        }
-      - {
-          name: offset,
-          in: query,
-          schema: { type: integer, minimum: 0, default: 0 },
-        }
-      - {
-          name: limit,
-          in: query,
-          schema: { type: integer, minimum: 1, maximum: 100, default: 24 },
+          schema: { type: string, enum: [editor] },
+          description: The editor view omits the catalogue.,
         }
     get:
       tags: [rbac-subject]
-      summary: Read workspace options or search products for a funnel
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+      summary: Read task participants and available options for this store
       responses:
         "200":
-          {
-            description: Workspace options or a product page with items and total,
-          }
-        "403": { description: Store CRM access is required }
+          { description: Participants and task options for the requested view }
+        "403": { description: Store access is required }
         "401": { description: A signed-in subject is required }
-  /rbac/subjects/{id}/crm-module/workspace/overview:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/overview:
     parameters:
       - {
           name: id,
@@ -7929,12 +7929,13 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOverview
       summary: Count products, placed orders and CRM tasks in one managed store
       responses:
         "200":
@@ -7953,8 +7954,8 @@ paths:
                       orderCount: { type: integer, minimum: 0 }
                       taskCount: { type: integer, minimum: 0 }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
-  /rbac/subjects/{id}/crm-module/workspace/orders:
+        "403": { description: Store access is required }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders:
     parameters:
       - {
           name: id,
@@ -7964,7 +7965,7 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
@@ -7989,6 +7990,7 @@ paths:
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOrderFind
       summary: List orders placed at the managed store, newest first
       responses:
         "200":
@@ -7996,8 +7998,8 @@ paths:
             description: "Paginated order IDs, statuses and creation timestamps",
           }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
-  /rbac/subjects/{id}/crm-module/workspace/order:
+        "403": { description: Store access is required }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders/{orderId}:
     parameters:
       - {
           name: id,
@@ -8007,18 +8009,19 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: orderId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOrderFindById
       summary: Read a store order with its customers and linked tasks
       description: >-
         Includes the store's line items, quantities, delivery information and attached
@@ -8028,9 +8031,9 @@ paths:
       responses:
         "200": { description: Store order details }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
+        "403": { description: Store access is required }
         "404": { description: Order not found in this store }
-  /rbac/subjects/{id}/crm-module/workspace/customers:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/customers:
     parameters:
       - {
           name: id,
@@ -8040,7 +8043,7 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
@@ -8059,13 +8062,14 @@ paths:
       - { name: search, in: query, schema: { type: string } }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCustomerFind
       summary: List customers who have placed orders or opened tasks at the store
       responses:
         "200":
           { description: Customer profiles and number of orders in this store }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
-  /rbac/subjects/{id}/crm-module/workspace/customer:
+        "403": { description: Store access is required }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/customers/{customerId}:
     parameters:
       - {
           name: id,
@@ -8075,58 +8079,93 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: customerId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCustomerFindById
       summary: Read a customer profile in the managed store
       responses:
         "200": { description: Public profile fields and order count }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
+        "403": { description: Store access is required }
         "404": { description: Customer is outside this store }
-  /rbac/subjects/{id}/crm-module/workspace/employees:
-    parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: storeId,
-          in: query,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: offset,
-          in: query,
-          required: false,
-          schema: { type: integer, minimum: 0 },
-        }
-      - {
-          name: limit,
-          in: query,
-          required: false,
-          schema: { type: integer, minimum: 1, maximum: 100 },
-        }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/employees:
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdEmployeeFind
       summary: List employees of a store
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: storeId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: offset,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 0 },
+          }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 100 },
+          }
       responses:
         "200": { description: Store employees }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
-  /rbac/subjects/{id}/crm-module/workspace/employee:
+        "403": { description: Store access is required }
+    post:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdEmployeeCreate
+      summary: Create a store employee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: object }
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: storeId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { description: Scoped result }
+        "401": { description: A signed-in subject is required }
+        "403": { description: Store access denied }
+        "404": { description: Resource unavailable in this store }
+        "409": { description: Conflict with the current resource state }
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/employees/{subjectId}:
     parameters:
       - {
           name: id,
@@ -8136,18 +8175,19 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: subjectId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdEmployeeFindById
       summary: Read a store employee and the requesting manager's training chat
       responses:
         "200":
@@ -8155,36 +8195,72 @@ paths:
             description: "Store employee profile. When a training chat exists, training.threadId identifies the original conversation and training.threads lists its topics with their IDs and titles.",
           }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
+        "403": { description: Store access is required }
         "404": { description: Employee is outside the requested store }
-  /rbac/subjects/{id}/crm-module/workspace/funnels:
-    parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: storeId,
-          in: query,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: limit,
-          in: query,
-          required: false,
-          schema: { type: integer, minimum: 1, maximum: 100 },
-        }
-      - { name: cursor, in: query, required: false, schema: { type: string } }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/funnels:
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelFind
       summary: List store funnels
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: storeId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 100 },
+          }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-  /rbac/subjects/{id}/crm-module/workspace/funnel:
+    post:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelCreate
+      summary: Create a store funnel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: object }
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: storeId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { description: Scoped result }
+        "401": { description: A signed-in subject is required }
+        "403": { description: Store access denied }
+        "404": { description: Resource unavailable in this store }
+        "409": { description: Conflict with the current resource state }
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/funnels/by-slug:
     parameters:
       - {
           name: id,
@@ -8194,7 +8270,7 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
@@ -8211,14 +8287,15 @@ paths:
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug
       summary: Read a store funnel by slug
       responses:
         "200": { description: Store funnel configuration }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
+        "403": { description: Store access is required }
         "404": { description: The funnel does not exist in the store }
         "422": { description: The store ID or funnel slug is invalid }
-  /rbac/subjects/{id}/crm-module/workspace/tasks:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks:
     parameters:
       - {
           name: id,
@@ -8228,7 +8305,7 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
@@ -8254,13 +8331,18 @@ paths:
         }
       - { name: stageId, in: query, required: false, schema: { type: string } }
       - { name: search, in: query, required: false, schema: { type: string } }
+      - { name: assigneeId, in: query, schema: { type: string, format: uuid } }
+      - { name: orderId, in: query, schema: { type: string, format: uuid } }
+      - { name: customerId, in: query, schema: { type: string, format: uuid } }
+      - { name: funnelId, in: query, schema: { type: string, format: uuid } }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFind
       summary: Filter the task list used by the board and table
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-  /rbac/subjects/{id}/crm-module/workspace/detail:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}:
     parameters:
       - {
           name: id,
@@ -8270,13 +8352,13 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: taskId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
@@ -8289,11 +8371,12 @@ paths:
       - { name: cursor, in: query, required: false, schema: { type: string } }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindById
       summary: Read the task and its event history
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-  /rbac/subjects/{id}/crm-module/workspace/intake:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/task-offers:
     parameters:
       - {
           name: id,
@@ -8303,18 +8386,19 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskOfferFind
       summary: List eligible store offers for staff intake
       responses:
         "200": { description: Eligible store offers }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
-  /rbac/subjects/{id}/crm-module/workspace/thread:
+        "403": { description: Store access is required }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}/social-module/chats/{chatId}/threads/{threadId}:
     parameters:
       - {
           name: id,
@@ -8324,30 +8408,31 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: taskId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: chatId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: threadId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById
       summary: Read the Social conversation linked to a store task
       responses:
         "200":
@@ -8355,10 +8440,43 @@ paths:
             description: "Messages, actions, participants, and result files in the exact task thread",
           }
         "401": { description: A signed-in subject is required }
-        "403": { description: Store CRM access is required }
+        "403": { description: Store access is required }
         "404": { description: The exact task conversation is unavailable }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}/social-module/chats/{chatId}/threads/{threadId}/messages:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: storeId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: taskId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: chatId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: threadId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate
       summary: Send a message from the signed-in subject to the task conversation
       requestBody:
         required: true
@@ -8378,7 +8496,7 @@ paths:
         "401": { description: A signed-in subject is required }
         "403": { description: The signed-in subject cannot reply }
         "404": { description: The exact task conversation is unavailable }
-  /rbac/subjects/{id}/crm-module/workspace/attachment:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}/social-module/chats/{chatId}/threads/{threadId}/messages/{messageId}/attachments/{attachmentId}:
     parameters:
       - {
           name: id,
@@ -8388,42 +8506,43 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: taskId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: chatId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: threadId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: messageId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: attachmentId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById
       summary: Stream a message attachment from the exact task conversation
       parameters:
         - name: Range
@@ -8436,11 +8555,12 @@ paths:
         "404": { description: The exact message attachment is unavailable }
     head:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdHead
       summary: Read authorized attachment download headers
       responses:
         "200": { description: Private attachment headers }
         "404": { description: The exact message attachment is unavailable }
-  /rbac/subjects/{id}/crm-module/workspace/artifact:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}/social-module/chats/{chatId}/threads/{threadId}/artifacts/{artifactId}:
     parameters:
       - {
           name: id,
@@ -8450,81 +8570,49 @@ paths:
         }
       - {
           name: storeId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: taskId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: chatId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: threadId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
       - {
           name: artifactId,
-          in: query,
+          in: path,
           required: true,
           schema: { type: string, format: uuid },
         }
     get:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById
       summary: Download a result preview or delivered original from the exact task conversation
       responses:
         "200": { description: Authorized result file }
         "404": { description: The exact result file is unavailable }
     head:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdHead
       summary: Read authorized result file headers
       responses:
         "200": { description: Authorized result file headers }
         "404": { description: The exact result file is unavailable }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/employees:
-    parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: storeId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-    post:
-      tags: [rbac-subject]
-      summary: Create a store employee
-      operationId: crmWorkspaceCreateEmployee
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [data]
-              properties:
-                data: { type: object }
-      responses:
-        "200": { description: Scoped result }
-        "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
-        "404": { description: Resource unavailable in this store }
-        "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/employees/{subjectId}/work-wallet:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/employees/{subjectId}/work-wallet:
     parameters:
       - {
           name: id,
@@ -8546,8 +8634,8 @@ paths:
         }
     patch:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
       summary: Choose an employee payout wallet
-      operationId: crmWorkspaceSetEmployeeWorkWallet
       requestBody:
         required: true
         content:
@@ -8560,11 +8648,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/employees/{subjectId}/chat:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/employees/{subjectId}/social-module/chat:
     parameters:
       - {
           name: id,
@@ -8586,8 +8674,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen
       summary: Open a private store employee chat
-      operationId: crmWorkspaceOpenEmployeeChat
       requestBody:
         required: true
         content:
@@ -8600,11 +8688,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/employees/{subjectId}/threads:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/employees/{subjectId}/social-module/threads:
     parameters:
       - {
           name: id,
@@ -8626,8 +8714,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate
       summary: Create an employee training thread
-      operationId: crmWorkspaceCreateEmployeeThread
       requestBody:
         required: true
         content:
@@ -8640,11 +8728,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/tasks/{taskId}/chat:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}/social-module/chat:
     parameters:
       - {
           name: id,
@@ -8666,8 +8754,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin
       summary: Join an available task chat
-      operationId: crmWorkspaceJoinTaskChat
       requestBody:
         required: true
         content:
@@ -8680,11 +8768,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/orders/{orderId}/work:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders/{orderId}/work:
     parameters:
       - {
           name: id,
@@ -8706,8 +8794,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen
       summary: Open a store order discussion
-      operationId: crmWorkspaceOpenOrderWork
       requestBody:
         required: true
         content:
@@ -8720,11 +8808,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/offers/{offerId}/questions:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/questions:
     parameters:
       - {
           name: id,
@@ -8746,8 +8834,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate
       summary: Ask about a store offer
-      operationId: crmWorkspaceAskOffer
       requestBody:
         required: true
         content:
@@ -8760,11 +8848,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/offers/{offerId}/cart:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/cart:
     parameters:
       - {
           name: id,
@@ -8786,8 +8874,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdCartAdd
       summary: Add an offer to the cart
-      operationId: crmWorkspaceAddOffer
       requestBody:
         required: true
         content:
@@ -8800,11 +8888,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/orders/{orderId}/tasks/{taskId}/fulfillment:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders/{orderId}/crm-module/tasks/{taskId}/fulfillment:
     parameters:
       - {
           name: id,
@@ -8832,8 +8920,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate
       summary: Record fulfillment of an assigned order
-      operationId: crmWorkspaceFulfill
       requestBody:
         required: true
         content:
@@ -8846,45 +8934,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/funnels:
-    parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: storeId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-    post:
-      tags: [rbac-subject]
-      summary: Create a store funnel
-      operationId: crmWorkspaceCreateFunnel
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [data]
-              properties:
-                data: { type: object }
-      responses:
-        "200": { description: Scoped result }
-        "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
-        "404": { description: Resource unavailable in this store }
-        "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/funnels/{funnelId}/settings:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/funnels/{funnelId}/settings:
     parameters:
       - {
           name: id,
@@ -8906,8 +8960,8 @@ paths:
         }
     patch:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate
       summary: Edit funnel settings
-      operationId: crmWorkspaceSaveFunnelSettings
       requestBody:
         required: true
         content:
@@ -8920,11 +8974,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/funnels/{funnelId}/stages:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/funnels/{funnelId}/stages:
     parameters:
       - {
           name: id,
@@ -8946,8 +9000,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate
       summary: Create a stage
-      operationId: crmWorkspaceCreateFunnelStage
       requestBody:
         required: true
         content:
@@ -8971,11 +9025,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/funnels/{funnelId}/stages/{stageId}:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/funnels/{funnelId}/stages/{stageId}:
     parameters:
       - {
           name: id,
@@ -8998,8 +9052,8 @@ paths:
       - { name: stageId, in: path, required: true, schema: { type: string } }
     patch:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate
       summary: Update a stage
-      operationId: crmWorkspaceUpdateFunnelStage
       requestBody:
         required: true
         content:
@@ -9023,14 +9077,14 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
+        "422": { description: Invalid operation parameters }
     delete:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete
       summary: Remove a stage and migrate affected tasks
-      operationId: crmWorkspaceDeleteFunnelStage
       parameters:
         - name: expectedRevision
           in: query
@@ -9043,11 +9097,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/funnels/{funnelId}/stages/{stageId}/position:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/funnels/{funnelId}/stages/{stageId}/position:
     parameters:
       - {
           name: id,
@@ -9070,8 +9124,8 @@ paths:
       - { name: stageId, in: path, required: true, schema: { type: string } }
     patch:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate
       summary: Reorder a stage
-      operationId: crmWorkspaceMoveFunnelStage
       requestBody:
         required: true
         content:
@@ -9089,11 +9143,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/tasks/{taskId}/transitions:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}/transitions:
     parameters:
       - {
           name: id,
@@ -9115,8 +9169,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate
       summary: Transition a task
-      operationId: crmWorkspaceTransition
       requestBody:
         required: true
         content:
@@ -9129,11 +9183,11 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
-  /rbac/subjects/{id}/crm-module/workspace/stores/{storeId}/tasks/{taskId}/assignee:
+        "422": { description: Invalid operation parameters }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/tasks/{taskId}/assignee:
     parameters:
       - {
           name: id,
@@ -9155,8 +9209,8 @@ paths:
         }
     patch:
       tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate
       summary: Assign a task
-      operationId: crmWorkspaceAssign
       requestBody:
         required: true
         content:
@@ -9169,10 +9223,10 @@ paths:
       responses:
         "200": { description: Scoped result }
         "401": { description: A signed-in subject is required }
-        "403": { description: Workspace access denied }
+        "403": { description: Store access denied }
         "404": { description: Resource unavailable in this store }
         "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid workspace parameters }
+        "422": { description: Invalid operation parameters }
   /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/support:
     parameters:
       - {

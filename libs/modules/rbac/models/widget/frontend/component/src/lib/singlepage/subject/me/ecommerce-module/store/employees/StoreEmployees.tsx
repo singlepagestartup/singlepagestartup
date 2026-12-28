@@ -1,7 +1,7 @@
 "use client";
 
 import { variant as widgetVariant } from "./interface";
-import type { ICrmWorkspaceEmployeeListItem } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreEmployeeListItem } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { Component as StoreManagementTable } from "@sps/shared-frontend-components/singlepage/store-management-table";
 import type { IStoreTableParams } from "@sps/shared-frontend-components/singlepage/store-management-table/interface";
@@ -26,7 +26,7 @@ interface IStoreEmployeesProps {
 }
 
 interface IEmployeeRowProps {
-  employee: ICrmWorkspaceEmployeeListItem;
+  employee: IStoreEmployeeListItem;
   href: string;
   language: string;
 }
@@ -117,9 +117,10 @@ export function StoreEmployees({
   const ru = language === "ru";
 
   function useEmployeesPage({ offset, limit, search }: IStoreTableParams) {
-    const result = subjectApi.crmWorkspace.useEmployees({
+    const result = subjectApi.ecommerceModuleStoreFindByIdEmployeeFind({
       id: subjectId,
-      params: { storeId, offset, limit, ...(search && { search }) },
+      ecommerceModuleStoreId: storeId,
+      params: { offset, limit, ...(search && { search }) },
     });
     return { ...result, denied: hasStatus(result.error, 401, 403) };
   }
@@ -158,7 +159,7 @@ export function StoreEmployees({
           <span>{ru ? "Вариант профиля" : "Profile variant"}</span>
         </div>
       }
-      renderRow={(employee: ICrmWorkspaceEmployeeListItem) => (
+      renderRow={(employee: IStoreEmployeeListItem) => (
         <EmployeeRow
           key={employee.id}
           employee={employee}

@@ -21,7 +21,7 @@ export class Handler {
       }
       if (chat.variant === "store-employee") {
         const actorId = c.req.param("id") || "";
-        const scope = await this.service.crmWorkspace.employees.scopeForChat(
+        const scope = await this.service.storeEmployees.scopeForChat(
           actorId,
           chat,
         );

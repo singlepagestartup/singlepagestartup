@@ -61,9 +61,9 @@ function StoreCountsReader({
   storeSlug,
   language,
 }: IStoreCountsProps) {
-  const overview = subjectApi.crmWorkspace.useOverview({
+  const overview = subjectApi.ecommerceModuleStoreFindByIdOverview({
     id: subjectId,
-    params: { storeId },
+    ecommerceModuleStoreId: storeId,
   });
   return (
     <StoreCountsView
@@ -78,7 +78,7 @@ interface IStoreCountsViewProps extends Pick<
   IStoreCountsProps,
   "storeSlug" | "language"
 > {
-  overview: ReturnType<typeof subjectApi.crmWorkspace.useOverview>;
+  overview: ReturnType<typeof subjectApi.ecommerceModuleStoreFindByIdOverview>;
 }
 
 function StoreCountsView({

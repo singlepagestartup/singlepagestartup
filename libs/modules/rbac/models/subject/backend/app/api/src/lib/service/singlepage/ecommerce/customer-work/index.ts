@@ -108,21 +108,21 @@ import type { Service as SubjectService } from "../../index";
 import { AgentCredentialUnavailable } from "../../provider-connections";
 import { ProductAgent } from "../../../startup/ecommerce/customer-work/product-agent";
 import { nextServiceStage } from "../../crm/task/utils";
-import { Service as AssignmentCandidates } from "../../../startup/crm/workspace/assignment-candidates";
+import { Service as AssignmentCandidates } from "../../../startup/crm/task/assignment-candidates";
 import {
   customerWorkInputText,
   isMemoryOnlyMessage,
   isPersonalMemoryCommand,
   Service as CustomerKnowledge,
 } from "../../../startup/ecommerce/customer-work/knowledge";
-import type { IStoreEmployeeTrainingScope } from "../../crm/workspace/employees";
+import type { IStoreEmployeeTrainingScope } from "../../ecommerce/store/employees";
 import {
   EmployeeTrainingUnavailable,
   employeeTrainingNote,
   refersToTrainingImage,
   employeeTrainingThreadId,
   Service as EmployeeTraining,
-} from "../../../startup/crm/workspace/training";
+} from "../../../startup/ecommerce/store/training";
 import {
   customerWorkAttachments,
   customerWorkAttachmentDigest,
@@ -1374,7 +1374,7 @@ export class Service {
           "Not Found error. The message attachment is unavailable",
         );
       }
-      await this.subject.crmWorkspace.employees.scopeForChat(
+      await this.subject.storeEmployees.scopeForChat(
         input.customerId,
         trainingChat,
         input.threadId,
@@ -1443,11 +1443,12 @@ export class Service {
     if (task.customerId === subjectId) {
       return grants.canReadScoped(subjectId, chatId);
     }
-    const workspace = this.subject.crmWorkspace;
-    if (await workspace.isStoreOwner(subjectId, task.storeId)) return true;
+    const subject = this.subject;
+    if (await subject.storeAccess.isStoreOwner(subjectId, task.storeId))
+      return true;
     return (
       (await grants.canReadScoped(subjectId, chatId)) &&
-      workspace.canParticipateInChat(subjectId, task, chatId)
+      subject.taskChat.canParticipateInChat(subjectId, task, chatId)
     );
   }
 
@@ -1488,7 +1489,7 @@ export class Service {
         continue;
       }
       try {
-        await this.subject.crmWorkspace.employees.scopeForChat(subjectId, chat);
+        await this.subject.storeEmployees.scopeForChat(subjectId, chat);
         access.set(chat.id, "employee-training");
       } catch (error) {
         if (getHttpErrorType(error).status !== 404) {
@@ -1562,7 +1563,7 @@ export class Service {
           (await this.canReadTaskChat(subjectId, task, chat.id))
         ) {
           const sharedThread =
-            await this.subject.crmWorkspace.chatSettings.sharedCustomerThread(
+            await this.subject.taskChatSettings.sharedCustomerThread(
               task,
               chat.id,
             );
@@ -1647,7 +1648,7 @@ export class Service {
       "members",
     ].includes(settingsOperation ?? "");
     if (chat.variant === "store-employee") {
-      const employees = this.subject.crmWorkspace.employees;
+      const employees = this.subject.storeEmployees;
       const training = await employees.scopeForChat(subjectId, chat, threadId);
       if (managesChat) {
         await this.subject.chatOwnership.assertOwner(subjectId, chatId);
@@ -1721,7 +1722,7 @@ export class Service {
         return { staff, taskChatScope: null, readTaskChatSettings: true };
       }
       if (managesChat) {
-        const settings = this.subject.crmWorkspace.chatSettings;
+        const settings = this.subject.taskChatSettings;
         const scope = await settings.scope(subjectId, chatId);
         if (!scope || settingsOperation === "delete-chat") {
           throw new Error(
@@ -2578,9 +2579,7 @@ export class Service {
       const channel = await this.findChannel(assigned.id);
       if (channel) {
         const profileId =
-          await this.subject.crmWorkspace.employees.ensureActorProfile(
-            assigneeId,
-          );
+          await this.subject.storeEmployees.ensureActorProfile(assigneeId);
         const [member] = await this.social.profilesToChats.find(
           criteria({ chatId: channel.chatId, profileId }),
         );
@@ -2913,10 +2912,7 @@ export class Service {
 
   private async catalogEmployee(task: CrmTask, assigneeId: string) {
     if (isStorefrontConsultation(task)) {
-      return this.subject.crmWorkspace.employees.employee(
-        task.storeId,
-        assigneeId,
-      );
+      return this.subject.storeEmployees.employee(task.storeId, assigneeId);
     }
     return this.productAgent.resolve(task);
   }
@@ -3074,7 +3070,7 @@ export class Service {
     if (task.assigneeKind !== "ai" || task.status === "closed") {
       return false;
     }
-    return this.subject.crmWorkspace.hasHandoffManager(
+    return this.subject.taskChat.hasHandoffManager(
       task.storeId,
       task.customerId,
     );
@@ -5037,7 +5033,7 @@ export class Service {
       });
       if (
         current.kind === "individual-service" &&
-        !(await this.subject.crmWorkspace.canSendTaskChat(
+        !(await this.subject.taskChat.canSendTaskChat(
           actorId,
           task,
           false,
@@ -5049,7 +5045,7 @@ export class Service {
         );
       }
       if (
-        !(await this.subject.crmWorkspace.canParticipateInChat(
+        !(await this.subject.taskChat.canParticipateInChat(
           actorId,
           task,
           input.chatId,
@@ -5061,7 +5057,7 @@ export class Service {
       }
       if (
         task.status === "closed" &&
-        !(await this.subject.crmWorkspace.taskAccess(actorId, task.storeId))
+        !(await this.subject.storeAccess.taskAccess(actorId, task.storeId))
           .canManageTasks
       ) {
         throw new Error("Permission error. The task is closed");
@@ -6155,7 +6151,7 @@ export class Service {
     if (
       !scope.profiles.get(requesterId)?.includes(scope.authors[0]) ||
       (staffId &&
-        !(await this.subject.crmWorkspace.canParticipateInChat(
+        !(await this.subject.taskChat.canParticipateInChat(
           staffId,
           task,
           scope.chatId,
@@ -8062,7 +8058,7 @@ export class Service {
           );
         if (
           owners.length !== 1 ||
-          !(await this.subject.crmWorkspace.canParticipateInChat(
+          !(await this.subject.taskChat.canParticipateInChat(
             owners[0].subjectId,
             task,
             chat.id,
@@ -9013,7 +9009,7 @@ ${text.slice(0, 16000)}`,
     }
     let scope;
     try {
-      scope = await this.subject.crmWorkspace.employees.scopeForChat(
+      scope = await this.subject.storeEmployees.scopeForChat(
         task.customerId,
         chat,
         threadId,

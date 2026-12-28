@@ -191,11 +191,15 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           );
         }
         const createEmployee = async (name: string) => {
-          const result = await subject.crmWorkspace.createEmployee(owner.id, {
-            storeId: store.id,
-            name,
-            operationKey: randomUUID(),
-          });
+          const result =
+            await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId: store.id,
+                name,
+                operationKey: randomUUID(),
+              },
+            );
           if (result.kind !== "create-employee")
             throw new Error("Expected a store employee");
           await connectAgentProvider(

@@ -157,10 +157,14 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
     threadId: workThread.id,
   };
   // Follow the same join, detail, thread list and message requests as TaskConversation.
-  const joined = await subject.crmWorkspace.joinTaskChat(scope.ownerId, {
-    storeId: scope.storeId,
-    taskId: task.id,
-  });
+  const joined =
+    await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin.execute(
+      scope.ownerId,
+      {
+        storeId: scope.storeId,
+        taskId: task.id,
+      },
+    );
   assert.equal(joined.kind, "join-task-chat");
   assert.equal(joined.data.threadId, workThread.id);
   const response = await staff.get("?includeParticipants=true");
@@ -215,15 +219,22 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
     (await staff.threads("?threadId=" + privateThread.id)).status,
     404,
   );
-  const workspace = await subject.crmWorkspace.thread(scope.ownerId, taskScope);
+  const workspace =
+    await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById.execute(
+      scope.ownerId,
+      taskScope,
+    );
   assert.ok(
     workspace.participants.every(({ id }) => id !== scope.otherProfileId),
   );
   await assert.rejects(
-    subject.crmWorkspace.thread(scope.ownerId, {
-      ...taskScope,
-      threadId: privateThread.id,
-    }),
+    subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById.execute(
+      scope.ownerId,
+      {
+        ...taskScope,
+        threadId: privateThread.id,
+      },
+    ),
   );
   const personal = await buyer.get("?includeParticipants=true");
   assert.equal(personal.status, 200);

@@ -652,11 +652,15 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           owner.id,
         );
         await billing.walletsToCurrencies.applyDelta(storeWallet, usd.id, "10");
-        const employee = await subjects.crmWorkspace.createEmployee(owner.id, {
-          storeId: store.id,
-          name: "File editor",
-          operationKey: randomUUID(),
-        });
+        const employee =
+          await subjects.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+            owner.id,
+            {
+              storeId: store.id,
+              name: "File editor",
+              operationKey: randomUUID(),
+            },
+          );
         if (employee.kind !== "create-employee")
           throw new Error("Expected an assigned employee");
         const assigneeId = employee.data.id;
@@ -939,12 +943,15 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           );
           expect(original.toString("ascii", 0, 4)).toBe("%PDF");
           const assign = async (target: string) =>
-            subjects.crmWorkspace.assign(owner.id, {
-              ...scope,
-              expectedRevision: (await crm.task.get(scope)).revision,
-              assigneeId: target,
-              operationKey: randomUUID(),
-            });
+            subjects.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+              owner.id,
+              {
+                ...scope,
+                expectedRevision: (await crm.task.get(scope)).revision,
+                assigneeId: target,
+                operationKey: randomUUID(),
+              },
+            );
           const [noticeWork] = await subjects.customerWork.listPendingWork({
             taskId: scope.taskId,
           });
@@ -1159,7 +1166,7 @@ it("records the physical status in order and CRM and deduplicates handing it ove
     delivery: "current",
   });
   const fulfill = (actor: string) =>
-    `/api/rbac/subjects/${actor}/crm-module/workspace/stores/${f.scope.storeId}/orders/${f.orderId}/tasks/${f.scope.taskId}/fulfillment`;
+    `/api/rbac/subjects/${actor}/ecommerce-module/stores/${f.scope.storeId}/orders/${f.orderId}/crm-module/tasks/${f.scope.taskId}/fulfillment`;
   const managerRoute = fulfill(f.manager.id);
   const workerRoute = fulfill(f.stranger.id);
   const prepare = {

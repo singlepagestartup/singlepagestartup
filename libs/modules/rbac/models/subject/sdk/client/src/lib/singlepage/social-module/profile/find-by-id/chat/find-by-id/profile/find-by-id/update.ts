@@ -76,7 +76,7 @@ export function action(props: IProps) {
         invalidateRouteQueries(queryClient, chatRoute),
         invalidateRouteQueries(
           queryClient,
-          `${route}/${props.id}/crm-module/workspace/employee`,
+          `${route}/${props.id}/ecommerce-module/stores`,
         ),
       ]);
       return onSuccess?.(data, variables, result, context);

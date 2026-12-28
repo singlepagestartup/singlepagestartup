@@ -8,7 +8,7 @@ import type {
   IFunnelStage,
   TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
-import type { ICrmWorkspaceOptions } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreTaskOptions } from "@sps/rbac/models/subject/sdk/model";
 import { assigneeOptionGroups } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import {
   Field,
@@ -25,7 +25,7 @@ export interface IStageEdit extends Partial<
 }
 interface IStageEditorProps {
   stage: IFunnelStage;
-  options: ICrmWorkspaceOptions;
+  options: IStoreTaskOptions;
   employeesUrl: string;
   kind: TFunnelKind;
   language: string;

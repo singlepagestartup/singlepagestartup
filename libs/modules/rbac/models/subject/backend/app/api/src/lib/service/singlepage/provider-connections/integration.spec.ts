@@ -312,16 +312,20 @@ it("creates employees without a key and uses their manually assigned Identity fo
               operationKey: randomUUID(),
             },
           } as const;
-          const created = await subject.crmWorkspace.createEmployee(
-            owner.id,
-            command.employee,
-          );
+          const created =
+            await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              command.employee,
+            );
           if (created.kind !== "create-employee")
             throw new Error("Expected an employee");
           const employeeId = created.data.id;
 
           await expect(
-            subject.crmWorkspace.createEmployee(owner.id, command.employee),
+            subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              command.employee,
+            ),
           ).resolves.toMatchObject({ data: { id: employeeId } });
           const links = subject.module.subjectsToIdentities;
           const providers = subject.providerConnections;

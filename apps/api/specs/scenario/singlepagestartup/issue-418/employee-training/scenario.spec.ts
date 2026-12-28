@@ -25,7 +25,7 @@ import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
 import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
-import { Service as EmployeeTraining } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/crm/workspace/training";
+import { Service as EmployeeTraining } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/store/training";
 import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { Service as ProfileMcpCatalog } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/mcp/catalog";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
@@ -116,11 +116,15 @@ it("keeps employee training private and reports insufficient store funds in the 
         "25",
       );
 
-      const created = await subject.crmWorkspace.createEmployee(owner.id, {
-        storeId: store.id,
-        name: "Store employee",
-        operationKey: randomUUID(),
-      });
+      const created =
+        await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+          owner.id,
+          {
+            storeId: store.id,
+            name: "Store employee",
+            operationKey: randomUUID(),
+          },
+        );
       if (created.kind !== "create-employee") {
         throw new Error("Expected the employee's training chat");
       }
@@ -199,10 +203,7 @@ it("keeps employee training private and reports insufficient store funds in the 
       if (!chat) {
         throw new Error("Expected the employee's training chat");
       }
-      const scope = await subject.crmWorkspace.employees.scopeForChat(
-        owner.id,
-        chat,
-      );
+      const scope = await subject.storeEmployees.scopeForChat(owner.id, chat);
       const route = new Hono();
       route.get(
         "/subjects/:id/profiles/:socialModuleProfileId/chats/:socialModuleChatId/actions",
@@ -219,7 +220,7 @@ it("keeps employee training private and reports insufficient store funds in the 
         operationKey: randomUUID(),
       };
       const createNamedThread = () =>
-        subject.crmWorkspace.employees.createThread(owner.id, threadRequest);
+        subject.storeEmployees.createThread(owner.id, threadRequest);
       const failedPlacement = jest
         .spyOn(subject.modules.social.chatsToThreads, "create")
         .mockRejectedValueOnce(new Error("Interrupted thread placement"));
@@ -361,7 +362,10 @@ it("keeps employee training private and reports insufficient store funds in the 
         subject.customerWork.viewForThread(owner.id, named.threadId),
       ).rejects.toThrow("Not Found");
       await expect(
-        subject.crmWorkspace.detail(owner.id, taskScope),
+        subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.execute(
+          owner.id,
+          taskScope,
+        ),
       ).rejects.toThrow("Not Found");
       const regularTasks = await crm.task.list({ storeId: store.id });
       expect(regularTasks.items).toEqual([]);
@@ -1026,23 +1030,28 @@ it("manages the employee profile and keeps training attachments in its private S
           operationKey: randomUUID(),
         },
       };
-      const created = await subject.crmWorkspace.createEmployee(
-        owner.id,
-        createEmployee.employee,
-      );
+      const created =
+        await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+          owner.id,
+          createEmployee.employee,
+        );
       if (created.kind !== "create-employee") {
         throw new Error("Expected an employee and staff conversation");
       }
       await expect(
-        subject.crmWorkspace.createEmployee(owner.id, createEmployee.employee),
+        subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+          owner.id,
+          createEmployee.employee,
+        ),
       ).resolves.toEqual(created);
       const { id, profileId, chatId, threadId } = created.data;
       await connectAgentProvider(subject, owner.id, store.id, id, secret);
       const employeeScope = { storeId: store.id, subjectId: id };
-      const initial = await subject.crmWorkspace.employeeDetail(
-        owner.id,
-        employeeScope,
-      );
+      const initial =
+        await subject.ecommerceModuleStoreFindByIdEmployeeFindById.execute(
+          owner.id,
+          employeeScope,
+        );
       const actorProfile = initial.training?.actorProfile;
       expect(initial).toMatchObject({
         id,
@@ -1053,7 +1062,10 @@ it("manages the employee profile and keeps training attachments in its private S
         throw new Error("Expected the manager's profile in the staff chat");
       }
       await expect(
-        subject.crmWorkspace.employeeDetail(buyer.id, employeeScope),
+        subject.ecommerceModuleStoreFindByIdEmployeeFindById.execute(
+          buyer.id,
+          employeeScope,
+        ),
       ).rejects.toThrow("Permission");
 
       const buyerProfile = await social.profile.create({ data: {} });
@@ -1106,12 +1118,16 @@ it("manages the employee profile and keeps training attachments in its private S
         });
         await grants.grantScoped(memberSubjectId, shopperChat.id);
       }
-      const tasks = await subject.crmWorkspace.tasks(owner.id, {
-        storeId: store.id,
-        assigneeId: id,
-        current: true,
-        includeStageNames: true,
-      });
+      const tasks =
+        await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+          owner.id,
+          {
+            storeId: store.id,
+            assigneeId: id,
+            current: true,
+            includeStageNames: true,
+          },
+        );
       expect(tasks.items).toEqual([
         expect.objectContaining({
           id: task.id,
@@ -1284,7 +1300,7 @@ it("manages the employee profile and keeps training attachments in its private S
           );
         });
       try {
-        const createThreadPath = `${subjectRoute}/${owner.id}/crm-module/workspace/stores/${employeeScope.storeId}/employees/${employeeScope.subjectId}/threads`;
+        const createThreadPath = `${subjectRoute}/${owner.id}/ecommerce-module/stores/${employeeScope.storeId}/employees/${employeeScope.subjectId}/social-module/threads`;
         const threadInput = { title: "Инструкции", operationKey: randomUUID() };
         const newlyCreated = await request(
           owner.id,
@@ -1494,10 +1510,11 @@ it("manages the employee profile and keeps training attachments in its private S
           },
         );
         expect(savedProfile.status).toBe(200);
-        const employee = await subject.crmWorkspace.employeeDetail(
-          owner.id,
-          employeeScope,
-        );
+        const employee =
+          await subject.ecommerceModuleStoreFindByIdEmployeeFindById.execute(
+            owner.id,
+            employeeScope,
+          );
         expect(employee.name).toBe("Редактор обложек");
         expect(employee.training).toEqual({
           ...initial.training,
@@ -1793,16 +1810,20 @@ it("indexes each employee's training note with its current personal key", async 
           },
         });
         const employee = async (name: string) => {
-          const row = await subject.crmWorkspace.createEmployee(owner.id, {
-            storeId: store.id,
-            name,
-            operationKey: randomUUID(),
-          });
+          const row =
+            await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId: store.id,
+                name,
+                operationKey: randomUUID(),
+              },
+            );
           if (row.kind !== "create-employee")
             throw new Error("Missing employee");
           const chat = await social.chat.findById({ id: row.data.chatId });
           if (!chat) throw new Error("Missing private training chat");
-          const scope = await subject.crmWorkspace.employees.scopeForChat(
+          const scope = await subject.storeEmployees.scopeForChat(
             owner.id,
             chat,
             row.data.threadId,

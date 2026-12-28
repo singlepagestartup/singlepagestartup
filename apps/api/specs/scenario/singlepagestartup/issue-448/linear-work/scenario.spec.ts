@@ -10,8 +10,10 @@ import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
 import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
 import type {
-  ICrmWorkspaceInputs,
-  ICrmWorkspaceResults,
+  IStoreAssignInput,
+  IStoreAssignResult,
+  IStoreTransitionInput,
+  IStoreTransitionResult,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   DefaultApp,
@@ -695,11 +697,15 @@ it.each([
             "10",
           );
           const createEmployee = async (name: string) => {
-            const result = await subject.crmWorkspace.createEmployee(owner.id, {
-              storeId: store.id,
-              name,
-              operationKey: randomUUID(),
-            });
+            const result =
+              await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+                owner.id,
+                {
+                  storeId: store.id,
+                  name,
+                  operationKey: randomUUID(),
+                },
+              );
             if (result.kind !== "create-employee")
               throw new Error("Expected a store employee");
             await connectAgentProvider(
@@ -954,7 +960,6 @@ it.each([
               threadId: chat.threadId,
               chatId: chat.chatId,
             };
-            const workspace = subject.crmWorkspace;
             const stale = await chat.nextEntry();
             const original = await crm.task.get(scope);
             const second = await subject.create({ data: {} });
@@ -988,14 +993,17 @@ it.each([
             const act = async <K extends "assign" | "transition">(
               actor: string,
               action: K,
-              input: Omit<ICrmWorkspaceInputs[K], "storeId" | "taskId">,
+              input: Omit<
+                K extends "assign" ? IStoreAssignInput : IStoreTransitionInput,
+                "storeId" | "taskId"
+              >,
               pathActor = actor,
             ) => {
               const token = await signJwt(
                 { subjectId: actor, type: "access", lifetimeInSeconds: 600 },
                 RBAC_JWT_SECRET!,
               );
-              const taskPath = `/subjects/${pathActor}/crm-module/workspace/stores/${scope.storeId}/tasks/${scope.taskId}`;
+              const taskPath = `/subjects/${pathActor}/ecommerce-module/stores/${scope.storeId}/crm-module/tasks/${scope.taskId}`;
               const response = await staffRoute.request(
                 action === "assign"
                   ? `${taskPath}/assignee`
@@ -1011,7 +1019,9 @@ it.each([
               );
               if (!response.ok)
                 throw new Error(`${response.status} ${await response.text()}`);
-              return (await response.json()).data as ICrmWorkspaceResults[K];
+              return (await response.json()).data as K extends "assign"
+                ? IStoreAssignResult
+                : IStoreTransitionResult;
             };
             await expect(
               act(
@@ -1062,6 +1072,7 @@ it.each([
               usd.id,
             );
             const greeting = await worker.dispatch(stale);
+            if (providerFailure) throw providerFailure;
             expect(greeting.state).toBe("delivered");
             await verifyOutput(
               greeting.id,
@@ -1119,9 +1130,12 @@ it.each([
               ),
             ).toHaveLength(1);
             expect(
-              (await workspace.thread(owner.id, channel)).messages.map(
-                ({ id }) => id,
-              ),
+              (
+                await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById.execute(
+                  owner.id,
+                  channel,
+                )
+              ).messages.map(({ id }) => id),
             ).toContain(input);
             expect(
               await subject.customerWork.pendingForMessage({
@@ -1134,9 +1148,18 @@ it.each([
               operationKey: randomUUID(),
             };
             await expect(
-              workspace.send(second.id, channel, reply),
+              subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate.execute(
+                second.id,
+                channel,
+                reply,
+              ),
             ).rejects.toThrow();
-            const staffReply = await workspace.send(owner.id, channel, reply);
+            const staffReply =
+              await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate.execute(
+                owner.id,
+                channel,
+                reply,
+              );
             expect(staffReply).toMatchObject({ description: reply.text });
             await expectSocialInput(staffReply.id);
             await delivery["consume"](staffReply.id);
@@ -1384,12 +1407,15 @@ it.each([
             const chat = await openDiscussion();
             const { scope } = chat;
             const assign = async (assigneeId: string) =>
-              subject.crmWorkspace.assign(owner.id, {
-                ...scope,
-                assigneeId,
-                expectedRevision: (await crm.task.get(scope)).revision,
-                operationKey: randomUUID(),
-              });
+              subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                owner.id,
+                {
+                  ...scope,
+                  assigneeId,
+                  expectedRevision: (await crm.task.get(scope)).revision,
+                  operationKey: randomUUID(),
+                },
+              );
             const participantRows = () =>
               rbac.subjectsToCrmModuleTasks.find({
                 params: {
@@ -1526,33 +1552,42 @@ it.each([
                 );
                 expect(pending).toHaveLength(1);
                 acceptedId = pending[0].id;
-                await subject.crmWorkspace.assign(owner.id, {
-                  ...scope,
-                  expectedRevision: (await crm.task.get(scope)).revision,
-                  assigneeId: owner.id,
-                  operationKey: randomUUID(),
-                });
+                await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                  owner.id,
+                  {
+                    ...scope,
+                    expectedRevision: (await crm.task.get(scope)).revision,
+                    assigneeId: owner.id,
+                    operationKey: randomUUID(),
+                  },
+                );
                 const manual = await crm.task.get(scope);
-                await subject.crmWorkspace.transition(owner.id, {
-                  ...scope,
-                  actionId: "advance",
-                  reason: "Manager confirmed the scope directly",
-                  evidence: "Approved scope",
-                  expectedRevision: manual.revision,
-                  expectedAssignmentRevision: manual.assignmentRevision,
-                  operationKey: randomUUID(),
-                });
+                await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate.execute(
+                  owner.id,
+                  {
+                    ...scope,
+                    actionId: "advance",
+                    reason: "Manager confirmed the scope directly",
+                    evidence: "Approved scope",
+                    expectedRevision: manual.revision,
+                    expectedAssignmentRevision: manual.assignmentRevision,
+                    operationKey: randomUUID(),
+                  },
+                );
                 expect(await crm.task.get(scope)).toMatchObject({
                   stageId: "outline",
                   assigneeId: owner.id,
                 });
                 if (handBackBeforeArrival) {
-                  await subject.crmWorkspace.assign(owner.id, {
-                    ...scope,
-                    assigneeId: workEmployee,
-                    expectedRevision: (await crm.task.get(scope)).revision,
-                    operationKey: randomUUID(),
-                  });
+                  await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                    owner.id,
+                    {
+                      ...scope,
+                      assigneeId: workEmployee,
+                      expectedRevision: (await crm.task.get(scope)).revision,
+                      operationKey: randomUUID(),
+                    },
+                  );
                 }
               };
               const total = () =>

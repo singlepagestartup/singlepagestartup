@@ -1,5 +1,5 @@
 import { Service } from "./index";
-import { Service as ChatSettings } from "../../crm/workspace/chat-settings";
+import { Service as ChatSettings } from "../../crm/task/chat-settings";
 
 const chats = [
   { id: "ordinary", variant: "default" },
@@ -111,7 +111,9 @@ function fixture() {
         },
       },
     },
-    crmWorkspace: workspace,
+    storeEmployees: workspace.employees,
+    storeAccess: { isStoreOwner: workspace.isStoreOwner },
+    taskChat: { canParticipateInChat: workspace.canParticipateInChat },
     customerWork: {
       workspaceChannel: async () => ({
         chatId: "other-order",
@@ -119,7 +121,7 @@ function fixture() {
       }),
     },
   } as unknown as ConstructorParameters<typeof Service>[0];
-  Object.assign(workspace, { chatSettings: new ChatSettings(subject) });
+  Object.assign(subject, { taskChatSettings: new ChatSettings(subject) });
   const service = new Service(subject);
   return { service, find, owners, storeOwners, hasGrant };
 }

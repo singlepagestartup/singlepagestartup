@@ -25,15 +25,18 @@ export function TaskConversation({
 }: IProps) {
   const pathname = usePathname();
   const params = useSearchParams();
-  const join = subjectApi.crmWorkspace.useJoinTaskChat(subjectId);
+  const join =
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin(
+      {},
+    );
   const requested = useRef(false);
   const { mutate } = join;
   const member = Boolean(thread?.actorProfileId);
   useEffect(() => {
     if (member || requested.current) return;
     requested.current = true;
-    mutate({ storeId, taskId });
-  }, [member, storeId, taskId, mutate]);
+    mutate({ id: subjectId, data: { storeId, taskId } });
+  }, [member, storeId, taskId, mutate, subjectId]);
   const joined =
     join.data?.kind === "join-task-chat" ? join.data.data : undefined;
   const chatId = member ? thread?.chatId : joined?.chatId;
@@ -52,7 +55,7 @@ export function TaskConversation({
         <Button
           type="button"
           variant="outline"
-          onClick={() => mutate({ storeId, taskId })}
+          onClick={() => mutate({ id: subjectId, data: { storeId, taskId } })}
         >
           {ru ? "Повторить" : "Retry"}
         </Button>

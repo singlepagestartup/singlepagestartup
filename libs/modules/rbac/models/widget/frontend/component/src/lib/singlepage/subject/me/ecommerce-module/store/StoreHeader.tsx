@@ -1,7 +1,7 @@
 import { storeMembership } from "./store-membership";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
 import type {
-  ICrmWorkspaceStore,
+  IStoreMembership,
   TStoreCatalogDirectoryKind,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Component as WidgetsToEcommerceModuleWidgets } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/component";
@@ -28,7 +28,7 @@ interface IStoreHeaderProps {
   ecommerceModuleStore?: IEcommerceModuleStore;
   section: TStoreSection;
   directory?: TStoreCatalogDirectoryKind;
-  access?: Pick<ICrmWorkspaceStore, "variants">;
+  access?: Pick<IStoreMembership, "variants">;
 }
 
 export function StoreHeader({

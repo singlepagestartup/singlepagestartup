@@ -6,7 +6,7 @@ function setup({ admin = false, requester = false, target = true } = {}) {
     chatAgentManagement: {
       execute: jest.fn().mockResolvedValue([{ id: "assistant" }]),
     },
-    crmWorkspace: { employees: { scopeForChat: jest.fn() } },
+    storeEmployees: { scopeForChat: jest.fn() },
     modules: {
       social: {
         chat: {
@@ -95,7 +95,7 @@ it("uses the verified store and both profiles for a managed employee", async () 
     id: "chat",
     variant: "store-employee",
   });
-  service.crmWorkspace.employees.scopeForChat.mockResolvedValue({
+  service.storeEmployees.scopeForChat.mockResolvedValue({
     profileId: "assistant",
     actorProfileId: "requester",
     storeId: "store",
@@ -104,7 +104,7 @@ it("uses the verified store and both profiles for a managed employee", async () 
     profileId: "assistant",
     storeId: "store",
   });
-  service.crmWorkspace.employees.scopeForChat.mockResolvedValue({
+  service.storeEmployees.scopeForChat.mockResolvedValue({
     profileId: "assistant",
     actorProfileId: "another",
     storeId: "store",

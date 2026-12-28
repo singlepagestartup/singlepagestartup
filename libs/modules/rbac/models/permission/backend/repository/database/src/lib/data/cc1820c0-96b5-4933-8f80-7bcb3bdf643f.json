@@ -1,10 +1,10 @@
 {
   "id": "cc1820c0-96b5-4933-8f80-7bcb3bdf643f",
   "createdAt": "2026-12-27T23:51:23.855Z",
-  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-28T17:42:36.547Z",
   "variant": "default",
   "type": "HTTP",
   "method": "POST",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/stores/[ecommerce.stores.id]/orders/[ecommerce.orders.id]/work",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/orders/[ecommerce.orders.id]/work",
   "deletedAt": null
 }

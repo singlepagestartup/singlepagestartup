@@ -3,7 +3,7 @@ import { Select } from "@sps/ui-adapter";
 import { Kanban as KanbanIcon, List } from "lucide-react";
 import type {
   ICrmWorkspaceFunnel,
-  ICrmWorkspaceParticipant,
+  IStoreParticipant,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Field } from "./Fields";
 
@@ -20,7 +20,7 @@ interface ITaskFiltersProps {
   funnels: ICrmWorkspaceFunnel[];
   selectedFunnelId?: string;
   funnelsPending: boolean;
-  participants: ICrmWorkspaceParticipant[];
+  participants: IStoreParticipant[];
   assigneeFilter?: string;
   statusFilter?: string;
   onChange: (change: Partial<IFilters>) => void;

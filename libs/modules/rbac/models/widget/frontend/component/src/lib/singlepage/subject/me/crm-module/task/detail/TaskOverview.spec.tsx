@@ -34,13 +34,18 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    crmWorkspace: {
-      useDetail: (input: unknown) => mockUseDetail(input),
-      useJoinTaskChat: () => ({ mutate: jest.fn() }),
-      useAssign: () => ({ mutateAsync: mockCommand }),
-      useTransition: () => ({ mutateAsync: jest.fn() }),
-      useFulfill: () => ({ mutateAsync: jest.fn() }),
-    },
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindById: (input: unknown) =>
+      mockUseDetail(input),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin:
+      () => ({ mutate: jest.fn() }),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate: () => ({
+      mutateAsync: ({ data }: { data: unknown }) => mockCommand(data),
+    }),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate: () => ({
+      mutateAsync: jest.fn(),
+    }),
+    ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate:
+      () => ({ mutateAsync: jest.fn() }),
   },
 }));
 jest.mock("../../../ecommerce-module/store/StoreSection", () => ({

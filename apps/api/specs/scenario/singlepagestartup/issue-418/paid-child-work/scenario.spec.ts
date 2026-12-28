@@ -49,11 +49,15 @@ it("runs separate private steps through the employee Identity and publishes one 
             variant: "owner",
           },
         });
-        const created = await subject.crmWorkspace.createEmployee(owner.id, {
-          storeId: store.id,
-          name: "Phone support",
-          operationKey: randomUUID(),
-        });
+        const created =
+          await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+            owner.id,
+            {
+              storeId: store.id,
+              name: "Phone support",
+              operationKey: randomUUID(),
+            },
+          );
         if (created.kind !== "create-employee") {
           throw new Error("Expected a store employee");
         }
@@ -633,14 +637,15 @@ it("runs separate private steps through the employee Identity and publishes one 
             basis: "rate-card",
             usd: "0.00000195",
           });
-          const otherEmployee = await subject.crmWorkspace.createEmployee(
-            owner.id,
-            {
-              storeId: store.id,
-              name: "Other stage employee",
-              operationKey: randomUUID(),
-            },
-          );
+          const otherEmployee =
+            await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId: store.id,
+                name: "Other stage employee",
+                operationKey: randomUUID(),
+              },
+            );
           if (otherEmployee.kind !== "create-employee") {
             throw new Error("Expected another store employee");
           }
@@ -680,16 +685,19 @@ it("runs separate private steps through the employee Identity and publishes one 
           const scope = { storeId: store.id, taskId: followUp.taskId };
           const opening = await crm.task.get(scope);
           expect(opening.assigneeId).toBe(assigneeId);
-          await subject.crmWorkspace.assign(owner.id, {
-            ...scope,
-            expectedRevision: opening.revision,
-            operationKey: randomUUID(),
-            assigneeId: owner.id,
-          });
+          await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+            owner.id,
+            {
+              ...scope,
+              expectedRevision: opening.revision,
+              operationKey: randomUUID(),
+              assigneeId: owner.id,
+            },
+          );
           let latestMessageId: string | undefined;
           for (let index = 0; index < 9; index += 1) {
             if (index === 8) {
-              await subject.crmWorkspace.send(
+              await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate.execute(
                 owner.id,
                 {
                   ...scope,
@@ -702,12 +710,15 @@ it("runs separate private steps through the employee Identity and publishes one 
                 },
               );
               const managed = await crm.task.get(scope);
-              await subject.crmWorkspace.assign(owner.id, {
-                ...scope,
-                expectedRevision: managed.revision,
-                operationKey: randomUUID(),
-                assigneeId,
-              });
+              await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                owner.id,
+                {
+                  ...scope,
+                  expectedRevision: managed.revision,
+                  operationKey: randomUUID(),
+                  assigneeId,
+                },
+              );
             }
             const text =
               "Does the phone have a warranty? Question " + (index + 1);

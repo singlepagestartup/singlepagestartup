@@ -1,3 +1,39 @@
+import { Handler as EcommerceModuleStoreFind } from "../startup/ecommerce-module/store/find";
+import { Handler as EcommerceModuleStoreFindById } from "../startup/ecommerce-module/store/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskOptions } from "../startup/ecommerce-module/store/id/crm-module/task-options";
+import { Handler as EcommerceModuleStoreFindByIdOverview } from "../startup/ecommerce-module/store/id/overview";
+import { Handler as EcommerceModuleStoreFindByIdOrderFind } from "../startup/ecommerce-module/store/id/order/find";
+import { Handler as EcommerceModuleStoreFindByIdOrderFindById } from "../startup/ecommerce-module/store/id/order/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdCustomerFind } from "../startup/ecommerce-module/store/id/customer/find";
+import { Handler as EcommerceModuleStoreFindByIdCustomerFindById } from "../startup/ecommerce-module/store/id/customer/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdEmployeeFind } from "../startup/ecommerce-module/store/id/employee/find";
+import { Handler as EcommerceModuleStoreFindByIdEmployeeFindById } from "../startup/ecommerce-module/store/id/employee/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelFind } from "../startup/ecommerce-module/store/id/crm-module/funnel/find";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug } from "../startup/ecommerce-module/store/id/crm-module/funnel/find-by-slug";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFind } from "../startup/ecommerce-module/store/id/crm-module/task/find";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindById } from "../startup/ecommerce-module/store/id/crm-module/task/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskOfferFind } from "../startup/ecommerce-module/store/id/crm-module/task-offer/find";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/create";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/id/attachment/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdEmployeeCreate } from "../startup/ecommerce-module/store/id/employee/create";
+import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate } from "../startup/ecommerce-module/store/id/employee/id/work-wallet/update";
+import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen } from "../startup/ecommerce-module/store/id/employee/id/social-module/chat/open";
+import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate } from "../startup/ecommerce-module/store/id/employee/id/social-module/thread/create";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
+import { Handler as EcommerceModuleStoreFindByIdOrderFindByIdWorkOpen } from "../startup/ecommerce-module/store/id/order/id/work/open";
+import { Handler as EcommerceModuleStoreFindByIdOfferFindByIdQuestionCreate } from "../startup/ecommerce-module/store/id/offer/id/question/create";
+import { Handler as EcommerceModuleStoreFindByIdOfferFindByIdCartAdd } from "../startup/ecommerce-module/store/id/offer/id/cart/add";
+import { Handler as EcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate } from "../startup/ecommerce-module/store/id/order/id/crm-module/task/id/fulfillment/create";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelCreate } from "../startup/ecommerce-module/store/id/crm-module/funnel/create";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/settings/update";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/create";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/update";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/position/update";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/delete";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate } from "../startup/ecommerce-module/store/id/crm-module/task/id/transition/create";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate } from "../startup/ecommerce-module/store/id/crm-module/task/id/assignee/update";
 import { Handler as BuyerCustomerWorkAvailability } from "../startup/ecommerce-module/customer-work/customer-work-availability";
 import { Handler as BuyerCustomerWorkForOrder } from "../startup/ecommerce-module/customer-work/customer-work-for-order";
 import { Handler as BuyerCustomerWork } from "../startup/ecommerce-module/customer-work/customer-work";
@@ -14,23 +50,6 @@ import { Handler as BuyerApproveCustomerBudget } from "../startup/ecommerce-modu
 import { Handler as BuyerRememberCustomerWork } from "../startup/ecommerce-module/customer-work/remember-customer-work";
 import { Handler as BuyerForgetCustomerWork } from "../startup/ecommerce-module/customer-work/forget-customer-work";
 import { Handler as BuyerUpdateCustomerWorkNote } from "../startup/ecommerce-module/customer-work/update-customer-work-note";
-import { Handler as CrmCreateEmployee } from "../startup/crm-module/workspace/create-employee";
-import { Handler as CrmSetEmployeeWorkWallet } from "../startup/crm-module/workspace/set-employee-work-wallet";
-import { Handler as CrmOpenEmployeeChat } from "../startup/crm-module/workspace/open-employee-chat";
-import { Handler as CrmCreateEmployeeThread } from "../startup/crm-module/workspace/create-employee-thread";
-import { Handler as CrmJoinTaskChat } from "../startup/crm-module/workspace/join-task-chat";
-import { Handler as CrmOpenOrderWork } from "../startup/crm-module/workspace/open-order-work";
-import { Handler as CrmAskOffer } from "../startup/crm-module/workspace/ask-offer";
-import { Handler as CrmAddOffer } from "../startup/crm-module/workspace/add-offer";
-import { Handler as CrmFulfill } from "../startup/crm-module/workspace/fulfill";
-import { Handler as CrmCreateFunnel } from "../startup/crm-module/workspace/create-funnel";
-import { Handler as CrmSaveFunnelSettings } from "../startup/crm-module/workspace/save-funnel-settings";
-import { Handler as CrmCreateFunnelStage } from "../startup/crm-module/workspace/create-funnel-stage";
-import { Handler as CrmUpdateFunnelStage } from "../startup/crm-module/workspace/update-funnel-stage";
-import { Handler as CrmMoveFunnelStage } from "../startup/crm-module/workspace/move-funnel-stage";
-import { Handler as CrmDeleteFunnelStage } from "../startup/crm-module/workspace/delete-funnel-stage";
-import { Handler as CrmTransition } from "../startup/crm-module/workspace/transition";
-import { Handler as CrmAssign } from "../startup/crm-module/workspace/assign";
 import {
   RequestPublicationProfile,
   RequestPublicationArticle,
@@ -132,7 +151,7 @@ import {
 } from "@sps/shared-utils";
 import {
   RequestCustomerWorkResource,
-  RequestWorkspaceResource,
+  RequestStoreResource,
   RequestStorefrontStore,
   RequestStorefrontResource,
   RequestProviderResource,
@@ -204,7 +223,6 @@ import { Handler as OrderWork } from "../startup/ecommerce-module/order/id/work"
 import { Handler as OrderWorkArtifact } from "../startup/ecommerce-module/order/id/work/artifact/read";
 import { Handler as OrderWorkArtifactKnowledgeCreate } from "../startup/ecommerce-module/order/id/work/artifact/knowledge/create";
 import { Handler as OrderWorkArtifactKnowledgeDelete } from "../startup/ecommerce-module/order/id/work/artifact/knowledge/delete";
-import { Handler as CrmWorkspace } from "../startup/crm-module/workspace";
 
 import { Handler as SocialModuleProfileFindByIdChatFind } from "../startup/social-module/profile/find-by-id/chat/find";
 import { Handler as SocialModuleChatCoverContent } from "../startup/social-module/profile/find-by-id/chat/find-by-id/cover";
@@ -399,7 +417,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       "storeId",
       "orderId",
     );
-    const crmSignedInSubject = signedInSubject;
     const profilePath = "/:id/social-module/profiles/:profileId";
     const publications = profilePath + "/publications";
     const publicationsService = this.service.authorPublications;
@@ -422,94 +439,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       limitName: "publication upload limit",
     }).init();
     const publicationProducts = profilePath + "/publication-products";
-    const crmStores = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/stores",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "stores").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmOptions = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/options",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "options").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmOverview = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/overview",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "overview").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmOrders = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/orders",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "orders").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmOrder = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/order",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "order").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const customerRoutes = (["customers", "customer"] as const).map(
-      (operation) => ({
-        method: "GET" as const,
-        path: `/:id/crm-module/workspace/${operation}`,
-        handler: (c: Context) =>
-          new CrmWorkspace(this.service.crmWorkspace, operation).execute(c),
-        middlewares: [crmSignedInSubject],
-      }),
-    );
-    const crmEmployees = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/employees",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "employees").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmEmployee = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/employee",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "employee").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmFunnels = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/funnels",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "funnels").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmFunnel = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/funnel",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "funnel").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmTasks = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/tasks",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "tasks").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const crmDetail = {
-      method: "GET" as const,
-      path: "/:id/crm-module/workspace/detail",
-      handler: (c: Context) =>
-        new CrmWorkspace(this.service.crmWorkspace, "detail").execute(c),
-      middlewares: [crmSignedInSubject],
-    };
-    const workspace = this.service.crmWorkspace;
-    const resource = new RequestWorkspaceResource();
+    const storeAccess = this.service.storeAccess;
+    const resource = new RequestStoreResource();
 
     const storefrontStore = new RequestStorefrontStore().init(
       (customerId, storeId) =>
@@ -690,52 +621,45 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       "linkId",
     );
     const storeManager = resource.init((actorId, storeId) =>
-      workspace.access(actorId, storeId),
+      storeAccess.access(actorId, storeId),
     );
     const storeStaff = resource.init((actorId, storeId) =>
-      workspace.taskAccess(actorId, storeId),
+      storeAccess.taskAccess(actorId, storeId),
     );
     const storeOwner = resource.init((actorId, storeId) =>
-      workspace.assertEmployeeOwner(actorId, storeId),
+      this.service.storeEmployees.assertManager(actorId, storeId),
     );
     const storeEmployee = resource.init(
       (actorId, storeId, subjectId) =>
-        workspace.employees.assertAgent(actorId, storeId, subjectId),
+        this.service.storeEmployees.assertAgent(actorId, storeId, subjectId),
       "subjectId",
     );
     const storeTask = resource.init(
       (actorId, storeId, taskId) =>
-        workspace.assertTaskScope(actorId, storeId, taskId),
+        this.service.storeTaskAccess.assertTaskScope(actorId, storeId, taskId),
       "taskId",
     );
     const storeFunnel = resource.init(
-      (_actorId, storeId, funnelId) => workspace.storeFunnel(storeId, funnelId),
+      (_actorId, storeId, funnelId) =>
+        this.service.storeFunnelAccess.storeFunnel(storeId, funnelId),
       "funnelId",
     );
     const storeStage = resource.init(
       (_actorId, storeId, funnelId, stageId) =>
-        workspace.assertStage(storeId, funnelId, stageId),
+        this.service.storeFunnelAccess.assertStage(storeId, funnelId, stageId),
       "funnelId",
       "stageId",
     );
     const storeOrder = resource.init(
       (_actorId, storeId, orderId) =>
-        workspace.assertWorkspaceOrder(storeId, orderId),
+        this.service.storeOrderAccess.assertStoreOrder(storeId, orderId),
       "orderId",
     );
     const storeOffer = resource.init(
-      (_actorId, storeId, offerId) => workspace.assertOffer(storeId, offerId),
+      (_actorId, storeId, offerId) =>
+        this.service.storeCatalogue.assertOffer(storeId, offerId),
       "offerId",
     );
-    const crmTaskRoutes = [
-      { method: "GET", path: "intake", operation: "intake" },
-      { method: "GET", path: "thread", operation: "thread" },
-      { method: "POST", path: "thread", operation: "send" },
-      { method: "GET", path: "attachment", operation: "attachment" },
-      { method: "HEAD", path: "attachment", operation: "attachment" },
-      { method: "GET", path: "artifact", operation: "artifact" },
-      { method: "HEAD", path: "artifact", operation: "artifact" },
-    ] as const;
     const customerChat = new RequestCustomerWorkChat(this.service.customerWork);
     const chatSubjectOwner = new RequestSubjectIdOwner().init({
       activeSubjectId: (token) =>
@@ -773,21 +697,21 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:id/ecommerce-module/orders/:orderId/work",
         handler: (c: Context) =>
           new OrderWork(this.service.orderWorkRead).execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "GET",
         path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId",
         handler: (c: Context) =>
           new OrderWorkArtifact(this.service.orderWorkArtifact).execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "HEAD",
         path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId",
         handler: (c: Context) =>
           new OrderWorkArtifact(this.service.orderWorkArtifact).execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "POST",
@@ -796,7 +720,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new OrderWorkArtifactKnowledgeCreate(
             this.service.orderWorkArtifactKnowledgeCreate,
           ).execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "DELETE",
@@ -805,7 +729,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new OrderWorkArtifactKnowledgeDelete(
             this.service.orderWorkArtifactKnowledgeDelete,
           ).execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "POST",
@@ -1031,7 +955,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: (c: Context) =>
           new BuyerUpdateCustomerWorkNote(this.service).execute(c),
       },
-      crmStores,
       // The app registers middleware by path for every method. Bind each shared chain once.
       {
         method: "GET",
@@ -1428,130 +1351,363 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
             this.service.ecommerceModuleStoreIdOrderIdWorkExpenseCreate,
           ).execute(c),
       },
-      crmOptions,
-      crmOverview,
-      ...customerRoutes,
-      crmOrders,
-      crmOrder,
-      crmEmployees,
-      crmEmployee,
-      crmFunnels,
-      crmFunnel,
-      crmTasks,
-      crmDetail,
       {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/employees",
-        middlewares: [crmSignedInSubject, storeOwner],
-        handler: (c: Context) => new CrmCreateEmployee(workspace).execute(c),
-      },
-      {
-        method: "PATCH",
-        path: "/:id/crm-module/workspace/stores/:storeId/employees/:subjectId/work-wallet",
-        middlewares: [crmSignedInSubject, storeOwner, storeEmployee],
+        method: "GET",
+        path: "/:id/ecommerce-module/stores",
+        middlewares: [signedInSubject],
         handler: (c: Context) =>
-          new CrmSetEmployeeWorkWallet(workspace).execute(c),
+          new EcommerceModuleStoreFind(
+            this.service.ecommerceModuleStoreFind,
+          ).execute(c),
       },
       {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/employees/:subjectId/chat",
-        middlewares: [crmSignedInSubject, storeOwner, storeEmployee],
-        handler: (c: Context) => new CrmOpenEmployeeChat(workspace).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/employees/:subjectId/threads",
-        middlewares: [crmSignedInSubject, storeOwner, storeEmployee],
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId",
+        middlewares: [signedInSubject],
         handler: (c: Context) =>
-          new CrmCreateEmployeeThread(workspace).execute(c),
+          new EcommerceModuleStoreFindById(
+            this.service.ecommerceModuleStoreFindById,
+          ).execute(c),
       },
       {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/tasks/:taskId/chat",
-        middlewares: [crmSignedInSubject, storeStaff, storeTask],
-        handler: (c: Context) => new CrmJoinTaskChat(workspace).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/orders/:orderId/work",
-        middlewares: [crmSignedInSubject, storeStaff, storeOrder],
-        handler: (c: Context) => new CrmOpenOrderWork(workspace).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/offers/:offerId/questions",
-        middlewares: [crmSignedInSubject, storeStaff, storeOffer],
-        handler: (c: Context) => new CrmAskOffer(workspace).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/offers/:offerId/cart",
-        middlewares: [crmSignedInSubject, storeStaff, storeOffer],
-        handler: (c: Context) => new CrmAddOffer(workspace).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/orders/:orderId/tasks/:taskId/fulfillment",
-        middlewares: [crmSignedInSubject, storeStaff, storeOrder, storeTask],
-        handler: (c: Context) => new CrmFulfill(workspace).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/funnels",
-        middlewares: [crmSignedInSubject, storeManager],
-        handler: (c: Context) => new CrmCreateFunnel(workspace).execute(c),
-      },
-      {
-        method: "PATCH",
-        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/settings",
-        middlewares: [crmSignedInSubject, storeManager, storeFunnel],
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/task-options",
+        middlewares: [signedInSubject, storeManager],
         handler: (c: Context) =>
-          new CrmSaveFunnelSettings(workspace).execute(c),
+          new EcommerceModuleStoreFindByIdCrmModuleTaskOptions(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleTaskOptions,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/overview",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOverview(
+            this.service.ecommerceModuleStoreFindByIdOverview,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/orders",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOrderFind(
+            this.service.ecommerceModuleStoreFindByIdOrderFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/orders/:orderId",
+        middlewares: [signedInSubject, storeManager, storeOrder],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOrderFindById(
+            this.service.ecommerceModuleStoreFindByIdOrderFindById,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/customers",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCustomerFind(
+            this.service.ecommerceModuleStoreFindByIdCustomerFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/customers/:customerId",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCustomerFindById(
+            this.service.ecommerceModuleStoreFindByIdCustomerFindById,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/employees",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdEmployeeFind(
+            this.service.ecommerceModuleStoreFindByIdEmployeeFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/employees/:subjectId",
+        middlewares: [signedInSubject, storeStaff],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdEmployeeFindById(
+            this.service.ecommerceModuleStoreFindByIdEmployeeFindById,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelFind(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleFunnelFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/by-slug",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks",
+        middlewares: [signedInSubject, storeStaff],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFind(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleTaskFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId",
+        middlewares: [signedInSubject, storeStaff, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindById(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleTaskFindById,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/task-offers",
+        middlewares: [signedInSubject, storeStaff],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskOfferFind(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleTaskOfferFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId",
+        middlewares: [signedInSubject, storeStaff, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById,
+          ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages",
-        middlewares: [crmSignedInSubject, storeManager, storeFunnel],
-        handler: (c: Context) => new CrmCreateFunnelStage(workspace).execute(c),
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId/messages",
+        middlewares: [signedInSubject, storeStaff, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId/messages/:messageId/attachments/:attachmentId",
+        middlewares: [signedInSubject, storeStaff, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById,
+          ).execute(c),
+      },
+      {
+        method: "HEAD",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId/messages/:messageId/attachments/:attachmentId",
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId/artifacts/:artifactId",
+        middlewares: [signedInSubject, storeStaff, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById,
+          ).execute(c),
+      },
+      {
+        method: "HEAD",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId/artifacts/:artifactId",
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/employees",
+        middlewares: [storeOwner],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdEmployeeCreate(
+            this.service.ecommerceModuleStoreFindByIdEmployeeCreate,
+          ).execute(c),
       },
       {
         method: "PATCH",
-        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages/:stageId",
-        middlewares: [crmSignedInSubject, storeManager, storeStage],
-        handler: (c: Context) => new CrmUpdateFunnelStage(workspace).execute(c),
+        path: "/:id/ecommerce-module/stores/:storeId/employees/:subjectId/work-wallet",
+        middlewares: [signedInSubject, storeOwner, storeEmployee],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
+            this.service
+              .ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/employees/:subjectId/social-module/chat",
+        middlewares: [signedInSubject, storeOwner, storeEmployee],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen(
+            this.service
+              .ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/employees/:subjectId/social-module/threads",
+        middlewares: [signedInSubject, storeOwner, storeEmployee],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate(
+            this.service
+              .ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chat",
+        middlewares: [signedInSubject, storeStaff, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/orders/:orderId/work",
+        middlewares: [signedInSubject, storeStaff, storeOrder],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOrderFindByIdWorkOpen(
+            this.service.ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/questions",
+        middlewares: [signedInSubject, storeStaff, storeOffer],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOfferFindByIdQuestionCreate(
+            this.service
+              .ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/cart",
+        middlewares: [signedInSubject, storeStaff, storeOffer],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOfferFindByIdCartAdd(
+            this.service.ecommerceModuleStoreFindByIdOfferFindByIdCartAdd,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/orders/:orderId/crm-module/tasks/:taskId/fulfillment",
+        middlewares: [signedInSubject, storeStaff, storeOrder, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate(
+            this.service
+              .ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels",
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelCreate(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleFunnelCreate,
+          ).execute(c),
       },
       {
         method: "PATCH",
-        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages/:stageId/position",
-        middlewares: [crmSignedInSubject, storeManager, storeStage],
-        handler: (c: Context) => new CrmMoveFunnelStage(workspace).execute(c),
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/settings",
+        middlewares: [signedInSubject, storeManager, storeFunnel],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages",
+        middlewares: [signedInSubject, storeManager, storeFunnel],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages/:stageId",
+        middlewares: [signedInSubject, storeManager, storeStage],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages/:stageId/position",
+        middlewares: [signedInSubject, storeManager, storeStage],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate,
+          ).execute(c),
       },
       {
         method: "DELETE",
-        path: "/:id/crm-module/workspace/stores/:storeId/funnels/:funnelId/stages/:stageId",
-        middlewares: [crmSignedInSubject, storeManager, storeStage],
-        handler: (c: Context) => new CrmDeleteFunnelStage(workspace).execute(c),
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages/:stageId",
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete,
+          ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/crm-module/workspace/stores/:storeId/tasks/:taskId/transitions",
-        middlewares: [crmSignedInSubject, storeManager, storeTask],
-        handler: (c: Context) => new CrmTransition(workspace).execute(c),
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/transitions",
+        middlewares: [signedInSubject, storeManager, storeTask],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate,
+          ).execute(c),
       },
       {
         method: "PATCH",
-        path: "/:id/crm-module/workspace/stores/:storeId/tasks/:taskId/assignee",
-        middlewares: [crmSignedInSubject, storeManager, storeTask],
-        handler: (c: Context) => new CrmAssign(workspace).execute(c),
-      },
-
-      ...crmTaskRoutes.map(({ method, path, operation }) => ({
-        method,
-        path: `/:id/crm-module/workspace/${path}`,
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/assignee",
+        middlewares: [signedInSubject, storeManager, storeTask],
         handler: (c: Context) =>
-          new CrmWorkspace(this.service.crmWorkspace, operation).execute(c),
-        middlewares: [crmSignedInSubject],
-      })),
+          new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate(
+            this.service
+              .ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate,
+          ).execute(c),
+      },
       {
         method: "GET",
         path: "/:id/stores/:storeId/agents/:agentSubjectId/provider-connections",
@@ -2049,7 +2205,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new StoreCatalogDirectories(
             this.service.storeCatalogDirectories,
           ).execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       })),
       ...(["GET", "POST"] as const).map((method) => ({
         method,
@@ -2058,28 +2214,28 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new StoreCatalogDirectories(
             this.service.storeCatalogDirectories,
           ).execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       })),
       {
         method: "GET",
         path: "/:id/ecommerce-module/stores/:storeId/products",
         handler: (c) =>
           new StoreProducts(this.service.storeProducts, "list").execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "GET",
         path: "/:id/ecommerce-module/stores/:storeId/products/:productId",
         handler: (c) =>
           new StoreProducts(this.service.storeProducts, "detail").execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "PATCH",
         path: "/:id/ecommerce-module/stores/:storeId/products/:productId",
         handler: (c) =>
           new StoreProducts(this.service.storeProducts, "update").execute(c),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "POST",
@@ -2088,7 +2244,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new StoreProducts(this.service.storeProducts, "upload-image").execute(
             c,
           ),
-        middlewares: [crmSignedInSubject],
+        middlewares: [signedInSubject],
       },
       {
         method: "GET",

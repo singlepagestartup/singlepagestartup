@@ -502,6 +502,17 @@ to new or changed user actions. For each action trace the SDK request,
 mounted method and path, effective Permission and role links, route
 middleware, handler and service selected after Startup overrides.
 
+- Trace the SDK name from the parent to the requested child. Check
+  [operation names](../../contracts/engineering/backend-code-style.md#operation-names-and-ownership)
+  against the HTTP path and result. For example, `ecommerceModuleStoreFindByIdOrderFind`
+  requires a store ID and returns a page. Its `OrderFindById` counterpart
+  also requires the order ID and returns a single order. Flag UI group
+  names that hide the owning module, path IDs accepted only as filters, or
+  a second ID that can override the path. Exercise two stores managed by the
+  same Subject to distinguish a wrong parent from a missing membership.
+- Check that each write imports its own schema and declares its input and
+  result. Flag a shared command map when adding a write for one resource
+  requires editing the registry for unrelated domains.
 - Compare the new route with an existing action in its model. For Subject
   use `OrderPaymentCheck` as a reference. Follow the [action structure](../../contracts/engineering/backend-code-style.md#follow-the-existing-action-structure)
   through the individual Singlepage and Startup handler and service files.

@@ -5,7 +5,7 @@ import { MoveRight } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import { type ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
+import { type IStoreMembership } from "@sps/rbac/models/subject/sdk/model";
 import {
   StoreSection,
   type IStoreSectionContentProps,
@@ -27,7 +27,7 @@ interface IClientProps extends IStoreSectionContentProps {
 
 interface ITaskForStoreProps {
   subjectId: string;
-  store: ICrmWorkspaceStore;
+  store: IStoreMembership;
   taskId: string;
   language: string;
   orderId?: string;
@@ -40,9 +40,10 @@ export function TaskForStore({
   orderId,
   language,
 }: ITaskForStoreProps) {
-  const detail = subjectApi.crmWorkspace.useDetail({
+  const detail = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFindById({
     id: subjectId,
-    params: { storeId: store.id, taskId },
+    ecommerceModuleStoreId: store.id,
+    crmModuleTaskId: taskId,
   });
   return (
     <TaskForStoreView
@@ -57,7 +58,9 @@ export function TaskForStore({
 }
 
 interface ITaskForStoreViewProps extends ITaskForStoreProps {
-  detail: ReturnType<typeof subjectApi.crmWorkspace.useDetail>;
+  detail: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFindById
+  >;
 }
 
 function TaskForStoreView({
@@ -71,9 +74,18 @@ function TaskForStoreView({
   const [moveOpen, setMoveOpen] = useState(false);
   const moveButton = useRef<HTMLButtonElement>(null);
   const [moveFailure, setMoveFailure] = useState("");
-  const assignmentWrite = subjectApi.crmWorkspace.useAssign(subjectId);
-  const fulfillmentWrite = subjectApi.crmWorkspace.useFulfill(subjectId);
-  const transitionWrite = subjectApi.crmWorkspace.useTransition(subjectId);
+  const assignmentWrite =
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate(
+      {},
+    );
+  const fulfillmentWrite =
+    subjectApi.ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate(
+      {},
+    );
+  const transitionWrite =
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate(
+      {},
+    );
   const pending =
     assignmentWrite.isPending ||
     fulfillmentWrite.isPending ||
@@ -141,7 +153,7 @@ function TaskForStoreView({
     assignment,
   ) => {
     try {
-      await assignmentWrite.mutateAsync(assignment);
+      await assignmentWrite.mutateAsync({ id: subjectId, data: assignment });
     } catch (error) {
       if (hasStatus(error, 409)) await detail.refetch();
       throw error;
@@ -163,7 +175,9 @@ function TaskForStoreView({
         detail={data}
         commandPending={pending}
         onAssign={assign}
-        onFulfill={(fulfillment) => fulfillmentWrite.mutateAsync(fulfillment)}
+        onFulfill={(fulfillment) =>
+          fulfillmentWrite.mutateAsync({ id: subjectId, data: fulfillment })
+        }
         moveAction={
           canMove && (
             <button
@@ -193,13 +207,15 @@ function TaskForStoreView({
           onSubmit={(transition) => {
             setMoveOpen(false);
             setMoveFailure("");
-            void transitionWrite.mutateAsync(transition).catch(() => {
-              setMoveFailure(
-                ru
-                  ? "Не удалось сменить этап задачи."
-                  : "Could not move the task.",
-              );
-            });
+            void transitionWrite
+              .mutateAsync({ id: subjectId, data: transition })
+              .catch(() => {
+                setMoveFailure(
+                  ru
+                    ? "Не удалось сменить этап задачи."
+                    : "Could not move the task.",
+                );
+              });
           }}
         />
       )}

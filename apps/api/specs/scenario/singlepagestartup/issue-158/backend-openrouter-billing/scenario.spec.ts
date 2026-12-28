@@ -154,14 +154,15 @@ it.each(["openrouter", "openai"] as const)(
               variant: "owner",
             },
           });
-          const employee = await rbac.subject.crmWorkspace.createEmployee(
-            owner.id,
-            {
-              storeId,
-              name: "Phone support",
-              operationKey: randomUUID(),
-            },
-          );
+          const employee =
+            await rbac.subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId,
+                name: "Phone support",
+                operationKey: randomUUID(),
+              },
+            );
           if (employee.kind !== "create-employee")
             throw new Error("Expected a store employee");
           const agentWallet = await open(employee.data.id);

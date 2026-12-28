@@ -194,7 +194,7 @@ export interface IProviderConnectionOperations {
 export class ProviderConnections {
   constructor(
     private readonly subject: SubjectServiceDependencies<
-      "isAdmin" | "findById" | "workLedger" | "crmWorkspace" | "customerWork"
+      "isAdmin" | "findById" | "workLedger" | "storeEmployees" | "customerWork"
     >,
   ) {}
 
@@ -297,7 +297,7 @@ export class ProviderConnections {
     const chat = await social.chat.findById({ id: chatId });
     const employeeChat =
       chat?.variant === "store-employee"
-        ? await this.subject.crmWorkspace.employees.scopeForChat(
+        ? await this.subject.storeEmployees.scopeForChat(
             customerId,
             chat,
             threadId,
@@ -582,7 +582,7 @@ export class ProviderConnections {
         },
       });
     const agentIds = new Set(links.map(({ subjectId }) => subjectId));
-    const employees = this.subject.crmWorkspace.employees;
+    const employees = this.subject.storeEmployees;
     const agents = await Promise.all(
       [...agentIds].map(async (id) => {
         const agent = await this.subject.findById({ id });

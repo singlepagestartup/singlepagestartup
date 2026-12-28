@@ -55,10 +55,8 @@ function fixture() {
   });
   const service = new Service({
     findById: async ({ id }: { id: string }) => ({ id, variant: "default" }),
-    crmWorkspace: {
-      humanStoreOwnerIds: async () => ["owner"],
-      employees: { ensureActorProfile: async () => "owner-profile" },
-    },
+    storeAccess: { humanStoreOwnerIds: async () => ["owner"] },
+    storeEmployees: { ensureActorProfile: async () => "owner-profile" },
     module: {
       subjectsToEcommerceModuleStores: {
         find: async () => [{ subjectId: "owner" }],

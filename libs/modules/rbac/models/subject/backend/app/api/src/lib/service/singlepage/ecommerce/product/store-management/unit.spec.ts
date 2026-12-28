@@ -133,7 +133,8 @@ function fixture() {
     },
     storeOrdersRead: { storeCatalogProductOrders: findOrders },
     repository: { withCatalogLock },
-    crmWorkspace: { stores, productFunnels: jest.fn().mockResolvedValue([]) },
+    ecommerceModuleStoreFind: { execute: stores },
+    storeProductFunnels: { execute: jest.fn().mockResolvedValue([]) },
     ecommerceCatalog: {
       assertOwner,
       createPriceFormulaAttribute,
@@ -280,7 +281,7 @@ it("requires access before it reads store catalog details or order links", async
   );
   expect(f.findOffers).not.toHaveBeenCalled();
   expect(f.findOrders).not.toHaveBeenCalled();
-  expect(f.subject.crmWorkspace.productFunnels).not.toHaveBeenCalled();
+  expect(f.subject.storeProductFunnels.execute).not.toHaveBeenCalled();
 });
 
 it("updates the selected funnel from a one-off service product in the active store", async () => {
@@ -336,7 +337,7 @@ it("returns the scoped product with its prices and orders", async () => {
     offset: 0,
     limit: 21,
   });
-  expect(f.subject.crmWorkspace.productFunnels).toHaveBeenCalledWith(
+  expect(f.subject.storeProductFunnels.execute).toHaveBeenCalledWith(
     f.actorId,
     f.scope,
   );
@@ -977,7 +978,7 @@ it("reads back a second offer currency and uploaded images with their persisted 
   };
   const productFunnels = jest.fn().mockResolvedValue([funnel]);
   const relatedOffers = jest.fn().mockResolvedValue([]);
-  Object.assign(f.subject.crmWorkspace, { productFunnels });
+  Object.assign(f.subject.storeProductFunnels, { execute: productFunnels });
   Object.assign(f.subject.modules.ecommerce, {
     categoriesToProducts: { find: noRows },
     category: { find: noRows },

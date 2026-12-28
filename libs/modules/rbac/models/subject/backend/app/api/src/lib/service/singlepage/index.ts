@@ -1,7 +1,8 @@
+import { Service as StoreOrderAccess } from "../startup/ecommerce/store/order-access";
 import { Service as PermissionVisibility } from "../startup/record-visibility";
 import { Service as ChatHistoryRead } from "../startup/social-module/chat/history-reads";
 import { Service as ChatActivityRead } from "../startup/social-module/chat/activity-reads";
-import { Service as WorkspaceRead } from "../startup/crm/workspace/reads";
+import { Service as WorkspaceRead } from "../startup/crm/task/reads";
 import { Service as CatalogRead } from "../startup/ecommerce/catalog/reads";
 import { Service as StoreOrdersRead } from "../startup/ecommerce/order/store-reads";
 import { createService as createExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
@@ -111,7 +112,55 @@ import { Service as OrderWorkArtifact } from "../startup/ecommerce/order/work/ar
 import { Service as OrderWorkArtifactKnowledgeCreate } from "../startup/ecommerce/order/work/artifact/knowledge/create";
 import { Service as OrderWorkArtifactKnowledgeDelete } from "../startup/ecommerce/order/work/artifact/knowledge/delete";
 import { Service as PlacedOrderSupport } from "../startup/ecommerce/order/support";
-import { Service as CrmWorkspace } from "../startup/crm/workspace";
+import { Service as StoreAccess } from "../startup/ecommerce/store/access";
+import { Service as TaskChat } from "../startup/crm/task/chat";
+import { Service as StoreOrderFiles } from "../startup/ecommerce/store/order-files";
+import { Service as StoreTaskRows } from "../startup/crm/task/rows";
+import { Service as StoreTaskAccess } from "../startup/crm/task/access";
+import { Service as StoreTaskAssignment } from "../startup/crm/task/assignment";
+import { Service as StoreTaskThread } from "../startup/crm/task/thread";
+import { Service as StoreFunnelAccess } from "../startup/crm/funnel/access";
+import { Service as StoreParticipants } from "../startup/ecommerce/store/participants";
+import { Service as StoreProductFunnels } from "../startup/ecommerce/store/product-funnels";
+import { Service as StoreCatalogue } from "../startup/ecommerce/store/catalogue";
+import { Service as EcommerceModuleStoreFind } from "../startup/ecommerce-module/store/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskOptions } from "../startup/ecommerce-module/store/id/crm-module/task-options";
+import { Service as EcommerceModuleStoreFindByIdOverview } from "../startup/ecommerce-module/store/id/overview";
+import { Service as EcommerceModuleStoreFindByIdOrderFind } from "../startup/ecommerce-module/store/id/order/find";
+import { Service as EcommerceModuleStoreFindByIdOrderFindById } from "../startup/ecommerce-module/store/id/order/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCustomerFind } from "../startup/ecommerce-module/store/id/customer/find";
+import { Service as EcommerceModuleStoreFindByIdCustomerFindById } from "../startup/ecommerce-module/store/id/customer/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFind } from "../startup/ecommerce-module/store/id/employee/find";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindById } from "../startup/ecommerce-module/store/id/employee/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFind } from "../startup/ecommerce-module/store/id/crm-module/funnel/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug } from "../startup/ecommerce-module/store/id/crm-module/funnel/find-by-slug";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFind } from "../startup/ecommerce-module/store/id/crm-module/task/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindById } from "../startup/ecommerce-module/store/id/crm-module/task/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskOfferFind } from "../startup/ecommerce-module/store/id/crm-module/task-offer/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/id/attachment/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
+import { Service as EcommerceModuleStoreFindById } from "../startup/ecommerce-module/store/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdEmployeeCreate } from "../startup/ecommerce-module/store/id/employee/create";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate } from "../startup/ecommerce-module/store/id/employee/id/work-wallet/update";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen } from "../startup/ecommerce-module/store/id/employee/id/social-module/chat/open";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate } from "../startup/ecommerce-module/store/id/employee/id/social-module/thread/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
+import { Service as EcommerceModuleStoreFindByIdOrderFindByIdWorkOpen } from "../startup/ecommerce-module/store/id/order/id/work/open";
+import { Service as EcommerceModuleStoreFindByIdOfferFindByIdQuestionCreate } from "../startup/ecommerce-module/store/id/offer/id/question/create";
+import { Service as EcommerceModuleStoreFindByIdOfferFindByIdCartAdd } from "../startup/ecommerce-module/store/id/offer/id/cart/add";
+import { Service as EcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate } from "../startup/ecommerce-module/store/id/order/id/crm-module/task/id/fulfillment/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelCreate } from "../startup/ecommerce-module/store/id/crm-module/funnel/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/settings/update";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/update";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/position/update";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/delete";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate } from "../startup/ecommerce-module/store/id/crm-module/task/id/transition/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate } from "../startup/ecommerce-module/store/id/crm-module/task/id/assignee/update";
+import { Service as StoreEmployees } from "../startup/ecommerce/store/employees";
+import { Service as TaskChatSettings } from "../startup/crm/task/chat-settings";
 import { Service as CatalogStoreCreate } from "../startup/ecommerce/catalog/store/create";
 import { Service as CatalogStoreUpdate } from "../startup/ecommerce/catalog/store/update";
 import { Service as CatalogStoreDelete } from "../startup/ecommerce/catalog/store/delete";
@@ -446,8 +495,236 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new ChatOwnership(this);
   }
 
-  get crmWorkspace() {
-    return new CrmWorkspace(this);
+  get storeAccess() {
+    return new StoreAccess(this);
+  }
+
+  get taskChat() {
+    return new TaskChat(this);
+  }
+
+  get storeOrderAccess() {
+    return new StoreOrderAccess(this);
+  }
+
+  get storeOrderFiles() {
+    return new StoreOrderFiles(this);
+  }
+
+  get storeTaskRows() {
+    return new StoreTaskRows(this);
+  }
+
+  get storeTaskAccess() {
+    return new StoreTaskAccess(this);
+  }
+
+  get storeTaskAssignment() {
+    return new StoreTaskAssignment(this);
+  }
+
+  get storeTaskThread() {
+    return new StoreTaskThread(this);
+  }
+
+  get storeFunnelAccess() {
+    return new StoreFunnelAccess(this);
+  }
+
+  get storeParticipants() {
+    return new StoreParticipants(this);
+  }
+
+  get storeProductFunnels() {
+    return new StoreProductFunnels(this);
+  }
+
+  get storeCatalogue() {
+    return new StoreCatalogue(this);
+  }
+
+  get ecommerceModuleStoreFind() {
+    return new EcommerceModuleStoreFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskOptions() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskOptions(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOverview() {
+    return new EcommerceModuleStoreFindByIdOverview(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFind() {
+    return new EcommerceModuleStoreFindByIdOrderFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFindById() {
+    return new EcommerceModuleStoreFindByIdOrderFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCustomerFind() {
+    return new EcommerceModuleStoreFindByIdCustomerFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCustomerFindById() {
+    return new EcommerceModuleStoreFindByIdCustomerFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFind() {
+    return new EcommerceModuleStoreFindByIdEmployeeFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindById() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFind() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFind() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskOfferFind() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskOfferFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindById() {
+    return new EcommerceModuleStoreFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeCreate() {
+    return new EcommerceModuleStoreFindByIdEmployeeCreate(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen() {
+    return new EcommerceModuleStoreFindByIdOrderFindByIdWorkOpen(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate() {
+    return new EcommerceModuleStoreFindByIdOfferFindByIdQuestionCreate(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOfferFindByIdCartAdd() {
+    return new EcommerceModuleStoreFindByIdOfferFindByIdCartAdd(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate() {
+    return new EcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelCreate(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate(
+      this,
+    );
+  }
+
+  get storeEmployees() {
+    return new StoreEmployees(this);
+  }
+
+  get taskChatSettings() {
+    return new TaskChatSettings(this);
   }
 
   get ecommerceModuleCatalogStoreCreate() {

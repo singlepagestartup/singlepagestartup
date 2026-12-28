@@ -210,8 +210,8 @@ function newStoreProduct(onCommit?: () => void) {
       issueRecordPermissions: dependencies.issueRecordPermissions,
     },
     ecommerceCatalog: service,
-    crmWorkspace: {
-      stores: async () => [{ id: storeId, variants: ["owner"] }],
+    ecommerceModuleStoreFind: {
+      execute: async () => [{ id: storeId, variants: ["owner"] }],
     },
     storeCatalogDirectories: { findAttributes },
     modules: {

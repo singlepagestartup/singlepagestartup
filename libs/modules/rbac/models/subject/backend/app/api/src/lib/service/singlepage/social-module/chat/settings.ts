@@ -43,12 +43,11 @@ export class Service {
       const viewer = input.includeParticipants
         ? input.viewerProfileId
         : undefined;
-      const scope =
-        await this.subject.crmWorkspace.chatSettings.threadPresentation(
-          chat.id,
-          input.sharedThread,
-          viewer,
-        );
+      const scope = await this.subject.taskChatSettings.threadPresentation(
+        chat.id,
+        input.sharedThread,
+        viewer,
+      );
       display = scope.chat;
       participants = scope.participants;
       settings = {
@@ -57,7 +56,7 @@ export class Service {
     } else {
       coverFileId = await this.coverId(chat.id);
       if (input.readTaskSettings) {
-        settings = await this.subject.crmWorkspace.chatSettings.presentation(
+        settings = await this.subject.taskChatSettings.presentation(
           input.subjectId,
           chat.id,
         );
@@ -93,11 +92,10 @@ export class Service {
       ...(input.staff
         ? {
             taskChatStaff: true,
-            serviceTask:
-              await this.subject.crmWorkspace.chatSettings.serviceTask(
-                input.subjectId,
-                chat.id,
-              ),
+            serviceTask: await this.subject.taskChatSettings.serviceTask(
+              input.subjectId,
+              chat.id,
+            ),
           }
         : {}),
     };

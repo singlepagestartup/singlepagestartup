@@ -51,6 +51,6 @@ export { Middleware as RequestPublicationProfile } from "./lib/request-publicati
 export { Middleware as RequestPublicationArticle } from "./lib/request-publication-article";
 export { Middleware as RequestPublicationWidget } from "./lib/request-publication-widget";
 
-export { Middleware as RequestWorkspaceResource } from "./lib/request-workspace-resource";
+export { Middleware as RequestStoreResource } from "./lib/request-store-resource";
 
 export { Middleware as RequestCustomerWorkResource } from "./lib/request-customer-work-resource";

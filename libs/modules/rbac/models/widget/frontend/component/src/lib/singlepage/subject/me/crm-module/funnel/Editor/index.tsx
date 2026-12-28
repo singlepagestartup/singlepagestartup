@@ -14,7 +14,7 @@ import {
 } from "@sps/crm/models/funnel/sdk/model";
 import type {
   ICrmWorkspaceFunnel,
-  ICrmWorkspaceOptions,
+  IStoreTaskOptions,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   Field,
@@ -54,7 +54,7 @@ interface IEditorProps {
   storeSlug: string;
   language: string;
   initial?: ICrmWorkspaceFunnel;
-  options: ICrmWorkspaceOptions;
+  options: IStoreTaskOptions;
   onCreated?: (funnel: ICrmWorkspaceFunnel) => void;
   readFunnel?: () => Promise<ICrmWorkspaceFunnel>;
 }
@@ -98,17 +98,27 @@ export function Editor({
   readFunnel,
 }: IEditorProps) {
   const { mutateAsync: createFunnel } =
-    subjectApi.crmWorkspace.useCreateFunnel(subjectId);
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelCreate({});
   const { mutateAsync: updateSettings } =
-    subjectApi.crmWorkspace.useSaveFunnelSettings(subjectId);
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate(
+      {},
+    );
   const { mutateAsync: createStage } =
-    subjectApi.crmWorkspace.useCreateFunnelStage(subjectId);
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate(
+      {},
+    );
   const { mutateAsync: updateStage } =
-    subjectApi.crmWorkspace.useUpdateFunnelStage(subjectId);
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate(
+      {},
+    );
   const { mutateAsync: persistMove } =
-    subjectApi.crmWorkspace.useMoveFunnelStage(subjectId);
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate(
+      {},
+    );
   const { mutateAsync: deleteStage } =
-    subjectApi.crmWorkspace.useDeleteFunnelStage(subjectId);
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete(
+      {},
+    );
   const [saved, setSaved] = useState<ICrmWorkspaceFunnel>();
   const funnel =
     saved && (!initial || saved.revision > initial.revision) ? saved : initial;
@@ -297,13 +307,17 @@ export function Editor({
       saved = await persistEdit(
         (latest) =>
           updateSettings({
-            ...scope,
-            ...settings,
-            expectedRevision: latest.revision,
-            name: settings.name ?? latest.name,
-            ...(settings.maintenanceSourceId !== undefined && {
-              maintenanceSourceId: settings.maintenanceSourceId.trim() || null,
-            }),
+            id: subjectId,
+            data: {
+              ...scope,
+              ...settings,
+              expectedRevision: latest.revision,
+              name: settings.name ?? latest.name,
+              ...(settings.maintenanceSourceId !== undefined && {
+                maintenanceSourceId:
+                  settings.maintenanceSourceId.trim() || null,
+              }),
+            },
           }),
         "settings",
         "Настройки воронки сохранены.",
@@ -334,14 +348,17 @@ export function Editor({
       saved = await persist(
         () =>
           createFunnel({
-            storeId,
-            kind,
-            name,
-            operationKey: createOperationKey.current,
-            definition:
-              kind === "individual-service"
-                ? linearFunnelDefinition(definition)
-                : definition,
+            id: subjectId,
+            data: {
+              storeId,
+              kind,
+              name,
+              operationKey: createOperationKey.current,
+              definition:
+                kind === "individual-service"
+                  ? linearFunnelDefinition(definition)
+                  : definition,
+            },
           }),
         "settings",
         "Воронка сохранена.",
@@ -371,7 +388,10 @@ export function Editor({
           serviceFunnelAssignee(latest.definition) ?? "",
         );
         const write = existing ? updateStage : createStage;
-        return write({ ...scope, expectedRevision: latest.revision, stage });
+        return write({
+          id: subjectId,
+          data: { ...scope, expectedRevision: latest.revision, stage },
+        });
       },
       "stage",
       "Этап сохранён.",
@@ -394,10 +414,13 @@ export function Editor({
         await persistEdit(
           (latest) =>
             persistMove({
-              ...scope,
-              expectedRevision: latest.revision,
-              stageId: id,
-              targetStageId: targetId,
+              id: subjectId,
+              data: {
+                ...scope,
+                expectedRevision: latest.revision,
+                stageId: id,
+                targetStageId: targetId,
+              },
             }),
           "stage",
           "Порядок этапов сохранён.",
@@ -413,7 +436,7 @@ export function Editor({
         return next;
       });
     },
-    [locked, persistMove, persistEdit, savedStageIds, scope],
+    [locked, persistMove, persistEdit, savedStageIds, scope, subjectId],
   );
 
   const selectStage = useCallback((id: string) => {
@@ -446,10 +469,13 @@ export function Editor({
     const saved = await persistEdit(
       (latest) =>
         deleteStage({
-          ...scope,
-          expectedRevision: latest.revision,
-          stageId: removing.id,
-          targetStageId,
+          id: subjectId,
+          data: {
+            ...scope,
+            expectedRevision: latest.revision,
+            stageId: removing.id,
+            targetStageId,
+          },
         }),
       "stage",
       "Этап удалён.",

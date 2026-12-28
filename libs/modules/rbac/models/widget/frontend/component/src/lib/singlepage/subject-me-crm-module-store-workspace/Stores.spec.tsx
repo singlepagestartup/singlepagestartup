@@ -8,10 +8,10 @@ jest.mock("@sps/social/models/profile/frontend/component", () => ({
   Component: () => null,
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { crmWorkspace: { useStores: jest.fn() } },
+  api: { ecommerceModuleStoreFind: jest.fn() },
 }));
 
-const useStores = jest.mocked(subjectApi.crmWorkspace.useStores);
+const useStores = jest.mocked(subjectApi.ecommerceModuleStoreFind);
 
 it("links each listed store to its overview and shows both counts", () => {
   useStores.mockReturnValue({
@@ -38,7 +38,7 @@ it("links each listed store to its overview and shows both counts", () => {
 
   render(<Stores subjectId="owner" language="ru" />);
 
-  expect(useStores).toHaveBeenCalledWith("owner");
+  expect(useStores).toHaveBeenCalledWith({ id: "owner" });
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Создать магазин" })).toHaveAttribute(
     "href",

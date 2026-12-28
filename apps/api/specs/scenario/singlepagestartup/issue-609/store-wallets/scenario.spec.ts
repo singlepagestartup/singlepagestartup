@@ -6,6 +6,9 @@
  * Given a product with several SKUs in one store
  * When a seller tries to list it in a second store through either catalogue route
  * Then the product and every SKU stay in the original store under its current owners.
+ * Given two shops with the same owner and separate orders
+ * When the owner searches, pages and opens an order through the Subject SDK
+ * Then each store exposes only its own orders while the owner link exists.
  */
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -24,6 +27,7 @@ import type {
   IWalletResults,
   IAccountQuote,
 } from "@sps/rbac/models/subject/sdk/model";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { walletSessions } from "../../../test-utils/wallet-session";
 import { workAccounts } from "../../../test-utils/work-accounts";
 
@@ -648,6 +652,145 @@ it("gives the store's successor access to a legacy product even when its creator
   ).rejects.toBe(rollback);
 }, 120000);
 
+it("opens a store by ID and keeps order search, pagination and details inside it", async () => {
+  const { subject, session } = await walletSessions();
+  const rollback = new Error("Discard store orders");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const owner = await session(null);
+      const other = await session(null);
+      const { ecommerce } = subject.modules;
+      const link = subject.module.subjectsToEcommerceModuleStores;
+      async function shop() {
+        const store = await ecommerce.store.create({
+          data: { slug: randomUUID() },
+        });
+        const membership = await link.create({
+          data: {
+            subjectId: owner.id,
+            ecommerceModuleStoreId: store.id,
+            variant: "owner",
+          },
+        });
+        return { store, membership };
+      }
+      const first = await shop();
+      const second = await shop();
+      const place = async (storeId: string) => {
+        const order = await ecommerce.order.create({
+          data: { status: "paid" },
+        });
+        await ecommerce.storesToOrders.create({
+          data: { storeId, orderId: order.id },
+        });
+        return order.id;
+      };
+      const orders = [await place(first.store.id), await place(first.store.id)];
+      const foreign = await place(second.store.id);
+      const stores = owner.path + "/ecommerce-module/stores";
+      const path = stores + "/" + first.store.id;
+      const list = path + "/orders";
+      const detail = list + "/" + orders[0];
+      const host = "http://orders.test";
+      const fetch = globalThis.fetch;
+      const transport = jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input, init) => {
+          const url = new URL(
+            typeof input === "string"
+              ? input
+              : input instanceof URL
+                ? input.href
+                : input.url,
+          );
+          if (url.origin !== host) return fetch(input, init);
+          return owner.request(url.pathname + url.search, init?.method);
+        });
+      try {
+        const sessionProps = { id: owner.id, host };
+        const matches = await rbacModuleSubjectApi.ecommerceModuleStoreFind({
+          ...sessionProps,
+          params: { storeSlug: first.store.slug },
+        });
+        expect(matches.map(({ id }) => id)).toEqual([first.store.id]);
+        const scope = {
+          ...sessionProps,
+          ecommerceModuleStoreId: first.store.id,
+        };
+        const selected =
+          await rbacModuleSubjectApi.ecommerceModuleStoreFindById(scope);
+        expect(selected).toMatchObject({
+          id: first.store.id,
+          slug: first.store.slug,
+          variants: ["owner"],
+        });
+        const page = (offset: number) =>
+          rbacModuleSubjectApi.ecommerceModuleStoreFindByIdOrderFind({
+            ...scope,
+            params: { offset, limit: 1 },
+          });
+        const one = await page(0);
+        expect(one).toMatchObject({ total: 2, nextOffset: 1 });
+        const two = await page(one.nextOffset!);
+        expect([...one.items, ...two.items].map(({ id }) => id).sort()).toEqual(
+          [...orders].sort(),
+        );
+        const filtered =
+          await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdOrderFind({
+            ...scope,
+            params: { search: orders[0] },
+          });
+        expect(filtered.items.map(({ id }) => id)).toEqual([orders[0]]);
+        const order =
+          await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdOrderFindById({
+            ...scope,
+            ecommerceModuleOrderId: orders[0],
+          });
+        expect(order).toMatchObject({ id: orders[0], status: "paid" });
+      } finally {
+        transport.mockRestore();
+      }
+      expect((await owner.request(list + "/" + foreign)).status).toBe(404);
+      expect(
+        (await owner.request(list + "?storeId=" + second.store.id)).status,
+      ).toBe(422);
+      expect((await owner.request(detail + "?orderId=" + foreign)).status).toBe(
+        422,
+      );
+      expect((await other.request(detail)).status).toBe(401);
+      expect(
+        (await other.request(detail.replace(owner.path, other.path))).status,
+      ).toBe(403);
+      await link.delete({ id: first.membership.id });
+      for (const resource of [path, list, detail])
+        expect((await owner.request(resource)).status).toBe(403);
+      const secondOrders = stores + "/" + second.store.id + "/orders";
+      const secondDetail = secondOrders + "/" + foreign;
+      expect(await owner.read(secondDetail)).toMatchObject({ id: foreign });
+
+      const { role } = subject.module;
+      const { permission, rolesToPermissions } = role.module;
+      const [admin] = await role.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
+        },
+      });
+      const readOrder = await permission.resolveByRoute({
+        permission: { type: "HTTP", route: secondDetail, method: "GET" },
+      });
+      await rolesToPermissions.create({
+        data: { roleId: admin.id, permissionId: readOrder.permission!.id },
+      });
+      expect((await owner.request(secondDetail)).status).toBe(403);
+      expect(await owner.read(secondOrders)).toMatchObject({
+        total: 1,
+        items: [{ id: foreign }],
+      });
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 120000);
+
 it("lets either linked owner maintain the same funnel and enforces a separate permission for each stage action", async () => {
   const { subject, session } = await walletSessions();
   const rollback = new Error("Discard store workflow");
@@ -675,7 +818,10 @@ it("lets either linked owner maintain the same funnel and enforces a separate pe
       await grant(other);
       await grant(other, foreign.id);
       const workflows = (actor: Session, storeId = store.id) =>
-        actor.path + "/crm-module/workspace/stores/" + storeId + "/funnels";
+        actor.path +
+        "/ecommerce-module/stores/" +
+        storeId +
+        "/crm-module/funnels";
       const initial = {
         id: "brief",
         name: "Brief",
