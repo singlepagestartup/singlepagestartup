@@ -20,5 +20,7 @@ export function action(props: IProps) {
     props,
     api.ecommerceModuleStoreFindByIdCrmModuleTaskOptions,
     Boolean(props.ecommerceModuleStoreId),
+    [],
+    { retry: false },
   );
 }

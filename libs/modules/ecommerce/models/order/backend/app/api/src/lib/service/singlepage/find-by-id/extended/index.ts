@@ -1,6 +1,9 @@
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
 import { IOrderLineSelection as IEcommerceModuleOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
-import { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product/sdk/model";
+import {
+  type IModel as IEcommerceModuleProduct,
+  type IModelPopulate as IProductPopulate,
+} from "@sps/ecommerce/models/product/sdk/model";
 import { IModel as IBillingModuleCurrency } from "@sps/billing/models/currency/sdk/model";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { IModel as IEcommerceModuleOrdersToBillingModuleCurrencies } from "@sps/ecommerce/relations/orders-to-billing-module-currencies/sdk/model";
@@ -22,7 +25,6 @@ import {
   isSupportedOrderType,
   type IResult as IFindByIdCheckoutAttributesResult,
 } from "../checkout-attributes";
-import { type IExtendedEcommerceModuleProduct } from "@sps/ecommerce/models/product/backend/app/api/src/lib/service";
 import { Service as OrdersToProductsService } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/service";
 import { Service as OrdersToBillingModuleCurrenciesService } from "@sps/ecommerce/relations/orders-to-billing-module-currencies/backend/app/api/src/lib/service";
 import { Service as OrdersToFileStorageModuleFilesService } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/backend/app/api/src/lib/service";
@@ -36,7 +38,7 @@ export type IExecuteProps = {
 export type IResult = IEcommerceModuleOrder & {
   checkoutAttributesByCurrency: IFindByIdCheckoutAttributesResult;
   ordersToProducts: (IEcommerceModuleOrdersToProducts & {
-    product: IExtendedEcommerceModuleProduct;
+    product: IProductPopulate;
   })[];
   ordersToBillingModuleCurrencies: (IEcommerceModuleOrdersToBillingModuleCurrencies & {
     billingModuleCurrency?: IBillingModuleCurrency;
@@ -64,9 +66,9 @@ type IConstructorProps = {
     id: IEcommerceModuleOrder["id"];
   }) => Promise<IEcommerceModuleOrder | null>;
   findByIdCheckoutAttributes: FindByIdCheckoutAttributesService;
-  findByIdExtendedProduct: (props: {
+  findByIdPopulateProduct: (props: {
     id: IEcommerceModuleProduct["id"];
-  }) => Promise<IExtendedEcommerceModuleProduct>;
+  }) => Promise<IProductPopulate>;
   ordersToProducts: OrdersToProductsService;
   ordersToBillingModuleCurrencies: OrdersToBillingModuleCurrenciesService;
   ordersToFileStorageModuleFiles: OrdersToFileStorageModuleFilesService;
@@ -83,7 +85,7 @@ export class Service {
   walletPayment: IConstructorProps["walletPayment"];
   findById: IConstructorProps["findById"];
   findByIdCheckoutAttributes: FindByIdCheckoutAttributesService;
-  findByIdExtendedProduct: IConstructorProps["findByIdExtendedProduct"];
+  findByIdPopulateProduct: IConstructorProps["findByIdPopulateProduct"];
   ordersToProducts: OrdersToProductsService;
   ordersToBillingModuleCurrencies: OrdersToBillingModuleCurrenciesService;
   ordersToFileStorageModuleFiles: OrdersToFileStorageModuleFilesService;
@@ -99,7 +101,7 @@ export class Service {
     this.walletPayment = props.walletPayment;
     this.findById = props.findById;
     this.findByIdCheckoutAttributes = props.findByIdCheckoutAttributes;
-    this.findByIdExtendedProduct = props.findByIdExtendedProduct;
+    this.findByIdPopulateProduct = props.findByIdPopulateProduct;
     this.ordersToProducts = props.ordersToProducts;
     this.ordersToBillingModuleCurrencies =
       props.ordersToBillingModuleCurrencies;
@@ -199,7 +201,7 @@ export class Service {
       ...new Set(ordersToProducts.map((item) => item.productId)),
     ];
     const extendedProducts = await Promise.all(
-      productIds.map((id) => this.findByIdExtendedProduct({ id })),
+      productIds.map((id) => this.findByIdPopulateProduct({ id })),
     );
     const extendedProductsById = new Map(
       extendedProducts.map((item) => [item.id, item]),

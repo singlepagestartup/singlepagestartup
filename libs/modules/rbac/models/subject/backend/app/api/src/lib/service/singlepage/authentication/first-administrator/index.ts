@@ -74,7 +74,7 @@ export class Service {
           { subjectId },
           async () => {
             if (!owner) {
-              await this.accounts.link(subjectId, credential.id);
+              await this.accounts.register(subjectId, credential.id);
             }
             await this.ensureAccess(subjectId, credential.id, adminRoleId);
           },

@@ -58,7 +58,7 @@ interface IPriceRemoval {
 export class Service {
   constructor(private readonly subject: Subject) {}
 
-  private async storeAccess(subjectId: string, storeId: string) {
+  async storeAccess(subjectId: string, storeId: string) {
     const store = await this.subject.modules.ecommerce.store.findById({
       id: storeId,
     });
@@ -447,7 +447,7 @@ export class Service {
     const [formulaVersion] = versions;
     const canEditFormula =
       canEditProduct &&
-      !allOffers.some(({ settings }) => settings.walletDeposit) &&
+      product.kind !== "deposit" &&
       formulas.length <= 1 &&
       (!formula ||
         (formula.field === "formula" && formula.currencyIds.length === 0)) &&
@@ -744,7 +744,6 @@ export class Service {
       throw new Error("Conflict error. The offer payment terms changed");
     }
     if (
-      settings.walletDeposit ||
       current.product.kind !== "service" ||
       current.product.type !== "one_off"
     ) {

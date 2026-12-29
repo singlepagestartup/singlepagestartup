@@ -16,7 +16,6 @@ const quantity = decimal.refine(
 );
 const key = z.string().trim().min(1).max(160);
 const policy = {
-  mode: z.enum(["single", "multi"]),
   currencyIds: z.array(id).min(1).max(256),
 };
 const assignment = z.enum([
@@ -43,6 +42,7 @@ export const createWalletSchema = z.strictObject({
   ...policy,
 });
 export const storeWalletsSchema = z.strictObject({ storeId: id });
+export const storeWalletOptionsSchema = z.strictObject({ storeId: id });
 export const storeWalletAssignmentsSchema = z.strictObject({ storeId: id });
 export const createStoreRevenueAccountSchema = z.strictObject({
   storeId: id,
@@ -81,10 +81,29 @@ export const offerPriceHistorySchema = z.strictObject({
   limit: z.coerce.number<number>().int().min(1).max(1000).optional(),
 });
 export const walletSchema = z.strictObject({ walletId: id });
+export const walletTransferRecipientSchema = z.strictObject({
+  walletId: id.toLowerCase(),
+  recipientWalletId: id.toLowerCase(),
+  currencyId: id.toLowerCase(),
+});
+export const storeWalletTransferRecipientSchema =
+  walletTransferRecipientSchema.extend({ storeId: id.toLowerCase() });
 export const walletHistorySchema = z.strictObject({
   walletId: id,
+  transactionId: id.optional(),
+  kind: z.literal("exchange").optional(),
   before: id.optional(),
   limit: z.coerce.number<number>().int().min(1).max(100).default(50),
+});
+export type IWalletHistoryParams = Omit<
+  z.output<typeof walletHistorySchema>,
+  "walletId"
+>;
+export const updateWalletTitleSchema = walletSchema.extend({
+  title: createWalletSchema.shape.title,
+});
+export const updateStoreWalletTitleSchema = updateWalletTitleSchema.extend({
+  storeId: id,
 });
 export const updateWalletCurrencyPolicySchema = z.strictObject({
   walletId: id,
@@ -112,7 +131,7 @@ const transfer = {
   ...quote,
   purpose: quote.purpose.refine(
     (value) => value !== "payout",
-    "Use the payout route",
+    "Reserved transfer purpose",
   ),
 };
 export const quoteWalletTransferSchema = z.strictObject(transfer);
@@ -120,14 +139,6 @@ const confirmation = { walletId: id, quoteId: id, operationKey: key };
 export const confirmWalletTransferSchema = z.strictObject({ ...confirmation });
 export const quoteWalletExchangeSchema = z.strictObject({ ...quote });
 export const confirmWalletExchangeSchema = z.strictObject({ ...confirmation });
-export const quoteWalletFundingSchema = z.strictObject({
-  fundingStoreId: id,
-  ...quote,
-});
-export const confirmWalletFundingSchema = z.strictObject({
-  fundingStoreId: id,
-  ...confirmation,
-});
 export const prepareWalletPaymentSchema = z.strictObject({
   orderId: id,
   currencyId: id,
@@ -142,11 +153,8 @@ export const confirmWalletPaymentSchema = z.strictObject({
   paymentIntentId: id,
 });
 export const storeWalletSchema = z.strictObject({ storeId: id, walletId: id });
-export const storeWalletHistorySchema = z.strictObject({
+export const storeWalletHistorySchema = walletHistorySchema.extend({
   storeId: id,
-  walletId: id,
-  before: id.optional(),
-  limit: z.coerce.number<number>().int().min(1).max(100).default(50),
 });
 export const updateStoreWalletCurrencyPolicySchema = z.strictObject({
   storeId: id,
@@ -168,33 +176,6 @@ export const quoteStoreWalletTransferSchema = z.strictObject({
   ...transfer,
 });
 export const confirmStoreWalletTransferSchema = z.strictObject({
-  storeId: id,
-  ...confirmation,
-});
-export const quoteStoreWalletExchangeSchema = z.strictObject({
-  storeId: id,
-  ...quote,
-});
-export const confirmStoreWalletExchangeSchema = z.strictObject({
-  storeId: id,
-  ...confirmation,
-});
-export const quoteStoreWalletFundingSchema = z.strictObject({
-  storeId: id,
-  fundingStoreId: id,
-  ...quote,
-});
-export const confirmStoreWalletFundingSchema = z.strictObject({
-  storeId: id,
-  fundingStoreId: id,
-  ...confirmation,
-});
-export const quoteStoreWalletPayoutSchema = z.strictObject({
-  storeId: id,
-  ...quote,
-  purpose: z.literal("payout"),
-});
-export const confirmStoreWalletPayoutSchema = z.strictObject({
   storeId: id,
   ...confirmation,
 });
@@ -246,10 +227,10 @@ export interface IAccountWallet {
   ownerId?: string;
   storeId?: string;
   primary: boolean;
+  workPayout?: boolean;
   title: string;
   bank: { id: string; title: string; assignmentId?: string } | null;
-  allowedCurrencyIds?: string[] | null;
-  mode: "single" | "multi" | null;
+  currencyIds: string[];
   balances: {
     currencyId: string;
     total: string;
@@ -267,6 +248,7 @@ export interface IStoreSettlementWallet extends IAccountWallet {
   balances: {
     currencyId: string;
     code: string;
+    currencyTitle?: string;
     precision: number;
     roles: TStoreSettlementWalletRole[];
     acceptsTransfers: boolean;
@@ -284,6 +266,7 @@ export interface IAccountOffer {
   storeId: string;
   storeTitle: string;
   versionId: string;
+  suspended?: { bid?: string; ask?: string };
   baseCurrencyId: string;
   quoteCurrencyId: string;
   startsAt?: string;
@@ -333,6 +316,10 @@ export interface IAccountReceipt {
   }[];
 
   movements: { walletId: string; currencyId: string; amount: string }[];
+}
+export interface IStoreWalletOptions {
+  currencies: IWalletOverview["currencies"];
+  servicingBanks: { id: string; title: string }[];
 }
 export interface IWalletOverview {
   preferredWalletId?: string;
@@ -414,6 +401,7 @@ export interface IWalletSubscriptionTerms {
 }
 
 export interface IWalletResults {
+  transferRecipient: { bankId: string | null };
   preparePayment: IAccountPaymentPreview &
     IWalletSubscriptionTerms & {
       paymentIntentId: string;
@@ -444,6 +432,7 @@ export interface IWalletResults {
       })
     | null;
   create: { id: string };
+  title: { id: string };
   policy: { id: string };
   createStoreRevenueAccount: { id: string };
   assign: { id: string };
@@ -457,26 +446,85 @@ export interface IWalletResults {
   priceHistory: IAccountOffer[];
 }
 
-export const walletPaths = {
-  wallets: "/billing-module/wallets",
-  storeWallets: (data: { storeId: string }) =>
-    `/ecommerce-module/stores/${encodeURIComponent(data.storeId)}/billing-module/wallets`,
-  storeWalletAssignments: (data: { storeId: string }) =>
-    `/ecommerce-module/stores/${encodeURIComponent(data.storeId)}/billing-module/wallet-assignments`,
-  offerPriceHistory: (data: { storeId: string; offerId: string }) =>
-    `/ecommerce-module/stores/${encodeURIComponent(data.storeId)}/offers/${encodeURIComponent(data.offerId)}/price-history`,
-  wallet: (data: { walletId: string }) =>
-    `/billing-module/wallets/${encodeURIComponent(data.walletId)}`,
-  walletHistory: (data: { walletId: string }) =>
-    `/billing-module/wallets/${encodeURIComponent(data.walletId)}/history`,
-  storeWallet: (data: { storeId: string; walletId: string }) =>
-    `/ecommerce-module/stores/${encodeURIComponent(data.storeId)}/billing-module/wallets/${encodeURIComponent(data.walletId)}`,
-  storeWalletHistory: (data: { storeId: string; walletId: string }) =>
-    `/ecommerce-module/stores/${encodeURIComponent(data.storeId)}/billing-module/wallets/${encodeURIComponent(data.walletId)}/history`,
-  checkoutWalletOptions: (data: { orderId: string }) =>
-    `/ecommerce-module/orders/${encodeURIComponent(data.orderId)}/wallet-options`,
-  orderPayments: (data: { orderId: string }) =>
-    `/ecommerce-module/orders/${encodeURIComponent(data.orderId)}/payments`,
-  storeOrderPayments: (data: { storeId: string; orderId: string }) =>
-    `/ecommerce-module/stores/${encodeURIComponent(data.storeId)}/orders/${encodeURIComponent(data.orderId)}/payments`,
-};
+export const billingModuleWalletFindPath = `/billing-module/wallets`;
+export function ecommerceModuleStoreFindByIdBillingModuleWalletFindPath(props: {
+  ecommerceModuleStoreId: string;
+}) {
+  return `/ecommerce-module/stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/billing-module/wallets`;
+}
+export function ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindPath(props: {
+  ecommerceModuleStoreId: string;
+}) {
+  return `/ecommerce-module/stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/billing-module/wallet-assignments`;
+}
+export function ecommerceModuleStoreFindByIdBillingModuleWalletOptionsPath(props: {
+  ecommerceModuleStoreId: string;
+}) {
+  return `/ecommerce-module/stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/billing-module/wallet-options`;
+}
+export function ecommerceModuleStoreFindByIdOfferFindByIdPriceHistoryPath(props: {
+  ecommerceModuleStoreId: string;
+  ecommerceModuleOfferId: string;
+}) {
+  return `/ecommerce-module/stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/offers/${encodeURIComponent(props.ecommerceModuleOfferId)}/price-history`;
+}
+export function billingModuleWalletFindByIdPath(props: {
+  billingModuleWalletId: string;
+}) {
+  return `/billing-module/wallets/${encodeURIComponent(props.billingModuleWalletId)}`;
+}
+export function billingModuleWalletFindByIdHistoryPath(props: {
+  billingModuleWalletId: string;
+}) {
+  return `/billing-module/wallets/${encodeURIComponent(props.billingModuleWalletId)}/history`;
+}
+export function billingModuleWalletFindByIdTransferRecipientFindByIdPath(props: {
+  billingModuleWalletId: string;
+  billingModuleRecipientWalletId: string;
+}) {
+  return `${billingModuleWalletFindByIdPath(props)}/transfer-recipients/${encodeURIComponent(props.billingModuleRecipientWalletId)}`;
+}
+export function ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdPath(props: {
+  ecommerceModuleStoreId: string;
+  billingModuleWalletId: string;
+}) {
+  return `/ecommerce-module/stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/billing-module/wallets/${encodeURIComponent(props.billingModuleWalletId)}`;
+}
+export function ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFindPath(props: {
+  ecommerceModuleStoreId: string;
+  billingModuleWalletId: string;
+}) {
+  return (
+    ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdPath(props) +
+    "/transfer-offers"
+  );
+}
+export function ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistoryPath(props: {
+  ecommerceModuleStoreId: string;
+  billingModuleWalletId: string;
+}) {
+  return `/ecommerce-module/stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/billing-module/wallets/${encodeURIComponent(props.billingModuleWalletId)}/history`;
+}
+export function ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindByIdPath(props: {
+  ecommerceModuleStoreId: string;
+  billingModuleWalletId: string;
+  billingModuleRecipientWalletId: string;
+}) {
+  return `${ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdPath(props)}/transfer-recipients/${encodeURIComponent(props.billingModuleRecipientWalletId)}`;
+}
+export function ecommerceModuleOrderFindByIdWalletOptionsPath(props: {
+  ecommerceModuleOrderId: string;
+}) {
+  return `/ecommerce-module/orders/${encodeURIComponent(props.ecommerceModuleOrderId)}/wallet-options`;
+}
+export function ecommerceModuleOrderFindByIdPaymentFindPath(props: {
+  ecommerceModuleOrderId: string;
+}) {
+  return `/ecommerce-module/orders/${encodeURIComponent(props.ecommerceModuleOrderId)}/payments`;
+}
+export function ecommerceModuleStoreFindByIdOrderFindByIdPaymentFindPath(props: {
+  ecommerceModuleStoreId: string;
+  ecommerceModuleOrderId: string;
+}) {
+  return `/ecommerce-module/stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/orders/${encodeURIComponent(props.ecommerceModuleOrderId)}/payments`;
+}

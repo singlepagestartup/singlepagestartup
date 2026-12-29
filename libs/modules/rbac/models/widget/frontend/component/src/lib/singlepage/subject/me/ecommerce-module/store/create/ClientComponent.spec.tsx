@@ -13,7 +13,7 @@ jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@sps/shared-ui-shadcn", () => ({ settingsFormStyles: {} }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    ecommerceModuleCatalogStoreCreate: () => ({
+    ecommerceModuleStoreCreate: () => ({
       isPending: mockPending,
       mutateAsync: mockCreate,
     }),
@@ -33,8 +33,8 @@ beforeEach(() => {
 it("creates the named store for the current subject and opens its settings", async () => {
   mockCreate.mockResolvedValue({ slug: "мой-магазин" });
   render(<ClientComponent language="ru" />);
-  const field = screen.getByRole("textbox", { name: "Название магазина" });
-  const submit = screen.getByRole("button", { name: "Создать магазин" });
+  const field = screen.getByRole("textbox", { name: "Название компании" });
+  const submit = screen.getByRole("button", { name: "Создать компанию" });
   expect(screen.getByRole("link", { name: "Отмена" })).toHaveAttribute(
     "href",
     "/ru/crm/workspace",
@@ -58,7 +58,7 @@ it("creates the named store for the current subject and opens its settings", asy
 it("keeps the name on failure and disables repeated submission while pending", async () => {
   mockCreate.mockRejectedValue(new Error("Store unavailable"));
   const { rerender } = render(<ClientComponent language="en" />);
-  const field = screen.getByRole("textbox", { name: "Store name" });
+  const field = screen.getByRole("textbox", { name: "Company name" });
   fireEvent.change(field, { target: { value: "Roses" } });
   mockPending = true;
   rerender(<ClientComponent language="en" />);
@@ -79,7 +79,7 @@ it("requires authentication before showing the form", () => {
   mockAuthenticated = false;
   render(<ClientComponent language="ru" />);
   expect(
-    screen.getByText("Войдите в аккаунт, чтобы создать магазин."),
+    screen.getByText("Войдите в аккаунт, чтобы создать компанию."),
   ).toBeVisible();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(mockCreate).not.toHaveBeenCalled();

@@ -14,10 +14,6 @@ export const catalog = [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "actionId", module: "social", name: "action", kind: "model", label: "Action" },
   ] },
-  { module: "social", name: "chats-to-crm-module-tasks", kind: "relation", left: "chatId", right: "crmModuleTaskId", title: "Chats to Tasks", roleColumn: "variant", fields: [
-    { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
-    { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
-  ] },
   { module: "social", name: "chats-to-ecommerce-module-orders", kind: "relation", left: "chatId", right: "ecommerceModuleOrderId", title: "Chats to Orders", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
@@ -101,6 +97,10 @@ export const catalog = [
   { module: "social", name: "threads-to-actions", kind: "relation", left: "threadId", right: "actionId", title: "Threads to Actions", roleColumn: "variant", fields: [
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
     { column: "actionId", module: "social", name: "action", kind: "model", label: "Action" },
+  ] },
+  { module: "social", name: "threads-to-crm-module-tasks", kind: "relation", left: "threadId", right: "crmModuleTaskId", title: "Threads to Tasks", roleColumn: "variant", fields: [
+    { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
+    { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
   ] },
   { module: "social", name: "threads-to-ecommerce-module-products", kind: "relation", left: "threadId", right: "ecommerceModuleProductId", title: "Threads to Products", roleColumn: "variant", fields: [
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },

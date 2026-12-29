@@ -5,6 +5,7 @@ import { Component as Loading } from "./loading";
 import { Component as Gallery } from "./gallery";
 import { Component as CartDefault } from "./cart/default";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminTable } from "./admin/table";
 import { Component as AdminSelectInput } from "./admin/select-input";
@@ -28,6 +29,7 @@ export const variants = {
   gallery: Gallery,
   "cart-default": CartDefault,
   find: Find,
+  "find-by-id": FindById,
   "admin-table-row": AdminTableRow,
   "admin-table": AdminTable,
   "admin-select-input": AdminSelectInput,

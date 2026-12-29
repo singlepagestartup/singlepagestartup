@@ -176,10 +176,7 @@ it.each([
       ),
     );
     jest.spyOn(service, "messageLinks", "get").mockReturnValue({
-      repository: {
-        forSource: async () =>
-          executions.map(({ id }) => ({ executionId: id })),
-      },
+      forSource: async () => executions.map(({ id }) => ({ executionId: id })),
       find: async () => [
         { variant: "input", socialModuleMessageId: input.messageId },
       ],
@@ -549,7 +546,7 @@ it("marks an outdated stage Decision stale and skips its reply or production", a
       id === check.id ? Object.assign(check, data) : null,
     );
   jest.spyOn(service, "messageLinks", "get").mockReturnValue({
-    repository: { forSource: async () => [{ executionId: check.id }] },
+    forSource: async () => [{ executionId: check.id }],
     find: async () => [{ variant: "input", socialModuleMessageId: messageId }],
   } as never);
   jest.spyOn(service, "stageLinks", "get").mockReturnValue({
@@ -1866,7 +1863,14 @@ async function prepareStageWork(
   jest.spyOn(service, "update").mockImplementation(async ({ id, data }) => {
     const saved = executions.get(id);
     if (!saved) throw new Error("Missing execution");
-    const updated = { ...saved, ...data };
+    if (data.assignmentRevision === null) {
+      throw new Error("Assigned work requires an assignment revision");
+    }
+    const updated = {
+      ...saved,
+      ...data,
+      assignmentRevision: data.assignmentRevision ?? saved.assignmentRevision,
+    };
     executions.set(id, updated);
     return updated;
   });

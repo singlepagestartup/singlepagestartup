@@ -173,6 +173,9 @@ it("rolls back Identity and the visitor's account link if assigning roles fails,
       "role assignment failed",
     );
     expect(await identity.emailIdentities({ email })).toHaveLength(0);
+    expect(
+      await subject.module.subjectsToBillingModuleWallets.accessible(subjectId),
+    ).toHaveLength(0);
     expect(await subject.authenticationMe({ subjectId })).toMatchObject({
       authenticated: false,
     });

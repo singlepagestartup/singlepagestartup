@@ -76,7 +76,7 @@ function fixture() {
   const permissions = new Map<string, Set<string>>();
   const social = {
     chatsToEcommerceModuleOrders: collection(stored),
-    chatsToCrmModuleTasks: { forThread: jest.fn().mockResolvedValue(null) },
+    threadsToCrmModuleTasks: { forThread: jest.fn().mockResolvedValue(null) },
     profilesToChats: collection(members),
     profile: collection(profiles),
     thread: {

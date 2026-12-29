@@ -818,6 +818,10 @@ test. Set `SPS_HEADED=1` to watch Chromium.
   prices appear to a buyer on the product page. It covers a currency change
   in an open tab, a reload, a two-item total and removal of the buyer's
   selected currency. The test removes its temporary store and product.
+- `npm run test:browser:employee-dialogue:live` checks a store owner's direct
+  conversations with an employee and a second user's metered order with that
+  employee. It uses billable model calls and keeps the test store and receipts.
+  See [the two-profile scenario](tools/testing/authentication/README.md#личная-переписка-и-бессрочная-услуга).
 - `npm run test:browser:store-service:live` follows an administrator publishing
   a service and funding its store, then a different buyer ordering an answer
   for 5 RUB. The employee reads the public SPS module directory via a local
@@ -862,6 +866,11 @@ temporary buyer with two RUB wallets and an administrator with a test email
 address. Chromium adds a random amount to the cart, pays with Dummy and
 checks the order, the credit, the transaction history and the untouched wallet.
 The test removes its accounts and purchase records during teardown.
+
+If the same offer also has a public price of 0.01 USD, run
+`DEPOSIT_TEST_CURRENCY=USD bash tools/testing/wallet-deposit.sh`. The shopper
+switches from RUB to USD in the cart. The test checks the first USD credit
+and verifies that the RUB balance stays unchanged.
 
 A local SES endpoint captures the outgoing messages with test credentials.
 The test checks both recipients and opens the administrator's HTML in Chromium

@@ -78,6 +78,19 @@ export const storeProductListSchema = z.object({
   search: z.string().trim().max(180).optional(),
 });
 
+export type IStoreCurrency = Pick<ICurrency, "id" | "title">;
+export const storeProductScopeSchema = z
+  .object({
+    storeId: z.uuid().toLowerCase(),
+    productId: z.uuid().toLowerCase(),
+  })
+  .strict();
+export const storeScopeSchema = storeProductScopeSchema.pick({ storeId: true });
+export const storeDirectoryRecordSchema = z.object({
+  recordId: z.uuid().toLowerCase(),
+});
+export const storeProductImageSchema = z.tuple([z.file()]);
+
 export const storeProductDetailSchema = z.object({
   ordersOffset: z.coerce.number().int().min(0).max(100000).optional(),
 });
@@ -370,6 +383,30 @@ export const storeProductCreateOfferSchema = catalogCreateOfferSchema
     ({ product, categoryIds }) => Boolean(product) || !categoryIds?.length,
     { message: "Select categories when creating a new product" },
   );
+
+export const storeProductCreateSchema =
+  storeProductCreateOfferSchema.safeExtend({
+    storeId: z.uuid(),
+    product: catalogCreateOfferSchema.shape.product.unwrap(),
+    productId: z.never().optional(),
+  });
+
+export const storeExistingProductOfferCreateSchema =
+  storeProductCreateOfferSchema.safeExtend({
+    storeId: z.uuid(),
+    productId: z.uuid(),
+    product: z.never().optional(),
+    categoryIds: z.never().optional(),
+  });
+
+export type IStoreProductCreate = Omit<
+  z.input<typeof storeProductCreateSchema>,
+  "storeId" | "productId"
+>;
+export type IStoreExistingProductOfferCreate = Omit<
+  z.input<typeof storeExistingProductOfferCreateSchema>,
+  "storeId" | "productId" | "product" | "categoryIds"
+>;
 
 export type IStoreProductCreateOfferInput = z.input<
   typeof storeProductCreateOfferSchema

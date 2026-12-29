@@ -29,15 +29,19 @@ const options = { headers: { Authorization: "Bearer current" } };
 const wrapper = ({ children }: PropsWithChildren) =>
   createElement(QueryClientProvider, { client: queryClient }, children);
 const view = (actor: string) =>
-  api.storeWallets({ id: actor, data: { storeId }, options });
+  api.ecommerceModuleStoreFindByIdBillingModuleWalletFind({
+    id: actor,
+    ecommerceModuleStoreId: storeId,
+    options,
+  });
 const json = (data: unknown) => new Response(JSON.stringify({ data }));
 const confirm = () =>
-  api.confirmStoreWalletTransfer({
+  api.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirm({
     id,
     options,
+    ecommerceModuleStoreId: storeId,
+    billingModuleWalletId: walletId,
     data: {
-      storeId,
-      walletId,
       quoteId: crypto.randomUUID(),
       operationKey: "retry",
     },
@@ -122,14 +126,22 @@ it("re-reads a purchase after renewal is stopped without changing another buyer'
   const { result } = renderHook(
     () =>
       [id, other].map((actor) =>
-        api.orderPayments({ id: actor, data: { orderId }, options }),
+        api.ecommerceModuleOrderFindByIdPaymentFind({
+          id: actor,
+          ecommerceModuleOrderId: orderId,
+          options,
+        }),
       ),
     { wrapper },
   );
   const states = () => result.current.map((row) => row.data?.[0]?.purpose);
   await waitFor(() => expect(states()).toEqual(["purchase", "purchase"]));
   await act(async () => {
-    await api.cancelSubscriptionRenewal({ id, options, data: { orderId } });
+    await api.ecommerceModuleOrderFindByIdSubscriptionRenewalCancel({
+      id,
+      options,
+      ecommerceModuleOrderId: orderId,
+    });
   });
   await waitFor(() => expect(states()).toEqual(["canceled", "purchase"]));
 });

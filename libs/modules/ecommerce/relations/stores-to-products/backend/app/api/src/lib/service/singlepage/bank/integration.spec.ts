@@ -23,6 +23,7 @@ import { Table as Attribute } from "@sps/ecommerce/models/attribute/backend/repo
 import { Table as PriceCurrency } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/backend/repository/database";
 import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import { upgradeDepositProducts } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database/src/lib/upgrade-deposit-products";
 import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { randomUUID } from "node:crypto";
 import { removeFixtureWalletPayments } from "../../../../../../../../../../../../../tools/testing/wallet-payment-fixture";
@@ -110,15 +111,12 @@ async function fixture() {
       minorUnitDigits: 2,
     },
   });
-  const client = await billing.wallet.create({
-    data: { currencyMode: "multi", allowedCurrencyIds: [base.id, target.id] },
-  });
-  const recipient = await billing.wallet.create({
-    data: { currencyMode: "single", allowedCurrencyIds: [base.id] },
-  });
-  const bank = await billing.wallet.create({
-    data: { currencyMode: "multi", allowedCurrencyIds: [base.id, target.id] },
-  });
+  const client = await billing.wallet.createWithCurrencies([
+    base.id,
+    target.id,
+  ]);
+  const recipient = await billing.wallet.createWithCurrencies([base.id]);
+  const bank = await billing.wallet.createWithCurrencies([base.id, target.id]);
   const wallets = commerce.storesToBillingModuleWallets;
   for (const walletId of [client.id, recipient.id]) {
     await wallets.assign({
@@ -178,6 +176,79 @@ async function fixture() {
     service,
   };
 }
+it("accepts a transfer to the sender bank's own wallet only for its active settlement currency", () =>
+  isolated(async () => {
+    const f = await fixture();
+    const bank = commerce.storesToProducts.bank;
+    await bank.publish({ ...f.published, currencyId: f.base.id });
+    const request = { ...f.request, recipientWalletId: f.bank.id };
+    const destination = { walletId: f.client.id, recipientWalletId: f.bank.id };
+    const balance = async (walletId: string) =>
+      (await billing.transaction.availableBalance(walletId, f.base.id))
+        .available;
+    const assignments = await f.wallets.current({
+      storeId: f.store.id,
+      walletId: f.bank.id,
+      currencyId: f.base.id,
+      role: "bank-settlement",
+    });
+    expect(await bank.available(destination)).toMatchObject([
+      { offerId: f.service.id },
+    ]);
+    await expect(
+      bank.quote({ ...request, recipientWalletId: f.client.id.toUpperCase() }),
+    ).rejects.toThrow("distinct wallets");
+    const pending = await bank.quote(request);
+    const input = {
+      senderWalletId: f.client.id,
+      operationKey: randomUUID(),
+      quoteId: pending.id,
+    };
+    await f.wallets.endAssignment({ id: assignments[0].id });
+    expect(await bank.available(destination)).toEqual([]);
+    await expect(bank.quote(request)).rejects.toThrow("same bank");
+    await expect(bank.confirm(input)).rejects.toThrow("assignment changed");
+    expect(await balance(f.client.id)).toBe("150");
+    expect(await balance(f.bank.id)).toBe("0");
+    const other = await commerce.store.create({ data: { slug: randomUUID() } });
+    await f.wallets.assign({
+      storeId: other.id,
+      walletId: f.bank.id,
+      currencyId: f.base.id,
+      role: "bank-settlement",
+    });
+    await expect(bank.quote(request)).rejects.toThrow("same bank");
+    await f.wallets.assign({
+      storeId: f.store.id,
+      walletId: f.bank.id,
+      currencyId: f.base.id,
+      role: "bank-settlement",
+    });
+    const beforeSwitch = await bank.quote(request);
+    const foreignService = await f.wallets.assign({
+      storeId: other.id,
+      walletId: f.bank.id,
+      role: "servicing",
+    });
+    expect(await bank.available(destination)).toEqual([]);
+    await expect(
+      bank.confirm({ ...input, quoteId: beforeSwitch.id }),
+    ).rejects.toThrow("assignment changed");
+    expect(await balance(f.client.id)).toBe("150");
+    await f.wallets.endAssignment({ id: foreignService.id });
+    const accepted = await bank.quote(request);
+    const confirmation = { ...input, quoteId: accepted.id };
+    const posted = await bank.confirm(confirmation);
+    expect((await bank.confirm(confirmation)).receipt.id).toBe(
+      posted.receipt.id,
+    );
+    expect(await balance(f.client.id)).toBe("100");
+    expect(await balance(f.bank.id)).toBe("50");
+    expect(
+      await f.wallets.current({ walletId: f.bank.id, role: "servicing" }),
+    ).toEqual([]);
+  }));
+
 it("binds a no-fee transfer to the common bank and returns its receipt after reassignment", () =>
   isolated(async () => {
     const f = await fixture();
@@ -247,7 +318,38 @@ it("binds a no-fee transfer to the common bank and returns its receipt after rea
 
     await expect(service.quote(f.request)).rejects.toThrow("same bank");
   }));
-it("lists each bank with an executable publication once and exposes recipient currency codes only after checking service", () =>
+it("retains the seller and SKU when upgrading deposits", () =>
+  isolated(async () => {
+    const f = await fixture();
+    const tx = consistencyContext.getStore()!.database!;
+    const [product] = await tx
+      .insert(Product)
+      .values({ slug: randomUUID(), kind: "digital" })
+      .returning();
+    const settings = { walletDeposit: true, standalone: true };
+    const [offer] = await tx
+      .insert(Offer)
+      .values({
+        sku: randomUUID(),
+        productId: product.id,
+        storeId: f.store.id,
+        settings,
+      })
+      .returning();
+    await upgradeDepositProducts(tx);
+    await upgradeDepositProducts(tx);
+    expect(await commerce.product.findById({ id: product.id })).toMatchObject({
+      kind: "deposit",
+    });
+    const upgraded = await commerce.storesToProducts.findById({ id: offer.id });
+    expect(upgraded).toMatchObject({
+      productId: product.id,
+      storeId: f.store.id,
+      sku: offer.sku,
+    });
+    expect(upgraded?.settings).toEqual({ standalone: true });
+  }));
+it("opens the receiving balance only on confirmation at the same bank", () =>
   isolated(async () => {
     const f = await fixture();
     const bank = commerce.storesToProducts.bank;
@@ -275,8 +377,34 @@ it("lists each bank with an executable publication once and exposes recipient cu
     await expect(
       bank.quote({ ...request, storeId: randomUUID() }),
     ).rejects.toThrow("same bank");
-    await expect(bank.quote(request)).rejects.toThrow(
-      "Recipient wallet accepts: " + f.base.slug.toUpperCase(),
+    await billing.walletsToCurrencies.applyDelta(
+      f.client.id,
+      f.target.id,
+      "100",
+    );
+    expect(
+      await bank.available({
+        walletId: f.client.id,
+        recipientWalletId: f.recipient.id,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ baseCurrencyId: f.target.id }),
+      ]),
+    );
+    const quote = await bank.quote(request);
+    const balances = async (id: string) =>
+      (await billing.wallet.findByIdStatement({ id })).balances;
+    expect(await balances(f.recipient.id)).toHaveLength(1);
+    await bank.confirm({
+      senderWalletId: f.client.id,
+      quoteId: quote.id,
+      operationKey: randomUUID(),
+    });
+    expect(await balances(f.recipient.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ currencyId: f.target.id, available: "50" }),
+      ]),
     );
     const unconfigured = await billing.wallet.create({
       data: { variant: "default" },
@@ -286,9 +414,12 @@ it("lists each bank with an executable publication once and exposes recipient cu
       walletId: unconfigured.id,
       role: "servicing",
     });
-    await expect(
-      bank.quote({ ...request, recipientWalletId: unconfigured.id }),
-    ).rejects.toThrow("Recipient wallet has no configured currencies");
+    const unused = await bank.quote({
+      ...request,
+      recipientWalletId: unconfigured.id,
+    });
+    expect(unused.targetCurrencyId).toBe(f.target.id);
+    expect(await balances(unconfigured.id)).toHaveLength(0);
     // Publishing a closed exchange supersedes both transfer offers.
     for (const offer of [first, second]) {
       await bank.publish({
@@ -300,9 +431,45 @@ it("lists each bank with an executable publication once and exposes recipient cu
     }
     expect(await bank.servicingStoreIds(f.store.id)).toEqual([]);
   }));
+it("offers only funded exchange directions and restores them when the bank receives currency", () =>
+  isolated(async () => {
+    const f = await fixture();
+    const bank = commerce.storesToProducts.bank;
+    await bank.publish({
+      ...f.published,
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
+      bid: "90",
+      ask: "100",
+    });
+    const read = () => bank.available({ walletId: f.client.id });
+    expect(await read()).toMatchObject([{ bid: "90", ask: null }]);
+    await billing.walletsToCurrencies.applyDelta(
+      f.bank.id,
+      f.target.id,
+      "-100000",
+    );
+    expect(await read()).toEqual([]);
+    expect(
+      await bank.available({ walletId: f.client.id, includeSuspended: true }),
+    ).toMatchObject([
+      { bid: null, ask: null, suspended: { bid: "90", ask: "100" } },
+    ]);
+    expect(await bank.forStore(f.store.id)).toMatchObject([
+      { bid: "90", ask: "100" },
+    ]);
+    await billing.walletsToCurrencies.applyDelta(f.bank.id, f.base.id, "5");
+    expect(await read()).toMatchObject([{ bid: null, ask: "100" }]);
+    await bank.publish({ ...f.published, currencyId: f.target.id });
+    expect(await read()).toMatchObject([
+      { baseCurrencyId: f.target.id, quoteCurrencyId: f.target.id },
+    ]);
+  }));
+
 it("retains a published FX price, atomically links the exchange order, and honors its old quote", () =>
   isolated(async () => {
     const f = await fixture();
+    await billing.wallet.updateCurrencyPolicy(f.client.id, [f.base.id]);
     const offers = commerce.storesToProducts.bank;
     const first = await offers.publish({
       ...f.published,
@@ -311,6 +478,9 @@ it("retains a published FX price, atomically links the exchange order, and honor
       bid: "90.25",
       ask: "91",
     });
+    expect(await offers.available({ walletId: f.client.id })).toMatchObject([
+      { bid: "90.25", ask: null },
+    ]);
     const quote = await offers.quote({
       ...f.request,
       recipientWalletId: f.client.id,
@@ -319,6 +489,9 @@ it("retains a published FX price, atomically links the exchange order, and honor
       mode: "debit",
       quantity: "10",
     });
+    expect(
+      (await billing.wallet.findByIdStatement({ id: f.client.id })).balances,
+    ).toHaveLength(1);
     await offers.publish({
       ...f.published,
       baseCurrencyId: f.base.id,
@@ -1665,9 +1838,9 @@ it("serializes parallel confirmations, publications and servicing periods while 
     const nextBank = await commerce.store.create({
       data: { slug: randomUUID() },
     });
-    const feeWallet = await billing.wallet.create({
-      data: { currencyMode: "single", allowedCurrencyIds: [initial.base.id] },
-    });
+    const feeWallet = await billing.wallet.createWithCurrencies([
+      initial.base.id,
+    ]);
     const feeProduct = await commerce.product.create({
       data: { kind: "service", type: "one_off", slug: randomUUID() },
     });
@@ -2047,8 +2220,9 @@ it("honors the bank and historical version across new publications, closed sides
       { id: otherVersion.id, ask: "93" },
     ]);
     for (const wallet of [other.client, other.bank]) {
-      await billing.wallet.updateCurrencyPolicy(wallet.id, "multi", [
-        ...wallet.allowedCurrencyIds!,
+      await billing.wallet.updateCurrencyPolicy(wallet.id, [
+        other.base.id,
+        other.target.id,
         f.base.id,
         f.target.id,
       ]);
@@ -2116,9 +2290,7 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
   isolated(async () => {
     const f = await fixture();
     const bank = commerce.storesToProducts.bank;
-    const receiver = await billing.wallet.create({
-      data: { currencyMode: "single", allowedCurrencyIds: [f.target.id] },
-    });
+    const receiver = await billing.wallet.createWithCurrencies([f.target.id]);
     const third = await commerce.store.create({ data: { slug: randomUUID() } });
     await f.wallets.assign({
       storeId: third.id,
@@ -2194,13 +2366,14 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
     const quote = await bank.quote(buy);
     expect(quote.charges.map(({ amount }) => amount)).toEqual(["9.1", "5"]);
     const retry = { ...cmd, quoteId: quote.id, operationKey: randomUUID() };
-    const repository = commerce.order.repository;
     const failure = jest
-      .spyOn(repository, "acceptBankQuote")
+      .spyOn(commerce.order, "acceptBankQuote")
       .mockRejectedValueOnce(new Error("receipt link failed"));
     try {
       await expect(
-        withConsistencyTransaction(repository.db, () => bank.confirm(retry)),
+        withConsistencyTransaction(commerce.order.repository.db, () =>
+          bank.confirm(retry),
+        ),
       ).rejects.toThrow("receipt link failed");
     } finally {
       failure.mockRestore();
@@ -2229,7 +2402,7 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
     expect(await balances()).toEqual(["656.8", "170", "101825", "0", "18.2"]);
     const unavailable = await bank.quote({ ...buy, quantity: "1" });
     await expect(
-      withConsistencyTransaction(repository.db, () =>
+      withConsistencyTransaction(commerce.order.repository.db, () =>
         bank.confirm({
           ...cmd,
           quoteId: unavailable.id,
@@ -2409,12 +2582,7 @@ it("routes two currencies to different uncredited Store accounts that both accep
   isolated(async () => {
     const f = await fixture();
     const wallet = () =>
-      billing.wallet.create({
-        data: {
-          currencyMode: "multi",
-          allowedCurrencyIds: [f.base.id, f.target.id],
-        },
-      });
+      billing.wallet.createWithCurrencies([f.base.id, f.target.id]);
     const [first, second] = await Promise.all([wallet(), wallet()]);
     for (const [currencyId, walletId] of [
       [f.base.id, first.id],
@@ -2444,5 +2612,17 @@ it("routes two currencies to different uncredited Store accounts that both accep
         },
       },
     });
-    expect(balances).toEqual([]);
+    expect(balances).toHaveLength(4);
+    for (const walletId of [first.id, second.id]) {
+      expect(
+        balances
+          .filter((row) => row.walletId === walletId)
+          .map((row) => [row.currencyId, Number(row.amount)]),
+      ).toEqual(
+        expect.arrayContaining([
+          [f.base.id, 0],
+          [f.target.id, 0],
+        ]),
+      );
+    }
   }));

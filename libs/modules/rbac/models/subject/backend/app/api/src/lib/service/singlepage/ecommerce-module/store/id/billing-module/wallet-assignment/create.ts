@@ -18,10 +18,11 @@ export class Service extends AccountOperation {
         walletId,
         sourceStoreId,
       );
-      const wallet = await this.subject.modules.billing.wallet.findById({
-        id: walletId,
-      });
-      if (!currencyId || !wallet?.allowedCurrencyIds?.includes(currencyId)) {
+      const { walletsToCurrencies } = this.subject.modules.billing;
+      if (
+        !currencyId ||
+        !(await walletsToCurrencies.hasCurrency(walletId, currencyId))
+      ) {
         throw new Error("Validation error. Select a supported wallet currency");
       }
       const row = await this.assignments.assign({

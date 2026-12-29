@@ -192,13 +192,13 @@ function trackPurchase(input: {
 }
 
 interface IFixtureOptions {
-  walletDeposit?: boolean;
+  deposit?: boolean;
   period?: "minute" | "day" | "month";
 }
 
 async function fixture(
   type = "one_off",
-  { walletDeposit = false, period = "day" }: IFixtureOptions = {},
+  { deposit = false, period = "day" }: IFixtureOptions = {},
 ) {
   const suffix = randomUUID();
   const subjectRepository = new SubjectRepository(new SubjectConfiguration());
@@ -330,20 +330,22 @@ async function fixture(
       new OfferAttributeRepository(new OfferAttributeConfiguration(), assembly),
     ),
   );
-  const [ruble] = walletDeposit
-    ? await currency.find(where("slug", "rub"))
-    : [];
+  const [ruble] = deposit ? await currency.find(where("slug", "rub")) : [];
   const money =
     ruble ??
     (await currency.create({
       data: {
-        slug: walletDeposit ? "rub" : `retry-money-${suffix}`,
+        slug: deposit ? "rub" : `retry-money-${suffix}`,
         title: "Retry fixture",
         symbol: "T",
       },
     }));
   const item = await product.create({
-    data: { slug: `retry-product-${suffix}`, type, kind: "digital" },
+    data: {
+      slug: `retry-product-${suffix}`,
+      type,
+      kind: deposit ? "deposit" : "digital",
+    },
   });
   const store = await services.store.create({
     data: { slug: `retry-store-${suffix}` },
@@ -361,7 +363,7 @@ async function fixture(
     data: { slug: `retry-price-${suffix}`, type: "price", field: "number" },
   });
   const price = await attribute.create({
-    data: { number: walletDeposit ? "100.25" : "100" },
+    data: { number: deposit ? "100.25" : "100" },
   });
   await productAttributes.create({
     data: { productId: item.id, attributeId: price.id },
@@ -408,7 +410,6 @@ async function fixture(
         productId,
         storeId,
         sku: `retry-offer-${randomUUID()}`,
-        ...(walletDeposit && { settings: { walletDeposit: true } }),
       },
     });
     await offerAttributes.create({
@@ -1118,7 +1119,7 @@ it.each([
 ])(
   "records one external purchase after repeated $provider webhooks (wallet deposit $deposit)",
   async ({ provider, deposit }) => {
-    const f = await fixture("one_off", { walletDeposit: deposit });
+    const f = await fixture("one_off", { deposit });
     const amount = deposit ? 100.25 : 100;
     const cents = deposit ? 10025 : 10000;
     const order = await f.createCart();
@@ -1138,9 +1139,10 @@ it.each([
         { ownerId: f.buyer.id, workPayout: true },
         { ownerId: f.buyer.id, merchant: true },
       ]) {
-        const wallet = await wallets.create({
-          data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
-        });
+        const wallet =
+          walletIds.length === 1
+            ? await wallets.create({ data: { variant: "default" } })
+            : await wallets.createWithCurrencies([f.money.id]);
         await owners.create({
           data: {
             subjectId: ownerId,
@@ -1149,11 +1151,14 @@ it.each([
             variant: "secondary",
           },
         });
-        await ecommerce.storesToBillingModuleWallets.assign({
-          storeId: f.store.id,
-          walletId: wallet.id,
-          role: "servicing",
-        });
+        // The dummy checkout has one eligible account, Stripe has two.
+        if (walletIds.length || provider !== "dummy") {
+          await ecommerce.storesToBillingModuleWallets.assign({
+            storeId: f.store.id,
+            walletId: wallet.id,
+            role: "servicing",
+          });
+        }
         if (merchant) {
           await ecommerce.storesToBillingModuleWallets.assign({
             storeId: f.store.id,
@@ -1233,7 +1238,11 @@ it.each([
         ).rejects.toThrow("unavailable for wallet deposits");
       }
       providerGate.mockRestore();
-      for (const invalid of [undefined, ...walletIds.slice(2)]) {
+      for (const invalid of [
+        undefined,
+        ...(provider === "dummy" ? [otherWalletId] : []),
+        ...walletIds.slice(2),
+      ]) {
         await expect(
           f.subject.ecommerceOrderCheckout({
             id: f.buyer.id,
@@ -1662,10 +1671,7 @@ async function verifyWalletCheckout(abortFirstAttempt: boolean) {
   const order = await f.createCart();
   const { billing, ecommerce } = f.subject.modules;
   const wallets = track(billing.wallet);
-  const wallet = () =>
-    wallets.create({
-      data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
-    });
+  const wallet = () => wallets.createWithCurrencies([f.money.id]);
   const buyerWallet = await wallet();
   const storeWallet = await wallet();
   const issuedInvoices: string[] = [];
@@ -2068,10 +2074,7 @@ it("renews paid subscriptions once from the original wallet, respects cancellati
       const verifyAccess = await privateArticleForProduct(f);
       const source = await f.createCart();
       const { billing, ecommerce } = f.subject.modules;
-      const wallet = () =>
-        billing.wallet.create({
-          data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
-        });
+      const wallet = () => billing.wallet.createWithCurrencies([f.money.id]);
       const payer = await wallet();
       const alternative = await wallet();
       const recipient = await wallet();
@@ -3558,9 +3561,9 @@ it.each(["source-first", "retry-first"])(
   async (sequence) => {
     const f = await fixture("subscription");
     const billing = f.order.modules.billing;
-    const { id: walletId } = await billing.wallet.create({
-      data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
-    });
+    const { id: walletId } = await billing.wallet.createWithCurrencies([
+      f.money.id,
+    ]);
     cleanup.push(() =>
       db.delete(BillingWallet).where(eq(BillingWallet.id, walletId)),
     );

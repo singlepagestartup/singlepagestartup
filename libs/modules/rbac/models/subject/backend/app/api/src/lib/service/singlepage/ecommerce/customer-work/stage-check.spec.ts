@@ -15,6 +15,47 @@ import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/
 import { Service } from ".";
 import { stageDecisionRequestDigest } from "./utils";
 
+it("keeps answering customer messages without a completion check in ongoing chat", async () => {
+  const task = {
+    id: randomUUID(),
+    storeId: randomUUID(),
+    assigneeId: randomUUID(),
+    stageId: "dialogue",
+    assignmentRevision: 1,
+    assigneeKind: "ai",
+  };
+  const input = {
+    taskId: task.id,
+    storeId: task.storeId,
+    assigneeId: task.assigneeId,
+    assignmentRevision: task.assignmentRevision,
+    eventId: randomUUID(),
+  };
+  const stage = { id: task.stageId, ongoingChat: true };
+  const service = new Service({
+    modules: {
+      crm: {
+        task: { getWork: async () => ({ task, stage, isServiceOrder: true }) },
+        tasksToStages: {
+          findByIdEvent: async () => ({
+            id: input.eventId,
+            taskId: task.id,
+            pending: true,
+            kind: "customer-message",
+            assignmentRevision: task.assignmentRevision,
+            detail: { stageId: stage.id, messageId: randomUUID() },
+          }),
+        },
+      },
+    },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  await expect(service.shouldCheckMessageStage(input)).resolves.toBe(false);
+  stage.ongoingChat = false;
+  await expect(service.shouldCheckMessageStage(input)).resolves.toBe(
+    "with-reply",
+  );
+});
+
 it("requires a verified payment from the same order before the assigned agent advances", async () => {
   const task = {
     id: randomUUID(),
@@ -156,7 +197,7 @@ it("requires a verified payment from the same order before the assigned agent ad
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
       },
@@ -381,7 +422,7 @@ it("discards a production decision if the next stage changed during the call", a
       },
       social: {
         action: { findById: async () => null },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
           find: async () => [{ crmModuleTaskId: task.id }],
         },
@@ -919,7 +960,7 @@ it.each([
           },
         },
         social: {
-          chatsToCrmModuleTasks: {
+          threadsToCrmModuleTasks: {
             channels: async () => [channel],
             find: async () => [{ crmModuleTaskId: task.id }],
           },
@@ -1177,7 +1218,7 @@ it.each(["metered", "fixed-result"])(
           storesToOrders: { find: async () => [] },
         },
         social: {
-          chatsToCrmModuleTasks: {
+          threadsToCrmModuleTasks: {
             channels: async () => [{ chatId: "chat", threadId: "thread" }],
           },
         },
@@ -1458,7 +1499,7 @@ it("reads the previous published PDF only when the execution and message prove t
       },
       billing: { currency: { find: async () => [{ id: randomUUID() }] } },
       social: {
-        chatsToCrmModuleTasks: { channels: async () => [channel] },
+        threadsToCrmModuleTasks: { channels: async () => [channel] },
         chatsToMessages: { find: inChat },
         threadsToMessages: {
           find: async () => [

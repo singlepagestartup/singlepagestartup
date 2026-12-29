@@ -325,6 +325,40 @@ Inspect other imports and loaded variables manually. Run
 `npm run check:sdk-imports` to audit all tracked sources and report existing
 findings outside the change separately.
 
+### Independent section reads
+
+Apply [management by relationship and reading by audience](../../contracts/engineering/testing.md#management-by-relationship-reading-by-audience)
+and [independent section reads](../../contracts/engineering/frontend-components.md#independent-section-reads).
+For each section record the reader, SDK operation, HTTP method and path,
+returned fields, authorized audience and query key. Trace a management
+write through Subject to its route Permission, current relationship and
+child membership. Check the actual audience of each read, including
+counts, relation rows and paid records. A successful route check alone
+does not prove ownership.
+
+When methods share a path, exercise each HTTP verb with its own grant
+and with only the other verb's grant. Check HEAD against GET. Register
+route middleware on its method and verify the whole chain after the
+change. A handler can lose a required guard if it previously relied on
+middleware registered for a different method.
+
+Exercise a 403 and a transient failure on one source while its siblings
+succeed. Check the values, section link, local retry, a change of object
+during loading and a second session with warm data after a write,
+revocation and restoration. Verify a retry requests only the failed source.
+Compare request counts for one and ten rows. If several sections depend
+on one response, document why they share an audience and must fail together.
+
+Run `npm run check:sdk-reads` and inspect each file and line it reports.
+This diagnostic flags literal single-ID collection reads and IDs nested
+in query or body fields for named path segments. Review dynamic calls,
+aliases and the actual outgoing URL manually. A relation lookup by a
+foreign key is a collection read. Before replacing a filtered collection
+read with a direct ID lookup, verify that the effective service applies
+the same record scope. Test the returned fields after revoking access to
+one record while leaving the route available. Keep tests focused on
+observed behavior.
+
 ### Client and server SDK execution
 
 Check [operation names and ownership](../../contracts/engineering/backend-code-style.md#operation-names-and-ownership).
@@ -623,8 +657,14 @@ by the API: it has no outer HTTP middleware by default.
 2. **Capture and read coverage.** Check the generated catalog and deployed row
    and TRUNCATE triggers for each changed Table, including cascades, direct SQL,
    CLI and jobs. Reads record candidate scopes before SQL, including empty
-   relations, count and top-K candidates. Custom SQL calls `trackRepositoryRead`
-   for every source Table; run `node tools/dev/audit-consistency-reads.mjs`.
+   relations, count and top-K candidates. Run
+   `node tools/dev/audit-consistency-reads.mjs`. Trace each foreign read to
+   the effective service that owns it. A repository can register an endpoint
+   but must query and write only its own records. Check template SQL and
+   indirect imports manually. Register dependencies for each projection with
+   `await source.track(...)` or use the owning repository's tracker before
+   reading. Exercise a narrower Startup scope, archive and restore, and a
+   competing write where the operation uses row locks.
    Unsupported predicates widen to collection generations. Missing coverage or
    descriptors exclude an answer from the new cache. Effective service calls
    use the shared transaction scope; domain publisher setters and another

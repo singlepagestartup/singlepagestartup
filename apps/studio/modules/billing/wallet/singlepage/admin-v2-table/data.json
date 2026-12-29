@@ -30,18 +30,6 @@
         "default": "default"
       },
       {
-        "key": "currencyMode",
-        "label": "Currency Mode",
-        "kind": "text",
-        "nullable": true
-      },
-      {
-        "key": "allowedCurrencyIds",
-        "label": "Allowed Currency Ids",
-        "kind": "uuid[]",
-        "nullable": true
-      },
-      {
         "key": "deletedAt",
         "label": "Deleted At",
         "kind": "timestamp",
@@ -55,8 +43,6 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "currencyMode": null,
-      "allowedCurrencyIds": [],
       "deletedAt": null
     },
     {
@@ -64,8 +50,6 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "currencyMode": null,
-      "allowedCurrencyIds": [],
       "deletedAt": null
     },
     {
@@ -73,8 +57,6 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
-      "currencyMode": null,
-      "allowedCurrencyIds": [],
       "deletedAt": null
     }
   ]

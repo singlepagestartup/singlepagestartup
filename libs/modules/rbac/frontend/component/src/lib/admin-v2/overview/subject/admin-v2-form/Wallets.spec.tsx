@@ -18,9 +18,9 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    wallets: jest.fn(),
-    createWallet: jest.fn(),
-    updateWalletCurrencyPolicy: jest.fn(),
+    billingModuleWalletFind: jest.fn(),
+    billingModuleWalletCreate: jest.fn(),
+    billingModuleWalletFindByIdCurrencyPolicyUpdate: jest.fn(),
   },
 }));
 
@@ -50,14 +50,14 @@ const overview = {
   wallets: [
     {
       id: "wallet",
-      mode: "single",
-      allowedCurrencyIds: ["usd"],
+      currencyIds: ["usd"],
       bank: null,
     },
   ],
 };
 
 beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
   globalThis.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -68,11 +68,15 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockActorId = "owner";
-  (subjectApi.wallets as jest.Mock).mockReturnValue({ data: overview });
-  (subjectApi.updateWalletCurrencyPolicy as jest.Mock).mockResolvedValue({
+  (subjectApi.billingModuleWalletFind as jest.Mock).mockReturnValue({
+    data: overview,
+  });
+  (
+    subjectApi.billingModuleWalletFindByIdCurrencyPolicyUpdate as jest.Mock
+  ).mockResolvedValue({
     id: "wallet",
   });
-  (subjectApi.createWallet as jest.Mock).mockResolvedValue({
+  (subjectApi.billingModuleWalletCreate as jest.Mock).mockResolvedValue({
     id: "new-wallet",
   });
   mockWalletLinks.mockReturnValue({
@@ -94,14 +98,13 @@ it("opens a wallet for the signed-in Subject", async () => {
   fireEvent.change(screen.getByLabelText("Account name"), {
     target: { value: "Checking" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Open account" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
   await waitFor(() =>
-    expect(subjectApi.createWallet).toHaveBeenCalledWith({
+    expect(subjectApi.billingModuleWalletCreate).toHaveBeenCalledWith({
       id: "owner",
       data: {
         title: "Checking",
-        mode: "multi",
         currencyIds: ["usd", "rub"],
       },
     }),
@@ -116,35 +119,44 @@ it("opens wallet details for a different Subject without offering account comman
   fireEvent.click(screen.getByRole("button", { name: "Wallet" }));
 
   expect(screen.getByText("Wallet details wallet")).toBeTruthy();
-  expect(screen.queryByText("Account settings")).toBeNull();
-  expect(subjectApi.wallets).not.toHaveBeenCalled();
-  expect(subjectApi.createWallet).not.toHaveBeenCalled();
+  expect(screen.queryByText("Account currencies")).toBeNull();
+  expect(subjectApi.billingModuleWalletFind).not.toHaveBeenCalled();
+  expect(subjectApi.billingModuleWalletCreate).not.toHaveBeenCalled();
 });
 
-it("saves allowed currencies on the selected wallet for its owner", async () => {
+it("adds a currency on the selected wallet for its owner", async () => {
   render(<Wallets subjectId="owner" language="en" />);
   fireEvent.click(screen.getByRole("button", { name: "Wallet" }));
-  fireEvent.click(screen.getByText("Account settings"));
   expect(
-    screen.getByRole("radio", { name: "USD", checked: true }),
+    await screen.findByRole("button", { name: /Remove «USD/ }),
   ).toBeTruthy();
-  fireEvent.click(screen.getByRole("radio", { name: "RUB" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save currencies" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose currencies" }));
+  const search = await screen.findByRole("combobox", {
+    name: "Search by code or name",
+  });
+  fireEvent.change(search, { target: { value: "ruble" } });
+  await waitFor(() =>
+    expect(screen.queryByRole("option", { name: /USD/ })).toBeNull(),
+  );
+  fireEvent.click(await screen.findByRole("option", { name: /RUB/ }));
+  fireEvent.keyDown(search, { key: "Escape" });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Save currencies" }),
+  );
 
   expect(await screen.findByText("Saved.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Remove «RUB/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Remove «USD/ })).toBeTruthy();
   expect(
-    screen.getByRole("radio", { name: "RUB", checked: true }),
-  ).toBeTruthy();
+    subjectApi.billingModuleWalletFindByIdCurrencyPolicyUpdate,
+  ).toHaveBeenCalledTimes(1);
   expect(
-    screen.getByRole("radio", { name: "USD", checked: false }),
-  ).toBeTruthy();
-  expect(subjectApi.updateWalletCurrencyPolicy).toHaveBeenCalledTimes(1);
-  expect(subjectApi.updateWalletCurrencyPolicy).toHaveBeenCalledWith({
+    subjectApi.billingModuleWalletFindByIdCurrencyPolicyUpdate,
+  ).toHaveBeenCalledWith({
     id: "owner",
+    billingModuleWalletId: "wallet",
     data: {
-      walletId: "wallet",
-      mode: "single",
-      currencyIds: ["rub"],
+      currencyIds: ["usd", "rub"],
     },
   });
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();

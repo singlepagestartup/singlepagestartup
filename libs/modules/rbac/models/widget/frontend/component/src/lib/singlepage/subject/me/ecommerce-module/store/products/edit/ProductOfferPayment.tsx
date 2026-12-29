@@ -55,7 +55,8 @@ export function ProductOfferPayment({
   onDirtyChange,
 }: IProps) {
   const ru = language === "ru";
-  const mutation = subjectApi.storeProducts.useUpdate();
+  const mutation =
+    subjectApi.ecommerceModuleStoreFindByIdProductFindByIdUpdate();
   const usd = context.currencies.find(({ slug }) => slug === "usd");
   const attributes = context.attributes ?? [];
   const reserve = attributes.find(
@@ -84,7 +85,10 @@ export function ProductOfferPayment({
     markupPercent: markup?.number ?? "",
     currencyId: currentPrice?.currencyId ?? "",
     amount: currentPrice?.amount ?? "",
-    formula: expression ?? usdFormula,
+    formula:
+      expression && /\bprovider_usd\b/.test(expression)
+        ? expression
+        : usdFormula,
   };
   const [changes, setChanges] = useState<Partial<IDraft>>({});
   const [feedback, setFeedback] = useState<{ text: string; error?: true }>();
@@ -179,7 +183,12 @@ export function ProductOfferPayment({
       };
     }
     try {
-      await mutation.mutateAsync({ id: subjectId, storeId, productId, data });
+      await mutation.mutateAsync({
+        id: subjectId,
+        ecommerceModuleStoreId: storeId,
+        ecommerceModuleProductId: productId,
+        data,
+      });
       await onRefresh();
       setChanges({});
       setFeedback({

@@ -1,5 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, ArrowRight, RefreshCw, Info } from "lucide-react";
+
+import Decimal from "decimal.js";
+import { variant } from "./interface";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { Select } from "@sps/ui-adapter";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
@@ -17,6 +21,7 @@ interface IExchangeProps {
   language: string;
   wallet: IAccountWallet;
   currencyId: string;
+  sourceIds: string[];
   offers: IAccountOffer[];
   currencies: IWalletOverview["currencies"];
   onDenied?: (message: string) => void;
@@ -24,7 +29,9 @@ interface IExchangeProps {
 }
 
 interface IQuoteRequest {
-  data: Parameters<typeof subjectApi.quoteWalletExchange>[0]["data"];
+  data: Parameters<
+    typeof subjectApi.billingModuleWalletFindByIdExchangeQuote
+  >[0]["data"];
   version: string;
   refresh: number;
 }
@@ -35,17 +42,48 @@ interface IQuoteResponse {
   error?: string;
 }
 
-const field = "grid min-w-0 content-start gap-1 text-sm font-medium";
-const input =
-  "h-11 w-full rounded-md border border-border bg-background px-3 text-base tabular-nums";
-const primary =
-  "min-h-11 w-fit rounded-md bg-[#173b26] px-4 py-2 text-sm font-semibold text-white disabled:opacity-45";
+const primary = "min-h-12 w-full gap-2 rounded-xl text-base font-semibold";
+
+function CurrencyChoice({
+  label,
+  value,
+  ids,
+  code,
+  onSelect,
+}: {
+  label: string;
+  value: string;
+  ids: string[];
+  code: (id: string) => string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="flex min-w-0 items-center justify-center gap-1.5 px-1 py-2 sm:gap-2">
+      {ids.length > 1 ? (
+        <Select
+          ui="shadcn"
+          aria-label={label}
+          value={value}
+          className="h-10 w-auto min-w-0 gap-1 border-0 bg-transparent px-1 text-base font-semibold shadow-none"
+          onValueChange={onSelect}
+          options={ids.map((id) => ({ value: id, label: code(id) }))}
+        />
+      ) : (
+        <span className="truncate text-base font-semibold">
+          <span className="sr-only">{label} </span>
+          {code(value)}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function WalletExchange({
   subjectId,
   language,
   wallet,
-  currencyId,
+  currencyId: initialCurrencyId,
+  sourceIds,
   offers,
   currencies,
   onConfirmed,
@@ -54,14 +92,60 @@ export function WalletExchange({
   const ru = language === "ru";
   const code = (id?: string) => currencies.find((c) => c.id === id)?.code ?? "";
   const amount = (value: string) => formatCurrencyAmount(value, language);
-  const [chosenOffer, setChosenOffer] = useState("");
-  const offer = offers.find((item) => item.id === chosenOffer) ?? offers[0];
+  const [selection, setSelection] = useState({
+    source: initialCurrencyId,
+    target: "",
+    offerId: "",
+  });
+  const directions = offers.flatMap((item) => {
+    const pairs = [
+      {
+        source: item.baseCurrencyId,
+        target: item.quoteCurrencyId,
+        side: "bid" as const,
+      },
+      {
+        source: item.quoteCurrencyId,
+        target: item.baseCurrencyId,
+        side: "ask" as const,
+      },
+    ];
+    return pairs.flatMap((pair) => {
+      const rate = item[pair.side] ?? item.suspended?.[pair.side];
+      if (
+        !rate ||
+        !sourceIds.includes(pair.source) ||
+        !code(pair.source) ||
+        !code(pair.target)
+      )
+        return [];
+      return [{ ...pair, offer: item, rate, paused: !item[pair.side] }];
+    });
+  });
+  const sources = [...new Set(directions.map((row) => row.source))];
+  const currencyId = sources.includes(selection.source)
+    ? selection.source
+    : (directions.find((row) => !row.paused)?.source ?? sources[0]);
+  const from = directions.filter((row) => row.source === currencyId);
+  const targets = [...new Set(from.map((row) => row.target))];
+  const targetCurrencyId = targets.includes(selection.target)
+    ? selection.target
+    : (from.find((row) => !row.paused)?.target ?? targets[0]);
+  const quotes = from.filter((row) => row.target === targetCurrencyId);
+  const selected =
+    quotes.find((row) => row.offer.id === selection.offerId) ??
+    quotes.find((row) => !row.paused) ??
+    quotes[0];
+  const offer = selected?.offer;
+  const paused = selected?.paused;
   const offerId = offer?.id;
   const version = offer?.versionId;
-  const targetCurrencyId =
-    offer?.baseCurrencyId === currencyId
-      ? offer.quoteCurrencyId
-      : offer?.baseCurrencyId;
+  const reverse = directions.some(
+    (row) => row.source === targetCurrencyId && row.target === currencyId,
+  );
+  const available =
+    wallet.balances.find((row) => row.currencyId === currencyId)?.available ??
+    "0";
   const [entry, setEntry] = useState<{
     mode: "debit" | "credit";
     value: string;
@@ -90,12 +174,12 @@ export function WalletExchange({
   const sourceCode = code(currencyId);
   const targetCode = code(targetCurrencyId);
   const request = useMemo<IQuoteRequest | null>(() => {
-    if (!valid || !offerId || !targetCurrencyId || !version) return null;
+    if (paused || !valid || !offerId || !targetCurrencyId || !version)
+      return null;
     return {
       version,
       refresh,
       data: {
-        walletId: wallet.id,
         recipientWalletId: wallet.id,
         offerId,
         currencyId,
@@ -107,6 +191,7 @@ export function WalletExchange({
     };
   }, [
     valid,
+    paused,
     offerId,
     targetCurrencyId,
     version,
@@ -122,15 +207,13 @@ export function WalletExchange({
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const quote = wallet.storeId
-          ? await subjectApi.quoteStoreWalletExchange({
-              id: subjectId,
-              data: { ...request.data, storeId: wallet.storeId },
-            })
-          : await subjectApi.quoteWalletExchange({
-              id: subjectId,
-              data: request.data,
-            });
+        const quote = await subjectApi.billingModuleWalletFindByIdExchangeQuote(
+          {
+            id: subjectId,
+            billingModuleWalletId: wallet.id,
+            data: request.data,
+          },
+        );
         if (current) setResponse({ request, quote });
       } catch (error) {
         if (!current && !onDenied) return;
@@ -168,17 +251,10 @@ export function WalletExchange({
       current = false;
       clearTimeout(timer);
     };
-  }, [
-    request,
-    subjectId,
-    sourceCode,
-    ru,
-    wallet.storeId,
-    reportDenial,
-    onDenied,
-  ]);
+  }, [request, subjectId, sourceCode, ru, reportDenial, onDenied]);
   const current = response?.request === request ? response : undefined;
   const quote = current?.quote;
+  const exceedsBalance = quote && new Decimal(quote.debit.amount).gt(available);
   const deadline = quote ? Date.parse(quote.expiresAt) : 0;
   useEffect(() => {
     if (!quote) return;
@@ -192,7 +268,8 @@ export function WalletExchange({
     quote && (expiredId === quote.id || !(deadline > Date.now())),
   );
   async function confirm() {
-    if (!quote || submitting.current) return;
+    if (!quote || submitting.current || (exceedsBalance && !unconfirmed))
+      return;
     if (!unconfirmed && !(deadline > Date.now())) {
       setExpiredId(quote.id);
       return;
@@ -204,16 +281,15 @@ export function WalletExchange({
       if (operation.current?.quoteId !== quote.id)
         operation.current = { quoteId: quote.id, key: crypto.randomUUID() };
       const data = {
-        walletId: wallet.id,
         quoteId: quote.id,
         operationKey: operation.current.key,
       };
-      const receipt = wallet.storeId
-        ? await subjectApi.confirmStoreWalletExchange({
-            id: subjectId,
-            data: { ...data, storeId: wallet.storeId },
-          })
-        : await subjectApi.confirmWalletExchange({ id: subjectId, data });
+      const receipt =
+        await subjectApi.billingModuleWalletFindByIdExchangeConfirm({
+          id: subjectId,
+          billingModuleWalletId: wallet.id,
+          data,
+        });
       onConfirmed(quote, receipt);
     } catch (error) {
       const status = (error as { status?: number } | null)?.status;
@@ -248,8 +324,8 @@ export function WalletExchange({
         setUnconfirmed(true);
         setConfirmationError(
           ru
-            ? "Банк пока не подтвердил результат. Проверьте операцию, чтобы получить квитанцию."
-            : "The bank has not confirmed the result yet. Check the operation for its receipt.",
+            ? "Банк пока не подтвердил результат. Проверьте статус обмена."
+            : "The bank has not confirmed the result yet. Check the exchange status.",
         );
       }
     }
@@ -258,83 +334,155 @@ export function WalletExchange({
     setConfirmationError("");
     setEntry({ mode, value });
   }
+  function choose(source: string, target = "", offerId = "") {
+    setSelection({ source, target, offerId });
+    setEntry({ mode: "debit", value: "" });
+    setResponse(undefined);
+    setConfirmationError("");
+  }
   const giveLabel = ru ? "Вы отдаёте" : "You give";
   const receiveLabel = ru ? "Вы получаете" : "You receive";
   const rateText = (item: IAccountOffer, rate: string) =>
     `1 ${code(item.baseCurrencyId)} = ${amount(rate)} ${code(item.quoteCurrencyId)}`;
   const renewal = Boolean(current?.error || (expired && !unconfirmed));
   const fees = quote?.fees.filter((fee) => /[1-9]/.test(fee.amount)) ?? [];
+  const locked = confirming || unconfirmed;
+  function displayed(mode: "debit" | "credit") {
+    if (entry.mode === mode) return entry.value;
+    const value = quote?.[mode].amount ?? "";
+    return ru ? value.replace(".", ",") : value;
+  }
+  if (!selected)
+    return (
+      <p role="status">
+        {ru
+          ? "У банка нет подходящего курса для этого счёта."
+          : "There is no matching rate for this account."}
+      </p>
+    );
   return (
-    <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-      <h3 className="text-xl font-semibold">
+    <form className="grid min-w-0 gap-5" onSubmit={(e) => e.preventDefault()}>
+      <h3 className="flex items-center gap-2.5 text-xl font-semibold tracking-tight">
+        <RefreshCw aria-hidden className="size-5 text-muted-foreground" />
         {ru ? "Обменять валюту" : "Exchange currency"}
       </h3>
-      <fieldset
-        className="grid gap-3 sm:grid-cols-2"
-        disabled={confirming || unconfirmed}
-      >
-        {offers.length > 1 && (
-          <label className={field + " sm:col-span-2"}>
+      <fieldset disabled={locked} className="grid min-w-0 gap-3">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-border">
+          <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b">
+            <CurrencyChoice
+              label={ru ? "Валюта списания" : "From currency"}
+              value={currencyId}
+              ids={sources}
+              code={code}
+              onSelect={(id) => choose(id, targetCurrencyId)}
+            />
+            <div className="flex h-9 items-center border-x px-2 text-muted-foreground">
+              {reverse ? (
+                <button
+                  type="button"
+                  className="inline-flex size-10 items-center justify-center rounded-full hover:bg-muted hover:text-foreground"
+                  onClick={() => choose(targetCurrencyId, currencyId)}
+                  aria-label={
+                    ru ? "Поменять валюты местами" : "Swap currencies"
+                  }
+                >
+                  <ArrowLeftRight aria-hidden className="size-5" />
+                </button>
+              ) : (
+                <ArrowRight aria-hidden className="mx-2 size-5" />
+              )}
+            </div>
+            <CurrencyChoice
+              label={ru ? "Валюта получения" : "To currency"}
+              value={targetCurrencyId}
+              ids={targets}
+              code={code}
+              onSelect={(id) => choose(currencyId, id)}
+            />
+          </div>
+          <div className="grid min-w-0 justify-items-center gap-2 px-4 py-6">
+            <label className="grid w-full min-w-0 gap-1 text-center text-sm text-muted-foreground">
+              {giveLabel}
+              <input
+                aria-label={giveLabel + ", " + sourceCode}
+                inputMode="decimal"
+                maxLength={100}
+                disabled={paused}
+                value={displayed("debit")}
+                onChange={(e) => change("debit", e.target.value)}
+                placeholder={ru ? "0,00" : "0.00"}
+                className="h-16 w-full min-w-0 rounded-lg bg-transparent text-center text-4xl font-semibold tracking-tight text-foreground tabular-nums placeholder:text-muted-foreground/60 focus-visible:outline-ring sm:text-5xl"
+              />
+            </label>
+            <p className="text-sm text-muted-foreground">
+              {ru ? "Доступно" : "Available"}{" "}
+              <strong className="font-medium tabular-nums text-foreground">
+                {amount(available)} {sourceCode}
+              </strong>
+            </p>
+          </div>
+          <p
+            data-module="ecommerce"
+            data-relation="stores-to-products"
+            data-variant={variant}
+            data-id={offer.id}
+            className="border-t bg-muted/50 px-3 py-3 text-center text-sm font-medium tabular-nums"
+          >
+            {rateText(offer, quote?.rate ?? selected.rate)}
+          </p>
+        </div>
+        {quotes.length > 1 && (
+          <label className="grid gap-1.5 text-sm font-medium">
             {ru ? "Предложение банка" : "Bank offer"}
             <Select
               ui="shadcn"
               aria-label={ru ? "Предложение банка" : "Bank offer"}
               value={offerId}
-              onValueChange={(id) => {
-                setChosenOffer(id);
-                setConfirmationError("");
-              }}
-              options={offers.map((item) => {
-                const side = item.baseCurrencyId === currencyId ? "bid" : "ask";
-                const price = item[side];
+              onValueChange={(id) => choose(currencyId, targetCurrencyId, id)}
+              options={quotes.map(({ offer: item, rate, side }) => {
                 const terms = item.fees
-                  ?.filter((fee) => !fee.side || fee.side === side)
-                  .map((fee) =>
-                    fee.kind === "percentage"
-                      ? `${amount(fee.value)} %`
-                      : `${amount(fee.value)} ${code(fee.basis === "source" ? currencyId : side === "bid" ? item.quoteCurrencyId : item.baseCurrencyId)}`,
+                  ?.filter((f) => !f.side || f.side === side)
+                  .map((f) =>
+                    f.kind === "percentage"
+                      ? amount(f.value) + " %"
+                      : amount(f.value) +
+                        " " +
+                        (f.basis === "source" ? sourceCode : targetCode),
                   );
                 return {
                   value: item.id,
                   label: [
-                    item.storeTitle,
-                    price && rateText(item, price),
+                    rateText(item, rate),
                     terms?.length
-                      ? (ru ? "комиссия " : "fee ") + terms.join(" + ")
-                      : undefined,
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
+                      ? terms.join(" + ")
+                      : ru
+                        ? "Без комиссии"
+                        : "No fee",
+                  ].join(" · "),
                 };
               })}
             />
           </label>
         )}
-        {(["debit", "credit"] as const).map((mode) => {
-          const label = mode === "debit" ? giveLabel : receiveLabel;
-          const currency = mode === "debit" ? sourceCode : targetCode;
-          const computed = quote?.[mode].amount ?? "";
-          return (
-            <label key={mode} className={field}>
-              {label}, {currency}
-              <input
-                aria-label={label + ", " + currency}
-                className={input}
-                inputMode="decimal"
-                maxLength={100}
-                value={
-                  entry.mode === mode
-                    ? entry.value
-                    : ru
-                      ? computed.replace(".", ",")
-                      : computed
-                }
-                onChange={(e) => change(mode, e.target.value)}
-              />
-            </label>
-          );
-        })}
       </fieldset>
+      {paused && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-xl bg-muted/60 p-3 text-sm"
+        >
+          <Info
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+          />
+          <div className="grid gap-1.5">
+            <p>
+              {ru
+                ? `В резерве банка нет ${targetCode}. Обмен возобновится, когда банк пополнит резерв.`
+                : `The bank has no ${targetCode} in reserve. Exchange will resume when the bank replenishes its reserve.`}
+            </p>
+          </div>
+        </div>
+      )}
       {entry.value.trim() && !valid && (
         <p role="status" className="text-sm">
           {ru
@@ -348,13 +496,7 @@ export function WalletExchange({
         </p>
       )}
       {quote && offer && (
-        <dl className="grid gap-2 rounded-xl bg-muted p-4 text-sm">
-          {quote.rate && (
-            <div className="flex flex-wrap justify-between gap-2">
-              <dt>{ru ? "Курс" : "Exchange rate"}</dt>
-              <dd className="font-semibold">{rateText(offer, quote.rate)}</dd>
-            </div>
-          )}
+        <dl className="grid gap-3 text-sm text-muted-foreground">
           {fees.length ? (
             fees.map((fee, i) => (
               <div key={i} className="flex flex-wrap justify-between gap-2">
@@ -411,6 +553,29 @@ export function WalletExchange({
           </div>
         </dl>
       )}
+      <label className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-4 font-medium">
+        <span>{receiveLabel}</span>
+        <span className="flex min-w-0 flex-1 items-baseline justify-end gap-1 text-lg font-semibold">
+          <input
+            aria-label={receiveLabel + ", " + targetCode}
+            disabled={locked || paused}
+            inputMode="decimal"
+            maxLength={100}
+            value={displayed("credit")}
+            onChange={(e) => change("credit", e.target.value)}
+            placeholder={ru ? "0,00" : "0.00"}
+            className="h-10 w-full min-w-20 rounded-md bg-transparent text-right tabular-nums placeholder:text-muted-foreground focus-visible:outline-ring"
+          />
+          {targetCode}
+        </span>
+      </label>
+      {exceedsBalance && !unconfirmed && (
+        <p role="alert" className="text-sm text-destructive">
+          {ru
+            ? `Недостаточно средств на счёте в ${sourceCode}.`
+            : `Insufficient ${sourceCode} balance.`}
+        </p>
+      )}
       {(confirmationError || current?.error) && (
         <p role="alert" className="text-sm text-destructive">
           {confirmationError || current?.error}
@@ -425,7 +590,7 @@ export function WalletExchange({
       )}
       {renewal ? (
         <Button
-          variant="ghost"
+          variant="primary"
           type="button"
           className={primary}
           disabled={confirming}
@@ -438,12 +603,15 @@ export function WalletExchange({
         </Button>
       ) : (
         <Button
-          variant="ghost"
+          variant="primary"
           type="button"
           className={primary}
-          disabled={!quote || confirming}
+          disabled={
+            !quote || confirming || Boolean(exceedsBalance && !unconfirmed)
+          }
           onClick={() => void confirm()}
         >
+          <RefreshCw aria-hidden className="size-4" />
           {unconfirmed
             ? ru
               ? "Проверить операцию"

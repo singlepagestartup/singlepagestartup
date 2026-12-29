@@ -20,7 +20,7 @@ interface ITaskFiltersProps {
   funnels: ICrmWorkspaceFunnel[];
   selectedFunnelId?: string;
   funnelsPending: boolean;
-  participants: IStoreParticipant[];
+  participants?: IStoreParticipant[];
   assigneeFilter?: string;
   statusFilter?: string;
   onChange: (change: Partial<IFilters>) => void;
@@ -91,25 +91,27 @@ export function TaskFilters({
             }))}
           />
         </Field>
-        <Field label="Исполнитель">
-          <Select
-            ui="shadcn"
-            className={settingsFormStyles.field}
-            value={assigneeFilter ?? "all"}
-            onValueChange={(selectedValue) =>
-              onChange({
-                assignee: selectedValue === "all" ? "" : selectedValue,
-              })
-            }
-            options={[
-              { value: "all", label: "Все исполнители" },
-              ...participants.map(({ id, name }) => ({
-                value: id,
-                label: name,
-              })),
-            ]}
-          />
-        </Field>
+        {participants && (
+          <Field label="Исполнитель">
+            <Select
+              ui="shadcn"
+              className={settingsFormStyles.field}
+              value={assigneeFilter ?? "all"}
+              onValueChange={(selectedValue) =>
+                onChange({
+                  assignee: selectedValue === "all" ? "" : selectedValue,
+                })
+              }
+              options={[
+                { value: "all", label: "Все исполнители" },
+                ...participants.map(({ id, name }) => ({
+                  value: id,
+                  label: name,
+                })),
+              ]}
+            />
+          </Field>
+        )}
         <Field label="Состояние">
           <Select
             ui="shadcn"

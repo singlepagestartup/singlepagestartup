@@ -17,14 +17,18 @@ export class Service extends AccountOperation {
             actorId,
             walletId,
           );
+          await billing.wallet.updateCurrencyPolicy(
+            walletId,
+            command.currencyIds,
+          );
           await ownership.update({
             id: owner.id,
             data: { title: command.title },
           });
         } else {
-          const wallet = await billing.wallet.create({
-            data: { variant: "default" },
-          });
+          const wallet = await billing.wallet.createWithCurrencies(
+            command.currencyIds,
+          );
           walletId = wallet.id;
           await ownership.create({
             data: {
@@ -35,11 +39,6 @@ export class Service extends AccountOperation {
             },
           });
         }
-        await billing.wallet.updateCurrencyPolicy(
-          walletId,
-          command.mode,
-          command.currencyIds,
-        );
         return { id: walletId };
       },
     );

@@ -85,13 +85,11 @@ function PickerOptions({
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const limit = 10;
-  const page = subjectApi.storeCatalogDirectories.useList({
+  const page = subjectApi.ecommerceModuleStoreFindByIdDirectoryFind({
     id: subjectId,
-    storeId,
+    ecommerceModuleStoreId: storeId,
     kind,
-    offset,
-    limit,
-    search: search.trim() || undefined,
+    params: { offset, limit, search: search.trim() || undefined },
   });
   const items = page.data?.items ?? [];
   return (

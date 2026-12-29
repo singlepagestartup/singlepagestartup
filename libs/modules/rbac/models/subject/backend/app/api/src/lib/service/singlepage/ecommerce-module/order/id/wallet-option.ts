@@ -2,7 +2,6 @@ import type {
   checkoutWalletOptionsSchema,
   IWalletResults,
 } from "@sps/rbac/models/subject/sdk/model";
-import { inIds } from "../../../ecommerce/customer-work/utils";
 import type { z } from "zod";
 import { AvailableWallets } from "../../../../startup/billing/accounts/access/available-wallets";
 import { Buyer } from "../../../../startup/billing/accounts/access/buyer";
@@ -29,9 +28,10 @@ export class Service extends WalletOrder {
     if (!payers.size) {
       return null;
     }
-    const wallets = await this.subject.modules.billing.wallet.find(
-      inIds("id", [...payers.keys()]),
-    );
+    const currencies =
+      await this.subject.modules.billing.walletsToCurrencies.currencyIdsByWallet(
+        [...payers.keys()],
+      );
     const prepared: NonNullable<IWalletResults["checkoutOptions"]>["wallets"] =
       [];
     const servicing = await this.ecommerce.storesToBillingModuleWallets.current(
@@ -61,17 +61,17 @@ export class Service extends WalletOrder {
           v.baseCurrencyId === c.currencyId,
       )
       .map(({ offerId, sku }) => ({ offerId, sku }));
-    for (const wallet of wallets) {
+    for (const [walletId, storeId] of payers) {
       if (
-        !wallet.allowedCurrencyIds?.includes(c.currencyId) ||
-        !clients.has(wallet.id)
+        !currencies.get(walletId)?.includes(c.currencyId) ||
+        !clients.has(walletId)
       ) {
         continue;
       }
       if (!c.offerId) {
         prepared.push({
-          walletId: wallet.id,
-          storeId: payers.get(wallet.id),
+          walletId,
+          storeId,
           totalDebit: options.amount,
           netCredit: options.amount,
           fees: [],
@@ -84,14 +84,14 @@ export class Service extends WalletOrder {
       }
       const q = await this.settlement.preview({
         customerId: actorId,
-        payerWalletId: wallet.id,
+        payerWalletId: walletId,
         orderId: c.orderId,
         currencyId: c.currencyId,
         offerId: c.offerId,
       });
       prepared.push({
         ...this.previewRow(q),
-        storeId: payers.get(wallet.id),
+        storeId,
         bankOffers,
       });
     }

@@ -21,7 +21,10 @@ const button =
 export function Component(props: IClientProps) {
   const language = props.language ?? "en";
   const context = props.context;
-  const create = subjectApi.ecommerceModuleOfferCreate();
+  const create = subjectApi.ecommerceModuleStoreFindByIdProductCreate();
+  const addOffer =
+    subjectApi.ecommerceModuleStoreFindByIdProductFindByIdOfferCreate();
+  const isPending = create.isPending || addOffer.isPending;
   const [requestedMode, setMode] = useState<"new" | "existing">("new");
   const [kind, setKind] = useState("physical");
   const [type, setType] = useState("one_off");
@@ -152,10 +155,21 @@ export function Component(props: IClientProps) {
       return;
     }
     try {
-      const result = await create.mutateAsync({
-        id: props.subjectId,
-        data: parsed.data,
-      });
+      const { storeId, productId, product, ...data } = parsed.data;
+      if (!storeId) throw new Error("Choose a store.");
+      const scope = { id: props.subjectId, ecommerceModuleStoreId: storeId };
+
+      if (!product && !productId) {
+        setError("Choose a product.");
+        return;
+      }
+      const result = product
+        ? await create.mutateAsync({ ...scope, data: { ...data, product } })
+        : await addOffer.mutateAsync({
+            ...scope,
+            ecommerceModuleProductId: productId!,
+            data,
+          });
       setMessage(`Offer created. SKU: ${result.offer.sku}.`);
     } catch (failure) {
       setError(
@@ -182,7 +196,7 @@ export function Component(props: IClientProps) {
         </p>
       </header>
       <form onSubmit={submit} className="space-y-5">
-        <fieldset disabled={create.isPending} className="space-y-5">
+        <fieldset disabled={isPending} className="space-y-5">
           <label className={label}>
             Store
             <select
@@ -394,7 +408,7 @@ export function Component(props: IClientProps) {
             ))}
           </fieldset>
           <button className={button} type="submit">
-            {create.isPending
+            {isPending
               ? "Creating…"
               : mode === "new"
                 ? "Create product and offer"

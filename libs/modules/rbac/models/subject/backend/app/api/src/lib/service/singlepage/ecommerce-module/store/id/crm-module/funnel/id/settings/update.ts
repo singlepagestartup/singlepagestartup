@@ -15,11 +15,9 @@ export class Service {
         { kind: "save-funnel-settings", funnel },
         actorId,
         {
+          authorize: () =>
+            this.subject.storeFunnelAccess.lockFunnelAccess(actorId, storeId),
           validateStage: async (definition, previous) => {
-            await this.subject.storeFunnelAccess.lockFunnelAccess(
-              actorId,
-              funnel.storeId,
-            );
             this.subject.storeFunnelAccess.validateFunnelStages(
               definition,
               previous,

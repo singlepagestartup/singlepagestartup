@@ -45,7 +45,8 @@ export function storefrontConversations(
       topics: [
         "ecommerce.stores",
         "crm.tasks",
-        "social.chats-to-crm-module-tasks",
+        "social.chats-to-threads",
+        "social.threads-to-crm-module-tasks",
         "social.threads",
       ],
     },

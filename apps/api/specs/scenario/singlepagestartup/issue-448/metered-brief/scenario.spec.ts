@@ -163,9 +163,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
             buyer.id,
           );
-        await billing.wallet.updateCurrencyPolicy(selectedWallet, "single", [
-          usd.id,
-        ]);
+        await billing.wallet.updateCurrencyPolicy(selectedWallet, [usd.id]);
         const alternateWallet =
           balance === "primary" ? await open(buyer.id) : undefined;
         if (balance !== "missing") {

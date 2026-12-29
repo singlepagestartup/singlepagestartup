@@ -36,9 +36,13 @@ export class Service {
   }
 
   async serviceTask(actorId: string, chatId: string) {
-    const [link] = await this.subject.modules.social.chatsToCrmModuleTasks.find(
-      criteria({ chatId }),
-    );
+    const links =
+      await this.subject.modules.social.threadsToCrmModuleTasks.channels({
+        chatId,
+      });
+    const [link] = links;
+    if (links.some((row) => row.crmModuleTaskId !== link.crmModuleTaskId))
+      return undefined;
     const task =
       link &&
       (await this.subject.modules.crm.task.findById({
@@ -62,17 +66,21 @@ export class Service {
   }
 
   async sharedCustomerThread(task: ITask, chatId: string) {
-    if (!task.openingKey.startsWith("channel-intake:")) {
-      return undefined;
-    }
-    const primary = task.openingKey.split(":")[1];
+    const links =
+      await this.subject.modules.social.threadsToCrmModuleTasks.channels({
+        chatId,
+        taskId: task.id,
+      });
+    const primary = links[0]?.threadId;
+    if (!primary) return undefined;
     const threads = await this.subject.modules.social.chatsToThreads.find(
       criteria({ chatId }),
     );
     if (
       threads.some(
         ({ threadId, variant }) =>
-          threadId !== primary && variant !== "order-support",
+          !links.some((link) => link.threadId === threadId) &&
+          variant !== "order-support",
       )
     ) {
       return { taskId: task.id, threadId: primary };
@@ -81,10 +89,14 @@ export class Service {
   }
 
   async scope(subjectId: string, chatId: string): Promise<IScope | null> {
-    const links = await this.subject.modules.social.chatsToCrmModuleTasks.find(
-      criteria({ chatId }),
-    );
-    if (links.length !== 1) {
+    const links =
+      await this.subject.modules.social.threadsToCrmModuleTasks.channels({
+        chatId,
+      });
+    if (
+      !links.length ||
+      links.some((link) => link.crmModuleTaskId !== links[0].crmModuleTaskId)
+    ) {
       return null;
     }
     const task = await this.subject.modules.crm.task.findById({
@@ -207,7 +219,7 @@ export class Service {
     }
     const { social } = this.subject.modules;
     const [link, placements] = await Promise.all([
-      social.chatsToCrmModuleTasks.forThread(threadId),
+      social.threadsToCrmModuleTasks.forThread(threadId),
       social.chatsToThreads.find(criteria({ threadId })),
     ]);
     if (

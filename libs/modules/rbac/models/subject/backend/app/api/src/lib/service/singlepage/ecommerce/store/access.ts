@@ -102,6 +102,12 @@ export class Service {
     return { canManageTasks, canReadCosts, canManageEmployees };
   }
 
+  async assertOwner(actorId: string, storeId: string) {
+    if (!(await this.isStoreOwner(actorId, storeId))) {
+      throw new Error("Permission error. Store ownership is required");
+    }
+  }
+
   async isStoreOwner(actorId: string, storeId: string) {
     return this.subject.storeEmployees.canManage(actorId, storeId);
   }

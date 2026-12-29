@@ -45,10 +45,7 @@ export class Service extends AccountOperation {
             throw new Error("Validation error. Select a settlement currency");
           }
 
-          const wallet = await billing.wallet.create({
-            data: { variant: "default" },
-          });
-          await billing.wallet.updateCurrencyPolicy(wallet.id, "single", [
+          const wallet = await billing.wallet.createWithCurrencies([
             currencyId,
           ]);
           const assignment = await assignments.assign({

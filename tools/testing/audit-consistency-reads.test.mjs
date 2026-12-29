@@ -17,7 +17,10 @@ const cli = join(import.meta.dirname, "../dev/audit-consistency-reads.mjs");
 function audit(source, helper) {
   const cwd = mkdtempSync(join(tmpdir(), "sps-consistency-"));
   try {
-    const directory = join(cwd, "libs/modules/example/backend/app/api/src/lib");
+    const directory = join(
+      cwd,
+      "libs/modules/example/models/article/backend/app/api/src/lib",
+    );
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, "repository.ts"), source);
     if (helper) writeFileSync(join(directory, "helper.ts"), helper);
@@ -144,4 +147,106 @@ test("resolves aliases across files and checks the link source before following 
   assert.equal(result.stderr.trim().split("\n").length, 2);
   assert.match(result.stderr, /helper\.ts:.*Table/);
   assert.match(result.stderr, /repository\.ts:.*Link/);
+});
+
+test("tracks the inputs to a count over an inline aliased page query", () => {
+  const page = (track) => `
+    class Repository {
+      read() { return this.db.select().from(Link).innerJoin(Funnel, match); }
+      async count() {
+        await trackRepositoryRead(Link, this.db);
+        ${track}
+        return this.db.select({ total: count() }).from(this.read().where(active).as("visible"));
+      }
+    }
+  `;
+  const valid = audit(page("await trackRepositoryRead(Funnel, this.db);"));
+  assert.equal(valid.status, 0, valid.stderr);
+  const missing = audit(page(""));
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /requires trackRepositoryRead for Funnel/);
+  const unknown = audit(
+    'async function countRows(){ return db.select().from(unknownQuery().as("rows")); }',
+  );
+  assert.equal(unknown.status, 1);
+});
+
+test("matches each destructured projection to its own completed dependency", () => {
+  const result = audit(`
+    class Channels {
+      async sources() {
+        const links = this.links.readProjection("links");
+        const messages = this.messages.readProjection("messages");
+        await links.track();
+        return { placement: links.records, payload: messages.records };
+      }
+      async read() {
+        const { placement: link, payload } = await this.sources();
+        return db.select().from(link).innerJoin(payload, condition);
+      }
+    }
+  `);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /for payload\s*$/);
+  assert.doesNotMatch(result.stderr, /for link/);
+});
+
+test("rejects alternate untracked projections even when a helper tracks its last return value", () => {
+  const result = audit(`
+    class Channels {
+      async sources() {
+        if (hidden) return { link: privateLinks.records };
+        await visible.track();
+        return { link: visible.records };
+      }
+      async read() {
+        const { link } = await this.sources();
+        return db.select().from(link);
+      }
+    }
+  `);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /for link/);
+});
+
+test("recognizes the generic repository's own table without covering another repository", () => {
+  const result = audit(`
+    class Placements {
+      async links() {
+        await this.trackRead();
+        const table = this.Table;
+        return db.select().from(table).innerJoin(other.Table, condition);
+      }
+    }
+  `);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /for other.Table\s*$/);
+  assert.doesNotMatch(result.stderr, /this.Table/);
+});
+
+test("detects foreign repository SQL even when its cache dependency is registered", () => {
+  const result = audit(`
+    import { Table as Author } from "@sps/example/models/author/backend/repository/database";
+    async function list() {
+      await trackRepositoryRead(Author, db);
+      return db.select().from(Author);
+    }
+  `);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /effective service for example\/models\/author/);
+  assert.doesNotMatch(result.stderr, /SQL read requires/);
+});
+
+test("allows local SQL, endpoint metadata and foreign types", () => {
+  const result = audit(`
+    import { Table } from "@sps/example/models/article/backend/repository/database";
+    import { Table as Author } from "@sps/example/models/author/backend/repository/database";
+    type Row = typeof Author.$inferSelect;
+    registerRecordEndpoint(Table, Table.authorId, Author);
+    async function list() {
+      await trackRepositoryRead(Table, db);
+      return db.select().from(Table);
+    }
+  `);
+  assert.equal(result.status, 0, result.stderr);
 });

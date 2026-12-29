@@ -278,7 +278,10 @@ export class Service {
     ) {
       return false;
     }
-    const task = await social.chatsToCrmModuleTasks.forThread(threadId, chatId);
+    const task = await social.threadsToCrmModuleTasks.forThread(
+      threadId,
+      chatId,
+    );
     return !task;
   }
 

@@ -19,9 +19,9 @@ function fixture() {
   const support = {
     id: "support",
     variant: "default",
-    metadata: { orderSupportTaskId: task.id },
   };
   const threads = [work];
+  const taskLinks = [{ threadId: work.id, crmModuleTaskId: task.id }];
   const authors: Array<{ profileId: string; messageId: string }> = [];
   const threadMessages: Array<{ threadId: string; messageId: string }> = [];
   const placements: Array<{
@@ -89,9 +89,19 @@ function fixture() {
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
-          channels: async () => [{ chatId: "chat", threadId: "work" }],
-          find: async () => [{ chatId: "chat", crmModuleTaskId: task.id }],
+        threadsToCrmModuleTasks: {
+          channels: async () => [
+            { chatId: "chat", threadId: "work", crmModuleTaskId: task.id },
+          ],
+          create: async ({ data }) => taskLinks.push(data),
+          find: async ({ params }) =>
+            taskLinks.filter((link) =>
+              params.filters.and.every(({ column, value }) =>
+                Array.isArray(value)
+                  ? value.includes(link[column])
+                  : link[column] === value,
+              ),
+            ),
         },
         chatsToThreads: {
           create: createPlacement,

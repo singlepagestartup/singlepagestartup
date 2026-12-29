@@ -73,6 +73,7 @@ type IResolvePersonalAiAgent = (props: {
 }>;
 
 export interface IConstructorProps {
+  createRegistrationWallet: (subjectId: string) => Promise<void>;
   createOwnedChat: (
     subjectId: string,
     data: Partial<ISocialModuleChat>,
@@ -112,6 +113,7 @@ export interface IConstructorProps {
 
 export class Service {
   private readonly createOwnedChat: IConstructorProps["createOwnedChat"];
+  protected createRegistrationWallet: IConstructorProps["createRegistrationWallet"];
   findById: IFindById;
   protected withThreadPlacementLock: IConstructorProps["withThreadPlacementLock"];
   protected grantMember: IConstructorProps["grantMember"];
@@ -134,6 +136,7 @@ export class Service {
   resolvePersonalAiAgent: IResolvePersonalAiAgent;
 
   constructor(props: IConstructorProps) {
+    this.createRegistrationWallet = props.createRegistrationWallet;
     this.createOwnedChat = props.createOwnedChat;
     this.findById = props.findById;
     this.withThreadPlacementLock = props.withThreadPlacementLock;
@@ -936,6 +939,7 @@ export class Service {
       throw error;
     }
 
+    await this.createRegistrationWallet(subject.id);
     return subject;
   }
 

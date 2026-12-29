@@ -79,6 +79,11 @@ export class Service {
       const social = this.subject.modules.social;
       const chat = await social.chat.findById({ id: chatId });
       if (!chat) throw new Error("Not Found error. Chat not found");
+      if (chat.variant === "store-employee") {
+        throw new Error(
+          "Permission error. Store employee conversations are private",
+        );
+      }
       const ordinary = chat.variant === "default";
       if (!ordinary && history !== undefined) {
         throw new Error("Validation error. This chat manages its own history");
@@ -86,6 +91,15 @@ export class Service {
 
       let profileId = input.profileId;
       if (agentSubjectId) {
+        const allowed = await this.subject.chatAgentInvitations.execute({
+          subjectId,
+          agentIds: [agentSubjectId],
+        });
+        if (!allowed.has(agentSubjectId)) {
+          if (!ordinary)
+            throw new Error("Not Found error. Agent is unavailable");
+          return this.inviteEmployee(subjectId, chatId, agentSubjectId);
+        }
         const profile = await this.agentProfile(
           chatId,
           agentSubjectId,
@@ -164,6 +178,45 @@ export class Service {
     });
   }
 
+  private async inviteEmployee(
+    ownerId: string,
+    chatId: string,
+    agentId: string,
+  ) {
+    const employee = await this.subject.storeEmployees.directEmployee(
+      ownerId,
+      agentId,
+    );
+    if (!employee) throw new Error("Not Found error. Agent is unavailable");
+
+    const owner = await this.subject.chatAgentInvitations.privateEmployeeChat(
+      ownerId,
+      chatId,
+    );
+    if (!owner) {
+      throw new Error(
+        "Conflict error. Start a new private chat to invite this employee",
+      );
+    }
+    const grants = new Grants(this.subject);
+    await grants.remove(chatId, ownerId);
+    await this.subject.protectedContent.removeRecordPermissions([
+      route + "/" + owner.id,
+    ]);
+    const { social } = this.subject.modules;
+    const chat = await social.chat.update({
+      id: chatId,
+      data: { variant: "store-employee" },
+    });
+    if (!chat) throw new Error("Conflict error. Chat is unavailable");
+    const member = await social.profilesToChats.create({
+      data: { chatId, profileId: employee.profileId, variant: "default" },
+    });
+    await grants.grantScoped(ownerId, chatId);
+    await this.subject.storeEmployees.scopeForChat(ownerId, chat);
+    return member;
+  }
+
   private async agentProfile(
     chatId: string,
     subjectId: string,
@@ -176,13 +229,6 @@ export class Service {
       throw new Error(
         'Validation error. Requested subject must have variant="agent"',
       );
-    }
-    const allowed = await this.subject.chatAgentInvitations.execute({
-      subjectId: ownerId,
-      agentIds: [subjectId],
-    });
-    if (!allowed.has(subjectId)) {
-      throw new Error("Not Found error. Agent is unavailable");
     }
     const social = this.subject.modules.social;
     const ownership = this.subject.module.subjectsToSocialModuleProfiles;
@@ -294,6 +340,14 @@ export class Service {
   async remove(subjectId: string, chatId: string, profileId: string) {
     return this.subject.repository.withChatSettingsLock(chatId, async () => {
       await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+      const chat = await this.subject.modules.social.chat.findById({
+        id: chatId,
+      });
+      if (chat?.variant === "store-employee") {
+        throw new Error(
+          "Permission error. Store employee conversations are private",
+        );
+      }
       const members = this.subject.modules.social.profilesToChats;
       const rows = await members.find(criteria({ chatId }));
       const leaving = rows.filter((row) => row.profileId === profileId);

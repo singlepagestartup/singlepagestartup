@@ -96,11 +96,7 @@ export class Service {
         "Conflict error. Multiple profile roles have the same grant",
       );
     if (!exclusive.length) return;
-    const [existing] = await this.services.role.find({
-      params: {
-        filters: { and: [{ column: "id", method: "eq", value: exclusive[0] }] },
-      },
-    });
+    const existing = await this.services.role.findById({ id: exclusive[0] });
     if (
       !existing ||
       existing.variant !== "default" ||

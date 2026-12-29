@@ -24,24 +24,19 @@ const field = "grid min-w-0 content-start gap-1 text-sm";
 const primary =
   "min-h-11 w-fit rounded-md bg-[#173b26] px-4 font-semibold text-white";
 export function BankOfferEditor(props: IProps) {
-  const [open, setOpen] = useState(false);
   return (
-    <details
-      className="rounded-md border p-4"
-      onToggle={(e) => setOpen(e.currentTarget.open)}
-    >
-      <summary className="cursor-pointer font-semibold">
+    <section className="grid min-w-0 gap-4 border-t border-border pt-5">
+      <h3 className="text-base font-semibold">
         {props.language === "ru"
           ? "Предложения и тарифы банка"
           : "Bank offers and tariffs"}
-      </summary>
-      {open &&
-        (props.offer ? (
-          <BankOffer key={props.offer.id} {...props} offer={props.offer} />
-        ) : (
-          <StoreOfferPicker {...props} />
-        ))}
-    </details>
+      </h3>
+      {props.offer ? (
+        <BankOffer key={props.offer.id} {...props} offer={props.offer} />
+      ) : (
+        <StoreOfferPicker {...props} />
+      )}
+    </section>
   );
 }
 
@@ -105,10 +100,12 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
   const { subjectId, storeId, offer, language, currencies } = props;
   const ru = language === "ru";
   const [published, setPublished] = useState("");
-  const history = subjectApi.offerPriceHistory({
-    id: subjectId,
-    data: { storeId, offerId: offer.id },
-  });
+  const history =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory({
+      id: subjectId,
+      ecommerceModuleStoreId: storeId,
+      ecommerceModuleOfferId: offer.id,
+    });
   const historyStatus = (history.error as { status?: number } | null)?.status;
   const terms =
     historyStatus === 401 || historyStatus === 403
@@ -283,30 +280,31 @@ function BankTerms({
     setPending(true);
     setError("");
     try {
-      const saved = await subjectApi.publishOfferPrice({
-        id: subjectId,
-        data: {
-          storeId,
-          offerId: offer.id,
-          ...(kind === "exchange"
-            ? {
-                baseCurrencyId: currencyId,
-                quoteCurrencyId,
-                bid: decimal(bid) || null,
-                ask: decimal(ask) || null,
-              }
-            : { currencyId }),
-          quoteSeconds: Number(seconds),
-          ...(validUntil
-            ? { validUntil: new Date(validUntil).toISOString() }
-            : {}),
-          fees: fees.map(({ fee }) => ({
-            ...fee,
-            ...(kind === "transfer" && { side: undefined }),
-            value: decimal(fee.value),
-          })),
-        },
-      });
+      const saved =
+        await subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate({
+          id: subjectId,
+          ecommerceModuleStoreId: storeId,
+          ecommerceModuleOfferId: offer.id,
+          data: {
+            ...(kind === "exchange"
+              ? {
+                  baseCurrencyId: currencyId,
+                  quoteCurrencyId,
+                  bid: decimal(bid) || null,
+                  ask: decimal(ask) || null,
+                }
+              : { currencyId }),
+            quoteSeconds: Number(seconds),
+            ...(validUntil
+              ? { validUntil: new Date(validUntil).toISOString() }
+              : {}),
+            fees: fees.map(({ fee }) => ({
+              ...fee,
+              ...(kind === "transfer" && { side: undefined }),
+              value: decimal(fee.value),
+            })),
+          },
+        });
       refresh(saved.id);
     } catch (e) {
       const status = (e as { status?: number } | null)?.status;

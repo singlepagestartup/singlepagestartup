@@ -246,6 +246,7 @@ export interface ICustomerWorkOfferAvailability {
   order: boolean;
   workPaymentMode?: "metered" | "fixed-result";
   workMetered?: boolean;
+  ongoingChat?: true;
   workFundingRequired?: boolean;
   workAgentUnavailable?: boolean;
   workTariff?: ICustomerWorkTariff;
@@ -421,6 +422,7 @@ export interface ICustomerWorkView {
     title: string;
     stageId?: string;
     stageTitle: string;
+    ongoingChat?: true;
     checkoutPromptId?: string;
     checkoutCurrencyId?: string;
     orderStep?: "ecommerce-module-order-payment" | "order-file-delivery";

@@ -71,15 +71,16 @@ it("excludes bank customers, future assignments and inactive endpoints from sett
   const service = {
     modules: {
       billing: {
-        wallet: {
-          find: async () =>
-            assignments
-              .filter((row) => row.walletId !== "closed")
-              .map(({ walletId }) => ({
-                id: walletId,
-                allowedCurrencyIds:
+        walletsToCurrencies: {
+          currencyIdsByWallet: async () =>
+            new Map(
+              assignments
+                .filter((row) => row.walletId !== "closed")
+                .map(({ walletId }) => [
+                  walletId,
                   walletId === "foreign" ? ["rub"] : ["usd", "old"],
-              })),
+                ]),
+            ),
         },
         currency: { find: async () => [{ id: "usd" }] },
       },

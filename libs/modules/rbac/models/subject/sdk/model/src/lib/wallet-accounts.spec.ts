@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import {
   assignStoreWalletSchema,
   confirmWalletTransferSchema,
-  confirmStoreWalletPayoutSchema,
+  confirmStoreWalletTransferSchema,
   quoteWalletTransferSchema,
 } from "@sps/rbac/models/subject/sdk/model";
 
@@ -19,9 +19,9 @@ const confirmation = {
   quoteId: randomUUID(),
   operationKey: "transfer",
 };
-it("keeps a personal confirmation distinct from a payout and excludes refund instructions", () => {
+it("keeps a personal confirmation distinct from a store transfer and excludes refund instructions", () => {
   expect(confirmWalletTransferSchema.parse(confirmation)).toEqual(confirmation);
-  expect(confirmStoreWalletPayoutSchema.safeParse(confirmation).success).toBe(
+  expect(confirmStoreWalletTransferSchema.safeParse(confirmation).success).toBe(
     false,
   );
   for (const extra of [

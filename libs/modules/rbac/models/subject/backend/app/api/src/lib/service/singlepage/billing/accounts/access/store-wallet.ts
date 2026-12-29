@@ -1,3 +1,4 @@
+import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
 import type { AccessServices } from "./index";
 import { StoreOwner } from "../../../../startup/billing/accounts/access/store-owner";
 import { inIds } from "../../../ecommerce/customer-work/utils";
@@ -9,8 +10,25 @@ export class StoreWallet {
     return this.forStores([storeId], walletId, currencyId);
   }
   async forStores(storeIds: string[], walletId?: string, currencyId?: string) {
+    const { assignments } = await this.withCurrencies(
+      storeIds,
+      walletId,
+      currencyId,
+    );
+    return assignments;
+  }
+
+  async withCurrencies(
+    storeIds: string[],
+    walletId?: string,
+    currencyId?: string,
+  ) {
     if (!storeIds.length) {
-      return [];
+      return {
+        assignments: [],
+        currenciesByWallet: new Map<string, string[]>(),
+        currenciesById: new Map<string, Currency>(),
+      };
     }
     const scope =
       storeIds.length === 1 ? { storeId: storeIds[0] } : { storeIds };
@@ -29,30 +47,28 @@ export class StoreWallet {
         row.currencyId,
     );
     if (!settlements.length) {
-      return [];
+      return {
+        assignments: [],
+        currenciesByWallet: new Map<string, string[]>(),
+        currenciesById: new Map<string, Currency>(),
+      };
     }
-    const [wallets, currencies] = await Promise.all([
-      this.subject.modules.billing.wallet.find(
-        inIds(
-          "id",
-          settlements.map((row) => row.walletId),
-        ),
-      ),
-      this.subject.modules.billing.currency.find(
-        inIds(
-          "id",
-          settlements.flatMap((row) => row.currencyId ?? []),
-        ),
-      ),
-    ]);
-    const active = new Map(wallets.map((row) => [row.id, row]));
-    const supported = new Set(currencies.map((row) => row.id));
-    return settlements.filter(
+    const walletIds = [...new Set(settlements.map((row) => row.walletId))];
+    const { billing } = this.subject.modules;
+    const currenciesByWallet =
+      await billing.walletsToCurrencies.currencyIdsByWallet(walletIds);
+    const ids = [...new Set([...currenciesByWallet.values()].flat())];
+    const currencies = ids.length
+      ? await billing.currency.find(inIds("id", ids))
+      : [];
+    const currenciesById = new Map(currencies.map((row) => [row.id, row]));
+    const assignments = settlements.filter(
       (row) =>
         row.currencyId &&
-        supported.has(row.currencyId) &&
-        active.get(row.walletId)?.allowedCurrencyIds?.includes(row.currencyId),
+        currenciesById.has(row.currencyId) &&
+        currenciesByWallet.get(row.walletId)?.includes(row.currencyId),
     );
+    return { assignments, currenciesByWallet, currenciesById };
   }
 
   async check(

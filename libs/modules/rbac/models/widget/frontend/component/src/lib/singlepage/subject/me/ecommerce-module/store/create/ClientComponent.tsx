@@ -17,7 +17,7 @@ function StoreForm({
   language: string;
 }) {
   const router = useRouter();
-  const create = subjectApi.ecommerceModuleCatalogStoreCreate();
+  const create = subjectApi.ecommerceModuleStoreCreate();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const ru = language === "ru";
@@ -38,8 +38,8 @@ function StoreForm({
         failure instanceof Error
           ? failure.message
           : ru
-            ? "Не удалось создать магазин."
-            : "Could not create the store.",
+            ? "Не удалось создать компанию."
+            : "Could not create the company.",
       );
     }
   }
@@ -54,10 +54,10 @@ function StoreForm({
         id="create-store-title"
         className="mb-5 text-2xl font-semibold tracking-tight"
       >
-        {ru ? "Создать магазин" : "Create store"}
+        {ru ? "Создать компанию" : "Create company"}
       </h1>
       <label className={settingsFormStyles.label}>
-        {ru ? "Название магазина" : "Store name"}
+        {ru ? "Название компании" : "Company name"}
         <input
           value={name}
           onChange={(event) => setName(event.currentTarget.value)}
@@ -83,7 +83,7 @@ function StoreForm({
           disabled={create.isPending || !title}
           className={settingsFormStyles.primary}
         >
-          {ru ? "Создать магазин" : "Create store"}
+          {ru ? "Создать компанию" : "Create company"}
         </button>
       </div>
     </form>
@@ -94,8 +94,8 @@ export function ClientComponent({ language }: { language: string }) {
   const fallback = (
     <p className={settingsFormStyles.panel}>
       {language === "ru"
-        ? "Войдите в аккаунт, чтобы создать магазин."
-        : "Sign in to create a store."}
+        ? "Войдите в аккаунт, чтобы создать компанию."
+        : "Sign in to create a company."}
     </p>
   );
   return (

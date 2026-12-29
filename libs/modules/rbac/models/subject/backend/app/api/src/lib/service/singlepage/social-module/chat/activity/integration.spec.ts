@@ -36,7 +36,7 @@ import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module
 import { Table as StoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
-import { Table as ChatTask } from "@sps/social/relations/chats-to-crm-module-tasks/backend/repository/database";
+import { Table as ThreadTask } from "@sps/social/relations/threads-to-crm-module-tasks/backend/repository/database";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { Table as Thread } from "@sps/social/models/thread/backend/repository/database";
@@ -193,18 +193,9 @@ it("excludes private order support from employee unread counts and read receipts
         await tx
           .insert(TaskOrder)
           .values({ taskId: task.id, orderId: order.id });
-        await tx
-          .insert(ChatTask)
-          .values({ chatId: chat.id, crmModuleTaskId: task.id });
         const [discussion, support] = await tx
           .insert(Thread)
-          .values([
-            { slug: `${prefix}-work` },
-            {
-              slug: `${prefix}-support`,
-              metadata: { orderSupportTaskId: task.id },
-            },
-          ])
+          .values([{ slug: `${prefix}-work` }, { slug: `${prefix}-support` }])
           .returning();
         await tx.insert(ChatThread).values([
           { chatId: chat.id, threadId: discussion.id },
@@ -214,6 +205,10 @@ it("excludes private order support from employee unread counts and read receipts
             variant: "order-support",
           },
         ]);
+        await tx.insert(ThreadTask).values({
+          threadId: discussion.id,
+          crmModuleTaskId: task.id,
+        });
         const [workMessage, supportMessage] = await tx
           .insert(Message)
           .values([
@@ -240,6 +235,20 @@ it("excludes private order support from employee unread counts and read receipts
         for (const { subjectId } of people) {
           await grants.grantScoped(subjectId, chat.id);
         }
+
+        const buyerOverview = () => activity.forChats(buyer.id, [chat]);
+        const beforeSupport = await observeRead(tx, buyerOverview);
+        expect(beforeSupport.value).toMatchObject([
+          { lastMessageAt: earlier.toISOString(), unreadCount: 0 },
+        ]);
+        await tx.insert(ThreadTask).values({
+          threadId: support.id,
+          crmModuleTaskId: task.id,
+        });
+        expect(await beforeSupport.stale()).toBe(true);
+        await expect(buyerOverview()).resolves.toMatchObject([
+          { lastMessageAt: later.toISOString(), unreadCount: 1 },
+        ]);
 
         const observeActivity = (threadIds?: string[]) =>
           observeRead(tx, () =>
@@ -279,9 +288,9 @@ it("excludes private order support from employee unread counts and read receipts
         );
         expect(ordinary).toContain(
           scopeDependencyKey(
-            resourceIdentity(ChatTask),
-            ChatTask.chatId.name,
-            chat.id,
+            resourceIdentity(ThreadTask),
+            ThreadTask.threadId.name,
+            discussion.id,
           ),
         );
         expect(ordinary).toContain(

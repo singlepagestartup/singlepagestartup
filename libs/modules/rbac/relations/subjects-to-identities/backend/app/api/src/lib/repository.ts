@@ -1,25 +1,13 @@
 import "reflect-metadata";
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNotNull,
-  notLike,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, eq, inArray, notLike, or, type SQL, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
   DatabaseRepository,
   Configuration,
   trackRepositoryRead,
-  trackLinkedIds,
+  type IReadProjection,
 } from "@sps/shared-backend-api";
-import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
-import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
 import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 
@@ -29,18 +17,6 @@ interface IProviderModel {
   terms: unknown;
 }
 
-async function hasConnectionExecution(db: Repository["db"], id: string) {
-  await trackRepositoryRead(Execution, db, {
-    and: [{ column: "providerConnectionId", method: "eq", value: id }],
-  });
-  const [execution] = await db
-    .select({ id: Execution.id })
-    .from(Execution)
-    .where(eq(Execution.providerConnectionId, id))
-    .limit(1);
-  return Boolean(execution);
-}
-
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
@@ -48,34 +24,51 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return notLike(Table.variant, "provider-%");
   }
 
-  async notificationEmail(subjectId: string) {
-    await Promise.all([
-      this.trackRead({
-        and: [{ column: "subjectId", method: "eq", value: subjectId }],
-      }),
-      trackRepositoryRead(Identity, this.db),
-    ]);
-    const [identity] = await this.db
-      .select({ email: Identity.email })
-      .from(Table)
-      .innerJoin(
-        Identity,
-        and(activeRecord(Identity), eq(Table.identityId, Identity.id)),
-      )
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.subjectId, subjectId),
-          eq(Table.variant, "default"),
-          eq(Identity.usage, "inbound"),
-          eq(Identity.variant, "default"),
-          inArray(Identity.provider, ["email_and_password", "oauth_google"]),
-          isNotNull(Identity.email),
-        ),
-      )
-      .orderBy(asc(Table.orderIndex), asc(Table.createdAt), asc(Table.id))
-      .limit(1);
-    return identity?.email ?? undefined;
+  providerReceiptProjection(alias: string) {
+    return this.scopedProjection(
+      alias,
+      inArray(Table.variant, providerIdentityRelationVariants),
+      false,
+      null,
+      {
+        id: Table.id,
+        subjectId: Table.subjectId,
+        identityId: Table.identityId,
+      },
+    ) as unknown as IReadProjection<
+      Pick<typeof Table.$inferSelect, "id" | "subjectId" | "identityId">
+    >;
+  }
+
+  providerConnectionProjection(alias: string) {
+    return this.scopedProjection(
+      alias,
+      eq(Table.variant, "provider-connection"),
+      false,
+      null,
+      {
+        id: Table.id,
+        subjectId: Table.subjectId,
+        identityId: Table.identityId,
+        label: Table.label,
+        externalAccount: Table.externalAccount,
+        version: Table.version,
+        active: Table.active,
+        terms: Table.terms,
+      },
+    ) as unknown as IReadProjection<
+      Pick<
+        typeof Table.$inferSelect,
+        | "id"
+        | "subjectId"
+        | "identityId"
+        | "label"
+        | "externalAccount"
+        | "version"
+        | "active"
+        | "terms"
+      >
+    >;
   }
 
   withProviderSubjectLock<T>(subjectId: string, operation: () => Promise<T>) {
@@ -85,51 +78,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
       return operation();
     });
-  }
-
-  async providerConnection(subjectId: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "subjectId", method: "eq", value: subjectId }],
-    });
-    const connection = and(
-      activeRecord(Table),
-      eq(Table.subjectId, subjectId),
-      eq(Table.variant, "provider-connection"),
-    );
-    await trackLinkedIds(
-      this.db,
-      Table,
-      Table.identityId,
-      connection,
-      Identity,
-    );
-    const [row] = await this.db
-      .select({
-        id: Table.id,
-        subjectId: Table.subjectId,
-        identityId: Table.identityId,
-        label: Table.label,
-        externalAccount: Table.externalAccount,
-        version: Table.version,
-        active: Table.active,
-        models: Table.terms,
-      })
-      .from(Table)
-      .innerJoin(
-        Identity,
-        and(activeRecord(Identity), eq(Identity.id, Table.identityId)),
-      )
-      .where(and(connection, eq(Identity.usage, "outbound_api")));
-    if (!row) return undefined;
-    // The connection-fields constraint requires these fields for current connections.
-    return {
-      ...row,
-      label: row.label!,
-      externalAccount: row.externalAccount!,
-      version: row.version!,
-      active: row.active!,
-      models: row.models ?? [],
-    };
   }
 
   async historicalProviderConnection(id: string) {
@@ -153,42 +101,37 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row;
   }
 
-  async createProviderConnection(data: {
-    identityId: string;
-    subjectId: string;
-    label: string;
-    externalAccount: string;
-    version: string;
-    models?: IProviderModel[];
-  }) {
+  async createProviderConnection(
+    data: {
+      identityId: string;
+      subjectId: string;
+      label: string;
+      externalAccount: string;
+      version: string;
+      models?: IProviderModel[];
+    },
+    currentId?: string,
+  ) {
     const { models = [], ...connection } = data;
-    return this.withProviderSubjectLock(data.subjectId, async () => {
-      const current = await this.providerConnection(data.subjectId);
-      if (current?.active) {
-        throw new Error(
-          "Conflict error. Subject already has an active provider connection",
-        );
-      }
-      if (current) {
-        await this.db
-          .update(Table)
-          .set({
-            variant: "provider-connection-history",
-            updatedAt: new Date(),
-          })
-          .where(and(activeRecord(Table), eq(Table.id, current.id)));
-      }
-      const [row] = await this.db
-        .insert(Table)
-        .values({
-          ...connection,
-          variant: "provider-connection",
-          active: true,
-          terms: models,
+    if (currentId) {
+      await this.db
+        .update(Table)
+        .set({
+          variant: "provider-connection-history",
+          updatedAt: new Date(),
         })
-        .returning({ id: Table.id });
-      return { ...connection, models, id: row.id, active: true };
-    });
+        .where(and(activeRecord(Table), eq(Table.id, currentId)));
+    }
+    const [row] = await this.db
+      .insert(Table)
+      .values({
+        ...connection,
+        variant: "provider-connection",
+        active: true,
+        terms: models,
+      })
+      .returning({ id: Table.id });
+    return { ...connection, models, id: row.id, active: true };
   }
 
   async updateProviderConnection(
@@ -209,7 +152,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .returning({ id: Table.id });
-    return updated ? this.providerConnection(subjectId) : undefined;
+    return updated;
   }
 
   async lockProviderConnection(id: string) {
@@ -229,10 +172,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .for("update");
     return row;
   }
-
-  hasConnectionExecution(id: string) {
-    return hasConnectionExecution(this.db, id);
-  }
 }
 
 /** The standard record API uses the effective configuration and database for its request. */
@@ -246,10 +185,6 @@ export class RecordsRepository extends DatabaseRepository<typeof Table> {
       owner.appAssembly,
     );
     this.db = owner.db;
-  }
-
-  hasConnectionExecution(id: string) {
-    return hasConnectionExecution(this.db, id);
   }
 
   protected override get readScope() {

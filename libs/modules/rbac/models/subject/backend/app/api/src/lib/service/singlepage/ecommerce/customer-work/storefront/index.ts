@@ -1026,15 +1026,16 @@ export class Service {
     ) {
       throw new Error(unavailable);
     }
-    const channel = await social.chatsToCrmModuleTasks.forThread(
+    const channel = await social.threadsToCrmModuleTasks.forThread(
       placements[0].threadId,
     );
-    if (!channel || !isStorefrontConsultation(channel)) {
+    if (!channel) {
       throw new Error(unavailable);
     }
     const source = await crm.task.findById({ id: channel.crmModuleTaskId });
     if (
       !source ||
+      !isStorefrontConsultation(source) ||
       source.storeId !== storeId ||
       source.customerId !== customerId ||
       source.orderId ||

@@ -99,7 +99,10 @@ function fixture() {
     },
     modules: {
       social: {
-        chatsToCrmModuleTasks: { find: jest.fn().mockResolvedValue([]) },
+        threadsToCrmModuleTasks: {
+          find: jest.fn().mockResolvedValue([]),
+          channels: jest.fn().mockResolvedValue([]),
+        },
       },
       ecommerce: {
         storesToCrmModuleFunnels: {
@@ -962,7 +965,15 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
     threadAttachment: jest.fn(async () => ({ name: "brief.txt" })),
   };
   const social = {
-    chatsToCrmModuleTasks: { forThread: jest.fn() },
+    chatsToThreads: {
+      find: async () => [
+        { chatId: scope.chatId, threadId: scope.threadId, variant: "default" },
+      ],
+    },
+    threadsToCrmModuleTasks: {
+      channels: jest.fn(async () => [{ ...scope, crmModuleTaskId: task.id }]),
+      forThread: jest.fn(),
+    },
     thread: { findById: jest.fn() },
     chatsToMessages: { find: jest.fn(async () => [{ messageId: message.id }]) },
     threadsToMessages: {
@@ -1406,7 +1417,7 @@ it("authorizes completed task previews and delivered originals within the exact 
     ),
   ).resolves.toEqual(resultFile);
   const discussion = { ...scope, threadId: randomUUID() };
-  social.chatsToCrmModuleTasks.forThread.mockResolvedValue({
+  social.threadsToCrmModuleTasks.forThread.mockResolvedValue({
     crmModuleTaskId: task.id,
     chatId: scope.chatId,
     threadId: discussion.threadId,
@@ -1429,7 +1440,7 @@ it("authorizes completed task previews and delivered originals within the exact 
       preview,
     ),
   ).resolves.toEqual(previewFile);
-  social.chatsToCrmModuleTasks.forThread.mockResolvedValueOnce({
+  social.threadsToCrmModuleTasks.forThread.mockResolvedValueOnce({
     crmModuleTaskId: randomUUID(),
     chatId: scope.chatId,
   });

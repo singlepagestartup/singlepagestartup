@@ -1,11 +1,28 @@
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { sql } from "drizzle-orm";
+import {
+  getDrizzle,
+  getPostgresClient,
+} from "@sps/shared-backend-database-config";
 
-const db = getPostgresClient();
-try {
-  await db.begin(async (tx) => {
-    // The Currency service checks a precision change before update. These constraints
-    // also protect balance writes through the legacy SQL view and concurrent imports.
-    await tx`CREATE OR REPLACE FUNCTION sps_bg_check_currency_precision() RETURNS trigger LANGUAGE plpgsql AS $$
+export const balancePrecision = sql`CREATE OR REPLACE FUNCTION sps_bg_check_wallet_currency() RETURNS trigger LANGUAGE plpgsql AS $$
+      DECLARE digits integer;
+      BEGIN
+        SELECT CASE WHEN lower(slug)='telegram-star' THEN 0 ELSE coalesce(minor_unit_digits,2) END
+          INTO digits FROM sps_bg_currency WHERE id=NEW.currency_id FOR SHARE;
+        PERFORM 1 FROM sps_bg_wallet WHERE id=NEW.wallet_id FOR UPDATE;
+        IF trunc(NEW.amount,digits)<>NEW.amount THEN
+          RAISE EXCEPTION 'Validation error. Amount exceeds currency precision' USING ERRCODE='23514';
+        END IF;
+        RETURN NEW;
+      END $$`;
+
+if (import.meta.main) {
+  const db = getDrizzle({});
+  try {
+    await db.transaction(async (tx) => {
+      // The Currency service checks a precision change before update. These constraints
+      // also protect balance writes through the legacy SQL view and concurrent imports.
+      await tx.execute(sql`CREATE OR REPLACE FUNCTION sps_bg_check_currency_precision() RETURNS trigger LANGUAGE plpgsql AS $$
       DECLARE digits integer; previous integer;
       BEGIN
         digits := CASE WHEN lower(NEW.slug)='telegram-star' THEN 0 ELSE coalesce(NEW.minor_unit_digits,2) END;
@@ -19,25 +36,16 @@ try {
         ) THEN RAISE EXCEPTION 'Conflict error. Balance or open obligation exceeds the proposed currency precision' USING ERRCODE='23514';
         END IF;
         RETURN NEW;
-      END $$`;
-    await tx`CREATE OR REPLACE TRIGGER sps_bg_currency_precision_change BEFORE UPDATE OF minor_unit_digits,slug ON sps_bg_currency
-      FOR EACH ROW EXECUTE FUNCTION sps_bg_check_currency_precision()`;
-    // Compatibility views and administrative top-ups write the same balance table.
-    await tx`CREATE OR REPLACE FUNCTION sps_bg_check_wallet_currency() RETURNS trigger LANGUAGE plpgsql AS $$
-      DECLARE permitted uuid[]; digits integer;
-      BEGIN
-        SELECT CASE WHEN lower(slug)='telegram-star' THEN 0 ELSE coalesce(minor_unit_digits,2) END
-          INTO digits FROM sps_bg_currency WHERE id=NEW.currency_id FOR SHARE;
-        SELECT allowed_currency_ids INTO permitted FROM sps_bg_wallet WHERE id=NEW.wallet_id FOR UPDATE;
-        IF permitted IS NOT NULL AND (NOT NEW.currency_id=ANY(permitted) OR trunc(NEW.amount,digits)<>NEW.amount) THEN
-          RAISE EXCEPTION 'Validation error. Balance violates wallet currency policy' USING ERRCODE='23514';
-        END IF;
-        RETURN NEW;
-      END $$`;
-    await tx`CREATE OR REPLACE TRIGGER sps_bg_wallet_currency_policy
+      END $$`);
+      await tx.execute(sql`CREATE OR REPLACE TRIGGER sps_bg_currency_precision_change BEFORE UPDATE OF minor_unit_digits,slug ON sps_bg_currency
+      FOR EACH ROW EXECUTE FUNCTION sps_bg_check_currency_precision()`);
+      // Compatibility views and administrative top-ups write the same balance table.
+      await tx.execute(balancePrecision);
+      await tx.execute(sql`CREATE OR REPLACE TRIGGER sps_bg_wallet_currency_policy
       BEFORE INSERT OR UPDATE OF wallet_id,currency_id,amount ON sps_bg_wallet_currency
-      FOR EACH ROW EXECUTE FUNCTION sps_bg_check_wallet_currency()`;
-  });
-} finally {
-  await db.end();
+      FOR EACH ROW EXECUTE FUNCTION sps_bg_check_wallet_currency()`);
+    });
+  } finally {
+    await getPostgresClient().end();
+  }
 }

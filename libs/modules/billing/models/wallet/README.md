@@ -1,18 +1,20 @@
 # Wallet
 
-A wallet has its own UUID. RBAC links a subject to its default wallet through `subjects-to-billing-module-wallets`. Billing keeps each currency balance in `wallets-to-currencies` and records the wallets involved in each transaction through `transactions-to-wallets`.
+A wallet has its own UUID. The optional `title` stores the shared name of a company account. Personal account names belong to the Subject’s wallet link. RBAC links a subject to its default wallet through `subjects-to-billing-module-wallets`. Billing keeps each currency balance in `wallets-to-currencies` and records the wallets involved in each transaction through `transactions-to-wallets`.
 
-## Currency policy
+## Connected currencies
 
-The account owner selects one currency for a single-currency wallet or one or more for a multicurrency wallet. Billing stores the permitted currency IDs on the wallet. A permitted currency can receive its first payment with a zero opening balance. An authorized Subject applies the selection through `wallet.updateCurrencyPolicy(walletId, mode, currencyIds)`.
+An active `wallets-to-currencies` link connects a currency to the wallet, including when its balance is zero. Billing opens a wallet with `createWithCurrencies(currencyIds)` and changes its selection with `updateCurrencyPolicy(walletId, currencyIds)`. Currencies selected in advance start at zero. The selection leaves existing balances untouched.
 
-Before removing a currency, settle its open work obligations and clear its balance. Existing wallets have a null policy after upgrade. Previous work and top-up operations retain their original behavior. Explicit transfers, exchange and internal checkout require the owner to configure each participating wallet. Assign the currencies represented by existing balances and outstanding work, including advances. Billing checks that both can be represented at the configured currency precision.
+To disconnect a currency, clear its balance, settle reservations and outstanding work, and remove any active company assignment. An incoming transfer, a confirmed deposit or an exchange can credit a currency that has no balance row yet. Billing creates the link and credits the net amount in one transaction. Looking up the recipient or requesting a quote leaves the wallet unchanged. The sender needs sufficient available funds in the debit currency.
+
+The upgrade preserves historical balances and adds zero-balance links for previously selected currencies and open work obligations.
 
 Currency settings accept 0 through 18 decimal places. Unconfigured currencies use two, and Telegram Stars use zero. Internal quantities are decimal strings with up to 26 integer digits. Applied work and payment amounts use up to 18 fractional digits. Reducing a currency’s precision requires all balances and open obligations in that currency to fit the proposed precision.
 
 ## Billing administration
 
-Use **Billing → Wallet** to inspect currency policies and open a wallet by
+Use **Billing → Wallet** to inspect connected currencies and open a wallet by
 ID. Its detail page shows balances, open holds, available amounts and
 the wallet’s operations. A transfer links to the counterparty wallet when
 Billing has a wallet ID for that party.

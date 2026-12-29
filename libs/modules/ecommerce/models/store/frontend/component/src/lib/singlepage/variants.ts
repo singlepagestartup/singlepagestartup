@@ -3,6 +3,7 @@ import { Component as Delivery } from "./delivery";
 import { Component as ProductPriceDefault } from "./product-price-default";
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminTable } from "./admin/table";
 import { Component as AdminSelectInput } from "./admin/select-input";
@@ -26,6 +27,7 @@ export const variants = {
   delivery: Delivery,
   hidden: Hidden,
   find: Find,
+  "find-by-id": FindById,
   "admin-table-row": AdminTableRow,
   "admin-table": AdminTable,
   "admin-select-input": AdminSelectInput,

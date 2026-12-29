@@ -31,12 +31,15 @@ const roles: Record<string, string> = {
 interface IAssignment extends IModel {
   currencyId?: string;
   currencyTitle?: string;
+  currencyRead?: "loading" | "assignment-error" | "currency-error";
+  retryCurrency?: () => void;
 }
 
 function columnsFor(
   language: string,
   billingModuleWalletHref?: IStandaloneTableProps["billingModuleWalletHref"],
 ): IReadOnlyTableColumn<IAssignment>[] {
+  const ru = language === "ru";
   return [
     {
       label: "Wallet",
@@ -52,12 +55,39 @@ function columnsFor(
     { label: "Purpose", cell: (row) => roles[row.variant] ?? row.variant },
     {
       label: "Currency",
-      cell: (row) =>
-        row.currencyId
-          ? (row.currencyTitle ?? row.currencyId)
-          : row.variant === "servicing"
-            ? "All accepted currencies"
-            : "—",
+      cell: (row) => {
+        if (row.currencyRead === "loading")
+          return (
+            <span role="status">
+              {ru ? "Загрузка валюты…" : "Loading currency…"}
+            </span>
+          );
+        if (row.currencyRead)
+          return (
+            <span
+              role="alert"
+              className="inline-flex items-center gap-2 text-destructive"
+            >
+              {row.currencyRead === "assignment-error"
+                ? ru
+                  ? "Не удалось определить валюту счёта."
+                  : "Could not load the currency assignment."
+                : ru
+                  ? "Не удалось загрузить название валюты."
+                  : "Could not load the currency title."}
+              <button
+                type="button"
+                className="underline"
+                onClick={row.retryCurrency}
+                disabled={!row.retryCurrency}
+              >
+                {ru ? "Повторить" : "Retry"}
+              </button>
+            </span>
+          );
+        if (row.currencyId) return row.currencyTitle ?? row.currencyId;
+        return row.variant === "servicing" ? "All accepted currencies" : "—";
+      },
     },
     {
       label: "Starts",
@@ -95,7 +125,11 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
     },
   });
   const currencyIds = [
-    ...new Set(links.data?.map((row) => row.billingModuleCurrencyId)),
+    ...new Set(
+      links.isSuccess
+        ? links.data?.map((row) => row.billingModuleCurrencyId)
+        : [],
+    ),
   ];
   const currencies = billingModuleCurrencyApi.find({
     params: {
@@ -110,6 +144,8 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
     },
   });
   const visibleCurrencies = currencies.isSuccess ? currencies.data : undefined;
+  const refetchLinks = links.refetch;
+  const refetchCurrencies = currencies.refetch;
   const data = useMemo(() => {
     const byId = new Map(visibleCurrencies?.map((row) => [row.id, row.title]));
     const assignmentCurrencies = new Map(
@@ -118,15 +154,46 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
         row.billingModuleCurrencyId,
       ]),
     );
-    return assignments?.map((row) => {
+    const retryLinks = () => void refetchLinks();
+    const retryTitles = () => void refetchCurrencies();
+    return assignments?.map((row): IAssignment => {
+      if (props.params.deleted === "only") return row;
+      if (!links.isSuccess) {
+        if (row.variant === "servicing") return row;
+        return {
+          ...row,
+          currencyRead: links.isError ? "assignment-error" : "loading",
+          retryCurrency: links.isFetching ? undefined : retryLinks,
+        };
+      }
       const currencyId = assignmentCurrencies.get(row.id);
+      if (currencyId && !currencies.isSuccess) {
+        return {
+          ...row,
+          currencyRead: currencies.isError ? "currency-error" : "loading",
+          retryCurrency: currencies.isFetching ? undefined : retryTitles,
+        };
+      }
       return {
         ...row,
         currencyId,
         currencyTitle: currencyId ? byId.get(currencyId) : undefined,
       };
     });
-  }, [assignments, links.data, visibleCurrencies]);
+  }, [
+    assignments,
+    props.params.deleted,
+    links.data,
+    links.isError,
+    links.isSuccess,
+    links.isFetching,
+    refetchLinks,
+    currencies.isSuccess,
+    currencies.isError,
+    currencies.isFetching,
+    refetchCurrencies,
+    visibleCurrencies,
+  ]);
   return { data, status: query.status };
 }
 

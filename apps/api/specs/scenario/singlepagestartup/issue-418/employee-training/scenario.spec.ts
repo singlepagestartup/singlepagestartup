@@ -21,7 +21,6 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
-import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
 import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
@@ -36,7 +35,6 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
   customerWorkAttachmentPath,
-  customerWorkReplyFailureNoticeKey,
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
 import { workAccounts } from "../../../test-utils/work-accounts";
@@ -85,6 +83,9 @@ it("keeps employee training private and reports insufficient store funds in the 
     withConsistencyDatabase(tx, async () => {
       const worker = createService(createScenarioAssembly());
       useOfflineInputCount(worker);
+      jest
+        .spyOn(worker.modules.rbac.subject, "workExecutions")
+        .mockResolvedValue(worker);
       const { rbac, ecommerce, crm, billing, social } = worker.modules;
       const subject = rbac.subject;
       const [owner, buyer] = await Promise.all([
@@ -318,15 +319,18 @@ it("keeps employee training private and reports insufficient store funds in the 
       ).resolves.toBeNull();
 
       const model = "gpt-6.2-astra";
-      const pendingMessage = async (messageId: string) => {
-        const pending = await subject.customerWork.pendingForMessage({
-          messageId,
-          threadId: named.threadId,
-        });
-        if (!pending) {
-          throw new Error("Expected private training work");
-        }
-        return pending;
+      const dispatch = (messageId: string) =>
+        subject.messageDelivery.handle(employee.id, messageId);
+      const operations = async (messageId: string) => {
+        const links = await worker.messageLinks.forSource(messageId);
+        return Promise.all(
+          links.map(async ({ executionId }) => {
+            const execution = await worker.findExecution(executionId);
+            if (!execution)
+              throw new Error("Missing execution for the employee's message");
+            return execution;
+          }),
+        );
       };
       const attachmentText = "Высота сиденья кресла М13 составляет 450 мм.";
       const message = await send(
@@ -334,78 +338,59 @@ it("keeps employee training private and reports insufficient store funds in the 
         new File([attachmentText], "specification.txt", { type: "text/plain" }),
         await imageFile("#ff0000"),
       );
-      const pending = await pendingMessage(message.id);
-      const defaultWork = await subject.customerWork.pendingForMessage({
-        threadId: employee.threadId,
-        messageId: separate.id,
-      });
-      expect(defaultWork?.taskId).toBeTruthy();
-      expect(defaultWork?.taskId).not.toBe(pending.taskId);
-      await expect(
-        subject.customerWork.pendingForMessage({
-          threadId: named.threadId,
-          messageId: separate.id,
-        }),
-      ).resolves.toBeNull();
-      const taskScope = { storeId: store.id, taskId: pending.taskId };
-      const task = await crm.task.get(taskScope);
-      expect(isStoreEmployeeTraining(task.openingKey)).toBe(true);
-      expect(task).toMatchObject({
-        customerId: owner.id,
-        assigneeId: employee.id,
-        funnelId: funnel.id,
-        productId: null,
-        offerId: null,
-        orderId: null,
-      });
-      await expect(
-        subject.customerWork.viewForThread(owner.id, named.threadId),
-      ).rejects.toThrow("Not Found");
-      await expect(
-        subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.execute(
-          owner.id,
-          taskScope,
-        ),
-      ).rejects.toThrow("Not Found");
+      for (const [threadId, messageId] of [
+        [named.threadId, message.id],
+        [employee.threadId, separate.id],
+      ]) {
+        expect(
+          await subject.customerWork.pendingForMessage({ threadId, messageId }),
+        ).toBeNull();
+        expect(
+          await social.threadsToCrmModuleTasks.forThread(threadId, chat.id),
+        ).toBeFalsy();
+      }
       const regularTasks = await crm.task.list({ storeId: store.id });
       expect(regularTasks.items).toEqual([]);
 
       const balance = async (walletId: string) =>
         Number(await billing.walletsToCurrencies.total(walletId, currency.id));
-      const replyInThread = async (
-        key: string,
-        text: string,
-        failure = false,
-      ) => {
-        const [response] = await social.message.find({
+      const replyInThread = async (text: string) => {
+        const responses = await social.message.find({
+          params: {
+            filters: {
+              and: [{ column: "description", method: "eq", value: text }],
+            },
+          },
+        });
+        expect(responses).toHaveLength(1);
+        const [response] = responses;
+        const where = {
           params: {
             filters: {
               and: [
                 {
-                  column: "workReplyKey",
-                  method: "eq",
-                  value: failure
-                    ? customerWorkReplyFailureNoticeKey(key)
-                    : `execution:${key}`,
+                  column: "messageId",
+                  method: "eq" as const,
+                  value: response.id,
                 },
               ],
             },
           },
-        });
-        expect(response.description).toBe(text);
-        const [placed] = await social.threadsToMessages.find({
-          params: {
-            filters: {
-              and: [{ column: "messageId", method: "eq", value: response.id }],
-            },
-          },
-        });
-        expect(placed.threadId).toBe(named.threadId);
+        };
+        expect(await social.threadsToMessages.find(where)).toEqual([
+          expect.objectContaining({ threadId: named.threadId }),
+        ]);
+        expect(await social.profilesToMessages.find(where)).toContainEqual(
+          expect.objectContaining({
+            profileId: employee.profileId,
+            variant: "default",
+          }),
+        );
       };
       const reply = "Стул М13 сделан из ясеня.";
       const followUpQuestion = "Какого цвета фон на последней фотографии?";
       const followUpReply = "Каркас М13 изготовлен из ясеня.";
-      const inFlight: { followUp?: typeof pending } = {};
+      const inFlight: { followUp?: string } = {};
       const providerFetch = jest
         .spyOn(globalThis, "fetch")
         .mockImplementation(async (url, options) => {
@@ -479,7 +464,7 @@ it("keeps employee training private and reports insufficient store funds in the 
           let answer = followUpReply;
           if (!inFlight.followUp) {
             expect(body).toContain(question);
-            const newer = await saveFunnel({
+            await saveFunnel({
               ...funnel.definition,
               goal: "Answer from the manager’s employee reference material.",
             });
@@ -516,15 +501,13 @@ it("keeps employee training private and reports insufficient store funds in the 
             expect(savedQuestion?.metadata?.employeeTrainingReplyImage).toEqual(
               { id: file.id, digest: file.digest, messageId: uploaded.id },
             );
-            const next = await pendingMessage(second.id);
-            inFlight.followUp = next;
-            expect(next.taskId).toBe(pending.taskId);
-            const nextTask = await crm.task.get({
-              ...taskScope,
-              taskId: next.taskId,
-            });
-            expect(nextTask.funnelId).toBe(newer.id);
-            expect(await pendingMessage(message.id)).toEqual(pending);
+            inFlight.followUp = second.id;
+            expect(
+              await social.threadsToCrmModuleTasks.forThread(
+                named.threadId,
+                chat.id,
+              ),
+            ).toBeFalsy();
             answer = reply;
           } else {
             expect(body).toContain(followUpQuestion);
@@ -544,23 +527,28 @@ it("keeps employee training private and reports insufficient store funds in the 
         });
       let executionId: string;
       try {
-        const result = await worker.dispatch(pending);
+        await dispatch(message.id);
+        const [result] = await operations(message.id);
         await Promise.all(providerFetch.mock.results.map(({ value }) => value));
         expect(result.state).toBe("delivered");
         executionId = result.id;
-        await replyInThread(executionId, reply);
+        await replyInThread(reply);
         if (!inFlight.followUp) {
           throw new Error(
             "Expected a second training message after editing the funnel",
           );
         }
         await send("", await imageFile("#00ff00"));
-        const replay = await worker.dispatch(pending);
-        expect(replay.id).toBe(result.id);
-        const followUp = await worker.dispatch(inFlight.followUp);
+        const afterReply = await balance(storeWallet);
+        await dispatch(message.id);
+        expect((await operations(message.id)).map(({ id }) => id)).toEqual([
+          result.id,
+        ]);
+        expect(await balance(storeWallet)).toBe(afterReply);
+        await replyInThread(reply);
+        await dispatch(inFlight.followUp);
         await Promise.all(providerFetch.mock.results.map(({ value }) => value));
-        expect(followUp.state).toBe("delivered");
-        await replyInThread(followUp.id, followUpReply);
+        await replyInThread(followUpReply);
 
         const stock = "M13: 18 стульев на складе";
         const callStock = jest.fn(async ({ sku }: { sku: string }) => {
@@ -652,7 +640,6 @@ it("keeps employee training private and reports insufficient store funds in the 
           .spyOn(subject, "socialModuleProfileMcpCatalogOpen")
           .mockImplementation((options) => catalog.open(options));
         const stockQuestion = await send("Проверь на складе остаток М13.");
-        const stockRun = await pendingMessage(stockQuestion.id);
         const callsBeforeMcp = providerFetch.mock.calls.filter(([url]) =>
           /\/(?:chat\/completions|responses)$/.test(String(url)),
         ).length;
@@ -661,15 +648,10 @@ it("keeps employee training private and reports insufficient store funds in the 
           const beforeDiscoveryOperations = (
             await subject.providerConnections.list(owner.id, store.id)
           ).operations;
-          await expect(worker.dispatch(stockRun)).rejects.toBeInstanceOf(
+          await expect(dispatch(stockQuestion.id)).rejects.toBeInstanceOf(
             McpCatalogUnavailable,
           );
-          expect(
-            await subject.customerWork.pendingForMessage({
-              messageId: stockQuestion.id,
-              threadId: named.threadId,
-            }),
-          ).toMatchObject({ eventId: stockRun.eventId });
+          expect(await operations(stockQuestion.id)).toHaveLength(0);
           expect(connected.size).toBe(0);
           expect(await balance(storeWallet)).toBe(beforeDiscovery);
           expect(
@@ -754,10 +736,10 @@ it("keeps employee training private and reports insufficient store funds in the 
               });
             },
             async () => {
-              const result = await worker.dispatch(stockRun);
-              expect(result.state).toBe("delivered");
-              await replyInThread(result.id, stock);
-              await expect(worker.dispatch(stockRun)).resolves.toEqual(result);
+              await dispatch(stockQuestion.id);
+              await replyInThread(stock);
+              await dispatch(stockQuestion.id);
+              await replyInThread(stock);
             },
           );
           expect(callStock).toHaveBeenCalledTimes(2);
@@ -769,7 +751,7 @@ it("keeps employee training private and reports insufficient store funds in the 
                   {
                     column: "payload->>runId",
                     method: "eq",
-                    value: stockRun.eventId,
+                    value: stockQuestion.id,
                   },
                 ],
               },
@@ -792,7 +774,7 @@ it("keeps employee training private and reports insufficient store funds in the 
           expect(await readActions(named.threadId)).toContain(trace.id);
           expect(await readActions(employee.threadId)).not.toContain(trace.id);
           expect(trace?.payload).toMatchObject({
-            runId: stockRun.eventId,
+            runId: stockQuestion.id,
             triggerMessageId: stockQuestion.id,
             replySocialProfileId: employee.profileId,
             status: "failed",
@@ -838,9 +820,8 @@ it("keeps employee training private and reports insufficient store funds in the 
           expect(await social.profilesToActions.find(placement)).toEqual([
             expect.objectContaining({ profileId: employee.profileId }),
           ]);
-          const charges = (
-            await worker.findForTask({ taskId: stockRun.taskId })
-          ).filter(({ eventId }) => eventId === stockRun.eventId);
+          const charges = await operations(stockQuestion.id);
+          expect(charges).toHaveLength(3);
           expect(
             await Promise.all(
               charges.map(async ({ id, stepKey, state }) => ({
@@ -851,9 +832,17 @@ it("keeps employee training private and reports insufficient store funds in the 
             ),
           ).toEqual(
             expect.arrayContaining([
-              { stepKey: "mcp-tools-1", state: "delivered", paid: true },
-              { stepKey: "mcp-tools-2", state: "delivered", paid: true },
-              { stepKey: "reply", state: "delivered", paid: true },
+              {
+                stepKey: "employee-mcp-tools-1",
+                state: "delivered",
+                paid: true,
+              },
+              {
+                stepKey: "employee-mcp-tools-2",
+                state: "delivered",
+                paid: true,
+              },
+              { stepKey: "employee-reply", state: "delivered", paid: true },
             ]),
           );
         } finally {
@@ -875,23 +864,13 @@ it("keeps employee training private and reports insufficient store funds in the 
           "-" + remaining,
         );
         const unaffordable = await send("Уточни размер сиденья.");
-        const unaffordableRun = await pendingMessage(unaffordable.id);
-        const ordinaryQuestion =
-          await subject.customerWork.contextForRun(unaffordableRun);
-        expect(ordinaryQuestion.inputAttachments).toEqual([]);
         const beforeTooSmall = await balance(storeWallet);
         const beforeOperations = (
           await subject.providerConnections.list(owner.id, store.id)
         ).operations;
-        const declined = await worker.dispatch(unaffordableRun);
-        expect(declined).toEqual({
-          id: unaffordableRun.eventId,
-          state: "delivered",
-        });
+        await dispatch(unaffordable.id);
         await replyInThread(
-          declined.id,
-          "На счёте магазина недостаточно средств для ответа. Пополните счёт магазина в USD и отправьте сообщение ещё раз.",
-          true,
+          "Проверьте остаток на счёте магазина для оплаты работы сотрудника.",
         );
         expect(
           providerFetch.mock.calls.filter(([url]) =>
@@ -910,7 +889,6 @@ it("keeps employee training private and reports insufficient store funds in the 
           "1",
         );
         const third = await send("Что ещё известно о М13?");
-        const resumed = await pendingMessage(third.id);
         const answer = "Высота сиденья М13 составляет 450 мм.";
         await providerFetch.withImplementation(
           async (url, options) => {
@@ -934,14 +912,13 @@ it("keeps employee training private and reports insufficient store funds in the 
           },
           async () => {
             const firstCall = providerFetch.mock.results.length;
-            const delivered = await worker.dispatch(resumed);
+            await dispatch(third.id);
             await Promise.all(
               providerFetch.mock.results
                 .slice(firstCall)
                 .map(({ value }) => value),
             );
-            expect(delivered.state).toBe("delivered");
-            await replyInThread(delivered.id, answer);
+            await replyInThread(answer);
           },
         );
         expect(await balance(storeWallet)).toBeLessThan(1);
@@ -955,19 +932,18 @@ it("keeps employee training private and reports insufficient store funds in the 
         providerFetch.mockRestore();
       }
 
-      const finished = await crm.task.get(taskScope);
-      expect(finished).toMatchObject({
-        status: "active",
-        orderId: null,
-        outcome: null,
-      });
+      expect((await crm.task.list({ storeId: store.id })).items).toEqual([]);
+      expect(
+        await social.threadsToCrmModuleTasks.forThread(named.threadId, chat.id),
+      ).toBeFalsy();
       expect(await balance(storeWallet)).toBeLessThan(25);
       expect(await balance(buyerWallet)).toBe(25);
       const execution = await worker.findExecution(executionId);
       expect(execution).toMatchObject({
         state: "delivered",
         requesterId: owner.id,
-        taskId: task.id,
+        taskId: null,
+        messageId: message.id,
         model,
         terms: { inputUsdPerMillion: "8", outputUsdPerMillion: "40" },
         result: {
@@ -1104,8 +1080,8 @@ it("manages the employee profile and keeps training attachments in its private S
       await social.chatsToThreads.create({
         data: { chatId: shopperChat.id, threadId: shopperThread.id },
       });
-      await social.chatsToCrmModuleTasks.create({
-        data: { chatId: shopperChat.id, crmModuleTaskId: task.id },
+      await social.threadsToCrmModuleTasks.create({
+        data: { threadId: shopperThread.id, crmModuleTaskId: task.id },
       });
       const grants = new ChatGrants(subject);
       for (const [memberId, memberSubjectId] of [

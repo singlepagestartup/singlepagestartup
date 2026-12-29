@@ -28,9 +28,10 @@ export function WalletCheckout({
   disabled?: boolean;
 }) {
   const ru = language === "ru";
-  const reading = api.checkoutWalletOptions({
+  const reading = api.ecommerceModuleOrderFindByIdWalletOptions({
     id: subjectId,
-    data: { orderId, currencyId },
+    ecommerceModuleOrderId: orderId,
+    params: { currencyId },
   });
   const options = reading.data;
   const sourceKey = (source: { walletId: string; storeId?: string }) =>
@@ -43,20 +44,22 @@ export function WalletCheckout({
   const account =
     options?.wallets.find((w) => sourceKey(w) === selected) ??
     options?.wallets[0];
-  const sourceAccounts = api.storeWallets({
-    id: subjectId,
-    data: { storeId: account?.storeId ?? "" },
-    enabled: Boolean(account?.storeId),
-  });
+  const sourceAccounts =
+    api.ecommerceModuleStoreFindByIdBillingModuleWalletFind({
+      id: subjectId,
+      ecommerceModuleStoreId: account?.storeId ?? "",
+      enabled: Boolean(account?.storeId),
+    });
   const service = account?.bankOffers?.find(
     (offer) => offer.offerId === offerId,
   );
-  const priced = api.checkoutWalletOptions({
+  const priced = api.ecommerceModuleOrderFindByIdWalletOptions({
     id: subjectId,
-    data: { orderId, currencyId, offerId: service?.offerId },
+    ecommerceModuleOrderId: orderId,
+    params: { currencyId, offerId: service?.offerId },
     enabled: Boolean(service),
   });
-  const overview = api.wallets({
+  const overview = api.billingModuleWalletFind({
     id: subjectId,
     enabled: Boolean(options?.wallets.length),
   });
@@ -107,7 +110,6 @@ export function WalletCheckout({
   const [payment, setPayment] = useState<IAccountPayment | null>(null);
   const retry = useRef<{
     paymentIntentId: string;
-    walletId: string;
     operationKey: string;
   } | null>(null);
   useEffect(() => {
@@ -288,17 +290,26 @@ export function WalletCheckout({
     try {
       if (!accepted) {
         const data = {
-          walletId: chosen.walletId,
           offerId: service?.offerId,
-          orderId,
+
           currencyId,
         };
         const quote = chosen.storeId
-          ? await api.prepareStoreWalletPayment({
+          ? await api.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepare(
+              {
+                id: subjectId,
+                ecommerceModuleStoreId: chosen.storeId,
+                billingModuleWalletId: chosen.walletId,
+                ecommerceModuleOrderId: orderId,
+                data,
+              },
+            )
+          : await api.billingModuleWalletFindByIdOrderFindByIdPaymentPrepare({
               id: subjectId,
-              data: { ...data, storeId: chosen.storeId },
-            })
-          : await api.prepareWalletPayment({ id: subjectId, data });
+              billingModuleWalletId: chosen.walletId,
+              ecommerceModuleOrderId: orderId,
+              data,
+            });
         if (latestVersion.current === checkoutVersion) {
           setPrepared({
             ...quote,
@@ -310,17 +321,26 @@ export function WalletCheckout({
         return;
       }
       retry.current ??= {
-        walletId: accepted.walletId,
         paymentIntentId: accepted.paymentIntentId,
         operationKey: crypto.randomUUID(),
       };
-      const data = { orderId, currencyId, ...retry.current };
+      const data = { currencyId, ...retry.current };
       const result = accepted.sourceStoreId
-        ? await api.confirmStoreWalletPayment({
+        ? await api.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirm(
+            {
+              id: subjectId,
+              ecommerceModuleStoreId: accepted.sourceStoreId,
+              billingModuleWalletId: accepted.walletId,
+              ecommerceModuleOrderId: orderId,
+              data,
+            },
+          )
+        : await api.billingModuleWalletFindByIdOrderFindByIdPaymentConfirm({
             id: subjectId,
-            data: { ...data, storeId: accepted.sourceStoreId },
-          })
-        : await api.confirmWalletPayment({ id: subjectId, data });
+            billingModuleWalletId: accepted.walletId,
+            ecommerceModuleOrderId: orderId,
+            data,
+          });
       setPayment(result);
     } catch (e) {
       const status = (e as { status?: number } | null)?.status;

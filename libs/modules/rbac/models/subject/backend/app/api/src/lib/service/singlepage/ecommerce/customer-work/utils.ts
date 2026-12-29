@@ -253,7 +253,7 @@ export function customerWorkReplyFailureText(
 ) {
   if (reason === "wallet-balance" || reason === "wallet-unavailable") {
     const url = new URL(
-      `/${russian ? "ru" : "en"}/rbac/subjects/wallets`,
+      `/${russian ? "ru" : "en"}/rbac/subjects/billing-module/wallets`,
       NEXT_PUBLIC_HOST_SERVICE_URL,
     );
     const code = currency?.toUpperCase();
@@ -543,7 +543,7 @@ export function meteredOrderStages(definition: IFunnelDefinition) {
 
 export function customerWorkRateCapabilities(stage: IFunnelStage) {
   const required = new Set(stageWorkCapabilities(stage));
-  required.add("decision");
+  if (!stage.ongoingChat) required.add("decision");
   return required;
 }
 

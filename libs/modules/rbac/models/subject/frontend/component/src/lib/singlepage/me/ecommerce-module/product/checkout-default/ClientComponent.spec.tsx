@@ -34,7 +34,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     askCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
     addCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
     identityFind: () => ({ data: [] }),
-    wallets: () => mockAccounts(),
+    billingModuleWalletFind: () => mockAccounts(),
     ecommerceModuleProductCheckout: () => ({
       mutateAsync: mockCheckout,
       isPending: false,
@@ -223,6 +223,7 @@ const purchaseConfiguration: IConfiguredPurchase = {
   expectedQuoteVersion: "configured-terms",
   currencySymbol: "€",
   quote: {
+    productKind: "physical",
     offerId: "offer-configured",
     productId: "product",
     storeId: "configured-store",
@@ -1058,14 +1059,22 @@ it.each([
       title: "Main",
       ownerId: "subject",
       bank: { id: "configured-store" },
-      allowedCurrencyIds: ["rub"],
+      currencyIds: ["rub"],
     };
     mockAccounts.mockReturnValue({
       data: {
         depositPaymentProviders: allowed,
+        currencies: [{ id: "rub", code: "RUB" }],
         wallets: [
           wallet,
           { ...wallet, id: "two", title: "Savings" },
+          {
+            ...wallet,
+            id: "company",
+            title: "Company",
+            storeId: "configured-store",
+          },
+          { ...wallet, id: "payout", title: "Work payout", workPayout: true },
           {
             ...wallet,
             id: "other",
@@ -1076,7 +1085,7 @@ it.each([
             ...wallet,
             id: "eur",
             title: "EUR only",
-            allowedCurrencyIds: ["currency-eur"],
+            currencyIds: ["currency-eur"],
           },
         ],
       },
@@ -1104,7 +1113,7 @@ it.each([
             ...purchaseConfiguration.quote,
             currencyId: "rub",
             amount: "3",
-            walletDeposit: true,
+            productKind: "deposit",
           },
         }}
       />,
@@ -1113,7 +1122,7 @@ it.each([
     const button = screen.getByRole("button", { name: "Continue to payment" });
     expect(button.hasAttribute("disabled")).toBe(true);
     if (provider === "dummy") {
-      expect(screen.getByRole("option", { name: /^dummy$/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /dummy/ })).toBeTruthy();
       if (allowed.includes("stripe")) {
         const select = screen
           .getByRole("option", { name: "stripe" })
@@ -1122,18 +1131,17 @@ it.each([
         fireEvent.change(select, { target: { value: "dummy" } });
       } else
         expect(screen.queryByRole("option", { name: "stripe" })).toBeNull();
-    } else expect(screen.queryByRole("option", { name: /^dummy$/ })).toBeNull();
-    expect(screen.queryByRole("option", { name: "Different bank" })).toBeNull();
+    } else expect(screen.queryByRole("option", { name: /dummy/ })).toBeNull();
     expect(
-      screen
-        .getAllByRole("option")
-        .filter((option) =>
-          ["Main", "Savings"].includes(option.textContent ?? ""),
-        ),
-    ).toHaveLength(2);
-    expect(screen.queryByRole("option", { name: "EUR only" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Wallet to receive RUB"), {
-      target: { value: "two" },
+      screen.queryByRole("option", {
+        name: /Different bank|Company|Work payout/,
+      }),
+    ).toBeNull();
+    for (const name of ["Main ·· one", "Savings ·· two", "EUR only ·· eur"]) {
+      expect(screen.getByRole("option", { name })).toBeTruthy();
+    }
+    fireEvent.change(screen.getByLabelText("Receiving account"), {
+      target: { value: "eur" },
     });
     fireEvent.change(screen.getByLabelText("Email for a bill"), {
       target: { value: "customer@example.com" },
@@ -1144,7 +1152,7 @@ it.each([
         expect.objectContaining({
           data: expect.objectContaining({
             provider,
-            depositWalletId: "two",
+            depositWalletId: "eur",
             quantity: 3,
             billingModule: { currency: { id: "rub" } },
           }),
@@ -1157,7 +1165,7 @@ it.each([
         screen
           .getByRole("link", { name: "Check balance" })
           .getAttribute("href"),
-      ).toBe("/en/rbac/subjects/wallets?walletId=two");
+      ).toBe("/en/rbac/subjects/billing-module/wallets/eur");
       expect(screen.queryByRole("link", { name: "Pay invoice 1" })).toBeNull();
     } else {
       expect(
@@ -1180,14 +1188,14 @@ it("requires sign-in before exposing deposit wallets or checkout to a guest", ()
           title: "Private deposit wallet",
           ownerId: props.data.id,
           bank: { id: purchaseConfiguration.storeId },
-          allowedCurrencyIds: [purchaseConfiguration.selection.currencyId],
+          currencyIds: [purchaseConfiguration.selection.currencyId],
         },
       ],
     },
   });
   const deposit = {
     ...purchaseConfiguration,
-    quote: { ...purchaseConfiguration.quote, walletDeposit: true },
+    quote: { ...purchaseConfiguration.quote, productKind: "deposit" },
   };
   const view = render(
     <Checkout
@@ -1197,9 +1205,7 @@ it("requires sign-in before exposing deposit wallets or checkout to a guest", ()
     />,
   );
   fireEvent.click(screen.getByText("One step checkout"));
-  expect(
-    screen.getByRole("option", { name: "Private deposit wallet" }),
-  ).toBeTruthy();
+  expect(screen.getByText(/Private deposit wallet/)).toBeTruthy();
 
   view.rerender(
     <Checkout
@@ -1215,7 +1221,7 @@ it("requires sign-in before exposing deposit wallets or checkout to a guest", ()
       })
       .getAttribute("href"),
   ).toBe("/en/rbac/subject/authentication/select-method");
-  expect(screen.queryByText("Private deposit wallet")).toBeNull();
+  expect(screen.queryByText(/Private deposit wallet/)).toBeNull();
   expect(screen.queryByText("One step checkout")).toBeNull();
   expect(
     screen.queryByRole("button", { name: "Continue to payment" }),

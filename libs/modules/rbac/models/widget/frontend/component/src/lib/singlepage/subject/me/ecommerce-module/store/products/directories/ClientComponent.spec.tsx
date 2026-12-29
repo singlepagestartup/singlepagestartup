@@ -20,12 +20,12 @@ jest.mock("../../StoreSection", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    storeCatalogDirectories: {
-      useList: (props) => mockList(props),
-      useDetail: (props) => mockDetail(props),
-      useUpdate: () => ({ mutateAsync: mockSave }),
-      useCreate: () => ({ reset: jest.fn() }),
-    },
+    ecommerceModuleStoreFindByIdDirectoryFind: (props) => mockList(props),
+    ecommerceModuleStoreFindByIdDirectoryFindById: (props) => mockDetail(props),
+    ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate: () => ({
+      mutateAsync: mockSave,
+    }),
+    ecommerceModuleStoreFindByIdDirectoryCreate: () => ({ reset: jest.fn() }),
   },
 }));
 jest.mock(

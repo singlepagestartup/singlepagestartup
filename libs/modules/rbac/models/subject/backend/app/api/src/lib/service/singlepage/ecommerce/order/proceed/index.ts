@@ -33,7 +33,7 @@ export type IExecuteProps = {
 
 type IExtendedEcommerceModuleOrder = IEcommerceModuleOrder & {
   checkoutAttributesByCurrency: IEcommerceOrderResult["ICheckoutAttributesByCurrencyResult"];
-} & IEcommerceOrderResult["IExtendedResult"];
+} & IEcommerceOrderResult["IFindByIdExtendedResult"];
 
 interface IOrderNotification {
   extendedEcommerceModuleOrder: IExtendedEcommerceModuleOrder;

@@ -51,7 +51,7 @@ export class Service {
         return [];
       }
       const links =
-        await this.subject.modules.social.chatsToCrmModuleTasks.find(
+        await this.subject.modules.social.threadsToCrmModuleTasks.find(
           criteria({ crmModuleTaskId: task.id }),
         );
       if (links.length) {

@@ -42,10 +42,10 @@ import {
   type IResult as ICheckResult,
 } from "./check";
 import {
-  action as extended,
-  type IProps as IExtendedProps,
-  type IResult as IExtendedResult,
-} from "./extended";
+  action as findByIdExtended,
+  type IProps as IFindByIdExtendedProps,
+  type IResult as IFindByIdExtendedResult,
+} from "./find-by-id/extended";
 
 export type IProps = {
   ICheckoutAttributesProps: ICheckoutAttributesProps;
@@ -55,7 +55,7 @@ export type IProps = {
   IQuantityProps: IQuantityProps;
   IOrdersToProductsUpdateProps: IOrdersToProductsUpdateProps;
   ICheckProps: ICheckProps;
-  IExtendedProps: IExtendedProps;
+  IFindByIdExtendedProps: IFindByIdExtendedProps;
 };
 
 export type IResult = {
@@ -66,7 +66,7 @@ export type IResult = {
   IQuantityResult: IQuantityResult;
   IOrdersToProductsUpdateResult: IOrdersToProductsUpdateResult;
   ICheckResult: ICheckResult;
-  IExtendedResult: IExtendedResult;
+  IFindByIdExtendedResult: IFindByIdExtendedResult;
 };
 
 export const api = {
@@ -83,5 +83,5 @@ export const api = {
   ordersToProductsUpdate,
   check,
   checkoutAttributesByCurrency,
-  extended,
+  findByIdExtended,
 };

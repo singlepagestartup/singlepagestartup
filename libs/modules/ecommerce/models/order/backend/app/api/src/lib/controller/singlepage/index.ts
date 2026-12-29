@@ -11,7 +11,7 @@ import { Handler as ClearOldOrders } from "../startup/clear-old-orders";
 import { Handler as Total } from "../startup/find-by-id/total";
 import { Handler as Quantity } from "../startup/find-by-id/quantity";
 import { Handler as OrdersToProductsUpdate } from "../startup/find-by-id/orders-to-products/update";
-import { Handler as Extended } from "../startup/find-by-id/extended";
+import { Handler as FindByIdExtended } from "../startup/find-by-id/extended";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -56,7 +56,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "GET",
         path: "/:id/extended",
-        handler: this.extended,
+        handler: this.findByIdExtended,
       },
       {
         method: "PATCH",
@@ -95,8 +95,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     return new Quantity(this.service).execute(c, next);
   }
 
-  async extended(c: Context): Promise<Response> {
-    return new Extended(this.service).execute(c);
+  async findByIdExtended(c: Context): Promise<Response> {
+    return new FindByIdExtended(this.service).execute(c);
   }
 
   async ordersToProductsUpdate(c: Context, next: any): Promise<Response> {

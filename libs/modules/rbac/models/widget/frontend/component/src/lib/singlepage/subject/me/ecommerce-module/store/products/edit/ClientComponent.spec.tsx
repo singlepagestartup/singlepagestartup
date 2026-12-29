@@ -30,24 +30,22 @@ jest.mock("next/link", () => ({
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     ecommerceModuleCatalogContext: (...args: unknown[]) => mockCatalog(...args),
-    storeCatalogDirectories: {
-      useList: () => ({
-        data: {
-          total: 1,
-          items: [{ id: "green", keyTitle: "Colour", value: { en: "Green" } }],
-        },
-      }),
-    },
-    storeProducts: {
-      useDetail: () => mockRead(),
-      useUpdate: () => ({
-        ...mockMutationState,
-        mutate: mockUpdate,
-        mutateAsync: mockUpdateRelation,
-        reset: mockReset,
-      }),
-      useUploadImage: () => ({ mutateAsync: mockUpload }),
-    },
+    ecommerceModuleStoreFindByIdDirectoryFind: () => ({
+      data: {
+        total: 1,
+        items: [{ id: "green", keyTitle: "Colour", value: { en: "Green" } }],
+      },
+    }),
+    ecommerceModuleStoreFindByIdProductFindById: () => mockRead(),
+    ecommerceModuleStoreFindByIdProductFindByIdUpdate: () => ({
+      ...mockMutationState,
+      mutate: mockUpdate,
+      mutateAsync: mockUpdateRelation,
+      reset: mockReset,
+    }),
+    ecommerceModuleStoreFindByIdProductFindByIdImageCreate: () => ({
+      mutateAsync: mockUpload,
+    }),
   },
 }));
 jest.mock("../../StoreSection", () => ({
@@ -325,8 +323,8 @@ it("assigns the service funnel to the whole product in this store", async () => 
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: { workflow: { funnelId: "funnel-a", expectedFunnelId: null } },
     },
     expect.anything(),
@@ -414,8 +412,8 @@ it("labels offers with their saved prices and only saves the selected offer's dr
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         language: "en",
         offer: {
@@ -496,8 +494,8 @@ it("preserves translation drafts across tabs and sends only the edited locales a
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         translations: {
           expectedUpdatedAt: "2026-11-01T00:00:00Z",
@@ -531,8 +529,8 @@ it("selects the exact offer for attributes while keeping the product characteris
   await waitFor(() =>
     expect(mockUpdateRelation).toHaveBeenCalledWith({
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         relation: {
           kind: "attach-attribute",
@@ -589,8 +587,8 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   );
   expect(mockUpdateRelation).toHaveBeenLastCalledWith({
     id: "seller",
-    storeId: "store",
-    productId: "product",
+    ecommerceModuleStoreId: "store",
+    ecommerceModuleProductId: "product",
     data: {
       relation: { kind: "move-image", id: "image-1", direction: "down" },
     },
@@ -607,8 +605,8 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   fireEvent.click(screen.getByRole("button", { name: "Save photos" }));
   expect(mockUpload).toHaveBeenCalledWith({
     id: "seller",
-    storeId: "store",
-    productId: "product",
+    ecommerceModuleStoreId: "store",
+    ecommerceModuleProductId: "product",
     file,
   });
   await waitFor(() => expect(screen.queryByText("new-cover.png")).toBeNull());
@@ -619,8 +617,8 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   fireEvent.click(screen.getByRole("button", { name: "Add category" }));
   expect(mockUpdateRelation).toHaveBeenLastCalledWith({
     id: "seller",
-    storeId: "store",
-    productId: "product",
+    ecommerceModuleStoreId: "store",
+    ecommerceModuleProductId: "product",
     data: { relation: { kind: "add-category", categoryId: "category-2" } },
   });
   await waitFor(() =>
@@ -634,8 +632,8 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   fireEvent.click(within(colour).getByRole("button", { name: "Save" }));
   expect(mockUpdateRelation).toHaveBeenLastCalledWith({
     id: "seller",
-    storeId: "store",
-    productId: "product",
+    ecommerceModuleStoreId: "store",
+    ecommerceModuleProductId: "product",
     data: {
       relation: {
         kind: "update-attribute",
@@ -682,8 +680,8 @@ it("starts with a blank offer price and leaves the inherited price out of the ed
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         language: "en",
         offer: {
@@ -770,8 +768,8 @@ it("stages a removal, permits undo and saves the visible revision with other pri
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         language: "en",
         offer: {
@@ -832,8 +830,8 @@ it("replaces the original currency and retains the changed amount on the same ro
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         language: "en",
         offer: {
@@ -968,8 +966,8 @@ it("retains changed translations when a conflict requires a fresh revision", asy
   expect(mockUpdate).toHaveBeenLastCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         translations: {
           expectedUpdatedAt: latest.product.updatedAt,
@@ -1139,8 +1137,8 @@ it("shows a title error only while clearing the last nonempty locale", async () 
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         translations: {
           expectedUpdatedAt: "2026-11-01T00:00:00Z",
@@ -1187,8 +1185,8 @@ it("moves a saved photo by dropping it on another photo", async () => {
   await waitFor(() =>
     expect(mockUpdateRelation).toHaveBeenCalledWith({
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         relation: { kind: "move-image", id: "image-2", targetId: "image-1" },
       },
@@ -1266,8 +1264,8 @@ it("opens one formula editor from the offer and saves the formula for that store
   await screen.findByText("Формула сохранена.");
   expect(mockUpdateRelation).toHaveBeenCalledWith({
     id: "seller",
-    storeId: "store",
-    productId: "product",
+    ecommerceModuleStoreId: "store",
+    ecommerceModuleProductId: "product",
     data: {
       priceFormula: {
         offerId: "offer-a",
@@ -1309,8 +1307,8 @@ it.each(["unit_price * quantity", null])(
     await screen.findByText("Formula saved.");
     expect(mockUpdateRelation).toHaveBeenCalledWith({
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: { priceFormula: { offerId: "offer-a", expected, expression } },
     });
   },
@@ -1388,8 +1386,8 @@ it("saves a fixed result price for the selected service without a reserve", asyn
   await waitFor(() =>
     expect(mockUpdateRelation).toHaveBeenCalledWith({
       id: "seller",
-      storeId: "store",
-      productId: "product",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleProductId: "product",
       data: {
         offer: {
           id: offer.id,

@@ -13,23 +13,11 @@ export function Component(props: IExternalWidgetProps) {
         <RbacModuleWidget
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data.externalWidgetId,
-                  },
-                ],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.data.externalWidgetId}
         >
-          {({ data }) =>
-            data?.map((entity) => (
+          {({ data: entity }) =>
+            entity ? (
               <RbacModuleWidget
                 key={entity.id}
                 isServer={props.isServer}
@@ -43,6 +31,11 @@ export function Component(props: IExternalWidgetProps) {
                 socialModuleThreadId={routeParams?.["social.threads.id"]}
                 subjectSlug={routeParams?.["rbac.subjects.slug"]}
                 rbacSubjectId={routeParams?.["rbac.subjects.id"]}
+                billingModuleWalletId={routeParams?.["billing.wallets.id"]}
+                billingModuleTransactionId={
+                  routeParams?.["billing.transactions.id"]
+                }
+                ecommerceModuleStoreId={routeParams?.["ecommerce.stores.id"]}
                 ecommerceModuleOrderId={routeParams?.["ecommerce.orders.id"]}
                 ecommerceModuleProductId={
                   routeParams?.["ecommerce.products.id"]
@@ -60,7 +53,7 @@ export function Component(props: IExternalWidgetProps) {
                 crmModuleTaskId={routeParams?.["crm.tasks.id"]}
                 variant={entity.variant as any}
               />
-            ))
+            ) : null
           }
         </RbacModuleWidget>
       )}

@@ -7,9 +7,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import type { IModel as ISubject } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IStore } from "@sps/ecommerce/models/store/sdk/model";
 import { ProductForm } from "./ProductForm";
 
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
 const mockCreate = jest.fn();
 const mockNavigate = jest.fn();
 const mockOptions = jest.fn();
@@ -20,9 +23,12 @@ jest.mock("next/navigation", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    ecommerceModuleCatalogContext: () => mockOptions(),
-    ecommerceModuleOfferCreate: () => ({ mutateAsync: mockCreate }),
-    storeCatalogDirectories: { useList: (args: unknown) => mockPage(args) },
+    ecommerceModuleStoreFindByIdCurrencyFind: () => mockOptions(),
+    ecommerceModuleStoreFindByIdProductCreate: () => ({
+      mutateAsync: mockCreate,
+    }),
+    ecommerceModuleStoreFindByIdDirectoryFind: (args: unknown) =>
+      mockPage(args),
   },
 }));
 jest.mock("@sps/shared-frontend-client-utils", () => ({
@@ -63,7 +69,7 @@ async function show(language = "en") {
   await act(async () => {
     render(
       <ProductForm
-        subjectId="manager"
+        subject={{ id: "manager" } as ISubject}
         ecommerceModuleStore={{ id: "store", slug: "shop" } as IStore}
         language={language}
       />,
@@ -83,15 +89,13 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockOptions.mockReturnValue({
-    data: {
-      currencies: [
-        { id: "usd", title: "USD" },
-        { id: "rub", title: "RUB" },
-      ],
-    },
+    data: [
+      { id: "usd", title: "USD" },
+      { id: "rub", title: "RUB" },
+    ],
   });
   mockCreate.mockResolvedValue({ product: { id: "product" } });
-  mockPage.mockImplementation(({ kind, offset }) => {
+  mockPage.mockImplementation(({ kind, params: { offset } }) => {
     if (kind === "attributes")
       return {
         data: {
@@ -141,8 +145,8 @@ it("submits the translations, currency prices, selected catalogue entries and ph
   expect(mockPage).toHaveBeenCalledWith(
     expect.objectContaining({
       id: "manager",
-      storeId: "store",
-      offset: 10,
+      ecommerceModuleStoreId: "store",
+      params: expect.objectContaining({ offset: 10 }),
       kind: "categories",
     }),
   );
@@ -183,8 +187,8 @@ it("submits the translations, currency prices, selected catalogue entries and ph
   expect(mockCreate).toHaveBeenCalledWith({
     id: "manager",
     images: [spine, photo],
+    ecommerceModuleStoreId: "store",
     data: expect.objectContaining({
-      storeId: "store",
       language: "en",
       categoryIds: ["books"],
       attributeIds: ["red"],

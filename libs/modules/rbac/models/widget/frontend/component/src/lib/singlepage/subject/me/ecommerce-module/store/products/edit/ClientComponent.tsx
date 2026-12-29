@@ -244,7 +244,6 @@ function ProductTariff(
       item.storeId === props.storeId &&
       item.productId === props.productId,
   );
-  const canEditWorkPayment = offer && !offer.settings.walletDeposit;
   return (
     <div
       data-module="ecommerce"
@@ -254,8 +253,7 @@ function ProductTariff(
       className={`${settingsFormStyles.panel} grid gap-5`}
     >
       {props.priceFormula &&
-        (!canEditWorkPayment ||
-          (!props.metered && !offer.settings.workPaymentMode)) && (
+        (!offer || (!props.metered && !offer.settings.workPaymentMode)) && (
           <ProductPriceFormula
             subjectId={props.subjectId}
             storeId={props.storeId}
@@ -282,7 +280,7 @@ function ProductTariff(
           }))}
         />
       )}
-      {canEditWorkPayment && context && (
+      {offer && context && (
         <ProductOfferPayment
           key={offer.id}
           subjectId={props.subjectId}
@@ -325,7 +323,7 @@ function ProductEditForm({
   reload,
 }: IProductEditFormProps) {
   const ru = language === "ru";
-  const update = subjectApi.storeProducts.useUpdate();
+  const update = subjectApi.ecommerceModuleStoreFindByIdProductFindByIdUpdate();
   const [tab, setTab] = useState("details");
   const [tariffVisited, setTariffVisited] = useState(false);
   const [formulaDirty, setFormulaDirty] = useState(false);
@@ -534,7 +532,12 @@ function ProductEditForm({
       };
     }
     update.mutate(
-      { id: subjectId, storeId, productId: product.id, data: changes },
+      {
+        id: subjectId,
+        ecommerceModuleStoreId: storeId,
+        ecommerceModuleProductId: product.id,
+        data: changes,
+      },
       {
         onSuccess() {
           if (changes.workflow) setWorkflowDraft(undefined);
@@ -969,11 +972,11 @@ function ProductEdit({
   language: string;
   canManageBank?: boolean;
 }) {
-  const reading = subjectApi.storeProducts.useDetail(
-    subjectId,
-    storeId,
-    productId,
-  );
+  const reading = subjectApi.ecommerceModuleStoreFindByIdProductFindById({
+    id: subjectId,
+    ecommerceModuleStoreId: storeId,
+    ecommerceModuleProductId: productId,
+  });
   if (!reading.data || hasStatus(reading.error, 401, 403, 404)) {
     return (
       <ProductStatus

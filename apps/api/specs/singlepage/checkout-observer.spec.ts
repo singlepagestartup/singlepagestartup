@@ -29,7 +29,8 @@ jest.mock("@sps/broadcast/models/channel/sdk/server", () => ({
     pushMessage: (...args: unknown[]) =>
       mockBroadcastChannelPushMessage(...args),
     find: (...args: unknown[]) => mockObserverChannelFind(...args),
-    messageFind: (...args: unknown[]) => mockObserverMessageFind(...args),
+    findByIdMessageFind: (...args: unknown[]) =>
+      mockObserverMessageFind(...args),
   },
 }));
 
@@ -105,23 +106,25 @@ it.each([
     );
     expect(
       messages.map((message) => JSON.parse(message.payload).trigger),
-    ).toEqual(expect.arrayContaining([
-      {
-        type: "request",
-        method: "POST",
-        url: `http://localhost:4000/api/rbac/subjects/ecommerce-module/orders/payment-intents/${resume ? "paykeeper" : "stripe"}/webhook`,
-      },
-      {
-        type: "request",
-        method: "PATCH",
-        url: `http://localhost:4000/api/ecommerce/orders/${order.id}`,
-      },
-      {
-        type: "request",
-        method: "POST",
-        url: `http://localhost:4000/api/ecommerce/orders/${order.id}/check`,
-      },
-    ]));
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          type: "request",
+          method: "POST",
+          url: `http://localhost:4000/api/rbac/subjects/ecommerce-module/orders/payment-intents/${resume ? "paykeeper" : "stripe"}/webhook`,
+        },
+        {
+          type: "request",
+          method: "PATCH",
+          url: `http://localhost:4000/api/ecommerce/orders/${order.id}`,
+        },
+        {
+          type: "request",
+          method: "POST",
+          url: `http://localhost:4000/api/ecommerce/orders/${order.id}/check`,
+        },
+      ]),
+    );
     expect(messages).toHaveLength(3);
     if (resume) {
       expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
@@ -285,9 +288,7 @@ it("fulfills through the webhook pipeline after an earlier pending check consume
   app.post("/api/ecommerce/orders/:uuid/check", (context, next) =>
     check.execute(context, next),
   );
-  app.post(webhookPath, (context) =>
-    context.json({ data: { ok: true } }),
-  );
+  app.post(webhookPath, (context) => context.json({ data: { ok: true } }));
   mockObserverFetch.mockImplementation((url, init) => app.request(url, init));
   const early = await app.request(orderCheckPath, {
     method: "POST",

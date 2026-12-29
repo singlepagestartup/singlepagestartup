@@ -18,38 +18,24 @@ export function Component(props: IComponentPropsExtended | IAssistantProps) {
     >
       <SocialModuleProfile
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.socialModuleProfileId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.socialModuleProfileId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <SocialModuleProfile
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                {...(entity.variant === "default" && {
-                  dataSource: "props" as const,
-                })}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <SocialModuleProfile
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              {...(entity.variant === "default" && {
+                dataSource: "props" as const,
+              })}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </SocialModuleProfile>
     </div>
   );

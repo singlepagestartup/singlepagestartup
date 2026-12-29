@@ -1,12 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { z } from "zod";
-import {
-  isStoreEmployeeTraining,
-  STORE_EMPLOYEE_TRAINING_KEY_PREFIX,
-  type ITaskWorkflow as ITask,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import { ProviderRejected } from "@sps/shared-third-parties";
+import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as IChat } from "@sps/social/models/chat/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import {
@@ -84,25 +80,6 @@ export function refersToTrainingImage(
       question,
     )
   );
-}
-
-function openingKey(threadId: string, funnelId: string) {
-  return `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}${threadId}:${funnelId}`;
-}
-
-export function employeeTrainingThreadId(
-  task: Pick<ITask, "openingKey" | "funnelId" | "publicationId">,
-) {
-  const [id] = task.openingKey
-    .slice(STORE_EMPLOYEE_TRAINING_KEY_PREFIX.length)
-    .split(":");
-  if (
-    task.openingKey === openingKey(id, task.funnelId) ||
-    task.openingKey === openingKey(id, task.publicationId)
-  ) {
-    return z.uuid().safeParse(id).data;
-  }
-  return undefined;
 }
 
 export class EmployeeTrainingUnavailable extends Error {
@@ -205,14 +182,6 @@ export class Service {
           }
         }
 
-        const taskId =
-          !previous && text && note === undefined
-            ? await this.prepareTrainingTask(
-                scope,
-                input.actorId,
-                input.selection,
-              )
-            : undefined;
         let message = previous;
         if (!message) {
           const stored = await storeCustomerWorkAttachments(
@@ -337,13 +306,7 @@ export class Service {
             input.senderAccessToken,
           );
         }
-        if (!taskId) {
-          const reply = this.isRussian(text)
-            ? "Для диалога с ИИ настройте текстового провайдера и воронку магазина."
-            : "Set up a text provider and a store funnel to chat with the AI employee.";
-          await this.reply(scope, message.id, reply);
-        }
-        return { message, taskId };
+        return { message };
       },
     );
     return saved.message;
@@ -430,7 +393,7 @@ export class Service {
     text: string,
     sourceId?: string,
   ) {
-    await this.write(scope, {
+    return this.write(scope, {
       profileId: scope.profileId,
       text,
       sourceSystemId: this.replyKey(messageId),
@@ -441,115 +404,126 @@ export class Service {
     });
   }
 
-  private async prepareTrainingTask(
-    scope: IStoreEmployeeTrainingScope,
-    actorId: string,
-    selection?: IProviderModelSelection,
-  ) {
-    const { crm, social } = this.subject.modules;
-    const [funnel, grants] = await Promise.all([
-      this.subject.modules.ecommerce.storesToCrmModuleFunnels.trainingFunnel(
-        scope.storeId,
-      ),
-      this.subject.module.subjectsToEcommerceModuleStores.find(
-        criteria({
-          subjectId: actorId,
-          ecommerceModuleStoreId: scope.storeId,
-          variant: "owner",
-        }),
-      ),
-    ]);
-    if (!funnel || !grants.length) {
+  async deliver(requesterId: string, executorId: string, messageId: string) {
+    const {
+      storeEmployees,
+      modules: { social },
+    } = this.subject;
+    const employee = await storeEmployees.directEmployee(
+      requesterId,
+      executorId,
+    );
+    if (!employee) {
       return;
     }
+    const input = {
+      requesterId,
+      executorId,
+      storeId: employee.storeId,
+      messageId,
+    };
+    const sourceSystemId = this.replyKey(messageId);
+    const [existing] = await social.message.find(criteria({ sourceSystemId }));
+    if (existing) {
+      return;
+    }
+    const executions = await this.subject.workExecutions();
+    let result: { text: string; executionId?: string };
     try {
-      await this.subject.providerConnections.resolveWork(
-        scope.storeId,
-        scope.subjectId,
-        "text",
-        { payer: "store-owner", preferredOwnerId: actorId },
-        selection,
+      const scope = await storeEmployees.requireDirectMessage(input);
+      const context = await this.subject.customerWork.directEmployeeContext(
+        scope,
+        messageId,
       );
+      const messages = [
+        {
+          role: "system" as const,
+          content:
+            "You are a store employee talking privately with the store owner. Answer their questions and discuss instructions. Only an explicit save command changes stored knowledge. Never claim to have saved a note or performed an action you did not perform.",
+        },
+        ...context.messages,
+      ];
+      result = await executions.dispatchDirectMessage({
+        ...input,
+        request: {
+          messages,
+          requestedModelId: context.requestedModelId,
+          requestedReasoning: context.requestedReasoning,
+          inputAttachments:
+            "inputAttachments" in context
+              ? context.inputAttachments
+              : undefined,
+          sourceVersions: context.sourceVersions,
+        },
+      });
     } catch (error) {
-      if (error instanceof AgentCredentialUnavailable) {
-        throw error;
-      }
-      if ([403, 404].includes(getHttpErrorType(error).status)) {
+      const message = await social.message.findById({ id: messageId });
+      if (!message) {
         return;
       }
-      throw error;
-    }
-
-    const link = await social.chatsToCrmModuleTasks.forThread(
-      scope.threadId,
-      scope.chatId,
-    );
-    let task = link
-      ? await crm.task.get({
-          storeId: scope.storeId,
-          taskId: link.crmModuleTaskId,
-        })
-      : undefined;
-    if (
-      task &&
-      (!isStoreEmployeeTraining(task.openingKey) ||
-        employeeTrainingThreadId(task) !== scope.threadId ||
-        task.customerId !== actorId)
-    ) {
-      throw new Error(
-        "Conflict error. This thread belongs to another conversation",
-      );
-    }
-    if (!task || task.funnelId !== funnel.id) {
-      task = await crm.task.openEmployeeTraining({
-        storeId: scope.storeId,
-        funnelId: funnel.id,
-        expectedFunnelRevision: funnel.revision,
-        customerId: actorId,
-        actorId,
-        operationKey: openingKey(scope.threadId, funnel.id),
-      });
-      if (link) {
-        await social.chatsToCrmModuleTasks.update({
-          id: link.id,
-          data: { crmModuleTaskId: task.id },
-        });
+      const ru = this.isRussian(message.description ?? "");
+      const detail = error instanceof Error ? error.message : "";
+      if (
+        error instanceof AgentCredentialUnavailable ||
+        detail.startsWith("Configuration error.")
+      ) {
+        result = {
+          text: ru
+            ? "Проверьте подключение текстовой модели и счета для оплаты работы сотрудника."
+            : "Check the employee’s text model connection and work funding accounts.",
+        };
+      } else if (
+        detail ===
+        "Payment required. Insufficient available wallet balance to settle actual work"
+      ) {
+        // The provider already answered. Let the queue retry settlement on
+        // the saved execution, without issuing another model request.
+        throw error;
+      } else if (detail.startsWith("Payment required.")) {
+        result = {
+          text: ru
+            ? "Проверьте остаток на счёте магазина для оплаты работы сотрудника."
+            : "Check the balance of the store’s work funding account.",
+        };
+      } else if (
+        error instanceof ProviderRejected ||
+        /^Conflict error\. Direct execution is (failed|unknown|empty)/.test(
+          detail,
+        )
+      ) {
+        result = {
+          text: ru
+            ? "Не удалось получить ответ от провайдера."
+            : "The provider could not return a reply.",
+        };
+      } else if ([403, 404].includes(getHttpErrorType(error).status)) {
+        return;
       } else {
-        await social.chatsToCrmModuleTasks.create({
-          data: { chatId: scope.chatId, crmModuleTaskId: task.id },
-        });
+        throw error;
       }
     }
-    const taskId = task.id;
-    return crm.task.withTask(
-      { storeId: scope.storeId, taskId },
-      async (locked) => {
-        await this.assign(locked, scope.subjectId, actorId);
-        return taskId;
+    await this.subject.repository.withSubjectLock(
+      { subjectId: requesterId },
+      async () => {
+        const scope = await storeEmployees.requireDirectMessage(input);
+        const [previous] = await social.message.find(
+          criteria({ sourceSystemId }),
+        );
+        if (previous) {
+          return;
+        }
+        const output = await this.reply(scope, messageId, result.text);
+        if (result.executionId) {
+          await executions.linkDirectReply({
+            executionId: result.executionId,
+            messageId: output.id,
+          });
+        }
+        await social.profilesToMessages.markRead({
+          profileId: scope.profileId,
+          messageId,
+        });
       },
-    );
-  }
-
-  private async assign(task: ITask, assigneeId: string, actorId: string) {
-    if (task.assigneeId === assigneeId && task.assigneeKind === "ai") {
-      return task;
-    }
-    if (task.assigneeId) {
-      throw new Error(
-        "Conflict error. The employee training assignment changed",
-      );
-    }
-    return this.subject.modules.crm.task.assign(
-      {
-        storeId: task.storeId,
-        taskId: task.id,
-        actorId,
-        expectedRevision: task.revision,
-        assigneeId,
-        assigneeKind: "ai",
-        operationKey: `employee-training-assignment:${task.id}`,
-      },
-      "system",
     );
   }
 

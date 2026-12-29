@@ -23,7 +23,7 @@ function fixture() {
         messagesToFileStorageModuleFiles: {
           find: jest.fn().mockResolvedValue([]),
         },
-        chatsToCrmModuleTasks: { forThread: jest.fn() },
+        threadsToCrmModuleTasks: { forThread: jest.fn() },
       },
       fileStorage: { file: { publicMetadata: jest.fn() } },
       notification: {

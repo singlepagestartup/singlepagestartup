@@ -312,44 +312,22 @@ paths:
         "404":
           description: Public text is unavailable at the requested pathname.
 
-  /host/pages/indexing:
+  /host/pages/indexing/check:
     post:
       tags: ["host-page"]
-      summary: Check DNS and IndexNow, compare current pages or submit selected URLs
-      description: Requires the current administrator's access token. Submissions are available only in production with a verified public key.
+      summary: Check site verification and scan progress
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              oneOf:
-                - type: object
-                  required: [action]
-                  additionalProperties: false
-                  properties:
-                    action: { type: string, enum: [check, scan] }
-                - type: object
-                  required: [action, query, offset]
-                  additionalProperties: false
-                  properties:
-                    action: { type: string, enum: [pages] }
-                    query: { type: string, maxLength: 2048 }
-                    offset: { type: integer, minimum: 0, maximum: 10000000 }
-                - type: object
-                  required: [action, urls]
-                  additionalProperties: false
-                  properties:
-                    action: { type: string, enum: [submit] }
-                    urls:
-                      type: array
-                      minItems: 1
-                      maxItems: 10
-                      items: { type: string, format: uri, maxLength: 2048 }
+              type: object
+              additionalProperties: false
       responses:
         "200":
-          description: Data envelope with current DNS and key checks and scan progress, background scan status, up to 50 URL matches and total, or submitted and skipped URLs with the provider HTTP status. Scan compares pages without submitting them. Zero means no reply. An absent status means no submission. An active retryAt is the persisted delivery cooldown.
+          description: Current DNS, public key verification and scan status.
         "400":
-          description: Invalid indexing operation or request.
+          description: Invalid indexing request.
         "401":
           description: A current access token is required.
         "403":
@@ -357,4 +335,90 @@ paths:
         "413":
           description: Request exceeds 32 KiB.
         "503":
-          description: Could not enumerate public pages.
+          description: Indexing service unavailable.
+
+  /host/pages/indexing/scan:
+    post:
+      tags: ["host-page"]
+      summary: Start a comparison of public pages
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Current background scan status. A manual scan compares pages without submitting them.
+        "400":
+          description: Invalid indexing request.
+        "401":
+          description: A current access token is required.
+        "403":
+          description: Administrator access is required.
+        "413":
+          description: Request exceeds 32 KiB.
+        "503":
+          description: Indexing service unavailable.
+
+  /host/pages/indexing/pages:
+    post:
+      tags: ["host-page"]
+      summary: Search the public pages available for submission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [query, offset]
+              properties:
+                query: { type: string, maxLength: 2048 }
+                offset: { type: integer, minimum: 0, maximum: 10000000 }
+      responses:
+        "200":
+          description: Up to 50 URL matches and the total matching count.
+        "400":
+          description: Invalid indexing request.
+        "401":
+          description: A current access token is required.
+        "403":
+          description: Administrator access is required.
+        "413":
+          description: Request exceeds 32 KiB.
+        "503":
+          description: Indexing service unavailable.
+
+  /host/pages/indexing/submit:
+    post:
+      tags: ["host-page"]
+      summary: Submit selected URLs to IndexNow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [urls]
+              properties:
+                urls:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { type: string, format: uri, maxLength: 2048 }
+      responses:
+        "200":
+          description: Requires a verified production key. Returns submitted and skipped URLs, provider response status and any delivery cooldown.
+        "400":
+          description: Invalid indexing request.
+        "401":
+          description: A current access token is required.
+        "403":
+          description: Administrator access is required.
+        "413":
+          description: Request exceeds 32 KiB.
+        "503":
+          description: Indexing service unavailable.

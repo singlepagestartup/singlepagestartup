@@ -177,15 +177,16 @@ async function fixture(personalOwner: "alice" | "bob" = "alice") {
   const app = new Hono();
   const subjectService = {
     ecommerceCatalog: service,
-    ecommerceModuleCatalogStoreCreate: new CreateStore({
+    ecommerceModuleStoreCreate: new CreateStore({
       ecommerceCatalog: service,
     }),
-    ecommerceModuleCatalogAttributeUpdate: new UpdateAttribute({
+    ecommerceModuleStoreFindByIdAttributeFindByIdUpdate: new UpdateAttribute({
       ecommerceCatalog: service,
     }),
-    ecommerceModuleCatalogOfferAttributeDelete: new DeleteOfferAttribute({
-      ecommerceCatalog: service,
-    }),
+    ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDelete:
+      new DeleteOfferAttribute({
+        ecommerceCatalog: service,
+      }),
     isAuthorizedService: {
       async getSubjectId(token: string) {
         const claims = await verifyJwt(token, RBAC_JWT_SECRET!, {

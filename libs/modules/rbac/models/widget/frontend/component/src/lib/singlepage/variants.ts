@@ -48,6 +48,7 @@ import { Component as SubjectListSocialModuleProfileDefault } from "./subject/li
 import { Component as SubjectOverviewSocialModuleProfileOverviewDefault } from "./subject/overview/social-module/profile/overview/default";
 import { Component as SubjectOverviewEcommerceModuleProductListDefault } from "./subject/overview/ecommerce-module/product/list/default";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminTable } from "./admin/table";
 import { Component as AdminSelectInput } from "./admin/select-input";
@@ -160,6 +161,7 @@ export const variants = {
   "subject-overview-ecommerce-module-product-list-default":
     SubjectOverviewEcommerceModuleProductListDefault,
   find: Find,
+  "find-by-id": FindById,
   "admin-table-row": AdminTableRow,
   "admin-table": AdminTable,
   "admin-select-input": AdminSelectInput,

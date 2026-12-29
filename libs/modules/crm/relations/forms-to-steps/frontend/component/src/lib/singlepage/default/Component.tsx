@@ -13,39 +13,25 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Step
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.stepId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.stepId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Step
-                key={entity.id}
-                isServer={props.isServer}
-                variant="default"
-                data={entity}
-                dataSource="props"
-                language={props.language}
-                form={props.form}
-                disabled={props.disabled}
-                path={props.path}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Step
+              key={entity.id}
+              isServer={props.isServer}
+              variant="default"
+              data={entity}
+              dataSource="props"
+              language={props.language}
+              form={props.form}
+              disabled={props.disabled}
+              path={props.path}
+            />
+          ) : null
+        }
       </Step>
     </div>
   );

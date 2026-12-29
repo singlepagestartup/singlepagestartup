@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
@@ -144,10 +145,10 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
     productId: scope.productId,
     actorId: scope.buyerId,
     customerId: scope.buyerId,
-    operationKey: "channel-intake:" + workThread.id,
+    operationKey: randomUUID(),
   });
-  await social.chatsToCrmModuleTasks.create({
-    data: { chatId: chat.id, crmModuleTaskId: task.id },
+  await social.threadsToCrmModuleTasks.create({
+    data: { threadId: workThread.id, crmModuleTaskId: task.id },
   });
   await grants.grantScoped(scope.buyerId, chat.id);
   const taskScope = {

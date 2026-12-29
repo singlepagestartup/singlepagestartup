@@ -143,6 +143,8 @@ export class Service {
     const primary = primaries.find((entry) => entry.variant === "primary");
     let selected: IMetadata | undefined;
     for (const link of links) {
+      // Guest collection hydration skips denied details and tracks the ID
+      // for revalidation, so a hidden link can fall through to the next one.
       const records = await metadataApi.find({
         options,
         params: {

@@ -1,3 +1,6 @@
+import { createService as createOfferLinks } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
+import { createService as createOffers } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/bootstrap";
+import { eq, inArray, sql } from "drizzle-orm";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
@@ -15,9 +18,79 @@ import { createService as createThreads } from "@sps/social/relations/profiles-t
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
+  // Scope is a historical access boundary. A restored source must never
+  // become a personal source because one of its owners has been archived.
+  private async scopes(ids: string[]) {
+    if (!ids.length) return [];
+    const stores = createStores(this.appAssembly).scopeHistory("source_stores");
+    const assignments = createOfferLinks(this.appAssembly).scopeHistory(
+      "source_offers",
+    );
+    const threads = createThreads(this.appAssembly).scopeHistory(
+      "source_projects",
+    );
+    const sources = this.selectProjection(
+      "source_memberships",
+      undefined,
+      true,
+    );
+    const offers = createOffers(this.appAssembly).taskHistoryProjection(
+      "source_catalog",
+    );
+    for (const owner of [stores, assignments, threads]) {
+      await owner.track({
+        and: [
+          {
+            column: "profilesToKnowledgeModuleSourcesId",
+            method: "inArray",
+            value: ids,
+          },
+        ],
+      });
+    }
+    await sources.track({
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
+    await offers.track();
+    const source = sources.records;
+    const direct = stores.records;
+    const placement = assignments.records;
+    const offer = offers.records;
+    const project = threads.records;
+    const storeIds = this.readQueries
+      .select({ id: direct.ecommerceModuleStoreId })
+      .from(direct)
+      .where(eq(direct.profilesToKnowledgeModuleSourcesId, source.id))
+      .union(
+        this.readQueries
+          .select({ id: offer.storeId })
+          .from(placement)
+          .innerJoin(offer, eq(offer.id, placement.storesToProductsId))
+          .where(eq(placement.profilesToKnowledgeModuleSourcesId, source.id)),
+      );
+    const offerIds = this.readQueries
+      .selectDistinct({ id: placement.storesToProductsId })
+      .from(placement)
+      .where(eq(placement.profilesToKnowledgeModuleSourcesId, source.id));
+    const projectIds = this.readQueries
+      .selectDistinct({ id: project.threadId })
+      .from(project)
+      .where(eq(project.profilesToKnowledgeModuleSourcesId, source.id));
+    // Scalar subqueries reject competing owners. Never pick an arbitrary scope.
+    return this.readQueries
+      .select({
+        id: source.id,
+        storeId: sql<string | null>`(${storeIds})`,
+        offerId: sql<string | null>`(${offerIds})`,
+        projectId: sql<string | null>`(${projectIds})`,
+      })
+      .from(source)
+      .where(inArray(source.id, ids));
+  }
+
   private async withScopes(rows: (typeof Table.$inferSelect)[]) {
     const scopes = new Map(
-      (await this.repository.scopes(rows.map(({ id }) => id))).map(
+      (await this.scopes(rows.map(({ id }) => id))).map(
         (scope) => [scope.id, scope] as const,
       ),
     );

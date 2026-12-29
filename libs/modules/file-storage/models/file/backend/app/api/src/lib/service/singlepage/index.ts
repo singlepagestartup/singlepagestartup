@@ -350,6 +350,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async findReadableFile(id: string) {
     if (!UUID_VALUE_REGEX.test(id)) return;
+    // The content endpoint requires the collection’s per-record read scope.
     const [file] = await this.find({
       params: {
         filters: { and: [{ column: "id", method: "eq", value: id }] },

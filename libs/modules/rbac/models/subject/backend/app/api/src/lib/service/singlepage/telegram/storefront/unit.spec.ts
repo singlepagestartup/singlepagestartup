@@ -73,7 +73,7 @@ function fixture() {
         chat: {
           findById: jest.fn().mockResolvedValue({ variant: "customer-work" }),
         },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: jest.fn(),
           forThread: jest.fn().mockResolvedValue({ crmModuleTaskId: task.id }),
         },
@@ -114,7 +114,7 @@ it("binds a selected support thread to the buyer before the shared response is p
     dependencies.customerWork.orderSupport.taskForThread,
   ).toHaveBeenCalledWith(conversation.threadId, conversation.chatId);
   expect(
-    dependencies.modules.social.chatsToCrmModuleTasks.forThread,
+    dependencies.modules.social.threadsToCrmModuleTasks.forThread,
   ).not.toHaveBeenCalled();
 });
 

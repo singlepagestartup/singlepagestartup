@@ -1,4 +1,8 @@
-import { clientHost, route } from "@sps/broadcast/models/channel/sdk/model";
+import {
+  clientHost,
+  route,
+  type IMessageDeleteResult,
+} from "@sps/broadcast/models/channel/sdk/model";
 import {
   NextRequestOptions,
   responsePipe,
@@ -6,7 +10,6 @@ import {
 } from "@sps/shared-utils";
 import QueryString from "qs";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import { IModel as IMessage } from "@sps/broadcast/models/message/sdk/model";
 
 export interface IProps {
   id: string;
@@ -20,7 +23,7 @@ export interface IProps {
   options?: Partial<NextRequestOptions>;
 }
 
-export type IResult = IMessage;
+export type IResult = IMessageDeleteResult;
 
 export async function action(props: IProps): Promise<IResult | undefined> {
   const { id, messageId, params, options, host = clientHost } = props;

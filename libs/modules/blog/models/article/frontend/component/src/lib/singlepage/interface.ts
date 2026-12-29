@@ -3,6 +3,7 @@ import type { IComponentProps as ICard } from "./card/interface";
 import type { IComponentProps as IPrivateContentDefault } from "./private-content-default/interface";
 import type { IComponentProps as ILoading } from "./loading/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IAdminTableComponentProps } from "./admin/table/interface";
@@ -23,6 +24,7 @@ export type IComponentProps =
   | IPrivateContentDefault
   | ILoading
   | IFindComponentProps
+  | IFindByIdComponentProps
   | IAdminFormComponentProps
   | IAdminTableRowComponentProps
   | IAdminTableComponentProps

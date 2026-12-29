@@ -12,7 +12,7 @@ export class Service {
         { kind: "delete-funnel-stage", funnel },
         actorId,
         {
-          validateStage: () =>
+          authorize: () =>
             this.subject.storeFunnelAccess.lockFunnelAccess(actorId, storeId),
           onMigrated: async (taskId, stage) => {
             const task = await crm.task.get({ storeId, taskId });

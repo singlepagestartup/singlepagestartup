@@ -47,9 +47,9 @@ it("permits a transfer retry on the same wallet and independent use of the key b
         });
         const currencyId = currency.id;
         async function account(subjectId: string, variant = "default") {
-          const { id } = await billing.wallet.create({
-            data: { currencyMode: "single", allowedCurrencyIds: [currencyId] },
-          });
+          const { id } = await billing.wallet.createWithCurrencies([
+            currencyId,
+          ]);
           await subject.module.subjectsToBillingModuleWallets.create({
             data: { subjectId, billingModuleWalletId: id, variant },
           });

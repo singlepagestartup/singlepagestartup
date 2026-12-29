@@ -206,18 +206,19 @@ export function WalletPayments({
   const [expandedOrderId, setExpandedOrderId] = useState<string>();
   const listId = useId();
   const expanded = expandedOrderId === orderId;
-  const personal = api.orderPayments({
+  const personal = api.ecommerceModuleOrderFindByIdPaymentFind({
     id: subjectId,
-    data: { orderId },
+    ecommerceModuleOrderId: orderId,
     enabled: !storeId,
   });
-  const merchant = api.storeOrderPayments({
+  const merchant = api.ecommerceModuleStoreFindByIdOrderFindByIdPaymentFind({
     id: subjectId,
-    data: { orderId, storeId: storeId ?? "" },
+    ecommerceModuleStoreId: storeId ?? "",
+    ecommerceModuleOrderId: orderId,
     enabled: Boolean(storeId),
   });
   const reading = storeId ? merchant : personal;
-  const overview = api.wallets({
+  const overview = api.billingModuleWalletFind({
     id: subjectId,
     enabled: Boolean(reading.data?.length),
   });

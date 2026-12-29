@@ -171,7 +171,7 @@ async function deleteTaskTransactions(taskIds: string[]) {
 type Reservation = Omit<
   Parameters<typeof service.workLedger.reserve>[0],
   "executionId" | "eventId"
-> & { eventId?: string };
+> & { taskId: string; eventId?: string };
 const executionsByKey = new Map<
   string,
   Promise<{ eventId: string; executionId: string }>
@@ -500,7 +500,7 @@ async function openTestWallet(subjectId: string, amount?: string) {
       subjectId,
     );
   const { wallet, walletsToCurrencies } = service.modules.billing;
-  await wallet.updateCurrencyPolicy(walletId, "single", [currencyId]);
+  await wallet.updateCurrencyPolicy(walletId, [currencyId]);
   if (amount) {
     await walletsToCurrencies.applyDelta(walletId, currencyId, amount);
   }
@@ -1096,12 +1096,7 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
       const usd = await createCurrency("USD", 8);
       const rub = await createCurrency("RUB", 2);
       const createWallet = (ids: string[]) =>
-        billing.wallet.create({
-          data: {
-            currencyMode: ids.length === 1 ? "single" : "multi",
-            allowedCurrencyIds: ids,
-          },
-        });
+        billing.wallet.createWithCurrencies(ids);
       const buyer = await createWallet([rub.id, usd.id]);
       const bankWallet = await createWallet([rub.id, usd.id]);
       const storeWallet = await createWallet([usd.id]);
@@ -1354,9 +1349,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
       const secondExecutorId = randomUUID();
       await db.insert(Subject).values({ id: secondExecutorId });
       const wallet = async (subjectId: string) => {
-        const { id } = await billing.wallet.create({
-          data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
-        });
+        const { id } = await billing.wallet.createWithCurrencies([currency.id]);
         await service.module.subjectsToBillingModuleWallets.create({
           data: {
             subjectId,
@@ -1924,9 +1917,7 @@ it("settles the measured expense beyond the estimate once without spending anoth
       minorUnitDigits: 8,
     });
     for (const account of [storeWallet, agentWallet]) {
-      await billing.wallet.updateCurrencyPolicy(account.id, "single", [
-        currencyId,
-      ]);
+      await billing.wallet.updateCurrencyPolicy(account.id, [currencyId]);
     }
     const credit = (amount: string) =>
       billing.transaction.creditExternal({
@@ -2083,7 +2074,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         .values([{}, {}])
         .returning();
       for (const wallet of [opening, next]) {
-        await wallets.updateCurrencyPolicy(wallet.id, "single", [currencyId]);
+        await wallets.updateCurrencyPolicy(wallet.id, [currencyId]);
         await owners.create({
           data: {
             billingModuleWalletId: wallet.id,
@@ -2125,7 +2116,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         .values({ title: "Other", symbol: "O", slug: randomUUID() })
         .returning();
       await expect(
-        wallets.updateCurrencyPolicy(providerWalletId, "single", [other.id]),
+        wallets.updateCurrencyPolicy(providerWalletId, [other.id]),
       ).rejects.toThrow("open obligation");
       await expect(
         ledger.settle({

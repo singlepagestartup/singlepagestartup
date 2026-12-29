@@ -27,6 +27,7 @@ function setup() {
   }> = [];
   const social = {
     message: {
+      findById: async ({ id }) => messages.find((message) => message.id === id),
       find: jest.fn(async ({ params }) =>
         messages.filter(({ sourceSystemId }) =>
           params.filters.and[0].method === "inArray"
@@ -45,6 +46,7 @@ function setup() {
       }),
     },
     profilesToMessages: {
+      markRead: jest.fn(),
       create: jest.fn(),
       find: jest.fn(async () => [{ id: "author" }]),
     },
@@ -65,13 +67,7 @@ function setup() {
       }),
       find: jest.fn(async () => originLinks),
     },
-    chatsToCrmModuleTasks: {
-      forThread: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-    },
   };
-  social.chatsToCrmModuleTasks.forThread.mockResolvedValue(undefined);
   const stored = {
     id: "source",
     content: "",
@@ -104,29 +100,15 @@ function setup() {
     .mockImplementation(
       () => ({ indexAuthorizedSource, searchAuthorizedSources }) as never,
     );
-  const task = {
-    id: "task",
-    storeId: scope.storeId,
-    publicationId: "publication",
-    funnelId: "marketplace-funnel",
-    openingKey: `store-employee-training:${scope.threadId}:publication`,
-    customerId: "owner",
-    revision: 1,
-  };
-  const storeFunnels = { trainingFunnel: jest.fn() };
-  const crm = {
-    tasksToStages: { setPending: jest.fn() },
-    task: {
-      get: jest.fn(async () => task),
-      openEmployeeTraining: jest.fn(async () => task),
-      withTask: jest.fn(async (_scope, callback) => callback(task)),
-      assign: jest.fn(async () => ({
-        ...task,
-        assigneeId: scope.subjectId,
-        assigneeKind: "ai",
-        revision: 2,
-      })),
-      activity: jest.fn(async () => ({ event: { id: "event" } })),
+  const payouts: string[] = [];
+  const delivered: string[] = [];
+  const executions = {
+    dispatchDirectMessage: async ({ messageId }: { messageId: string }) => {
+      payouts.push(messageId);
+      return { executionId: "execution", text: "Ответ сотрудника" };
+    },
+    linkDirectReply: async ({ messageId }: { messageId: string }) => {
+      delivered.push(messageId);
     },
   };
   const writeOpaque = jest.fn(async ({ name, bytes }) => {
@@ -166,13 +148,21 @@ function setup() {
         }
       }),
     },
-    customerWork: { priorEmployeeImage: jest.fn() },
-    storeEmployees: { scopeForChat: jest.fn(async () => scope) },
+    workExecutions: async () => executions,
+    customerWork: {
+      priorEmployeeImage: jest.fn(),
+      directEmployeeContext: async () => ({
+        messages: [{ role: "user", content: messages.at(-1)?.description }],
+      }),
+    },
+    storeEmployees: {
+      scopeForChat: jest.fn(async () => scope),
+      directEmployee: jest.fn(async () => ({ storeId: scope.storeId })),
+      requireDirectMessage: jest.fn(async () => scope),
+    },
     modules: {
       social,
       knowledge: { source },
-      ecommerce: { storesToCrmModuleFunnels: storeFunnels },
-      crm,
       fileStorage: {
         file: { privateContent: { writeOpaque } },
       },
@@ -210,8 +200,8 @@ function setup() {
     service,
     social,
     source,
-    crm,
-    storeFunnels,
+    payouts,
+    delivered,
     request,
     messages,
     indexAuthorizedSource,
@@ -230,7 +220,6 @@ describe("Store employee training", () => {
       grantNewPersonalFile,
       source,
       social,
-      crm,
       messages,
     } = setup();
     const input = {
@@ -313,7 +302,6 @@ describe("Store employee training", () => {
       ],
     ]);
     expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
-    expect(crm.task.openEmployeeTraining).not.toHaveBeenCalled();
   });
 
   it("saves an explicit command once and links its source to the employee and origin message", async () => {
@@ -321,7 +309,6 @@ describe("Store employee training", () => {
       service,
       social,
       source,
-      crm,
       request,
       messages,
       indexAuthorizedSource,
@@ -362,7 +349,6 @@ describe("Store employee training", () => {
       input.text,
       "Заметка сохранена и доступна для поиска.",
     ]);
-    expect(crm.task.openEmployeeTraining).not.toHaveBeenCalled();
     expect(indexAuthorizedSource.mock.calls).toEqual([
       [{ sourceId: saved.id }],
     ]);
@@ -740,147 +726,65 @@ describe("Store employee training", () => {
     });
   });
 
-  it("explains unavailable AI replies when the store has no training funnel", async () => {
-    const {
-      service,
-      source,
-      storeFunnels,
-      request,
-      messages,
-      searchAuthorizedSources,
-    } = setup();
-    storeFunnels.trainingFunnel.mockResolvedValue(undefined);
-    const text = "What do you know about delivery?";
-    const message = await service.send({ ...request, text });
-    expect(message).toEqual(messages[0]);
-    expect(messages.map(({ description }) => description)).toEqual([
-      text,
-      "Set up a text provider and a store funnel to chat with the AI employee.",
-    ]);
-    expect(source.findSourcesByIds).not.toHaveBeenCalled();
-    expect(searchAuthorizedSources).not.toHaveBeenCalled();
-  });
-
-  it("queues an ordinary question in the private conversation with the current marketplace budget", async () => {
-    const {
-      service,
-      subject,
-      social,
-      source,
-      crm,
-      storeFunnels,
-      request,
-      messages,
-    } = setup();
-    const taskLinks: unknown[] = [];
-    social.chatsToCrmModuleTasks.create.mockImplementation(async ({ data }) => {
-      taskLinks.push(data);
-    });
-    storeFunnels.trainingFunnel.mockResolvedValue({
-      id: "marketplace-funnel",
-      revision: 7,
-      kind: "individual-service",
-    });
+  it("delivers one paid reply for a repeated question without a task or funnel", async () => {
+    const { service, source, request, messages, payouts, delivered } = setup();
     const selection = {
       modelId: "gpt-5.4-mini-2026-03-17",
       reasoning: "high",
     } as const;
-    const text = "Что ты знаешь о доставке?";
+    const input = { ...request, text: "Что ты знаешь о доставке?", selection };
+    const message = await service.send(input);
+    await service.deliver(request.actorId, scope.subjectId, message.id);
+    expect(await service.send(input)).toMatchObject({ id: message.id });
+    await service.deliver(request.actorId, scope.subjectId, message.id);
+    expect(messages).toEqual([
+      expect.objectContaining({
+        description: input.text,
+        metadata: expect.objectContaining({ provider: selection }),
+      }),
+      expect.objectContaining({ description: "Ответ сотрудника" }),
+    ]);
+    expect(delivered).toEqual([messages[1].id]);
+    expect(payouts).toEqual([message.id]);
+    expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
+  });
+
+  it("delivers the saved answer after funds are available for settlement", async () => {
+    const { service, subject, request, messages, delivered } = setup();
     const message = await service.send({
       ...request,
-      text,
-      selection,
+      text: "Объясни условия.",
     });
-    expect(messages).toEqual([message]);
-    expect(message).toMatchObject({
-      description: text,
-      metadata: { provider: selection },
-    });
-    expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
-    expect(subject.providerConnections.resolveWork).toHaveBeenCalledWith(
-      scope.storeId,
-      scope.subjectId,
-      "text",
-      { payer: "store-owner", preferredOwnerId: "owner" },
-      selection,
-    );
-    expect(crm.task.openEmployeeTraining).toHaveBeenCalledWith({
-      storeId: scope.storeId,
-      funnelId: "marketplace-funnel",
-      expectedFunnelRevision: 7,
-      customerId: "owner",
-      actorId: "owner",
-      operationKey: `store-employee-training:${scope.threadId}:marketplace-funnel`,
-    });
-    expect(taskLinks).toEqual([
-      { chatId: scope.chatId, crmModuleTaskId: "task" },
-    ]);
-    expect(crm.task.activity).not.toHaveBeenCalled();
-    expect(crm.tasksToStages.setPending).not.toHaveBeenCalled();
-  });
-
-  it("reuses the private training task when its funnel budget changes", async () => {
-    const { service, social, crm, storeFunnels, request, messages } = setup();
-    const task = await crm.task.get();
-    const savedTasks = [task];
-    crm.task.openEmployeeTraining.mockImplementation(async () => {
-      const replacement = { ...task, id: randomUUID() };
-      savedTasks.push(replacement);
-      return replacement;
-    });
-    const link = { id: "link", crmModuleTaskId: task.id };
-    social.chatsToCrmModuleTasks.forThread.mockResolvedValue(link);
-    social.chatsToCrmModuleTasks.update.mockImplementation(async ({ data }) => {
-      Object.assign(link, data);
-    });
-    const activities: Array<{ id: string }> = [];
-    crm.task.activity.mockImplementation(async () => {
-      const event = { id: "event" };
-      activities.push(event);
-      return { event };
-    });
-    storeFunnels.trainingFunnel.mockResolvedValue({
-      id: "marketplace-funnel",
-      revision: 8,
-      kind: "individual-service",
-    });
-
-    const text = "What do you know about delivery?";
-    const message = await service.send({ ...request, text });
-
-    expect(savedTasks).toEqual([task]);
-    expect(link.crmModuleTaskId).toBe(task.id);
-    expect(messages).toEqual([message]);
-    expect(message).toMatchObject({ description: text });
-    expect(activities).toEqual([]);
-  });
-
-  it("rejects a task linked from a sibling employee thread", async () => {
-    const { service, social, crm, storeFunnels, request, messages } = setup();
-    storeFunnels.trainingFunnel.mockResolvedValue({
-      id: "marketplace-funnel",
-      revision: 8,
-    });
-    social.chatsToCrmModuleTasks.forThread.mockResolvedValue({
-      id: "link",
-      crmModuleTaskId: "task",
-    });
-    const task = await crm.task.get();
-    crm.task.get.mockResolvedValue({
-      ...task,
-      openingKey: `store-employee-training:${randomUUID()}:${task.funnelId}`,
-    });
-    const activities: Array<{ id: string }> = [];
-    crm.task.activity.mockImplementation(async () => {
-      const event = { id: "event" };
-      activities.push(event);
-      return { event };
-    });
+    const executions = await subject.workExecutions();
+    jest
+      .spyOn(executions, "dispatchDirectMessage")
+      .mockRejectedValueOnce(
+        new Error(
+          "Payment required. Insufficient available wallet balance to settle actual work",
+        ),
+      );
     await expect(
-      service.send({ ...request, text: "Что сейчас обсуждаем?" }),
-    ).rejects.toThrow("another conversation");
-    expect(messages).toEqual([]);
-    expect(activities).toEqual([]);
+      service.deliver(request.actorId, scope.subjectId, message.id),
+    ).rejects.toThrow("to settle actual work");
+    expect(messages).toEqual([message]);
+    await service.deliver(request.actorId, scope.subjectId, message.id);
+    expect(messages.map((m) => m.description)).toEqual([
+      "Объясни условия.",
+      "Ответ сотрудника",
+    ]);
+    expect(delivered).toEqual([messages[1].id]);
+  });
+
+  it("does not charge or publish if ownership was revoked before delivery", async () => {
+    const { service, subject, request, messages, payouts, delivered } = setup();
+    const message = await service.send({ ...request, text: "Есть новости?" });
+    subject.storeEmployees.requireDirectMessage.mockRejectedValueOnce(
+      new Error("Not Found error. Store employee conversation is unavailable"),
+    );
+    await service.deliver(request.actorId, scope.subjectId, message.id);
+    expect(messages).toEqual([message]);
+    expect(delivered).toEqual([]);
+    expect(payouts).toEqual([]);
   });
 });
 

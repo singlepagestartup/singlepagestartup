@@ -11,7 +11,6 @@ import { Component as AttributeKeyForm } from "@sps/social/frontend/component/sr
 import { Component as AttributeKeysToAttributes } from "@sps/social/relations/attribute-keys-to-attributes/frontend/component";
 import { Component as ChatForm } from "@sps/social/frontend/component/src/lib/admin-v2/overview/chat/admin-v2-form";
 import { Component as ChatsToActions } from "@sps/social/relations/chats-to-actions/frontend/component";
-import { Component as ChatsToCrmModuleTasks } from "@sps/social/relations/chats-to-crm-module-tasks/frontend/component";
 import { Component as ChatsToEcommerceModuleOrders } from "@sps/social/relations/chats-to-ecommerce-module-orders/frontend/component";
 import { Component as ChatsToFileStorageModuleFiles } from "@sps/social/relations/chats-to-file-storage-module-files/frontend/component";
 import { Component as ChatsToMessages } from "@sps/social/relations/chats-to-messages/frontend/component";
@@ -37,6 +36,7 @@ import { Component as SkillForm } from "@sps/social/frontend/component/src/lib/a
 import { Component as SkillsToKnowledgeModuleSources } from "@sps/social/relations/skills-to-knowledge-module-sources/frontend/component";
 import { Component as ThreadForm } from "@sps/social/frontend/component/src/lib/admin-v2/overview/thread/admin-v2-form";
 import { Component as ThreadsToActions } from "@sps/social/relations/threads-to-actions/frontend/component";
+import { Component as ThreadsToCrmModuleTasks } from "@sps/social/relations/threads-to-crm-module-tasks/frontend/component";
 import { Component as ThreadsToEcommerceModuleProducts } from "@sps/social/relations/threads-to-ecommerce-module-products/frontend/component";
 import { Component as ThreadsToMessages } from "@sps/social/relations/threads-to-messages/frontend/component";
 import { Component as WidgetForm } from "@sps/social/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
@@ -64,9 +64,6 @@ export const relationBindings = {
   }),
   "chats-to-actions": relationTable(ChatsToActions, {
     renderForm: relationForm(ChatsToActions),
-  }),
-  "chats-to-crm-module-tasks": relationTable(ChatsToCrmModuleTasks, {
-    renderForm: relationForm(ChatsToCrmModuleTasks),
   }),
   "chats-to-ecommerce-module-orders": relationTable(
     ChatsToEcommerceModuleOrders,
@@ -150,6 +147,9 @@ export const relationBindings = {
   ),
   "threads-to-actions": relationTable(ThreadsToActions, {
     renderForm: relationForm(ThreadsToActions),
+  }),
+  "threads-to-crm-module-tasks": relationTable(ThreadsToCrmModuleTasks, {
+    renderForm: relationForm(ThreadsToCrmModuleTasks),
   }),
   "threads-to-ecommerce-module-products": relationTable(
     ThreadsToEcommerceModuleProducts,

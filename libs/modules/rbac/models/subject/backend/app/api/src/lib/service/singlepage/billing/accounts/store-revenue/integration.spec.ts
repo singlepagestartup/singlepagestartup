@@ -79,9 +79,7 @@ it("creates a revenue account without granting the creator personal access per s
         },
       });
 
-      const personal = await billing.wallet.create({
-        data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
-      });
+      const personal = await billing.wallet.createWithCurrencies([currency.id]);
       fixtureWalletIds.push(personal.id);
       await owners.create({
         data: {
@@ -188,11 +186,8 @@ it("creates a revenue account without granting the creator personal access per s
       expect(await owners.defaultWallet(owner.id)).toBe(personal.id);
       expect(await owners.forWallet(firstWalletId)).toBeUndefined();
       expect(
-        await billing.wallet.findById({ id: firstWalletId }),
-      ).toMatchObject({
-        currencyMode: "single",
-        allowedCurrencyIds: [currency.id],
-      });
+        await billing.wallet.findByIdStatement({ id: firstWalletId }),
+      ).toMatchObject({ balances: [{ currencyId: currency.id, total: "0" }] });
       await expect(
         list.execute(owner.id, {
           storeId: first.id,

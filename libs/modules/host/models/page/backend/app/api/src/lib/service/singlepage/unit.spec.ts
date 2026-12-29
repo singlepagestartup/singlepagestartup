@@ -769,8 +769,7 @@ it("uses the indexable Page masks for the IndexNow URL selection", async () => {
     .mocked(service.routing.enumerate)
     .mockRejectedValue(new Error("offline"));
 
-  const result = await service.indexing.execute({
-    action: "pages",
+  const result = await service.indexingPages.execute({
     query: "",
     offset: 0,
   });

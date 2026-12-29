@@ -2,6 +2,7 @@ import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/
 import { Component as Loading } from "./loading";
 import { Component as ButtonDefault } from "./button-default";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminForm } from "./admin/form";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminTable } from "./admin/table";
@@ -20,6 +21,7 @@ export const variants = {
   loading: Loading,
   "button-default": ButtonDefault,
   find: Find,
+  "find-by-id": FindById,
   "admin-form": AdminForm,
   "admin-table-row": AdminTableRow,
   "admin-table": AdminTable,

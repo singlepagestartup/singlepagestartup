@@ -1,7 +1,20 @@
+import { Handler as EcommerceModuleStoreFindByIdProductFind } from "../startup/ecommerce-module/store/id/product/find";
+import { Handler as EcommerceModuleStoreFindByIdProductFindById } from "../startup/ecommerce-module/store/id/product/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdProductCreate } from "../startup/ecommerce-module/store/id/product/create";
+import { Handler as EcommerceModuleStoreFindByIdProductFindByIdUpdate } from "../startup/ecommerce-module/store/id/product/find-by-id/update";
+import { Handler as EcommerceModuleStoreFindByIdProductFindByIdImageCreate } from "../startup/ecommerce-module/store/id/product/find-by-id/image/create";
+import { Handler as EcommerceModuleStoreFindByIdProductFindByIdOfferCreate } from "../startup/ecommerce-module/store/id/product/find-by-id/offer/create";
+import { Handler as EcommerceModuleStoreFindByIdCurrencyFind } from "../startup/ecommerce-module/store/id/currency/find";
+import { Handler as EcommerceModuleStoreFindByIdDirectoryFind } from "../startup/ecommerce-module/store/id/directory/find";
+import { Handler as EcommerceModuleStoreFindByIdDirectoryFindById } from "../startup/ecommerce-module/store/id/directory/find-by-id";
+import { Handler as EcommerceModuleStoreFindByIdDirectoryCreate } from "../startup/ecommerce-module/store/id/directory/create";
+import { Handler as EcommerceModuleStoreFindByIdDirectoryFindByIdUpdate } from "../startup/ecommerce-module/store/id/directory/find-by-id/update";
 import { Handler as EcommerceModuleStoreFind } from "../startup/ecommerce-module/store/find";
 import { Handler as EcommerceModuleStoreFindById } from "../startup/ecommerce-module/store/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskOptions } from "../startup/ecommerce-module/store/id/crm-module/task-options";
-import { Handler as EcommerceModuleStoreFindByIdOverview } from "../startup/ecommerce-module/store/id/overview";
+import { Handler as EcommerceModuleStoreFindByIdProductCount } from "../startup/ecommerce-module/store/id/product-count";
+import { Handler as EcommerceModuleStoreFindByIdOrderCount } from "../startup/ecommerce-module/store/id/order-count";
+import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskCount } from "../startup/ecommerce-module/store/id/crm-module/task-count";
 import { Handler as EcommerceModuleStoreFindByIdOrderFind } from "../startup/ecommerce-module/store/id/order/find";
 import { Handler as EcommerceModuleStoreFindByIdOrderFindById } from "../startup/ecommerce-module/store/id/order/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdCustomerFind } from "../startup/ecommerce-module/store/id/customer/find";
@@ -63,7 +76,11 @@ import { Handler as PublicationCreateWidget } from "../startup/blog/article/publ
 import { Handler as PublicationUpdateWidget } from "../startup/blog/article/publications/update-widget";
 import { Handler as PublicationFile } from "../startup/blog/article/publications/file";
 import { Handler as AuthorPublicationProducts } from "../startup/ecommerce-module/publication-products";
-import { Handler as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
+import { Handler as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog/article/private-files/find";
+import { Handler as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog/article/private-files/create";
+import { Handler as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog/article/private-files/find-by-id/role/create";
+import { Handler as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog/article/private-files/find-by-id/role/find-by-id/delete";
+
 import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
 import { Handler as ProtectedFile } from "../startup/protected-file";
 import { Handler as OrderPaymentProvider } from "../startup/ecommerce-module/order/payment-intent/provider";
@@ -118,11 +135,8 @@ import { Handler as StorefrontOrderRecommendation } from "../startup/ecommerce-m
 import { Handler as StorefrontDialogOrder } from "../startup/ecommerce-module/storefront/order-reply";
 import { Handler as StorefrontResume } from "../startup/ecommerce-module/storefront/resume";
 import { Handler as StorefrontExit } from "../startup/ecommerce-module/storefront/exit";
-import { Handler as CatalogOfferCompose } from "../startup/ecommerce-module/catalog/offer/compose";
 import { Handler as CatalogAttributeSet } from "../startup/ecommerce-module/catalog/attribute/set";
 import { Handler as CatalogContext } from "../startup/ecommerce-module/catalog/context";
-import { Handler as StoreCatalogDirectories } from "../startup/ecommerce-module/catalog/directories";
-import { Handler as StoreProducts } from "../startup/ecommerce-module/product/store-management";
 import { Handler as BlogArticleCreate } from "../startup/blog/article/create";
 import { Handler as FreezeSubscriptionPeriod } from "../startup/ecommerce-module/order/freeze-subscription-period";
 import { Handler as SubjectProfileAvatarUpdate } from "../startup/social-module/profile/find-by-id/avatar/update";
@@ -277,6 +291,7 @@ import { Handler as Wallets } from "../startup/billing-module/wallet/find";
 import { Handler as CreateWallet } from "../startup/billing-module/wallet/create";
 import { Handler as StoreWallets } from "../startup/ecommerce-module/store/id/billing-module/wallet/find";
 import { Handler as StoreWalletAssignments } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/find";
+import { Handler as StoreWalletOptions } from "../startup/ecommerce-module/store/id/billing-module/wallet/options";
 import { Handler as CreateStoreRevenueAccount } from "../startup/ecommerce-module/store/id/billing-module/revenue-account/create";
 import { Handler as AssignStoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/create";
 import { Handler as EndStoreWalletAssignment } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/id/end";
@@ -284,30 +299,27 @@ import { Handler as PublishOfferPrice } from "../startup/ecommerce-module/store/
 import { Handler as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Handler as Wallet } from "../startup/billing-module/wallet/find-by-id";
 import { Handler as WalletHistory } from "../startup/billing-module/wallet/id/history";
+import { Handler as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Handler as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
+import { Handler as UpdateWalletTitle } from "../startup/billing-module/wallet/id/title/update";
 import { Handler as StartWalletServicing } from "../startup/billing-module/wallet/id/servicing/start";
 import { Handler as EndWalletServicing } from "../startup/billing-module/wallet/id/servicing/id/end";
 import { Handler as QuoteWalletTransfer } from "../startup/billing-module/wallet/id/transfer/quote";
 import { Handler as ConfirmWalletTransfer } from "../startup/billing-module/wallet/id/transfer/confirm";
 import { Handler as QuoteWalletExchange } from "../startup/billing-module/wallet/id/exchange/quote";
 import { Handler as ConfirmWalletExchange } from "../startup/billing-module/wallet/id/exchange/confirm";
-import { Handler as QuoteWalletFunding } from "../startup/billing-module/wallet/id/store-funding/id/quote";
-import { Handler as ConfirmWalletFunding } from "../startup/billing-module/wallet/id/store-funding/id/confirm";
 import { Handler as PrepareWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/prepare";
 import { Handler as ConfirmWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/confirm";
 import { Handler as StoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet/find-by-id";
+import { Handler as StoreWalletTransferOffers } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer-offers";
 import { Handler as StoreWalletHistory } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/history";
+import { Handler as StoreWalletTransferRecipientFindById } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Handler as UpdateStoreWalletCurrencyPolicy } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/currency-policy/update";
+import { Handler as UpdateStoreWalletTitle } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/title/update";
 import { Handler as StartStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/start";
 import { Handler as EndStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/id/end";
 import { Handler as QuoteStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/quote";
 import { Handler as ConfirmStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/confirm";
-import { Handler as QuoteStoreWalletExchange } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/exchange/quote";
-import { Handler as ConfirmStoreWalletExchange } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/exchange/confirm";
-import { Handler as QuoteStoreWalletFunding } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/store-funding/id/quote";
-import { Handler as ConfirmStoreWalletFunding } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/store-funding/id/confirm";
-import { Handler as QuoteStoreWalletPayout } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/payout/quote";
-import { Handler as ConfirmStoreWalletPayout } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/payout/confirm";
 import { Handler as PrepareStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/prepare";
 import { Handler as ConfirmStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/confirm";
 import { Handler as CheckoutWalletOptions } from "../startup/ecommerce-module/order/id/wallet-option";
@@ -335,7 +347,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   constructor(@inject(DI.IService) service: Service) {
     super(service);
     this.service = service;
-    const personalProfileOwner = new RequestProfileSubjectIdOwner().init({
+    const profileOwner = new RequestProfileSubjectIdOwner(this.service);
+    const personalProfileOwner = profileOwner.init({
       requireJwt: true,
       personalProfileOnly: true,
       activeSubjectId: (token) =>
@@ -532,6 +545,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     );
     const catalogAccess = new RequestCatalogResource();
     const catalog = this.service.ecommerceCatalog;
+    const catalogReader = resource.init((actorId, storeId) =>
+      this.service.storeProducts.storeAccess(actorId, storeId),
+    );
+    const catalogOfferProduct = resource.init(
+      (actorId, storeId, productId) =>
+        catalog.assertProductSupportsNewOffer(actorId, storeId, productId),
+      "productId",
+    );
     const catalogStoreOwner = catalogAccess.init(
       (actorId, storeId) => catalog.assertOwner(actorId, "store", storeId),
       "storeId",
@@ -627,7 +648,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       storeAccess.taskAccess(actorId, storeId),
     );
     const storeOwner = resource.init((actorId, storeId) =>
-      this.service.storeEmployees.assertManager(actorId, storeId),
+      storeAccess.assertOwner(actorId, storeId),
     );
     const storeEmployee = resource.init(
       (actorId, storeId, subjectId) =>
@@ -665,7 +686,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       activeSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
     });
-    const chatProfileOwner = new RequestProfileSubjectIdOwner().init({
+    const chatProfileOwner = profileOwner.init({
       activeProfileOnly: true,
       activeSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
@@ -681,7 +702,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     ).init();
     const modelFavoritesPath =
       "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/openrouter/model-favorites";
-    const authenticatedProfileOwner = new RequestProfileSubjectIdOwner().init({
+    const authenticatedProfileOwner = profileOwner.init({
       activeProfileOnly: true,
       requireJwt: true,
       activeSubjectId: (token) =>
@@ -952,10 +973,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "PATCH",
         path: "/:id/stores/:storeId/customer-work/tasks/:taskId/notes/:sourceId",
+        middlewares: [customerSession, customerTask],
         handler: (c: Context) =>
           new BuyerUpdateCustomerWorkNote(this.service).execute(c),
       },
-      // The app registers middleware by path for every method. Bind each shared chain once.
       {
         method: "GET",
         path: "/:id/billing-module/wallets",
@@ -966,6 +987,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/:id/billing-module/wallets",
+        middlewares: [signedInSubject],
         handler: (c: Context) =>
           new CreateWallet(this.service.billingModuleWalletCreate).execute(c),
       },
@@ -989,6 +1011,15 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           ).execute(c),
       },
       {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallet-options",
+        middlewares: [signedInSubject, owner],
+        handler: (c: Context) =>
+          new StoreWalletOptions(
+            this.service.ecommerceModuleStoreIdBillingModuleWalletOptions,
+          ).execute(c),
+      },
+      {
         method: "POST",
         path: "/:id/ecommerce-module/stores/:storeId/billing-module/revenue-accounts",
         middlewares: [signedInSubject, owner],
@@ -1001,6 +1032,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallet-assignments",
+        middlewares: [signedInSubject, owner],
         handler: (c: Context) =>
           new AssignStoreWallet(
             this.service
@@ -1052,12 +1084,30 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           ),
       },
       {
+        method: "GET",
+        path: "/:id/billing-module/wallets/:walletId/transfer-recipients/:recipientWalletId",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new WalletTransferRecipientFindById(
+            this.service.billingModuleWalletIdTransferRecipientFindById,
+          ).execute(c),
+      },
+      {
         method: "PATCH",
         path: "/:id/billing-module/wallets/:walletId/currency-policy",
         middlewares: [signedInSubject, personal],
         handler: (c: Context) =>
           new UpdateWalletCurrencyPolicy(
             this.service.billingModuleWalletIdCurrencyPolicyUpdate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/billing-module/wallets/:walletId/title",
+        middlewares: [signedInSubject, personal],
+        handler: (c: Context) =>
+          new UpdateWalletTitle(
+            this.service.billingModuleWalletIdTitleUpdate,
           ).execute(c),
       },
       {
@@ -1116,24 +1166,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: "/:id/billing-module/wallets/:walletId/store-funding/:fundingStoreId/quote",
-        middlewares: [signedInSubject, personal],
-        handler: (c: Context) =>
-          new QuoteWalletFunding(
-            this.service.billingModuleWalletIdStoreFundingIdQuote,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/billing-module/wallets/:walletId/store-funding/:fundingStoreId/confirm",
-        middlewares: [signedInSubject, personal],
-        handler: (c: Context) =>
-          new ConfirmWalletFunding(
-            this.service.billingModuleWalletIdStoreFundingIdConfirm,
-          ).execute(c),
-      },
-      {
-        method: "POST",
         path: "/:id/billing-module/wallets/:walletId/orders/:orderId/payments/prepare",
         middlewares: [signedInSubject, personal, buyer],
         handler: (c: Context) =>
@@ -1161,11 +1193,31 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/transfer-offers",
+        middlewares: [signedInSubject, settlement],
+        handler: (c: Context) =>
+          new StoreWalletTransferOffers(
+            this.service
+              .ecommerceModuleStoreIdBillingModuleWalletFindByIdTransferOfferFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
         path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/history",
         middlewares: [signedInSubject, settlement],
         handler: (c: Context) =>
           new StoreWalletHistory(
             this.service.ecommerceModuleStoreIdBillingModuleWalletIdHistory,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/transfer-recipients/:recipientWalletId",
+        middlewares: [signedInSubject, settlement],
+        handler: (c: Context) =>
+          new StoreWalletTransferRecipientFindById(
+            this.service
+              .ecommerceModuleStoreIdBillingModuleWalletIdTransferRecipientFindById,
           ).execute(c),
       },
       {
@@ -1176,6 +1228,15 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new UpdateStoreWalletCurrencyPolicy(
             this.service
               .ecommerceModuleStoreIdBillingModuleWalletIdCurrencyPolicyUpdate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/title",
+        middlewares: [signedInSubject, settlement],
+        handler: (c: Context) =>
+          new UpdateStoreWalletTitle(
+            this.service.ecommerceModuleStoreIdBillingModuleWalletIdTitleUpdate,
           ).execute(c),
       },
       {
@@ -1216,65 +1277,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new ConfirmStoreWalletTransfer(
             this.service
               .ecommerceModuleStoreIdBillingModuleWalletIdTransferConfirm,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/exchanges/quote",
-        middlewares: [signedInSubject, settlement],
-        handler: (c: Context) =>
-          new QuoteStoreWalletExchange(
-            this.service
-              .ecommerceModuleStoreIdBillingModuleWalletIdExchangeQuote,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/exchanges/confirm",
-        middlewares: [signedInSubject, settlement],
-        handler: (c: Context) =>
-          new ConfirmStoreWalletExchange(
-            this.service
-              .ecommerceModuleStoreIdBillingModuleWalletIdExchangeConfirm,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/store-funding/:fundingStoreId/quote",
-        middlewares: [signedInSubject, settlement],
-        handler: (c: Context) =>
-          new QuoteStoreWalletFunding(
-            this.service
-              .ecommerceModuleStoreIdBillingModuleWalletIdStoreFundingIdQuote,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/store-funding/:fundingStoreId/confirm",
-        middlewares: [signedInSubject, settlement],
-        handler: (c: Context) =>
-          new ConfirmStoreWalletFunding(
-            this.service
-              .ecommerceModuleStoreIdBillingModuleWalletIdStoreFundingIdConfirm,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/payouts/quote",
-        middlewares: [signedInSubject, settlement],
-        handler: (c: Context) =>
-          new QuoteStoreWalletPayout(
-            this.service.ecommerceModuleStoreIdBillingModuleWalletIdPayoutQuote,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId/payouts/confirm",
-        middlewares: [signedInSubject, settlement],
-        handler: (c: Context) =>
-          new ConfirmStoreWalletPayout(
-            this.service
-              .ecommerceModuleStoreIdBillingModuleWalletIdPayoutConfirm,
           ).execute(c),
       },
       {
@@ -1380,11 +1382,128 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/:id/ecommerce-module/stores/:storeId/overview",
+        path: "/:id/ecommerce-module/stores/:storeId/product-count",
         middlewares: [signedInSubject, storeManager],
         handler: (c: Context) =>
-          new EcommerceModuleStoreFindByIdOverview(
-            this.service.ecommerceModuleStoreFindByIdOverview,
+          new EcommerceModuleStoreFindByIdProductCount(
+            this.service.ecommerceModuleStoreFindByIdProductCount,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/order-count",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdOrderCount(
+            this.service.ecommerceModuleStoreFindByIdOrderCount,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/crm-module/task-count",
+        middlewares: [signedInSubject, storeManager],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCrmModuleTaskCount(
+            this.service.ecommerceModuleStoreFindByIdCrmModuleTaskCount,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/products",
+        middlewares: [signedInSubject, catalogReader],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdProductFind(
+            this.service.ecommerceModuleStoreFindByIdProductFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/products/:productId",
+        middlewares: [signedInSubject, catalogReader],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdProductFindById(
+            this.service.ecommerceModuleStoreFindByIdProductFindById,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/products",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdProductCreate(
+            this.service.ecommerceModuleStoreFindByIdProductCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/products/:productId",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdProductFindByIdUpdate(
+            this.service.ecommerceModuleStoreFindByIdProductFindByIdUpdate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/products/:productId/images",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdProductFindByIdImageCreate(
+            this.service.ecommerceModuleStoreFindByIdProductFindByIdImageCreate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/products/:productId/offers",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogOfferProduct],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdProductFindByIdOfferCreate(
+            this.service.ecommerceModuleStoreFindByIdProductFindByIdOfferCreate,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/currencies",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdCurrencyFind(
+            this.service.ecommerceModuleStoreFindByIdCurrencyFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/directories/:kind",
+        middlewares: [signedInSubject, catalogReader],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdDirectoryFind(
+            this.service.ecommerceModuleStoreFindByIdDirectoryFind,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/ecommerce-module/stores/:storeId/directories/:kind/:recordId",
+        middlewares: [signedInSubject, catalogReader],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdDirectoryFindById(
+            this.service.ecommerceModuleStoreFindByIdDirectoryFindById,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/directories/:kind",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdDirectoryCreate(
+            this.service.ecommerceModuleStoreFindByIdDirectoryCreate,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/ecommerce-module/stores/:storeId/directories/:kind/:recordId",
+        middlewares: [signedInSubject, catalogStoreOwner],
+        handler: (c: Context) =>
+          new EcommerceModuleStoreFindByIdDirectoryFindByIdUpdate(
+            this.service.ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -1519,6 +1638,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "HEAD",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId/messages/:messageId/attachments/:attachmentId",
+        middlewares: [signedInSubject, storeStaff, storeTask],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById(
             this.service
@@ -1538,6 +1658,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "HEAD",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/tasks/:taskId/social-module/chats/:chatId/threads/:threadId/artifacts/:artifactId",
+        middlewares: [signedInSubject, storeStaff, storeTask],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById(
             this.service
@@ -1547,7 +1668,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/:id/ecommerce-module/stores/:storeId/employees",
-        middlewares: [storeOwner],
+        middlewares: [signedInSubject, storeOwner],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdEmployeeCreate(
             this.service.ecommerceModuleStoreFindByIdEmployeeCreate,
@@ -1634,6 +1755,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels",
+        middlewares: [signedInSubject, storeOwner],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleFunnelCreate(
             this.service.ecommerceModuleStoreFindByIdCrmModuleFunnelCreate,
@@ -1642,7 +1764,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "PATCH",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/settings",
-        middlewares: [signedInSubject, storeManager, storeFunnel],
+        middlewares: [signedInSubject, storeOwner, storeFunnel],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate(
             this.service
@@ -1652,7 +1774,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages",
-        middlewares: [signedInSubject, storeManager, storeFunnel],
+        middlewares: [signedInSubject, storeOwner, storeFunnel],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate(
             this.service
@@ -1662,7 +1784,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "PATCH",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages/:stageId",
-        middlewares: [signedInSubject, storeManager, storeStage],
+        middlewares: [signedInSubject, storeOwner, storeStage],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate(
             this.service
@@ -1672,7 +1794,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "PATCH",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages/:stageId/position",
-        middlewares: [signedInSubject, storeManager, storeStage],
+        middlewares: [signedInSubject, storeOwner, storeStage],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate(
             this.service
@@ -1682,6 +1804,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "DELETE",
         path: "/:id/ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages/:stageId",
+        middlewares: [signedInSubject, storeOwner, storeStage],
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete(
             this.service
@@ -1851,7 +1974,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject],
         handler: (c: Context) =>
           new CatalogStoreCreate(
-            this.service.ecommerceModuleCatalogStoreCreate,
+            this.service.ecommerceModuleStoreCreate,
           ).execute(c),
       },
       {
@@ -1860,7 +1983,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner],
         handler: (c: Context) =>
           new CatalogStoreUpdate(
-            this.service.ecommerceModuleCatalogStoreUpdate,
+            this.service.ecommerceModuleStoreFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -1869,7 +1992,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner],
         handler: (c: Context) =>
           new CatalogStoreDelete(
-            this.service.ecommerceModuleCatalogStoreDelete,
+            this.service.ecommerceModuleStoreFindByIdDelete,
           ).execute(c),
       },
       {
@@ -1896,7 +2019,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner],
         handler: (c: Context) =>
           new CatalogOfferCreate(
-            this.service.ecommerceModuleCatalogOfferCreate,
+            this.service.ecommerceModuleStoreFindByIdOfferCreate,
           ).execute(c),
       },
       {
@@ -1905,7 +2028,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
         handler: (c: Context) =>
           new CatalogOfferUpdate(
-            this.service.ecommerceModuleCatalogOfferUpdate,
+            this.service.ecommerceModuleStoreFindByIdOfferFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -1914,7 +2037,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
         handler: (c: Context) =>
           new CatalogOfferDelete(
-            this.service.ecommerceModuleCatalogOfferDelete,
+            this.service.ecommerceModuleStoreFindByIdOfferFindByIdDelete,
           ).execute(c),
       },
       {
@@ -1923,7 +2046,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
         handler: (c: Context) =>
           new CatalogOfferLinkCreate(
-            this.service.ecommerceModuleCatalogOfferLinkCreate,
+            this.service.ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate,
           ).execute(c),
       },
       {
@@ -1937,7 +2060,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogOfferLinkUpdate(
-            this.service.ecommerceModuleCatalogOfferLinkUpdate,
+            this.service
+              .ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -1951,7 +2075,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogOfferLinkDelete(
-            this.service.ecommerceModuleCatalogOfferLinkDelete,
+            this.service
+              .ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete,
           ).execute(c),
       },
       {
@@ -1964,7 +2089,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeUpdate(
-            this.service.ecommerceModuleCatalogAttributeUpdate,
+            this.service.ecommerceModuleStoreFindByIdAttributeFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -1977,7 +2102,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeDelete(
-            this.service.ecommerceModuleCatalogAttributeDelete,
+            this.service.ecommerceModuleStoreFindByIdAttributeFindByIdDelete,
           ).execute(c),
       },
       {
@@ -1986,7 +2111,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner],
         handler: (c: Context) =>
           new CatalogStoreAttributeCreate(
-            this.service.ecommerceModuleCatalogStoreAttributeCreate,
+            this.service.ecommerceModuleStoreFindByIdAttributeLinkCreate,
           ).execute(c),
       },
       {
@@ -1999,7 +2124,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogStoreAttributeUpdate(
-            this.service.ecommerceModuleCatalogStoreAttributeUpdate,
+            this.service
+              .ecommerceModuleStoreFindByIdAttributeLinkFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -2012,7 +2138,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogStoreAttributeDelete(
-            this.service.ecommerceModuleCatalogStoreAttributeDelete,
+            this.service
+              .ecommerceModuleStoreFindByIdAttributeLinkFindByIdDelete,
           ).execute(c),
       },
       {
@@ -2021,7 +2148,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner, catalogStoreProduct],
         handler: (c: Context) =>
           new CatalogProductAttributeCreate(
-            this.service.ecommerceModuleCatalogProductAttributeCreate,
+            this.service
+              .ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreate,
           ).execute(c),
       },
       {
@@ -2035,7 +2163,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogProductAttributeUpdate(
-            this.service.ecommerceModuleCatalogProductAttributeUpdate,
+            this.service
+              .ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -2049,7 +2178,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogProductAttributeDelete(
-            this.service.ecommerceModuleCatalogProductAttributeDelete,
+            this.service
+              .ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDelete,
           ).execute(c),
       },
       {
@@ -2058,7 +2188,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
         handler: (c: Context) =>
           new CatalogOfferAttributeCreate(
-            this.service.ecommerceModuleCatalogOfferAttributeCreate,
+            this.service
+              .ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreate,
           ).execute(c),
       },
       {
@@ -2072,7 +2203,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogOfferAttributeUpdate(
-            this.service.ecommerceModuleCatalogOfferAttributeUpdate,
+            this.service
+              .ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -2086,7 +2218,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogOfferAttributeDelete(
-            this.service.ecommerceModuleCatalogOfferAttributeDelete,
+            this.service
+              .ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDelete,
           ).execute(c),
       },
       {
@@ -2099,7 +2232,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeKeyLinkCreate(
-            this.service.ecommerceModuleCatalogAttributeKeyLinkCreate,
+            this.service.ecommerceModuleStoreFindByIdAttributeFindByIdKeyCreate,
           ).execute(c),
       },
       {
@@ -2113,7 +2246,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeKeyLinkUpdate(
-            this.service.ecommerceModuleCatalogAttributeKeyLinkUpdate,
+            this.service
+              .ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -2127,7 +2261,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeKeyLinkDelete(
-            this.service.ecommerceModuleCatalogAttributeKeyLinkDelete,
+            this.service
+              .ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDelete,
           ).execute(c),
       },
       {
@@ -2140,7 +2275,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeCurrencyCreate(
-            this.service.ecommerceModuleCatalogAttributeCurrencyCreate,
+            this.service
+              .ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreate,
           ).execute(c),
       },
       {
@@ -2154,7 +2290,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeCurrencyUpdate(
-            this.service.ecommerceModuleCatalogAttributeCurrencyUpdate,
+            this.service
+              .ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate,
           ).execute(c),
       },
       {
@@ -2168,7 +2305,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
         handler: (c: Context) =>
           new CatalogAttributeCurrencyDelete(
-            this.service.ecommerceModuleCatalogAttributeCurrencyDelete,
+            this.service
+              .ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete,
           ).execute(c),
       },
       {
@@ -2187,63 +2325,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new CatalogAttributeSet(
             this.service.ecommerceModuleCatalogAttributeSet,
           ).execute(c),
-        middlewares: [signedInSubject],
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/offers",
-        handler: (c: Context) =>
-          new CatalogOfferCompose(
-            this.service.ecommerceModuleCatalogOfferCompose,
-          ).execute(c),
-        middlewares: [signedInSubject],
-      },
-      ...(["GET", "PATCH"] as const).map((method) => ({
-        method,
-        path: "/:id/ecommerce-module/stores/:storeId/directories/:kind/:recordId",
-        handler: (c: Context) =>
-          new StoreCatalogDirectories(
-            this.service.storeCatalogDirectories,
-          ).execute(c),
-        middlewares: [signedInSubject],
-      })),
-      ...(["GET", "POST"] as const).map((method) => ({
-        method,
-        path: "/:id/ecommerce-module/stores/:storeId/directories/:kind",
-        handler: (c: Context) =>
-          new StoreCatalogDirectories(
-            this.service.storeCatalogDirectories,
-          ).execute(c),
-        middlewares: [signedInSubject],
-      })),
-      {
-        method: "GET",
-        path: "/:id/ecommerce-module/stores/:storeId/products",
-        handler: (c) =>
-          new StoreProducts(this.service.storeProducts, "list").execute(c),
-        middlewares: [signedInSubject],
-      },
-      {
-        method: "GET",
-        path: "/:id/ecommerce-module/stores/:storeId/products/:productId",
-        handler: (c) =>
-          new StoreProducts(this.service.storeProducts, "detail").execute(c),
-        middlewares: [signedInSubject],
-      },
-      {
-        method: "PATCH",
-        path: "/:id/ecommerce-module/stores/:storeId/products/:productId",
-        handler: (c) =>
-          new StoreProducts(this.service.storeProducts, "update").execute(c),
-        middlewares: [signedInSubject],
-      },
-      {
-        method: "POST",
-        path: "/:id/ecommerce-module/stores/:storeId/products/:productId/images",
-        handler: (c) =>
-          new StoreProducts(this.service.storeProducts, "upload-image").execute(
-            c,
-          ),
         middlewares: [signedInSubject],
       },
       {
@@ -2370,8 +2451,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/blog-module/articles/:articleId/private-files",
         handler: (c) =>
-          new BlogArticlePrivateFiles(
-            this.service.blogArticlePrivateFiles,
+          new BlogModuleArticleFindByIdPrivateFileFind(
+            this.service.blogModuleArticleFindByIdPrivateFileFind,
           ).execute(c),
         middlewares: [authenticatedAdmin],
       },
@@ -2379,13 +2460,32 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/blog-module/articles/:articleId/private-files",
         handler: (c) =>
-          new BlogArticlePrivateFiles(
-            this.service.blogArticlePrivateFiles,
+          new BlogModuleArticleFindByIdPrivateFileCreate(
+            this.service.blogModuleArticleFindByIdPrivateFileCreate,
           ).execute(c),
         middlewares: [
           authenticatedAdmin,
           new RequestBodyFitsUploadLimit().init(),
         ],
+      },
+      {
+        method: "POST",
+        path: "/blog-module/articles/:articleId/private-files/:fileId/roles/:roleId",
+        handler: (c) =>
+          new BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
+            this.service.blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate,
+          ).execute(c),
+        middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "DELETE",
+        path: "/blog-module/articles/:articleId/private-files/:fileId/roles/:roleId",
+        handler: (c) =>
+          new BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete(
+            this.service
+              .blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete,
+          ).execute(c),
+        middlewares: [authenticatedAdmin],
       },
       {
         method: "POST",
@@ -2814,7 +2914,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats",
         handler: this.socialModuleProfileFindByIdChatFind,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [profileOwner.init()],
       },
       {
         method: "GET",
@@ -3182,7 +3282,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/mcp/servers",
         handler: this.socialModuleProfileFindByIdMcpServerFind,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [profileOwner.init()],
       },
       {
         method: "GET",
@@ -3239,7 +3339,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats",
         handler: this.socialModuleProfileFindByIdChatCreate,
-        middlewares: [new RequestProfileSubjectIdOwner().init()],
+        middlewares: [personalProfileOwner],
       },
       {
         method: "DELETE",

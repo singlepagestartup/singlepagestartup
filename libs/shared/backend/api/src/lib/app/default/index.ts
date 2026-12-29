@@ -11,9 +11,10 @@ import type { IApp, IAppRouteDescription } from "./interface";
 export type { IApp, IAppRouteDescription } from "./interface";
 
 @injectable()
-export class App<SCHEMA extends Record<string, unknown>>
-  implements IApp<Env, SCHEMA>
-{
+export class App<SCHEMA extends Record<string, unknown>> implements IApp<
+  Env,
+  SCHEMA
+> {
   hono: Hono<Env>;
   controller: IController<SCHEMA>;
   exceptionFilter: IExceptionFilter;
@@ -55,14 +56,10 @@ export class App<SCHEMA extends Record<string, unknown>>
   }
 
   useRoutes() {
-    this.controller.httpRoutes.forEach((route) => {
-      if (route.middlewares) {
-        route.middlewares.forEach((middleware) => {
-          this.hono.use(route.path, middleware);
-        });
-      }
-
-      this.hono.on(route.method, route.path, route.handler);
-    });
+    const routes = this.controller.httpRoutes;
+    for (const { method, path, middlewares = [], handler } of routes) {
+      const [first, ...rest] = [...middlewares, handler];
+      this.hono.on(method, path, first, ...rest);
+    }
   }
 }

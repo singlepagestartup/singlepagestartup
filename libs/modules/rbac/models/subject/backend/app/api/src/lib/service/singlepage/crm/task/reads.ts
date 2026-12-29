@@ -51,10 +51,12 @@ export class Service {
       profileChat: subject.modules.social.profilesToChats.readProjection(
         "profile_chat_records",
       ),
-      chatTask:
-        subject.modules.social.chatsToCrmModuleTasks.readProjection(
-          "chat_task_records",
-        ),
+      chatThread: subject.modules.social.chatsToThreads.readProjection(
+        "chat_thread_records",
+      ),
+      threadTask: subject.modules.social.threadsToCrmModuleTasks.readProjection(
+        "thread_task_records",
+      ),
       chatMessage: subject.modules.social.chatsToMessages.readProjection(
         "chat_message_records",
       ),
@@ -202,7 +204,8 @@ export class Service {
       this.sources.subjectTask.track(subjectFilter),
       this.sources.subjectProfile.track(subjectFilter),
       this.sources.profileChat.track(),
-      this.sources.chatTask.track(),
+      this.sources.chatThread.track(),
+      this.sources.threadTask.track(),
       this.sources.crmTask.track(),
     ]);
     const assigned = this.subject.readQueries
@@ -225,7 +228,7 @@ export class Service {
         ),
       );
     const invited = this.subject.readQueries
-      .select({ id: this.sources.chatTask.records.crmModuleTaskId })
+      .select({ id: this.sources.threadTask.records.crmModuleTaskId })
       .from(this.sources.subjectProfile.records)
       .innerJoin(
         this.sources.profileChat.records,
@@ -237,11 +240,18 @@ export class Service {
         ),
       )
       .innerJoin(
-        this.sources.chatTask.records,
+        this.sources.chatThread.records,
+        eq(
+          this.sources.chatThread.records.chatId,
+          this.sources.profileChat.records.chatId,
+        ),
+      )
+      .innerJoin(
+        this.sources.threadTask.records,
         and(
           eq(
-            this.sources.chatTask.records.chatId,
-            this.sources.profileChat.records.chatId,
+            this.sources.threadTask.records.threadId,
+            this.sources.chatThread.records.threadId,
           ),
         ),
       )
@@ -281,13 +291,13 @@ export class Service {
 
   private async trackCustomerMessages(taskIds: string[], customerId: string) {
     await Promise.all([
-      this.sources.chatTask.track({
+      this.sources.threadTask.track({
         and: [{ column: "crmModuleTaskId", method: "inArray", value: taskIds }],
       }),
       this.sources.subjectProfile.track({
         and: [{ column: "subjectId", method: "eq", value: customerId }],
       }),
-      this.sources.chatMessage.track(),
+      this.sources.threadMessage.track(),
       this.sources.message.track(),
       this.sources.profileMessage.track(),
     ]);
@@ -315,13 +325,13 @@ export class Service {
     // display timestamp cannot backdate a message into a previous waiting period.
     return this.subject.readQueries
       .selectDistinct({ id: this.sources.message.records.id })
-      .from(this.sources.chatTask.records)
+      .from(this.sources.threadTask.records)
       .innerJoin(
-        this.sources.chatMessage.records,
+        this.sources.threadMessage.records,
         and(
           eq(
-            this.sources.chatMessage.records.chatId,
-            this.sources.chatTask.records.chatId,
+            this.sources.threadMessage.records.threadId,
+            this.sources.threadTask.records.threadId,
           ),
         ),
       )
@@ -330,7 +340,7 @@ export class Service {
         and(
           eq(
             this.sources.message.records.id,
-            this.sources.chatMessage.records.messageId,
+            this.sources.threadMessage.records.messageId,
           ),
         ),
       )
@@ -375,7 +385,7 @@ export class Service {
       )
       .where(
         and(
-          eq(this.sources.chatTask.records.crmModuleTaskId, taskId),
+          eq(this.sources.threadTask.records.crmModuleTaskId, taskId),
           eq(this.sources.message.records.variant, "customer-work"),
           isNull(this.sources.message.records.workReplyKey),
           eq(
@@ -483,13 +493,13 @@ export class Service {
         id: this.sources.message.records.id,
         createdAt: this.sources.message.records.createdAt,
       })
-      .from(this.sources.chatTask.records)
+      .from(this.sources.threadTask.records)
       .innerJoin(
-        this.sources.chatMessage.records,
+        this.sources.threadMessage.records,
         and(
           eq(
-            this.sources.chatMessage.records.chatId,
-            this.sources.chatTask.records.chatId,
+            this.sources.threadMessage.records.threadId,
+            this.sources.threadTask.records.threadId,
           ),
         ),
       )
@@ -498,7 +508,7 @@ export class Service {
         and(
           eq(
             this.sources.message.records.id,
-            this.sources.chatMessage.records.messageId,
+            this.sources.threadMessage.records.messageId,
           ),
         ),
       )
@@ -522,7 +532,7 @@ export class Service {
       )
       .where(
         and(
-          inArray(this.sources.chatTask.records.crmModuleTaskId, taskIds),
+          inArray(this.sources.threadTask.records.crmModuleTaskId, taskIds),
           eq(this.sources.message.records.variant, "customer-work"),
           isNull(this.sources.message.records.workReplyKey),
           eq(this.sources.profileMessage.records.variant, "default"),

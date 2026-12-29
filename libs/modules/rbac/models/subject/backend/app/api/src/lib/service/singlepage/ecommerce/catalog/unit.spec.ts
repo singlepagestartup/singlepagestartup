@@ -1172,11 +1172,11 @@ describe("administrator-managed offers", () => {
     await expect(
       service.mutate(
         {
-          entity: "stores-to-products",
+          entity: "products",
           method: "PATCH",
-          id: offerId,
+          id: productId,
           subjectId: owner,
-          data: { settings: { walletDeposit: true } },
+          data: { kind: "deposit" },
         },
         save,
       ),
@@ -1185,10 +1185,9 @@ describe("administrator-managed offers", () => {
       service.createOffer({
         subjectId: owner,
         data: {
-          productId,
+          product: { title: { en: "Top up" }, kind: "deposit" },
           storeId,
           prices: [{ currencyId, amount: "0" }],
-          settings: { walletDeposit: true },
         },
       }),
     ).rejects.toThrow("require an administrator");
@@ -1198,7 +1197,7 @@ describe("administrator-managed offers", () => {
 
   test("only an administrator can change a wallet deposit product or its associations", async () => {
     const { service, tables } = setup();
-    tables["stores-to-products"][0].settings = { walletDeposit: true };
+    tables.products.find((row) => row.id === productId)!.kind = "deposit";
     const attributeId = randomUUID();
     tables.attributes.push({ id: attributeId, number: "3000" });
     tables["products-to-attributes"].push({
@@ -1232,7 +1231,7 @@ describe("administrator-managed offers", () => {
         entity: "stores-to-products",
         method: "PATCH",
         id: offerId,
-        data: { settings: { walletDeposit: false } },
+        data: { settings: { closedForNewOrders: true } },
         subjectId: owner,
       },
     ]) {
@@ -1259,7 +1258,7 @@ describe("administrator-managed offers", () => {
         entity: "stores-to-products",
         method: "PATCH",
         id: offerId,
-        data: { settings: { walletDeposit: false } },
+        data: { settings: { closedForNewOrders: true } },
         operator: true,
       },
       save,

@@ -45,7 +45,7 @@ it("filters a private support thread before paging the remaining discussions", a
           find: async ({ params }) =>
             params.filters.and[0].value.map((id: string) => ({ id })),
         },
-        chatsToCrmModuleTasks: { channels: async () => [] },
+        threadsToCrmModuleTasks: { channelBindings: async () => [] },
         threadsToEcommerceModuleProducts: { find: async () => [] },
       },
     },

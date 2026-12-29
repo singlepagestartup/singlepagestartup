@@ -15,14 +15,13 @@ const id = randomUUID(),
   orderId = randomUUID(),
   offerId = randomUUID(),
   assignmentId = randomUUID(),
-  currencyId = randomUUID(),
-  fundingStoreId = randomUUID();
+  currencyId = randomUUID();
 const subject = "/api/rbac/subjects/" + id;
 const store = subject + "/ecommerce-module/stores/" + storeId;
 const accounts = store + "/billing-module";
 const order = subject + "/ecommerce-module/orders/" + orderId;
 const sale = store + "/orders/" + orderId;
-const policy = { mode: "single", currencyIds: [currencyId] };
+const policy = { currencyIds: [currencyId] };
 const payment = {
   currencyId,
   operationKey: "checkout",
@@ -43,92 +42,125 @@ const options = { headers: { Authorization: "Bearer buyer" } };
 type Fields = Record<string, unknown>;
 type Example = [string, string, string, Fields?, Fields?];
 const examples: Example[] = [
-  ["wallets", "GET", subject + "/billing-module/wallets"],
+  ["billingModuleWalletFind", "GET", subject + "/billing-module/wallets"],
   [
-    "createWallet",
+    "billingModuleWalletCreate",
     "POST",
     subject + "/billing-module/wallets",
     {},
     { ...policy, title: "Everyday" },
   ],
-  ["storeWallets", "GET", accounts + "/wallets", { storeId }],
   [
-    "storeWalletAssignments",
+    "ecommerceModuleStoreFindByIdBillingModuleWalletFind",
     "GET",
-    accounts + "/wallet-assignments",
-    { storeId },
+    accounts + "/wallets",
+    { ecommerceModuleStoreId: storeId },
   ],
   [
-    "createStoreRevenueAccount",
+    "ecommerceModuleStoreFindByIdBillingModuleWalletOptions",
+    "GET",
+    accounts + "/wallet-options",
+    { ecommerceModuleStoreId: storeId },
+  ],
+  [
+    "ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFind",
+    "GET",
+    accounts + "/wallets/" + walletId + "/transfer-offers",
+    { ecommerceModuleStoreId: storeId, billingModuleWalletId: walletId },
+  ],
+  [
+    "ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFind",
+    "GET",
+    accounts + "/wallet-assignments",
+    { ecommerceModuleStoreId: storeId },
+  ],
+  [
+    "ecommerceModuleStoreFindByIdBillingModuleRevenueAccountCreate",
     "POST",
     accounts + "/revenue-accounts",
-    { storeId },
+    { ecommerceModuleStoreId: storeId },
     { currencyId },
   ],
   [
-    "assignStoreWallet",
+    "ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreate",
     "POST",
     accounts + "/wallet-assignments",
-    { storeId },
+    { ecommerceModuleStoreId: storeId },
     { walletId, role: "revenue", currencyId },
   ],
   [
-    "endStoreWalletAssignment",
+    "ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEnd",
     "PATCH",
     accounts + "/wallet-assignments/" + assignmentId + "/end",
-    { storeId, assignmentId },
+    {
+      ecommerceModuleStoreId: storeId,
+      billingModuleWalletAssignmentId: assignmentId,
+    },
     { walletId },
   ],
   [
-    "publishOfferPrice",
+    "ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate",
     "POST",
     store + "/offers/" + offerId + "/prices",
-    { storeId, offerId },
+    { ecommerceModuleStoreId: storeId, ecommerceModuleOfferId: offerId },
     { currencyId, fees: [], quoteSeconds: 60 },
   ],
   [
-    "offerPriceHistory",
+    "ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory",
     "GET",
     store + "/offers/" + offerId + "/price-history",
-    { storeId, offerId },
+    { ecommerceModuleStoreId: storeId, ecommerceModuleOfferId: offerId },
     { limit: 4 },
   ],
   [
-    "checkoutWalletOptions",
+    "ecommerceModuleOrderFindByIdWalletOptions",
     "GET",
     order + "/wallet-options",
-    { orderId },
+    { ecommerceModuleOrderId: orderId },
     { currencyId },
   ],
   [
-    "cancelSubscriptionRenewal",
+    "ecommerceModuleOrderFindByIdSubscriptionRenewalCancel",
     "POST",
     order + "/subscription-renewal/cancel",
-    { orderId },
+    { ecommerceModuleOrderId: orderId },
   ],
-  ["orderPayments", "GET", order + "/payments", { orderId }],
-  ["storeOrderPayments", "GET", sale + "/payments", { storeId, orderId }],
   [
-    "allocateOrderPayout",
+    "ecommerceModuleOrderFindByIdPaymentFind",
+    "GET",
+    order + "/payments",
+    { ecommerceModuleOrderId: orderId },
+  ],
+  [
+    "ecommerceModuleStoreFindByIdOrderFindByIdPaymentFind",
+    "GET",
+    sale + "/payments",
+    { ecommerceModuleStoreId: storeId, ecommerceModuleOrderId: orderId },
+  ],
+  [
+    "ecommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreate",
     "POST",
     sale + "/payout-allocations",
-    { storeId, orderId },
+    { ecommerceModuleStoreId: storeId, ecommerceModuleOrderId: orderId },
     allocation,
   ],
   [
-    "recordOrderWorkExpense",
+    "ecommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreate",
     "POST",
     sale + "/work-expenses",
-    { storeId, orderId },
+    { ecommerceModuleStoreId: storeId, ecommerceModuleOrderId: orderId },
     allocation,
   ],
 ];
 for (const personal of [true, false]) {
   const path =
     (personal ? subject : store) + "/billing-module/wallets/" + walletId;
-  const scope = personal ? { walletId } : { walletId, storeId };
-  const name = personal ? "Wallet" : "StoreWallet";
-  const read = personal ? "wallet" : "storeWallet";
+  const scope = personal
+    ? { billingModuleWalletId: walletId }
+    : { billingModuleWalletId: walletId, ecommerceModuleStoreId: storeId };
+  const read = personal
+    ? "billingModuleWalletFindById"
+    : "ecommerceModuleStoreFindByIdBillingModuleWalletFindById";
   examples.push(
     [read, "GET", path, scope],
     [
@@ -136,63 +168,74 @@ for (const personal of [true, false]) {
       "GET",
       path + "/history",
       scope,
-      { limit: 8, before: randomUUID() },
+      { limit: 8, before: randomUUID(), kind: "exchange" },
     ],
     [
-      "update" + name + "CurrencyPolicy",
+      read + "History",
+      "GET",
+      path + "/history",
+      scope,
+      { limit: 1, transactionId: randomUUID() },
+    ],
+    [
+      read + "TitleUpdate",
+      "PATCH",
+      path + "/title",
+      scope,
+      { title: "Travel" },
+    ],
+    [
+      read + "CurrencyPolicyUpdate",
       "PATCH",
       path + "/currency-policy",
       scope,
       policy,
     ],
     [
-      "start" + name + "Servicing",
+      read + "ServicingStart",
       "POST",
       path + "/servicing",
       scope,
       { bankId: randomUUID() },
     ],
     [
-      "end" + name + "Servicing",
+      read + "ServicingFindByIdEnd",
       "PATCH",
       path + "/servicing/" + assignmentId + "/end",
-      { ...scope, assignmentId },
+      { ...scope, billingModuleWalletAssignmentId: assignmentId },
     ],
     [
-      "prepare" + name + "Payment",
+      read + "OrderFindByIdPaymentPrepare",
       "POST",
       path + "/orders/" + orderId + "/payments/prepare",
-      { ...scope, orderId },
+      { ...scope, ecommerceModuleOrderId: orderId },
       { currencyId },
     ],
     [
-      "confirm" + name + "Payment",
+      read + "OrderFindByIdPaymentConfirm",
       "POST",
       path + "/orders/" + orderId + "/payments/confirm",
-      { ...scope, orderId },
+      { ...scope, ecommerceModuleOrderId: orderId },
       payment,
     ],
   );
   for (const [action, route] of [
     ["Transfer", "transfers"],
-    ["Exchange", "exchanges"],
-    ["Funding", "store-funding/" + fundingStoreId],
-    ...(personal ? [] : [["Payout", "payouts"]]),
+    ...(personal ? [["Exchange", "exchanges"]] : []),
   ]) {
-    const parts = action === "Funding" ? { ...scope, fundingStoreId } : scope;
     examples.push(
       [
-        "quote" + name + action,
+        read + action + "Quote",
         "POST",
         path + "/" + route + "/quote",
-        parts,
-        action === "Payout" ? { ...quote, purpose: "payout" } : quote,
+        scope,
+        quote,
       ],
       [
-        "confirm" + name + action,
+        read + action + "Confirm",
         "POST",
         path + "/" + route + "/confirm",
-        parts,
+        scope,
         confirmation,
       ],
     );
@@ -209,19 +252,25 @@ it.each(examples)("%s sends %s %s", async (...args: Example) => {
     options: typeof options;
     data?: Fields;
   }) => Promise<unknown>;
-  const props = { id, options };
-  if (keys) {
+  const props = { id, options, ...keys };
+  const input = method === "GET" ? "params" : "data";
+  if (Object.keys(fields).length) {
     await expect(async () =>
-      action({ ...props, data: { ...keys, ...fields, operation: "transfer" } }),
+      action({ ...props, [input]: { ...fields, operation: "transfer" } }),
     ).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
   }
   expect(
-    await action(keys ? { ...props, data: { ...keys, ...fields } } : props),
+    await action(
+      Object.keys(fields).length ? { ...props, [input]: fields } : props,
+    ),
   ).toEqual({ accepted: true });
   expect(send).toHaveBeenCalledTimes(1);
   const [url, init] = send.mock.calls[0];
-  const request = new Request(url, init);
+  const request =
+    url instanceof Request
+      ? new Request(url, init)
+      : new Request(String(url), init);
   expect(request.method).toBe(method);
   expect(request.headers.get("authorization")).toBe("Bearer buyer");
   const address = new URL(request.url);

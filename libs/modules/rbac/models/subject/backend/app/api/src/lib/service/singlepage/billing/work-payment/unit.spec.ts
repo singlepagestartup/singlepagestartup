@@ -108,10 +108,9 @@ it("reserves the primary or sole eligible personal USD account at the merchant's
     "other-bank",
     "revenue",
   ];
-  const wallets = accounts.map((id) => ({
-    id,
-    allowedCurrencyIds: [id === "foreign-currency" ? "rub" : usd],
-  }));
+  const currencies = new Map(
+    accounts.map((id) => [id, [id === "foreign-currency" ? "rub" : usd]]),
+  );
   const revenue = {
     id: "revenue-assignment",
     role: "revenue",
@@ -156,14 +155,14 @@ it("reserves the primary or sole eligible personal USD account at the merchant's
       },
       billing: {
         wallet: {
+          find: async () => accounts.map((id) => ({ id })),
           findById: async ({ id }: { id: string }) =>
-            wallets.find((row) => row.id === id),
-          find: async (query: {
-            params: { filters: { and: { value: string[] }[] } };
-          }) =>
-            wallets.filter((row) =>
-              query.params.filters.and[0].value.includes(row.id),
-            ),
+            accounts.includes(id) ? { id } : undefined,
+        },
+        walletsToCurrencies: {
+          currencyIdsByWallet: async () => currencies,
+          hasCurrency: async (id: string, currencyId: string) =>
+            currencies.get(id)?.includes(currencyId),
         },
         currency: { findById: async () => ({ slug: usd, minorUnitDigits: 8 }) },
       },

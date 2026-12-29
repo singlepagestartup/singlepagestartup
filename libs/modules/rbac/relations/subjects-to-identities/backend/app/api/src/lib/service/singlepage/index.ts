@@ -1,9 +1,10 @@
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Repository } from "../../repository";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, trackLinkedProjection } from "@sps/shared-backend-api";
 import { Records } from "../startup/records";
 import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 
@@ -22,7 +23,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "Conflict error. Reconnect this provider through the Subject provider connection",
       );
     }
-    const history = await this.repository.hasConnectionExecution(record.id);
+    const { createService } =
+      await import("@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap");
+    const history = await createService(
+      this.appAssembly,
+    ).hasConnectionExecution(record.id);
     if (history || record.variant === "provider-connection-history") {
       throw new Error(
         "Conflict error. The provider connection is retained for its history",
@@ -32,8 +37,36 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   declare repository: Repository;
 
-  notificationEmail(subjectId: string) {
-    return this.repository.notificationEmail(subjectId);
+  async notificationEmail(subjectId: string) {
+    const links = this.readProjection("notification_links");
+    const identity = this.module.identity.readProjection(
+      "notification_identity",
+    );
+    await Promise.all([
+      links.track({
+        and: [{ column: "subjectId", method: "eq", value: subjectId }],
+      }),
+      identity.track(),
+    ]);
+    const link = links.records;
+    const target = identity.records;
+    const [row] = await this.readQueries
+      .select({ email: target.email })
+      .from(link)
+      .innerJoin(target, eq(link.identityId, target.id))
+      .where(
+        and(
+          eq(link.subjectId, subjectId),
+          eq(link.variant, "default"),
+          eq(target.usage, "inbound"),
+          eq(target.variant, "default"),
+          inArray(target.provider, ["email_and_password", "oauth_google"]),
+          isNotNull(target.email),
+        ),
+      )
+      .orderBy(asc(link.orderIndex), asc(link.createdAt), asc(link.id))
+      .limit(1);
+    return row?.email ?? undefined;
   }
 
   records() {
@@ -44,20 +77,75 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.withProviderSubjectLock(subjectId, operation);
   }
 
-  updateProviderConnection(
+  async updateProviderConnection(
     ...args: Parameters<Repository["updateProviderConnection"]>
   ) {
-    return this.repository.updateProviderConnection(...args);
+    const updated = await this.repository.updateProviderConnection(...args);
+    return updated ? this.providerConnection(args[0]) : undefined;
   }
 
   createProviderConnection(
-    ...args: Parameters<Repository["createProviderConnection"]>
+    data: Parameters<Repository["createProviderConnection"]>[0],
   ): ReturnType<Repository["createProviderConnection"]> {
-    return this.repository.createProviderConnection(...args);
+    return this.withProviderSubjectLock(data.subjectId, async () => {
+      const current = await this.providerConnection(data.subjectId);
+      if (current?.active) {
+        throw new Error(
+          "Conflict error. Subject already has an active provider connection",
+        );
+      }
+      return this.repository.createProviderConnection(data, current?.id);
+    });
   }
 
-  providerConnection(subjectId: string) {
-    return this.repository.providerConnection(subjectId);
+  providerReceiptProjection(alias: string) {
+    return this.repository.providerReceiptProjection(alias);
+  }
+
+  providerConnectionProjection(alias: string) {
+    return this.repository.providerConnectionProjection(alias);
+  }
+
+  async providerConnection(subjectId: string) {
+    const links = this.providerConnectionProjection("provider_links");
+    const identity =
+      this.module.identity.outboundProviderProjection("provider_identity");
+    const link = links.records;
+    const connection = eq(link.subjectId, subjectId);
+    await links.track({
+      and: [{ column: "subjectId", method: "eq", value: subjectId }],
+    });
+    await trackLinkedProjection(
+      this.readQueries,
+      link,
+      link.identityId,
+      connection,
+      identity,
+    );
+    const [row] = await this.readQueries
+      .select({
+        id: link.id,
+        subjectId: link.subjectId,
+        identityId: link.identityId,
+        label: link.label,
+        externalAccount: link.externalAccount,
+        version: link.version,
+        active: link.active,
+        models: link.terms,
+      })
+      .from(link)
+      .innerJoin(identity.records, eq(identity.records.id, link.identityId))
+      .where(connection);
+    if (!row) return undefined;
+    // The connection-fields constraint requires these fields for current connections.
+    return {
+      ...row,
+      label: row.label!,
+      externalAccount: row.externalAccount!,
+      version: row.version!,
+      active: row.active!,
+      models: row.models ?? [],
+    };
   }
 
   historicalProviderConnection(id: string) {

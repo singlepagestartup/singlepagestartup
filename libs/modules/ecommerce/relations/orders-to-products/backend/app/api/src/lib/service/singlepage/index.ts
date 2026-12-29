@@ -28,6 +28,10 @@ import { OrdersToProductsDI } from "../../di";
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  allocationHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

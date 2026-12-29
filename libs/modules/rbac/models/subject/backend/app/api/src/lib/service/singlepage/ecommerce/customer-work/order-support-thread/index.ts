@@ -50,20 +50,20 @@ export class Service {
   }
 
   private async find(taskId: string, chatId: string) {
-    const [thread] = await this.social.thread.find(
-      criteria({ slug: `order-support-${taskId}` }),
+    const placements = await this.social.chatsToThreads.find(
+      criteria({ chatId, variant: "order-support" }),
     );
-    if (!thread) {
-      return undefined;
-    }
-    const [placement] = await this.social.chatsToThreads.find(
-      criteria({
-        threadId: thread.id,
-        chatId,
-        variant: "order-support",
-      }),
+    if (!placements.length) return undefined;
+    const [link] = await this.social.threadsToCrmModuleTasks.find(
+      inIds(
+        "threadId",
+        placements.map((item) => item.threadId),
+        { crmModuleTaskId: taskId },
+      ),
     );
-    return placement ? thread : undefined;
+    return link
+      ? this.social.thread.findById({ id: link.threadId })
+      : undefined;
   }
 
   async ensure(task: CrmTask, allowCreateSupport = true) {
@@ -76,7 +76,7 @@ export class Service {
         if (!canDiscussCompletedOrder(locked)) {
           return;
         }
-        const channels = await this.social.chatsToCrmModuleTasks.channels({
+        const channels = await this.social.threadsToCrmModuleTasks.channels({
           taskId: locked.id,
         });
         const [channel] = channels;
@@ -137,7 +137,6 @@ export class Service {
             slug: `order-support-${locked.id}`,
             variant: "support",
             title: "Поддержка",
-            metadata: { orderSupportTaskId: locked.id },
           },
         });
         await this.social.chatsToThreads.create({
@@ -146,6 +145,9 @@ export class Service {
             threadId: thread.id,
             variant: "order-support",
           },
+        });
+        await this.social.threadsToCrmModuleTasks.create({
+          data: { threadId: thread.id, crmModuleTaskId: locked.id },
         });
         await this.write({
           chatId,
@@ -169,17 +171,13 @@ export class Service {
     if (!placement) {
       return;
     }
-    const thread = await this.social.thread.findById({ id: threadId });
-    const taskId = thread?.metadata.orderSupportTaskId;
-    if (typeof taskId === "string") {
-      const [link] = await this.social.chatsToCrmModuleTasks.find(
-        criteria({ chatId: placement.chatId, crmModuleTaskId: taskId }),
-      );
-      if (link) {
-        const task = await this.tasks.findById({ id: taskId });
-        if (task?.orderId && canDiscussCompletedOrder(task)) {
-          return { task, chatId: placement.chatId };
-        }
+    const [link] = await this.social.threadsToCrmModuleTasks.find(
+      criteria({ threadId }),
+    );
+    if (link) {
+      const task = await this.tasks.findById({ id: link.crmModuleTaskId });
+      if (task?.orderId && canDiscussCompletedOrder(task)) {
+        return { task, chatId: placement.chatId };
       }
     }
     throw new Error("Not Found error. Order support is unavailable");
@@ -204,9 +202,10 @@ export class Service {
   }
 
   async prepareChat(subjectId: string, chatId: string, taskId?: string) {
-    const links = await this.social.chatsToCrmModuleTasks.find(
-      criteria({ chatId, ...(taskId && { crmModuleTaskId: taskId }) }),
-    );
+    const links = await this.social.threadsToCrmModuleTasks.channels({
+      chatId,
+      taskId,
+    });
     const tasks = links.length
       ? await this.tasks.find(
           inIds(

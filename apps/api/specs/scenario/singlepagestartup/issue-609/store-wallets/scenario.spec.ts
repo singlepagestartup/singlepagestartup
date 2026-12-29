@@ -1,5 +1,8 @@
 /**
  * BDD Scenario: access follows the store throughout the lifetime of its wallets and products.
+ * Given a personal account with RUB and no USD
+ * When the customer connects USD and later removes it
+ * Then the dollar balance starts at zero and the funded ruble balance stays intact.
  * Given two owners, a worker, a bank, and a store with a revenue wallet
  * When ownership changes while transfers are open, including a period without owners
  * Then only current owners may see or spend the same balance.
@@ -44,6 +47,227 @@ interface IReceipt {
 type Session = Awaited<
   ReturnType<Awaited<ReturnType<typeof walletSessions>>["session"]>
 >;
+
+it("connects currencies at zero, keeps funds when editing and disconnects only unused currencies", async () => {
+  const { subject, session } = await walletSessions();
+  const { billing } = subject.modules;
+  const rollback = new Error("Discard wallet settings fixture");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const actor = await session();
+      const [rub, usd] = await Promise.all(
+        ["rub", "usd"].map(async (slug) => {
+          const [currency] = await billing.currency.find({
+            params: {
+              filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+            },
+          });
+          return currency.id;
+        }),
+      );
+      const { id } = await actor.read<{ id: string }>(actor.wallets, "POST", {
+        title: "Travel",
+        currencyIds: [rub],
+      });
+      const path = actor.wallets + "/" + id;
+      const read = () => actor.read<IAccountWallet>(path);
+      await actor.read(path + "/title", "PATCH", { title: "Travel funds" });
+      expect((await read()).title).toBe("Travel funds");
+      const change = (currencyIds: string[]) =>
+        actor.read(path + "/currency-policy", "PATCH", { currencyIds });
+      expect(await read()).toMatchObject({
+        currencyIds: [rub],
+        balances: [{ currencyId: rub, available: "0" }],
+      });
+      await billing.walletsToCurrencies.applyDelta(id, rub, "12.34");
+      await change([rub, usd]);
+      await change([usd, rub]);
+      const both = await read();
+      expect(both.balances).toHaveLength(2);
+      expect(both.balances).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ currencyId: rub, available: "12.34" }),
+          expect.objectContaining({ currencyId: usd, available: "0" }),
+        ]),
+      );
+      expect(
+        (
+          await actor.request(path + "/currency-policy", "PATCH", {
+            currencyIds: [usd],
+          })
+        ).status,
+      ).toBe(409);
+      expect((await read()).balances).toHaveLength(2);
+      await change([rub]);
+      expect(await read()).toMatchObject({
+        currencyIds: [rub],
+        balances: [{ currencyId: rub, available: "12.34" }],
+      });
+      await change([rub, usd]);
+      expect((await read()).balances).toHaveLength(2);
+      expect(
+        (
+          await actor.request(path + "/currency-policy", "PATCH", {
+            currencyIds: [],
+          })
+        ).status,
+      ).toBe(400);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
+it("checks an address without revealing balances, then sends from the signed-in customer to their bank", async () => {
+  const { subject, session, api } = await walletSessions();
+  const { billing, ecommerce } = subject.modules;
+  const rollback = new Error("Discard transfer fixture");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const sender = await session(),
+        other = await session(),
+        owner = await session(null);
+      const store = await ecommerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      await subject.module.subjectsToEcommerceModuleStores.create({
+        data: {
+          subjectId: owner.id,
+          ecommerceModuleStoreId: store.id,
+          variant: "owner",
+        },
+      });
+      const { open, bank, usd, storeWallet } = await workAccounts(
+        subject,
+        store.id,
+        owner.id,
+      );
+      const source = await open(sender.id);
+      const [rub] = await billing.currency.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: "rub" }] },
+        },
+      });
+      const customer = await open(other.id, rub.id);
+      const treasury = await billing.wallet.createWithCurrencies([usd.id]);
+      await ecommerce.storesToBillingModuleWallets.assign({
+        storeId: bank.id,
+        walletId: treasury.id,
+        currencyId: usd.id,
+        role: "bank-settlement",
+      });
+      const product = await ecommerce.product.create({
+        data: { slug: randomUUID(), kind: "service", type: "one_off" },
+      });
+      const offer = await ecommerce.storesToProducts.create({
+        data: {
+          storeId: bank.id,
+          productId: product.id,
+          sku: randomUUID(),
+          settings: { standalone: true },
+        },
+      });
+      await ecommerce.storesToProducts.bank.publish({
+        storeId: bank.id,
+        offerId: offer.id,
+        currencyId: usd.id,
+        fees: [],
+        quoteSeconds: 180,
+      });
+      await billing.walletsToCurrencies.applyDelta(source, usd.id, "80");
+      const path = sender.wallets + "/" + source;
+      const recipient = (from: string, to = treasury.id) =>
+        from + "/transfer-recipients/" + to + "?currencyId=" + usd.id;
+      const company = (actor: Session) =>
+        actor.store(store.id) + "/wallets/" + storeWallet;
+      expect((await api.request(recipient(path))).status).toBe(403);
+      expect(
+        (await other.request(recipient(other.wallets + "/" + source))).status,
+      ).toBe(403);
+      expect((await other.request(recipient(company(other)))).status).toBe(403);
+      expect(await owner.read(recipient(company(owner)))).toEqual({
+        bankId: bank.id,
+      });
+      expect(await sender.read(recipient(path))).toEqual({ bankId: bank.id });
+      expect(await sender.read(recipient(path, customer))).toEqual({
+        bankId: bank.id,
+      });
+      expect(await sender.read(recipient(path, source))).toEqual({
+        bankId: null,
+      });
+      expect(await sender.read(recipient(path, randomUUID()))).toEqual({
+        bankId: null,
+      });
+      expect(
+        (await sender.request(sender.wallets + "/" + treasury.id)).status,
+      ).toBe(403);
+      const unassigned = await billing.wallet.createWithCurrencies([usd.id]);
+      await ecommerce.storesToBillingModuleWallets.assign({
+        storeId: bank.id,
+        walletId: unassigned.id,
+        role: "servicing",
+      });
+      expect(await sender.read(recipient(path, unassigned.id))).toEqual({
+        bankId: null,
+      });
+      const anotherBank = await ecommerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      await ecommerce.storesToBillingModuleWallets.assign({
+        storeId: anotherBank.id,
+        walletId: customer,
+        role: "servicing",
+      });
+      expect(await sender.read(recipient(path, customer))).toEqual({
+        bankId: null,
+      });
+      const terms = {
+        recipientWalletId: treasury.id,
+        currencyId: usd.id,
+        targetCurrencyId: usd.id,
+        quantity: "15",
+        mode: "credit",
+        purpose: "Transfer",
+      };
+      expect(
+        (
+          await sender.request(path + "/transfers/quote", "POST", {
+            ...terms,
+            recipientWalletId: customer,
+          })
+        ).status,
+      ).toBe(409);
+      const quote = await sender.read<IAccountQuote>(
+        path + "/transfers/quote",
+        "POST",
+        terms,
+      );
+      expect(quote).toMatchObject({
+        storeId: bank.id,
+        debit: { amount: "15" },
+        credit: { amount: "15" },
+        fees: [],
+      });
+      const confirm = { quoteId: quote.id, operationKey: randomUUID() };
+      const balance = async (id: string) =>
+        (await billing.transaction.availableBalance(id, usd.id)).available;
+      expect(await balance(source)).toBe("80");
+      const receipt = await sender.read<IReceipt>(
+        path + "/transfers/confirm",
+        "POST",
+        confirm,
+      );
+      expect(
+        await sender.read(path + "/transfers/confirm", "POST", confirm),
+      ).toEqual(receipt);
+      expect(await balance(source)).toBe("65");
+      expect(await balance(treasury.id)).toBe("15");
+      expect(await sender.read(path + "/history")).toMatchObject({
+        items: [{ id: receipt.receiptId, initiatorId: sender.id }],
+      });
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 60000);
 
 it("preserves one store balance, history and the confirming subject after both owners leave", async () => {
   const { subject, api, session } = await walletSessions();
@@ -148,19 +372,37 @@ it("preserves one store balance, history and the confirming subject after both o
         (await billing.transaction.availableBalance(id, currencyId)).available;
       const list = (who: Session) =>
         who.read<IAccountWallet[]>(who.store(storeId) + "/wallets");
-      const history = (who: Session) =>
-        who.read<IWalletResults["history"]>(source(who) + "/history");
+      const history = (who: Session, filters?: Record<string, string>) =>
+        who.read<IWalletResults["history"]>(
+          source(who) +
+            "/history" +
+            (filters ? "?" + new URLSearchParams(filters) : ""),
+        );
       const overview = await a.read<IWalletOverview>(a.wallets);
       expect(overview.wallets.map((row) => row.id)).not.toContain(walletId);
       expect(overview.wallets.map((row) => row.id)).not.toContain(
         recipientWalletId,
       );
       expect(overview).not.toHaveProperty("receipts");
-      const policy = { mode: "multi", currencyIds: [currencyId] };
-      await b.read(source(b) + "/currency-policy", "PATCH", policy);
-      expect(await billing.wallet.findById({ id: walletId })).toMatchObject({
-        currencyMode: "multi",
+      const policy = { currencyIds: [currencyId] };
+      await denied(worker, worker.store(storeId) + "/wallet-options");
+      await denied(worker, source(worker) + "/transfer-offers");
+      await denied(worker, source(worker) + "/title", "PATCH", {
+        title: "Forbidden",
       });
+      await b.read(source(b) + "/title", "PATCH", {
+        title: "  Shared account  ",
+      });
+      expect((await a.read<IAccountWallet>(source(a))).title).toBe(
+        "Shared account",
+      );
+      expect((await list(a)).find((row) => row.id === walletId)?.title).toBe(
+        "Shared account",
+      );
+      await b.read(source(b) + "/currency-policy", "PATCH", policy);
+      expect((await b.read<IAccountWallet>(source(b))).currencyIds).toEqual([
+        currencyId,
+      ]);
       expect(await list(a)).toEqual(await list(b));
       expect(await list(b)).toMatchObject([
         { id: walletId, balances: [{ available: "100" }] },
@@ -187,13 +429,12 @@ it("preserves one store balance, history and the confirming subject after both o
         data: {
           operation: "policy",
           walletId,
-          mode: "single",
           currencyIds: [currencyId],
         },
       });
-      expect(
-        (await billing.wallet.findById({ id: walletId }))?.currencyMode,
-      ).toBe("multi");
+      expect((await b.read<IAccountWallet>(source(b))).currencyIds).toEqual([
+        currencyId,
+      ]);
       expect(
         await assignments.current({ storeId, role: "revenue" }),
       ).toMatchObject([{ walletId, id: assignmentId }]);
@@ -235,7 +476,21 @@ it("preserves one store balance, history and the confirming subject after both o
       const confirm = (who: Session) => source(who) + "/transfers/confirm";
       const pending = await quote(a),
         approved = await quote(b);
-      await denied(b, source(b) + "/exchanges/confirm", "POST", approved);
+      await denied(
+        b,
+        personal(b, walletId) + "/exchanges/confirm",
+        "POST",
+        approved,
+      );
+      for (const suffix of [
+        "/exchanges/confirm",
+        "/payouts/confirm",
+        "/store-funding/" + storeId + "/confirm",
+      ]) {
+        expect([403, 404]).toContain(
+          (await b.request(source(b) + suffix, "POST", approved)).status,
+        );
+      }
       await members.delete({ id: linkA.id });
       await denied(a, confirm(a), "POST", pending);
       await denied(a, source(a) + "/history");
@@ -335,12 +590,90 @@ it("preserves one store balance, history and the confirming subject after both o
       ).toEqual({ total: "50", held: "40", available: "10" });
       expect(await balance(recipientWalletId)).toBe("70");
       const items = (await history(b)).items;
+      const firstPage = await history(b, { limit: "1" });
+      expect(firstPage.items).toEqual(items.slice(0, 1));
+      expect(firstPage.nextCursor).toBeTruthy();
+      const earlier = await history(b, {
+        limit: "1",
+        before: firstPage.nextCursor!,
+      });
+      expect(earlier.items).toHaveLength(1);
+      expect(earlier.items).toEqual(items.slice(1, 2));
+      expect(
+        (await history(b, { transactionId: earlier.items[0].id, limit: "1" }))
+          .items,
+      ).toEqual(earlier.items);
+      expect(
+        (await history(b, { limit: "1", transactionId: receipt.receiptId }))
+          .items,
+      ).toEqual(before.items);
+      expect((await history(b, { kind: "exchange" })).items).toEqual([]);
+      const unrelated = await billing.transaction.createFinancialRecord({
+        data: {
+          currencyId,
+          kind: "reserve",
+          state: "held",
+          purpose: "work",
+          amount: "1",
+        },
+        precision: usd.minorUnitDigits!,
+      });
+      await billing.transactionsToWallets.attachParticipants(unrelated.id, {
+        senderWalletId: recipientWalletId,
+        recipientWalletId: legacy,
+      });
+      expect((await history(b, { transactionId: unrelated.id })).items).toEqual(
+        [],
+      );
+      await denied(
+        worker,
+        source(worker) + "/history?transactionId=" + receipt.receiptId,
+      );
       expect(items.filter((row) => row.id === posted.receiptId)).toMatchObject([
         { initiatorId: successor.id },
       ]);
       expect(items.find((row) => row.id === receipt.receiptId)).toEqual(
         before.items[0],
       );
+      // Enabling a second currency does not assign that currency to this company.
+      const [rub] = await billing.currency.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: "rub" }] },
+        },
+      });
+      const currencyIds = [currencyId, rub.id];
+      await b.read(source(b) + "/currency-policy", "PATCH", {
+        currencyIds,
+      });
+      const account = await successor.read<IAccountWallet>(source(successor));
+      expect(account.currencyIds.slice().sort()).toEqual(
+        currencyIds.slice().sort(),
+      );
+      expect(account.balances).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            currencyId: rub.id,
+            roles: [],
+            available: "0",
+          }),
+          expect.objectContaining({ currencyId }),
+        ]),
+      );
+      await b.read(b.store(storeId) + "/wallet-assignments", "POST", {
+        walletId,
+        sourceStoreId: storeId,
+        currencyId,
+        role: "work-funding",
+      });
+      expect(await successor.read(source(successor))).toMatchObject({
+        balances: expect.arrayContaining([
+          expect.objectContaining({
+            currencyId,
+            roles: expect.arrayContaining(["revenue", "work-funding"]),
+          }),
+          expect.objectContaining({ currencyId: rub.id, roles: [] }),
+        ]),
+      });
       expect(
         await Promise.all([a, b, successor, worker].map(currentRoles)),
       ).toEqual(originalRoles);
@@ -391,6 +724,16 @@ it("lets either signed-in owner manage a store account without assigning a role"
       expect((await other.request(path(other))).status).toBe(403);
       await join(other);
       for (const who of [owner, other]) {
+        const options = await who.read(who.store(store.id) + "/wallet-options");
+        expect(options).toEqual({
+          currencies: expect.arrayContaining([
+            expect.objectContaining({ id: usd.id }),
+          ]),
+          servicingBanks: expect.any(Array),
+        });
+        expect(await who.read(path(who) + "/transfer-offers")).toEqual(
+          expect.any(Array),
+        );
         const card = await who.read<IAccountWallet>(path(who));
         expect(card.id).toBe(storeWallet);
         expect(card).not.toHaveProperty("actions");
@@ -399,7 +742,6 @@ it("lets either signed-in owner manage a store account without assigning a role"
           items: [],
         });
         await who.read(path(who) + "/currency-policy", "PATCH", {
-          mode: "multi",
           currencyIds: [usd.id],
         });
         expect(await subjectsToRoles.assignmentsForAccess(who.id)).toEqual([]);
@@ -409,16 +751,14 @@ it("lets either signed-in owner manage a store account without assigning a role"
       expect(
         (
           await owner.request(path(owner) + "/currency-policy", "PATCH", {
-            mode: "single",
             currencyIds: [usd.id],
           })
         ).status,
       ).toBe(403);
       expect(await other.read(path(other))).toMatchObject({ id: storeWallet });
       expect(
-        (await subject.modules.billing.wallet.findById({ id: storeWallet }))
-          ?.currencyMode,
-      ).toBe("multi");
+        (await other.read<IAccountWallet>(path(other))).currencyIds,
+      ).toEqual([usd.id]);
 
       // A project may restrict a single HTTP operation independently of store membership.
       const { role } = subject.module;
@@ -474,30 +814,50 @@ it("keeps all SKUs in one store and lets only current owners manage their produc
       });
       const prices = [{ currencyId: money.id, amount: "12.50" }];
       const shop = (who: Session) => who.path + "/ecommerce-module";
-      const create = (who: Session, data: unknown) =>
-        who.read<{ product: { id: string }; offer: { id: string } }>(
-          shop(who) + "/offers",
-          "POST",
-          { data },
-        );
-      const { product, offer } = await create(a, {
-        storeId: store.id,
+      const products = (who: Session, storeId = store.id) =>
+        shop(who) + "/stores/" + storeId + "/products";
+      interface ICreation {
+        product: { id: string };
+        offer: { id: string };
+      }
+      const data = {
         product: {
           title: { en: "Test" },
           kind: "digital",
           formula: "unit_price * quantity",
         },
         prices,
+      };
+      expect(
+        (await seller.request(products(seller), "POST", { data })).status,
+      ).toBe(403);
+      expect(
+        (
+          await a.request(shop(a) + "/offers", "POST", {
+            data: { ...data, storeId: store.id },
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await a.request(products(a), "POST", {
+            data: { ...data, storeId: second.id },
+          })
+        ).status,
+      ).toBe(422);
+      const { product, offer } = await a.read<ICreation>(products(a), "POST", {
+        data,
       });
-      const secondSku = await create(b, {
-        storeId: store.id,
-        productId: product.id,
-        prices,
+      const extraOffer = (who: Session, storeId = store.id) =>
+        products(who, storeId) + "/" + product.id + "/offers";
+      const secondSku = await b.read<ICreation>(extraOffer(b), "POST", {
+        data: { prices },
       });
-      const link = { storeId: second.id, productId: product.id };
-      const response = await seller.request(shop(seller) + "/offers", "POST", {
-        data: { ...link, prices },
-      });
+      const response = await seller.request(
+        extraOffer(seller, second.id),
+        "POST",
+        { data: { prices } },
+      );
       expect(response.status).toBe(409);
       // The product still belongs to one store when the same person owns both.
       await join(b, second.id);
@@ -557,6 +917,7 @@ it("keeps all SKUs in one store and lets only current owners manage their produc
       expect((await attribute(seller, "product", product.id)).status).toBe(403);
       expect((await update(b, second.id, "Wrong store")).status).toBe(404);
       await members.delete({ id: first.id });
+      expect((await a.request(products(a), "POST", { data })).status).toBe(403);
       expect((await update(a, store.id, "Stale")).status).toBe(403);
       expect((await attribute(a, "product", product.id)).status).toBe(403);
       expect((await attribute(a, "offer", offer.id)).status).toBe(403);
@@ -815,18 +1176,26 @@ it("lets either linked owner maintain the same funnel and enforces a separate pe
           },
         });
       const first = await grant(owner);
-      await grant(other);
+      const second = await grant(other);
       await grant(other, foreign.id);
       const workflows = (actor: Session, storeId = store.id) =>
         actor.path +
         "/ecommerce-module/stores/" +
         storeId +
         "/crm-module/funnels";
+      const assignee = await session(null);
+      await memberships.create({
+        data: {
+          subjectId: assignee.id,
+          ecommerceModuleStoreId: store.id,
+          variant: "crm-worker",
+        },
+      });
       const initial = {
         id: "brief",
         name: "Brief",
         actions: [],
-        defaultAssigneeSubjectId: other.id,
+        defaultAssigneeSubjectId: assignee.id,
       };
       const draft = {
         name: "Consulting",
@@ -857,6 +1226,43 @@ it("lets either linked owner maintain the same funnel and enforces a separate pe
       const stages = (actor: Session) => funnel(actor) + "/stages";
       const stage = { ...initial, id: "review", name: "Review" };
       const add = { expectedRevision: created.revision, stage };
+      const count = (who: Session, path: string) =>
+        workflows(who).replace("/crm-module/funnels", "/" + path);
+      for (const path of [
+        "product-count",
+        "order-count",
+        "crm-module/task-count",
+      ]) {
+        expect(await owner.read(count(owner, path))).toEqual({ count: 0 });
+        expect((await unrelated.request(count(unrelated, path))).status).toBe(
+          403,
+        );
+      }
+      expect((await owner.request(count(owner, "overview"))).status).toBe(403);
+      const manager = await session(null);
+      const finance = await session(null);
+      for (const [actor, variant] of [
+        [manager, "crm-manager"],
+        [finance, "crm-manager-finance"],
+      ] as const) {
+        await memberships.create({
+          data: {
+            subjectId: actor.id,
+            ecommerceModuleStoreId: store.id,
+            variant,
+          },
+        });
+        expect((await actor.request(workflows(actor))).status).toBe(200);
+        expect(
+          (await actor.request(stages(actor), "POST", { data: add })).status,
+        ).toBe(403);
+      }
+      const readBack = () =>
+        subject.modules.ecommerce.storesToCrmModuleFunnels.get(
+          store.id,
+          created.id,
+        );
+      expect((await readBack()).revision).toBe(created.revision);
       expect(
         (await owner.request(stages(other), "POST", { data: add })).status,
       ).toBe(401);
@@ -955,6 +1361,38 @@ it("lets either linked owner maintain the same funnel and enforces a separate pe
       expect((await other.request(del, "PATCH", { data: change })).status).toBe(
         409,
       );
+      await memberships.delete({ id: second.id });
+      for (const actor of [other, manager, finance]) {
+        expect(
+          (await actor.request(workflows(actor), "POST", { data: draft }))
+            .status,
+        ).toBe(403);
+        expect(
+          (
+            await actor.request(stages(actor), "POST", {
+              data: {
+                expectedRevision: renamed.revision,
+                stage: { ...stage, id: "orphan" },
+              },
+            })
+          ).status,
+        ).toBe(403);
+      }
+      expect((await readBack()).revision).toBe(renamed.revision);
+      const successor = await session(null);
+      await grant(successor);
+      const { data: resumed } = await successor.read<IResult>(
+        funnel(successor) + "/settings",
+        "PATCH",
+        {
+          data: {
+            expectedRevision: renamed.revision,
+            name: "Resumed consulting",
+          },
+        },
+      );
+      expect(resumed.name).toBe("Resumed consulting");
+      expect((await readBack()).id).toBe(created.id);
       throw rollback;
     }),
   ).rejects.toBe(rollback);
@@ -968,6 +1406,14 @@ it("requires an operator for direct order links, URL imports and bulk notificati
       const buyer = await session(),
         operator = await session("admin");
       for (const [method, route] of [
+        [
+          "GET",
+          "/api/ecommerce/orders/" + randomUUID() + "/checkout-attributes",
+        ],
+        [
+          "HEAD",
+          "/api/ecommerce/orders/" + randomUUID() + "/checkout-attributes",
+        ],
         ["POST", "/api/rbac/subjects-to-ecommerce-module-orders"],
         [
           "DELETE",
@@ -999,6 +1445,61 @@ it("requires an operator for direct order links, URL imports and bulk notificati
           public: false,
         });
       }
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 120000);
+
+/**
+ * BDD Scenario
+ * Given a training profile with one private instruction and a shared one
+ * When a job selects instructions and the owner then unlinks the private one
+ * Then only the assigned profile receives it, and only while the link exists.
+ */
+it("limits private execution instructions to the linked employee even for explicit selections", async () => {
+  const { subject } = await walletSessions();
+  const { profile, skill, profilesToSkills } = subject.modules.social;
+  const rollback = new Error("Discard instruction fixture");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const first = await profile.create({ data: { slug: randomUUID() } });
+      const second = await profile.create({ data: { slug: randomUUID() } });
+      const personal = await skill.create({
+        data: {
+          variant: "private",
+          slug: "store-employee-" + first.id + "-offer",
+          title: "Offer",
+          description: "Use store terms",
+        },
+      });
+      const shared = await skill.create({
+        data: { variant: "default", slug: randomUUID(), title: "Welcome" },
+      });
+      const owned = await profilesToSkills.create({
+        data: { profileId: first.id, skillId: personal.id, variant: "owner" },
+      });
+      for (const { id } of [first, second]) {
+        await profilesToSkills.create({
+          data: { profileId: id, skillId: shared.id, variant: "default" },
+        });
+      }
+      await profilesToSkills.create({
+        data: {
+          profileId: second.id,
+          skillId: personal.id,
+          variant: "default",
+        },
+      });
+      const selection = [personal.id, shared.id];
+      const instructions = async (profileId: string, ids?: string[]) =>
+        (await profilesToSkills.linkedSkills(profileId, ids)).map(
+          ({ id }) => id,
+        );
+      expect(await instructions(first.id, selection)).toEqual(selection);
+      expect(await instructions(first.id)).toContain(personal.id);
+      expect(await instructions(second.id, selection)).toEqual([shared.id]);
+      await profilesToSkills.delete({ id: owned.id });
+      expect(await instructions(first.id, selection)).toEqual([shared.id]);
       throw rollback;
     }),
   ).rejects.toBe(rollback);

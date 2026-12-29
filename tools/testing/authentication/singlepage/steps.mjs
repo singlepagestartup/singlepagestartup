@@ -31,16 +31,21 @@ export async function waitForRecoveryOffer(page) {
   await link(page, "Восстановить пароль").waitFor();
 }
 
-export function offer() {
-  return { product: "Пополнение счёта в рублях", bank: "Демо-банк обложек" };
+export async function offer(page) {
+  const product = await link(
+    page,
+    /^Пополнение счёта в рублях(?: и долларах)?$/,
+  ).innerText();
+  return { product, bank: "Демо-банк обложек" };
 }
 
 export async function addDeposit(page, { product, bank }, rub) {
   const card = page.getByRole("article").filter({ has: link(page, product) });
+  await card.getByRole("textbox", { name: /^Сумма/ }).waitFor();
+  await choose(page, card, "Валюта", "RUB");
   const amount = card.getByRole("textbox", { name: "Сумма, ₽" });
   await amount.fill(rub);
   await amount.blur();
-  await choose(page, card, "Валюта", "RUB");
   await choose(page, card, "Магазин", bank);
   const calculation = card.getByRole("region", { name: "Расчёт" });
   await calculation
@@ -108,21 +113,33 @@ export async function readEmptyCart(cart) {
 }
 
 export async function openWallet(page, title, bank) {
-  await visit(page, "/ru/rbac/subjects/wallets");
-  await page.getByLabel("Название счёта").fill(title);
-  await page.getByRole("checkbox", { name: "RUB", exact: true }).check();
-  await button(page, "Открыть счёт").click();
-  await page.getByRole("region", { name: "Остаток счёта" }).waitFor();
-  await page.getByText("Настройки счёта", { exact: true }).click();
+  await visit(page, "/ru/rbac/subjects/billing-module/wallets");
+  await button(page, "Создать счёт").waitFor();
+  await page.getByRole("link").filter({ hasText: title }).click();
+  await link(page, "Настройки счёта").click();
   await choose(page, page, "Обслуживающий банк", bank);
   await button(page, "Подключить банк").click();
-  await button(page, "Отключить обслуживание").waitFor();
+  await button(page, "Сменить банк").waitFor();
+  await link(page, "Личные счета").click();
+  await button(page, "Создать счёт").waitFor();
+  return page
+    .getByRole("main")
+    .getByRole("link")
+    .filter({ hasText: bank })
+    .count();
 }
 
 export async function checkout(page, cart, { title, email, comment }) {
-  await choose(page, cart, "Способ оплаты", "dummy");
-  await choose(page, cart, "Кошелёк для зачисления RUB", title);
+  await cart
+    .getByRole("combobox", { name: "Счёт для зачисления", exact: true })
+    .click();
+  await page
+    .getByRole("option")
+    .filter({ hasText: title + " ·· " })
+    .click();
+  await choose(page, cart, "Способ оплаты", "Тестовая оплата (dummy)");
   await cart.getByLabel("Email для чека").fill(email);
+  await cart.getByText("Добавить комментарий", { exact: true }).click();
   await cart.getByLabel("Комментарий к заказу").fill(comment);
   await button(cart, "Перейти к оплате").click();
   await cart

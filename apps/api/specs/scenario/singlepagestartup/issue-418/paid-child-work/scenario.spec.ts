@@ -101,9 +101,7 @@ it("runs separate private steps through the employee Identity and publishes one 
           await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
             owner.id,
           );
-        await billing.wallet.updateCurrencyPolicy(ownerWalletId, "single", [
-          currency.id,
-        ]);
+        await billing.wallet.updateCurrencyPolicy(ownerWalletId, [currency.id]);
         await billing.walletsToCurrencies.applyDelta(
           ownerWalletId,
           currency.id,

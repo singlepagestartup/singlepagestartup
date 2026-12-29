@@ -32,7 +32,7 @@ export function ClientComponent({
               key={`${ecommerceModuleStore.id}:${session.access.subjectId}`}
               ecommerceModuleStore={ecommerceModuleStore}
               language={language}
-              subjectId={session.access.subjectId}
+              subject={session.access.subject}
             />
           ) : (
             <StoreSectionStatus

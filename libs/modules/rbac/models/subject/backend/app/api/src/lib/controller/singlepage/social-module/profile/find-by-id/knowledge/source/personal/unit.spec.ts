@@ -25,28 +25,33 @@ const mockProfileLinks = [
     variant: "default",
   },
 ];
-jest.mock(
-  "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server",
-  () => ({
-    api: {
-      find: jest.fn(({ params }) =>
+const service: ConstructorParameters<typeof RequestProfileSubjectIdOwner>[0] = {
+  module: {
+    subjectsToSocialModuleProfiles: {
+      find: async ({ params }) =>
         mockProfileLinks.filter((link) =>
-          params.filters.and.every(
-            ({ column, value }) => link[column] === value,
+          params?.filters?.and.every(
+            (filter) =>
+              "value" in filter &&
+              Object.entries(link).some(
+                ([column, value]) =>
+                  column === filter.column && value === filter.value,
+              ),
           ),
         ),
-      ),
     },
-  }),
-);
-jest.mock("@sps/social/models/profile/sdk/server", () => ({
-  api: {
-    findById: jest.fn(({ id }) => ({
-      id,
-      variant: id === "my-agent" ? "artificial-intelligence" : "default",
-    })),
   },
-}));
+  modules: {
+    social: {
+      profile: {
+        findById: async ({ id }: { id: string }) => ({
+          id,
+          variant: id === "my-agent" ? "artificial-intelligence" : "default",
+        }),
+      },
+    },
+  },
+};
 const mockSources = [
   {
     id: "note",
@@ -113,7 +118,7 @@ const handler = new Handler({
   },
 } as any);
 const app = new Hono();
-const owner = new RequestProfileSubjectIdOwner().init({
+const owner = new RequestProfileSubjectIdOwner(service).init({
   requireJwt: true,
   personalProfileOnly: true,
   activeSubjectId: async () => "owner",

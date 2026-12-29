@@ -17,11 +17,15 @@ import {
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
 import type { NextRequestOptions } from "@sps/shared-utils";
 
-const topics = [
+const storeAccessTopics = [
   "rbac.subjects",
   "rbac.subjects-to-ecommerce-module-stores",
   "rbac.subjects-to-social-module-profiles",
   "ecommerce.stores",
+];
+
+const topics = [
+  ...storeAccessTopics,
   "ecommerce.products",
   "ecommerce.stores-to-products",
   "ecommerce.orders",
@@ -35,7 +39,7 @@ const topics = [
   "ecommerce.orders-to-crm-module-tasks",
   "rbac.subjects-to-crm-module-tasks",
   "rbac.subjects-to-ecommerce-module-products",
-  "social.chats-to-crm-module-tasks",
+  "social.threads-to-crm-module-tasks",
   "social.threads",
   "social.chats",
   "social.chats-to-threads",
@@ -65,6 +69,7 @@ export function useStoreQuery<P extends IRequest, T>(
   read: (props: P) => Promise<T>,
   enabled: boolean,
   additionalTopics: string[] = [],
+  options?: { baseTopics?: string[]; retry?: boolean },
 ) {
   useEffect(() => subscription(key, queryClient), [key]);
   return useQuery<T>({
@@ -72,8 +77,9 @@ export function useStoreQuery<P extends IRequest, T>(
       Boolean(props.id) &&
       enabled &&
       props.reactQueryOptions?.enabled !== false,
+    ...(options?.retry !== undefined ? { retry: options.retry } : {}),
     queryKey: consistencyQueryKey(key, props.params, clientHost),
-    meta: { topics: [...topics, ...additionalTopics] },
+    meta: { topics: [...(options?.baseTopics ?? topics), ...additionalTopics] },
     queryFn: ({ signal }) =>
       read({
         ...props,
@@ -84,6 +90,25 @@ export function useStoreQuery<P extends IRequest, T>(
           signal,
         },
       }),
+  });
+}
+
+export function useStoreCountQuery<P extends IRequest, T>(
+  key: string,
+  props: P & IQueryOptions,
+  read: (props: P) => Promise<T>,
+  enabled: boolean,
+  countTopics: string[],
+) {
+  return useStoreQuery(key, props, read, enabled, countTopics, {
+    baseTopics: [
+      ...storeAccessTopics,
+      "rbac.roles",
+      "rbac.subjects-to-roles",
+      "rbac.permissions",
+      "rbac.roles-to-permissions",
+    ],
+    retry: false,
   });
 }
 

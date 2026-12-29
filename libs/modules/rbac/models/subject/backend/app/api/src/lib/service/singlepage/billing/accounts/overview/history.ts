@@ -1,4 +1,7 @@
-import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
+import type {
+  IAccountReceipt,
+  IWalletHistoryParams,
+} from "@sps/rbac/models/subject/sdk/model";
 import type { AccountServices } from "../access";
 import { inIds } from "../../../ecommerce/customer-work/utils";
 
@@ -9,14 +12,13 @@ export class AccountHistory {
   }
   async history(
     ownedIds: Set<string>,
-    before?: string,
-    limit = 50,
+    params: IWalletHistoryParams = { limit: 50 },
     currencies?: ReadonlySet<string>,
   ) {
     const history =
       await this.subject.modules.billing.transaction.listWalletOperations(
         [...ownedIds],
-        { before, limit },
+        { ...params, currencyIds: currencies ? [...currencies] : undefined },
       );
     const receiptIds = history.items.map((row) => row.id);
     if (!receiptIds.length) {

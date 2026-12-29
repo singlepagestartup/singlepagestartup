@@ -1,8 +1,9 @@
 import { storeMembership } from "./store-membership";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
-import type {
-  IStoreMembership,
-  TStoreCatalogDirectoryKind,
+import {
+  walletHref,
+  type IStoreMembership,
+  type TStoreCatalogDirectoryKind,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Component as WidgetsToEcommerceModuleWidgets } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/component";
 import {
@@ -134,7 +135,11 @@ export function StoreHeader({
                 .map(({ section: target, label, Icon }) => (
                   <Link
                     key={target}
-                    href={storeSectionHref(language, storeSlug, target)}
+                    href={
+                      target === "wallets"
+                        ? walletHref({ language, storeId })
+                        : storeSectionHref(language, storeSlug, target)
+                    }
                     aria-current={section === target ? "page" : undefined}
                     className="inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-1 py-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
                   >

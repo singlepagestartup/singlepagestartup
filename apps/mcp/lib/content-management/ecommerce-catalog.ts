@@ -8,7 +8,7 @@ import {
 export const EcommerceOfferCreateInputSchema = z
   .object({
     subjectId: z.uuid(),
-    data: catalogCreateOfferSchema,
+    data: catalogCreateOfferSchema.safeExtend({ storeId: z.uuid() }),
     dryRun: z.boolean().default(true),
   })
   .strict();
@@ -33,12 +33,21 @@ export async function createEcommerceOffer(
       dryRun: true,
     };
   }
-  const result = await rbacModuleSubjectApi.ecommerceModuleOfferCreate({
+  const { storeId, productId, product, ...data } = parsed.data;
+  const scope = {
     id: parsed.subjectId,
-    data: parsed.data,
+    ecommerceModuleStoreId: storeId,
     options: { headers: authHeaders },
-  });
-  return result;
+  };
+  if (product)
+    return rbacModuleSubjectApi.ecommerceModuleStoreFindByIdProductCreate({
+      ...scope,
+      data: { ...data, product },
+    });
+  if (!productId) throw new Error("Choose a product.");
+  return rbacModuleSubjectApi.ecommerceModuleStoreFindByIdProductFindByIdOfferCreate(
+    { ...scope, ecommerceModuleProductId: productId, data },
+  );
 }
 
 export async function setEcommerceCatalogueAttribute(

@@ -219,7 +219,7 @@ it.each([
           );
           const event = await askQuestion("Product details?");
           await expect(worker.dispatch(event)).rejects.toThrow(
-            "Select one bank-serviced USD account",
+            "Select one account for the assigned agent at the store’s bank",
           );
           expect(reply).not.toHaveBeenCalled();
           expect(
@@ -240,7 +240,7 @@ it.each([
           const one = await createAccount(expert.data.id);
           const two = await createAccount(expert.data.id);
           await expect(worker.dispatch(event)).rejects.toThrow(
-            "Select one bank-serviced USD account",
+            "Select one account for the assigned agent at the store’s bank",
           );
           const agentWallet = await selectAgentWallet(two);
           expect(await billing.walletsToCurrencies.total(one, usd.id)).toBe(

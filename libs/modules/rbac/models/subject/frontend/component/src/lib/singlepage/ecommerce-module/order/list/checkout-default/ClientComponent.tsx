@@ -29,6 +29,7 @@ import Image from "next/image";
 import {
   DepositWallet,
   selectedDepositWallet,
+  useDepositWalletSelection,
 } from "../../checkout-default/DepositWallet";
 import { OrderComment } from "../../checkout-default/OrderComment";
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
@@ -117,7 +118,7 @@ function Checkout(props: IComponentPropsExtended) {
   const [testPayment, setTestPayment] =
     useState<ReturnType<typeof depositTestPayment>>();
   const [paymentUrls, setPaymentUrls] = useState<string[]>([]);
-  const [depositSelection, setDepositSelection] = useState("");
+  const [depositSelection, setDepositSelection] = useDepositWalletSelection();
   const [error, setError] = useState("");
   const [selection, setSelection] = useState(() => new Map<string, boolean>());
   const changeCartItemSelection = useCallback(
@@ -435,6 +436,19 @@ function Checkout(props: IComponentPropsExtended) {
                   details.depositWallets?.some((wallet) => wallet.id === id),
                 ),
             );
+            const depositCurrencies = new Set(
+              deposits
+                .map((details) =>
+                  details.totals
+                    ?.find(
+                      (row) =>
+                        row.billingModuleCurrency.id ===
+                        details.billingModuleCurrencyId,
+                    )
+                    ?.billingModuleCurrency.slug?.toUpperCase(),
+                )
+                .filter(Boolean),
+            );
             const depositWallet = selectedDepositWallet(
               depositWallets,
               depositSelection,
@@ -514,7 +528,13 @@ function Checkout(props: IComponentPropsExtended) {
             );
             return (
               <>
-                <div className="shrink-0 space-y-5 px-4 py-5 sm:flex-1 sm:px-6 [@media(min-width:640px)_and_(min-height:740px)]:min-h-36 [@media(min-width:640px)_and_(min-height:740px)]:overflow-y-auto">
+                <div
+                  className={
+                    depositWallets
+                      ? "shrink-0 space-y-5 px-4 py-4 sm:px-6"
+                      : "shrink-0 space-y-5 px-4 py-5 sm:flex-1 sm:px-6 [@media(min-width:640px)_and_(min-height:740px)]:min-h-36 [@media(min-width:640px)_and_(min-height:740px)]:overflow-y-auto"
+                  }
+                >
                   {prepayment.length > 0 && (
                     <section className="space-y-2">
                       <h2 className="text-sm font-semibold">
@@ -655,6 +675,19 @@ function Checkout(props: IComponentPropsExtended) {
                               {text.invalidCurrency}
                             </p>
                           )}
+                          {depositWallets && (
+                            <DepositWallet
+                              wallets={depositWallets}
+                              currencyCode={
+                                depositCurrencies.size === 1
+                                  ? [...depositCurrencies][0]
+                                  : undefined
+                              }
+                              selectedId={depositSelection}
+                              onChange={setDepositSelection}
+                              language={props.language}
+                            />
+                          )}
                           <CheckoutProvider
                             deposit={Boolean(depositWallets)}
                             providers={depositProviders ?? providers}
@@ -667,15 +700,26 @@ function Checkout(props: IComponentPropsExtended) {
                             label={text.email}
                             placeholder="name@example.com"
                           />
-                          {depositWallets && (
-                            <DepositWallet
-                              wallets={depositWallets}
-                              selectedId={depositSelection}
-                              onChange={setDepositSelection}
+                          {depositWallets ? (
+                            <details className="text-sm">
+                              <summary className="cursor-pointer text-muted-foreground">
+                                {props.language === "ru"
+                                  ? "Добавить комментарий"
+                                  : "Add a comment"}
+                              </summary>
+                              <div className="pt-2">
+                                <OrderComment
+                                  form={form}
+                                  language={props.language}
+                                />
+                              </div>
+                            </details>
+                          ) : (
+                            <OrderComment
+                              form={form}
                               language={props.language}
                             />
                           )}
-                          <OrderComment form={form} language={props.language} />
                           <div
                             aria-live="polite"
                             aria-busy={showingSavedTotal}

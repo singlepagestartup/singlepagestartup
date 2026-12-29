@@ -20,7 +20,7 @@ async function taskForDelivery(
     );
     return support?.task;
   }
-  const link = await subject.modules.social.chatsToCrmModuleTasks.forThread(
+  const link = await subject.modules.social.threadsToCrmModuleTasks.forThread(
     scope.threadId,
     scope.chatId,
   );
@@ -130,7 +130,7 @@ export async function telegramCustomerWorkDestination(
     return;
   }
   if (support && !account) {
-    const placements = await social.chatsToCrmModuleTasks.channels({
+    const placements = await social.threadsToCrmModuleTasks.channels({
       chatId: input.chatId,
       taskId: task.id,
     });

@@ -174,7 +174,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     widgetId: string,
     owner?: { route: string; id: string },
   ) {
-    return this.repository.isExclusivePlacement(widgetId, owner);
+    return this.modules.websiteBuilder.widget.isExclusivePlacement(
+      widgetId,
+      owner,
+    );
   }
 
   updatePrivateTextWidget({
@@ -204,7 +207,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       await widgets.lockForPublication(placement.websiteBuilderModuleWidgetId);
       if (
         exclusive &&
-        !(await this.repository.isExclusivePlacement(
+        !(await widgets.isExclusivePlacement(
           placement.websiteBuilderModuleWidgetId,
           owner,
         ))
@@ -278,10 +281,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           ownerId && ownership
             ? { route: ownership.route, id: ownerId }
             : undefined;
-        const exclusive = await this.repository.isExclusivePlacement(
-          widgetId,
-          owner,
-        );
+        const exclusive = await widgets.isExclusivePlacement(widgetId, owner);
         await this.delete({ id });
         if (exclusive) {
           await widgets.removePublicationWidget(widgetId);

@@ -20,6 +20,7 @@ import {
 import {
   canInvoiceApprovedResult,
   serviceFunnelAssignee,
+  hasOngoingChat,
   stageCompletionCondition,
   stageWorkModelSelection,
   type IFunnelDefinition,
@@ -115,12 +116,14 @@ import {
   isPersonalMemoryCommand,
   Service as CustomerKnowledge,
 } from "../../../startup/ecommerce/customer-work/knowledge";
-import type { IStoreEmployeeTrainingScope } from "../../ecommerce/store/employees";
+import type {
+  IDirectMessage,
+  IStoreEmployeeTrainingScope,
+} from "../../ecommerce/store/employees";
 import {
   EmployeeTrainingUnavailable,
   employeeTrainingNote,
   refersToTrainingImage,
-  employeeTrainingThreadId,
   Service as EmployeeTraining,
 } from "../../../startup/ecommerce/store/training";
 import {
@@ -534,6 +537,11 @@ export class Service {
           kind: "individual-service",
         },
       );
+    if (funnel && !selection.workTariff && hasOngoingChat(funnel.definition)) {
+      throw new Error(
+        "Configuration error. Select metered pricing for the ongoing chat offer",
+      );
+    }
     if (
       !funnel ||
       !(await this.serviceAgentAvailable(scope.storeId, funnel.definition))
@@ -564,10 +572,12 @@ export class Service {
         },
       ),
     ]);
+    const ongoingChat = service && order && hasOngoingChat(order.definition);
     const workOrder = Boolean(
       order &&
       (!service ||
         (selection.workPricing &&
+          (selection.workTariff || !ongoingChat) &&
           offerUsesOrderDiscussion(
             selection.offer.settings,
             selection.workPricing.mode === "metered",
@@ -597,10 +607,11 @@ export class Service {
       ...(workOrder &&
         service && { workPaymentMode: selection.workPricing?.mode }),
       ...(workMetered && { workMetered }),
+      ...(workOrder && ongoingChat && { ongoingChat: true as const }),
       ...(!workMetered &&
         service &&
         order &&
-        !selection.workPricing && {
+        (!selection.workPricing || ongoingChat) && {
           workFundingRequired: true,
         }),
       ...(tariff && { workTariff: tariff }),
@@ -634,7 +645,21 @@ export class Service {
             "Configuration error. Select the store employee for this stage",
           );
         }
-        for (const capability of customerWorkRateCapabilities(stage)) {
+        const capabilities = customerWorkRateCapabilities(stage);
+        if (stage.ongoingChat && !capabilities.has("decision")) {
+          // A skill selector can still use the decision model independently of stage completion.
+          const employee = await this.subject.storeEmployees.employee(
+            storeId,
+            stage.defaultAssigneeSubjectId,
+          );
+          if (
+            employee &&
+            (await this.skillSelection.candidates(employee.profileId)).length
+          ) {
+            capabilities.add("decision");
+          }
+        }
+        for (const capability of capabilities) {
           rates.push(
             ...(await providers.stageRates(
               storeId,
@@ -997,6 +1022,7 @@ export class Service {
       return Boolean(
         funnel &&
         selection.workPricing &&
+        (selection.workTariff || !hasOngoingChat(funnel.definition)) &&
         (await this.serviceAgentAvailable(scope.storeId, funnel.definition)),
       );
     } catch (error) {
@@ -1161,7 +1187,7 @@ export class Service {
       criteria({ customerId: input.guestId }),
     );
     for (const task of tasks) {
-      const [threadLink] = await this.social.chatsToCrmModuleTasks.find(
+      const [threadLink] = await this.social.threadsToCrmModuleTasks.find(
         criteria({ crmModuleTaskId: task.id }),
       );
       if (!threadLink) {
@@ -1267,7 +1293,7 @@ export class Service {
   }
 
   async taskForThread(customerId: string, threadId: string) {
-    const link = await this.social.chatsToCrmModuleTasks.forThread(threadId);
+    const link = await this.social.threadsToCrmModuleTasks.forThread(threadId);
     let task;
     let chatId: string | undefined = link?.chatId;
     if (link) {
@@ -1388,7 +1414,7 @@ export class Service {
         );
       }
     } else {
-      const link = await this.social.chatsToCrmModuleTasks.forThread(
+      const link = await this.social.threadsToCrmModuleTasks.forThread(
         input.threadId,
       );
       const task =
@@ -1501,16 +1527,13 @@ export class Service {
     if (!chats.length) {
       return access;
     }
-    const links = await this.social.chatsToCrmModuleTasks.find(
-      inIds(
-        "chatId",
-        chats.map(({ id }) => id),
-      ),
-    );
+    const links = await this.social.threadsToCrmModuleTasks.channelBindings({
+      chatIds: chats.map(({ id }) => id),
+    });
     const taskIdsByChat = new Map<string, string[]>();
     for (const { chatId, crmModuleTaskId } of links) {
       const ids = taskIdsByChat.get(chatId) ?? [];
-      ids.push(crmModuleTaskId);
+      if (!ids.includes(crmModuleTaskId)) ids.push(crmModuleTaskId);
       taskIdsByChat.set(chatId, ids);
     }
     const tasks = links.length
@@ -1664,10 +1687,11 @@ export class Service {
           const primary = await employees.scopeForChat(subjectId, chat);
           if (
             threadId === primary.threadId ||
-            (await this.social.chatsToCrmModuleTasks.forThread(
-              threadId,
-              chatId,
-            ))
+            (
+              await this.social.threadsToCrmModuleTasks.find(
+                criteria({ threadId }),
+              )
+            ).length
           ) {
             throw new Error(
               "Forbidden error. A training task uses this discussion",
@@ -1687,9 +1711,9 @@ export class Service {
       await this.subject.chatOwnership.assertOwner(subjectId, chatId);
     }
     if (managesChat && chat.variant !== "customer-work") {
-      const tasks = await this.social.chatsToCrmModuleTasks.find(
-        criteria({ chatId }),
-      );
+      const tasks = await this.social.threadsToCrmModuleTasks.channelBindings({
+        chatId,
+      });
       if (!tasks.length) {
         await this.subject.chatOwnership.assertOwner(subjectId, chatId);
         return;
@@ -1746,7 +1770,7 @@ export class Service {
     if ((access === "customer" || access === "staff") && edit) {
       if (chat.variant !== "customer-work" && threadId) {
         const link =
-          await this.social.chatsToCrmModuleTasks.forThread(threadId);
+          await this.social.threadsToCrmModuleTasks.forThread(threadId);
         if (!link) {
           return;
         }
@@ -1904,6 +1928,7 @@ export class Service {
             title: funnel.name,
             stageId: stage.id,
             stageTitle: stage.name,
+            ...(stage.ongoingChat && { ongoingChat: true as const }),
             orderStep,
             checkoutPromptId,
             checkoutCurrencyId,
@@ -2203,7 +2228,10 @@ export class Service {
             "Configuration error. New metered orders require a USD tariff",
           );
         }
-        if (kind === "individual-service" && !workPricing) {
+        if (
+          kind === "individual-service" &&
+          (!workPricing || (!workTariff && hasOngoingChat(funnel.definition)))
+        ) {
           throw new Error(
             "Conflict error. The order workflow does not match the store offer pricing",
           );
@@ -3125,7 +3153,7 @@ export class Service {
   async workFunding(
     task: CrmTask,
     definition?: Pick<IFunnelDefinition, "maintenanceSourceId">,
-    _stage?: IFunnelStage,
+    stage?: IFunnelStage,
   ): Promise<ICustomerWorkFunding | undefined> {
     const { billing, ecommerce } = this.subject.modules;
     if (task.orderId) {
@@ -3152,6 +3180,11 @@ export class Service {
           reserveUsd: tariff.reserveUsd,
           workTariff: tariff,
         };
+      }
+      if (stage?.ongoingChat) {
+        throw new Error(
+          "Conflict error. Ongoing chat requires a metered order",
+        );
       }
       const [currency] = await billing.currency.find(criteria({ slug: "usd" }));
       if (currency) {
@@ -3239,7 +3272,7 @@ export class Service {
       throw new Error("Conflict error. The work request has no message");
     }
     const threadId = isStoreEmployeeTraining(task.openingKey)
-      ? employeeTrainingThreadId(task)
+      ? await this.trainingThread(task.id)
       : (await this.replyChannel(task.id, messageId)).threadId;
     if (!threadId) {
       throw new Error("Permission error. The request thread is unavailable");
@@ -3396,9 +3429,9 @@ export class Service {
     await this.social.chatsToThreads.create({
       data: { chatId, threadId: thread.id, variant: "default" },
     });
-    await this.social.chatsToCrmModuleTasks.create({
+    await this.social.threadsToCrmModuleTasks.create({
       data: {
-        chatId,
+        threadId: thread.id,
         crmModuleTaskId: task.id,
       },
     });
@@ -3916,7 +3949,7 @@ export class Service {
       throw unavailable();
     }
     const channel = { chatId: chats[0].chatId, threadId: threads[0].threadId };
-    const link = await this.social.chatsToCrmModuleTasks.forThread(
+    const link = await this.social.threadsToCrmModuleTasks.forThread(
       channel.threadId,
       channel.chatId,
     );
@@ -4102,7 +4135,7 @@ export class Service {
   async ensureWorkspaceChannel(actorId: string, task: CrmTask) {
     let channel = await this.workspaceChannel(task);
     if (!channel) {
-      const links = await this.social.chatsToCrmModuleTasks.find(
+      const links = await this.social.threadsToCrmModuleTasks.find(
         criteria({ crmModuleTaskId: task.id }),
       );
       if (links.length || isStoreEmployeeTraining(task.openingKey)) {
@@ -4130,7 +4163,7 @@ export class Service {
   }
 
   private async findChannel(taskId: string) {
-    const channels = await this.social.chatsToCrmModuleTasks.channels({
+    const channels = await this.social.threadsToCrmModuleTasks.channels({
       taskId,
     });
     const first = channels[0];
@@ -4141,7 +4174,7 @@ export class Service {
   }
 
   private async replyChannel(taskId: string, messageId?: string) {
-    const channels = await this.social.chatsToCrmModuleTasks.channels({
+    const channels = await this.social.threadsToCrmModuleTasks.channels({
       taskId,
     });
     const [primary] = channels;
@@ -4174,8 +4207,8 @@ export class Service {
     const [chat, thread, taskLinks] = await Promise.all([
       this.social.chat.findById({ id: channel.chatId }),
       this.social.thread.findById({ id: channel.threadId }),
-      this.social.chatsToCrmModuleTasks.find(
-        criteria({ chatId: channel.chatId, crmModuleTaskId: task.id }),
+      this.social.threadsToCrmModuleTasks.find(
+        criteria({ threadId: channel.threadId, crmModuleTaskId: task.id }),
       ),
     ]);
     if (
@@ -4209,8 +4242,11 @@ export class Service {
     const stage = definition.stages.find(
       ({ id, archived }) => id === task.stageId && !archived,
     );
+    if (!stage || stage.ongoingChat || definition.maintenanceSourceId) {
+      return;
+    }
     const channel = await this.workspaceChannel(task);
-    if (!stage || definition.maintenanceSourceId || !channel) {
+    if (!channel) {
       return;
     }
     if (task.orderId && (await this.beginOrderCheckout(task, stage))) {
@@ -4260,16 +4296,16 @@ export class Service {
     const stage = funnel.definition.stages.find(
       ({ id, archived }) => id === task.stageId && !archived,
     );
-    const funding =
-      stage && (await this.workFunding(task, funnel.definition, stage));
     if (
       !channel ||
       !stage ||
-      !funding ||
+      stage.ongoingChat ||
       funnel.definition.maintenanceSourceId
     ) {
       return undefined;
     }
+    const funding = await this.workFunding(task, funnel.definition, stage);
+    if (!funding) return undefined;
 
     if (stage.output && stage.output !== "chat") {
       const order =
@@ -4624,7 +4660,7 @@ export class Service {
       }
       return saved;
     }
-    const placement = await this.social.chatsToCrmModuleTasks.forThread(
+    const placement = await this.social.threadsToCrmModuleTasks.forThread(
       conversation.threadId,
       channel.chatId,
     );
@@ -4773,7 +4809,7 @@ export class Service {
     const task = await this.taskForCustomer(input.customerId, conversation);
     const { chatId, threadId } = conversation;
     const channel = await this.channel(task.id);
-    const placement = await this.social.chatsToCrmModuleTasks.forThread(
+    const placement = await this.social.threadsToCrmModuleTasks.forThread(
       threadId,
       chatId,
     );
@@ -4815,7 +4851,7 @@ export class Service {
   }
 
   async messageFromThread(input: IThreadMessage) {
-    const link = await this.social.chatsToCrmModuleTasks.forThread(
+    const link = await this.social.threadsToCrmModuleTasks.forThread(
       input.threadId,
       input.chatId,
     );
@@ -4840,7 +4876,7 @@ export class Service {
     const saved = await this.subject.repository.withSubjectLock(
       { subjectId: input.customerId, savepoint: Boolean(text) },
       async () => {
-        const current = await this.social.chatsToCrmModuleTasks.forThread(
+        const current = await this.social.threadsToCrmModuleTasks.forThread(
           input.threadId,
           input.chatId,
         );
@@ -5371,8 +5407,8 @@ export class Service {
       customerId: input.customerId,
       operationKey: `channel-intake:${input.threadId}`,
     });
-    await this.social.chatsToCrmModuleTasks.create({
-      data: { chatId: input.chatId, crmModuleTaskId: task.id },
+    await this.social.threadsToCrmModuleTasks.create({
+      data: { threadId: input.threadId, crmModuleTaskId: task.id },
     });
     const grants = new ChatGrants(this.subject);
     await grants.grantScoped(task.customerId, input.chatId);
@@ -5437,7 +5473,8 @@ export class Service {
     const present = new Set(placements.map((placement) => placement.messageId));
     const message = saved.find((row) => present.has(row.id));
     if (message) {
-      const owner = await this.social.chatsToCrmModuleTasks.forThread(threadId);
+      const owner =
+        await this.social.threadsToCrmModuleTasks.forThread(threadId);
       if (owner?.crmModuleTaskId === taskId) return message;
     }
     return undefined;
@@ -6142,7 +6179,7 @@ export class Service {
       return;
     if (
       isStoreEmployeeTraining(task.openingKey) &&
-      (employeeTrainingThreadId(task) !== scope.threadId ||
+      ((await this.trainingThread(task.id)) !== scope.threadId ||
         !Object.hasOwn(message.metadata ?? {}, "employeeTrainingReplyImage"))
     )
       return;
@@ -7091,8 +7128,42 @@ export class Service {
   }
 
   async openMcpForRun(input: ICustomerWorkRun) {
+    return this.openSenderTools(input.storeId, input.assigneeId, () =>
+      this.mcpScopeForRun(input),
+    );
+  }
+
+  async openMcpForDirectMessage(input: IDirectMessage) {
+    return this.openSenderTools(input.storeId, input.executorId, async () => {
+      const scope =
+        await this.subject.storeEmployees.requireDirectMessage(input);
+      const profile = await this.social.profile.findById({
+        id: scope.profileId,
+      });
+      return {
+        profile,
+        senderId: input.requesterId,
+        messageId: input.messageId,
+      };
+    });
+  }
+
+  private async openSenderTools(
+    storeId: string,
+    assigneeId: string,
+    readScope: () => Promise<{
+      profile?: {
+        id: string;
+        allowedMcpServerIds?: readonly string[] | null;
+      } | null;
+      senderId?: string;
+      messageId?: string;
+      stageId?: string;
+      publicationId?: string | null;
+    }>,
+  ) {
     const { profile, stageId, publicationId, senderId, messageId } =
-      await this.mcpScopeForRun(input);
+      await readScope();
     const configuredServerIds = profile?.allowedMcpServerIds?.filter(
       (id) => id !== EXA_MCP_SERVER_ID,
     );
@@ -7126,8 +7197,8 @@ export class Service {
     }
     const credential =
       await this.subject.providerConnections.activeAgentConnection(
-        input.storeId,
-        input.assigneeId,
+        storeId,
+        assigneeId,
       );
     const session = await this.subject
       .socialModuleProfileMcpCatalogOpen({
@@ -7142,7 +7213,7 @@ export class Service {
       const work = new WorkMcpSession(
         session,
         async (serverId) => {
-          const active = await this.mcpScopeForRun(input);
+          const active = await readScope();
           if (
             active.senderId !== senderId ||
             active.messageId !== messageId ||
@@ -7157,8 +7228,8 @@ export class Service {
           }
           const current =
             await this.subject.providerConnections.activeAgentConnection(
-              input.storeId,
-              input.assigneeId,
+              storeId,
+              assigneeId,
             );
           if (
             current.id !== credential.id ||
@@ -7433,7 +7504,7 @@ export class Service {
       ...input,
       expectedAssignmentRevision: input.assignmentRevision,
     });
-    if (stage.behavior === "external-event") {
+    if (stage.ongoingChat || stage.behavior === "external-event") {
       return false;
     }
     if (
@@ -7520,6 +7591,7 @@ export class Service {
       !event.pending ||
       (!messageId && !this.isHandback(event)) ||
       !isServiceOrder ||
+      currentStage.ongoingChat ||
       !funding ||
       !(await this.storeWorker(task, input.assigneeId))
     ) {
@@ -7742,6 +7814,7 @@ export class Service {
       if (
         !event.pending ||
         !isServiceOrder ||
+        stage.ongoingChat ||
         (!event.detail.messageId &&
           !input.stageOutputMessageId &&
           !this.isHandback(event))
@@ -8825,7 +8898,13 @@ ${text.slice(0, 16000)}`,
           "The human manager has returned control to you. Review what the customer and manager already completed in this thread. Follow the current stage, ask only for missing information, then wait. No new customer message, purchase consent or payment authorization was received.",
       });
     }
-    if (serviceStages?.length) {
+    if (stage.ongoingChat) {
+      messages.unshift({
+        role: "system",
+        content:
+          "This is an ongoing chat. Answer the current message using earlier turns for context. The customer can pause and return at any time. Do not mark the order complete or ask for approval to close it.",
+      });
+    } else if (serviceStages?.length) {
       messages.unshift({
         role: "system",
         content: serviceStageContext(serviceStages),
@@ -8976,12 +9055,19 @@ ${text.slice(0, 16000)}`,
     return this.conversation.isParticipantInput(event, entry, buyerProfiles);
   }
 
+  private async trainingThread(taskId: string) {
+    const [link] = await this.social.threadsToCrmModuleTasks.find(
+      criteria({ crmModuleTaskId: taskId, variant: "employee-training" }),
+    );
+    return link?.threadId;
+  }
+
   private async employeeWorkScope(
     task: CrmTask,
     assigneeId: string,
     event: Awaited<ReturnType<Service["requireInputEvent"]>>,
   ) {
-    const threadId = employeeTrainingThreadId(task);
+    const threadId = await this.trainingThread(task.id);
     const messageId = event.detail.messageId;
     const unavailable =
       "Conflict error. The employee training conversation changed";
@@ -9048,11 +9134,27 @@ ${text.slice(0, 16000)}`,
   ) {
     const scope = await this.employeeWorkScope(task, input.assigneeId, event);
     await this.assertTrainingAvailable(task, funding);
+    return this.directEmployeeContext(
+      scope,
+      event.detail.messageId!,
+      options,
+      event,
+    );
+  }
+
+  async directEmployeeContext(
+    scope: IStoreEmployeeTrainingScope,
+    messageId: string,
+    options: { knowledgeScopeOnly?: boolean } = {},
+    event?: WorkInput,
+  ) {
     const training = new EmployeeTraining(this.subject);
     const knowledge = await training.knowledgeScope(scope);
-    const entries = await this.messages(scope.threadId);
+    const entries = event
+      ? await this.messages(scope.threadId)
+      : await this.conversation.throughMessage(scope, messageId);
     const triggerIndex = entries.findIndex(
-      ({ message }) => message.id === event.detail.messageId,
+      ({ message }) => message.id === messageId,
     );
     const trigger = entries[triggerIndex];
     const question = trigger?.message.description;
@@ -9102,7 +9204,9 @@ ${text.slice(0, 16000)}`,
           },
         ),
         this.social.profilesToSkills.linkedSkills(scope.profileId),
-        this.historyForRun(entries, triggerIndex, event),
+        event
+          ? this.historyForRun(entries, triggerIndex, event)
+          : entries.map((entry) => ({ entry })),
         triggerFiles.length
           ? undefined
           : this.employeeImageForQuestion(
@@ -9384,6 +9488,18 @@ ${text.slice(0, 16000)}`,
     task?: CrmTask,
     acceptedMessage = false,
   ) {
+    // An entry or handback queued before the ongoing-chat policy was enabled
+    // must not spend the customer's balance when a worker picks it up.
+    if (
+      task?.orderId &&
+      (event.kind === "stage-entry" || this.isHandback(event))
+    ) {
+      const { definition } = await this.crm.task.getFunnel({
+        storeId: task.storeId,
+        taskId: task.id,
+      });
+      if (hasOngoingChat(definition)) return false;
+    }
     if (event.kind === "stage-entry") {
       if (!task) {
         return true;
@@ -9714,76 +9830,103 @@ ${text.slice(0, 16000)}`,
             "Forbidden error. The input is outside the assigned chat",
           );
         }
-        const variant = "ai-execution";
-        const [previous] = await this.social.action.find(
-          criteria({ variant, "payload->>runId": event.id }),
-        );
-        const saved = previous && parseAiExecutionActionPayload(previous);
-        if (
-          previous &&
-          (!saved ||
-            saved.runId !== event.id ||
-            saved.triggerMessageId !== messageId ||
-            saved.replySocialProfileId !== profile.id)
-        ) {
-          throw new Error(
-            "Conflict error. The tool action belongs to another conversation",
-          );
-        }
-        if (previous) {
-          const filter = criteria({ actionId: previous.id });
-          const [rooms, placements, authors] = await Promise.all([
-            this.social.chatsToActions.find(filter),
-            this.social.threadsToActions.find(filter),
-            this.social.profilesToActions.find(filter),
-          ]);
-          if (
-            rooms.length !== 1 ||
-            rooms[0].chatId !== channel.chatId ||
-            placements.length !== 1 ||
-            placements[0].threadId !== channel.threadId ||
-            authors.length !== 1 ||
-            authors[0].profileId !== profile.id
-          ) {
-            throw new Error(
-              "Conflict error. The tool action changed conversation",
-            );
-          }
-        }
-        if (saved?.steps.some(({ id }) => id === input.step.id)) {
-          return;
-        }
-        const steps = [...(saved?.steps ?? []), input.step];
-        const payload = parseAiExecutionActionPayload({
-          variant,
-          payload: {
-            version: AI_EXECUTION_ACTION_VERSION,
-            runId: event.id,
-            triggerMessageId: messageId,
-            replySocialProfileId: profile.id,
-            status: steps.some(({ status }) => status === "failed")
-              ? "failed"
-              : "completed",
-            phase: "tool_completed",
-            selectedModelId: input.model,
-            startedAt: saved?.startedAt ?? input.step.startedAt,
-            completedAt: input.step.completedAt,
-            steps,
-          },
-        });
-        if (!payload) {
-          throw new Error("Validation error. Invalid work MCP action");
-        }
-        if (previous) {
-          await this.social.action.update({
-            id: previous.id,
-            data: { payload },
-          });
-          return;
-        }
-        await this.createThreadAction(channel, profile.id, payload);
+        await this.saveMcpStep(input, channel, profile.id, event.id, messageId);
       },
     );
+  }
+
+  async recordDirectMcpStep(
+    input: IDirectMessage & { model: string; step: IAiExecutionActionStep },
+  ) {
+    return this.subject.repository.withSubjectLock(
+      { subjectId: input.requesterId },
+      async () => {
+        const scope =
+          await this.subject.storeEmployees.requireDirectMessage(input);
+        return this.saveMcpStep(
+          input,
+          scope,
+          scope.profileId,
+          input.messageId,
+          input.messageId,
+        );
+      },
+    );
+  }
+
+  private async saveMcpStep(
+    input: { model: string; step: IAiExecutionActionStep },
+    channel: { chatId: string; threadId: string },
+    profileId: string,
+    runId: string,
+    messageId: string,
+  ) {
+    const variant = "ai-execution";
+    const [previous] = await this.social.action.find(
+      criteria({ variant, "payload->>runId": runId }),
+    );
+    const saved = previous && parseAiExecutionActionPayload(previous);
+    if (
+      previous &&
+      (!saved ||
+        saved.runId !== runId ||
+        saved.triggerMessageId !== messageId ||
+        saved.replySocialProfileId !== profileId)
+    ) {
+      throw new Error(
+        "Conflict error. The tool action belongs to another conversation",
+      );
+    }
+    if (previous) {
+      const filter = criteria({ actionId: previous.id });
+      const [rooms, placements, authors] = await Promise.all([
+        this.social.chatsToActions.find(filter),
+        this.social.threadsToActions.find(filter),
+        this.social.profilesToActions.find(filter),
+      ]);
+      if (
+        rooms.length !== 1 ||
+        rooms[0].chatId !== channel.chatId ||
+        placements.length !== 1 ||
+        placements[0].threadId !== channel.threadId ||
+        authors.length !== 1 ||
+        authors[0].profileId !== profileId
+      ) {
+        throw new Error("Conflict error. The tool action changed conversation");
+      }
+    }
+    if (saved?.steps.some(({ id }) => id === input.step.id)) {
+      return;
+    }
+    const steps = [...(saved?.steps ?? []), input.step];
+    const payload = parseAiExecutionActionPayload({
+      variant,
+      payload: {
+        version: AI_EXECUTION_ACTION_VERSION,
+        runId: runId,
+        triggerMessageId: messageId,
+        replySocialProfileId: profileId,
+        status: steps.some(({ status }) => status === "failed")
+          ? "failed"
+          : "completed",
+        phase: "tool_completed",
+        selectedModelId: input.model,
+        startedAt: saved?.startedAt ?? input.step.startedAt,
+        completedAt: input.step.completedAt,
+        steps,
+      },
+    });
+    if (!payload) {
+      throw new Error("Validation error. Invalid work MCP action");
+    }
+    if (previous) {
+      await this.social.action.update({
+        id: previous.id,
+        data: { payload },
+      });
+      return;
+    }
+    await this.createThreadAction(channel, profileId, payload);
   }
 
   private async storefrontReply(

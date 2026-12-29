@@ -185,8 +185,8 @@ it("transfers an eligible task between a manager and an agent without losing con
           await social.chatsToThreads.create({
             data: { chatId: chat.id, threadId: thread.id },
           });
-          await social.chatsToCrmModuleTasks.create({
-            data: { chatId: chat.id, crmModuleTaskId: task.id },
+          await social.threadsToCrmModuleTasks.create({
+            data: { threadId: thread.id, crmModuleTaskId: task.id },
           });
           const grants = new ChatGrants(subject);
           await grants.grantScoped(customerId, chat.id);
@@ -509,7 +509,7 @@ it("transfers an eligible task between a manager and an agent without losing con
         const thread = await social.thread.create({
           data: { title: "Доставка", variant: "custom" },
         });
-        await social.chatsToThreads.create({
+        const customPlacement = await social.chatsToThreads.create({
           data: {
             chatId: scope.chatId,
             threadId: thread.id,
@@ -517,6 +517,11 @@ it("transfers an eligible task between a manager and an agent without losing con
             orderIndex: -1,
           },
         });
+        await new ChatGrants(subject).newThread(
+          scope.chatId,
+          thread.id,
+          customPlacement.id,
+        );
         const memberRouter = new Hono();
         const chatPath =
           "/subjects/:id/social-module/chats/:socialModuleChatId";

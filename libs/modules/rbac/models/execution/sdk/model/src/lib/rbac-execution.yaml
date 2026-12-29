@@ -42,7 +42,7 @@ properties:
         items: { type: object }
       - type: object
   publicationId: { type: string, format: uuid, nullable: true }
-  assignmentRevision: { type: integer }
+  assignmentRevision: { type: integer, nullable: true }
   capability:
     type: string
     enum: [text, decision, image, transcription, embedding, vision, compression]

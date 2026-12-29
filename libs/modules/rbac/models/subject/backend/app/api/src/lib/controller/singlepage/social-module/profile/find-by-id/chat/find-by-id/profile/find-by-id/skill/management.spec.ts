@@ -76,21 +76,44 @@ function service() {
 describe("Profile skill management", () => {
   /**
    * BDD Scenario
-   * Given: an ordered profile-skill relation list.
-   * When: a bounded middle page is requested.
-   * Then: limit and offset are applied before skill hydration.
+   * Given a hidden instruction before two assigned skills
+   * When the profile owner pages through one visible skill at a time
+   * Then both visible skills are reachable without an empty first page.
    */
-  it("When: linked page is requested Then: relation query is bounded", async () => {
+  it("counts only visible skills when paging an employee's instructions", async () => {
     const api = service();
-    const c = context({ query: { limit: "2", offset: "1" } });
-
-    await new Find(api).execute(c, undefined);
-
-    expect(api.modules.social.profilesToSkills.find).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({ limit: 2, offset: 1 }),
-      }),
+    const links = ["hidden", "alpha", "beta"].map((skillId) => ({
+      profileId: "profile-1",
+      skillId,
+      variant: "owner",
+    }));
+    api.modules.social.profilesToSkills.find.mockImplementation(
+      async ({ params }) =>
+        params.filters.and.some(({ column }) => column === "profileId")
+          ? links.slice(
+              params.offset ?? 0,
+              params.limit ? (params.offset ?? 0) + params.limit : undefined,
+            )
+          : links,
     );
+    api.modules.social.skill.find.mockResolvedValue(
+      links.map(({ skillId }) => ({
+        id: skillId,
+        slug: skillId,
+        variant: skillId === "hidden" ? "hidden" : "private",
+      })),
+    );
+    for (const [offset, expected] of [
+      ["0", ["alpha"]],
+      ["1", ["beta"]],
+      ["2", []],
+    ] as const) {
+      const result = await new Find(api).execute(
+        context({ query: { limit: "1", offset } }),
+        undefined,
+      );
+      expect((result as any).data.map(({ id }) => id)).toEqual(expected);
+    }
   });
 
   /**

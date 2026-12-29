@@ -35,16 +35,11 @@ function fixture() {
         [...chats, trainingChat].find((chat) => chat.id === id),
       ),
     },
-    chatsToCrmModuleTasks: {
-      find: jest.fn(async ({ params }) => {
-        const filter = params.filters.and[0];
-        expect(filter.column).toBe("chatId");
-        return links.filter(({ chatId }) =>
-          Array.isArray(filter.value)
-            ? filter.value.includes(chatId)
-            : filter.value === chatId,
-        );
-      }),
+    threadsToCrmModuleTasks: {
+      channels: async ({ chatId }) =>
+        links.filter((link) => link.chatId === chatId),
+      channelBindings: async ({ chatIds, chatId }) =>
+        links.filter((link) => (chatIds ?? [chatId]).includes(link.chatId)),
       forThread: jest.fn(async (threadId: string) =>
         links.find((link) => link.threadId === threadId),
       ),

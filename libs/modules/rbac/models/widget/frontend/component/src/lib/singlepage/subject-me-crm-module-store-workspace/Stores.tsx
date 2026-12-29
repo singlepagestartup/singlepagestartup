@@ -99,22 +99,24 @@ function StoresView({ language, stores }: IStoresViewProps) {
     >
       <header className={storeList.heading}>
         <h1 id="workspace-stores-title" className={storeList.title}>
-          {ru ? "Мои магазины" : "My stores"}
+          {ru ? "Компании" : "Companies"}
         </h1>
         <Link href={`${workspaceHref(language)}/new`} className={primaryClass}>
           <Plus aria-hidden="true" className="size-4" />
-          {ru ? "Создать магазин" : "Create store"}
+          {ru ? "Создать компанию" : "Create company"}
         </Link>
       </header>
       {stores.isPending && (
         <p role="status" className="text-sm text-muted-foreground">
-          {ru ? "Загружаем магазины…" : "Loading stores…"}
+          {ru ? "Загружаем компании…" : "Loading companies…"}
         </p>
       )}
       {stores.isError && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
           <span>
-            {ru ? "Не удалось загрузить магазины." : "Could not load stores."}
+            {ru
+              ? "Не удалось загрузить компании."
+              : "Could not load companies."}
           </span>
           <button
             type="button"
@@ -132,7 +134,7 @@ function StoresView({ language, stores }: IStoresViewProps) {
               aria-hidden="true"
               className={`${columns} hidden items-center gap-x-4 px-4 text-xs font-medium text-muted-foreground sm:grid`}
             >
-              <span>{ru ? "Магазин" : "Store"}</span>
+              <span>{ru ? "Компания" : "Company"}</span>
               <span>{ru ? "Товары" : "Products"}</span>
               <span>{ru ? "Сотрудники" : "Employees"}</span>
             </div>
@@ -145,8 +147,8 @@ function StoresView({ language, stores }: IStoresViewProps) {
         ) : (
           <p className="text-sm text-muted-foreground">
             {ru
-              ? "У вас пока нет магазинов."
-              : "You do not have any stores yet."}
+              ? "У вас пока нет компаний."
+              : "You do not have any companies yet."}
           </p>
         ))}
     </section>

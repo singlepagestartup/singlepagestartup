@@ -183,6 +183,15 @@ export function ThreadCustomerWork(props: IProps) {
           </dt>
           <dd className="break-words">{work.operator || assignment}</dd>
         </dl>
+        {work.workflow?.ongoingChat &&
+          work.meteredOrder &&
+          work.status !== "closed" && (
+            <p className="text-sm text-muted-foreground">
+              {ru
+                ? "Бессрочный диалог. Возвращайтесь в этот чат с новыми вопросами. Вы платите за токены и операции при подготовке ответов."
+                : "Ongoing chat. Return here when you have another question. You pay for the tokens and operations used to reply."}
+            </p>
+          )}
         {work.storeTest?.funnelSlug && (
           <Link
             href={`/${language}/ecommerce/stores/${encodeURIComponent(work.storeTest.storeSlug)}/crm/funnels/${encodeURIComponent(work.storeTest.funnelSlug)}?testTask=${encodeURIComponent(work.taskId)}`}

@@ -10,19 +10,31 @@ Use the [Subject wallet SDK](../../relations/subjects-to-billing-module-wallets/
 
 For example, `GET …/history`, `POST …/transfers/quote` and `POST …/transfers/confirm` each need a separate Permission. The Subject verifies the session, current owner and settlement assignment. Confirmation checks the source again under lock. A lost session or denied request clears the active view and pending confirmation. Administrative CRUD and MCP retain the caller's own permissions.
 
+Store owners load currencies and servicing banks from GET `…/stores/:storeId/billing-module/wallet-options` and transfer terms from GET `…/wallets/:walletId/transfer-offers`. Neither request depends on personal wallet access.
+
+For a transfer by wallet ID, check the destination with `GET …/transfer-recipients/:recipientWalletId?currencyId=…`. This read returns the common bank ID or `null`. It grants no access to the recipient’s balance or history. Request a quote from the source wallet, show its debit, fees and net credit, then confirm the chosen quote. Only confirmation posts the transaction.
+
+To create a wallet or update its currencies with `PATCH …/currency-policy`, send `currencyIds` with the full list of currency IDs. Include `title` when creating a wallet. Keep every currency used by an active Store assignment.
+
+A transfer between accounts at the same bank, an exchange or a paid deposit can credit a currency for the first time. Billing links the currency when it posts the credit. Checking a recipient, requesting a quote and selecting a deposit account leave the wallet’s currencies unchanged.
+
+Registration creates one primary personal wallet. The owner chooses the servicing bank in account settings. Linking another sign-in method leaves existing wallets unchanged.
+
+For each deposit, choose a personal account serviced by the bank that sells the deposit. Checkout requires the receiving wallet ID even when only one account qualifies. Accounts designated for agent payouts and accounts with a current or past Store settlement assignment are ineligible. Before posting, Subject rechecks ownership, the payout designation and settlement history.
+
+The payment allocation records the selected wallet. Payment confirmation
+records the provider payment against the invoice and credits the wallet once
+per order line. The `wallet-deposit` relation connects the order line to the
+credit transaction. To fund a company, the owner sends a separate transfer
+from the personal account to the company’s wallet ID.
+
+Only personal accounts support exchange. To transfer from a company account, the caller must own the company and the account must have an active settlement assignment for the debit currency. The server verifies both when quoting and confirming the transfer.
+
 ### Upgrading wallet access
 
-Replace the accounts dispatcher and its SDK calls with the action methods.
-Load the standard Permission and role-link snapshots. They archive the two
-old entries and register 43 actions. The `user` role covers the 18 personal
-wallet and buyer actions. The 25 store routes have no role links, so the
-global Permission check alone allows any caller through. Each route checks
-the signed-in Subject against the path. For 24 management
-actions the API also checks the current `owner` relationship and the
-requested store resource. The remaining GET lets signed-in customers
-read the bank's published price history. Publishing a price requires
-ownership. Test the mounted API with an anonymous caller, a different
-Subject and two owners with no assigned role.
+Apply the Billing Wallet migration before using account names. Use `PATCH …/wallets/:walletId/title` with `{ "title": "Operations" }`. A personal name belongs to the Subject's ownership link. The company wallet holds its name so all its owners see the same value.
+
+Load the standard Permission and role-link snapshots. Personal actions require the user role. Company management actions check the signed-in Subject, the current owner relationship and the requested company resource. Use transfer by ID for both directions between a personal and a company account. Only personal accounts expose exchange quotes and confirmations. Existing receipts remain available through transaction history.
 
 Existing wallet assignments, balances and receipts stay in place. A former
 creator's personal link never grants access to a settlement account. Adding
@@ -80,7 +92,19 @@ same paths from `this.service`. For checkout, use the resolved Order's
 `paymentIntent` and `ordersToBillingModulePaymentIntents` so both payment and
 reservation handling respect its overrides.
 
+### Personal chats
+
+The chat list checks POST access for the selected profile before showing the
+create button. `socialModuleProfileFindByIdChatCreate` posts to
+`/api/rbac/subjects/:id/social-module/profiles/:socialModuleProfileId/chats`.
+The Subject must own the profile. The dialog refreshes that profile’s chat list
+and opens the returned `socialModuleChat.id`.
+
 ### Provider keys and payments
+
+Shared agent credentials require an active Subject assignment to a role that
+holds the root HTTP Permission. The security summary worker resolves recipients
+from the same active grants on each delivery attempt.
 
 A store owner manages an assigned agent’s keys at
 `/api/rbac/subjects/:id/stores/:storeId/agents/:agentSubjectId/provider-connections`.
@@ -232,15 +256,26 @@ each request for bytes, including HEAD and range requests. The public file
 route only serves public files.
 
 In Admin V2 the Host supplies the Subject file block to the Blog editor.
-The Subject SDK calls `GET` and `POST` on
+The editor uses four Subject operations under
 `/api/rbac/subjects/blog-module/articles/{articleId}/private-files`.
-Both operations require a registered administrator with a current access
-token. `blogArticlePrivateFiles` returns the ordered files and their exact
-unconditional grants. `blogArticlePrivateFileChange` accepts an upload with
-a role and order index, or a grant or revoke for an attached file and role.
-The server builds the path from the File UUID. It rejects changes to a
-conditional grant and leaves other roles intact. Projects can override
-[article file management](backend/app/api/src/lib/service/startup/blog/article/private-files.ts).
+An active registered administrator needs the matching HTTP Permission for
+each action.
+
+| Method and suffix                 | Subject SDK operation                                            |
+| --------------------------------- | ---------------------------------------------------------------- |
+| GET the collection                | `blogModuleArticleFindByIdPrivateFileFind`                       |
+| POST to the collection            | `blogModuleArticleFindByIdPrivateFileCreate`                     |
+| POST `/{fileId}/roles/{roleId}`   | `blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate`         |
+| DELETE `/{fileId}/roles/{roleId}` | `blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete` |
+
+For uploads, pass `articleId`, `file` and `data: {roleId, orderIndex}`. The
+server creates the private placement and initial grant under the same lock.
+For subsequent grants and revocations, pass `articleId`, `fileId` and
+`roleId` as path arguments. The server verifies the private placement and
+role under lock, derives the protected GET and HEAD paths from the stored
+File UUID, and rejects changes to conditional grants. The response includes
+the ordered files and their exact unconditional grants. Projects may override
+each operation in [Startup](backend/app/api/src/lib/service/startup/blog/article/private-files).
 
 Projects can specialize `canRead` in
 [`service/startup/protected-file.ts`](backend/app/api/src/lib/service/startup/protected-file.ts)
@@ -1167,9 +1202,19 @@ participants, and only duplicate relations for the same profile are removed.
 A signed-in person uses their own active profile in the selected chat.
 For a personal assistant, verify the chat owner, both memberships, the
 human Subject’s `assistant` link to the target profile and its technical
-agent identity. A store employee uses the store’s training conversation
-and the current store assignment. Inviting an agent to a group gives
+agent identity. A store owner can write from the employee page or invite the
+employee into a new private chat with an empty discussion. The invitation uses
+the employee’s existing Social profile. The server verifies both memberships,
+the chat owner and the current `owner` and `crm-agent` links to the same store.
+The owner's explicit `Запомни` instruction saves knowledge for the employee.
+Ordinary messages stay in that discussion. Inviting a personal agent to a group gives
 participants no editing rights. Only the agent uses its identity as sender.
+
+The [thread-to-task relation](../../../social/relations/threads-to-crm-module-tasks/README.md)
+identifies an order discussion. The task supplies its assigned employee and
+primary funnel. This applies when the buyer also owns the store. A direct
+employee conversation has no task. Each paid call gets a separate
+[Execution](../execution/README.md#direct-employee-messages).
 
 Registration and Telegram bootstrap create the relevant links. Opening
 knowledge, inviting a profile or reading a list never provisions a management
@@ -1695,11 +1740,15 @@ For example, `storeOpenOrderWorkSchema` validates this input and
 
 ## Store overview
 
-A store owner, CRM manager or CRM finance manager can read the store totals with
-`ecommerceModuleStoreFindByIdOverview({ id, ecommerceModuleStoreId: storeId })`. The API counts each
-visible product once and uses the same placed-order rule as the store’s order
-list. The task total includes open and closed tasks whose primary funnel belongs
-to the store. Employee training tasks are excluded.
+Store owners, CRM managers and CRM finance managers can request each total
+independently. Pass `{ id, ecommerceModuleStoreId: storeId }` to each Subject SDK
+method. Each returns `{ count }` and has its own GET permission.
+
+| SDK method                                       | What it counts                                                                                      |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `ecommerceModuleStoreFindByIdProductCount`       | Each visible product once, even when it has several offers.                                         |
+| `ecommerceModuleStoreFindByIdOrderCount`         | Placed orders, using the same rule as the order list.                                               |
+| `ecommerceModuleStoreFindByIdCrmModuleTaskCount` | Open and closed tasks whose primary funnel belongs to the store, excluding employee training tasks. |
 
 ## CRM stage revisions
 
@@ -1720,9 +1769,35 @@ The Subject catalogue service supplies the seller’s editing form with the stor
 offers and attributes they can manage. On save it verifies ownership of the
 affected records and writes the offer and its relations in one transaction.
 
-A signed-in Subject creates an offer through `ecommerceModuleOfferCreate`
-(`POST /:id/ecommerce-module/offers`). The operation accepts either an existing
-Product or a new Product, its formula, prices, stock and offer settings.
+Use `ecommerceModuleStoreFindByIdProductCreate` to create a Product with its
+first offer and prices. The Subject, Store and existing Product IDs belong in
+the path. The body supplies the prices, stock and offer settings. Creating a
+Product also requires `data.product` and accepts optional categories, attributes
+and photos. To add an offer to an existing Product, use
+`ecommerceModuleStoreFindByIdProductFindByIdOfferCreate`. Both calls require an
+active Store owner. The service rechecks the owner and Product links under
+the catalogue lock.
+
+| Method under `/:id/ecommerce-module/stores/:storeId` | SDK suffix after `ecommerceModuleStoreFindById`                                |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET `/currencies`                                    | `CurrencyFind` returns the currency IDs and titles needed by the creation form |
+| GET, POST `/products`                                | `ProductFind`, `ProductCreate`                                                 |
+| GET, PATCH `/products/:productId`                    | `ProductFindById`, `ProductFindByIdUpdate`                                     |
+| POST `/products/:productId/images`                   | `ProductFindByIdImageCreate`                                                   |
+| POST `/products/:productId/offers`                   | `ProductFindByIdOfferCreate`                                                   |
+| GET, POST `/directories/:kind`                       | `DirectoryFind`, `DirectoryCreate`                                             |
+| GET, PATCH `/directories/:kind/:recordId`            | `DirectoryFindById`, `DirectoryFindByIdUpdate`                                 |
+
+For Startup callers, replace the grouped product and directory hooks with
+these methods on the Subject SDK. Pass `id`, `ecommerceModuleStoreId` and,
+for an existing Product, `ecommerceModuleProductId`. Put `offset`, `limit`,
+`search` and the detail reader’s `ordersOffset` in `params`. Directory calls
+include `kind` and, for individual records, `recordId`. Replace the former
+offer creation request with the corresponding POST above. Give each new
+operation its own Permission and keep the original role restrictions.
+The separate raw SKU operation under `/stores/:storeId/offers` accepts its own
+record schema. It does not create Products or price records.
+
 Each Product can have several SKUs in [one Store](../../../ecommerce/relations/stores-to-products/README.md#product-management).
 Every current owner of that Store may edit the Product and its attributes.
 A seller can add a SKU in the same Store or list a standalone Product they own.

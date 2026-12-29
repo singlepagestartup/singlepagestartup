@@ -421,7 +421,7 @@ async function physicalFixture() {
   const scope = { storeId: store.id, taskId: task.id };
   cleanup.push(async () => {
     const social = subjects.modules.social;
-    const channels = await social.chatsToCrmModuleTasks.channels({
+    const channels = await social.threadsToCrmModuleTasks.channels({
       taskId: task.id,
     });
     await subjects.protectedContent.removeRecordPermissions([

@@ -67,8 +67,16 @@ export function storeOptionsPath(props: IStoreScope) {
   return `${ecommerceModuleStorePath(props)}/crm-module/task-options`;
 }
 
-export function storeOverviewPath(props: IStoreScope) {
-  return `${ecommerceModuleStorePath(props)}/overview`;
+export function storeProductCountPath(props: IStoreScope) {
+  return `${ecommerceModuleStorePath(props)}/product-count`;
+}
+
+export function storeOrderCountPath(props: IStoreScope) {
+  return `${ecommerceModuleStorePath(props)}/order-count`;
+}
+
+export function storeCrmModuleTaskCountPath(props: IStoreScope) {
+  return `${ecommerceModuleStorePath(props)}/crm-module/task-count`;
 }
 
 export function storeOrdersPath(props: IStoreScope) {
@@ -237,4 +245,38 @@ export function storeTransitionPath(id: string, data: IStoreTransitionInput) {
 
 export function storeAssignPath(id: string, data: IStoreAssignInput) {
   return `${ecommerceModuleStorePath({ id, ecommerceModuleStoreId: data.storeId })}/crm-module/tasks/${encodeURIComponent(data.taskId)}/assignee`;
+}
+
+export interface IStoreProductScope extends IStoreScope {
+  ecommerceModuleProductId: string;
+}
+
+export interface IStoreDirectoryScope extends IStoreScope {
+  kind: import("./store-catalog-directories").TStoreCatalogDirectoryKind;
+}
+
+export function storeProductsPath(props: IStoreScope) {
+  return ecommerceModuleStorePath(props) + "/products";
+}
+export function storeProductPath(props: IStoreProductScope) {
+  return (
+    storeProductsPath(props) +
+    "/" +
+    encodeURIComponent(props.ecommerceModuleProductId)
+  );
+}
+export function storeCurrenciesPath(props: IStoreScope) {
+  return ecommerceModuleStorePath(props) + "/currencies";
+}
+export function storeDirectoryPath(props: IStoreDirectoryScope) {
+  return (
+    ecommerceModuleStorePath(props) +
+    "/directories/" +
+    encodeURIComponent(props.kind)
+  );
+}
+export function storeDirectoryRecordPath(
+  props: IStoreDirectoryScope & { recordId: string },
+) {
+  return storeDirectoryPath(props) + "/" + encodeURIComponent(props.recordId);
 }

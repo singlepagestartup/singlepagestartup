@@ -90,7 +90,7 @@ export function StoreSettingsForm({
 }: IStoreSettingsFormProps) {
   const ru = language === "ru";
   const router = useRouter();
-  const update = subjectApi.ecommerceModuleCatalogStoreUpdate();
+  const update = subjectApi.ecommerceModuleStoreFindByIdUpdate();
   const [refreshing, startRefresh] = useTransition();
   const busy = update.isPending || refreshing;
   const [draft, setDraft] = useState<Partial<TEditableFields>>({});
@@ -165,7 +165,7 @@ export function StoreSettingsForm({
       const expectedUpdatedAt = draftVersion ?? version;
       const result = await update.mutateAsync({
         id: subjectId,
-        storeId: store.id,
+        ecommerceModuleStoreId: store.id,
         ...(expectedUpdatedAt && { expectedUpdatedAt }),
         data: changes,
       });

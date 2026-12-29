@@ -10,6 +10,14 @@ import { createService as createFunnel } from "@sps/crm/models/funnel/backend/ap
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  saveFunnelStage(stage: typeof Table.$inferInsert) {
+    return this.repository.saveFunnelStage(stage);
+  }
+
+  stageHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   protected override async beforeLifecycleChange(
     action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,

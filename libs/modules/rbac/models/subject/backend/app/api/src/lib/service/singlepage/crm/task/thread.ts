@@ -15,7 +15,7 @@ export class Service {
       return channel;
     }
     const { social } = this.subject.modules;
-    const link = await social.chatsToCrmModuleTasks.forThread(scope.threadId);
+    const link = await social.threadsToCrmModuleTasks.forThread(scope.threadId);
     if (link?.crmModuleTaskId === task.id && link.chatId === scope.chatId) {
       const thread = await social.thread.findById({ id: scope.threadId });
       if (thread) {

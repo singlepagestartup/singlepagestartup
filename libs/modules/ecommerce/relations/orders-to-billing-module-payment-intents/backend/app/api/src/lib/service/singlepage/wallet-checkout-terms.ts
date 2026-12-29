@@ -6,17 +6,17 @@ import type {
   IBankQuote,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IWalletPurchaseTerms } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
-import type { Repository } from "../../repository";
+import type { Service } from "./index";
 
 const Money = Decimal.clone({ precision: 100 });
-type CheckoutFacts = Awaited<ReturnType<Repository["walletCheckoutFacts"]>>;
-type CheckoutRow = Awaited<ReturnType<Repository["walletCheckouts"]>>[number];
+type CheckoutFacts = Awaited<ReturnType<Service["walletCheckoutFacts"]>>;
+type CheckoutRow = Awaited<ReturnType<Service["readWalletCheckouts"]>>[number];
 
 export class WalletCheckoutTerms {
-  constructor(private readonly repository: Repository) {}
+  constructor(private readonly payments: Service) {}
 
   async bind(quote: IWalletPurchaseQuote) {
-    return this.repository.inTransaction(async () => {
+    return this.payments.repository.inTransaction(async () => {
       const bank = quote.bank;
       const servicing = quote.servicing;
       if (!servicing)
@@ -24,16 +24,16 @@ export class WalletCheckoutTerms {
           "Conflict error. Wallet checkout requires banking assignments",
         );
       const [providers, work, tariff] = await Promise.all([
-        this.repository.walletProviderOffers(
+        this.payments.walletProviderOffers(
           quote.lines
             .filter((l) => l.storeId !== l.providerStoreId)
             .map((l) => l.offerId),
         ),
         quote.work
-          ? this.repository.workForWalletCheckout(quote.orderId)
+          ? this.payments.workForWalletCheckout(quote.orderId)
           : undefined,
         bank
-          ? this.repository.checkoutTariff(bank.offerId, bank.versionId)
+          ? this.payments.checkoutTariff(bank.offerId, bank.versionId)
           : undefined,
       ]);
       const terms: IWalletPurchaseTerms = {
@@ -167,7 +167,7 @@ export class WalletCheckoutTerms {
           fees,
         };
       }
-      await this.repository.bindWalletCheckout({
+      await this.payments.insertWalletCheckout({
         orderId: quote.orderId,
         paymentIntentId: quote.id,
         terms,
@@ -179,9 +179,9 @@ export class WalletCheckoutTerms {
   }
 
   async read(filter: { receiptIds: string[] } | { orderIds: string[] }) {
-    const rows = await this.repository.walletCheckouts(filter);
+    const rows = await this.payments.readWalletCheckouts(filter);
     if (!rows.length) return [];
-    const facts = await this.repository.walletCheckoutFacts(
+    const facts = await this.payments.walletCheckoutFacts(
       rows.map((row) => row.linkId),
     );
     return rows.map((row) => ({

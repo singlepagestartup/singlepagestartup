@@ -4,8 +4,8 @@
 
 Orders store cart and checkout information, including status and metadata.
 The cart badge sums quantities on primary lines, including standalone services
-and older lines without a selected offer. Each primary line whose selected
-offer has `settings.walletDeposit === true` counts once. For example, a deposit
+and older lines without a selected offer. Each primary line for a product with
+`kind: "deposit"` counts once. For example, a deposit
 of 500.25 RUB and two products give a badge of 3. Checkout still charges
 50,025 kopecks for that deposit. Attached services add nothing to the badge.
 
@@ -171,6 +171,19 @@ subscribes to the contributing collection topics. The shared topic rule in
 HTTP-cache generations, so a refetch after a quantity, price, relation or
 currency mutation reads a fresh aggregate response. Additional aggregate
 inputs must be covered in both the query and the backend topic rule.
+
+## Checkout amounts and subscription terms
+
+The direct Order reads `GET /api/ecommerce/orders/:uuid/checkout-attributes` and
+`GET /api/ecommerce/orders/:uuid/checkout-attributes/:billingModuleCurrencyId`
+require operator access. The server secret and the HTTP root grant support
+these reads. The result includes the amount, payment type and any subscription
+interval. The currency-specific route calculates the amount in the selected
+currency.
+
+Buyers use the RBAC Subject cart and checkout actions. Those services check
+access to the Order before calculating terms. The checkout and role-revocation
+services call the Order service directly.
 
 ## Cart detail capability
 

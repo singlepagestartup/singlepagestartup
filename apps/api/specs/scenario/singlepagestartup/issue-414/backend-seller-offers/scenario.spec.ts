@@ -109,10 +109,10 @@ async function create(
 async function createStore(
   actor: IActor,
   data: Parameters<
-    typeof rbacModuleSubjectApi.ecommerceModuleCatalogStoreCreate
+    typeof rbacModuleSubjectApi.ecommerceModuleStoreCreate
   >[0]["data"],
 ) {
-  const store = await rbacModuleSubjectApi.ecommerceModuleCatalogStoreCreate({
+  const store = await rbacModuleSubjectApi.ecommerceModuleStoreCreate({
     id: actor.id,
     options: actor.options,
     data,
@@ -129,15 +129,16 @@ async function linkService(
   targetStoresToProductsId: string,
   variant: "delivery" | "add-on",
 ) {
-  const link = await rbacModuleSubjectApi.ecommerceModuleCatalogOfferLinkCreate(
-    {
-      id: actor.id,
-      options: actor.options,
-      storeId,
-      offerId,
-      data: { targetStoresToProductsId, variant },
-    },
-  );
+  const link =
+    await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate(
+      {
+        id: actor.id,
+        options: actor.options,
+        ecommerceModuleStoreId: storeId,
+        ecommerceModuleOfferId: offerId,
+        data: { targetStoresToProductsId, variant },
+      },
+    );
   cleanup.unshift(() =>
     ecommerceModuleStoresToProductsToStoresToProductsApi.delete({
       id: link.id,
@@ -238,11 +239,21 @@ async function offer(
   actor: IActor,
   data: ICatalogCreateOfferInput,
 ): Promise<ICatalogCreateOfferResult> {
-  const result = await rbacModuleSubjectApi.ecommerceModuleOfferCreate({
+  const { storeId, product, productId, ...body } = data;
+  if (!storeId) throw new Error("Offer fixture requires a store");
+  const scope = {
     id: actor.id,
-    data,
+    ecommerceModuleStoreId: storeId,
     options: actor.options,
-  });
+  };
+  const result = product
+    ? await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdProductCreate({
+        ...scope,
+        data: { ...body, product },
+      })
+    : await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdProductFindByIdOfferCreate(
+        { ...scope, ecommerceModuleProductId: productId!, data: body },
+      );
   if (data.product) {
     cleanup.unshift(() =>
       ecommerceModuleProductApi.delete({
@@ -889,10 +900,10 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
         .map((attempt) => attempt.orderId),
     ),
   ]).toEqual(usdOrderIds);
-  await rbacModuleSubjectApi.ecommerceModuleCatalogOfferUpdate({
+  await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdOfferFindByIdUpdate({
     id: seller.id,
-    storeId: store.id,
-    offerId: main.offer.id,
+    ecommerceModuleStoreId: store.id,
+    ecommerceModuleOfferId: main.offer.id,
     data: { variant: "hidden" },
     options: seller.options,
   });
@@ -1571,11 +1582,11 @@ it("retains held-stock checks on the scoped seller operation", async () => {
     },
   );
   const mutate = (number: string) =>
-    rbacModuleSubjectApi.ecommerceModuleCatalogAttributeUpdate({
+    rbacModuleSubjectApi.ecommerceModuleStoreFindByIdAttributeFindByIdUpdate({
       id: admin.id,
       options: admin.options,
-      storeId: store.id,
-      attributeId: stock!.id,
+      ecommerceModuleStoreId: store.id,
+      ecommerceModuleAttributeId: stock!.id,
       data: { number },
     });
   await expect(mutate("1")).rejects.toThrow("outstanding reservations");

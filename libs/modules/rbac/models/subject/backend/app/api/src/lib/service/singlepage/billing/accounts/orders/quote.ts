@@ -4,19 +4,10 @@ import { WalletPosting, type IQuoteScope, type QuoteInput } from "./bank";
 
 export abstract class Quote extends WalletPosting {
   protected async prepare(actorId: string, c: QuoteInput, scope: IQuoteScope) {
-    if ((c.purpose === "payout") !== Boolean(scope.payoutStoreId)) {
-      throw new Error(
-        "Validation error. Payout purpose requires the payout route",
-      );
+    const source = await this.source(actorId, c, c.currencyId);
+    if (c.recipientWalletId !== c.walletId) {
+      await this.checkRecipient(c.recipientWalletId, c.targetCurrencyId);
     }
-    const source = await this.source(
-      actorId,
-      c,
-      c.currencyId,
-      c.targetCurrencyId,
-      scope,
-    );
-    await this.checkRecipient(c.recipientWalletId, c.targetCurrencyId);
     const bank = this.subject.modules.ecommerce.storesToProducts.bank;
     const quote = await bank.quote(
       {

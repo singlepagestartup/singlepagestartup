@@ -78,7 +78,7 @@ function fixture() {
         thread: {
           findById: jest.fn().mockResolvedValue({ variant: "default" }),
         },
-        chatsToCrmModuleTasks: { forThread: jest.fn() },
+        threadsToCrmModuleTasks: { forThread: jest.fn() },
         chatsToMessages: {
           find: jest.fn().mockResolvedValue([
             {

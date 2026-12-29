@@ -1,0 +1,9 @@
+{
+  "id": "284e12f8-c82a-4c9b-9677-be8f1d8e527e",
+  "createdAt": "2026-12-29T09:07:23.140Z",
+  "updatedAt": "2026-12-29T09:07:23.140Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages-to-widgets/0222a583-67da-49a2-9768-5bdbc9c9b6a0"
+}

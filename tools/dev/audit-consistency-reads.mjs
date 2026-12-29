@@ -23,7 +23,7 @@ const files = execFileSync(
 // Bind the local TypeScript calls, without loading packages or building the workspace.
 const candidates = new Set(
   files.filter((file) =>
-    /\b(?:select|selectDistinct|selectDistinctOn|unsafe|execute|fetch|trackRepositoryRead)\b/.test(
+    /\b(?:select|selectDistinct|selectDistinctOn|unsafe|execute|fetch|trackRepositoryRead|Table)\b/.test(
       readFileSync(file, "utf8"),
     ),
   ),
@@ -124,7 +124,16 @@ function key(node, name = node.getText()) {
 function tableName(node) {
   if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node))
     return tableName(node.expression);
-  const call = declaration(node)?.initializer ?? node;
+  const binding = declaration(node);
+  const call = binding?.initializer ?? node;
+  if (
+    binding &&
+    ts.isVariableDeclaration(binding) &&
+    binding.parent.flags & ts.NodeFlags.Const &&
+    ts.isPropertyAccessExpression(call) &&
+    call.getText() === "this.Table"
+  )
+    return "this.Table";
   if (ts.isPropertyAccessExpression(call) && call.name.text === "records")
     return key(call);
   if (ts.isCallExpression(call) && call.expression.getText() === "alias")
@@ -150,14 +159,109 @@ function derived(node) {
   );
 }
 
+// A local SELECT is checked at its declaration, including every call site
+// of the method that built it. An unknown builder still needs a dependency.
+function inlineSelect(node) {
+  if (!ts.isCallExpression(node) || node.expression.name?.text !== "as")
+    return false;
+  let call = node.expression.expression;
+  while (
+    ts.isCallExpression(call) &&
+    ts.isPropertyAccessExpression(call.expression)
+  ) {
+    if (sources(call)?.length) return true;
+    const fn = callee(call);
+    if (fn?.body && fn.getSourceFile() === node.getSourceFile()) {
+      const returns = fn.body.statements?.filter(ts.isReturnStatement);
+      if (
+        returns?.length &&
+        returns.every((r) => {
+          let query = r.expression;
+          while (
+            query &&
+            ts.isCallExpression(query) &&
+            ts.isPropertyAccessExpression(query.expression)
+          ) {
+            if (sources(query)?.length) return true;
+            query = query.expression.expression;
+          }
+          return false;
+        })
+      )
+        return true;
+    }
+    call = call.expression.expression;
+  }
+  return false;
+}
+
+// A helper may return several projections. Resolve each named field back
+// to the records it returned. A sibling's registration cannot cover it.
+function trackedField(binding) {
+  if (
+    !binding ||
+    !ts.isBindingElement(binding) ||
+    binding.initializer ||
+    binding.dotDotDotToken ||
+    !ts.isObjectBindingPattern(binding.parent)
+  )
+    return false;
+  const variable = binding.parent.parent;
+  if (
+    !ts.isVariableDeclaration(variable) ||
+    !(variable.parent.flags & ts.NodeFlags.Const)
+  )
+    return false;
+  const init = variable.initializer;
+  if (
+    !init ||
+    !ts.isAwaitExpression(init) ||
+    !ts.isCallExpression(init.expression)
+  )
+    return false;
+  const fn = callee(init.expression);
+  const statement = fn?.body?.statements?.at(-1);
+  if (
+    !statement ||
+    !ts.isReturnStatement(statement) ||
+    !statement.expression ||
+    !ts.isObjectLiteralExpression(statement.expression)
+  )
+    return false;
+  // Do not infer a single source when another branch can return a different object.
+  function returns(node) {
+    if (ts.isFunctionLike(node)) return false;
+    return ts.isReturnStatement(node) || ts.forEachChild(node, returns);
+  }
+  if (fn.body.statements.slice(0, -1).some(returns)) return false;
+  const fields = statement.expression.properties;
+  if (
+    !fields.every(
+      (field) => ts.isPropertyAssignment(field) && ts.isIdentifier(field.name),
+    )
+  )
+    return false;
+  const name = (binding.propertyName ?? binding.name).getText();
+  const matches = fields.filter((field) => field.name.text === name);
+  if (matches.length !== 1) return false;
+  const value = matches[0].initializer;
+  return (
+    ts.isPropertyAccessExpression(value) &&
+    value.name.text === "records" &&
+    registered(fn, tableName(value), statement)
+  );
+}
+
 function references(node) {
   if (typeof node === "string") return [node];
+  if (inlineSelect(node)) return [];
   if (
     ts.isTaggedTemplateExpression(node) &&
     /^\s*sql\W+\s*\(values/i.test(node.getText())
   )
     return [];
   const decl = declaration(node);
+  if (trackedField(decl)) return [];
   const target =
     decl && ts.isImportSpecifier(decl)
       ? checker.getAliasedSymbol(checker.getSymbolAtLocation(node))
@@ -277,12 +381,68 @@ function collectCall(node) {
     const tables = sources(node);
     if (tables) queries.push({ node, fn, tables });
   }
-  if (/^(this|super)\.trackRead$/.test(name) && completion(node))
+  if (/^(this|super)\.trackRead$/.test(name) && completion(node)) {
     add(registrations, fn, { node, table: key(node, "Table") });
+    add(registrations, fn, { node, table: "this.Table" });
+  }
   const target = callee(node);
   if (!target?.body) return;
   add(callers, target, node);
   if (completion(node)) add(registrations, fn, { node, target });
+}
+
+// A foreign table can describe a relation endpoint. Queries and mutations
+// must instead use the effective service of that endpoint.
+function checkRepository(file) {
+  const match =
+    /^libs\/modules\/([^/]+\/(?:models|relations)\/[^/]+)\/backend\/app\/api\/src\/lib\/repository(?:\/|\.ts$)/.exec(
+      file.fileName,
+    );
+  if (!match) return;
+  const foreign = new Map();
+  for (const statement of file.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      statement.importClause?.isTypeOnly
+    )
+      continue;
+    const owner =
+      /^@sps\/([^/]+\/(?:models|relations)\/[^/]+)\/backend\/repository\/database$/.exec(
+        statement.moduleSpecifier.text,
+      )?.[1];
+    if (!owner || owner === match[1]) continue;
+    for (const binding of statement.importClause?.namedBindings?.elements ??
+      []) {
+      if (
+        !binding.isTypeOnly &&
+        (binding.propertyName ?? binding.name).text === "Table"
+      )
+        foreign.set(binding.name.text, { binding, owner });
+    }
+  }
+  if (!foreign.size) return;
+  function check(node) {
+    if (ts.isImportDeclaration(node) || ts.isTypeNode(node)) return;
+    if (ts.isIdentifier(node)) {
+      const entry = foreign.get(node.text);
+      if (!entry || declaration(node) !== entry.binding) return;
+      const call = node.parent;
+      if (
+        ts.isCallExpression(call) &&
+        call.expression.getText() === "registerRecordEndpoint" &&
+        call.arguments[2] === node
+      )
+        return;
+      report(
+        node,
+        "Repository uses another entity's table. Read or write through the effective service for " +
+          entry.owner,
+      );
+      foreign.delete(node.text);
+    }
+    ts.forEachChild(node, check);
+  }
+  check(file);
 }
 
 function collect(node) {
@@ -387,6 +547,7 @@ function covered(fn, source, read, seen = new Set()) {
 for (const file of program.getSourceFiles()) {
   if (!candidates.has(file.fileName)) continue;
   imports.set(file, new Map());
+  checkRepository(file);
   collect(file);
 }
 for (const { node, fn, tables } of queries) {

@@ -24,6 +24,8 @@ function fixture() {
     storeId: bankId,
     walletId,
     variant: "servicing",
+    role: "servicing",
+    startsAt: new Date(),
     endsAt: null,
   }));
   const request: IBankQuoteRequest = {
@@ -105,8 +107,9 @@ function fixture() {
     modules: {
       billing: {
         currency: { findById: async () => ({ id: currencyId, slug: "usd" }) },
-        wallet: {
-          findById: async () => ({ allowedCurrencyIds: [currencyId] }),
+        wallet: { findById: async ({ id }: { id: string }) => ({ id }) },
+        walletsToCurrencies: {
+          hasCurrency: async (_id: string, coin: string) => coin === currencyId,
         },
         transaction: {
           repository: { lockOperation: async () => undefined },
@@ -133,12 +136,12 @@ function fixture() {
           insertBankQuote: async (terms: IBankQuote) => {
             quotes.set(terms.id, { terms, receiptId: null });
           },
-          lockBankQuote: async (id: string) => quotes.get(id),
-          acceptBankQuote,
         },
+        lockBankQuote: async (id: string) => quotes.get(id),
+        acceptBankQuote,
       }),
       ordersToBillingModuleTransactions: {
-        repository: { acceptedBankQuotes: async () => [] },
+        acceptedBankQuotes: async () => [],
       },
     },
   } as unknown as ConstructorParameters<typeof BankOffers>[0]);

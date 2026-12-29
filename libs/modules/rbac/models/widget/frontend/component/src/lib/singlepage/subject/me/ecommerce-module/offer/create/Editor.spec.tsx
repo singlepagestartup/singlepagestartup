@@ -25,7 +25,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       mutateAsync: setAttribute,
       isPending: false,
     }),
-    ecommerceModuleCatalogOfferUpdate: () => ({
+    ecommerceModuleStoreFindByIdOfferFindByIdUpdate: () => ({
       mutateAsync: updateOffer,
       isPending: false,
     }),
@@ -33,15 +33,15 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       mutateAsync: updateProduct,
       isPending: false,
     }),
-    ecommerceModuleCatalogAttributeDelete: () => ({
+    ecommerceModuleStoreFindByIdAttributeFindByIdDelete: () => ({
       mutateAsync: deleteAttribute,
       isPending: false,
     }),
-    ecommerceModuleCatalogOfferLinkCreate: () => ({
+    ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate: () => ({
       mutateAsync: createLink,
       isPending: false,
     }),
-    ecommerceModuleCatalogOfferLinkDelete: () => ({
+    ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete: () => ({
       mutateAsync: deleteLink,
       isPending: false,
     }),
@@ -201,8 +201,8 @@ test.each([
     await waitFor(() =>
       expect(updateOffer).toHaveBeenCalledWith(
         expect.objectContaining({
-          storeId: offer.storeId,
-          offerId: offer.id,
+          ecommerceModuleStoreId: offer.storeId,
+          ecommerceModuleOfferId: offer.id,
           data: expect.objectContaining({
             settings: expect.objectContaining({
               ...(expected && { workPaymentMode: "fixed-result" }),
@@ -261,8 +261,8 @@ test("editing an offer sends its actual price, stock and packaging through the o
   expect(updateOffer).toHaveBeenCalledWith(
     expect.objectContaining({
       id: "owner",
-      storeId: "store",
-      offerId: "offer",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleOfferId: "offer",
       data: expect.objectContaining({
         settings: expect.objectContaining({
           packages: [expect.objectContaining({ count: 2, weight_kg: "30" })],
@@ -301,8 +301,8 @@ test("unlimited stock removes the stock attribute while archiving only changes a
   await waitFor(() =>
     expect(deleteAttribute).toHaveBeenCalledWith({
       id: "owner",
-      storeId: "store",
-      attributeId: "stock",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleAttributeId: "stock",
     }),
   );
   await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -311,8 +311,8 @@ test("unlimited stock removes the stock attribute while archiving only changes a
   await waitFor(() =>
     expect(updateOffer).toHaveBeenCalledWith({
       id: "owner",
-      storeId: "store",
-      offerId: "offer",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleOfferId: "offer",
       data: { variant: "hidden" },
     }),
   );
@@ -407,8 +407,8 @@ test("the product owner can link a contractor's offer to the product", async () 
   await waitFor(() =>
     expect(createLink).toHaveBeenCalledWith({
       id: "owner",
-      storeId: "store",
-      offerId: "offer",
+      ecommerceModuleStoreId: "store",
+      ecommerceModuleOfferId: "offer",
       data: {
         targetStoresToProductsId: "delivery",
         variant: "delivery",

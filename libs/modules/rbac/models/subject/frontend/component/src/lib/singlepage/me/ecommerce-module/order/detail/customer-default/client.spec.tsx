@@ -15,13 +15,13 @@ const mockOrderList = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     ecommerceModuleOrderList: (...args: unknown[]) => mockOrderList(...args),
-    storeWallets: () => ({ data: [] }),
-    checkoutWalletOptions: (request: unknown) => ({
+    ecommerceModuleStoreFindByIdBillingModuleWalletFind: () => ({ data: [] }),
+    ecommerceModuleOrderFindByIdWalletOptions: (request: unknown) => ({
       data: expect
         .objectContaining({
           id: "buyer",
-          data: expect.objectContaining({
-            orderId: "next-period",
+          ecommerceModuleOrderId: "next-period",
+          params: expect.objectContaining({
             currencyId: "USD",
           }),
         })
@@ -42,7 +42,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
           }
         : undefined,
     }),
-    wallets: () => ({
+    billingModuleWalletFind: () => ({
       data: {
         wallets: [
           {

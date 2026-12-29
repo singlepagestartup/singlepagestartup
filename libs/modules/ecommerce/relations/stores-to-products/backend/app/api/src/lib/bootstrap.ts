@@ -71,8 +71,7 @@ const bindings = new ContainerModule(({ bind }) => {
   bind<Catalog>(OfferDI.ICatalogService).toDynamicValue(({ get }) =>
     createCatalog(get<IAppAssembly>(DI.IAppAssembly), {
       find: (props) => get<Service>(DI.IService).find(props),
-      bankOfferIds: (ids) =>
-        get<Service>(DI.IService).repository.bankOfferIds(ids),
+      bankOfferIds: (ids) => get<Service>(DI.IService).bankOfferIds(ids),
     }),
   );
   bind(OfferDI.IReservationsService).toDynamicValue(({ get }) =>

@@ -5,4 +5,8 @@ import { Table } from "@sps/ecommerce/relations/stores-to-billing-module-wallets
 
 @injectable()
 @injectFromBase()
-export class Service extends CRUDService<typeof Table.$inferSelect> {}
+export class Service extends CRUDService<typeof Table.$inferSelect> {
+  ledgerProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+}

@@ -1,9 +1,13 @@
+import { eq } from "drizzle-orm";
+import { createServices as createModule } from "@sps/ecommerce/backend/app/api/src/lib/services";
+import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
+import { Service as Reads } from "./reads";
 import "reflect-metadata";
 import slugify from "slugify";
 import { v5 as uuidFromKey } from "uuid";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
-import { createService as createFunnel } from "@sps/crm/models/funnel/backend/app/api/src/lib/bootstrap";
+
 import {
   updatedPage,
   type IFunnelDefinition,
@@ -26,6 +30,31 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  get module() {
+    return this.appAssembly.getOrCreate(createModule);
+  }
+  get modules() {
+    return this.appAssembly.getOrCreate(createModules);
+  }
+  private get reads() {
+    return new Reads(this);
+  }
+  async retainsStore(storeId: string) {
+    const links = this.selectProjection(
+      "retained_store_funnels",
+      undefined,
+      true,
+    );
+    await links.track({
+      and: [{ column: "storeId", method: "eq", value: storeId }],
+    });
+    const [link] = await this.readQueries
+      .select({ id: links.records.id })
+      .from(links.records)
+      .where(eq(links.records.storeId, storeId))
+      .limit(1);
+    return Boolean(link);
+  }
   records() {
     return new CRUDService<typeof Table.$inferSelect>(
       this.repository,
@@ -36,11 +65,9 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return this.repository as Repository;
   }
   private get funnel() {
-    return createFunnel(this.appAssembly);
+    return this.modules.crm.funnel;
   }
-  private async configurations(
-    rows: Awaited<ReturnType<Repository["trainingFunnels"]>>,
-  ) {
+  private async configurations(rows: Awaited<ReturnType<Reads["candidates"]>>) {
     const scopes = new Map(
       rows.map(({ row, storeId, slug }) => [row.id, { storeId, slug }]),
     );
@@ -53,7 +80,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     storeId: string,
     search: { id: string } | { slug: string },
   ) {
-    const link = await this.owner().owner(storeId, search);
+    const link = await this.reads.owner(storeId, search);
     if (!link)
       throw new Error("Not Found error. Funnel does not exist in this store");
     return link;
@@ -78,11 +105,14 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   async save(
     input: ISaveFunnel,
     validateStageAssignments?: (definition: IFunnelDefinition) => Promise<void>,
+    authorize?: () => Promise<void>,
   ) {
     const { storeId, operationKey, ...data } = saveFunnelSchema.parse(input);
     return this.owner().transaction(async () => {
       if (data.funnelId) await this.scope(storeId, { id: data.funnelId });
-      else await this.owner().lockStore(storeId);
+      else await this.reads.lockStore(storeId);
+      // Authorize retries too, before CRM can return a previously saved revision.
+      await authorize?.();
       const creationId =
         !data.funnelId && operationKey
           ? uuidFromKey(operationKey, storeId)
@@ -92,7 +122,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         validateStageAssignments,
         creationId,
       );
-      const existing = await this.owner().owner(storeId, { id: row.id });
+      const existing = await this.reads.owner(storeId, { id: row.id });
       if (existing) return { ...row, storeId, slug: existing.slug };
       const base = slugify(row.name, {
         lower: true,
@@ -113,30 +143,34 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   async edit(
     input: TFunnelEditCommand,
     actorId: string,
-    options: Parameters<ReturnType<typeof createFunnel>["edit"]>[2] = {},
+    options: Parameters<Service["modules"]["crm"]["funnel"]["edit"]>[2] & {
+      authorize?: () => Promise<void>;
+    } = {},
   ) {
     const command = funnelEditCommandSchema.parse(input);
     const { storeId, funnelId } = command.funnel;
     return this.owner().transaction(async () => {
-      const link = await this.owner().owner(storeId, { id: funnelId }, true);
+      const link = await this.reads.owner(storeId, { id: funnelId }, true);
       if (!link)
         throw new Error(
           "Not Found error. This funnel is unavailable in the store",
         );
+      const { authorize, ...editOptions } = options;
+      await authorize?.();
       // Parse in CRM against its stage command after removing the store scope.
       const { storeId: _scope, ...funnel } = command.funnel;
       const row = await this.funnel.edit(
         { ...command, funnel } as Parameters<
-          ReturnType<typeof createFunnel>["edit"]
+          Service["modules"]["crm"]["funnel"]["edit"]
         >[0],
         actorId,
-        options,
+        editOptions,
       );
       return { ...row, storeId, slug: link.slug };
     });
   }
   storeTaskCount(storeId: string) {
-    return this.owner().storeTaskCount(storeId);
+    return this.reads.storeTaskCount(storeId);
   }
 
   taskScopes(criteria: {
@@ -145,12 +179,12 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     storeId?: string;
     funnelId?: string;
   }) {
-    return this.owner().taskScopes(criteria);
+    return this.reads.taskScopes(criteria);
   }
 
   async list(input: IListFunnels) {
     const data = listFunnelsSchema.parse(input);
-    const { rows, total } = await this.owner().list(data);
+    const { rows, total } = await this.reads.list(data);
     const limit = data.limit ?? 50;
     const page = updatedPage(await this.configurations(rows), limit);
     const nextOffset = (data.offset ?? 0) + page.items.length;
@@ -161,25 +195,9 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     };
   }
 
-  async trainingFunnel(storeId: string) {
-    const candidates = await this.configurations(
-      await this.owner().trainingFunnels(storeId),
-    );
-    for (const candidate of candidates) {
-      if (candidate.definition.maintenanceSourceId) {
-        continue;
-      }
-      const funnel = this.funnel.runtime(candidate);
-      if (funnel) {
-        return funnel;
-      }
-    }
-    return undefined;
-  }
-
   async resolveFormIntake(formId: string) {
     const candidates = await this.configurations(
-      await this.owner().candidatesForForm(formId),
+      await this.reads.candidatesForForm(formId),
     );
     const matches = candidates.filter((candidate) =>
       this.funnel.runtime(candidate)?.bindings.formIds.includes(formId),
@@ -205,7 +223,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (data.kind === "individual-service") return null;
     const candidates = (
       await this.configurations(
-        await this.owner().candidates(data.storeId, data.kind),
+        await this.reads.candidates(data.storeId, data.kind),
       )
     ).filter(
       (entry) =>
@@ -218,7 +236,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       : [];
     const assigned = forms.length
       ? new Set<string>()
-      : await this.owner().productAssignments(candidates.map(({ id }) => id));
+      : await this.reads.productAssignments(candidates.map(({ id }) => id));
     const matches = forms.length
       ? forms
       : candidates.filter(
@@ -257,7 +275,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
   async replaceTaskPrimaryFunnel(
     input: Parameters<
-      ReturnType<typeof createFunnel>["replaceTaskPrimaryFunnel"]
+      Service["modules"]["crm"]["funnel"]["replaceTaskPrimaryFunnel"]
     >[0],
   ) {
     const [primary] = await this.taskScopes({
@@ -267,7 +285,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
     if (!primary)
       throw new Error("Conflict error. The executing funnel has changed");
-    if (!(await this.owner().owner(primary.storeId, { id: input.toId })))
+    if (!(await this.reads.owner(primary.storeId, { id: input.toId })))
       throw new Error(
         "Conflict error. The executing funnel has changed or belongs to another store",
       );

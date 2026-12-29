@@ -191,7 +191,6 @@ it("creates a multipart store product, isolates its feature edit and removes its
     form.set(
       "data",
       JSON.stringify({
-        storeId: store.id,
         language: "en",
         product: {
           title: { en: "Integration desk" },
@@ -212,7 +211,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
       RBAC_JWT_SECRET!,
     );
     const response = await http.request(
-      `/api/rbac/subjects/${owner.id}/ecommerce-module/offers`,
+      `/api/rbac/subjects/${owner.id}/ecommerce-module/stores/${store.id}/products`,
       {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },

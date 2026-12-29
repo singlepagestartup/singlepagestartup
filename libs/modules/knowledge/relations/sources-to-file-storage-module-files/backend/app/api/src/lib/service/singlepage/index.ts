@@ -24,6 +24,10 @@ export class Service extends CRUDService<Relation> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
+  indexBindings() {
+    return (this.repository as Repository).indexBindings();
+  }
+
   private services?: IFileRelationServices;
   configure(services: IFileRelationServices) {
     this.services = services;

@@ -93,8 +93,8 @@ it.each(["unassigned", "manager"] as const)(
             operationKey: "store-test:" + randomUUID(),
           });
           const scope = { storeId: store.id, taskId: task.id };
-          await social.chatsToCrmModuleTasks.create({
-            data: { chatId: chat.id, crmModuleTaskId: task.id },
+          await social.threadsToCrmModuleTasks.create({
+            data: { threadId: thread.id, crmModuleTaskId: task.id },
           });
           expect(task.assigneeId).toBeNull();
           const before =

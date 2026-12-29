@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { IModel as IChat } from "@sps/social/models/chat/sdk/model";
 import type { IModel as IProfile } from "@sps/social/models/profile/sdk/model";
 import {
@@ -7,7 +6,7 @@ import {
   type IStoreEmployeeTraining,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as Subject } from "../../../index";
-import { criteria } from "../../../ecommerce/customer-work/utils";
+import { criteria, inIds } from "../../../ecommerce/customer-work/utils";
 import { Service as ChatGrants } from "../../../../startup/social-module/chat/grants";
 
 export const storeEmployeeChatSlugPrefix = "store-employee-training-";
@@ -24,7 +23,43 @@ export interface IStoreEmployeeTrainingScope {
 type TChatIdentity = Pick<IChat, "id" | "variant"> &
   Partial<Pick<IChat, "slug" | "sourceSystemId">>;
 
-const chatIdentitySchema = z.tuple([z.uuid(), z.uuid(), z.uuid()]);
+export interface IDirectMessage {
+  storeId: string;
+  requesterId: string;
+  executorId: string;
+  messageId: string;
+}
+
+function groupBy<T>(rows: T[], key: (row: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  return groups;
+}
+
+interface IStoreGrant {
+  ecommerceModuleStoreId: string;
+  variant: string;
+}
+
+function employeeStore(grants: IStoreGrant[]) {
+  const stores = new Set(
+    grants
+      .filter(({ variant }) => variant === "crm-agent")
+      .map(({ ecommerceModuleStoreId }) => ecommerceModuleStoreId),
+  );
+  if (
+    stores.size !== 1 ||
+    grants.some(({ variant }) => variant === "assistant")
+  ) {
+    return undefined;
+  }
+  return stores.values().next().value;
+}
 
 export class Service {
   constructor(private readonly subject: Subject) {}
@@ -133,14 +168,7 @@ export class Service {
     if (agent?.variant !== "agent" || !profile) {
       return undefined;
     }
-    const storeAgents = grants.filter(({ variant }) => variant === "crm-agent");
-    if (
-      !storeAgents.length ||
-      storeAgents.some(
-        ({ ecommerceModuleStoreId }) => ecommerceModuleStoreId !== storeId,
-      ) ||
-      grants.some(({ variant }) => variant === "assistant")
-    ) {
+    if (employeeStore(grants) !== storeId) {
       return undefined;
     }
     const profileGrants =
@@ -221,36 +249,50 @@ export class Service {
     chat: TChatIdentity,
     requestedThreadId?: string,
   ) {
-    const identity = chatIdentitySchema.safeParse(
-      chat.sourceSystemId?.split(":"),
-    );
-    if (chat.variant !== "store-employee" || !identity.success) {
-      this.unavailable();
-    }
-    const [storeId, ownerId, subjectId] = identity.data;
     if (
-      ownerId !== actorId ||
-      chat.slug !==
-        `${storeEmployeeChatSlugPrefix}${identity.data.join("-")}` ||
-      !(await this.canManage(actorId, storeId)) ||
+      chat.variant !== "store-employee" ||
       !(await this.subject.chatOwnership.isOwner(actorId, chat.id))
     ) {
       this.unavailable();
     }
-
-    const [employee, profiles, members, threads] = await Promise.all([
-      this.employee(storeId, subjectId),
+    const [profiles, members, threads] = await Promise.all([
       this.profiles(actorId),
       this.social.profilesToChats.find(criteria({ chatId: chat.id })),
       this.social.chatsToThreads.find(criteria({ chatId: chat.id })),
     ]);
     if (
-      !employee ||
       members.length !== 2 ||
       members.some(({ variant }) => variant !== "default")
     ) {
       this.unavailable();
     }
+    const actorProfile = profiles.find(
+      (profile) =>
+        profile.variant !== "artificial-intelligence" &&
+        members.some((member) => member.profileId === profile.id),
+    );
+    const other = members.find(
+      (member) => member.profileId !== actorProfile?.id,
+    );
+    if (!actorProfile || !other) {
+      this.unavailable();
+    }
+    const assignments =
+      await this.subject.module.subjectsToSocialModuleProfiles.find(
+        criteria({
+          socialModuleProfileId: other.profileId,
+          variant: "default",
+        }),
+      );
+    if (assignments.length !== 1) {
+      this.unavailable();
+    }
+    const subjectId = assignments[0].subjectId;
+    const employee = await this.directEmployee(actorId, subjectId);
+    if (!employee || employee.profileId !== other.profileId) {
+      this.unavailable();
+    }
+    const { storeId } = employee;
     const defaults = threads.filter(({ variant }) => variant === "default");
     const threadIds = threads.map(({ threadId }) => threadId);
     if (
@@ -263,14 +305,6 @@ export class Service {
         !threadIds.includes(requestedThreadId)) ||
       !members.some((member) => member.profileId === employee.profileId)
     ) {
-      this.unavailable();
-    }
-    const actorProfile = profiles.find(
-      (profile) =>
-        profile.variant !== "artificial-intelligence" &&
-        members.some((member) => member.profileId === profile.id),
-    );
-    if (!actorProfile) {
       this.unavailable();
     }
     const placements = await this.social.chatsToThreads.find({
@@ -298,12 +332,169 @@ export class Service {
     return { scope, actorProfile, threadIds };
   }
 
-  private chatIdentity(actorId: string, storeId: string, employeeId: string) {
-    const identity = [storeId.toLowerCase(), actorId, employeeId];
-    return {
-      slug: `${storeEmployeeChatSlugPrefix}${identity.join("-")}`,
-      sourceSystemId: identity.join(":"),
-    };
+  async searchDirectEmployees(actorId: string, query: string, limit: number) {
+    const stores = this.subject.module.subjectsToEcommerceModuleStores;
+    const owners = await stores.find(
+      criteria({ subjectId: actorId, variant: "owner" }),
+    );
+    if (!owners.length) return [];
+    const owned = new Set(
+      owners.map(({ ecommerceModuleStoreId }) => ecommerceModuleStoreId),
+    );
+    const links = await stores.find(
+      inIds("ecommerceModuleStoreId", owned, { variant: "crm-agent" }),
+    );
+    if (!links.length) return [];
+
+    const ids = new Set(links.map(({ subjectId }) => subjectId));
+    const profiles = this.subject.module.subjectsToSocialModuleProfiles;
+    const [grants, agents, assignments] = await Promise.all([
+      stores.find(inIds("subjectId", ids)),
+      this.subject.find(inIds("id", ids, { variant: "agent" })),
+      profiles.find(inIds("subjectId", ids, { variant: "default" })),
+    ]);
+    if (!assignments.length) return [];
+    const profileIds = assignments.map(
+      ({ socialModuleProfileId }) => socialModuleProfileId,
+    );
+    const [records, ownersByProfile] = await Promise.all([
+      this.social.profile.find(
+        inIds("id", profileIds, { variant: "artificial-intelligence" }),
+      ),
+      profiles.find(inIds("socialModuleProfileId", profileIds)),
+    ]);
+    const profilesById = new Map(
+      records.map((profile) => [profile.id, profile]),
+    );
+    const memberships = groupBy(grants, (row) => row.subjectId);
+    const linksByAgent = groupBy(assignments, (row) => row.subjectId);
+    const profileOwners = groupBy(
+      ownersByProfile,
+      (row) => row.socialModuleProfileId,
+    );
+    const term = query.toLocaleLowerCase();
+    return agents
+      .flatMap(({ id, variant, slug }) => {
+        const storeId = employeeStore(memberships.get(id) ?? []);
+        if (!storeId || !owned.has(storeId)) return [];
+        const matches = new Set(
+          linksByAgent
+            .get(id)
+            ?.map(({ socialModuleProfileId }) => socialModuleProfileId)
+            .filter((profileId) => profilesById.has(profileId)),
+        );
+        const [profileId] = matches;
+        if (
+          matches.size !== 1 ||
+          !profileOwners.get(profileId)?.every((row) => row.subjectId === id)
+        ) {
+          return [];
+        }
+        const profile = profilesById.get(profileId)!;
+        const displayName = this.name(profile);
+        if (
+          ![displayName, profile.title?.en, profile.title?.ru, slug].some(
+            (value) => value?.toLocaleLowerCase().includes(term),
+          )
+        )
+          return [];
+        return [{ id, variant, slug, displayName }];
+      })
+      .sort(
+        (a, b) =>
+          a.displayName.localeCompare(b.displayName) ||
+          a.id.localeCompare(b.id),
+      )
+      .slice(0, limit);
+  }
+
+  async directEmployee(actorId: string, subjectId: string) {
+    const links =
+      await this.subject.module.subjectsToEcommerceModuleStores.find(
+        criteria({ subjectId, variant: "crm-agent" }),
+      );
+    const stores = new Set(links.map((link) => link.ecommerceModuleStoreId));
+    if (stores.size !== 1) {
+      return undefined;
+    }
+    const storeId = links[0].ecommerceModuleStoreId;
+    if (!(await this.canManage(actorId, storeId))) {
+      return undefined;
+    }
+    const employee = await this.employee(storeId, subjectId);
+    return employee && { ...employee, storeId };
+  }
+
+  async requireDirectMessage(input: IDirectMessage) {
+    const { messageId, requesterId } = input;
+    const [chats, threads, authors, message] = await Promise.all([
+      this.social.chatsToMessages.find(criteria({ messageId })),
+      this.social.threadsToMessages.find(criteria({ messageId })),
+      this.social.profilesToMessages.find(
+        criteria({ messageId, variant: "default" }),
+      ),
+      this.social.message.findById({ id: messageId }),
+    ]);
+    if (
+      message?.variant !== "customer-work" ||
+      message.workReplyKey ||
+      chats.length !== 1 ||
+      threads.length !== 1 ||
+      authors.length !== 1 ||
+      chats[0].variant === "hidden" ||
+      threads[0].variant === "hidden"
+    ) {
+      this.unavailable();
+    }
+    const { threadId } = threads[0];
+    const { chatId } = chats[0];
+    const [chat, task] = await Promise.all([
+      this.social.chat.findById({ id: chatId }),
+      this.social.threadsToCrmModuleTasks.forThread(threadId, chatId),
+    ]);
+    if (!chat || task) {
+      this.unavailable();
+    }
+    const scope = await this.scopeForChat(requesterId, chat, threadId);
+    if (
+      scope.subjectId !== input.executorId ||
+      scope.storeId !== input.storeId ||
+      scope.actorProfileId !== authors[0].profileId
+    ) {
+      this.unavailable();
+    }
+    return scope;
+  }
+
+  private async existingChat(actorId: string, profileId: string) {
+    const members = await this.social.profilesToChats.find(
+      criteria({ profileId, variant: "default" }),
+    );
+    if (!members.length) {
+      return undefined;
+    }
+    const { params } = inIds(
+      "id",
+      members.map(({ chatId }) => chatId),
+      { variant: "store-employee" },
+    );
+    const chats = await this.social.chat.find({
+      params: {
+        ...params,
+        orderBy: {
+          and: [
+            { column: "createdAt", method: "asc" },
+            { column: "id", method: "asc" },
+          ],
+        },
+      },
+    });
+    for (const chat of chats) {
+      if (await this.subject.chatOwnership.isOwner(actorId, chat.id)) {
+        return chat;
+      }
+    }
+    return undefined;
   }
 
   async currentChat(
@@ -311,8 +502,11 @@ export class Service {
     storeId: string,
     employeeId: string,
   ): Promise<IStoreEmployeeTraining | undefined> {
-    const { slug } = this.chatIdentity(actorId, storeId, employeeId);
-    const [chat] = await this.social.chat.find(criteria({ slug }));
+    const employee = await this.employee(storeId, employeeId);
+    if (!employee) {
+      return undefined;
+    }
+    const chat = await this.existingChat(actorId, employee.profileId);
     if (!chat) {
       return undefined;
     }
@@ -348,12 +542,7 @@ export class Service {
     storeId: string,
     employee: IStoreEmployee,
   ): Promise<IStoreEmployeeChat> {
-    const { slug, sourceSystemId } = this.chatIdentity(
-      actorId,
-      storeId,
-      employee.id,
-    );
-    const [existing] = await this.social.chat.find(criteria({ slug }));
+    const existing = await this.existingChat(actorId, employee.profileId);
     if (existing) {
       const { chatId, threadId } = await this.scopeForChat(actorId, existing);
       return {
@@ -366,10 +555,8 @@ export class Service {
 
     const actorProfileId = await this.ensureActorProfile(actorId);
     const chat = await this.subject.chatOwnership.create(actorId, {
-      slug,
       title: employee.name,
       variant: "store-employee",
-      sourceSystemId,
     });
     const thread = await this.social.thread.create({
       data: { title: employee.name, variant: "default" },

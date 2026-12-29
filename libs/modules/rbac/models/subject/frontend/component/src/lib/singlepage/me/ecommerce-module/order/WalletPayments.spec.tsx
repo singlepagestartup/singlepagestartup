@@ -6,9 +6,11 @@ import { WalletPayments } from "./WalletPayments";
 const mockRead = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    orderPayments: (input: unknown) => mockRead(input),
-    storeOrderPayments: (input: unknown) => mockRead(input),
-    wallets: () => ({
+    ecommerceModuleOrderFindByIdPaymentFind: (input: unknown) =>
+      mockRead(input),
+    ecommerceModuleStoreFindByIdOrderFindByIdPaymentFind: (input: unknown) =>
+      mockRead(input),
+    billingModuleWalletFind: () => ({
       data: {
         currencies: [
           { id: "usd", code: "USD" },
@@ -124,7 +126,8 @@ it("shows the seller the amount previously refunded, partial expense allocations
   expect(screen.getByText("Refunded · 20 USD")).toBeInTheDocument();
   expect(mockRead).toHaveBeenLastCalledWith({
     id: "seller",
-    data: { orderId: "order", storeId: "shop" },
+    ecommerceModuleOrderId: "order",
+    ecommerceModuleStoreId: "shop",
     enabled: true,
   });
 });

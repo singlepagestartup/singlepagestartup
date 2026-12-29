@@ -41,22 +41,19 @@ export class WorkPayment {
 
   private async eligibleWallets(
     subjectId: string,
-    currencyId: string,
     bankStoreId: string,
+    debitCurrencyId?: string,
   ) {
     const { billing, ecommerce } = this.subject.modules;
     const owned = await new PersonalWallet(this.subject).read(subjectId);
     if (!owned.length) return [];
     const ids = owned.map((row) => row.billingModuleWalletId);
-    const [wallets, assignments] = await Promise.all([
-      billing.wallet.find(inIds("id", ids)),
+    const [currencies, assignments] = await Promise.all([
+      debitCurrencyId
+        ? billing.walletsToCurrencies.currencyIdsByWallet(ids)
+        : undefined,
       ecommerce.storesToBillingModuleWallets.current({ walletIds: ids }),
     ]);
-    const supported = new Set(
-      wallets
-        .filter((wallet) => wallet.allowedCurrencyIds?.includes(currencyId))
-        .map((wallet) => wallet.id),
-    );
     const serviced = new Set(
       assignments
         .filter(
@@ -71,27 +68,22 @@ export class WorkPayment {
     );
     return owned.filter(
       (row) =>
-        supported.has(row.billingModuleWalletId) &&
+        (!debitCurrencyId ||
+          currencies
+            ?.get(row.billingModuleWalletId)
+            ?.includes(debitCurrencyId)) &&
         serviced.has(row.billingModuleWalletId) &&
         !businessWallets.has(row.billingModuleWalletId),
     );
   }
 
-  private async agentWallet(
-    agentId: string,
-    currencyId: string,
-    bankStoreId: string,
-  ) {
-    const accounts = await this.eligibleWallets(
-      agentId,
-      currencyId,
-      bankStoreId,
-    );
+  private async agentWallet(agentId: string, bankStoreId: string) {
+    const accounts = await this.eligibleWallets(agentId, bankStoreId);
     const designated = accounts.filter((row) => row.workPayout);
     const available = designated.length ? designated : accounts;
     if (available.length !== 1)
       throw new Error(
-        "Configuration error. Select one bank-serviced USD account for the assigned agent",
+        "Configuration error. Select one account for the assigned agent at the store’s bank",
       );
     return { subjectId: agentId, walletId: available[0].billingModuleWalletId };
   }
@@ -115,11 +107,7 @@ export class WorkPayment {
   async agentPayoutOptions(storeId: string, agentId: string) {
     const bank = await this.storeBank(storeId);
     if (!bank) return;
-    const accounts = await this.eligibleWallets(
-      agentId,
-      bank.currencyId,
-      bank.bankStoreId,
-    );
+    const accounts = await this.eligibleWallets(agentId, bank.bankStoreId);
     const designated = accounts.filter((row) => row.workPayout);
     const selected =
       designated.length === 1
@@ -150,11 +138,7 @@ export class WorkPayment {
           throw new Error(
             "Configuration error. Assign a bank-serviced USD account to the store",
           );
-        const accounts = await this.eligibleWallets(
-          agentId,
-          bank.currencyId,
-          bank.bankStoreId,
-        );
+        const accounts = await this.eligibleWallets(agentId, bank.bankStoreId);
         const { billing, ecommerce } = this.subject.modules;
         let walletId =
           selectedId ??
@@ -162,12 +146,9 @@ export class WorkPayment {
             ? accounts[0].billingModuleWalletId
             : undefined);
         if (!accounts.length && !selectedId) {
-          const wallet = await billing.wallet.create({
-            data: {
-              currencyMode: "single",
-              allowedCurrencyIds: [bank.currencyId],
-            },
-          });
+          const wallet = await billing.wallet.createWithCurrencies([
+            bank.currencyId,
+          ]);
           walletId = wallet.id;
           await this.subject.module.subjectsToBillingModuleWallets.create({
             data: {
@@ -190,7 +171,7 @@ export class WorkPayment {
           !accounts.some((row) => row.billingModuleWalletId === walletId)
         )
           throw new Error(
-            "Validation error. Select a USD account owned by this agent at the store's bank",
+            "Validation error. Select an account owned by this agent at the store's bank",
           );
         for (const row of accounts) {
           if (row.workPayout && row.billingModuleWalletId !== walletId)
@@ -229,24 +210,20 @@ export class WorkPayment {
         "Configuration error. The store has no revenue wallet for work in this currency",
       );
     }
-    const [[bank], merchantWallet, currency] = await Promise.all([
+    const [[bank], recipient, currency] = await Promise.all([
       assignments.current({ walletId: revenue.walletId, role: "servicing" }),
       billing.wallet.findById({ id: revenue.walletId }),
       billing.currency.findById({ id: currencyId }),
     ]);
-    if (
-      currency?.slug !== "usd" ||
-      !bank ||
-      !merchantWallet?.allowedCurrencyIds?.includes(currencyId)
-    ) {
+    if (currency?.slug !== "usd" || !bank || !recipient) {
       throw new Error(
         "Configuration error. The store revenue wallet must belong to a bank customer",
       );
     }
     const eligible = await this.eligibleWallets(
       customerId,
-      currencyId,
       bank.storeId,
+      currencyId,
     );
     const candidates = eligible.filter(
       (row) => row.billingModuleWalletId !== revenue.walletId,
@@ -355,22 +332,18 @@ export class WorkPayment {
       if (!assignmentId) {
         throw new Error("Conflict error. Store work has no funding assignment");
       }
-      const [wallet, [bank]] = await Promise.all([
-        billing.wallet.findById({ id: walletId }),
+      const [supported, [bank]] = await Promise.all([
+        billing.walletsToCurrencies.hasCurrency(walletId, currency.id),
         assignments.current({ walletId, role: "servicing" }),
       ]);
-      if (!bank || !wallet?.allowedCurrencyIds?.includes(currency.id))
+      if (!bank || !supported)
         throw new Error(
           "Configuration error. Configure a bank-serviced work-funding USD account for the store",
         );
-      const agent = await this.agentWallet(
-        input.recipientId,
-        currency.id,
-        bank.storeId,
-      );
+      const agent = await this.agentWallet(input.recipientId, bank.storeId);
       if (walletId === agent.walletId)
         throw new Error(
-          "Configuration error. The assigned agent needs a distinct receiving USD account",
+          "Configuration error. The assigned agent needs a separate receiving account",
         );
       const workFunding: IWorkFundingSnapshot = {
         payer: "store-owner",

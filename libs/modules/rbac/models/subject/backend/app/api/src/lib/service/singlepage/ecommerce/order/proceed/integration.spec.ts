@@ -327,9 +327,7 @@ describe("paid order atomic fulfillment", () => {
       symbol: "$",
     });
     cleanup.push(() => purgeFixture(currencies, paymentCurrency.id));
-    const account = await wallet.create({
-      data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
-    });
+    const account = await wallet.createWithCurrencies([currency.id]);
     cleanup.push(() => purgeFixture(wallet.repository, account.id));
     const owner = await owners.create({
       data: {

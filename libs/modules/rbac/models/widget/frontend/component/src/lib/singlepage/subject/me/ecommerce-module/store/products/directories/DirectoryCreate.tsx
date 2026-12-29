@@ -39,9 +39,9 @@ const titles = {
 
 export function DirectoryCreate(props: ICreateProps) {
   const [open, setOpen] = useState(false);
-  const save = subjectApi.storeCatalogDirectories.useCreate({
+  const save = subjectApi.ecommerceModuleStoreFindByIdDirectoryCreate({
     id: props.subjectId,
-    storeId: props.storeId,
+    ecommerceModuleStoreId: props.storeId,
     kind: props.kind,
   });
   const title = titles[props.kind][props.language === "ru" ? "ru" : "en"];

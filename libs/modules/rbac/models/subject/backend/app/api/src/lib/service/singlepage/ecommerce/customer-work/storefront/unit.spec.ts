@@ -86,7 +86,7 @@ function recommendation(prefix = "execution") {
         threadsToMessages: {
           find: jest.fn(async () => [{ threadId: channel.threadId }]),
         },
-        chatsToCrmModuleTasks: { forThread: jest.fn(async () => channel) },
+        threadsToCrmModuleTasks: { forThread: jest.fn(async () => channel) },
       },
       crm: {
         task: {

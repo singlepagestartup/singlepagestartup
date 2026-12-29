@@ -39,6 +39,27 @@ it("counts the directory and overview records visible in each granted store", as
   const test = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
       const subject = configureSubjectRecordAccess(createAppAssembly());
+      const counts = async (actorId: string, storeId: string) => {
+        const [products, orders, tasks] = await Promise.all([
+          subject.ecommerceModuleStoreFindByIdProductCount.execute(
+            actorId,
+            storeId,
+          ),
+          subject.ecommerceModuleStoreFindByIdOrderCount.execute(
+            actorId,
+            storeId,
+          ),
+          subject.ecommerceModuleStoreFindByIdCrmModuleTaskCount.execute(
+            actorId,
+            storeId,
+          ),
+        ]);
+        return {
+          productCount: products.count,
+          orderCount: orders.count,
+          taskCount: tasks.count,
+        };
+      };
       const ecommerce = subject.modules.ecommerce;
       const store = await ecommerce.store.create({ data: {} });
       const owner = await subject.create({ data: {} });
@@ -61,12 +82,7 @@ it("counts the directory and overview records visible in each granted store", as
           employeeCount: 0,
         }),
       ]);
-      await expect(
-        subject.ecommerceModuleStoreFindByIdOverview.execute(
-          owner.id,
-          empty.id,
-        ),
-      ).resolves.toEqual({
+      await expect(counts(owner.id, empty.id)).resolves.toEqual({
         productCount: 0,
         orderCount: 0,
         taskCount: 0,
@@ -476,24 +492,13 @@ it("counts the directory and overview records visible in each granted store", as
       await tx
         .insert(StoreOrder)
         .values({ storeId: store.id, orderId: orders[0].id });
-      await expect(
-        subject.ecommerceModuleStoreFindByIdOverview.execute(
-          manager.id,
-          empty.id,
-        ),
-      ).rejects.toThrow("Permission error");
-      await expect(
-        subject.ecommerceModuleStoreFindByIdOverview.execute(
-          wrongKind.id,
-          store.id,
-        ),
-      ).rejects.toThrow("Permission error");
-      await expect(
-        subject.ecommerceModuleStoreFindByIdOverview.execute(
-          owner.id,
-          empty.id,
-        ),
-      ).resolves.toEqual({
+      await expect(counts(manager.id, empty.id)).rejects.toThrow(
+        "Permission error",
+      );
+      await expect(counts(wrongKind.id, store.id)).rejects.toThrow(
+        "Permission error",
+      );
+      await expect(counts(owner.id, empty.id)).resolves.toEqual({
         productCount: 0,
         orderCount: 1,
         taskCount: 1,
@@ -734,12 +739,7 @@ it("counts the directory and overview records visible in each granted store", as
           );
         expect(products.items).toHaveLength(expectedProducts);
         expect(products.total).toBe(expectedProducts);
-        await expect(
-          subject.ecommerceModuleStoreFindByIdOverview.execute(
-            actor.id,
-            store.id,
-          ),
-        ).resolves.toEqual({
+        await expect(counts(actor.id, store.id)).resolves.toEqual({
           productCount: expectedProducts,
           orderCount: 101,
           taskCount: 102,

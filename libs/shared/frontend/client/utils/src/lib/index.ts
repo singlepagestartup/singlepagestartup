@@ -33,7 +33,7 @@ export {
   getRichTextMarkdown,
   getRichTextEditorValue,
 } from "./rich-text";
-export { formatCurrencyAmount } from "./currency-amount";
+export { formatCurrencyAmount, formatCurrencyLabel } from "./currency-amount";
 export {
   editorTarget,
   editorChoices,

@@ -481,9 +481,11 @@ it("prevents formula saves for wallet deposits", async () => {
   const input = {
     priceFormula: { expected: "unit_price", expression: "unit_price * 2" },
   };
-  f.findOffers.mockResolvedValue([
-    { ...f.offer, settings: { walletDeposit: true } },
-  ]);
+  const products = f.subject.modules.ecommerce.product;
+  products.findById.mockResolvedValue({
+    ...(await products.findById()),
+    kind: "deposit",
+  });
   await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
     "price formula cannot be edited",
   );

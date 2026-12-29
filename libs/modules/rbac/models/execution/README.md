@@ -24,7 +24,25 @@ the request releases any unused reserve. A completed execution can leave
 a negative USD balance. The next request needs sufficient
 available USD for a new hold.
 
-Every settled execution links to a customer payment transaction, including steps that cost the buyer zero. Billing links that transaction to a paid Invoice and a succeeded PaymentIntent. A fixed-price order keeps its separate invoice for the agreed result.
+## Direct employee messages
+
+When a store owner writes to an employee, the worker verifies the private Social
+thread, the sender and the employee’s current store assignment. The Social
+message identifies the request. Each model call has its own Execution, including
+tool selection rounds. The requester is the owner and the executor is the
+employee. The worker reserves USD in the store’s work-funding account, then pays
+the employee’s designated account for actual usage. Direct work has no CRM task,
+stage, order or buyer charge.
+
+The worker uses the input message ID and step key to reuse a recorded result on
+retry. The final Execution stores the reply and links the Social output when
+the employee delivers it. If a provider outcome is uncertain, the reservation
+remains open for reconciliation. The worker never repeats an interrupted tool
+call.
+
+## CRM work
+
+Every settled CRM execution links to a customer payment transaction, including steps that cost the buyer zero. Billing links that transaction to a paid Invoice and a succeeded PaymentIntent. A fixed-price order keeps its separate invoice for the agreed result.
 
 Each execution links the requester and executor as RBAC Subjects. Its task-stage
 link identifies the CRM stage where it started. A customer message supplies the operation ID through the Execution’s Social input link. For a system trigger, the Execution links to the CRM event instead. The CRM task and funnel determine the store. Provider credentials and
@@ -32,7 +50,13 @@ account references identify the connection used for the call.
 
 A message ID wakes the Subject. It finds the thread, task and assigned AI employee, then processes messages for the task in order. The assigned Social profile records a `read` link after it delivers the reply. If an applied stage decision finishes the work on that input, the profile records the link as part of the decision. When the next stage must reply to the same input, the profile waits for delivery. A failed operation leaves the input unread. A manager can take over while a call is in progress. The accepted Execution can publish its reply. Messages received during manual handling stay in the conversation when automatic handling resumes.
 
-For each customer message in an individual service order, the assigned agent’s decision model reads the conversation through that message. It checks the stage’s completion condition, or its instruction when the stage has no explicit condition. The agent replies using the current stage’s instructions if information is missing. When the condition is met, it advances one stage and uses that stage’s instructions for the reply. An explicit request from the customer to cancel the whole task can close the work. Taking over the task in CRM gives the administrator control over stage changes and replies.
+An ongoing chat has one active stage and a metered tariff. Opening the order
+or returning it from a manager leaves the employee waiting for a message.
+Neither event starts a paid greeting. The employee answers each request on
+the same stage and skips the model call that checks for completion. An
+authorized operator can close the task.
+
+For other individual service orders, the assigned agent’s decision model reads the conversation through each customer message. It checks the stage’s completion condition, or its instruction when the stage has no explicit condition. The agent replies using the current stage’s instructions if information is missing. When the condition is met, it advances one stage and uses that stage’s instructions for the reply. An explicit request from the customer to cancel the whole task can close the work. Taking over the task in CRM gives the administrator control over stage changes and replies.
 
 For a native OpenAI Decisions request, `decisionInput` stores the submitted model, messages and choice question. `result.decisionAnswer` stores the provider’s answer, including choice probabilities and confidence when available. `result.text` contains the verdict used by Subject. A provider refusal yields no verdict. For a chat-model check, `decisionInput` contains the submitted messages and `result.text` contains the model’s reply. The origin-stage link identifies the stage being evaluated.
 For a successful move to another stage, a second link identifies the stage
@@ -106,9 +130,9 @@ override async resolveWorkSkill(
 
 ## Employee MCP tools
 
-An employee can use the MCP servers enabled on its Social profile during
-training and assigned CRM work. For each event, the worker reads the live tool
-catalog under the employee’s identity and sends the available function schemas
+The employee’s Social profile lists the MCP servers available during direct
+conversations and assigned CRM work. The worker opens the tool catalog under
+the authenticated sender’s identity and sends the available function schemas
 to the text model. The model can request one tool per round, for up to two
 rounds. A second call can use information returned by the first.
 

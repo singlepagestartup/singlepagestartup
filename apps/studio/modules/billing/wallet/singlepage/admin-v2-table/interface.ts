@@ -6,8 +6,6 @@ export interface IRecord {
   createdAt: string;
   updatedAt: string;
   variant: string;
-  currencyMode: string | null;
-  allowedCurrencyIds: Array<string> | null;
   deletedAt: string | null;
 }
 

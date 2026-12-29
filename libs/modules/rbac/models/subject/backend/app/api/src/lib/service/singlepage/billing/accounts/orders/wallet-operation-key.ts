@@ -7,7 +7,7 @@ export class Service {
   async verifyOperationKey(
     actorId: string,
     walletId: string,
-    operationType: "exchange" | "transfer" | "payout" | "checkout",
+    operationType: "exchange" | "transfer" | "checkout",
     operationKey: string,
   ) {
     const receipts = await this.subject.modules.billing.transaction.findReceipt(

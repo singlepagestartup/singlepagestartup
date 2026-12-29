@@ -1,3 +1,4 @@
+import { getPrivateAIChatSkillProfileId } from "@sps/backend-utils";
 import { createModule } from "../module";
 import { createModules } from "@sps/social/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -25,7 +26,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         filters: {
           and: [
             { column: "profileId", method: "eq", value: profileId },
-            { column: "variant", method: "eq", value: "default" },
+            {
+              column: "variant",
+              method: "inArray",
+              value: ["default", "owner"],
+            },
             ...(ids
               ? [{ column: "skillId", method: "inArray" as const, value: ids }]
               : []),
@@ -39,6 +44,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         },
       },
     });
+    const owned = new Set(
+      links
+        .filter((link) => link.variant === "owner")
+        .map((link) => link.skillId),
+    );
     const linkedIds = new Set(links.map(({ skillId }) => skillId));
     const selectedIds = ids
       ? ids.filter((id) => linkedIds.has(id))
@@ -51,7 +61,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         filters: {
           and: [
             { column: "id", method: "inArray", value: selectedIds },
-            { column: "variant", method: "eq", value: "default" },
+            {
+              column: "variant",
+              method: "inArray",
+              value: ["default", "private"],
+            },
           ],
         },
       },
@@ -59,7 +73,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const skillsById = new Map(skills.map((skill) => [skill.id, skill]));
     return selectedIds.flatMap((id) => {
       const skill = skillsById.get(id);
-      return skill ? [skill] : [];
+      if (!skill) return [];
+      const reservedFor = getPrivateAIChatSkillProfileId(skill.slug);
+      if (reservedFor && reservedFor !== profileId) return [];
+      if (skill.variant === "private" && !owned.has(id)) return [];
+      return [skill];
     });
   }
 }

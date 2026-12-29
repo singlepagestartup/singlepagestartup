@@ -1,4 +1,3 @@
-import { StoreWallet } from "../../../../startup/billing/accounts/access/store-wallet";
 import { Service as WalletLocks } from "../../../../startup/billing/accounts/orders/wallet-locks";
 import { Service as WalletOperationKey } from "../../../../startup/billing/accounts/orders/wallet-operation-key";
 import { WalletPosting, type IQuoteScope, type ConfirmInput } from "./bank";
@@ -26,53 +25,27 @@ export abstract class Confirm extends WalletPosting {
               if (
                 q.operationType !== scope.operationType ||
                 q.senderWalletId !== c.walletId ||
-                q.payoutStoreId !== scope.payoutStoreId ||
-                q.fundingStoreId !== scope.fundingStoreId ||
-                (q.purpose === "payout") !== Boolean(scope.payoutStoreId)
+                q.payoutStoreId ||
+                q.fundingStoreId ||
+                q.purpose === "payout"
               ) {
                 throw new Error(
                   "Permission error. The quote belongs to another operation",
                 );
               }
-              const source = await this.source(
-                actorId,
-                c,
-                q.currencyId,
-                q.targetCurrencyId,
-                scope,
-              );
+              const source = await this.source(actorId, c, q.currencyId);
               if (
                 source.sourceAssignmentId !== q.sourceAssignmentId ||
-                source.sourceStoreId !== q.sourceStoreId ||
-                source.targetAssignmentId !== q.targetAssignmentId
+                source.sourceStoreId !== q.sourceStoreId
               ) {
                 throw new Error(
                   "Permission error. The source assignment changed",
                 );
               }
-              if (scope.payoutStoreId) {
-                const accounts = await new StoreWallet(this.subject).read(
-                  scope.payoutStoreId,
-                  c.walletId,
-                  q.currencyId,
-                );
-                if (
-                  !accounts.some(
-                    (row) =>
-                      row.id === q.payoutAssignmentId &&
-                      (row.role === "revenue" ||
-                        row.role === "bank-settlement"),
-                  )
-                ) {
-                  throw new Error(
-                    "Permission error. The payout assignment changed",
-                  );
-                }
-              }
               await new WalletOperationKey(this.subject).verifyOperationKey(
                 actorId,
                 c.walletId,
-                scope.payoutStoreId ? "payout" : q.operationType,
+                q.operationType,
                 c.operationKey,
               );
             },
@@ -80,10 +53,12 @@ export abstract class Confirm extends WalletPosting {
               await this.subject.modules.ecommerce.storesToBillingModuleWallets.lockWalletAssignments(
                 [q.recipientWalletId],
               );
-              await this.checkRecipient(
-                q.recipientWalletId,
-                q.targetCurrencyId,
-              );
+              if (q.senderWalletId !== q.recipientWalletId) {
+                await this.checkRecipient(
+                  q.recipientWalletId,
+                  q.targetCurrencyId,
+                );
+              }
             },
             onPosted: async (transactionId) => {
               await this.subject.module.subjectsToBillingModuleTransactions.recordInitiator(

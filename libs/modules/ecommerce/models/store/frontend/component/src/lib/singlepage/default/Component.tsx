@@ -90,54 +90,39 @@ export function Component(props: IComponentPropsExtended) {
                               language={props.language}
                               key={attributeKeyToAttribute.id}
                               isServer={props.isServer}
-                              variant="find"
-                              apiProps={{
-                                params: {
-                                  filters: {
-                                    and: [
-                                      {
-                                        column: "id",
-                                        method: "eq",
-                                        value:
-                                          attributeKeyToAttribute.attributeKeyId,
-                                      },
-                                    ],
-                                  },
-                                },
-                              }}
+                              variant="find-by-id"
+                              id={attributeKeyToAttribute.attributeKeyId}
                             >
-                              {({ data }) => {
-                                return data?.map((attributeKey) => {
-                                  return (
-                                    <div
-                                      key={attributeKey.id}
-                                      data-module="ecommerce"
-                                      data-relation="attribute-keys-to-attributes"
-                                      data-id={attributeKeyToAttribute.id}
-                                      data-variant={
-                                        attributeKeyToAttribute.variant
-                                      }
-                                      className="w-fit flex gap-2"
-                                    >
-                                      <AttributeKey
-                                        isServer={props.isServer}
-                                        variant="default"
-                                        dataSource="props"
-                                        data={attributeKey}
-                                        language={props.language}
-                                      />
-                                      <StoresToAttributes
-                                        isServer={props.isServer}
-                                        variant="default"
-                                        dataSource="props"
-                                        data={storeToAttribute}
-                                        attributeField={attributeKey.field}
-                                        language={props.language}
-                                      />
-                                    </div>
-                                  );
-                                });
-                              }}
+                              {({ data: attributeKey }) =>
+                                attributeKey ? (
+                                  <div
+                                    key={attributeKey.id}
+                                    data-module="ecommerce"
+                                    data-relation="attribute-keys-to-attributes"
+                                    data-id={attributeKeyToAttribute.id}
+                                    data-variant={
+                                      attributeKeyToAttribute.variant
+                                    }
+                                    className="w-fit flex gap-2"
+                                  >
+                                    <AttributeKey
+                                      isServer={props.isServer}
+                                      variant="default"
+                                      dataSource="props"
+                                      data={attributeKey}
+                                      language={props.language}
+                                    />
+                                    <StoresToAttributes
+                                      isServer={props.isServer}
+                                      variant="default"
+                                      dataSource="props"
+                                      data={storeToAttribute}
+                                      attributeField={attributeKey.field}
+                                      language={props.language}
+                                    />
+                                  </div>
+                                ) : null
+                              }
                             </AttributeKey>
                           );
                         },

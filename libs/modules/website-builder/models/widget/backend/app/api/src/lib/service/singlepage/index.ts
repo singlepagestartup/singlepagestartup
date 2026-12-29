@@ -15,6 +15,13 @@ import { PublicationMaterial } from "../startup/publication-material";
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
+  isExclusivePlacement(
+    widgetId: string,
+    owner?: { route: string; id: string },
+  ) {
+    return this.repository.isExclusivePlacement(widgetId, owner);
+  }
+
   async lockForPublication(widgetId: string) {
     const widget = await this.repository.lockById(widgetId);
     if (!widget) throw new Error("Not Found error. Widget not found");
@@ -27,7 +34,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   protected get publicationComposition() {
     return new PublicationMaterial(
-      this.repository.publicationMaterials,
       this.modules.fileStorage.file,
       this.appAssembly.getOrCreate(createServices),
     );

@@ -3,9 +3,9 @@ import { AccountOperation, type IWalletScope } from "./operation";
 export abstract class CurrencyPolicy extends AccountOperation {
   protected update(
     actorId: string,
-    input: IWalletScope & { mode: "single" | "multi"; currencyIds: string[] },
+    input: IWalletScope & { currencyIds: string[] },
   ) {
-    const { walletId, storeId, mode, currencyIds } = input;
+    const { walletId, storeId, currencyIds } = input;
     return this.lock(
       actorId,
       [walletId],
@@ -24,7 +24,6 @@ export abstract class CurrencyPolicy extends AccountOperation {
         }
         await this.subject.modules.billing.wallet.updateCurrencyPolicy(
           walletId,
-          mode,
           currencyIds,
         );
         return { id: walletId };

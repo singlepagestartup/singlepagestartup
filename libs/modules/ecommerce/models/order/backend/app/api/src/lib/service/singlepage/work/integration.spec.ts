@@ -264,9 +264,7 @@ it.each(["paid", "late-payment", "abandoned"])(
           ).resolves.toBeUndefined();
           expect(onPaymentSucceeded).not.toHaveBeenCalled();
           await expect(order.work.invoiceCheckout(request)).rejects.toThrow();
-          expect(
-            await order.repository.missingPayments(1000),
-          ).not.toContainEqual({
+          expect(await order.missingPayments(1000)).not.toContainEqual({
             orderId: entity.id,
           });
         }
@@ -291,7 +289,7 @@ it.each(["paid", "late-payment", "abandoned"])(
           billingModulePaymentIntentId: intent.id,
         });
         if (lost) {
-          expect(await order.repository.missingPayments(1000)).toContainEqual({
+          expect(await order.missingPayments(1000)).toContainEqual({
             orderId: entity.id,
           });
         }
@@ -315,9 +313,7 @@ it.each(["paid", "late-payment", "abandoned"])(
             resultFileId: null,
           });
           expect(canceled.files[0].releasedAt).toBeUndefined();
-          expect(
-            await order.repository.missingPayments(1000),
-          ).not.toContainEqual({
+          expect(await order.missingPayments(1000)).not.toContainEqual({
             orderId: entity.id,
           });
         } else {

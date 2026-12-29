@@ -828,7 +828,7 @@ MCP support in a particular chat application.
 
 ### Seller catalogue operations
 
-`ecommerce-offer-create` delegates to the Subject seller API. It creates an offer
+`ecommerce-offer-create` requires `data.storeId`. It passes that ID in the Subject seller API path and selects the existing Product path when `data.productId` is present. It creates an offer
 for an existing Product or atomically creates a Product, owner grant, first
 offer, prices and stock. `ecommerce-catalogue-attribute-set` writes an owned
 Store rate, Product formula or offer price/stock and checks outstanding stock

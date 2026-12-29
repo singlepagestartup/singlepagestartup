@@ -2550,7 +2550,7 @@ paths:
       tags:
         - "rbac-subject"
       summary: Create chat
-      description: Create chat for a social profile
+      description: The authenticated subject creates a personal chat for the selected profile it owns.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - name: socialModuleProfileId
@@ -2578,7 +2578,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "../../../../../../../../../libs/modules/social/models/chat/sdk/model/src/lib/social-chat.yaml"
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [socialModuleChat, socialModuleDefaultThreadId]
+                    properties:
+                      socialModuleChat:
+                        $ref: "../../../../../../../../../libs/modules/social/models/chat/sdk/model/src/lib/social-chat.yaml"
+                      socialModuleDefaultThreadId:
+                        type: string
+                        format: uuid
+                        description: Open this discussion immediately after creating the chat.
 
   /rbac/subjects/{id}/social-module/profiles/{socialModuleProfileId}/chats/{socialModuleChatId}:
     get:
@@ -3670,13 +3682,249 @@ paths:
             description: Cart revision,
             payment state or offer conditions changed,
           }
-  /rbac/subjects/{id}/ecommerce-module/offers:
-    post:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/products/{productId}:
+    patch:
       tags: [rbac-subject]
-      summary: Atomically create a seller offer
-      description: Requires the current signed-in Subject. Creates an offer for an existing Product or a new Product with its owner grant, formula, first offer, prices and stock. Store ownership is required; an existing Product keeps its owner.
+      operationId: ecommerceModuleStoreFindByIdProductFindByIdUpdate
       parameters:
         - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data: { type: object }
+      responses:
+        "200": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdProductFindById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: ordersOffset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 100000 }
+      responses:
+        "200": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/products/{productId}/images:
+    post:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdProductFindByIdImageCreate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/directories/{kind}:
+    post:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdDirectoryCreate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: path
+          required: true
+          schema:
+            { type: string, enum: [categories, attribute-keys, attributes] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data: { type: object }
+      responses:
+        "201": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdDirectoryFind
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: path
+          required: true
+          schema:
+            { type: string, enum: [categories, attribute-keys, attributes] }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 180 }
+      responses:
+        "200": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/directories/{kind}/{recordId}:
+    patch:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: path
+          required: true
+          schema:
+            { type: string, enum: [categories, attribute-keys, attributes] }
+        - name: recordId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data: { type: object }
+      responses:
+        "200": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdDirectoryFindById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: path
+          required: true
+          schema:
+            { type: string, enum: [categories, attribute-keys, attributes] }
+        - name: recordId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/products:
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdProductFind
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 180 }
+      responses:
+        "200": { description: Requested catalogue data. }
+        "403": { description: Access to this Store or record is required. }
+        "422": { description: Invalid catalogue request. }
+    post:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdProductCreate
+      summary: Create a Product and its first priced offer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
           in: path
           required: true
           schema: { type: string, format: uuid }
@@ -3690,7 +3938,9 @@ paths:
               additionalProperties: false
               properties:
                 data:
-                  $ref: ecommerce-catalog-offer-input.yaml
+                  allOf:
+                    - $ref: ecommerce-catalog-offer-input.yaml
+                    - required: [product]
       responses:
         "201":
           description: Product and store offer
@@ -3707,10 +3957,86 @@ paths:
                       offer:
                         type: object
                         description: The stored Store–Product offer with its UUID and unique SKU.
-        "400":
+        "422":
           { description: Invalid product, prices, stock or store selection }
         "401": { description: A signed-in Subject is required }
         "403": { description: The Subject does not own the store }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/products/{productId}/offers:
+    post:
+      operationId: ecommerceModuleStoreFindByIdProductFindByIdOfferCreate
+      tags: [rbac-subject]
+      summary: Add a priced offer to a Product in the same Store
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              additionalProperties: false
+              properties:
+                data:
+                  allOf:
+                    - $ref: ecommerce-catalog-offer-input.yaml
+                    - not:
+                        {
+                          anyOf:
+                            [
+                              { required: [product] },
+                              { required: [categoryIds] },
+                            ],
+                        }
+      responses:
+        "201":
+          description: Product and store offer
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      product:
+                        $ref: ../../../../../../../ecommerce/models/product/sdk/model/src/lib/ecommerce-product.yaml
+                      offer:
+                        type: object
+                        description: The stored Store–Product offer with its UUID and unique SKU.
+        "422":
+          { description: Invalid product, prices, stock or store selection }
+        "401": { description: A signed-in Subject is required }
+        "403": { description: The Subject does not own the store }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/currencies:
+    get:
+      operationId: ecommerceModuleStoreFindByIdCurrencyFind
+      tags: [rbac-subject]
+      summary: List currencies available for pricing a new Product
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Currency IDs and localized titles. }
+        "401": { description: A signed-in Subject is required. }
+        "403": { description: Store ownership is required. }
   /rbac/subjects/{id}/ecommerce-module/catalogue-attributes:
     post:
       tags: [rbac-subject]
@@ -3781,7 +4107,7 @@ paths:
         "422": { description: The store slug is empty }
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogStoreCreate
+      operationId: ecommerceModuleStoreCreate
       summary: store create
       parameters:
         - name: id
@@ -3828,7 +4154,7 @@ paths:
         "404": { description: Store not found }
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogStoreUpdate
+      operationId: ecommerceModuleStoreFindByIdUpdate
       summary: store update
       parameters:
         - name: id
@@ -3856,7 +4182,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogStoreDelete
+      operationId: ecommerceModuleStoreFindByIdDelete
       summary: store delete
       parameters:
         - name: id
@@ -3919,7 +4245,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers:
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferCreate
+      operationId: ecommerceModuleStoreFindByIdOfferCreate
       summary: offer create
       parameters:
         - name: id
@@ -3948,7 +4274,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferUpdate
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdUpdate
       summary: offer update
       parameters:
         - name: id
@@ -3980,7 +4306,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferDelete
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdDelete
       summary: offer delete
       parameters:
         - name: id
@@ -4002,7 +4328,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/links:
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferLinkCreate
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate
       summary: offer link create
       parameters:
         - name: id
@@ -4038,7 +4364,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/links/{linkId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferLinkUpdate
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdate
       summary: offer link update
       parameters:
         - name: id
@@ -4077,7 +4403,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferLinkDelete
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete
       summary: offer link delete
       parameters:
         - name: id
@@ -4103,7 +4429,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attributes/{attributeId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeUpdate
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdUpdate
       summary: attribute update
       parameters:
         - name: id
@@ -4134,7 +4460,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeDelete
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdDelete
       summary: attribute delete
       parameters:
         - name: id
@@ -4156,7 +4482,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attribute-links:
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogStoreAttributeCreate
+      operationId: ecommerceModuleStoreFindByIdAttributeLinkCreate
       summary: store attribute create
       parameters:
         - name: id
@@ -4185,7 +4511,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attribute-links/{linkId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogStoreAttributeUpdate
+      operationId: ecommerceModuleStoreFindByIdAttributeLinkFindByIdUpdate
       summary: store attribute update
       parameters:
         - name: id
@@ -4217,7 +4543,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogStoreAttributeDelete
+      operationId: ecommerceModuleStoreFindByIdAttributeLinkFindByIdDelete
       summary: store attribute delete
       parameters:
         - name: id
@@ -4239,7 +4565,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/products/{productId}/attribute-links:
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogProductAttributeCreate
+      operationId: ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreate
       summary: product attribute create
       parameters:
         - name: id
@@ -4275,7 +4601,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/products/{productId}/attribute-links/{linkId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogProductAttributeUpdate
+      operationId: ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdate
       summary: product attribute update
       parameters:
         - name: id
@@ -4314,7 +4640,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogProductAttributeDelete
+      operationId: ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDelete
       summary: product attribute delete
       parameters:
         - name: id
@@ -4340,7 +4666,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/attribute-links:
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferAttributeCreate
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreate
       summary: offer attribute create
       parameters:
         - name: id
@@ -4376,7 +4702,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/attribute-links/{linkId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferAttributeUpdate
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdate
       summary: offer attribute update
       parameters:
         - name: id
@@ -4415,7 +4741,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogOfferAttributeDelete
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDelete
       summary: offer attribute delete
       parameters:
         - name: id
@@ -4441,7 +4767,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attributes/{attributeId}/keys:
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeKeyLinkCreate
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdKeyCreate
       summary: attribute key link create
       parameters:
         - name: id
@@ -4477,7 +4803,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attributes/{attributeId}/keys/{linkId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeKeyLinkUpdate
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdate
       summary: attribute key link update
       parameters:
         - name: id
@@ -4516,7 +4842,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeKeyLinkDelete
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDelete
       summary: attribute key link delete
       parameters:
         - name: id
@@ -4542,7 +4868,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attributes/{attributeId}/currencies:
     post:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeCurrencyCreate
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreate
       summary: attribute currency create
       parameters:
         - name: id
@@ -4578,7 +4904,7 @@ paths:
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attributes/{attributeId}/currencies/{linkId}:
     patch:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeCurrencyUpdate
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate
       summary: attribute currency update
       parameters:
         - name: id
@@ -4617,7 +4943,7 @@ paths:
         "403": { description: Permission or ownership required }
     delete:
       tags: [rbac-subject]
-      operationId: ecommerceModuleCatalogAttributeCurrencyDelete
+      operationId: ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete
       summary: attribute currency delete
       parameters:
         - name: id
@@ -4796,7 +5122,6 @@ paths:
               type: object
               properties:
                 title: { type: string, minLength: 1, maxLength: 120 }
-                mode: { type: string, enum: [single, multi] }
                 currencyIds:
                   {
                     minItems: 1,
@@ -4806,7 +5131,6 @@ paths:
                   }
               required:
                 - title
-                - mode
                 - currencyIds
               additionalProperties: false
       responses:
@@ -4833,7 +5157,30 @@ paths:
       responses:
         "200":
           {
-            description: Settlement accounts in this store. Each wallet ID occurs once. Rows include settlement roles by currency.,
+            description: Settlement accounts in this store. Each wallet ID occurs once. currencyIds and balances cover every linked currency. Each balance lists the active roles for this store. An empty roles array means the store has no assignment in that currency.,
+          }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallet-options:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: storeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags:
+        - rbac-subject
+      operationId: storeWalletOptions
+      security:
+        - { bearerAuth: [] }
+      responses:
+        "200":
+          {
+            description: "Currencies and servicing banks available to the store owner",
           }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
@@ -5141,6 +5488,20 @@ paths:
         - { bearerAuth: [] }
       parameters:
         - {
+            name: transactionId,
+            in: query,
+            required: false,
+            description: Return the matching receipt within this wallet's visible history.,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: kind,
+            in: query,
+            required: false,
+            description: Filter by operation type before pagination.,
+            schema: { type: string, enum: [exchange] },
+          }
+        - {
             name: before,
             in: query,
             required: false,
@@ -5183,7 +5544,6 @@ paths:
             schema:
               type: object
               properties:
-                mode: { type: string, enum: [single, multi] }
                 currencyIds:
                   {
                     minItems: 1,
@@ -5192,8 +5552,38 @@ paths:
                     items: { type: string, format: uuid },
                   }
               required:
-                - mode
                 - currencyIds
+              additionalProperties: false
+      responses:
+        "200": { description: Updated wallet ID }
+        "400": { description: Invalid request fields or path identifiers. }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/title:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags:
+        - rbac-subject
+      operationId: updateWalletTitle
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+              required: [title]
               additionalProperties: false
       responses:
         "200": { description: Updated wallet ID }
@@ -5265,6 +5655,47 @@ paths:
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/transfer-recipients/{recipientWalletId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: recipientWalletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: currencyId
+        in: query
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags:
+        - rbac-subject
+      operationId: billingModuleWalletFindByIdTransferRecipientFindById
+      security:
+        - { bearerAuth: [] }
+      responses:
+        "200":
+          description: The sender's bank ID when a transfer in the selected currency is available. Otherwise null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [bankId]
+                    properties:
+                      bankId: { type: string, format: uuid, nullable: true }
+        "400": { description: Invalid wallet or currency ID }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or source account access denied }
   /rbac/subjects/{id}/billing-module/wallets/{walletId}/transfers/quote:
     parameters:
       - name: id
@@ -5429,96 +5860,6 @@ paths:
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/quote:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: fundingStoreId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: quoteWalletFunding
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                recipientWalletId: { type: string, format: uuid }
-                offerId: { type: string, format: uuid }
-                currencyId: { type: string, format: uuid }
-                targetCurrencyId: { type: string, format: uuid }
-                quantity:
-                  { type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$ }
-                mode: { type: string, enum: [debit, credit] }
-                purpose: { type: string, minLength: 1, maxLength: 180 }
-              required:
-                - recipientWalletId
-                - currencyId
-                - targetCurrencyId
-                - quantity
-                - mode
-                - purpose
-              additionalProperties: false
-      responses:
-        "200":
-          { description: "Quote ID, expiration, debit, credit and bank fees" }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/confirm:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: fundingStoreId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: confirmWalletFunding
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                quoteId: { type: string, format: uuid }
-                operationKey: { type: string, minLength: 1, maxLength: 160 }
-              required:
-                - quoteId
-                - operationKey
-              additionalProperties: false
-      responses:
-        "200":
-          {
-            description: Receipt ID for the confirmed operation or its authorized retry,
-          }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
   /rbac/subjects/{id}/billing-module/wallets/{walletId}/orders/{orderId}/payments/prepare:
     parameters:
       - name: id
@@ -5623,7 +5964,31 @@ paths:
       security:
         - { bearerAuth: [] }
       responses:
-        "200": { description: "Current balances and servicing bank" }
+        "200": { description: "Account name, current balances and servicing bank" }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/transfer-offers:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: storeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags:
+        - rbac-subject
+      operationId: storeWalletTransferOffers
+      security:
+        - { bearerAuth: [] }
+      responses:
+        "200": { description: "Same-currency transfer offers at the servicing bank" }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/history:
@@ -5647,6 +6012,20 @@ paths:
       security:
         - { bearerAuth: [] }
       parameters:
+        - {
+            name: transactionId,
+            in: query,
+            required: false,
+            description: Return the matching receipt within this wallet's visible history.,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: kind,
+            in: query,
+            required: false,
+            description: Filter by operation type before pagination.,
+            schema: { type: string, enum: [exchange] },
+          }
         - {
             name: before,
             in: query,
@@ -5694,7 +6073,6 @@ paths:
             schema:
               type: object
               properties:
-                mode: { type: string, enum: [single, multi] }
                 currencyIds:
                   {
                     minItems: 1,
@@ -5703,8 +6081,42 @@ paths:
                     items: { type: string, format: uuid },
                   }
               required:
-                - mode
                 - currencyIds
+              additionalProperties: false
+      responses:
+        "200": { description: Updated wallet ID }
+        "400": { description: Invalid request fields or path identifiers. }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/title:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: storeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags:
+        - rbac-subject
+      operationId: updateStoreWalletTitle
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+              required: [title]
               additionalProperties: false
       responses:
         "200": { description: Updated wallet ID }
@@ -5784,6 +6196,51 @@ paths:
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/transfer-recipients/{recipientWalletId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: storeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: recipientWalletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: currencyId
+        in: query
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags:
+        - rbac-subject
+      operationId: ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindById
+      security:
+        - { bearerAuth: [] }
+      responses:
+        "200":
+          description: The sender's bank ID when a transfer in the selected currency is available. Otherwise null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [bankId]
+                    properties:
+                      bankId: { type: string, format: uuid, nullable: true }
+        "400": { description: Invalid wallet or currency ID }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or source account access denied }
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/transfers/quote:
     parameters:
       - name: id
@@ -5851,284 +6308,6 @@ paths:
       tags:
         - rbac-subject
       operationId: confirmStoreWalletTransfer
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                quoteId: { type: string, format: uuid }
-                operationKey: { type: string, minLength: 1, maxLength: 160 }
-              required:
-                - quoteId
-                - operationKey
-              additionalProperties: false
-      responses:
-        "200":
-          {
-            description: Receipt ID for the confirmed operation or its authorized retry,
-          }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/exchanges/quote:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: storeId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: quoteStoreWalletExchange
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                recipientWalletId: { type: string, format: uuid }
-                offerId: { type: string, format: uuid }
-                currencyId: { type: string, format: uuid }
-                targetCurrencyId: { type: string, format: uuid }
-                quantity:
-                  { type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$ }
-                mode: { type: string, enum: [debit, credit] }
-                purpose: { type: string, minLength: 1, maxLength: 180 }
-              required:
-                - recipientWalletId
-                - currencyId
-                - targetCurrencyId
-                - quantity
-                - mode
-                - purpose
-              additionalProperties: false
-      responses:
-        "200":
-          { description: "Quote ID, expiration, debit, credit and bank fees" }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/exchanges/confirm:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: storeId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: confirmStoreWalletExchange
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                quoteId: { type: string, format: uuid }
-                operationKey: { type: string, minLength: 1, maxLength: 160 }
-              required:
-                - quoteId
-                - operationKey
-              additionalProperties: false
-      responses:
-        "200":
-          {
-            description: Receipt ID for the confirmed operation or its authorized retry,
-          }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/quote:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: storeId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: fundingStoreId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: quoteStoreWalletFunding
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                recipientWalletId: { type: string, format: uuid }
-                offerId: { type: string, format: uuid }
-                currencyId: { type: string, format: uuid }
-                targetCurrencyId: { type: string, format: uuid }
-                quantity:
-                  { type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$ }
-                mode: { type: string, enum: [debit, credit] }
-                purpose: { type: string, minLength: 1, maxLength: 180 }
-              required:
-                - recipientWalletId
-                - currencyId
-                - targetCurrencyId
-                - quantity
-                - mode
-                - purpose
-              additionalProperties: false
-      responses:
-        "200":
-          { description: "Quote ID, expiration, debit, credit and bank fees" }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/store-funding/{fundingStoreId}/confirm:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: storeId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: fundingStoreId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: confirmStoreWalletFunding
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                quoteId: { type: string, format: uuid }
-                operationKey: { type: string, minLength: 1, maxLength: 160 }
-              required:
-                - quoteId
-                - operationKey
-              additionalProperties: false
-      responses:
-        "200":
-          {
-            description: Receipt ID for the confirmed operation or its authorized retry,
-          }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/payouts/quote:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: storeId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: quoteStoreWalletPayout
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                recipientWalletId: { type: string, format: uuid }
-                offerId: { type: string, format: uuid }
-                currencyId: { type: string, format: uuid }
-                targetCurrencyId: { type: string, format: uuid }
-                quantity:
-                  { type: string, maxLength: 100, pattern: ^\d+(?:\.\d+)?$ }
-                mode: { type: string, enum: [debit, credit] }
-                purpose: { type: string, enum: [payout] }
-              required:
-                - recipientWalletId
-                - currencyId
-                - targetCurrencyId
-                - quantity
-                - mode
-                - purpose
-              additionalProperties: false
-      responses:
-        "200":
-          { description: "Quote ID, expiration, debit, credit and bank fees" }
-        "400": { description: Invalid request fields or path identifiers. }
-        "401": { description: Sign in as the subject specified in the path. }
-        "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/payouts/confirm:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: storeId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: walletId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags:
-        - rbac-subject
-      operationId: confirmStoreWalletPayout
       security:
         - { bearerAuth: [] }
       requestBody:
@@ -7919,7 +8098,7 @@ paths:
           { description: Participants and task options for the requested view }
         "403": { description: Store access is required }
         "401": { description: A signed-in subject is required }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/overview:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/product-count:
     parameters:
       - {
           name: id,
@@ -7935,11 +8114,11 @@ paths:
         }
     get:
       tags: [rbac-subject]
-      operationId: ecommerceModuleStoreFindByIdOverview
-      summary: Count products, placed orders and CRM tasks in one managed store
+      operationId: ecommerceModuleStoreFindByIdProductCount
+      summary: Count visible products in one managed store
       responses:
         "200":
-          description: Store totals visible to the signed-in subject
+          description: Count visible to the signed-in subject
           content:
             application/json:
               schema:
@@ -7948,11 +8127,77 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [productCount, orderCount, taskCount]
+                    required: [count]
                     properties:
-                      productCount: { type: integer, minimum: 0 }
-                      orderCount: { type: integer, minimum: 0 }
-                      taskCount: { type: integer, minimum: 0 }
+                      count: { type: integer, minimum: 0 }
+        "401": { description: A signed-in subject is required }
+        "403": { description: Store access is required }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/order-count:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: storeId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOrderCount
+      summary: Count placed orders in one managed store
+      responses:
+        "200":
+          description: Count visible to the signed-in subject
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [count]
+                    properties:
+                      count: { type: integer, minimum: 0 }
+        "401": { description: A signed-in subject is required }
+        "403": { description: Store access is required }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/crm-module/task-count:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: storeId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdCrmModuleTaskCount
+      summary: Count CRM tasks in store funnels in one managed store
+      responses:
+        "200":
+          description: Count visible to the signed-in subject
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [count]
+                    properties:
+                      count: { type: integer, minimum: 0 }
         "401": { description: A signed-in subject is required }
         "403": { description: Store access is required }
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/orders:
@@ -9403,7 +9648,7 @@ paths:
         schema: { type: string, format: uuid }
     get:
       tags: [rbac-subject]
-      operationId: blogArticlePrivateFiles
+      operationId: blogModuleArticleFindByIdPrivateFileFind
       summary: List private article files and their unconditional role grants
       security: [{ bearerAuth: [] }]
       responses:
@@ -9419,8 +9664,8 @@ paths:
         "404": { description: Article unavailable. }
     post:
       tags: [rbac-subject]
-      operationId: blogArticlePrivateFileChange
-      summary: Upload an article file or change its exact GET and HEAD grants
+      operationId: blogModuleArticleFindByIdPrivateFileCreate
+      summary: Upload a private Article file and grant the chosen Role access
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -9429,12 +9674,12 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [data]
+              required: [data, file]
               properties:
                 data:
                   type: string
-                  description: JSON with action and roleId. Upload requires orderIndex and a file part. Grant and revoke require fileId for a private file already attached to this article.
-                  example: '{"action":"upload","roleId":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","orderIndex":0}'
+                  description: JSON metadata containing the initial roleId and orderIndex.
+                  example: '{"roleId":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","orderIndex":0}'
                 file: { type: string, format: binary }
       responses:
         "200":
@@ -9443,7 +9688,7 @@ paths:
             application/json:
               schema:
                 $ref: "blog-article-private-files.yaml"
-        "400": { description: Invalid action or multipart fields. }
+        "400": { description: Invalid upload metadata or multipart fields. }
         "401": { description: An active registered session is required. }
         "403": { description: Administrator role required. }
         "404": { description: Article, placement or role unavailable. }
@@ -9452,6 +9697,57 @@ paths:
             description: A conditional grant requires the project’s RBAC policy.,
           }
         "413": { description: The multipart request exceeds the upload limit. }
+  /rbac/subjects/blog-module/articles/{articleId}/private-files/{fileId}/roles/{roleId}:
+    parameters:
+      - name: articleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: fileId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: roleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate
+      summary: Grant access to an attached private Article file for one Role
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The updated file list and its exact grants.
+          content:
+            application/json:
+              schema:
+                $ref: "blog-article-private-files.yaml"
+        "400": { description: Invalid resource identifiers or request body. }
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator role required. }
+        "404": { description: Article, placement or role unavailable. }
+        "409":
+          { description: A conditional grant requires separate management. }
+    delete:
+      tags: [rbac-subject]
+      operationId: blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete
+      summary: Revoke access to an attached private Article file for one Role
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The updated file list and its exact grants.
+          content:
+            application/json:
+              schema:
+                $ref: "blog-article-private-files.yaml"
+        "400": { description: Invalid resource identifiers or request body. }
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator role required. }
+        "404": { description: Article, placement or role unavailable. }
+        "409":
+          { description: A conditional grant requires separate management. }
+
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
       - name: id

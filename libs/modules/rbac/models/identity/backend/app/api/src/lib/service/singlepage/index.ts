@@ -68,6 +68,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   declare repository: Repository;
 
+  outboundProviderProjection(alias: string) {
+    return this.repository.outboundProviderProjection(alias);
+  }
+
   async outboundProvider(id: string, requireCredential = false) {
     const identity = await this.repository.findOutboundProvider(id);
     if (!identity || (requireCredential && !identity.hasCredential)) {

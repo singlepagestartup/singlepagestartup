@@ -24,6 +24,7 @@ import { Component as AdminV2SelectInput } from "./admin-v2/select-input";
 import { Component as AdminV2Table } from "./admin-v2/table";
 import { Component as AdminV2TableRow } from "./admin-v2/table-row";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminForm } from "./admin/form";
 import { Component as AdminSelectInput } from "./admin/select-input";
 import { Component as AdminTable } from "./admin/table";
@@ -64,4 +65,5 @@ export const variants = {
   "admin-v2-sidebar-item": AdminV2SidebarItem,
   default: Default,
   find: Find,
+  "find-by-id": FindById,
 };

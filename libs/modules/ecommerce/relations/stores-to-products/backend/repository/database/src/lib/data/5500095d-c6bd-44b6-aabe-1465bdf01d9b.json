@@ -7,8 +7,7 @@
   "className": null,
   "configurationKey": "",
   "settings": {
-    "standalone": true,
-    "walletDeposit": true
+    "standalone": true
   },
   "sku": "wallet-rub-deposit",
   "storeId": "6b578d2e-8987-4905-8eb4-db44a0cd0805",

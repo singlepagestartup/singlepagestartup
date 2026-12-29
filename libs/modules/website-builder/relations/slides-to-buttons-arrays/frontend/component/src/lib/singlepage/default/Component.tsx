@@ -14,34 +14,20 @@ export function Component(props: IComponentPropsExtended) {
       <ButtonsArray
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.buttonsArrayId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data.buttonsArrayId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <ButtonsArray
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <ButtonsArray
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </ButtonsArray>
     </div>
   );

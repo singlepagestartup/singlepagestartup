@@ -19,17 +19,12 @@ export function LinkedFile({ id, language, readOnly }: ILinkedFileProps) {
 }
 
 function PublicLinkedFile({ id, language }: ILinkedFileProps) {
-  const files = fileStorageModuleFileApi.find({
-    params: {
-      filters: { and: [{ column: "id", method: "eq", value: id }] },
-      limit: 1,
-    },
-  });
+  const query = fileStorageModuleFileApi.findById({ id });
 
-  if (files.status === "error")
+  if (query.status === "error")
     return <p role="alert">Couldn’t load the file.</p>;
 
-  const file = files.data?.find((record) => record.id === id);
+  const file = query.data;
   if (file) {
     return (
       <AdminV2FileForm

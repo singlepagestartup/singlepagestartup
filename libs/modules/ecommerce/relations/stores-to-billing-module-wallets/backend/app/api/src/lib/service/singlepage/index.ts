@@ -36,6 +36,10 @@ type AssignmentScope =
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  ledgerProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   constructor(@inject(DI.IRepository) readonly repository: Repository) {
     super(repository);
   }

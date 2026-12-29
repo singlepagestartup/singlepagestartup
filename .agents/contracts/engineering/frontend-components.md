@@ -315,6 +315,26 @@ overrides. Use the shared form and `useGetAdminFormState` for saves. Verify
 that selecting either a model or its placement opens the correct form and
 updates only that record through its client SDK. The API authorizes writes.
 
+## Independent section reads
+
+Give each section that can succeed or fail independently its own reader,
+query key, loading state, error and retry. Render readers as siblings. Keep
+navigation and the other sections usable during a denial or a retry. Show
+a real zero as zero. Never substitute zero for a failed read.
+
+Choose the component by the operation and its audience. For example, the
+store dashboard composes separate Subject variants for product, order and
+task counts. Pass the same Subject ID and store ID to each. Each reader
+calls its own Subject SDK operation. A public product card reads through
+Product. Management actions use Subject and verify the store relationship
+and the resource's membership on the server. Keep UI composition in the
+frontend. Do not send visibility flags or action lists to configure a screen.
+
+Read shared inputs once. Batch repeated rows with the same audience when
+possible. Combine results only when the fields, audience, freshness and
+failure behavior belong together. Trace invalidation to the affected
+reader, including changes by another user.
+
 ## Public reads and changing permissions
 
 For guest rendering, use the owning server SDK without credentials. A model,

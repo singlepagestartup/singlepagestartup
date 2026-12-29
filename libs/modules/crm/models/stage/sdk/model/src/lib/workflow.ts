@@ -76,6 +76,7 @@ export const stageSchema = z
       .refine((values) => new Set(values).size === values.length)
       .optional(),
     archived: z.boolean().optional(),
+    ongoingChat: z.boolean().optional(),
     invoiceAfterResult: z.boolean().optional(),
     evidenceInstruction: z.string().trim().max(4000).optional(),
     missingDataInstruction: z.string().trim().max(4000).optional(),

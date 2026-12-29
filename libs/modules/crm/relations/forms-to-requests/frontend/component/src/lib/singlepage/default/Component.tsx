@@ -14,34 +14,20 @@ export function Component(props: IComponentPropsExtended) {
       <Request
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data?.requestId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data?.requestId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Request
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Request
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Request>
     </div>
   );

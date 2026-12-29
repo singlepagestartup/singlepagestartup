@@ -193,7 +193,7 @@ export class WalletSettlement {
       selection,
       options,
     );
-    if (quote.walletDeposit) {
+    if (quote.productKind === "deposit") {
       throw new Error(
         "Validation error. Wallet deposits require an external payment",
       );
@@ -281,7 +281,7 @@ export class WalletSettlement {
         !product ||
         !isSupportedOrderType(product.type) ||
         !offer ||
-        offer.settings?.walletDeposit ||
+        product.kind === "deposit" ||
         !(await this.assignments.settlement(
           work?.storeId ?? offer.storeId,
           "revenue",
@@ -302,10 +302,12 @@ export class WalletSettlement {
       this.assignments.settlement(storeId, "revenue", currencyId),
     ]);
     if (!settlement) return null;
-    const recipient = await this.order.modules.billing.wallet.findById({
-      id: settlement.walletId,
-    });
-    if (!recipient?.allowedCurrencyIds?.includes(currencyId)) return null;
+    if (
+      !(await this.order.modules.billing.wallet.findById({
+        id: settlement.walletId,
+      }))
+    )
+      return null;
     const storeTitle =
       store?.title?.en ?? store?.title?.ru ?? store?.adminTitle ?? storeId;
     return {
@@ -417,21 +419,22 @@ export class WalletSettlement {
         "Conflict error. Select a different payer wallet and a configured Store revenue wallet",
       );
     }
-    const [payer, recipient, store, currency] = await Promise.all([
-      this.order.modules.billing.wallet.findById({ id: input.payerWalletId }),
+    const [canDebit, recipient, store, currency] = await Promise.all([
+      this.order.modules.billing.walletsToCurrencies.hasCurrency(
+        input.payerWalletId,
+        input.currencyId,
+      ),
       this.order.modules.billing.wallet.findById({ id: assignment.walletId }),
       this.order.module
         .storeService()
         .then((stores) => stores.findById({ id: purchase.storeId })),
       this.order.modules.billing.currency.findById({ id: input.currencyId }),
     ]);
-    if (
-      !currency ||
-      !payer?.allowedCurrencyIds?.includes(currency.id) ||
-      !recipient?.allowedCurrencyIds?.includes(currency.id)
-    ) {
+    if (!recipient)
+      throw new Error("Not Found error. Store revenue wallet not found");
+    if (!currency || !canDebit) {
       throw new Error(
-        "Validation error. Both wallets must accept the order currency",
+        "Validation error. The payer wallet does not support the order currency",
       );
     }
     const amount = BankPricing.amount(

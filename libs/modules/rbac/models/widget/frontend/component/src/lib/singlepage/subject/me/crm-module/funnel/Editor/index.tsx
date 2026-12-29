@@ -566,9 +566,15 @@ export function Editor({
               className={settingsFormStyles.field}
               value={kind}
               disabled={Boolean(funnel?.id)}
-              onValueChange={(selectedValue) =>
-                setKind(selectedValue as TFunnelKind)
-              }
+              onValueChange={(selectedValue) => {
+                if (
+                  selected.ongoingChat &&
+                  selectedValue !== "individual-service"
+                ) {
+                  patchStage({ ongoingChat: undefined });
+                }
+                setKind(selectedValue as TFunnelKind);
+              }}
               options={Object.entries(kinds).map(([id, title]) => ({
                 value: id,
                 label: title,
@@ -629,6 +635,9 @@ export function Editor({
               kind={kind}
               language={language}
               key={selected.id}
+              singleStage={
+                stages.filter((stage) => !stage.archived).length === 1
+              }
               canInvoiceOnApproval={canInvoiceApprovedResult(previous)}
               stage={
                 kind === "individual-service"

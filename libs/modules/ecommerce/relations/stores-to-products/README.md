@@ -152,7 +152,17 @@ For a later subscription period, the owning Order verifies the paid source invoi
 
 The primary charge includes `unitAmount`, calculated by the server from the product formula for one unit in the selected currency. Quantity-dependent package inputs are recalculated for one unit. A formula that cannot price one unit returns `null`. Older stored quotes may omit this field. Clients show an older charge's amount as a unit price only when its quantity is one. Receipts use each charge's `amount` and the quote total. Display-only `unitAmount` is excluded from the quote version.
 
-The public `wallet-rub-deposit` offer uses one kopeck per unit. The customer enters an amount in rubles and kopecks and chooses a wallet serviced by the bank. The external payment confirmation credits that wallet. Exchange into USD is a separate bank operation. The customer reviews the published rate, fees and amounts before confirming it.
+The quote returns `productKind` from the Product. For `deposit`, the seller is
+the bank that services the buyer’s personal account. The selected account stays
+the same when the buyer changes currency. The bank does not spend its exchange
+reserve on this payment.
+
+On upgrade, the Store offer migration moves the former deposit setting to
+`Product.kind` and preserves the Product, offers and order references. If the
+same Product has both deposit and ordinary offers, separate them before
+retrying the upgrade.
+
+The demo deposit offer uses one kopeck per unit for RUB. To offer USD deposits on the same product, link a second price of 0.01 to USD and publish its read permissions as described in [Checking a public price](#checking-a-public-price). Verify both prices as a guest. The customer selects the payment currency, enters the amount and chooses a personal wallet serviced by the seller. Changing the currency preserves the number entered. Payment confirmation credits the selected currency, creating the wallet’s currency link on first credit. A deposit requires a payment provider that accepts the chosen currency. An exchange uses the bank’s published rate and available reserves.
 
 Export these associations with the normal dump and load them with the normal
 seed; the relation's seed configuration remaps both endpoint IDs.
@@ -170,6 +180,12 @@ seed; the relation's seed configuration remaps both endpoint IDs.
 ## Bank offers
 
 The bank publishes terms for its service SKU in the Store offer editor or through the Subject SDK. For a transfer it selects one currency. For an exchange it selects a base currency and a quote currency. Each bid or ask gives the price of one unit of the base currency in the quote currency. Omitting a side closes it to new quotes.
+
+A direct transfer uses one currency and the sender’s servicing bank. Another customer must use that bank. The bank’s own wallet can receive funds through its active `bank-settlement` assignment in the transfer currency without a separate servicing link. A servicing link to a different bank blocks the transfer. Confirmation locks and checks the quoted assignments again. This rule applies only to direct transfers. Checkout, company funding, payouts and exchange retain their own requirements.
+
+The recipient can receive a transfer or exchange in a currency the wallet has never held. Quoting the operation leaves balances unchanged. On confirmation, Billing creates the missing wallet–currency link and credits the net amount in the same transaction.
+
+A bid pays out the quote currency. An ask pays out the base currency. When the settlement wallet has no available funds in the outgoing currency, the account overview reports the published price under `suspended`. The form explains the pause and disables the exchange. Quotes exclude that direction until the bank replenishes the reserve. Same-currency transfers remain available. Confirmation checks the full amount against the current balances.
 
 Each publication creates an Ecommerce Attribute with the publication time in `datetime` and the rates, fees, quote lifetime and optional expiry in `bankPrice`. The quote’s `versionId` identifies this Attribute. The existing offer-to-attribute relation links it to the SKU. A published SKU stays with its issuing Store and service. The attribute-to-currency relation identifies the base and quote currencies. For a transfer the single currency link identifies both sides. Publishing a new price appends an attribute. The next publication time marks the end of the preceding price. To correct a published rate, publish a replacement on the same offer. Issued quotes keep the version used to price them. A published price alone does not prevent an administrator from moving a store, product or currency to the trash. Restoring it brings back the original price history. PostgreSQL rejects permanent removal when the foreign key cascade would erase a published price’s offer or currency links.
 

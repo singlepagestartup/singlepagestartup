@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Payout",
+        "ru": "Выплата"
+      }
+    }
+  },
+  "id": "7936b494-6cb9-49a8-8364-2ef8b90dddaa",
+  "title": "Store | Payout",
+  "url": "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/payout",
+  "slug": "rbac-store-billing-payout",
+  "description": "Payout",
+  "createdAt": "2026-12-29T08:54:55.000Z",
+  "updatedAt": "2026-12-29T14:43:52.645Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store | Payout",
+  "deletedAt": "2026-12-29T14:43:52.645Z"
+}

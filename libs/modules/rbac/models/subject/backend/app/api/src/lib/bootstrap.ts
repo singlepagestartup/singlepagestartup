@@ -37,6 +37,12 @@ const bindings = new ContainerModule(({ bind }) => {
         get role() {
           return module.role;
         },
+        get permission() {
+          return module.role.module.permission;
+        },
+        get rolesToPermissions() {
+          return module.role.module.rolesToPermissions;
+        },
         get subjectsToRoles() {
           return module.subjectsToRoles;
         },
@@ -123,6 +129,9 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
       container
         .get<Service>(DI.IService)
         .ecommerceCatalog.guardHttpAttributeUpdate(props, update),
+    );
+    module.subjectsToCrmModuleTasks.configureSubjectRead((alias) =>
+      container.get<Service>(DI.IService).readProjection(alias),
     );
     modules.crm.task.configureServiceManager(
       (actorId, task) =>

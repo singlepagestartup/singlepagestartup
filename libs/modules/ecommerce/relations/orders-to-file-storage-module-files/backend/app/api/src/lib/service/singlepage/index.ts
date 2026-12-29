@@ -7,6 +7,10 @@ import { Table } from "@sps/ecommerce/relations/orders-to-file-storage-module-fi
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  // Completed task events retain the original result file after archival.
+  eventHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

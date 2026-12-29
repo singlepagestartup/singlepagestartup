@@ -10,7 +10,9 @@ import {
 const checkout = jest.fn();
 const openWork = jest.fn();
 const push = jest.fn();
+const mockSearchParams = new URLSearchParams();
 jest.mock("next/navigation", () => ({
+  useSearchParams: () => mockSearchParams,
   useRouter: () => ({ push }),
   usePathname: () => "/ru/ecommerce",
 }));
@@ -39,13 +41,13 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
 const mockWalletRefetch = async () => ({ data: null });
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    storeWallets: () => ({ data: [] }),
-    checkoutWalletOptions: () => ({
+    ecommerceModuleStoreFindByIdBillingModuleWalletFind: () => ({ data: [] }),
+    ecommerceModuleOrderFindByIdWalletOptions: () => ({
       data: null,
       isPending: false,
       refetch: mockWalletRefetch,
     }),
-    wallets: () => ({ data: undefined, isPending: false }),
+    billingModuleWalletFind: () => ({ data: undefined, isPending: false }),
     enterCustomerOrderDiscussion: () => ({
       mutateAsync: openWork,
       isPending: false,
@@ -143,6 +145,7 @@ const props = {
   language: "ru",
 } as any;
 beforeEach(() => {
+  mockSearchParams.delete("depositWalletId");
   checkout.mockReset();
   openWork.mockReset();
   push.mockReset();
@@ -696,7 +699,57 @@ it("ignores blocked selections on removed rows and resets them when the Subject 
   ).toBe(false);
 });
 
+async function chooseReceivingAccount(name: string) {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const field = screen.getByRole("combobox", { name: "Счёт для зачисления" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name }));
+  expect(field.textContent).toContain(name);
+}
+
+it("preselects an eligible account from the balance and lets the buyer change it", async () => {
+  mockSearchParams.set("depositWalletId", "other");
+  extraDetails = {
+    order: {
+      depositPaymentProviders: ["dummy"],
+      depositWallets: [
+        { id: "first", title: "Main" },
+        { id: "other", title: "Savings" },
+      ],
+    },
+  };
+  render(<Component {...props} />);
+  const field = screen.getByRole("combobox", { name: "Счёт для зачисления" });
+  expect(field.textContent).toContain("Savings ·· ther");
+  await chooseReceivingAccount("Main ·· irst");
+  expect(field.textContent).toContain("Main ·· irst");
+});
+
+it("requires a fresh choice if the requested account is not eligible", () => {
+  mockSearchParams.set("depositWalletId", "unknown");
+  extraDetails = {
+    order: {
+      depositPaymentProviders: ["dummy"],
+      depositWallets: [{ id: "first", title: "Main" }],
+    },
+  };
+  render(<Component {...props} />);
+  fireEvent.change(screen.getByLabelText("Email для чека"), {
+    target: { value: "buyer@example.test" },
+  });
+  expect(
+    screen.getByRole("combobox", { name: "Счёт для зачисления" }).textContent,
+  ).toContain("Выберите счёт");
+  expect(screen.getByText(/Выберите другой личный счёт/)).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "Перейти к оплате" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+});
+
 it("takes external payment only for deposits that share an eligible receiving account", async () => {
+  currencyId = "usd";
   const shared = { id: "shared", title: "Main" };
   orderIds = ["one", "two"];
   extraDetails = {
@@ -710,13 +763,15 @@ it("takes external payment only for deposits that share an eligible receiving ac
     billingModule: { invoices: [{ paymentUrl: "/#bank-payment" }] },
   });
   render(<Component {...props} />);
-  expect(
-    screen.getByRole("combobox", { name: "Кошелёк для зачисления RUB" })
-      .textContent,
-  ).toContain("Main");
   fireEvent.change(screen.getByLabelText("Email для чека"), {
     target: { value: "buyer@example.test" },
   });
+  expect(
+    screen
+      .getByRole("button", { name: "Перейти к оплате" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  await chooseReceivingAccount("Main ·· ared");
   fireEvent.click(screen.getByRole("button", { name: "Перейти к оплате" }));
   await waitFor(() =>
     expect(checkout).toHaveBeenCalledWith({
@@ -757,6 +812,7 @@ it("uses only the enabled dummy in the cart, then shows a pending test payment w
     },
   });
   render(<Component {...props} />);
+  await chooseReceivingAccount("Main ·· osen");
   await waitFor(() =>
     expect(
       screen.getByRole("combobox", { name: "Способ оплаты" }).textContent,
@@ -777,7 +833,7 @@ it("uses only the enabled dummy in the cart, then shows a pending test payment w
   );
   expect(
     screen.getByRole("link", { name: "Проверить баланс" }).getAttribute("href"),
-  ).toBe("/ru/rbac/subjects/wallets?walletId=chosen");
+  ).toBe("/ru/rbac/subjects/billing-module/wallets/chosen");
 });
 it("blocks the cart deposit when the server offers no eligible providers", () => {
   extraDetails = {
@@ -798,7 +854,6 @@ it("blocks the cart deposit when the server offers no eligible providers", () =>
 });
 
 it("changes from Stripe to the test provider and reopens the cart with its current orders", async () => {
-  HTMLElement.prototype.scrollIntoView = jest.fn();
   const details = {
     depositWallets: [{ id: "customer-wallet", title: "Main" }],
     depositPaymentProviders: ["stripe", "dummy"],
@@ -811,10 +866,11 @@ it("changes from Stripe to the test provider and reopens the cart with its curre
   });
   render(<Cart {...props} variant="me-ecommerce-module-cart-default" />);
   fireEvent.click(screen.getByRole("button", { name: "Открыть корзину" }));
+  await chooseReceivingAccount("Main ·· llet");
   const select = screen.getByRole("combobox", { name: "Способ оплаты" });
   expect(select.textContent).toContain("stripe");
   fireEvent.keyDown(select, { key: "Enter" });
-  fireEvent.click(await screen.findByRole("option", { name: /^dummy$/ }));
+  fireEvent.click(await screen.findByRole("option", { name: /dummy/ }));
   expect(select.textContent).toContain("dummy");
   fireEvent.change(screen.getByLabelText("Email для чека"), {
     target: { value: "buyer@example.test" },
@@ -831,7 +887,7 @@ it("changes from Stripe to the test provider and reopens the cart with its curre
   );
   expect(
     screen.getByRole("link", { name: "Проверить баланс" }).getAttribute("href"),
-  ).toBe("/ru/rbac/subjects/wallets?walletId=customer-wallet");
+  ).toBe("/ru/rbac/subjects/billing-module/wallets/customer-wallet");
   fireEvent.click(screen.getByRole("button", { name: "Закрыть корзину" }));
   await waitFor(() =>
     expect(screen.queryByText("Тестовый платёж подтверждён.")).toBeNull(),

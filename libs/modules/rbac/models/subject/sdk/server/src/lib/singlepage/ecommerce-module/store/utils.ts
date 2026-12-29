@@ -59,6 +59,7 @@ function requestOptions(
 
   if (data) {
     if (data instanceof FormData) {
+      headers.delete("Content-Type");
       requestOptions.body = data;
     } else {
       headers.set("Content-Type", "application/json");

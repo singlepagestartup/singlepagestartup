@@ -30,7 +30,7 @@ function fixture() {
     modules: {
       billing: { paymentIntent: { isProviderAllowed: () => true } },
       crm: { task: { getFunnel } },
-      social: { chatsToCrmModuleTasks: { channels } },
+      social: { threadsToCrmModuleTasks: { channels } },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   return {
@@ -301,7 +301,7 @@ function meteredOrderFixture() {
     module: { subjectsToSocialModuleProfiles: { find: messageOwners } },
     modules: {
       social: {
-        chatsToCrmModuleTasks: { channels: async () => [channel] },
+        threadsToCrmModuleTasks: { channels: async () => [channel] },
         message: { findById: async () => ({ id: event.detail.messageId }) },
         profilesToMessages: { find: async () => [{ profileId }] },
         threadsToMessages: {
@@ -386,11 +386,13 @@ it("queues ordinary buyer input for metered work and reserves the current store 
   };
   const holdId = randomUUID();
   const ledger = Object.assign(f.ledger, { holds: [] as object[] });
-  f.holdRequest.mockImplementation(async (target: typeof ledger, request: object) => {
-    const hold = { ...request, id: holdId, state: "held" };
-    target.holds.push(hold);
-    return hold;
-  });
+  f.holdRequest.mockImplementation(
+    async (target: typeof ledger, request: object) => {
+      const hold = { ...request, id: holdId, state: "held" };
+      target.holds.push(hold);
+      return hold;
+    },
+  );
   const funding = await f.service.workFunding(f.task);
   expect(funding).toMatchObject({
     payer: "customer",
@@ -423,11 +425,13 @@ it("reserves the metered order on an automatic stage event without a buyer messa
   const f = meteredOrderFixture();
   const holdId = randomUUID();
   const ledger = Object.assign(f.ledger, { holds: [] as object[] });
-  f.holdRequest.mockImplementation(async (target: typeof ledger, request: object) => {
-    const hold = { ...request, id: holdId, state: "held" };
-    target.holds.push(hold);
-    return hold;
-  });
+  f.holdRequest.mockImplementation(
+    async (target: typeof ledger, request: object) => {
+      const hold = { ...request, id: holdId, state: "held" };
+      target.holds.push(hold);
+      return hold;
+    },
+  );
   const funding = await f.service.workFunding(f.task);
   const event = { ...f.event, kind: "stage-entry" as const, detail: {} };
   f.authenticationMe.mockRejectedValue(new Error("No buyer session"));

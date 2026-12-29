@@ -418,12 +418,12 @@ it("creates independent paid audiences and applies the catalogue's price and int
       });
 
       const wallets = ecommerce.storesToBillingModuleWallets;
-      const buyerWallet = await billing.wallet.create({
-        data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
-      });
-      const revenueWallet = await billing.wallet.create({
-        data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
-      });
+      const buyerWallet = await billing.wallet.createWithCurrencies([
+        currency.id,
+      ]);
+      const revenueWallet = await billing.wallet.createWithCurrencies([
+        currency.id,
+      ]);
       for (const [walletId, subjectId] of [
         [buyerWallet.id, otherScope.subjectId],
         [revenueWallet.id, scope.subjectId],

@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Add funds",
+        "ru": "Пополнение счёта"
+      }
+    }
+  },
+  "id": "5861a726-2109-4d38-8a43-75427a4399e4",
+  "title": "Store | Add funds",
+  "url": "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/fund",
+  "slug": "rbac-store-billing-fund",
+  "description": "Add funds",
+  "createdAt": "2026-12-29T08:54:54.940Z",
+  "updatedAt": "2026-12-29T14:43:52.633Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store | Add funds",
+  "deletedAt": "2026-12-29T14:43:52.633Z"
+}

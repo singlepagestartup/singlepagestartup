@@ -6,8 +6,6 @@
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
 import { RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
-import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { Middleware } from "./index";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -15,14 +13,6 @@ jest.mock("@sps/shared-utils", () => ({
   RBAC_JWT_SECRET: "chat-authorship-test",
   RBAC_SECRET_KEY: "chat-operator-test",
 }));
-jest.mock(
-  "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server",
-  () => ({ api: { find: jest.fn() } }),
-);
-jest.mock("@sps/social/models/profile/sdk/server", () => ({
-  api: { findById: jest.fn() },
-}));
-
 it.each([
   { edge: "default", profile: "default", actor: "me", status: 201 },
   { edge: "default", profile: "telegram", actor: "me", status: 201 },
@@ -44,17 +34,30 @@ it.each([
 ])(
   "returns $status for a $profile sender with a $edge link to $actor",
   async ({ edge, profile, actor, status }) => {
-    (subjectsToSocialModuleProfilesApi.find as jest.Mock).mockResolvedValue([
-      { subjectId: actor, socialModuleProfileId: "chosen", variant: edge },
-    ]);
-    (socialModuleProfileApi.findById as jest.Mock).mockResolvedValue({
-      id: "chosen",
-      variant: profile,
-    });
+    const service = {
+      module: {
+        subjectsToSocialModuleProfiles: {
+          find: async () => [
+            {
+              subjectId: actor,
+              socialModuleProfileId: "chosen",
+              variant: edge,
+            },
+          ],
+        },
+      },
+      modules: {
+        social: {
+          profile: {
+            findById: async () => ({ id: "chosen", variant: profile }),
+          },
+        },
+      },
+    };
     const sent: string[] = [];
     const chat = new Hono().post(
       "/:id/profiles/:socialModuleProfileId/messages",
-      new Middleware().init({
+      new Middleware(service).init({
         activeProfileOnly: true,
         activeSubjectId: async () => "me",
       }),

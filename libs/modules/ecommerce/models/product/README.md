@@ -4,7 +4,15 @@
 
 Products represent sellable items with localized content, attributes, and media attachments.
 
-A Product’s `kind` is an extensible text classification. Built-in behavior recognizes `physical`, `digital` and `service`; projects can also store values such as `tax` or `commission` and implement their behavior in the Startup layer. Its `type` selects one-time or subscription billing. Available delivery methods and add-ons come from the selected store offer.
+The Product’s `kind` determines what the buyer receives. Built-in kinds include
+`physical`, `digital`, `service` and `deposit`. Projects may add other kinds in
+Startup. The `type` field selects one-time or subscription billing.
+
+For a wallet deposit, set `kind` to `deposit` and `type` to `one_off`. The
+administrator sets the seller and prices through the store offer. Each price
+links to a currency. A confirmed external payment credits the buyer’s selected
+personal account in the paid currency. All offers for that Product share this
+behavior. Keep ordinary goods on a separate Product.
 
 ## Fields
 
@@ -42,6 +50,15 @@ Both admin forms accept custom values.
 - `admin-select-input`: admin select input for choosing a product.
 - `admin-table`: admin table listing products.
 - `admin-table-row`: admin row showing product fields.
+
+## Product details for operators
+
+The server SDK calls `findByIdPopulate({ id })` at
+`GET /api/ecommerce/products/:id/populate`. The response contains the
+Product, its attribute links, currencies and linked files. The route requires
+operator access in the default installation. A project that grants the route
+also needs GET permissions for the Product and the included records. An
+unavailable Product returns 404. Hidden Attributes are skipped.
 
 ## Record metadata and publication
 

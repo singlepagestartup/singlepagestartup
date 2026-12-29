@@ -33,9 +33,9 @@ confirmation:
 
 ## Подписи интерфейса
 
-| Control | Text |
-| --- | --- |
-| wallet | Открыть счета и обмен |
-| wallet-href | /rbac/subjects/wallets |
-| services | Каталог агентов |
-| services-href | /framework/services |
+| Control       | Text                                  |
+| ------------- | ------------------------------------- |
+| wallet        | Открыть счета и обмен                 |
+| wallet-href   | /rbac/subjects/billing-module/wallets |
+| services      | Каталог агентов                       |
+| services-href | /framework/services                   |

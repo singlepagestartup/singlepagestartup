@@ -113,13 +113,11 @@ export function StoreProducts({
 }: IStoreProductsProps) {
   const ru = language === "ru";
   function useProductsPage({ offset, limit, search }: IStoreTableParams) {
-    const result = subjectApi.storeProducts.useList(
-      subjectId,
-      storeId,
-      offset,
-      limit,
-      search || undefined,
-    );
+    const result = subjectApi.ecommerceModuleStoreFindByIdProductFind({
+      id: subjectId,
+      ecommerceModuleStoreId: storeId,
+      params: { offset, limit, search: search || undefined },
+    });
     return { ...result, denied: hasStatus(result.error, 401, 403) };
   }
 

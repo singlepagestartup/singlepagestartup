@@ -1,10 +1,10 @@
 {
   "id": "ad5bb05a-2442-4022-9c54-f0eeb7797312",
   "createdAt": "2026-12-27T22:05:32.437Z",
-  "updatedAt": "2026-12-27T22:05:32.437Z",
+  "updatedAt": "2026-12-29T14:43:52.716Z",
   "variant": "default",
   "type": "HTTP",
   "method": "POST",
   "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/store-funding/[ecommerce.funding-stores.id]/confirm",
-  "deletedAt": null
+  "deletedAt": "2026-12-29T14:43:52.716Z"
 }

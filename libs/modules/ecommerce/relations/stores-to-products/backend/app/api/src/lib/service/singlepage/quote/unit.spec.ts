@@ -396,14 +396,27 @@ describe("per-offer quote", () => {
     });
   });
 
+  it("rejects recurring billing on a wallet deposit", async () => {
+    const { catalog, service } = fixture();
+    const product = catalog.products.get(
+      catalog.offers.get(input.offerId)!.productId,
+    )!;
+    product.kind = "deposit";
+    product.type = "subscription";
+    const quote = await service.execute(input);
+    expect(quote.amount).toBeNull();
+    expect(quote.issues).toContainEqual(
+      expect.objectContaining({ code: "unsupported_payment_terms" }),
+    );
+  });
+
   it("includes bank deposit eligibility in the confirmed quote version", async () => {
     const { catalog, service } = fixture();
     const ordinary = await service.execute(input);
-    expect(ordinary.walletDeposit).toBeUndefined();
-    const offer = catalog.offers.get(input.offerId)!;
-    offer.settings = { ...offer.settings, walletDeposit: true };
+    expect(ordinary.productKind).toBe("physical");
+    catalog.products.get(ordinary.productId)!.kind = "deposit";
     const deposit = await service.execute(input);
-    expect(deposit.walletDeposit).toBe(true);
+    expect(deposit.productKind).toBe("deposit");
     expect(deposit.amount).toBe(ordinary.amount);
     expect(deposit.version).not.toBe(ordinary.version);
   });

@@ -30,7 +30,9 @@ async function createProduct(page, { storeSlug, title, price, service }) {
     page.waitForResponse(
       (r) =>
         r.request().method() === "POST" &&
-        new URL(r.url()).pathname.endsWith("/ecommerce-module/offers"),
+        /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/products$/.test(
+          new URL(r.url()).pathname,
+        ),
     ),
     button(page, "Сохранить товар").click(),
   ]);
@@ -173,4 +175,23 @@ export async function assignFunnel(page, product, funnel) {
   await page.getByText("Изменения сохранены.", { exact: true }).waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });
   await field.getByText(funnel.name, { exact: true }).waitFor();
+}
+
+export async function setMeteredPrice(page, product, reserveUsd) {
+  await visit(page, product.path + "/edit");
+  const tab = page.getByRole("tab", { name: "Тариф", exact: true });
+  await tab.click();
+  const mode = page.getByRole("combobox", { name: "Когда платит покупатель" });
+  const metered = "За каждое выполненное действие";
+  await mode.click();
+  await page.getByRole("option", { name: metered, exact: true }).click();
+  const reserve = page.getByLabel(/^Резерв на обращение/);
+  await reserve.fill(String(reserveUsd));
+  await page.getByLabel("Наценка магазина на работу, %").fill("10");
+  await button(page, "Сохранить условия оплаты").click();
+  await page.getByText("Условия оплаты сохранены.", { exact: true }).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await tab.click();
+  await mode.getByText(metered, { exact: true }).waitFor();
+  expect(Number(await reserve.inputValue())).toBe(reserveUsd);
 }

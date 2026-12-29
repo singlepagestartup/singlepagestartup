@@ -71,10 +71,8 @@ export async function findProfileSkills(props: {
             column: "orderIndex",
             method: "asc",
           },
-          {
-            column: "createdAt",
-            method: "asc",
-          },
+          { column: "createdAt", method: "asc" },
+          { column: "id", method: "asc" },
         ],
       },
       ...(props.limit === undefined ? {} : { limit: props.limit }),
@@ -177,10 +175,11 @@ export async function visibleSkillIds(
     subjectId,
     paths,
   );
+  const configured = new Set(history.map((grant) => grant.path));
   const allowed = new Set<string>();
   for (const id of eligible) {
     const path = routeFor(id);
-    if (readable.has(path) || !(await permissions.storedReads([path])).length) {
+    if (readable.has(path) || !configured.has(path)) {
       allowed.add(id);
     }
   }

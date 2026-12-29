@@ -568,7 +568,7 @@ export class Service {
     if (conversation.threadVariant !== "support") {
       return false;
     }
-    const primary = await this.social.chatsToCrmModuleTasks.forThread(
+    const primary = await this.social.threadsToCrmModuleTasks.forThread(
       threadId,
       conversation.chatId,
     );
@@ -602,7 +602,7 @@ export class Service {
     ) {
       throw new Error("Conflict error. This button is unavailable");
     }
-    const placement = await this.social.chatsToCrmModuleTasks.forThread(
+    const placement = await this.social.threadsToCrmModuleTasks.forThread(
       threadId,
       chatId,
     );

@@ -1,3 +1,6 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { createService as createTaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
+import { createService as createOrderFile } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
@@ -7,7 +10,6 @@ import type {
   ITaskEventReferenceValues,
   ITaskEventReferenceStore,
 } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
-import type { Repository } from "../../repository";
 
 @injectable()
 @injectFromBase()
@@ -15,8 +17,6 @@ export class Service
   extends CRUDService<typeof Table.$inferSelect>
   implements ITaskEventReferenceStore
 {
-  declare repository: Repository;
-
   prepare(input: ITaskEventReferenceInput) {
     const evidence = input.detail.evidence;
     if (!evidence) return { data: input };
@@ -63,7 +63,7 @@ export class Service
     return {
       data: { ...input, detail },
       attach: async (taskStageId: string) => {
-        const orderFileId = await this.repository.orderFile(attachment);
+        const orderFileId = await this.orderFile(attachment);
         if (!orderFileId)
           throw new Error(
             "Validation error. The result file must belong to this task's order",
@@ -82,7 +82,7 @@ export class Service
       variant,
       orderId,
       fileId,
-    } of await this.repository.filesForEvents(eventIds)) {
+    } of await this.filesForEvents(eventIds)) {
       switch (variant) {
         case "model-result":
           values.set(eventId, {
@@ -104,5 +104,66 @@ export class Service
       }
     }
     return values;
+  }
+
+  private async orderFile(input: {
+    taskId: string;
+    orderId?: string;
+    fileId: string;
+    variant: "result-preview" | "result-original";
+  }) {
+    const orderFile = createOrderFile(this.appAssembly).readProjection(
+      "order_file",
+    );
+    const taskOrder = createTaskOrder(this.appAssembly).readProjection(
+      "task_order",
+    );
+    await orderFile.track();
+    await taskOrder.track();
+    const [file] = await this.readQueries
+      .select({ id: orderFile.records.id })
+      .from(orderFile.records)
+      .innerJoin(
+        taskOrder.records,
+        eq(taskOrder.records.orderId, orderFile.records.orderId),
+      )
+      .where(
+        and(
+          eq(taskOrder.records.taskId, input.taskId),
+          eq(orderFile.records.fileStorageModuleFileId, input.fileId),
+          eq(orderFile.records.variant, input.variant),
+          input.orderId
+            ? eq(orderFile.records.orderId, input.orderId)
+            : undefined,
+        ),
+      )
+      .orderBy(orderFile.records.id)
+      .limit(1);
+    return file?.id;
+  }
+
+  private async filesForEvents(eventIds: string[]) {
+    if (!eventIds.length) return [];
+    const eventLink = this.readProjection("event_file_links");
+    const orderFile = createOrderFile(this.appAssembly).eventHistoryProjection(
+      "event_order_files",
+    );
+    await eventLink.track({
+      and: [{ column: "taskStageId", method: "inArray", value: eventIds }],
+    });
+    await orderFile.track();
+    return this.readQueries
+      .select({
+        eventId: eventLink.records.taskStageId,
+        variant: eventLink.records.variant,
+        orderId: orderFile.records.orderId,
+        fileId: orderFile.records.fileStorageModuleFileId,
+      })
+      .from(eventLink.records)
+      .innerJoin(
+        orderFile.records,
+        eq(orderFile.records.id, eventLink.records.orderFileId),
+      )
+      .where(inArray(eventLink.records.taskStageId, eventIds));
   }
 }

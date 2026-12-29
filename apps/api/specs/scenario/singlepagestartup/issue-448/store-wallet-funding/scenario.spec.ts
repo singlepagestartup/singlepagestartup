@@ -24,7 +24,7 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-it("credits the selected store payout wallet once from the non-owner's USD wallet", async () => {
+it("credits the selected company wallet once from the non-owner's USD wallet", async () => {
   const rollback = new Error("Roll back the store transfer fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
@@ -86,10 +86,9 @@ it("credits the selected store payout wallet once from the non-owner's USD walle
         }),
       ]);
 
-      const funding =
-        sender.wallets + "/" + source + "/store-funding/" + store.id;
+      const transfer = sender.wallets + "/" + source + "/transfers";
       const createQuote = () =>
-        sender.read<IAccountQuote>(funding + "/quote", "POST", {
+        sender.read<IAccountQuote>(transfer + "/quote", "POST", {
           recipientWalletId: storeWallet,
           currencyId: usd.id,
           targetCurrencyId: usd.id,
@@ -108,10 +107,10 @@ it("credits the selected store payout wallet once from the non-owner's USD walle
         quoteId: quote.id,
         operationKey: randomUUID(),
       } as const;
-      const receipt = await sender.read(funding + "/confirm", "POST", confirm);
+      const receipt = await sender.read(transfer + "/confirm", "POST", confirm);
       expect(receipt).toHaveProperty("receiptId");
       await expect(
-        sender.read(funding + "/confirm", "POST", confirm),
+        sender.read(transfer + "/confirm", "POST", confirm),
       ).resolves.toEqual(receipt);
       await expect(read()).resolves.toEqual([
         expect.objectContaining({
@@ -134,15 +133,13 @@ it("credits the selected store payout wallet once from the non-owner's USD walle
           currencyId: usd.id,
         });
       }
+      const refused = await sender.request(transfer + "/confirm", "POST", {
+        quoteId: pendingQuote.id,
+        operationKey: randomUUID(),
+      });
+      expect(refused.status).toBe(403);
       await expect(
-        sender.read(funding + "/confirm", "POST", {
-          ...confirm,
-          quoteId: pendingQuote.id,
-          operationKey: randomUUID(),
-        }),
-      ).rejects.toThrow(/assignment|destination|settlement wallet/i);
-      await expect(
-        sender.read(funding + "/confirm", "POST", confirm),
+        sender.read(transfer + "/confirm", "POST", confirm),
       ).resolves.toEqual(receipt);
       expect(
         (await billing.transaction.availableBalance(replacement, usd.id))

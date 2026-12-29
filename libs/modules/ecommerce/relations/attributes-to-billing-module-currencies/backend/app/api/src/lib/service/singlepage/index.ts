@@ -1,3 +1,4 @@
+import type { Repository } from "../../repository";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
@@ -7,6 +8,15 @@ import { Table } from "@sps/ecommerce/relations/attributes-to-billing-module-cur
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  publishBankPrice(
+    attributeId: string,
+    links: { billingModuleCurrencyId: string; variant: string }[],
+  ) {
+    return (this.repository as Repository).insertBankCurrencies(
+      links.map((link) => ({ ...link, attributeId })),
+    );
+  }
+
   protected assertWritable(variant?: unknown) {
     if (variant === "bank-base-currency" || variant === "bank-quote-currency") {
       throw new Error(

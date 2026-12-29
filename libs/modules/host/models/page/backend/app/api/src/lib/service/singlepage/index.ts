@@ -36,6 +36,10 @@ import type {
 import { Service as SeoService } from "../startup/seo";
 import { Service as ContentService } from "../startup/content";
 import { getPageContentModules } from "./content/configuration";
+import { Service as IndexingCheck } from "../startup/indexing/check";
+import { Service as IndexingScan } from "../startup/indexing/scan";
+import { Service as IndexingPages } from "../startup/indexing/pages";
+import { Service as IndexingSubmit } from "../startup/indexing/submit";
 import { Service as IndexingService } from "../startup/indexing";
 import { Service as SearchService } from "../startup/search";
 import type { Repository } from "../../repository";
@@ -84,6 +88,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.contentService;
   }
 
+  get indexingCheck() {
+    return new IndexingCheck(this.indexing);
+  }
+  get indexingScan() {
+    return new IndexingScan(this.indexing);
+  }
+  get indexingPages() {
+    return new IndexingPages(this.indexing);
+  }
+  get indexingSubmit() {
+    return new IndexingSubmit(this.indexing);
+  }
   get indexing() {
     return new IndexingService({
       urls: () => this.urls({ indexableOnly: true }),

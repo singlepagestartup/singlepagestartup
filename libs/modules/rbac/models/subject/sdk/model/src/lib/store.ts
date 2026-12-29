@@ -31,10 +31,16 @@ export interface IStoreListItem extends IStoreMembership {
   employeeCount: number;
 }
 
-export interface IStoreOverview {
-  productCount: number;
-  orderCount: number;
-  taskCount: number;
+export interface IStoreProductCount {
+  count: number;
+}
+
+export interface IStoreOrderCount {
+  count: number;
+}
+
+export interface IStoreCrmModuleTaskCount {
+  count: number;
 }
 
 export interface IStoreQuery extends z.input<typeof storeListSchema> {}

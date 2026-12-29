@@ -9,6 +9,10 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   protected override async beforeLifecycleChange(
     _action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,

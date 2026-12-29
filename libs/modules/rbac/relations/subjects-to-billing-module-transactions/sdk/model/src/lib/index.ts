@@ -55,7 +55,7 @@ export type IWorkReceipt = Omit<
   recipientId: string | null;
   advanceRecipientId: string | null;
   reservationId: string | null;
-  taskId: string;
+  taskId: string | null;
   budget: string | null;
   runBudget: string | null;
   eventId: string | null;

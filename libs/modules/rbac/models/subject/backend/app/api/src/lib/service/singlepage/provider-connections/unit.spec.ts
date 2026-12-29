@@ -219,7 +219,7 @@ it.each([
           chatsToThreads: {
             find: jest.fn().mockResolvedValue([{ threadId: "thread" }]),
           },
-          chatsToCrmModuleTasks: {
+          threadsToCrmModuleTasks: {
             forThread: taskLinks,
           },
         },

@@ -4,6 +4,7 @@ import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/identity/backend/repository/database";
@@ -39,6 +40,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   protected override get readScope() {
     return eq(this.Table.usage, "inbound");
+  }
+
+  outboundProviderProjection(alias: string) {
+    return this.scopedProjection(
+      alias,
+      eq(this.Table.usage, "outbound_api"),
+      false,
+      null,
+      { id: this.Table.id },
+    ) as unknown as IReadProjection<{ id: string }>;
   }
 
   private get publicColumns() {

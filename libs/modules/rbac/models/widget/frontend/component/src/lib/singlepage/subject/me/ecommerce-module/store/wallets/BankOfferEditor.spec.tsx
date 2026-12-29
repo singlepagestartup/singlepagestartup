@@ -4,7 +4,10 @@ import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { BankOfferEditor } from "./BankOfferEditor";
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { offerPriceHistory: jest.fn(), publishOfferPrice: jest.fn() },
+  api: {
+    ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory: jest.fn(),
+    ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate: jest.fn(),
+  },
 }));
 
 beforeAll(() => {
@@ -17,36 +20,40 @@ beforeAll(() => {
 
 it("publishes a replacement bid in the offer's currencies and reloads its dated attributes", async () => {
   const refetch = jest.fn();
-  jest.mocked(subjectApi.offerPriceHistory).mockReturnValue({
-    data: [
-      {
-        id: "offer",
-        storeId: "bank",
-        storeTitle: "Bank",
-        versionId: "original",
-        sku: "FX",
-        baseCurrencyId: "usd",
-        quoteCurrencyId: "rub",
-        bid: "90",
-        ask: "92",
-        fees: [
-          {
-            side: "ask",
-            value: "1",
-            kind: "percentage",
-            basis: "source",
-            payer: "sender",
-            refundable: false,
-          },
-        ],
-        quoteSeconds: 60,
-        startsAt: "2026-11-30T12:00:00.000Z",
-      },
-    ],
-    refetch,
-  } as unknown as ReturnType<typeof subjectApi.offerPriceHistory>);
   jest
-    .mocked(subjectApi.publishOfferPrice)
+    .mocked(subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory)
+    .mockReturnValue({
+      data: [
+        {
+          id: "offer",
+          storeId: "bank",
+          storeTitle: "Bank",
+          versionId: "original",
+          sku: "FX",
+          baseCurrencyId: "usd",
+          quoteCurrencyId: "rub",
+          bid: "90",
+          ask: "92",
+          fees: [
+            {
+              side: "ask",
+              value: "1",
+              kind: "percentage",
+              basis: "source",
+              payer: "sender",
+              refundable: false,
+            },
+          ],
+          quoteSeconds: 60,
+          startsAt: "2026-11-30T12:00:00.000Z",
+        },
+      ],
+      refetch,
+    } as unknown as ReturnType<
+      typeof subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory
+    >);
+  jest
+    .mocked(subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate)
     .mockResolvedValue({ id: "replacement" });
   render(
     <BankOfferEditor
@@ -67,11 +74,13 @@ it("publishes a replacement bid in the offer's currencies and reloads its dated 
   fireEvent.change(bid, { target: { value: "91,5" } });
   fireEvent.click(screen.getByRole("button", { name: "Publish terms" }));
   await screen.findByText("Published version replacement");
-  expect(subjectApi.publishOfferPrice).toHaveBeenCalledWith({
+  expect(
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate,
+  ).toHaveBeenCalledWith({
     id: "staff",
+    ecommerceModuleStoreId: "bank",
+    ecommerceModuleOfferId: "offer",
     data: {
-      storeId: "bank",
-      offerId: "offer",
       baseCurrencyId: "usd",
       quoteCurrencyId: "rub",
       bid: "91.5",

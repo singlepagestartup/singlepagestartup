@@ -15,11 +15,9 @@ export class Service {
         { kind: "save-funnel-stage", funnel },
         actorId,
         {
+          authorize: () =>
+            this.subject.storeFunnelAccess.lockFunnelAccess(actorId, storeId),
           validateStage: async (definition, previous) => {
-            await this.subject.storeFunnelAccess.lockFunnelAccess(
-              actorId,
-              storeId,
-            );
             if (
               !previous.definition.stages.some((entry) => entry.id === stage.id)
             )

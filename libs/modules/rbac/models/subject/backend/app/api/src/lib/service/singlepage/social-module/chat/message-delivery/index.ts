@@ -13,6 +13,10 @@ import {
 import { isSocialMessageExcludedFromOpenRouter } from "@sps/social/models/message/sdk/model";
 import type { Service as Subject } from "../../../index";
 import { criteria, inIds } from "../../../ecommerce/customer-work/utils";
+import {
+  Service as EmployeeTraining,
+  employeeTrainingNote,
+} from "../../../../startup/ecommerce/store/training";
 import { TelegramMessageDelivery } from "../../../../startup/telegram/message-delivery";
 import { MessageNotification } from "../../../../startup/social-module/chat/message-notification";
 
@@ -458,12 +462,13 @@ export class MessageDelivery {
     );
     const channel =
       !support &&
-      (await social.chatsToCrmModuleTasks.forThread(threadId, chatId));
+      (await social.threadsToCrmModuleTasks.forThread(threadId, chatId));
     const task =
       support?.task ??
       (channel
         ? await crm.task.findById({ id: channel.crmModuleTaskId })
         : undefined);
+    if (channel && !task) return null;
     return {
       message,
       chatId,
@@ -473,6 +478,7 @@ export class MessageDelivery {
       system,
       profiles,
       publishedAt: signal?.createdAtExact,
+      employeeChat: chat.variant === "store-employee",
       telegram: chat.variant === "telegram",
       audio:
         chat.variant === "telegram" &&
@@ -568,6 +574,30 @@ export class MessageDelivery {
       (task?.assigneeKind === "ai" && task.assigneeId === subjectId)
     ) {
       if (state.support || message.workReplyKey) return;
+      if (!task && state.employeeChat) {
+        const question = message.description?.trim();
+        if (
+          state.system ||
+          message.variant !== "customer-work" ||
+          !question ||
+          employeeTrainingNote(question) !== undefined ||
+          state.authors.length !== 1
+        ) {
+          return;
+        }
+        const owners = [...state.profiles].filter(([, profiles]) =>
+          profiles.includes(state.authors[0]),
+        );
+        if (owners.length !== 1) {
+          return;
+        }
+        await new EmployeeTraining(this.subject).deliver(
+          owners[0][0],
+          subjectId,
+          messageId,
+        );
+        return;
+      }
       if (!task) return this.handleTelegram(subjectId, ids, state);
       if (state.system) return;
       return this.subject.executeAssignedMessage(

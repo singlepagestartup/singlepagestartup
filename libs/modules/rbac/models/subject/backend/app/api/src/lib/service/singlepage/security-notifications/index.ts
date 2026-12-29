@@ -44,6 +44,14 @@ interface IRecipient {
 
 interface ISecurityNotificationServices {
   role: Pick<SubjectServiceDependencies["module"]["role"], "find">;
+  permission: Pick<
+    SubjectServiceDependencies["module"]["role"]["module"]["permission"],
+    "resolveRootPermission"
+  >;
+  rolesToPermissions: Pick<
+    SubjectServiceDependencies["module"]["role"]["module"]["rolesToPermissions"],
+    "find"
+  >;
   subjectsToRoles: Pick<
     SubjectServiceDependencies["module"]["subjectsToRoles"],
     "find"
@@ -255,21 +263,37 @@ export class Service {
   }
 
   private async recipients(): Promise<IRecipient[]> {
-    const roles = await this.services.role.find({
+    const root = await this.services.permission.resolveRootPermission("HTTP");
+    if (!root) return [];
+    const grants = await this.services.rolesToPermissions.find({
       params: {
-        limit: 1,
-        filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
+        filters: {
+          and: [{ column: "permissionId", method: "eq", value: root.id }],
+        },
       },
     });
-    if (!roles?.length) {
-      return [];
-    }
+    if (!grants.length) return [];
+    const roles = await this.services.role.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: grants.map(({ roleId }) => roleId),
+            },
+          ],
+        },
+      },
+    });
+    const roleIds = roles.map(({ id }) => id);
+    if (!roleIds.length) return [];
     const assignments = await this.services.subjectsToRoles.find({
       params: {
         limit: 21,
         orderBy: { and: [{ column: "id", method: "asc" }] },
         filters: {
-          and: [{ column: "roleId", method: "eq", value: roles[0].id }],
+          and: [{ column: "roleId", method: "inArray", value: roleIds }],
         },
       },
     });

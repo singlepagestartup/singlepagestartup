@@ -349,8 +349,12 @@ it("keeps chats private to their authorized manager and excludes unlinked thread
     f.service.scopeForChat(f.owner, ownerChat as never, adminChat.threadId),
   ).rejects.toThrow("Not Found error");
   await expect(
-    f.service.scopeForChat(f.owner, { ...ownerChat, slug: "forged" } as never),
-  ).rejects.toThrow("Not Found error");
+    f.service.scopeForChat(f.owner, {
+      ...ownerChat,
+      slug: "renamed",
+      sourceSystemId: null,
+    } as never),
+  ).resolves.toMatchObject({ subjectId: employee.id, storeId: f.storeId });
   await expect(
     f.service.open(f.admin, { ...employeeScope, storeId: f.otherStoreId }),
   ).rejects.toThrow("Permission error");

@@ -118,13 +118,14 @@ export class Service {
       : [];
     if (
       directOffers.length !== offerIds.length ||
-      directOffers.some(
-        (offer) => offer.storeId !== storeId || offer.settings.walletDeposit,
-      )
+      directOffers.some((offer) => offer.storeId !== storeId)
     ) {
       return false;
     }
-    for (const productId of productIds) {
+    for (const productId of new Set([
+      ...productIds,
+      ...directOffers.map((offer) => offer.productId),
+    ])) {
       try {
         await this.subject.ecommerceCatalog.assertOwner(
           subjectId,

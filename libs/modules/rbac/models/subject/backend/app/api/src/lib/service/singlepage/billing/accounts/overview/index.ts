@@ -5,6 +5,7 @@ import {
 } from "@sps/billing/models/currency/sdk/model";
 import type {
   IWalletOverview,
+  IWalletHistoryParams,
   IAccountWallet,
   IAccountOffer,
   IWalletResults,
@@ -35,7 +36,7 @@ export class AccountOverview {
   async offers(
     versions: Awaited<
       ReturnType<
-        AccountServices["modules"]["ecommerce"]["storesToProducts"]["bank"]["history"]
+        AccountServices["modules"]["ecommerce"]["storesToProducts"]["bank"]["available"]
       >
     >,
   ): Promise<IAccountOffer[]> {
@@ -62,11 +63,12 @@ export class AccountOverview {
       quoteCurrencyId: v.quoteCurrencyId,
       bid: v.bid,
       ask: v.ask,
+      ...(v.suspended && { suspended: v.suspended }),
       startsAt: v.startsAt.toISOString(),
       endsAt: v.endsAt?.toISOString() ?? null,
     }));
   }
-  private async servicingBanks() {
+  async servicingBanks() {
     const ids = await this.ecommerce.storesToProducts.bank.servicingStoreIds();
     if (!ids.length) {
       return [];
@@ -145,12 +147,8 @@ export class AccountOverview {
     if (!store) {
       throw new Error("Permission error. Store ownership required");
     }
-    const assignments = await new StoreWallet(this.subject).read(
-      storeId,
-      walletId,
-    );
-    const title =
-      store.title?.ru || store.title?.en || store.adminTitle || store.slug;
+    const { assignments, currenciesByWallet, currenciesById } =
+      await new StoreWallet(this.subject).withCurrencies([storeId], walletId);
     const wallets = new Map<
       string,
       Map<string, Set<TStoreSettlementWalletRole>>
@@ -171,32 +169,29 @@ export class AccountOverview {
     if (!wallets.size) {
       return [];
     }
-    const currencyIds = [...wallets.values()].flatMap((wallet) => [
-      ...wallet.keys(),
-    ]);
-    const [currencies, accounts] = await Promise.all([
-      billing.currency.find(inIds("id", currencyIds)),
-      billing.wallet.find(inIds("id", wallets.keys())),
-    ]);
-    const currenciesById = new Map(
-      currencies.map((row) => [row.id, this.currency(row)]),
+    const records = await billing.wallet.find(
+      inIds("id", new Set(wallets.keys())),
     );
-    const accountsById = new Map(
-      accounts.map((account) => [account.id, account]),
-    );
+    const titles = new Map(records.map((row) => [row.id, row.title]));
     const result: IStoreSettlementWallet[] = await Promise.all(
       [...wallets].map(async ([id, byCurrency]) => {
-        const account = accountsById.get(id);
+        const currencyIds = (currenciesByWallet.get(id) ?? []).filter(
+          (currencyId) => currenciesById.has(currencyId),
+        );
         const [bank, balances] = await Promise.all([
           this.servicingBank(id),
           Promise.all(
-            [...byCurrency].map(async ([currencyId, currencyRoles]) => {
-              const currency = currenciesById.get(currencyId);
-              if (!currency) {
+            currencyIds.map(async (currencyId) => {
+              const currencyRoles =
+                byCurrency.get(currencyId) ??
+                new Set<TStoreSettlementWalletRole>();
+              const row = currenciesById.get(currencyId);
+              if (!row) {
                 throw new Error(
                   "Conflict error. Settlement currency is unavailable",
                 );
               }
+              const currency = this.currency(row);
               const amounts = await billing.transaction.availableBalance(
                 id,
                 currencyId,
@@ -204,12 +199,10 @@ export class AccountOverview {
               return {
                 currencyId,
                 code: currency.code,
+                currencyTitle: currency.title,
                 precision: currency.precision,
                 roles: [...currencyRoles],
-                acceptsTransfers: Boolean(
-                  account?.currencyMode &&
-                  account.allowedCurrencyIds?.includes(currencyId),
-                ),
+                acceptsTransfers: currencyRoles.size > 0,
                 ...amounts,
               };
             }),
@@ -217,12 +210,11 @@ export class AccountOverview {
         ]);
         return {
           id,
-          title: title + " · " + balances.map((row) => row.code).join(", "),
+          title: titles.get(id) ?? "",
           bank,
           storeId,
           primary: false,
-          mode: account?.currencyMode ?? null,
-          allowedCurrencyIds: [...byCurrency.keys()],
+          currencyIds,
           balances,
         };
       }),
@@ -238,7 +230,7 @@ export class AccountOverview {
     const rub = currencies.find((c) => c.code === "RUB")?.id;
     const usd = currencies.find((c) => c.code === "USD")?.id;
     const accepts = (wallet: IAccountWallet, id?: string) =>
-      Boolean(id && wallet.allowedCurrencyIds?.includes(id));
+      Boolean(id && wallet.currencyIds.includes(id));
     const bankWallets = personal.filter(
       (wallet) => wallet.bank && (accepts(wallet, rub) || accepts(wallet, usd)),
     );
@@ -270,38 +262,27 @@ export class AccountOverview {
       (row) => !walletId || row.billingModuleWalletId === walletId,
     );
     const ownedIds = new Set(ownerships.map((x) => x.billingModuleWalletId));
-    const [currencies, accounts, balanceRows, servicingBanks] =
-      await Promise.all([
-        billing.currency.find(),
-        ownedIds.size ? billing.wallet.find(inIds("id", ownedIds)) : [],
-        ownedIds.size
-          ? billing.walletsToCurrencies.find(inIds("walletId", ownedIds))
-          : [],
-
-        this.servicingBanks(),
-      ]);
+    const [currencies, currenciesByWallet, servicingBanks] = await Promise.all([
+      billing.currency.find(),
+      ownedIds.size
+        ? billing.walletsToCurrencies.currencyIdsByWallet([...ownedIds])
+        : new Map<string, string[]>(),
+      this.servicingBanks(),
+    ]);
     const visibleCurrencies = currencies.map((c) => this.currency(c));
-    const byId = new Map(accounts.map((x) => [x.id, x] as const));
     const memberships = await Promise.all(
       ownerships.map(async (owner) => {
-        const id = owner.billingModuleWalletId,
-          wallet = byId.get(id);
-        if (!wallet)
-          throw new Error("Conflict error. Wallet ownership is incomplete");
+        const id = owner.billingModuleWalletId;
+        const currencyIds = currenciesByWallet.get(id) ?? [];
         const bank = await this.servicingBank(id);
         const versions = bank
           ? await this.ecommerce.storesToProducts.bank.available({
               walletId: id,
+              includeSuspended: true,
             })
           : [];
-        const currencyIds = new Set([
-          ...(wallet.allowedCurrencyIds ?? []),
-          ...balanceRows
-            .filter((b) => b.walletId === id)
-            .map((b) => b.currencyId),
-        ]);
         const balances = await Promise.all(
-          [...currencyIds].map(async (currencyId) => ({
+          currencyIds.map(async (currencyId) => ({
             currencyId,
             ...(await billing.transaction.availableBalance(id, currencyId)),
           })),
@@ -314,8 +295,8 @@ export class AccountOverview {
               (owner.variant === "default" ? "Основной счёт" : "Счёт"),
             ownerId: owner.subjectId,
             primary: owner.variant === "default",
-            mode: wallet.currencyMode,
-            allowedCurrencyIds: wallet.allowedCurrencyIds,
+            ...(owner.workPayout && { workPayout: true }),
+            currencyIds,
             bank,
             balances,
           },
@@ -324,21 +305,24 @@ export class AccountOverview {
       }),
     );
     const wallets: IAccountWallet[] = memberships.map(({ wallet }) => wallet);
-    const storeIds = stores.map((store) => store.id);
-    const versions = new Map(
-      memberships.flatMap((m) => m.versions).map((v) => [v.id, v]),
-    );
-    if (!walletId && storeIds.length) {
-      const grants = await new StoreWallet(this.subject).forStores(storeIds);
-      const walletIds = [...new Set(grants.map((row) => row.walletId))];
-      const available = await Promise.all(
-        walletIds.map((id) =>
-          this.ecommerce.storesToProducts.bank.available({ walletId: id }),
-        ),
+    const prices = memberships.flatMap((m) => m.versions);
+    // Two wallets at one bank may carry opposite sides of the same price.
+    const versions = new Map<string, (typeof prices)[number]>();
+    for (const row of prices) {
+      const prior = versions.get(row.id);
+      versions.set(
+        row.id,
+        prior
+          ? {
+              ...row,
+              bid: row.bid ?? prior.bid,
+              ask: row.ask ?? prior.ask,
+              ...(prior.suspended && {
+                suspended: { ...prior.suspended, ...row.suspended },
+              }),
+            }
+          : row,
       );
-      for (const row of available.flat()) {
-        versions.set(row.id, row);
-      }
     }
     return {
       preferredWalletId: this.preferredPersonalWallet(
@@ -361,14 +345,12 @@ export class AccountOverview {
   }
   history(
     ownedIds: Set<string>,
-    before?: string,
-    limit?: number,
+    params?: IWalletHistoryParams,
     currencies?: ReadonlySet<string>,
   ) {
     return new AccountHistory(this.subject).history(
       ownedIds,
-      before,
-      limit,
+      params,
       currencies,
     );
   }

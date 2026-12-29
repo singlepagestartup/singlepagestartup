@@ -90,23 +90,11 @@ export function Component(props: IComponentPropsExtended) {
                                 key={link.id}
                                 language={props.language}
                                 isServer={false}
-                                variant="find"
-                                apiProps={{
-                                  params: {
-                                    filters: {
-                                      and: [
-                                        {
-                                          column: "id",
-                                          method: "eq",
-                                          value: link.formId,
-                                        },
-                                      ],
-                                    },
-                                  },
-                                }}
+                                variant="find-by-id"
+                                id={link.formId}
                               >
                                 {({ data }) =>
-                                  data?.length === 1 ? (
+                                  data ? (
                                     <div
                                       data-module="crm"
                                       data-relation="widgets-to-forms"
@@ -117,7 +105,7 @@ export function Component(props: IComponentPropsExtended) {
                                       <Subject
                                         isServer={false}
                                         variant="me-crm-module-form-request-create"
-                                        crmModuleForm={data[0]}
+                                        crmModuleForm={data}
                                         language={props.language || "en"}
                                       />
                                     </div>

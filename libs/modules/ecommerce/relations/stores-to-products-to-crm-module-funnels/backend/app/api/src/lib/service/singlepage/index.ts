@@ -1,3 +1,4 @@
+import { and, asc, eq } from "drizzle-orm";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
@@ -27,6 +28,26 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return this.repository as Repository;
   }
 
+  private async offers(scope: IProductScope) {
+    const source = createOffer(this.appAssembly).readProjection("store_offers");
+    await source.track({
+      and: [
+        { column: "storeId", method: "eq", value: scope.storeId },
+        { column: "productId", method: "eq", value: scope.productId },
+      ],
+    });
+    return this.readQueries
+      .select({ id: source.records.id, settings: source.records.settings })
+      .from(source.records)
+      .where(
+        and(
+          eq(source.records.storeId, scope.storeId),
+          eq(source.records.productId, scope.productId),
+        ),
+      )
+      .orderBy(asc(source.records.id));
+  }
+
   async resolveSelection(input: ISelection) {
     if (input.offerId) {
       const offer = await createOffer(this.appAssembly).findById({
@@ -44,7 +65,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       return { offerId: offer.id, productId: offer.productId };
     }
     if (!input.productId) return { offerId: undefined, productId: undefined };
-    const offers = await this.rows.offers({
+    const offers = await this.offers({
       storeId: input.storeId,
       productId: input.productId,
     });
@@ -58,7 +79,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   async forProduct(scope: IProductScope) {
-    const offers = await this.rows.offers(scope);
+    const offers = await this.offers(scope);
     const open = offers.filter((offer) => !offer.settings.closedForNewOrders);
     const links = await this.rows.links(open.map(({ id }) => id));
     const ids = [...new Set(links.map(({ funnelId }) => funnelId))];
@@ -94,7 +115,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (product?.kind !== "service" || product.type !== "one_off") {
         throw new Error("Validation error. Choose a one-off service product");
       }
-      const offers = (await this.rows.offers(scope)).filter(
+      const offers = (await this.offers(scope)).filter(
         ({ settings }) => !settings.closedForNewOrders,
       );
       if (!offers.length)

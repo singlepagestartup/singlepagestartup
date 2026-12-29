@@ -119,15 +119,16 @@ function RecordEditor(
 ) {
   const scope = {
     id: props.subjectId,
-    storeId: props.storeId,
+    ecommerceModuleStoreId: props.storeId,
     kind: props.kind,
     recordId: props.recordId,
   };
-  const detail = subjectApi.storeCatalogDirectories.useDetail({
+  const detail = subjectApi.ecommerceModuleStoreFindByIdDirectoryFindById({
     ...scope,
-    enabled: true,
+    reactQueryOptions: { enabled: true },
   });
-  const save = subjectApi.storeCatalogDirectories.useUpdate(scope);
+  const save =
+    subjectApi.ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate(scope);
   const ru = props.language === "ru";
   if (detail.isError) {
     return (
@@ -166,11 +167,11 @@ function Directory({
 }: IDirectoryProps & { canCreate: boolean }) {
   const ru = language === "ru";
   function useDirectoryPage(params: IStoreTableParams) {
-    const result = subjectApi.storeCatalogDirectories.useList({
+    const result = subjectApi.ecommerceModuleStoreFindByIdDirectoryFind({
       id: subjectId,
-      storeId,
+      ecommerceModuleStoreId: storeId,
       kind,
-      ...params,
+      params,
     });
     return {
       ...result,

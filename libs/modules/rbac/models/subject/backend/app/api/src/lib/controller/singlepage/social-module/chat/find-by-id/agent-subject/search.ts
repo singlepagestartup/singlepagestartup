@@ -50,6 +50,14 @@ export class Handler {
         socialModuleChatId,
       });
       const taskChat = c.get("taskChatScope");
+      const employees = taskChat
+        ? []
+        : await this.service.chatAgentInvitations.searchEmployees(
+            id,
+            socialModuleChatId,
+            query,
+            limit,
+          );
       const candidates = taskChat
         ? (
             await this.service.taskChat.taskChatCandidates(
@@ -105,15 +113,17 @@ export class Handler {
             agentIds: subjects.map(({ id }) => id),
           });
       return c.json({
-        data: (subjects || [])
-          .filter((subject) => {
-            return (
-              allowed.has(subject.id) &&
-              !existingAgentSubjectIds.has(subject.id)
-            );
-          })
-          .slice(0, limit)
-          .map(({ id, variant, slug }) => ({ id, variant, slug })),
+        data: [
+          ...employees,
+          ...(subjects || [])
+            .filter((subject) => {
+              return (
+                allowed.has(subject.id) &&
+                !existingAgentSubjectIds.has(subject.id)
+              );
+            })
+            .map(({ id, variant, slug }) => ({ id, variant, slug })),
+        ].slice(0, limit),
       });
     } catch (error: unknown) {
       const { status, message, details } = getHttpErrorType(error);

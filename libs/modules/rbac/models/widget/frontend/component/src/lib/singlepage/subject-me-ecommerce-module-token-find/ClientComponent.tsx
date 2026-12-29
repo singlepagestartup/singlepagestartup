@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useId, useState } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ITokenCatalogProps, ITokenPackChoiceProps } from "./interface";
 
 const TokenPackChoice = memo(function TokenPackChoice(
@@ -25,6 +25,12 @@ const TokenPackChoice = memo(function TokenPackChoice(
 
 export function Component(props: ITokenCatalogProps) {
   const id = useId();
+  const offers = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // The catalog can mount after Next.js has already tried to scroll to the fragment.
+    if (window.location.hash === "#wallet-plans")
+      offers.current?.scrollIntoView({ block: "start" });
+  }, []);
   const [selectedId, setSelectedId] = useState(() => props.topups[0]?.id);
   const select = useCallback((productId: string) => {
     setSelectedId(productId);
@@ -36,22 +42,19 @@ export function Component(props: ITokenCatalogProps) {
 
   return (
     <div className="grid min-w-0 items-start gap-6 max-w-3xl">
-      <section aria-labelledby={`${id}-topups`} className="min-w-0">
-        <h2 id={`${id}-topups`} className="text-2xl font-semibold">
-          {ru ? "Пополнение кошелька в RUB" : "RUB wallet deposit"}
+      <section
+        ref={offers}
+        aria-labelledby={`${id}-topups`}
+        className="min-w-0 scroll-mt-24"
+      >
+        <h2 id={`${id}-topups`} className="sr-only">
+          {ru ? "Предложения банков" : "Bank deposit offers"}
         </h2>
-        <p className="my-3 text-sm text-muted-foreground">
-          {ru
-            ? "Укажите сумму в рублях. После подтверждения платежа банк зачислит её на выбранный кошелёк."
-            : "Enter the amount in rubles. The bank will credit your selected wallet after it confirms the payment."}
-        </p>
         <a
           className="text-sm underline"
-          href={`/${props.language}/rbac/subjects/wallets`}
+          href={`/${props.language}/rbac/subjects/billing-module/wallets`}
         >
-          {ru
-            ? "Кошельки и обмен RUB на USD"
-            : "Wallets and RUB to USD exchange"}
+          {ru ? "Счета и обмен валют" : "Accounts and currency exchange"}
         </a>
         {props.topups.length > 1 && (
           <fieldset className="mt-5">

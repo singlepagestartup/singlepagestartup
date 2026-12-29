@@ -12,8 +12,9 @@ import { WalletRenewal } from "./WalletRenewal";
 const mockCancelRenewal = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    cancelSubscriptionRenewal: (...args: unknown[]) =>
-      mockCancelRenewal(...args),
+    ecommerceModuleOrderFindByIdSubscriptionRenewalCancel: (
+      ...args: unknown[]
+    ) => mockCancelRenewal(...args),
   },
 }));
 
@@ -44,7 +45,7 @@ it("offers cancellation for an eligible subscription and confirms the change", a
   );
   expect(mockCancelRenewal).toHaveBeenLastCalledWith({
     id: props.subjectId,
-    data: { orderId: props.orderId },
+    ecommerceModuleOrderId: props.orderId,
   });
   expect(screen.queryByRole("button")).toBeNull();
 });

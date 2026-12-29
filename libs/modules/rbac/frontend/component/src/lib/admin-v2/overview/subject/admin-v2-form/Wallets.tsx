@@ -3,9 +3,11 @@
 import { useCallback, useState, type ComponentProps } from "react";
 import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
 import {
-  route as walletRoute,
-  populateRoute as walletPopulateRoute,
+  statementRoute as billingModuleWalletStatementRoute,
+  route as billingModuleWalletRoute,
+  populateRoute as billingModuleWalletPopulateRoute,
 } from "@sps/billing/models/wallet/sdk/model";
+import { route as billingModuleWalletsToCurrenciesRoute } from "@sps/billing/relations/wallets-to-currencies/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import {
   api as subjectApi,
@@ -27,13 +29,18 @@ function WalletAccountForm({
   walletId,
   language,
 }: IWalletAccountFormProps) {
-  const accounts = subjectApi.wallets({ id: subjectId });
+  const accounts = subjectApi.billingModuleWalletFind({ id: subjectId });
   const [denial, setDenial] = useState("");
   const refresh = useCallback(() => {
     setDenial("");
     void invalidateRouteQueries(queryClient, ownershipRoute);
-    void invalidateRouteQueries(queryClient, walletPopulateRoute);
-    void invalidateRouteQueries(queryClient, walletRoute);
+    void invalidateRouteQueries(queryClient, billingModuleWalletPopulateRoute);
+    void invalidateRouteQueries(queryClient, billingModuleWalletRoute);
+    void invalidateRouteQueries(
+      queryClient,
+      billingModuleWalletsToCurrenciesRoute,
+    );
+    void invalidateRouteQueries(queryClient, billingModuleWalletStatementRoute);
   }, []);
 
   if (accounts.isError) {
@@ -68,10 +75,8 @@ function WalletAccountForm({
         key={JSON.stringify([
           subjectId,
           wallet?.id,
-
           wallet?.bank?.assignmentId,
-          wallet?.mode,
-          wallet?.allowedCurrencyIds,
+          wallet?.currencyIds,
         ])}
         variant="admin-v2-form"
         subjectId={subjectId}
@@ -79,7 +84,6 @@ function WalletAccountForm({
         wallet={wallet}
         currencies={accounts.data.currencies}
         servicingBanks={accounts.data.servicingBanks ?? []}
-        allowAdditionalAccount={false}
         onSuccess={refresh}
       />
     </>

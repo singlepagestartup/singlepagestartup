@@ -1,3 +1,14 @@
+import { Service as EcommerceModuleStoreFindByIdProductFind } from "../startup/ecommerce-module/store/id/product/find";
+import { Service as EcommerceModuleStoreFindByIdProductFindById } from "../startup/ecommerce-module/store/id/product/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdProductCreate } from "../startup/ecommerce-module/store/id/product/create";
+import { Service as EcommerceModuleStoreFindByIdProductFindByIdUpdate } from "../startup/ecommerce-module/store/id/product/find-by-id/update";
+import { Service as EcommerceModuleStoreFindByIdProductFindByIdImageCreate } from "../startup/ecommerce-module/store/id/product/find-by-id/image/create";
+import { Service as EcommerceModuleStoreFindByIdProductFindByIdOfferCreate } from "../startup/ecommerce-module/store/id/product/find-by-id/offer/create";
+import { Service as EcommerceModuleStoreFindByIdCurrencyFind } from "../startup/ecommerce-module/store/id/currency/find";
+import { Service as EcommerceModuleStoreFindByIdDirectoryFind } from "../startup/ecommerce-module/store/id/directory/find";
+import { Service as EcommerceModuleStoreFindByIdDirectoryFindById } from "../startup/ecommerce-module/store/id/directory/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdDirectoryCreate } from "../startup/ecommerce-module/store/id/directory/create";
+import { Service as EcommerceModuleStoreFindByIdDirectoryFindByIdUpdate } from "../startup/ecommerce-module/store/id/directory/find-by-id/update";
 import { Service as StoreOrderAccess } from "../startup/ecommerce/store/order-access";
 import { Service as PermissionVisibility } from "../startup/record-visibility";
 import { Service as ChatHistoryRead } from "../startup/social-module/chat/history-reads";
@@ -23,6 +34,7 @@ import { Service as Wallets } from "../startup/billing-module/wallet/find";
 import { Service as CreateWallet } from "../startup/billing-module/wallet/create";
 import { Service as StoreWallets } from "../startup/ecommerce-module/store/id/billing-module/wallet/find";
 import { Service as StoreWalletAssignments } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/find";
+import { Service as StoreWalletOptions } from "../startup/ecommerce-module/store/id/billing-module/wallet/options";
 import { Service as CreateStoreRevenueAccount } from "../startup/ecommerce-module/store/id/billing-module/revenue-account/create";
 import { Service as AssignStoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/create";
 import { Service as EndStoreWalletAssignment } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/id/end";
@@ -30,30 +42,27 @@ import { Service as PublishOfferPrice } from "../startup/ecommerce-module/store/
 import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
 import { Service as WalletHistory } from "../startup/billing-module/wallet/id/history";
+import { Service as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Service as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
+import { Service as UpdateWalletTitle } from "../startup/billing-module/wallet/id/title/update";
 import { Service as StartWalletServicing } from "../startup/billing-module/wallet/id/servicing/start";
 import { Service as EndWalletServicing } from "../startup/billing-module/wallet/id/servicing/id/end";
 import { Service as QuoteWalletTransfer } from "../startup/billing-module/wallet/id/transfer/quote";
 import { Service as ConfirmWalletTransfer } from "../startup/billing-module/wallet/id/transfer/confirm";
 import { Service as QuoteWalletExchange } from "../startup/billing-module/wallet/id/exchange/quote";
 import { Service as ConfirmWalletExchange } from "../startup/billing-module/wallet/id/exchange/confirm";
-import { Service as QuoteWalletFunding } from "../startup/billing-module/wallet/id/store-funding/id/quote";
-import { Service as ConfirmWalletFunding } from "../startup/billing-module/wallet/id/store-funding/id/confirm";
 import { Service as PrepareWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/prepare";
 import { Service as ConfirmWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/confirm";
 import { Service as StoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet/find-by-id";
+import { Service as StoreWalletTransferOffers } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer-offers";
 import { Service as StoreWalletHistory } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/history";
+import { Service as StoreWalletTransferRecipientFindById } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Service as UpdateStoreWalletCurrencyPolicy } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/currency-policy/update";
+import { Service as UpdateStoreWalletTitle } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/title/update";
 import { Service as StartStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/start";
 import { Service as EndStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/id/end";
 import { Service as QuoteStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/quote";
 import { Service as ConfirmStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/confirm";
-import { Service as QuoteStoreWalletExchange } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/exchange/quote";
-import { Service as ConfirmStoreWalletExchange } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/exchange/confirm";
-import { Service as QuoteStoreWalletFunding } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/store-funding/id/quote";
-import { Service as ConfirmStoreWalletFunding } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/store-funding/id/confirm";
-import { Service as QuoteStoreWalletPayout } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/payout/quote";
-import { Service as ConfirmStoreWalletPayout } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/payout/confirm";
 import { Service as PrepareStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/prepare";
 import { Service as ConfirmStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/confirm";
 import { Service as CheckoutWalletOptions } from "../startup/ecommerce-module/order/id/wallet-option";
@@ -125,7 +134,9 @@ import { Service as StoreProductFunnels } from "../startup/ecommerce/store/produ
 import { Service as StoreCatalogue } from "../startup/ecommerce/store/catalogue";
 import { Service as EcommerceModuleStoreFind } from "../startup/ecommerce-module/store/find";
 import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskOptions } from "../startup/ecommerce-module/store/id/crm-module/task-options";
-import { Service as EcommerceModuleStoreFindByIdOverview } from "../startup/ecommerce-module/store/id/overview";
+import { Service as EcommerceModuleStoreFindByIdProductCount } from "../startup/ecommerce-module/store/id/product-count";
+import { Service as EcommerceModuleStoreFindByIdOrderCount } from "../startup/ecommerce-module/store/id/order-count";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskCount } from "../startup/ecommerce-module/store/id/crm-module/task-count";
 import { Service as EcommerceModuleStoreFindByIdOrderFind } from "../startup/ecommerce-module/store/id/order/find";
 import { Service as EcommerceModuleStoreFindByIdOrderFindById } from "../startup/ecommerce-module/store/id/order/find-by-id";
 import { Service as EcommerceModuleStoreFindByIdCustomerFind } from "../startup/ecommerce-module/store/id/customer/find";
@@ -166,7 +177,6 @@ import { Service as CatalogStoreUpdate } from "../startup/ecommerce/catalog/stor
 import { Service as CatalogStoreDelete } from "../startup/ecommerce/catalog/store/delete";
 import { Service as CatalogProductUpdate } from "../startup/ecommerce/catalog/product/update";
 import { Service as CatalogProductDelete } from "../startup/ecommerce/catalog/product/delete";
-import { Service as CatalogOfferCompose } from "../startup/ecommerce/catalog/offer/compose";
 import { Service as CatalogAttributeSet } from "../startup/ecommerce/catalog/attribute/set";
 import { Service as CatalogContext } from "../startup/ecommerce/catalog/context";
 import { Service as CatalogOfferCreate } from "../startup/ecommerce/catalog/offer/create";
@@ -215,6 +225,10 @@ import { Service as ProfileOwnership } from "../startup/social-module/profile/ow
 import { Service as AuthenticationMe } from "../startup/authentication/me";
 import { Service as AuthorPublications } from "../startup/blog/article/publications";
 import { Service as AuthorPublicationProducts } from "../startup/ecommerce/publication-products";
+import { Service as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog/article/private-files/find";
+import { Service as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog/article/private-files/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog/article/private-files/find-by-id/role/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog/article/private-files/find-by-id/role/find-by-id/delete";
 import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
 import { Service as PublicationGrants } from "../startup/blog/article/publication-grants";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
@@ -271,6 +285,7 @@ import type {
   IExecuteProps as IEcommerceOrderProceedProps,
 } from "./ecommerce/order/proceed";
 import { SubjectDI } from "../../di";
+import { RegistrationWallet } from "../startup/billing/accounts/registration";
 import { Service as TelegramBootstrap } from "../startup/telegram/bootstrap";
 import type {
   IExecuteProps as ITelegramBootstrapExecuteProps,
@@ -416,6 +431,26 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new AuthorPublicationProducts(this);
   }
 
+  get blogModuleArticleFindByIdPrivateFileFind() {
+    return new BlogModuleArticleFindByIdPrivateFileFind(
+      this.blogArticlePrivateFiles,
+    );
+  }
+  get blogModuleArticleFindByIdPrivateFileCreate() {
+    return new BlogModuleArticleFindByIdPrivateFileCreate(
+      this.blogArticlePrivateFiles,
+    );
+  }
+  get blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate() {
+    return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
+      this.blogArticlePrivateFiles,
+    );
+  }
+  get blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete() {
+    return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete(
+      this.blogArticlePrivateFiles,
+    );
+  }
   get blogArticlePrivateFiles() {
     return new BlogArticlePrivateFiles(this);
   }
@@ -551,8 +586,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new EcommerceModuleStoreFindByIdCrmModuleTaskOptions(this);
   }
 
-  get ecommerceModuleStoreFindByIdOverview() {
-    return new EcommerceModuleStoreFindByIdOverview(this);
+  get ecommerceModuleStoreFindByIdProductCount() {
+    return new EcommerceModuleStoreFindByIdProductCount(this);
+  }
+  get ecommerceModuleStoreFindByIdOrderCount() {
+    return new EcommerceModuleStoreFindByIdOrderCount(this);
+  }
+  get ecommerceModuleStoreFindByIdCrmModuleTaskCount() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskCount(this);
   }
 
   get ecommerceModuleStoreFindByIdOrderFind() {
@@ -727,13 +768,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new TaskChatSettings(this);
   }
 
-  get ecommerceModuleCatalogStoreCreate() {
+  get ecommerceModuleStoreCreate() {
     return new CatalogStoreCreate(this);
   }
-  get ecommerceModuleCatalogStoreUpdate() {
+  get ecommerceModuleStoreFindByIdUpdate() {
     return new CatalogStoreUpdate(this);
   }
-  get ecommerceModuleCatalogStoreDelete() {
+  get ecommerceModuleStoreFindByIdDelete() {
     return new CatalogStoreDelete(this);
   }
   get ecommerceModuleCatalogProductUpdate() {
@@ -742,88 +783,118 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   get ecommerceModuleCatalogProductDelete() {
     return new CatalogProductDelete(this);
   }
-  get ecommerceModuleCatalogOfferCompose() {
-    return new CatalogOfferCompose(this);
-  }
   get ecommerceModuleCatalogAttributeSet() {
     return new CatalogAttributeSet(this);
   }
   get ecommerceModuleCatalogContext() {
     return new CatalogContext(this);
   }
-  get ecommerceModuleCatalogOfferCreate() {
+  get ecommerceModuleStoreFindByIdOfferCreate() {
     return new CatalogOfferCreate(this);
   }
-  get ecommerceModuleCatalogOfferUpdate() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdUpdate() {
     return new CatalogOfferUpdate(this);
   }
-  get ecommerceModuleCatalogOfferDelete() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdDelete() {
     return new CatalogOfferDelete(this);
   }
-  get ecommerceModuleCatalogOfferLinkCreate() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate() {
     return new CatalogOfferLinkCreate(this);
   }
-  get ecommerceModuleCatalogOfferLinkUpdate() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdate() {
     return new CatalogOfferLinkUpdate(this);
   }
-  get ecommerceModuleCatalogOfferLinkDelete() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete() {
     return new CatalogOfferLinkDelete(this);
   }
-  get ecommerceModuleCatalogAttributeUpdate() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdUpdate() {
     return new CatalogAttributeUpdate(this);
   }
-  get ecommerceModuleCatalogAttributeDelete() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdDelete() {
     return new CatalogAttributeDelete(this);
   }
-  get ecommerceModuleCatalogStoreAttributeCreate() {
+  get ecommerceModuleStoreFindByIdAttributeLinkCreate() {
     return new CatalogStoreAttributeCreate(this);
   }
-  get ecommerceModuleCatalogStoreAttributeUpdate() {
+  get ecommerceModuleStoreFindByIdAttributeLinkFindByIdUpdate() {
     return new CatalogStoreAttributeUpdate(this);
   }
-  get ecommerceModuleCatalogStoreAttributeDelete() {
+  get ecommerceModuleStoreFindByIdAttributeLinkFindByIdDelete() {
     return new CatalogStoreAttributeDelete(this);
   }
-  get ecommerceModuleCatalogProductAttributeCreate() {
+  get ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreate() {
     return new CatalogProductAttributeCreate(this);
   }
-  get ecommerceModuleCatalogProductAttributeUpdate() {
+  get ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdate() {
     return new CatalogProductAttributeUpdate(this);
   }
-  get ecommerceModuleCatalogProductAttributeDelete() {
+  get ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDelete() {
     return new CatalogProductAttributeDelete(this);
   }
-  get ecommerceModuleCatalogOfferAttributeCreate() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreate() {
     return new CatalogOfferAttributeCreate(this);
   }
-  get ecommerceModuleCatalogOfferAttributeUpdate() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdate() {
     return new CatalogOfferAttributeUpdate(this);
   }
-  get ecommerceModuleCatalogOfferAttributeDelete() {
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDelete() {
     return new CatalogOfferAttributeDelete(this);
   }
-  get ecommerceModuleCatalogAttributeKeyLinkCreate() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdKeyCreate() {
     return new CatalogAttributeKeyLinkCreate(this);
   }
-  get ecommerceModuleCatalogAttributeKeyLinkUpdate() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdate() {
     return new CatalogAttributeKeyLinkUpdate(this);
   }
-  get ecommerceModuleCatalogAttributeKeyLinkDelete() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDelete() {
     return new CatalogAttributeKeyLinkDelete(this);
   }
-  get ecommerceModuleCatalogAttributeCurrencyCreate() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreate() {
     return new CatalogAttributeCurrencyCreate(this);
   }
-  get ecommerceModuleCatalogAttributeCurrencyUpdate() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate() {
     return new CatalogAttributeCurrencyUpdate(this);
   }
-  get ecommerceModuleCatalogAttributeCurrencyDelete() {
+  get ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete() {
     return new CatalogAttributeCurrencyDelete(this);
   }
   get storeCatalogDirectories() {
     return new StoreCatalogDirectories(this);
   }
 
+  get ecommerceModuleStoreFindByIdProductFind() {
+    return new EcommerceModuleStoreFindByIdProductFind(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindById() {
+    return new EcommerceModuleStoreFindByIdProductFindById(this);
+  }
+  get ecommerceModuleStoreFindByIdProductCreate() {
+    return new EcommerceModuleStoreFindByIdProductCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdUpdate() {
+    return new EcommerceModuleStoreFindByIdProductFindByIdUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdImageCreate() {
+    return new EcommerceModuleStoreFindByIdProductFindByIdImageCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdOfferCreate() {
+    return new EcommerceModuleStoreFindByIdProductFindByIdOfferCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdCurrencyFind() {
+    return new EcommerceModuleStoreFindByIdCurrencyFind(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryFind() {
+    return new EcommerceModuleStoreFindByIdDirectoryFind(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryFindById() {
+    return new EcommerceModuleStoreFindByIdDirectoryFindById(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryCreate() {
+    return new EcommerceModuleStoreFindByIdDirectoryCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate() {
+    return new EcommerceModuleStoreFindByIdDirectoryFindByIdUpdate(this);
+  }
   get storeProducts() {
     return new StoreProducts(this);
   }
@@ -1438,27 +1509,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async isAdmin(subjectId: string) {
-    const [adminRole] =
-      (await this.module.role.find({
-        params: {
-          filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
-          limit: 1,
-        },
-      })) ?? [];
-    if (!adminRole) return false;
-
-    const links = await this.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            { column: "subjectId", method: "eq", value: subjectId },
-            { column: "roleId", method: "eq", value: adminRole.id },
-          ],
-        },
-        limit: 1,
-      },
-    });
-    return Boolean(links?.length);
+    return this.isAuthorizedService.hasRootPermission(subjectId);
   }
 
   async authenticationMe(props: { subjectId: string }) {
@@ -1596,6 +1647,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   get ecommerceModuleStoreIdBillingModuleWalletAssignmentFind() {
     return new StoreWalletAssignments(this);
   }
+  get ecommerceModuleStoreIdBillingModuleWalletOptions() {
+    return new StoreWalletOptions(this);
+  }
 
   get ecommerceModuleStoreIdBillingModuleRevenueAccountCreate() {
     return new CreateStoreRevenueAccount(this);
@@ -1624,9 +1678,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   get billingModuleWalletIdHistory() {
     return new WalletHistory(this);
   }
+  get billingModuleWalletIdTransferRecipientFindById() {
+    return new WalletTransferRecipientFindById(this);
+  }
 
   get billingModuleWalletIdCurrencyPolicyUpdate() {
     return new UpdateWalletCurrencyPolicy(this);
+  }
+  get billingModuleWalletIdTitleUpdate() {
+    return new UpdateWalletTitle(this);
   }
 
   get billingModuleWalletIdServicingStart() {
@@ -1653,14 +1713,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new ConfirmWalletExchange(this);
   }
 
-  get billingModuleWalletIdStoreFundingIdQuote() {
-    return new QuoteWalletFunding(this);
-  }
-
-  get billingModuleWalletIdStoreFundingIdConfirm() {
-    return new ConfirmWalletFunding(this);
-  }
-
   get billingModuleWalletIdOrderIdPaymentPrepare() {
     return new PrepareWalletPayment(this);
   }
@@ -1672,13 +1724,22 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   get ecommerceModuleStoreIdBillingModuleWalletFindById() {
     return new StoreWallet(this);
   }
+  get ecommerceModuleStoreIdBillingModuleWalletFindByIdTransferOfferFind() {
+    return new StoreWalletTransferOffers(this);
+  }
 
   get ecommerceModuleStoreIdBillingModuleWalletIdHistory() {
     return new StoreWalletHistory(this);
   }
+  get ecommerceModuleStoreIdBillingModuleWalletIdTransferRecipientFindById() {
+    return new StoreWalletTransferRecipientFindById(this);
+  }
 
   get ecommerceModuleStoreIdBillingModuleWalletIdCurrencyPolicyUpdate() {
     return new UpdateStoreWalletCurrencyPolicy(this);
+  }
+  get ecommerceModuleStoreIdBillingModuleWalletIdTitleUpdate() {
+    return new UpdateStoreWalletTitle(this);
   }
 
   get ecommerceModuleStoreIdBillingModuleWalletIdServicingStart() {
@@ -1695,30 +1756,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get ecommerceModuleStoreIdBillingModuleWalletIdTransferConfirm() {
     return new ConfirmStoreWalletTransfer(this);
-  }
-
-  get ecommerceModuleStoreIdBillingModuleWalletIdExchangeQuote() {
-    return new QuoteStoreWalletExchange(this);
-  }
-
-  get ecommerceModuleStoreIdBillingModuleWalletIdExchangeConfirm() {
-    return new ConfirmStoreWalletExchange(this);
-  }
-
-  get ecommerceModuleStoreIdBillingModuleWalletIdStoreFundingIdQuote() {
-    return new QuoteStoreWalletFunding(this);
-  }
-
-  get ecommerceModuleStoreIdBillingModuleWalletIdStoreFundingIdConfirm() {
-    return new ConfirmStoreWalletFunding(this);
-  }
-
-  get ecommerceModuleStoreIdBillingModuleWalletIdPayoutQuote() {
-    return new QuoteStoreWalletPayout(this);
-  }
-
-  get ecommerceModuleStoreIdBillingModuleWalletIdPayoutConfirm() {
-    return new ConfirmStoreWalletPayout(this);
   }
 
   get ecommerceModuleStoreIdBillingModuleWalletIdOrderIdPaymentPrepare() {
@@ -1947,6 +1984,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private telegramBootstrapService() {
     const grants = new ChatGrants(this);
     return new TelegramBootstrap({
+      createRegistrationWallet: (id) =>
+        new RegistrationWallet(this).execute(id),
       createOwnedChat: (subjectId, data) =>
         this.chatOwnership.create(subjectId, data),
       withThreadPlacementLock: (chatId, operation) =>

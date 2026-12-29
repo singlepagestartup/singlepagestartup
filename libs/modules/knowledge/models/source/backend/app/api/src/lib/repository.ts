@@ -2,47 +2,29 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
+  type IReadProjection,
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/knowledge/models/source/backend/repository/database";
-import { Table as SourceFile } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/repository/database";
-import { Table as SourceChunk } from "@sps/knowledge/relations/sources-to-chunks/backend/repository/database";
-import { and, asc, eq, inArray, isNull, isNotNull, ne, sql } from "drizzle-orm";
-
-import { Table as Chunk } from "@sps/knowledge/models/chunk/backend/repository/database";
+import { and, asc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 
 type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async attachedSources(fileId: string) {
-    // Invalidation includes hidden owners. Otherwise restore can publish stale file content.
-    await trackRepositoryRead(SourceFile, this.db, {
-      and: [{ column: "fileStorageModuleFileId", method: "eq", value: fileId }],
-    });
-    await trackRepositoryRead(Table, this.db);
-    return this.db
-      .select()
-      .from(Table)
-      .where(
-        inArray(
-          Table.id,
-          this.db
-            .select({ id: SourceFile.sourceId })
-            .from(SourceFile)
-            .where(
-              and(
-                eq(SourceFile.fileStorageModuleFileId, fileId),
-                isNull(SourceFile.deletedAt),
-              ),
-            ),
-        ),
-      )
-      .orderBy(asc(Table.id))
-      .for("update");
+  // File replacement must also invalidate indexes that can reappear on restore.
+  indexOwners() {
+    return this.scopedProjection(
+      "index_owners",
+      undefined,
+      true,
+      null,
+    ) as unknown as IReadProjection<
+      Omit<typeof Table.$inferSelect, "indexAttempts">
+    >;
   }
 
   async clearHiddenIndex(id: string, content: string, contentHash: string) {
@@ -162,54 +144,5 @@ export class Repository extends DatabaseRepository<typeof Table> {
             : ne(Table.variant, "customer-memory"),
         ),
       );
-  }
-
-  /** Rank only current, public index entries, without loading Source text. */
-  async searchPublicIndex(props: {
-    embedding: number[];
-    topK: number;
-    minSimilarity?: number;
-    embeddingIndex?: string;
-  }) {
-    await trackRepositoryRead(SourceChunk, this.db);
-    await this.trackRead();
-    await trackRepositoryRead(Chunk, this.db);
-    const vector = `[${props.embedding.join(",")}]`;
-    const distance = sql<number>`${Chunk.embedding} <=> ${vector}::vector`;
-    const rows = await this.db
-      .select({
-        id: Chunk.id,
-        text: Chunk.text,
-        chunkIndex: Chunk.chunkIndex,
-        metadata: Chunk.metadata,
-        distance,
-        similarity: sql<number>`1 - (${distance})`,
-        sourceId: Table.id,
-        sourceTitle: Table.title,
-        sourceVersion: Table.contentHash,
-      })
-      .from(Chunk)
-      .innerJoin(SourceChunk, eq(SourceChunk.chunkId, Chunk.id))
-      .innerJoin(Table, eq(Table.id, SourceChunk.sourceId))
-      .where(
-        and(
-          activeRecord(Chunk),
-          isNull(SourceChunk.deletedAt),
-          activeRecord(Table),
-          eq(Table.indexedContentHash, Table.contentHash),
-          ne(Table.variant, "customer-memory"),
-          props.embeddingIndex
-            ? sql`${Chunk.metadata}->>'embeddingIndex' = ${props.embeddingIndex}`
-            : sql`${Chunk.metadata}->>'embeddingIndex' IS NULL`,
-          sql`1 - (${distance}) >= ${props.minSimilarity ?? -1}`,
-        ),
-      )
-      .orderBy(distance)
-      .limit(props.topK);
-    return rows.map((row) => ({
-      ...row,
-      distance: Number(row.distance),
-      similarity: Number(row.similarity),
-    }));
   }
 }

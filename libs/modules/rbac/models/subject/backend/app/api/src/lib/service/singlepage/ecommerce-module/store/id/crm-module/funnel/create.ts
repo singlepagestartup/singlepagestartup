@@ -18,10 +18,6 @@ export class Service {
       await this.subject.modules.ecommerce.storesToCrmModuleFunnels.save(
         funnel,
         async (definition) => {
-          await this.subject.storeFunnelAccess.lockFunnelAccess(
-            actorId,
-            funnel.storeId,
-          );
           this.subject.storeFunnelAccess.validateFunnelStages(
             definition,
             undefined,
@@ -29,6 +25,11 @@ export class Service {
             funnel.kind,
           );
         },
+        () =>
+          this.subject.storeFunnelAccess.lockFunnelAccess(
+            actorId,
+            funnel.storeId,
+          ),
       );
     return { kind: "save" as const, data: saved };
   }

@@ -1,3 +1,4 @@
+import { createService as createPostings } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import type { IModel } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
@@ -11,7 +12,9 @@ export class Service extends CRUDService<IModel> {
   ) {
     if (
       action !== "restore" &&
-      (await this.repository.walletHasPostings(record.billingModuleWalletId))
+      (await createPostings(this.appAssembly).walletHasPostings(
+        record.billingModuleWalletId,
+      ))
     ) {
       throw new Error("Conflict error. A posted wallet must retain its owner");
     }

@@ -48,15 +48,17 @@ export class Handler {
         );
       }
 
-      const { socialModuleChat } = await this.service.socialModuleChatCreate({
-        subjectId: id,
-        requestedSocialModuleProfileId: socialModuleProfileId,
-        data,
-      });
+      const { socialModuleChat, socialModuleDefaultThread } =
+        await this.service.socialModuleChatCreate({
+          subjectId: id,
+          requestedSocialModuleProfileId: socialModuleProfileId,
+          data,
+        });
 
       return c.json({
         data: {
           socialModuleChat,
+          socialModuleDefaultThreadId: socialModuleDefaultThread.id,
         },
       });
     } catch (error: any) {

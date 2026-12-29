@@ -64,12 +64,16 @@ export function Editor(props: IEditorProps) {
 
 function OfferEditor(props: IEditorProps & { offer: IOffer }) {
   const { offer, context } = props;
-  const updateOffer = subjectApi.ecommerceModuleCatalogOfferUpdate();
+  const updateOffer =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdUpdate();
   const updateProduct = subjectApi.ecommerceModuleCatalogProductUpdate();
   const setAttribute = subjectApi.ecommerceModuleCatalogAttributeSet();
-  const deleteAttribute = subjectApi.ecommerceModuleCatalogAttributeDelete();
-  const createLink = subjectApi.ecommerceModuleCatalogOfferLinkCreate();
-  const deleteLink = subjectApi.ecommerceModuleCatalogOfferLinkDelete();
+  const deleteAttribute =
+    subjectApi.ecommerceModuleStoreFindByIdAttributeFindByIdDelete();
+  const createLink =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate();
+  const deleteLink =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete();
   const attrs = context.attributes.filter(
     (attribute) =>
       attribute.owner.type === "offer" && attribute.owner.id === offer.id,
@@ -138,8 +142,8 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
       try {
         await deleteLink.mutateAsync({
           id: props.subjectId,
-          storeId: offer.storeId,
-          offerId: link.sourceStoresToProductsId,
+          ecommerceModuleStoreId: offer.storeId,
+          ecommerceModuleOfferId: link.sourceStoresToProductsId,
           linkId: link.id,
         });
         await props.onRefresh();
@@ -162,8 +166,8 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
     try {
       await updateOffer.mutateAsync({
         id: props.subjectId,
-        storeId: offer.storeId,
-        offerId: offer.id,
+        ecommerceModuleStoreId: offer.storeId,
+        ecommerceModuleOfferId: offer.id,
         data: { variant: "hidden" },
       });
       await props.onRefresh();
@@ -240,8 +244,8 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
       }
       await updateOffer.mutateAsync({
         id: props.subjectId,
-        storeId: offer.storeId,
-        offerId: offer.id,
+        ecommerceModuleStoreId: offer.storeId,
+        ecommerceModuleOfferId: offer.id,
         data: {
           configurationKey: text("configurationKey"),
           variant: text("offerVariant"),
@@ -269,16 +273,16 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
         } else if (previous) {
           await deleteAttribute.mutateAsync({
             id: props.subjectId,
-            storeId: offer.storeId,
-            attributeId: previous.id,
+            ecommerceModuleStoreId: offer.storeId,
+            ecommerceModuleAttributeId: previous.id,
           });
         }
       }
       if (unlimited && stock) {
         await deleteAttribute.mutateAsync({
           id: props.subjectId,
-          storeId: offer.storeId,
-          attributeId: stock.id,
+          ecommerceModuleStoreId: offer.storeId,
+          ecommerceModuleAttributeId: stock.id,
         });
       } else if (!unlimited) {
         await setAttribute.mutateAsync({
@@ -309,8 +313,8 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
     try {
       await createLink.mutateAsync({
         id: props.subjectId,
-        storeId: offer.storeId,
-        offerId: offer.id,
+        ecommerceModuleStoreId: offer.storeId,
+        ecommerceModuleOfferId: offer.id,
         data: {
           targetStoresToProductsId: String(values.get("target")),
           variant: String(values.get("role")),

@@ -80,7 +80,9 @@ function createService(props: { agentVariant?: string } = {}) {
         chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
         chatsToThreads: { find: jest.fn().mockResolvedValue([]) },
         chatsToMessages: { find: jest.fn().mockResolvedValue([]) },
-        chatsToCrmModuleTasks: { find: jest.fn().mockResolvedValue([]) },
+        threadsToCrmModuleTasks: {
+          channelBindings: jest.fn().mockResolvedValue([]),
+        },
         profile: {
           create: mockSocialModuleProfileCreate,
           findById: jest.fn(),

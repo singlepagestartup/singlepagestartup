@@ -1,7 +1,7 @@
 /**
  * BDD Suite for catalogue access.
  * Given an API with the catalogue route and permission checks
- * When a caller submits a JSON or multipart offer
+ * When a caller submits a JSON or multipart product
  * Then only the signed-in owner can change the catalogue.
  */
 import { Hono } from "hono";
@@ -26,8 +26,8 @@ import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import { DefaultApp } from "@sps/shared-backend-api";
 import { Controller } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
 import type { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
-import { Service as ComposeOffer } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/offer/compose";
-import { offerCreate } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/catalog";
+import { Service as CreateProduct } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce-module/store/id/product/create";
+import { action as productCreate } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/store/id/product/create";
 import { route } from "@sps/rbac/models/subject/sdk/model";
 
 const subjectId = randomUUID();
@@ -44,8 +44,9 @@ const service = {
     },
   },
   authenticationMe,
-  ecommerceModuleCatalogStoreCreate: { execute: mutation },
-  ecommerceModuleCatalogOfferCompose: new ComposeOffer({
+  ecommerceCatalog: { assertOwner: jest.fn().mockResolvedValue(undefined) },
+  ecommerceModuleStoreCreate: { execute: mutation },
+  ecommerceModuleStoreFindByIdProductCreate: new CreateProduct({
     storeProducts: { createOffer },
   } as never),
 } as unknown as Service;
@@ -159,7 +160,7 @@ test("store creation cannot dispatch another operation or grant ownership", asyn
   expect(mutation).not.toHaveBeenCalled();
 });
 
-test("the SDK sends a legacy JSON offer and a multipart offer with ordered images to the same authenticated route", async () => {
+test("the SDK sends a JSON product and a multipart product with ordered images to the same authenticated route", async () => {
   const app = catalogueApp();
   const token = await signJwt(
     { subjectId, type: "access", lifetimeInSeconds: 60 },
@@ -170,8 +171,8 @@ test("the SDK sends a legacy JSON offer and a multipart offer with ordered image
     .mockImplementation((input, init) =>
       Promise.resolve(app.request(String(input), init)),
     );
+  const storeId = randomUUID();
   const data = {
-    storeId: randomUUID(),
     product: {
       title: { en: "Desk" },
       kind: "physical",
@@ -182,6 +183,7 @@ test("the SDK sends a legacy JSON offer and a multipart offer with ordered image
   const props = {
     id: subjectId,
     host: "http://localhost",
+    ecommerceModuleStoreId: storeId,
     data,
     options: {
       headers: {
@@ -193,11 +195,12 @@ test("the SDK sends a legacy JSON offer and a multipart offer with ordered image
   const result = { product: { id: randomUUID() }, offer: { id: randomUUID() } };
   createOffer.mockResolvedValue(result);
   try {
-    await expect(offerCreate(props)).resolves.toEqual(result);
+    await expect(productCreate(props)).resolves.toEqual(result);
     expect(createOffer).toHaveBeenLastCalledWith(
       subjectId,
       expect.objectContaining({
         ...data,
+        storeId,
         product: expect.objectContaining(data.product),
       }),
       [],
@@ -212,7 +215,7 @@ test("the SDK sends a legacy JSON offer and a multipart offer with ordered image
       new File(["side"], "side.png"),
     ];
     await expect(
-      offerCreate({ ...props, data: selected, images }),
+      productCreate({ ...props, data: selected, images }),
     ).resolves.toEqual(result);
     const [actor, received, uploaded] = createOffer.mock.lastCall!;
     expect(actor).toBe(subjectId);

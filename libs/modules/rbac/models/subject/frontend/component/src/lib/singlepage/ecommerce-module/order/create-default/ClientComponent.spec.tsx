@@ -101,7 +101,7 @@ jest.mock("@sps/ecommerce/relations/stores-to-products/sdk/client", () => ({
               currencyId: mockQuotedCurrency ?? data.currencyId,
               amount,
               currencyIds: mockCurrencyIds,
-              walletDeposit: mockWalletDeposit,
+              productKind: mockWalletDeposit ? "deposit" : "physical",
               availableQuantity: mockWalletDeposit ? null : 5,
               serviceOptions: mockServices,
               selectedServices: mockSelectedServices?.(data),
@@ -1941,7 +1941,7 @@ it("quotes RUB amounts with kopecks and rejects fractions smaller than one kopec
   fireEvent.change(amount, { target: { value: "100.255" } });
   expect(
     await screen.findByText(
-      "Введите положительную сумму с точностью до копеек.",
+      "Введите сумму больше нуля. После запятой можно указать до двух цифр.",
     ),
   ).toBeTruthy();
   expect(

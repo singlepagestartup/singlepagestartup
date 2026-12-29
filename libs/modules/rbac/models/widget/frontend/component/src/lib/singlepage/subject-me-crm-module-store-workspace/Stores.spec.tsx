@@ -40,10 +40,9 @@ it("links each listed store to its overview and shows both counts", () => {
 
   expect(useStores).toHaveBeenCalledWith({ id: "owner" });
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Создать магазин" })).toHaveAttribute(
-    "href",
-    "/ru/crm/workspace/new",
-  );
+  expect(
+    screen.getByRole("link", { name: "Создать компанию" }),
+  ).toHaveAttribute("href", "/ru/crm/workspace/new");
   const studio = screen.getByRole("link", { name: "Студия" });
   expect(
     studio.closest('[data-module="ecommerce"][data-model="store"]'),
@@ -62,8 +61,8 @@ it("offers creation in the current language when the list is empty", () => {
   } as unknown as ReturnType<typeof useStores>);
   render(<Stores subjectId="owner" language="en" />);
 
-  expect(screen.getByText("You do not have any stores yet.")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Create store" })).toHaveAttribute(
+  expect(screen.getByText("You do not have any companies yet.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Create company" })).toHaveAttribute(
     "href",
     "/en/crm/workspace/new",
   );

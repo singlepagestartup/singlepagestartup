@@ -402,7 +402,7 @@ export class ProviderConnections {
 
   private async modelScopeForTask(customerId: string, threadId: string) {
     const social = this.subject.modules.social;
-    const link = await social.chatsToCrmModuleTasks.forThread(threadId);
+    const link = await social.threadsToCrmModuleTasks.forThread(threadId);
     if (!link) {
       return;
     }

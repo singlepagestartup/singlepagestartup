@@ -6,34 +6,20 @@ export function Component(props: IExternalWidgetProps) {
     <NotificationModuleWidget
       language={props.language}
       isServer={props.isServer}
-      variant="find"
-      apiProps={{
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "eq",
-                value: props.data.externalWidgetId,
-              },
-            ],
-          },
-        },
-      }}
+      variant="find-by-id"
+      id={props.data.externalWidgetId}
     >
-      {({ data }) => {
-        return data?.map((entity) => {
-          return (
-            <NotificationModuleWidget
-              language={props.language}
-              key={entity.id}
-              isServer={props.isServer}
-              variant={entity.variant as any}
-              data={entity}
-            />
-          );
-        });
-      }}
+      {({ data: entity }) =>
+        entity ? (
+          <NotificationModuleWidget
+            language={props.language}
+            key={entity.id}
+            isServer={props.isServer}
+            variant={entity.variant as any}
+            data={entity}
+          />
+        ) : null
+      }
     </NotificationModuleWidget>
   );
 }

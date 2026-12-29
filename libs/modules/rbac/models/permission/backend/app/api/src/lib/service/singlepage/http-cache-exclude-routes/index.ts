@@ -33,8 +33,8 @@ export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/conversations\/?$/i,
   /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/products(?:\/[^/]+)?\/?$/i,
   /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/directories\/(?:categories|attribute-keys|attributes)(?:\/[^/]+)?\/?$/i,
-  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores(?:\/[^/]+(?:\/(?:overview|(?:orders|customers|employees)(?:\/[^/]+)?))?)?\/?$/,
-  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/crm-module\/(?:task-options|task-offers|funnels(?:\/by-slug)?|tasks(?:\/[^/]+)?)\/?$/,
+  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores(?:\/[^/]+(?:\/(?:product-count|order-count|(?:orders|customers|employees)(?:\/[^/]+)?))?)?\/?$/,
+  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/crm-module\/(?:task-count|task-options|task-offers|funnels(?:\/by-slug)?|tasks(?:\/[^/]+)?)\/?$/,
   /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/crm-module\/tasks\/[^/]+\/social-module\/chats\/[^/]+\/threads\/[^/]+(?:\/(?:messages\/[^/]+\/attachments|artifacts)\/[^/]+)?\/?$/,
   /^\/api\/rbac\/subjects\/[^/]+(?:\/stores\/[^/]+)?\/provider-connections\/?$/,
 ].map((regexPath) => ({ regexPath, methods: ["GET", "HEAD"] }));

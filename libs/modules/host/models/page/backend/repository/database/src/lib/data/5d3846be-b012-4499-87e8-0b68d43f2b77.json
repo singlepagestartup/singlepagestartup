@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Accounts",
+        "ru": "Счета"
+      }
+    }
+  },
+  "id": "5d3846be-b012-4499-87e8-0b68d43f2b77",
+  "title": "Personal | Accounts",
+  "url": "/rbac/subjects/billing-module/wallets",
+  "slug": "rbac-billing-wallets",
+  "description": "Accounts",
+  "createdAt": "2026-12-29T08:54:50.342Z",
+  "updatedAt": "2026-12-29T08:54:50.342Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Personal | Accounts"
+}

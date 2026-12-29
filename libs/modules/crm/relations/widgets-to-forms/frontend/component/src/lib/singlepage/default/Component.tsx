@@ -15,34 +15,20 @@ export function Component(props: IComponentPropsExtended) {
         <Form
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data?.formId,
-                  },
-                ],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.data?.formId}
         >
-          {({ data }) => {
-            return data?.map((entity) => {
-              return (
-                <Form
-                  key={entity.id}
-                  isServer={props.isServer}
-                  variant={entity.variant as any}
-                  data={entity}
-                  language={props.language}
-                />
-              );
-            });
-          }}
+          {({ data: entity }) =>
+            entity ? (
+              <Form
+                key={entity.id}
+                isServer={props.isServer}
+                variant={entity.variant as any}
+                data={entity}
+                language={props.language}
+              />
+            ) : null
+          }
         </Form>
       )}
     </div>

@@ -1191,7 +1191,7 @@ it("credits a confirmed invoice once and rolls back a competing credit with a di
   const walletIds = wallets.map((wallet) => wallet.id);
   try {
     for (const id of walletIds) {
-      await billing.wallet.updateCurrencyPolicy(id, "single", [f.currencyId]);
+      await billing.wallet.updateCurrencyPolicy(id, [f.currencyId]);
     }
     const jobs = walletIds.map((walletId) => ({
       walletId,

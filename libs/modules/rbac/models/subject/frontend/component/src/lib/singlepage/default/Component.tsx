@@ -55,44 +55,30 @@ export function Component(props: IComponentPropsExtended) {
                     language={props.language}
                     key={link.id}
                     isServer={props.isServer}
-                    variant="find"
-                    apiProps={{
-                      params: {
-                        filters: {
-                          and: [
-                            {
-                              column: "id",
-                              method: "eq",
-                              value: link.identityId,
-                            },
-                          ],
-                        },
-                      },
-                    }}
+                    variant="find-by-id"
+                    id={link.identityId}
                   >
-                    {({ data }) => {
-                      return data?.map((identity) => {
-                        return (
-                          <p
-                            key={identity.id}
+                    {({ data: identity }) =>
+                      identity ? (
+                        <p
+                          key={identity.id}
+                          data-module="rbac"
+                          data-relation="subjects-to-identities"
+                          data-id={link.id}
+                          data-variant={props.variant}
+                          className="text-sm font-medium leading-none"
+                        >
+                          <span
                             data-module="rbac"
-                            data-relation="subjects-to-identities"
-                            data-id={link.id}
+                            data-model="identity"
+                            data-id={identity.id}
                             data-variant={props.variant}
-                            className="text-sm font-medium leading-none"
                           >
-                            <span
-                              data-module="rbac"
-                              data-model="identity"
-                              data-id={identity.id}
-                              data-variant={props.variant}
-                            >
-                              {identity.email}
-                            </span>
-                          </p>
-                        );
-                      });
-                    }}
+                            {identity.email}
+                          </span>
+                        </p>
+                      ) : null
+                    }
                   </Identity>
                 );
               });

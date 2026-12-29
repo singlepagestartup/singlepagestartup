@@ -10,7 +10,7 @@ export class Service {
         { kind: "move-funnel-stage", funnel },
         actorId,
         {
-          validateStage: () =>
+          authorize: () =>
             this.subject.storeFunnelAccess.lockFunnelAccess(actorId, storeId),
         },
       );

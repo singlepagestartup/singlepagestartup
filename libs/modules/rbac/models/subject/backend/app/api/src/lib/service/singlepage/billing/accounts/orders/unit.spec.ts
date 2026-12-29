@@ -118,9 +118,13 @@ it("recomputes checkout options without saving quotes and prepares only the sele
   const expiresAt = new Date(Date.now() + 60000).toISOString();
   const billing = {
     wallet: {
-      find: async () =>
-        wallets.map((id) => ({ id, allowedCurrencyIds: [currencyId] })),
-      findById: async () => ({ allowedCurrencyIds: [currencyId] }),
+      find: async () => wallets.map((id) => ({ id })),
+      findById: async ({ id }: { id: string }) => ({ id }),
+    },
+    walletsToCurrencies: {
+      currencyIdsByWallet: async (ids: string[]) =>
+        new Map(ids.map((id) => [id, [currencyId]])),
+      hasCurrency: async (_id: string, id: string) => id === currencyId,
     },
     currency: {
       findById: async () => ({ id: currencyId, minorUnitDigits: 2 }),
@@ -374,11 +378,12 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
       },
       billing: {
         currency: { find: async () => [{ id: "rub" }] },
+        walletsToCurrencies: {
+          currencyIdsByWallet: async () =>
+            new Map([["issuer-wallet", ["rub"]]]),
+        },
         wallet: {
-          find: async () => [
-            { id: "issuer-wallet", allowedCurrencyIds: ["rub"] },
-            { id: "holder-wallet" },
-          ],
+          find: async () => [{ id: "issuer-wallet" }, { id: "holder-wallet" }],
         },
         transaction: {
           findByIdReceipt: async () => ({

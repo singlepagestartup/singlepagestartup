@@ -1,5 +1,5 @@
 import type {
-  IExecution,
+  TFundedExecution,
   Service as Executions,
 } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage";
 import type { Service as SettlementLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
@@ -36,7 +36,9 @@ const operation = z
     amount,
   })
   .strict();
-type IOperation = z.infer<typeof operation>;
+interface IOperation extends Omit<z.infer<typeof operation>, "taskId"> {
+  taskId: string | null;
+}
 interface IReservation extends IOperation {
   executionId?: string;
   workFunding?: IWorkFundingSnapshot;
@@ -265,9 +267,10 @@ export class WorkLedger {
       input.currencyId,
     );
     const obligations =
-      budget !== undefined ||
-      runBudget !== undefined ||
-      taskBudget !== undefined
+      input.taskId &&
+      (budget !== undefined ||
+        runBudget !== undefined ||
+        taskBudget !== undefined)
         ? await this.subjects.budgetCommitted(
             input.storeId,
             input.taskId,
@@ -480,7 +483,7 @@ export class WorkLedger {
     ];
   }
 
-  async transfer(data: IOperation) {
+  async transfer(data: z.infer<typeof operation>) {
     const input = operation.parse(data);
     this.positive(input);
     return this.withLocks(this.keys(input), async () => {
@@ -507,13 +510,14 @@ export class WorkLedger {
       data.executionId,
       (execution, checkNewReservation) =>
         this.reserveFunds(data, { execution, checkNewReservation }),
+      data.storeId,
     );
   }
 
   private async reserveFunds(
     data: IReservation,
     origin?: {
-      execution: IExecution;
+      execution: TFundedExecution;
       checkNewReservation: () => Promise<void>;
     },
   ) {
@@ -528,6 +532,7 @@ export class WorkLedger {
       ...input
     } = operation
       .extend({
+        taskId: z.uuid().nullable(),
         executionId: z.uuid().optional(),
         workFunding: z
           .object({
@@ -570,6 +575,19 @@ export class WorkLedger {
         "Validation error. Actual-cost settlement requires uncapped store-funded work",
       );
     }
+    if (
+      input.taskId === null &&
+      (!workFunding?.actualCost ||
+        !workFunding.assignmentId ||
+        workFunding.orderId ||
+        stageId ||
+        workFunding.requestHoldId ||
+        input.purpose !== "agent-work")
+    ) {
+      throw new Error(
+        "Permission error. Direct work requires actual-cost store funding",
+      );
+    }
     const holdId = workFunding?.requestHoldId;
     const isRequestHold = input.purpose === "customer-work-hold";
     if (!isRequestHold && (!executionId || !eventId)) {
@@ -608,7 +626,9 @@ export class WorkLedger {
         ...this.keys(input),
         ...(executionId ? [`execution:${executionId}`] : []),
         ...(holdId ? [`request-hold:${holdId}`] : []),
-        `task-budget:${input.storeId}:${input.taskId}:${input.currencyId}`,
+        ...(input.taskId
+          ? [`task-budget:${input.storeId}:${input.taskId}:${input.currencyId}`]
+          : []),
       ],
       async () => {
         const prior = await this.subjects.byKey(
@@ -1070,7 +1090,7 @@ export class WorkLedger {
     }
     return {
       storeId: row.storeId,
-      taskId: row.taskId!,
+      taskId: row.taskId,
       currencyId: row.currencyId,
       senderId: row.advanceRecipientId,
       recipientId: row.senderId,
@@ -1253,7 +1273,7 @@ export class WorkLedger {
     const providerKey = `settlement:${row.id}:provider`;
     const workPayment: IOperation = {
       storeId: row.storeId,
-      taskId: row.taskId!,
+      taskId: row.taskId,
       currencyId: row.currencyId,
       actorId: row.actorId,
       senderId: row.senderId,

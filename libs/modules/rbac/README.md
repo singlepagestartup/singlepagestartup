@@ -254,7 +254,7 @@ Opening Knowledge leaves management rights unchanged. For employee training,
 the store and training conversation determine who can make changes.
 See [assistant management](models/subject/README.md#subject-scoped-assistant-management-api).
 
-The account menu links to RUB deposits and to wallet accounts. The authenticated Subject's wallet page shows the available and reserved amounts in each currency, bank offers and posted transactions.
+The account menu links to deposits and wallet accounts. The authenticated Subject's wallet page shows the available and reserved amounts in each currency, bank offers and posted transactions.
 Project, Skill and Source record wrappers use scoped SDK query functions.
 Scoped message responses include their authors and ordered Files, so chat
 rows need no global relation or File listing permission. Opening a Knowledge Source never changes a participant’s grants.

@@ -1,3 +1,4 @@
+import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import "reflect-metadata";
 import Decimal from "decimal.js";
 import { z } from "zod";
@@ -35,6 +36,205 @@ export interface IAllocatedAmount {
 export class Service extends CRUDService<typeof Table.$inferSelect> {
   declare repository: Repository;
 
+  private async commerce() {
+    const { createServices } =
+      await import("@sps/ecommerce/backend/app/api/src/lib/services");
+    return this.appAssembly.getOrCreate(createServices);
+  }
+
+  async bankConfirmation(orderId: string) {
+    const history = this.ledgerProjection("bank_confirmations");
+    await history.track({
+      and: [{ column: "orderId", method: "eq", value: orderId }],
+    });
+    const [confirmation] = await this.readQueries
+      .select({
+        receiptId: history.records.transactionId,
+        deletedAt: history.records.deletedAt,
+      })
+      .from(history.records)
+      .where(
+        and(
+          eq(history.records.orderId, orderId),
+          eq(history.records.variant, "bank-quote-confirmation"),
+        ),
+      );
+    return confirmation;
+  }
+
+  confirmBankQuote(orderId: string, transactionId: string) {
+    return this.create({
+      data: { orderId, transactionId, variant: "bank-quote-confirmation" },
+    });
+  }
+
+  async acceptedBankQuotes(receiptIds: string[]) {
+    if (!receiptIds.length) {
+      return [];
+    }
+    const orders = (await this.commerce()).order.purchaseHistoryProjection(
+      "accepted_orders",
+    );
+    const confirmations = this.readProjection("accepted_confirmations");
+    await Promise.all([orders.track(), confirmations.track()]);
+    const Order = orders.records;
+    const Table = confirmations.records;
+    const rows = await this.readQueries
+      .selectDistinct({
+        id: Order.id,
+        receiptId: Table.transactionId,
+        terms: Order.bankQuote,
+        type: Order.type,
+      })
+      .from(Order)
+      .innerJoin(Table, eq(Table.orderId, Order.id))
+      .where(
+        and(
+          eq(Table.variant, "bank-quote-confirmation"),
+          inArray(Table.transactionId, receiptIds),
+          sql`${Order.status} <> 'duplicate'`,
+          isNotNull(Order.bankQuote),
+        ),
+      );
+    return rows.flatMap((row) =>
+      row.receiptId && row.terms
+        ? [
+            {
+              receiptId: row.receiptId,
+              orderId: row.type === "history" ? row.id : null,
+              terms: { ...row.terms, id: row.id },
+            },
+          ]
+        : [],
+    );
+  }
+
+  async allocationRecords(input: {
+    orderId?: string;
+    receiptIds?: string[];
+    variants: string[];
+  }) {
+    if (!input.variants.length || input.receiptIds?.length === 0) {
+      return [];
+    }
+    const links = this.readProjection("allocated_transactions");
+    const reservations =
+      this.modules.billing.transactionsToTransactions.readProjection(
+        "reservations",
+      );
+    const transactions = createLineTransactions(
+      this.appAssembly,
+    ).readProjection("line_transactions");
+    const lines = (
+      await this.commerce()
+    ).ordersToProducts.allocationHistoryProjection("allocated_lines");
+    await Promise.all([
+      links.track(),
+      reservations.track(),
+      transactions.track(),
+      lines.track(),
+    ]);
+    const Table = links.records;
+    const Reservations = reservations.records;
+    const LineTransactions = transactions.records;
+    const Line = lines.records;
+    const lineAllocations = this.readQueries
+      .select({
+        orderId: Line.orderId,
+        orderLineId: Line.id,
+        transactionId: LineTransactions.billingModuleTransactionId,
+      })
+      .from(LineTransactions)
+      .innerJoin(Line, eq(Line.id, LineTransactions.ordersToProductsId))
+      .where(eq(LineTransactions.variant, "allocation"))
+      .as("line_allocations");
+    return this.readQueries
+      .selectDistinct({
+        id: Table.id,
+        orderId: Table.orderId,
+        variant: Table.variant,
+        transactionId: Table.transactionId,
+        parentId: Reservations.targetTransactionId,
+        orderLineId: lineAllocations.orderLineId,
+      })
+      .from(Table)
+      .leftJoin(
+        Reservations,
+        and(
+          eq(Reservations.variant, "allocation"),
+          eq(Reservations.sourceTransactionId, Table.transactionId),
+        ),
+      )
+      .leftJoin(
+        lineAllocations,
+        and(
+          eq(lineAllocations.orderId, Table.orderId),
+          eq(lineAllocations.transactionId, Table.transactionId),
+        ),
+      )
+      .where(
+        and(
+          inArray(Table.variant, input.variants),
+          input.orderId ? eq(Table.orderId, input.orderId) : undefined,
+          input.receiptIds
+            ? or(
+                inArray(Table.transactionId, input.receiptIds),
+                inArray(Reservations.targetTransactionId, input.receiptIds),
+              )
+            : undefined,
+        ),
+      );
+  }
+
+  async settlementSource(transactionId: string) {
+    const reservations =
+      this.modules.billing.transactionsToTransactions.readProjection(
+        "settlement",
+      );
+    const wallets =
+      this.modules.billing.transactionsToWallets.readProjection(
+        "provider_wallet",
+      );
+    await Promise.all([reservations.track(), wallets.track()]);
+    const Reservations = reservations.records;
+    const Wallets = wallets.records;
+    const [source] = await this.readQueries
+      .select({
+        reservationId: Reservations.targetTransactionId,
+        providerWalletId: Wallets.walletId,
+      })
+      .from(Reservations)
+      .leftJoin(
+        Wallets,
+        and(
+          eq(Wallets.transactionId, Reservations.targetTransactionId),
+          eq(Wallets.variant, "provider"),
+        ),
+      )
+      .where(
+        and(
+          eq(Reservations.variant, "settlement"),
+          eq(Reservations.sourceTransactionId, transactionId),
+        ),
+      );
+    return source;
+  }
+
+  async lineOrderId(id: string) {
+    const lines = (await this.commerce()).ordersToProducts.readProjection(
+      "active_lines",
+    );
+    const Line = lines.records;
+    await lines.track({
+      and: [{ column: "id", method: "eq", value: id }],
+    });
+    const [line] = await this.readQueries
+      .select({ orderId: Line.orderId })
+      .from(Line)
+      .where(eq(Line.id, id));
+    return line?.orderId;
+  }
+
   hasOrderTransactions(orderId: string) {
     return this.repository.hasOrderTransactions(orderId);
   }
@@ -50,18 +250,23 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     }
   }
 
+  ledgerProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   constructor(@inject(DI.IRepository) repository: Repository) {
     super(repository);
   }
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
+
   async findAllocations(input: {
     orderId?: string;
     receiptIds?: string[];
     variants?: string[];
   }) {
-    const links = await this.repository.allocationRecords({
+    const links = await this.allocationRecords({
       ...input,
       variants: input.variants ?? [
         "purchase",
@@ -93,7 +298,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       ),
     ];
     const exchanges = exchangeIds.length
-      ? await this.repository.acceptedBankQuotes(exchangeIds)
+      ? await this.acceptedBankQuotes(exchangeIds)
       : [];
     const exchangeByOrder = new Map(
       exchanges.map(({ terms }) => [terms.id, terms]),
@@ -173,6 +378,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     }
     return output;
   }
+
   async refundOrigins(receiptIds: string[]) {
     const result = new Map<string, string>();
     if (!receiptIds.length) return result;
@@ -201,7 +407,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       ["agent-work", "customer-work-payment", "agent-work-payout"].includes(
         row.purpose,
       )
-        ? await this.repository.settlementSource(row.id)
+        ? await this.settlementSource(row.id)
         : undefined;
     if (
       settlement &&
@@ -222,7 +428,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         reserved.currencyId === row.currencyId &&
         (reserved.state === "held" || reserved.state === "settled")
       ) {
-        const funding = await this.repository.allocationRecords({
+        const funding = await this.allocationRecords({
           receiptIds: [reserved.id],
           variants: ["work-funding"],
         });
@@ -280,7 +486,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       throw new Error("Conflict error. Allocate a posted receipt");
     }
     if (entry.purpose === "payout" && posting.operationType === "payout") {
-      const [bank] = await this.repository.acceptedBankQuotes([row.id]);
+      const [bank] = await this.acceptedBankQuotes([row.id]);
       if (bank?.terms.payoutStoreId && bank.terms.payoutAssignmentId) {
         return row.amount;
       }
@@ -289,6 +495,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       "Validation error. Allocation purpose does not match the receipt",
     );
   }
+
   async allocate(input: IAllocation) {
     const entry = allocationInput.parse(input);
     return this.repository.withReceipt(entry.transactionId, async () => {
@@ -305,7 +512,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         throw new Error("Validation error. Select the original posted receipt");
       }
       if (entry.orderLineId) {
-        const orderId = await this.repository.lineOrderId(entry.orderLineId);
+        const orderId = await this.lineOrderId(entry.orderLineId);
         if (orderId !== entry.orderId) {
           throw new Error(
             "Validation error. Order line does not belong to this order",

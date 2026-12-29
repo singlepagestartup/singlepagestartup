@@ -34,7 +34,12 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     ecommerceModuleCatalogContext: () => ({
       data: mockCatalog,
     }),
-    ecommerceModuleOfferCreate: () => ({ mutateAsync: mockCreate }),
+    ecommerceModuleStoreFindByIdProductFindByIdOfferCreate: () => ({
+      mutateAsync: mockCreate,
+    }),
+    ecommerceModuleStoreFindByIdProductCreate: () => ({
+      mutateAsync: mockCreate,
+    }),
   },
 }));
 jest.mock("./Editor", () => ({ Editor: () => null }));
@@ -161,9 +166,9 @@ it("clears the previous store's product when a seller switches stores and keeps 
     fireEvent.change(existing, { target: { value: mockDraft } });
     fireEvent.click(save);
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    expect(mockCreate.mock.calls[0][0].data).toMatchObject({
-      storeId: mockOtherStore,
-      productId: mockDraft,
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({
+      ecommerceModuleStoreId: mockOtherStore,
+      ecommerceModuleProductId: mockDraft,
     });
   } finally {
     mockCatalog.stores.pop();

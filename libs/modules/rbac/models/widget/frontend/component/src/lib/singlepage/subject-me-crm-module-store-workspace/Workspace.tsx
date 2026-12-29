@@ -128,11 +128,11 @@ export function Workspace({
     selectedStore,
     stores.error,
   ]);
-  const assigneeFilter = options.data?.participants.some(
-    ({ id }) => id === filters.assignee,
-  )
-    ? filters.assignee
-    : undefined;
+  const assigneeFilter =
+    !options.error &&
+    options.data?.participants.some(({ id }) => id === filters.assignee)
+      ? filters.assignee
+      : undefined;
   const normalizedStatus = ["active", "waiting", "closed"].includes(
     filters.status,
   )
@@ -254,11 +254,12 @@ export function Workspace({
     }
   }
 
+  const canAssign =
+    !options.error && Boolean(options.data?.participants.length);
   const denied =
     (stores.isSuccess && !selectedStore) ||
-    [stores.error, funnels.error, options.error, tasks.error].some(isDenied);
-  const readFailure =
-    stores.error ?? funnels.error ?? options.error ?? tasks.error;
+    [stores.error, funnels.error, tasks.error].some(isDenied);
+  const readFailure = stores.error ?? funnels.error ?? tasks.error;
   const conflictStage =
     conflict.data &&
     getStageName(
@@ -331,12 +332,30 @@ export function Workspace({
                 </Link>
               </div>
             </header>
+            {options.error && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 p-3 text-sm text-destructive"
+              >
+                Не удалось загрузить список исполнителей.
+                <button
+                  type="button"
+                  className={secondaryClass}
+                  disabled={options.isFetching}
+                  onClick={() => void options.refetch()}
+                >
+                  Повторить
+                </button>
+              </div>
+            )}
             <TaskFilters
               filters={filters}
               funnels={funnels.data?.items ?? []}
               selectedFunnelId={selectedFunnel?.id}
               funnelsPending={funnels.isPending}
-              participants={options.data?.participants ?? []}
+              participants={
+                options.error ? undefined : (options.data?.participants ?? [])
+              }
               assigneeFilter={assigneeFilter}
               statusFilter={normalizedStatus}
               onChange={changeFilters}
@@ -388,7 +407,7 @@ export function Workspace({
                     tasks={records}
                     people={people}
                     pendingIds={pending}
-                    canAssign={Boolean(options.data?.participants.length)}
+                    canAssign={canAssign}
                     onRequestMove={requestMove}
                   />
                 ) : (
@@ -397,7 +416,7 @@ export function Workspace({
                     tasks={records}
                     people={people}
                     pendingIds={pending}
-                    canAssign={Boolean(options.data?.participants.length)}
+                    canAssign={canAssign}
                     onRequestMove={requestMove}
                   />
                 )}

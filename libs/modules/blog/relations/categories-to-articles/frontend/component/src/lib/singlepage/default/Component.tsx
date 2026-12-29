@@ -17,37 +17,23 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Article
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.articleId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.articleId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Article
-                key={entity.id}
-                isServer={props.isServer}
-                variant="default"
-                dataSource="props"
-                data={entity}
-                language={props.language}
-                author={props.renderAuthor?.({ data: entity, size: "xs" })}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Article
+              key={entity.id}
+              isServer={props.isServer}
+              variant="default"
+              dataSource="props"
+              data={entity}
+              language={props.language}
+              author={props.renderAuthor?.({ data: entity, size: "xs" })}
+            />
+          ) : null
+        }
       </Article>
     </div>
   );

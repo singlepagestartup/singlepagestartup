@@ -163,20 +163,19 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
     },
     modules: {
       billing: {
-        currency: { find: findCurrencies },
         wallet: {
           find: async () => [
-            {
-              id: "shared-wallet",
-              currencyMode: "multi",
-              allowedCurrencyIds: ["usd", "rub"],
-            },
-            {
-              id: "second-wallet",
-              currencyMode: null,
-              allowedCurrencyIds: ["usd"],
-            },
+            { id: "shared-wallet", title: "Operations" },
+            { id: "second-wallet", title: null },
           ],
+        },
+        currency: { find: findCurrencies },
+        walletsToCurrencies: {
+          currencyIdsByWallet: async () =>
+            new Map([
+              ["shared-wallet", ["usd", "rub"]],
+              ["second-wallet", ["usd", "rub"]],
+            ]),
         },
         transaction: { availableBalance: getBalance },
       },
@@ -193,12 +192,13 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
   await expect(overview.storeWallets("owner", "store")).resolves.toMatchObject([
     {
       id: "shared-wallet",
-      title: "Shop · USD, RUB",
+      title: "Operations",
       bank: { id: "bank", title: "Bank" },
       balances: [
         {
           currencyId: "usd",
           code: "USD",
+          currencyTitle: "Dollar",
           precision: 8,
           roles: ["revenue", "work-funding"],
           acceptsTransfers: true,
@@ -220,7 +220,7 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
     },
     {
       id: "second-wallet",
-      title: "Shop · USD",
+      title: "",
       bank: null,
       balances: [
         {
@@ -228,10 +228,16 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
           code: "USD",
           precision: 8,
           roles: ["work-funding"],
-          acceptsTransfers: false,
+          acceptsTransfers: true,
           total: "0.02",
           held: "0.01",
           available: "0.01",
+        },
+        {
+          currencyId: "rub",
+          roles: [],
+          acceptsTransfers: false,
+          available: "0",
         },
       ],
     },
@@ -247,8 +253,7 @@ it("opens the customer's bank wallet for RUB deposits and USD payments ahead of 
     title: "Personal",
     bank: { id: "bank", title: "Bank" },
     primary: false,
-    mode: "multi",
-    allowedCurrencyIds: ["rub", "usd"],
+    currencyIds: ["rub", "usd"],
     balances: [],
   };
   const legacy = {
@@ -256,7 +261,7 @@ it("opens the customer's bank wallet for RUB deposits and USD payments ahead of 
     id: "legacy",
     primary: true,
     bank: null,
-    allowedCurrencyIds: ["token"],
+    currencyIds: ["token"],
   };
   const store = { ...personal, id: "store", storeId: "merchant" };
   const data: IWalletOverview = {

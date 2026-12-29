@@ -1,4 +1,8 @@
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { upgradeDepositProducts } from "./upgrade-deposit-products";
+import {
+  getDrizzle,
+  getPostgresClient,
+} from "@sps/shared-backend-database-config";
 
 const db = getPostgresClient();
 try {
@@ -32,6 +36,7 @@ try {
       ADD CONSTRAINT sps_ee_one_store_per_product
       EXCLUDE USING gist (pt_id WITH =, se_id WITH <>)`;
   });
+  await getDrizzle({}).transaction(upgradeDepositProducts);
 } finally {
   await db.end();
 }

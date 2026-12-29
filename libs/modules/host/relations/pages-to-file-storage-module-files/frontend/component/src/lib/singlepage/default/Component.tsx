@@ -15,39 +15,25 @@ export function Component(
       className={cn("w-full flex flex-col", props.className)}
     >
       <FileStorageModuleFile
-        variant="find"
+        variant="find-by-id"
         language={props.language}
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.fileStorageModuleFileId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.fileStorageModuleFileId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <FileStorageModuleFile
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-              >
-                {props.children}
-              </FileStorageModuleFile>
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <FileStorageModuleFile
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+            >
+              {props.children}
+            </FileStorageModuleFile>
+          ) : null
+        }
       </FileStorageModuleFile>
     </div>
   );

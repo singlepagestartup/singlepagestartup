@@ -9,7 +9,6 @@ import { route as productsToAttributesRoute } from "@sps/ecommerce/relations/pro
 import { route as storesToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
 import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
 import { route as attributesToBillingModuleCurrenciesRoute } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
-import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { randomUUID } from "node:crypto";
 import { compileTariffFormula } from "@sps/backend-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
@@ -149,24 +148,26 @@ export class Service {
       }),
       this.entity("currencies").find(),
     ]);
-    const [grants, { offers, archived }] = await Promise.all([
+    const [grants, { offers, archived }, deposits] = await Promise.all([
       this.find("subjects-to-ecommerce-module-products", {
         subjectId,
         variant: "owner",
       }),
       this.productOffers(),
+      this.find("products", { kind: "deposit" }),
     ]);
+    const depositIds = new Set(deposits.map((product) => product.id));
     const activeStoreIds = new Set(ownedStores.map((store) => store.id));
     const writable = (offer: IRecord) =>
       activeStoreIds.has(String(offer.storeId)) &&
-      !(offer.settings as IOffer["settings"] | undefined)?.walletDeposit;
+      !depositIds.has(String(offer.productId));
     const writableOffers = offers.filter(writable);
     const writableOfferIds = new Set(writableOffers.map((offer) => offer.id));
     const editableProducts = new Set(
       grants.map((grant) => String(grant.ecommerceModuleProductId)),
     );
     // An archived SKU retains the product's store without making the SKU visible.
-    const unavailableProducts = new Set<string>();
+    const unavailableProducts = new Set(depositIds);
     const storeIdByProductId: Record<string, string> = {};
     for (const offer of [...offers, ...archived]) {
       const productId = String(offer.productId);
@@ -541,13 +542,8 @@ export class Service {
     return { offers, archived };
   }
 
-  private assertSellerOffers(offers: IRecord[]) {
-    if (
-      offers.some(
-        (offer) =>
-          (offer.settings as IOffer["settings"] | undefined)?.walletDeposit,
-      )
-    ) {
+  private assertSellerProduct(product: Record<string, unknown>) {
+    if (product.kind === "deposit") {
       throw new Error(
         "Permission error. Wallet deposits require an administrator",
       );
@@ -577,15 +573,16 @@ export class Service {
     }
     if (type === "offer") {
       const offer = await this.record("stores-to-products", id);
-      this.assertSellerOffers([offer]);
+      this.assertSellerProduct(
+        await this.record("products", String(offer.productId)),
+      );
       if (storeId && offer.storeId !== storeId) this.denied();
       await this.assertOwner(subjectId, "store", String(offer.storeId), false);
       return;
     }
-    await this.record("products", id);
+    this.assertSellerProduct(await this.record("products", id));
     const { offers, archived } = await this.productOffers(id);
     const links = [...offers, ...archived];
-    this.assertSellerOffers(links);
     if (links.length) {
       const parent = String(links[0].storeId);
       if (
@@ -658,7 +655,7 @@ export class Service {
     return links.length > 0;
   }
 
-  private async assertProductSupportsNewOffer(
+  async assertProductSupportsNewOffer(
     subjectId: string,
     storeId: string,
     productId: string,
@@ -679,7 +676,7 @@ export class Service {
     if (admin) {
       return;
     }
-    this.assertSellerOffers(links);
+    this.assertSellerProduct(await this.record("products", productId));
     if (!links.length) {
       await this.assertStandaloneProductOwner(subjectId, productId);
     }
@@ -952,6 +949,7 @@ export class Service {
       return;
     }
     if (["stores", "products"].includes(props.entity)) {
+      if (!admin && props.entity === "products") this.assertSellerProduct(data);
       if (creating && !admin && props.entity === "products") {
         throw new Error(
           "Permission error. Create a seller product through a store offer",
@@ -1028,17 +1026,6 @@ export class Service {
       return;
     }
     if (props.entity === "stores-to-products") {
-      const previousSettings = previous?.settings as
-        IOffer["settings"] | undefined;
-      const settings = data.settings as IOffer["settings"] | undefined;
-      if (
-        !admin &&
-        (previousSettings?.walletDeposit || settings?.walletDeposit)
-      ) {
-        throw new Error(
-          "Permission error. Wallet deposits require an administrator",
-        );
-      }
       for (const storeId of [
         ...new Set(
           [previous?.storeId, data.storeId].filter(Boolean).map(String),
@@ -1058,7 +1045,8 @@ export class Service {
           "Validation error. Offer endpoints cannot be reassigned",
         );
       }
-      await this.record("products", String(data.productId));
+      const product = await this.record("products", String(data.productId));
+      if (!admin) this.assertSellerProduct(product);
       if (creating) {
         await this.assertProductSupportsNewOffer(
           subjectId,
@@ -1913,11 +1901,7 @@ export class Service {
     ) => Promise<void>;
   }): Promise<ICatalogCreateOfferResult> {
     const input = catalogCreateOfferSchema.parse(props.data);
-    if (input.settings?.walletDeposit) {
-      throw new Error(
-        "Permission error. Wallet deposits require an administrator",
-      );
-    }
+    if (input.product) this.assertSellerProduct(input.product);
     return this.dependencies.repository.withCatalogLock(
       this.offerCreationKeys(props.subjectId),
       async () => {

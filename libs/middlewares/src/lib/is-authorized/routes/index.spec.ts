@@ -485,5 +485,6 @@ it("requires RBAC permission before the Page indexing guard", () => {
   const path = "/api/host/pages/indexing";
   expect(matcher.matches(path, "POST")).toBe(false);
   expect(matcher.matches(path, "GET")).toBe(false);
-  expect(matcher.matches(path + "/submit", "POST")).toBe(false);
+  for (const action of ["check", "scan", "pages", "submit"])
+    expect(matcher.matches(path + "/" + action, "POST")).toBe(false);
 });

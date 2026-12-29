@@ -16,7 +16,9 @@ The main transaction records the first principal movement. A currency exchange l
 
 Posting checks currency support and precision under the wallet locks. Changes to balances, transactions and relations commit together. The service calculates each wallet’s debit, credit and net change in each currency when it reads the receipt. Repeating a confirmed operation with the same terms returns the same transaction. Different terms under the same key produce a conflict.
 
-`transaction.listWalletOperations(walletIds, { before, limit })` returns receipts and the next page cursor. A wallet matches its principal movements, fee movements and outstanding advance. The Subject reader authorizes access to the wallets. `transaction.availableBalance(walletId, currencyId)` returns decimal strings for `total`, `held` and `available`.
+`transaction.listWalletOperations(walletIds, { transactionId, kind, before, limit, currencyIds })` returns receipts and the next page cursor. All filters are optional. A wallet matches its principal movements, fee movements and outstanding advance. Pass the receipt ID as `transactionId` to look up one operation, or `kind: "exchange"` to list exchanges. The Subject reader verifies wallet access and supplies the Store’s assigned `currencyIds`. Billing checks each wallet movement against the assigned currencies before counting rows for the page.
+
+`transaction.availableBalance(walletId, currencyId)` returns decimal strings for `total`, `held` and `available`.
 
 A confirmed external payment credits the recipient with `transaction.creditExternal`. The caller supplies the destination wallet, currency, amount, purpose and an operation key. The receipt has a positive total on the receiving wallet. Repeating the same credit returns that receipt. The card checkout calls this operation only after verifying the provider's paid invoice.
 
