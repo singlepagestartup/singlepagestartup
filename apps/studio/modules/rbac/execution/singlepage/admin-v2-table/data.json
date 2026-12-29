@@ -59,7 +59,7 @@
         "key": "assignmentRevision",
         "label": "Assignment Revision",
         "kind": "integer",
-        "nullable": false
+        "nullable": true
       },
       {
         "key": "capability",
