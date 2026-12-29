@@ -4,6 +4,48 @@
 
 Subjects represent visitors, registered accounts and actors, and connect identities, roles and application-specific flows.
 
+## Personal journal
+
+The client and server Subject SDKs expose the same actions under `/api/rbac/subjects/:id/billing-module/journal`. Each requires its own HTTP permission and the signed-in Subject's ID. Use a fresh key for a distinct instruction, including two statement lines with identical amounts. Retry with the original key and fields. A changed request under the same key returns 409.
+
+```ts
+const options = { headers: { Authorization: `Bearer ${accessToken}` } };
+const data = {
+  key: "december-budget",
+  direction: "expense" as const,
+  purpose: "Travel",
+  eventDate: "2026-12-10",
+  amount: "100",
+  currencyId: usdId,
+};
+const { transactionId: planId } = await api.billingModuleJournalPlanCreate({ id, options, data });
+const { transactionId: factId } = await api.billingModuleJournalFactCreate({
+  id,
+  options,
+  data: {
+    ...data,
+    key: "statement-line-18",
+    amount: "60",
+    eventDate: "2026-12-12",
+    allocations: [{ planId, amount: "60", complete: true }],
+  },
+});
+const journal = await api.billingModuleJournalFind({ id, options, params: { limit: 20 } });
+```
+
+This server example closes the plan with a variance of +40 USD, two days late. The only debit is −60 USD. In the client SDK, call the reader as a query hook. Its `data` contains the same page. The count and totals cover all accessible rows before pagination.
+
+For partial execution, start with a fresh plan and use `complete: false`. To finish at the planned amount, apply an existing 40 USD debit with `api.billingModuleJournalPlanFulfil({ id, options, data: { key, planId, transactionId, amount: "40", complete: true } })`. RBAC checks the active personal wallet on the relevant side. If the second debit never occurs, cancel the remaining 40 USD with `api.billingModuleJournalPlanCancel({ id, options, data: { key, planId } })`. The debit remains −60 USD.
+
+| SDK method                         | Fields in `data` besides `key`                                             |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `billingModuleJournalPlanCopy`     | `planId`, new `eventDate`                                                  |
+| `billingModuleJournalPlanComplete` | `planId` with an existing fulfilment                                       |
+| `billingModuleJournalFactCorrect`  | `factId`, revised terms and optional `allocations` of `{ planId, amount }` |
+| `billingModuleJournalFactMatch`    | `factId`, unused `postedId`                                                |
+
+See [Billing calculations and migrations](../../../billing/models/transaction/README.md#plans-and-statement-entries).
+
 ## Wallet operations
 
 Use the [Subject wallet SDK](../../relations/subjects-to-billing-module-wallets/README.md) for customer requests. Each action has its own HTTP method and path in the [Subject routes](./sdk/model/src/lib/paths.yaml). For a Store, start at `/api/rbac/subjects/:id/ecommerce-module/stores/:storeId/billing-module/wallets/:walletId`. A personal wallet uses `/api/rbac/subjects/:id/billing-module/wallets/:walletId`.

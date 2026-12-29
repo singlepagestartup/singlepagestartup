@@ -1,6 +1,18 @@
 # Transaction
 
-A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations when constructing a financial receipt. Standard reads return the stored transaction.
+A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations when constructing a financial receipt. Standard transaction reads, populated neighbours and receipts cover payment records. Read personal entries through the [Subject journal](../../../rbac/models/subject/README.md#personal-journal).
+
+## Plans and statement entries
+
+An `entry` has a positive decimal amount, one denomination, a purpose and a direction (`expense` or `income`). Its `eventDate` is a calendar date. `createdAt` records when the user entered it. Neither entering nor confirming a fact posts money, changes an invoice or contacts a provider.
+
+A plan starts as `planned`. An allocation with `complete: false` keeps it open. With `complete: true`, the allocation closes the plan as `done`, even when the final amount differs. A user can also close a plan after at least one fulfilment or cancel its remainder. Both closed states have zero remaining. Copies start open with their own day. Cancellation preserves every recorded fact.
+
+A `recorded` fact counts once across all allocations. A correction preserves the previous record and its split. The new record replaces it in totals. Supply an updated split when changing an amount distributed across several plans. Matching a statement to an unused posted movement of the same direction, currency and amount transfers the allocations to that movement. An earlier version shows its original amount and a zero contribution.
+
+`variance` subtracts the signed plan from the signed fulfilled amount. A 60 USD debit against a 100 USD expense gives +40 USD. `delayDays` compares the latest fulfilment day with the plan. Totals group by currency. Allocation across currencies is rejected.
+
+The migrations leave prior rows unchanged. Old transfers and movements use the UTC date of creation in the journal. A legacy denomination without a stored precision uses the currency's configured precision. Existing receipts retain their original fields. Apply the migrations before serving the new routes and seed the corresponding user permissions. Before reversing the schema, preserve any entries and their links.
 
 ## Invoice payments
 

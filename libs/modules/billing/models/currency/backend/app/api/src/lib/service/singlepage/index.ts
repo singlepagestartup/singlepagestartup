@@ -31,6 +31,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
+  // Freeze precision for the snapshot without excluding concurrent postings.
+  readForPosting(id: string) {
+    return this.repository.lock(id, "share");
+  }
+
   private precisionCheck?: (
     currencyId: string,
     digits: number,

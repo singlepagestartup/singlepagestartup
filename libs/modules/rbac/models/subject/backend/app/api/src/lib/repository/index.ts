@@ -135,6 +135,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.withScopedLocks("rbac.wallet", keys, operation, savepoint);
   }
 
+  withJournalLocks<T>(keys: string[], operation: () => Promise<T>) {
+    return this.withScopedLocks("rbac.journal", keys, operation, true);
+  }
+
   withAuthenticationLocks<T>(keys: string[], operation: () => Promise<T>) {
     return this.withScopedLocks("rbac.authentication", keys, operation);
   }

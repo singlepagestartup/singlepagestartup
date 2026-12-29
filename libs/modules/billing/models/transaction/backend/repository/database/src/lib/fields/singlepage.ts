@@ -14,10 +14,13 @@ export const fields = {
     enum: ["transfer", "exchange", "checkout", "refund", "payout", "deposit"],
   }),
   operationKey: pg.text("operation_key"),
+  eventDate: pg.date("event_date", { mode: "string" }),
+  direction: pg.text("direction", { enum: ["income", "expense"] }),
   purpose: pg.text("purpose").notNull(),
   kind: pg
     .text("kind", {
       enum: [
+        "entry",
         "reserve",
         "transfer",
         "allocation",
@@ -29,7 +32,18 @@ export const fields = {
     })
     .notNull(),
   state: pg
-    .text("state", { enum: ["held", "released", "settled", "posted"] })
+    .text("state", {
+      enum: [
+        "held",
+        "released",
+        "settled",
+        "posted",
+        "planned",
+        "done",
+        "cancelled",
+        "recorded",
+      ],
+    })
     .notNull(),
   amount: pg.numeric("amount", { precision: 44, scale: 18 }).notNull(),
   advanceAmount: pg

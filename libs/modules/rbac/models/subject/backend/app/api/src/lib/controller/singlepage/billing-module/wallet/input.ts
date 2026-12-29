@@ -37,6 +37,8 @@ export async function readWalletInput<T>(c: Context, schema: z.ZodType<T>) {
   if (read && "limit" in fields && typeof fields.limit === "string") {
     fields.limit = Number(fields.limit);
   }
+  if (read && "offset" in fields && typeof fields.offset === "string")
+    fields.offset = Number(fields.offset);
   const parsed = schema.safeParse({ ...path, ...fields });
   if (!parsed.success) {
     throw new HTTPException(400, { message: "Invalid wallet input" });

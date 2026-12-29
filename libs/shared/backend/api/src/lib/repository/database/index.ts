@@ -2,6 +2,7 @@ import type { IReadProjection, ReadQueries } from "../interface";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import {
   activeRecord,
+  linkScope,
   logicalReferences,
   recordEndpoints,
   recordState,
@@ -349,6 +350,21 @@ export class Database<
     await trackRepositoryRead(this.Table, this.db, filters);
   }
 
+  protected visibleEndpoint(column: PgColumn) {
+    const endpoint = recordEndpoints(this.Table).find(
+      (row) => row.column === column,
+    );
+    const scope = endpoint && linkScope(endpoint.table);
+    if (!endpoint || !scope)
+      throw new Error("Configuration error. Missing endpoint visibility");
+    return methods.exists(
+      this.db
+        .select({ id: endpoint.target })
+        .from(endpoint.table)
+        .where(methods.and(methods.eq(endpoint.target, column), scope)),
+    );
+  }
+
   protected get readScope(): methods.SQL | undefined {
     return undefined;
   }
@@ -603,9 +619,16 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
+    return this.insertLinked(data);
+  }
+
+  protected async insertLinked(
+    data: T["$inferInsert"],
+    restrictedEndpoints: PgColumn[] = [],
+  ) {
     if (!this.Table.deletedAt) return this.insertRow(data);
     return this.inTransaction(async () => {
-      await this.lockEndpoints(data);
+      await this.lockEndpoints(data, restrictedEndpoints);
       return this.insertRow(data);
     });
   }
@@ -886,7 +909,10 @@ export class Database<
 
   /** Lifecycle transitions take FOR UPDATE. KEY SHARE conflicts with those
    * transitions and still allows payment work holding FOR NO KEY UPDATE. */
-  protected async lockEndpoints(data: Record<string, any>) {
+  protected async lockEndpoints(
+    data: Record<string, any>,
+    restrictedEndpoints: PgColumn[] = [],
+  ) {
     const columns = methods.getTableColumns(this.Table);
     for (const { column, target, table, discriminator } of recordEndpoints(
       this.Table,
@@ -900,7 +926,13 @@ export class Database<
       const [row] = await this.db
         .select({ id: target })
         .from(table)
-        .where(methods.and(methods.eq(target, data[key]), activeRecord(table)))
+        .where(
+          methods.and(
+            methods.eq(target, data[key]),
+            activeRecord(table),
+            restrictedEndpoints.includes(column) ? undefined : linkScope(table),
+          ),
+        )
         .for("key share");
       if (!row) {
         throw new Error("Conflict error. The linked record is unavailable");

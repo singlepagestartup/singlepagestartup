@@ -41,6 +41,15 @@ import { Service as EndStoreWalletAssignment } from "../startup/ecommerce-module
 import { Service as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
 import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
+import { Service as JournalFind } from "../startup/billing-module/journal/find";
+import { Service as JournalPlanCreate } from "../startup/billing-module/journal/plan/create";
+import { Service as JournalFactCreate } from "../startup/billing-module/journal/fact/create";
+import { Service as JournalPlanCopy } from "../startup/billing-module/journal/plan/id/copy";
+import { Service as JournalPlanComplete } from "../startup/billing-module/journal/plan/id/complete";
+import { Service as JournalPlanCancel } from "../startup/billing-module/journal/plan/id/cancel";
+import { Service as JournalPlanFulfil } from "../startup/billing-module/journal/plan/id/fulfil";
+import { Service as JournalFactCorrect } from "../startup/billing-module/journal/fact/id/correct";
+import { Service as JournalFactMatch } from "../startup/billing-module/journal/fact/id/match";
 import { Service as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Service as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Service as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
@@ -1675,6 +1684,33 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new Wallet(this);
   }
 
+  get billingModuleJournalFind() {
+    return new JournalFind(this);
+  }
+  get billingModuleJournalPlanCreate() {
+    return new JournalPlanCreate(this);
+  }
+  get billingModuleJournalFactCreate() {
+    return new JournalFactCreate(this);
+  }
+  get billingModuleJournalPlanCopy() {
+    return new JournalPlanCopy(this);
+  }
+  get billingModuleJournalPlanComplete() {
+    return new JournalPlanComplete(this);
+  }
+  get billingModuleJournalPlanCancel() {
+    return new JournalPlanCancel(this);
+  }
+  get billingModuleJournalPlanFulfil() {
+    return new JournalPlanFulfil(this);
+  }
+  get billingModuleJournalFactCorrect() {
+    return new JournalFactCorrect(this);
+  }
+  get billingModuleJournalFactMatch() {
+    return new JournalFactMatch(this);
+  }
   get billingModuleWalletIdHistory() {
     return new WalletHistory(this);
   }

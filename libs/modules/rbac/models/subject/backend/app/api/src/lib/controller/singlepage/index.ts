@@ -298,6 +298,15 @@ import { Handler as EndStoreWalletAssignment } from "../startup/ecommerce-module
 import { Handler as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
 import { Handler as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Handler as Wallet } from "../startup/billing-module/wallet/find-by-id";
+import { Handler as JournalFind } from "../startup/billing-module/journal/find";
+import { Handler as JournalPlanCreate } from "../startup/billing-module/journal/plan/create";
+import { Handler as JournalFactCreate } from "../startup/billing-module/journal/fact/create";
+import { Handler as JournalPlanCopy } from "../startup/billing-module/journal/plan/id/copy";
+import { Handler as JournalPlanComplete } from "../startup/billing-module/journal/plan/id/complete";
+import { Handler as JournalPlanCancel } from "../startup/billing-module/journal/plan/id/cancel";
+import { Handler as JournalPlanFulfil } from "../startup/billing-module/journal/plan/id/fulfil";
+import { Handler as JournalFactCorrect } from "../startup/billing-module/journal/fact/id/correct";
+import { Handler as JournalFactMatch } from "../startup/billing-module/journal/fact/id/match";
 import { Handler as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Handler as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Handler as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
@@ -328,6 +337,7 @@ import { Handler as OrderPayments } from "../startup/ecommerce-module/order/id/p
 import { Handler as StoreOrderPayments } from "../startup/ecommerce-module/store/id/order/id/payment/find";
 import { Handler as AllocateOrderPayout } from "../startup/ecommerce-module/store/id/order/id/payout-allocation/create";
 import { Handler as RecordOrderWorkExpense } from "../startup/ecommerce-module/store/id/order/id/work-expense/create";
+import { JournalAccess } from "../../service/startup/billing/journal";
 import { PersonalWallet } from "../../service/startup/billing/accounts/access/personal-wallet";
 import { StoreOwner } from "../../service/startup/billing/accounts/access/store-owner";
 import { StoreWallet as StoreWalletAccess } from "../../service/startup/billing/accounts/access/store-wallet";
@@ -404,6 +414,23 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ),
     });
     const access = new RequestWalletResource();
+    const journal = new JournalAccess(this.service);
+    const plan = access.init(
+      (actor, id) => journal.check(actor, id, "plan"),
+      "planId",
+    );
+    const recorded = access.init(
+      (actor, id) => journal.check(actor, id, "recorded"),
+      "factId",
+    );
+    const source = access.init(
+      (actor, id) => journal.check(actor, id, "fact"),
+      "transactionId",
+    );
+    const posted = access.init(
+      (actor, id) => journal.check(actor, id, "posted"),
+      "postedId",
+    );
     const personal = access.init(
       (actorId, walletId) =>
         new PersonalWallet(this.service).check(actorId, walletId),
@@ -976,6 +1003,85 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [customerSession, customerTask],
         handler: (c: Context) =>
           new BuyerUpdateCustomerWorkNote(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/billing-module/journal",
+        middlewares: [signedInSubject],
+        handler: (c: Context) =>
+          new JournalFind(this.service.billingModuleJournalFind).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/plans",
+        middlewares: [signedInSubject],
+        handler: (c: Context) =>
+          new JournalPlanCreate(
+            this.service.billingModuleJournalPlanCreate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/facts",
+        middlewares: [signedInSubject],
+        handler: (c: Context) =>
+          new JournalFactCreate(
+            this.service.billingModuleJournalFactCreate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/plans/:planId/copies",
+        middlewares: [signedInSubject, plan],
+        handler: (c: Context) =>
+          new JournalPlanCopy(
+            this.service.billingModuleJournalPlanCopy,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/plans/:planId/complete",
+        middlewares: [signedInSubject, plan],
+        handler: (c: Context) =>
+          new JournalPlanComplete(
+            this.service.billingModuleJournalPlanComplete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/plans/:planId/cancel",
+        middlewares: [signedInSubject, plan],
+        handler: (c: Context) =>
+          new JournalPlanCancel(
+            this.service.billingModuleJournalPlanCancel,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/plans/:planId/fulfilments/:transactionId",
+        middlewares: [signedInSubject, plan, source],
+        handler: (c: Context) =>
+          new JournalPlanFulfil(
+            this.service.billingModuleJournalPlanFulfil,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/facts/:factId/corrections",
+        middlewares: [signedInSubject, recorded],
+        handler: (c: Context) =>
+          new JournalFactCorrect(
+            this.service.billingModuleJournalFactCorrect,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/journal/facts/:factId/matches/:postedId",
+        middlewares: [signedInSubject, recorded, posted],
+        handler: (c: Context) =>
+          new JournalFactMatch(
+            this.service.billingModuleJournalFactMatch,
+          ).execute(c),
       },
       {
         method: "GET",

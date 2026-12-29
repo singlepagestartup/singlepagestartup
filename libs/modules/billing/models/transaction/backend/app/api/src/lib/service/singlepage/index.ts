@@ -1,3 +1,4 @@
+import { Journal } from "../startup/journal";
 import { WalletReads, type IWalletOperationPage } from "./wallet-reads";
 import Decimal from "decimal.js";
 import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
@@ -6,6 +7,7 @@ import { createService as createParties } from "@sps/billing/relations/transacti
 import { createService as createDenominations } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/bootstrap";
 import type {
+  IEntryTerms,
   IInsertSchema,
   IModel,
   IModelPopulate,
@@ -108,6 +110,19 @@ interface IFinancialRecord {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  private assertOrdinaryWrite(data: Record<string, unknown>) {
+    if (data.kind === "entry")
+      throw new Error("Permission error. Use a journal operation");
+  }
+  protected override async insert(data: Record<string, unknown>) {
+    this.assertOrdinaryWrite(data);
+    return super.insert(data);
+  }
+  override async update(props: { id: string; data: Partial<IModel> }) {
+    this.assertOrdinaryWrite(props.data);
+    return super.update(props);
+  }
+
   protected override async beforeLifecycleChange() {
     throw new Error(
       "Conflict error. Financial ledger entries cannot be removed or restored",
@@ -134,6 +149,147 @@ export class Service extends CRUDService<IModel> {
 
   constructor(@inject(DI.IRepository) repository: Repository) {
     super(repository);
+  }
+
+  async journal(ownedIds: string[], walletIds: string[], candidateId?: string) {
+    const links = createLinks(this.appAssembly);
+    const currencies = createCurrency(this.appAssembly);
+    const denominations = createDenominations(this.appAssembly);
+    const [entries, edges] = await Promise.all([
+      this.repository.entries(ownedIds),
+      links.journalLinks(ownedIds),
+    ]);
+    const owned = new Set(entries.map((row) => row.id));
+    const requested = [
+      ...new Set(
+        [
+          ...edges.map((edge) => edge.sourceTransactionId),
+          ...(candidateId ? [candidateId] : []),
+        ].filter((id) => !owned.has(id)),
+      ),
+    ];
+    const byIds = (column: string, value: string[]): FindServiceProps => ({
+      params: { filters: { and: [{ column, method: "inArray", value }] } },
+    });
+    const parties =
+      requested.length && walletIds.length
+        ? await createParties(this.appAssembly).find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "transactionId",
+                    method: "inArray",
+                    value: requested,
+                  },
+                  { column: "walletId", method: "inArray", value: walletIds },
+                ],
+              },
+            },
+          })
+        : [];
+    const directions = new Map<string, IEntryTerms["direction"]>();
+    for (const party of parties) {
+      if (party.variant === "sender")
+        directions.set(party.transactionId, "expense");
+      if (party.variant === "recipient" && !directions.has(party.transactionId))
+        directions.set(party.transactionId, "income");
+    }
+    const posted = directions.size
+      ? (await this.find(byIds("id", [...directions.keys()]))).filter(
+          (row) =>
+            row.state === "posted" &&
+            (row.kind === "transfer" || row.kind === "movement"),
+        )
+      : [];
+    const rows = [...entries, ...posted];
+    const units = await denominations.journalLinks(rows.map((row) => row.id));
+    const legacy = [
+      ...new Set(
+        units
+          .filter((unit) => unit.precision === null)
+          .map((unit) => unit.currencyId),
+      ),
+    ];
+    const digits = new Map(
+      (legacy.length ? await currencies.find(byIds("id", legacy)) : []).map(
+        (row) => [row.id, currencyPrecision(row)],
+      ),
+    );
+    const byTransaction = new Map<string, (typeof units)[number]>();
+    for (const unit of units) {
+      if (
+        unit.variant !== "denomination" ||
+        byTransaction.has(unit.transactionId)
+      )
+        throw new Error("Configuration error. Ambiguous denomination");
+      byTransaction.set(unit.transactionId, unit);
+    }
+    const records = rows.map((row) => {
+      const unit = byTransaction.get(row.id);
+      if (!unit) throw new Error("Configuration error. Missing denomination");
+      const precision = unit.precision ?? digits.get(unit.currencyId);
+      const direction = row.direction ?? directions.get(row.id);
+      if (
+        precision === undefined ||
+        !direction ||
+        row.state === "held" ||
+        row.state === "released" ||
+        row.state === "settled"
+      )
+        throw new Error("Configuration error. Invalid journal record");
+      return {
+        id: row.id,
+        state: row.state,
+        amount: new Money(row.amount).toFixed(),
+        currencyId: unit.currencyId,
+        precision,
+        direction,
+        purpose: row.purpose,
+        createdAt: row.createdAt.toISOString(),
+        eventDate: row.eventDate ?? row.createdAt.toISOString().slice(0, 10),
+      };
+    });
+    return new Journal(records, edges, links, this);
+  }
+
+  async insertEntry(terms: IEntryTerms, state: "planned" | "recorded") {
+    const { currencyId, eventDate, direction, purpose, amount } = terms;
+    const currencies = createCurrency(this.appAssembly);
+    return this.repository.atomic(async () => {
+      const currency = await currencies.readForPosting(currencyId);
+      if (!currency) throw new Error("Validation error. Unknown currency");
+      const precision = currencyPrecision(currency);
+      Journal.amount(amount, precision);
+      const row = await this.repository.insert({
+        kind: "entry",
+        state,
+        eventDate,
+        direction,
+        purpose,
+        amount,
+      });
+      await createDenominations(this.appAssembly).denominateEntry(
+        row.id,
+        currencyId,
+        precision,
+      );
+      return {
+        id: row.id,
+        state,
+        amount,
+        currencyId,
+        eventDate,
+        direction,
+        purpose,
+        precision,
+        createdAt: row.createdAt.toISOString(),
+      };
+    });
+  }
+
+  finishPlan(id: string, state: "done" | "cancelled") {
+    return this.repository.finishPlan(id, state);
   }
 
   private get walletReceipt() {
@@ -269,6 +425,7 @@ export class Service extends CRUDService<IModel> {
     currencyId,
     precision,
   }: IDenominatedTransaction) {
+    this.assertOrdinaryWrite(data);
     return this.repository.atomic(async () => {
       const row = await this.repository.insert({ ...data });
       await createDenominations(this.appAssembly).create({

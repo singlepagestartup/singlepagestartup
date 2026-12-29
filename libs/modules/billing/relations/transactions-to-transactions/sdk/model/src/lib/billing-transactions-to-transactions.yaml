@@ -16,4 +16,5 @@ properties:
   updatedAt: { type: string, format: date-time }
   sourceTransactionId: { type: string, format: uuid }
   targetTransactionId: { type: string, format: uuid }
+  allocatedAmount: { type: string, nullable: true }
   orderIndex: { type: integer, minimum: 0, nullable: true }
