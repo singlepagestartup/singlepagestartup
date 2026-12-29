@@ -3,7 +3,7 @@ issue_number: 610
 issue_title: "Billing. Поддержать плановые транзакции и учёт внешних фактов без движения средств"
 repository: singlepagestartup
 created_at: 2026-12-26T22:01:40Z
-last_updated: 2026-12-29T22:15:00Z
+last_updated: 2026-12-29T22:19:17Z
 status: active
 current_phase: implement
 ---
@@ -21,7 +21,7 @@ current_phase: implement
 - Plan: completed
 - Implement: in_progress
 - Current phase: implement
-- Next step: Разобрать оставшиеся ошибки общего прогона и проверить готовность PR к ревью.
+- Next step: Разобрать оставшиеся ошибки общего прогона, повторить проверки и подтвердить ручные сценарии перед ревью.
 
 ## Phase Notes
 
@@ -49,6 +49,7 @@ current_phase: implement
 
 - Реализован личный журнал Billing, маршруты Subject, клиентский и серверный SDK. Миграции и проверка Consistency прошли. Обычные платёжные чтения не показывают записи журнала.
 - Все пять сценариев задачи прошли. После повторных проверок исходные суммы, удержания, история и квитанции совпали. В общем наборе есть ошибки. [Результаты сравнения с исходным кодом](../../handoffs/singlepage/ISSUE-610-progress.md#verification) приложены для ревью.
+- Открыт [черновик PR №623](https://github.com/singlepagestartup/singlepagestartup/pull/623). В [описании](../../prs/singlepage/623_description.md) указаны результаты и порядок обновления базы. Задача остаётся в In Dev.
 
 ## Incident Log
 
