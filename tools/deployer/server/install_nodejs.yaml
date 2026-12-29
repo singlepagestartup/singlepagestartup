@@ -26,18 +26,18 @@
         mode: "0644"
         force: yes
 
-    - name: Configure Node.js 24 repository
-      ansible.builtin.apt_repository:
-        repo: >-
+    - name: Configure Node.js 26 repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/nodesource.list
+        mode: "0644"
+        content: >
           deb [signed-by=/etc/apt/keyrings/nodesource.asc]
-          https://deb.nodesource.com/node_24.x nodistro main
-        filename: nodesource
-        state: present
-        update_cache: yes
+          https://deb.nodesource.com/node_26.x nodistro main
 
     - name: Install Node.js
       ansible.builtin.apt:
-        name: nodejs
+        name: nodejs=26.*
+        update_cache: yes
         state: present
         lock_timeout: 120
 

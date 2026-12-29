@@ -139,13 +139,7 @@ import as every other variant.
 ```tsx
 import { Component as Currency } from "@sps/billing/models/currency/frontend/component";
 
-<Currency
-  variant="admin-v2-select-input"
-  isServer={false}
-  language={props.language}
-  form={form}
-  formFieldName="currencyId"
-/>;
+<Currency variant="admin-v2-select-input" isServer={false} language={props.language} form={form} formFieldName="currencyId" />;
 ```
 
 If a project customized the earlier `startup/admin-v2/select-input` files,
@@ -218,4 +212,4 @@ its source path. When an older generated public registry still imports the
 effective list, refreshing it after the SDK split binds its inherited default
 policy to the Singlepage list. Existing explicit policies, including disabled
 Startup keys, and hand-edited renderer files are preserved. Use the same
-environment variable for the model and relation generators on Node 24.
+environment variable for the model and relation generators on Node 26.
