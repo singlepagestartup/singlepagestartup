@@ -235,7 +235,8 @@ The environment generator accepts both variables when first creating the
 file. By default both entries are blank. Existing files take precedence.
 `./up.sh` runs migrations, then seed and the administrator command for a
 configured pair. Two empty entries or the old `admin@example.com` placeholder
-skip automatic setup. An incomplete pair stops setup.
+skip administrator creation. Use `RUN_SEED=true ./up.sh` to load the repository
+data with both fields empty. An incomplete pair stops setup.
 
 On a seeded database run `./apps/api/create_rbac_subject.sh` to apply the
 configuration directly. Bun uses the database application role and server-side

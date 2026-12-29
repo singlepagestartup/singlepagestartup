@@ -13,6 +13,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -92,6 +93,7 @@ function createCheckout(name: string, remoteName = repositoryName): string {
 
   for (const file of [
     "tools/deployer/generate_secret.sh",
+    "tools/deployer/get_available_port.sh",
     "tools/deployer/get_env.sh",
     "apps/db/create_env.sh",
     "apps/db/create_application_role.sh",
@@ -256,6 +258,139 @@ describe("first administrator credentials in the local API environment", () => {
     expect(result.status).not.toBe(0);
     expect(existsSync(path.join(root, "apps/api/.env"))).toBe(false);
   });
+});
+
+/**
+ * BDD Scenario: Cloud bootstrap with existing or empty service storage.
+ * Given an operator with Docker Compose and no netcat installation
+ * When they start twice, with or without a request to import example data
+ * Then readiness and the application login precede migrations, and only a
+ * configured administrator receives an account.
+ */
+describe("local and Cloud startup", () => {
+  function prepare(name: string) {
+    const root = realpathSync(createCheckout(name));
+    rmSync(path.join(root, "apps/redis/.env"));
+    mkdirSync(path.join(root, "apps/llm"));
+    for (const file of [
+      "up.sh",
+      "apps/db/up.sh",
+      "apps/redis/up.sh",
+      "apps/redis/create_env.sh",
+      "apps/llm/up.sh",
+      "apps/llm/create_env.sh",
+    ]) {
+      copyFileSync(path.join(repositoryRoot, file), path.join(root, file));
+    }
+    const script = (name: string, body: string) =>
+      writeFileSync(path.join(root, name), "#!/bin/bash\n" + body + "\n", {
+        mode: 0o755,
+      });
+    script(
+      "create_env.sh",
+      "./apps/db/create_env.sh && ./apps/redis/create_env.sh",
+    );
+    script("nc", "echo 'unexpected netcat call' >> \"$TRACE\"; exit 1");
+    script(
+      "docker",
+      [
+        'echo "$PWD $*" >> "$TRACE"',
+        'if [[ "$*" == *"$FAIL_AT"* ]]; then exit 13; fi',
+      ].join("\n"),
+    );
+    script("npx", 'echo "$*" >> "$TRACE"');
+    script("apps/api/create_rbac_subject.sh", 'echo administrator >> "$TRACE"');
+    const credentials = path.join(root, "apps/api/.env");
+    writeFileSync(credentials, "");
+    const trace = path.join(root, "commands");
+    return {
+      root,
+      credentials,
+      start(env: Record<string, string> = {}) {
+        writeFileSync(trace, "");
+        const result = runShell(root, "./up.sh", {
+          PATH: root + path.delimiter + process.env["PATH"],
+          TRACE: trace,
+          FAIL_AT: "never",
+          ...env,
+        });
+        return {
+          status: result.status,
+          commands: readFileSync(trace, "utf8")
+            .replaceAll(root + "/", "")
+            .trim()
+            .split("\n"),
+        };
+      },
+    };
+  }
+
+  const startup = [
+    "apps/db compose up -d --wait",
+    "apps/db compose exec -T db /docker-entrypoint-initdb.d/create_application_role.sh --check-login",
+    "apps/redis compose up -d --wait",
+  ];
+
+  test("imports once without an administrator and preserves both environments on restart", () => {
+    const { root, start } = prepare("seed-without-admin");
+    expect(start({ RUN_SEED: "true" })).toEqual({
+      status: 0,
+      commands: [...startup, "nx run api:db:migrate", "nx run api:db:seed"],
+    });
+    const db = path.join(root, "apps/db/.env");
+    const redis = path.join(root, "apps/redis/.env");
+    const files = [db, redis].map((file) => readEnv(file));
+    expect(files[0]["POSTGRES_DATA_SOURCE"]).toBe("pgdata");
+    expect(files[1]["REDIS_DATA_SOURCE"]).toBe("redisdata");
+    expect(start()).toEqual({
+      status: 0,
+      commands: [...startup, "nx run api:db:migrate"],
+    });
+    expect([db, redis].map((file) => readEnv(file))).toEqual(files);
+  });
+
+  test("keeps local data directories, builds the optional LLM and seeds once before admin setup", () => {
+    const { root, credentials, start } = prepare("existing-data");
+    mkdirSync(path.join(root, "apps/db/db_data"));
+    mkdirSync(path.join(root, "apps/redis/redis_data"));
+    writeFileSync(
+      credentials,
+      "RBAC_SUBJECT_IDENTITY_EMAIL=owner@example.test\nRBAC_SUBJECT_IDENTITY_PASSWORD=test\n",
+    );
+    const run = () => start({ START_LLM: "true", RUN_SEED: "true" });
+    expect(run()).toEqual({
+      status: 0,
+      commands: [
+        ...startup,
+        "apps/llm compose up -d --build",
+        "nx run api:db:migrate",
+        "nx run api:db:seed",
+        "administrator",
+      ],
+    });
+    expect(
+      readEnv(path.join(root, "apps/db/.env"))["POSTGRES_DATA_SOURCE"],
+    ).toBeUndefined();
+    expect(
+      readEnv(path.join(root, "apps/redis/.env"))["REDIS_DATA_SOURCE"],
+    ).toBeUndefined();
+    expect(start({ START_LLM: "true" }).commands.slice(-2)).toEqual([
+      "nx run api:db:seed",
+      "administrator",
+    ]);
+  });
+
+  test.each(["--wait", "--check-login"])(
+    "stops before migrations when %s fails",
+    (step) => {
+      const { start } = prepare("failed-" + step);
+      const result = start({ FAIL_AT: step, RUN_SEED: "true" });
+      expect(result.status).toBe(13);
+      expect(result.commands).toEqual(
+        startup.slice(0, step === "--wait" ? 1 : 2),
+      );
+    },
+  );
 });
 
 describe("a checkout bootstrapped before the application role", () => {

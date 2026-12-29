@@ -12,15 +12,7 @@ LOG_FILE="$STATE_DIR/ollama.log"
 OLLAMA_MODELS_PATH=""
 OLLAMA_BIN="${OLLAMA_BIN:-}"
 
-get_available_port() {
-  START=$1
-
-  while nc -z localhost "$START"; do
-    START=$((START + 1))
-  done
-
-  echo "$START"
-}
+. ../../tools/deployer/get_available_port.sh
 
 upsert_env() {
   local key="$1"
@@ -153,7 +145,7 @@ ensure_free_project_port() {
     return 0
   fi
 
-  if nc -z localhost "$OLLAMA_PORT" >/dev/null 2>&1; then
+  if is_local_port_open "$OLLAMA_PORT"; then
     local next_port
     next_port="$(get_available_port "$((OLLAMA_PORT + 1))")"
 

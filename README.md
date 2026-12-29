@@ -43,7 +43,7 @@ in `*.example` files. `up.sh` and ENV creation leave client connections alone.
 
 Configure your project's `MCP_SERVICE_NAME` and `DOMAIN` in
 `tools/deployer/.env`; `MCP_SERVICE_SUBDOMAIN` defaults to `mcp`. Then generate
-a local connection explicitly for the chosen client with Bun 1.4.4:
+a local connection explicitly for the chosen client with Bun 1.5.0:
 
 ```bash
 npm run mcp:clients:generate -- --client codex
@@ -609,8 +609,8 @@ If no specific pattern is matched, the error will be classified as a generic Int
 ### Prerequisites
 
 - Node.js 24.15 or later in the 24.x line, with npm 11 or 12
-- Bun 1.4.4
-- Docker and Docker Compose
+- Bun 1.5.0
+- Docker with the Compose plugin and support for `docker compose up --wait`
 - Bash for the installation scripts
 
 ### 1. Installing Dependencies
@@ -642,10 +642,25 @@ before the first run. Existing files take precedence.
 ./up.sh
 ```
 
-With a configured pair, this command also runs `api:db:seed` and
-[ensures administrator access](apps/api/README.md#creating-an-administrator).
-With both fields empty it stops after migrations. To load initial data
-without an administrator, run `npx nx run api:db:seed` separately.
+Setup waits for PostgreSQL and Redis and verifies the PostgreSQL application
+login before migration. With both administrator fields empty, use
+`RUN_SEED=true ./up.sh` for the first start in Codex Cloud or locally. This
+imports the repository data without creating an account. For later starts
+use `./up.sh` to run migrations only. With a configured pair, either command
+runs the seed once and [ensures administrator access](apps/api/README.md#creating-an-administrator).
+
+Fresh configurations use Docker volumes `pgdata` and `redisdata`, including
+on rootless Docker. Existing environments without a storage setting still use
+`apps/db/db_data` and `apps/redis/redis_data`. The generator preserves those
+directories if it finds them. To reuse existing volumes set
+`POSTGRES_DATA_SOURCE` in `apps/db/.env` and `REDIS_DATA_SOURCE` in
+`apps/redis/.env` to the corresponding source. Keep the Compose project name.
+Back up and transfer existing data before changing storage. A new volume
+starts empty. The PostgreSQL initialization script stays mounted read-only.
+
+Adminer is optional. Run `(cd apps/db && docker compose --profile adminer up -d)`
+only when its configured port is available. The default start leaves port
+8080 free for the Cloud environment.
 
 ### 4. Check the configured account
 
@@ -760,7 +775,7 @@ scenarios and report the results, including any that could not run.
 
 ### First administrator on a fresh installation
 
-With both administrator fields empty, run `./up.sh` and `npx nx run api:db:seed`. Run
+With both administrator fields empty, run `RUN_SEED=true ./up.sh`. Run
 `npm run test:framework:first-admin` **before** creating any accounts or
 opening Host. The [BDD scenario](tools/testing/first-administrator.test.ts)
 requires the local PostgreSQL and Redis configuration in `apps/api/.env`.

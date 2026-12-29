@@ -96,7 +96,7 @@ MCP image does not generate the bundle.
 
 `up.sh` and root `create_env.sh` do not generate client connections. Developers
 configure them explicitly after setting their own MCP endpoint. Client
-generation runs on Bun 1.4.4 without installing dependencies or logging in.
+generation runs on Bun 1.5.0 without installing dependencies or logging in.
 
 Use `MCP_CLIENT_OPENCODE_VERSION=auto` to preserve the project's existing
 OpenCode format. A new configuration uses the installed client's version, or
@@ -587,9 +587,11 @@ project that syncs and redeploys still runs on the old values. **The values have
 to be rotated by hand.**
 
 On a developer checkout whose data is disposable: stop the `apps/db` and
-`apps/redis` stacks, move aside `apps/api/.env`, `apps/db/.env`,
-`apps/redis/.env`, `apps/mcp/.env` and `apps/telegram/.env`, remove
-`apps/db/db_data` and `apps/redis/redis_data`, then run `./create_env.sh`.
+`apps/redis` stacks. Check their active mounts before moving aside
+`apps/api/.env`, `apps/db/.env`, `apps/redis/.env`, `apps/mcp/.env` and
+`apps/telegram/.env`. For a clean start use empty storage for both services
+and run `./create_env.sh`. Reusing an existing PostgreSQL volume keeps its
+original login credentials. See [local storage](../../README.md#3-start-postgresql-and-redis-and-run-migrations).
 Set an administrator email you control and an initial password in
 `apps/api/.env`. Run `./up.sh` from the repository root and start the API. The command writes the account before the first HTTP request.
 Copy the administrator password from

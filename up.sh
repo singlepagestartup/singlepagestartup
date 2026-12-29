@@ -40,7 +40,9 @@ else
   echo "Skipping apps/llm startup. Run START_LLM=true ./up.sh or apps/llm/up.sh to start the local LLM gateway."
 fi
 npx nx run api:db:migrate
-if [ "$admin_config" = configured ]; then
+if [ "${RUN_SEED:-false}" = true ] || [ "$admin_config" = configured ]; then
   npx nx run api:db:seed
+fi
+if [ "$admin_config" = configured ]; then
   ./apps/api/create_rbac_subject.sh
 fi

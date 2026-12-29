@@ -354,7 +354,7 @@ docker run --rm --read-only --tmpfs /tmp \
   --env SPS_TEST_PUBLIC_IP=93.184.215.2 \
   --env SPS_TEST_CERTIFICATES=/certificates \
   --env NODE_EXTRA_CA_CERTS=/certificates/cert.pem \
-  oven/bun:1.4.4 bun test --no-env-file tools/dev/outbound-url.test.ts
+  oven/bun:1.5.0 bun test --no-env-file tools/dev/outbound-url.test.ts
 ```
 
 The fixture adds its generated CA to the trust store for this container run.

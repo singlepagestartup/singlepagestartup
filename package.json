@@ -336,7 +336,7 @@
   },
   "packageManager": "npm@12.2.2",
   "allowScripts": {
-    "bun@1.4.4": true,
+    "bun@1.5.0": true,
     "bcrypt@6.0.0": true,
     "esbuild@0.18.20": true,
     "esbuild@0.25.12": true,
