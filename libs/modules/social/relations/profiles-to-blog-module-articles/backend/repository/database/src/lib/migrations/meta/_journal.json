@@ -8,6 +8,13 @@
       "when": 1791057733936,
       "tag": "0000_burly_drax",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151252246,
+      "tag": "0001_strong_captain_midlands",
+      "breakpoints": true
     }
   ]
 }

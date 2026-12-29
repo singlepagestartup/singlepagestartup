@@ -1,3 +1,4 @@
+import { observeRead } from "../../../../../../../../../../../../../tools/testing/consistency-read";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { KV_PROVIDER } from "@sps/shared-utils";
@@ -157,26 +158,21 @@ it("recovers a message decision from its original Social input independently of 
               origin: true,
             },
           });
+          expect(await service.messageLinks.forSource(source)).toEqual([
+            { executionId: check.id },
+          ]);
+          expect(await service.messageLinks.forSource(output.id)).toEqual([]);
+          expect(await service.messageLinks.hasPublishedOutput(source)).toBe(
+            false,
+          );
+          expect(await service.messageLinks.hasPublishedOutput(event.id)).toBe(
+            true,
+          );
           expect(
-            await service.messageLinks.repository.forSource(source),
-          ).toEqual([{ executionId: check.id }]);
-          expect(
-            await service.messageLinks.repository.forSource(output.id),
-          ).toEqual([]);
-          expect(
-            await service.messageLinks.repository.hasPublishedOutput(source),
-          ).toBe(false);
-          expect(
-            await service.messageLinks.repository.hasPublishedOutput(event.id),
+            await service.messageLinks.hasPublishedOutput(event.id, task.id),
           ).toBe(true);
           expect(
-            await service.messageLinks.repository.hasPublishedOutput(
-              event.id,
-              task.id,
-            ),
-          ).toBe(true);
-          expect(
-            await service.messageLinks.repository.hasPublishedOutput(
+            await service.messageLinks.hasPublishedOutput(
               event.id,
               randomUUID(),
             ),
@@ -193,11 +189,9 @@ it("recovers a message decision from its original Social input independently of 
             assignmentRevision: 1,
             publicationId: base.publicationId,
           };
+          expect(await service.stageLinks.acceptedWork(accepted)).toBe(true);
           expect(
-            await service.stageLinks.repository.acceptedWork(accepted),
-          ).toBe(true);
-          expect(
-            await service.stageLinks.repository.acceptedWork({
+            await service.stageLinks.acceptedWork({
               ...accepted,
               assigneeId: buyer.id,
             }),
@@ -216,22 +210,30 @@ it("recovers a message decision from its original Social input independently of 
               assignmentRevision: 1,
             },
           ]);
-          expect(
-            await service.stageLinks.repository.hasTerminalMessageWork(source),
-          ).toBe(false);
+          expect(await service.stageLinks.hasTerminalMessageWork(source)).toBe(
+            false,
+          );
           await tx
             .update(Execution)
             .set({ stepKey: "reply" })
             .where(eq(Execution.id, check.id));
-          expect(
-            await service.stageLinks.repository.hasTerminalMessageWork(source),
-          ).toBe(true);
-          expect(
-            await service.repository.hasUnfinishedOrReplyExecution(
-              source,
-              source,
-            ),
-          ).toBe(true);
+          expect(await service.stageLinks.hasTerminalMessageWork(source)).toBe(
+            true,
+          );
+          const pendingReply = () =>
+            service.hasUnfinishedOrReplyExecution(source, source);
+          const read = await observeRead(tx, pendingReply);
+          expect(read.value).toBe(true);
+          // A technical stage event moves this reply out of the ordinary
+          // message flow. A reader must notice the change even though the
+          // event and the original message have different IDs.
+          await service.stageLinks.link({
+            executionId: check.id,
+            crmModuleTaskStageId: current.id,
+            crmModuleTaskStageEventId: event.id,
+          });
+          expect(await pendingReply()).toBe(false);
+          expect(await read.stale()).toBe(true);
           expect(
             await tx
               .select({ id: TaskStage.id })

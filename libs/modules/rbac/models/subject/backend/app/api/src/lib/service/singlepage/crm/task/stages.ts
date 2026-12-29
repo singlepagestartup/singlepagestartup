@@ -88,9 +88,10 @@ export class Service extends StageState {
       }),
     );
     const contexts = new Map(
-      (ids.length ? await this.owner().stageContexts(ids) : []).map(
-        (context) => [context.id, context],
-      ),
+      (ids.length ? await this.stageContexts(ids) : []).map((context) => [
+        context.id,
+        context,
+      ]),
     );
     return rows.map(({ externalCause, ...row }) => {
       const context = contexts.get(row.id);
@@ -234,7 +235,7 @@ export class Service extends StageState {
         ?.replyAction?.(id);
       await onFinish(actionId);
     };
-    return this.owner().finishPending(
+    return this.finishPendingEvent(
       id,
       finish,
       beforeFinish &&
@@ -256,7 +257,7 @@ export class Service extends StageState {
 
   async hasCompletedWorkReply(taskId: string, requestId: string) {
     const messages = this.appAssembly.getOrCreate(createExecutionMessages);
-    if (await messages.repository.hasPublishedOutput(requestId, taskId)) {
+    if (await messages.hasPublishedOutput(requestId, taskId)) {
       return true;
     }
     return this.owner().hasCompletedWorkReply(taskId, requestId);
@@ -292,10 +293,6 @@ export class Service extends StageState {
   async page(taskId: string, input: IPageInput) {
     const page = await this.owner().page(taskId, input);
     return { ...page, items: await this.projectReferences(page.items) };
-  }
-
-  visitedStageIds(taskId: string, revision: number) {
-    return this.owner().visitedStageIds(taskId, revision);
   }
 
   async qualifyingEvidence(

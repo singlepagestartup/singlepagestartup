@@ -1,0 +1,1 @@
+ALTER TABLE "sl_ms_to_ke_me_sources" ADD COLUMN "deleted_at" timestamp (3) with time zone;

@@ -15,17 +15,17 @@ jest.mock("@sps/social/models/profile/frontend/component", () => ({
 jest.mock("../../StoreSection", () => ({
   StoreSection: ({ children }) =>
     children({
-      access: { subjectId: "subject", store: { canManageCatalog: true } },
+      access: { subjectId: "subject", store: { variants: ["owner"] } },
     }),
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    storeCatalogDirectories: {
-      useList: (props) => mockList(props),
-      useDetail: (props) => mockDetail(props),
-      useUpdate: () => ({ mutateAsync: mockSave }),
-      useCreate: () => ({ reset: jest.fn() }),
-    },
+    ecommerceModuleStoreFindByIdDirectoryFind: (props) => mockList(props),
+    ecommerceModuleStoreFindByIdDirectoryFindById: (props) => mockDetail(props),
+    ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate: () => ({
+      mutateAsync: mockSave,
+    }),
+    ecommerceModuleStoreFindByIdDirectoryCreate: () => ({ reset: jest.fn() }),
   },
 }));
 jest.mock(

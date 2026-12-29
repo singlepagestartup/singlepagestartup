@@ -11,7 +11,8 @@ import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import type {
   ICrmWorkspaceTaskDetail,
-  TCrmWorkspaceCommand,
+  IStoreAssignInput,
+  IStoreFulfillInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Field } from "../../../../../subject-me-crm-module-store-workspace/Fields";
 import {
@@ -34,16 +35,9 @@ interface ITaskOverviewProps {
   moveAction?: ReactNode;
   commandPending?: boolean;
   language: string;
-  onAssign: (
-    input: Extract<TCrmWorkspaceCommand, { kind: "assign" }>["assignment"],
-  ) => Promise<unknown>;
-  onFulfill: (fulfillment: IFulfillmentCommand) => Promise<unknown>;
+  onAssign: (input: IStoreAssignInput) => Promise<unknown>;
+  onFulfill: (fulfillment: IStoreFulfillInput) => Promise<unknown>;
 }
-
-type IFulfillmentCommand = Extract<
-  TCrmWorkspaceCommand,
-  { kind: "fulfill" }
->["fulfillment"];
 
 type TStageState =
   | "pending"
@@ -461,7 +455,7 @@ function FulfillmentForm({
   const [error, setError] = useState("");
   const operation = useRef<{ value: string; key: string } | null>(null);
   const ru = language === "ru";
-  let stage: IFulfillmentCommand["stage"];
+  let stage: IStoreFulfillInput["stage"];
   let label: string;
   let field: string | undefined;
   switch (order.fulfillment?.state) {

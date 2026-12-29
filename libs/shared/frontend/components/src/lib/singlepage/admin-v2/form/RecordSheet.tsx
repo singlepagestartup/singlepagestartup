@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import {
-  Sheet,
   SheetContent,
   SheetTitle,
   SheetDescription,
 } from "@sps/shared-ui-shadcn";
+import { FormDialog } from "../../admin/form/FormDialog";
 
 interface IRecordSheetProps {
   children: ReactNode;
@@ -28,7 +28,8 @@ export function RecordSheet({
 }: IRecordSheetProps & CloseAction) {
   const router = useRouter();
   return (
-    <Sheet
+    <FormDialog
+      sheet
       open
       onOpenChange={(open) => {
         if (!open) {
@@ -45,6 +46,6 @@ export function RecordSheet({
         <SheetDescription className="sr-only">{description}</SheetDescription>
         {children}
       </SheetContent>
-    </Sheet>
+    </FormDialog>
   );
 }

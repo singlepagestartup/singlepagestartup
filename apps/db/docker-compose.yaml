@@ -1,5 +1,3 @@
-version: "3.7"
-
 services:
   db:
     extends:
@@ -11,6 +9,7 @@ services:
       - db_network
 
   adminer:
+    profiles: [adminer]
     extends:
       file: ./docker-compose.adminer.yaml
       service: adminer
@@ -18,6 +17,9 @@ services:
       - ./.env
     networks:
       - db_network
+
+volumes:
+  pgdata:
 
 networks:
   db_network:

@@ -4,7 +4,7 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/chat/backend/repository/database";
 import { Context, Next } from "hono";
 import { Service } from "../../service";
-import { Handler as MessageFind } from "../startup/message/find";
+import { Handler as FindByIdMessageFind } from "../startup/message/find";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -17,13 +17,13 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "GET",
         path: "/:id/messages",
-        handler: this.messageFind,
+        handler: this.findByIdMessageFind,
       },
       ...this.httpRoutes,
     ]);
   }
 
-  async messageFind(c: Context, next: Next): Promise<Response> {
-    return new MessageFind(this.service).execute(c, next);
+  async findByIdMessageFind(c: Context, next: Next): Promise<Response> {
+    return new FindByIdMessageFind(this.service).execute(c, next);
   }
 }

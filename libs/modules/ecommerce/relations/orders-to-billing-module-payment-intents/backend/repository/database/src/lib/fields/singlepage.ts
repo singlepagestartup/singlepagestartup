@@ -108,4 +108,8 @@ export const fields = {
   purchaseSnapshot: pgCore
     .jsonb("purchase_snapshot")
     .$type<IAcceptedPurchaseTerms>(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

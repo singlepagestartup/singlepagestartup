@@ -1,4 +1,9 @@
+import { fileURLToPath } from "node:url";
 import bundleAnalyzer from "@next/bundle-analyzer";
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_SERVER,
+} from "next/constants.js";
 
 const API_SERVICE_URL = process.env.API_SERVICE_URL || "http://localhost:4000";
 const HOST_SERVICE_URL =
@@ -12,7 +17,15 @@ const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.BUNDLE_ANALYZER === "true",
 });
 
-function makeConfig() {
+export default function makeConfig(phase) {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_SERVER) {
+    const secret = process.env.HOST_SERVICE_REVALIDATION_SECRET;
+    if (!secret || /\s|^X{64}$/.test(secret)) {
+      throw new Error(
+        "Set HOST_SERVICE_REVALIDATION_SECRET to the same nonempty value without whitespace on API and Host.",
+      );
+    }
+  }
   const stripProtocol = (url) =>
     url.replace("https://", "").replace("http://", "");
 
@@ -45,6 +58,9 @@ function makeConfig() {
     // crawlers; metadata/page absence must be settled before streaming HTML.
     htmlLimitedBots: /.*/,
     deploymentId: process.env.NEXT_DEPLOYMENT_ID || undefined,
+    // Let the first visit after a day start a background refresh.
+    // A Consistency tag expiry still requires a fresh render immediately.
+    expireTime: 24 * 60 * 60 + 5 * 60,
     staticPageGenerationTimeout: 6000,
     images: {
       unoptimized: true,
@@ -96,6 +112,16 @@ function makeConfig() {
     },
     trailingSlash: false,
     webpack(config) {
+      config.module.rules.unshift({
+        test: /[\\/]frontend[\\/]component[\\/]src[\\/]lib[\\/]singlepage[\\/](?:variants\.ts|.+[\\/](?:client|ClientComponent)\.tsx)$/,
+        enforce: "pre",
+        loader: fileURLToPath(
+          new URL(
+            "../../tools/runtime/host-variant-loader.mjs",
+            import.meta.url,
+          ),
+        ),
+      });
       if (process.env.SPS_HOST_WEBPACK_CACHE === "false") config.cache = false;
       config.module.rules.push({
         test: /\.svg$/i,
@@ -134,5 +160,3 @@ function makeConfig() {
     logging: false,
   });
 }
-
-export default makeConfig();

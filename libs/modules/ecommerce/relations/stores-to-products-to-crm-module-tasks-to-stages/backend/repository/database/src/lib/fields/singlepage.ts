@@ -21,4 +21,5 @@ export const fields = {
     .uuid("ecommerce_module_stores_to_products_id")
     .notNull()
     .references(() => StoresToProductsLink.id, { onDelete: "cascade" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

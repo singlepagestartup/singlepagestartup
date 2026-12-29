@@ -37,7 +37,7 @@ it("filters a private support thread before paging the remaining discussions", a
         threadIdsForChat: async () => ["private-support"],
       },
     },
-    repository: { socialThreadActivity: async () => [] },
+    chatActivityRead: { socialThreadActivity: async () => [] },
     modules: {
       social: {
         chatsToThreads: { find },
@@ -45,7 +45,7 @@ it("filters a private support thread before paging the remaining discussions", a
           find: async ({ params }) =>
             params.filters.and[0].value.map((id: string) => ({ id })),
         },
-        chatsToCrmModuleTasks: { channels: async () => [] },
+        threadsToCrmModuleTasks: { channelBindings: async () => [] },
         threadsToEcommerceModuleProducts: { find: async () => [] },
       },
     },

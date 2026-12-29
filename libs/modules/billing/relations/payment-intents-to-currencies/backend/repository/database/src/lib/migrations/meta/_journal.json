@@ -8,6 +8,13 @@
       "when": 1737754253205,
       "tag": "0000_lively_vapor",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151206297,
+      "tag": "0001_smiling_electro",
+      "breakpoints": true
     }
   ]
 }

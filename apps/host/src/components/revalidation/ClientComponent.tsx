@@ -9,6 +9,7 @@ import {
   queryClient,
   queryConsistency,
   consistencyPrincipal,
+  resetSessionQueries,
 } from "@sps/shared-frontend-client-api";
 import {
   NEXT_PUBLIC_API_SERVICE_URL,
@@ -175,7 +176,7 @@ export function Component({ language = "en" }: { language?: string }) {
       cursor.current = "0";
       epoch.current = "";
       if (samePrincipal) void queryClient.invalidateQueries();
-      else void queryClient.resetQueries();
+      else void resetSessionQueries(queryClient);
       send.current({
         type: "subscribe",
         refs: [],

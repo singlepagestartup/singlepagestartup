@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { CONSISTENCY_RESPONSE_EVENT } from "@sps/shared-utils";
-import { queryConsistency } from ".";
+import { consistencyQueryKey, queryConsistency, resetSessionQueries } from ".";
 
 const metadata = (ref: string) => ({
   protocol: 1,
@@ -19,6 +19,50 @@ const response = (url: string, ref: string) =>
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
+
+/**
+ * BDD Scenario: a session changes before the previous UI unmounts.
+ * Given mounted readers for two tenants and a public reader, when a visitor
+ * switches tenant, only the new tenant and public reader may fetch again.
+ */
+it("clears stale private data while keeping public and current reads live", async () => {
+  const client = new QueryClient();
+  function observe(tenant?: string) {
+    if (tenant) {
+      const payload = btoa(JSON.stringify({ sub: "member", tenantId: tenant }));
+      document.cookie = `rbac.subject.jwt=e30.${payload}.test; path=/`;
+    }
+    let reads = 0;
+    const observer = new QueryObserver(client, {
+      queryKey: tenant
+        ? consistencyQueryKey("/api/private", undefined, "http://localhost")
+        : ["/api/public"],
+      queryFn: async () => ++reads,
+    });
+    const stop = observer.subscribe(() => {});
+    return {
+      stop,
+      data: () => observer.getCurrentResult().data,
+      reads: () => reads,
+    };
+  }
+  const shared = observe();
+  const previous = observe("one");
+  const current = observe("two");
+  try {
+    await flush();
+    expect(previous.data()).toBe(1);
+    await resetSessionQueries(client);
+    expect(previous.data()).toBeUndefined();
+    expect(previous.reads()).toBe(1);
+    expect(current.data()).toBe(2);
+    expect(shared.data()).toBe(2);
+  } finally {
+    document.cookie = "rbac.subject.jwt=; max-age=0; path=/";
+    for (const reader of [previous, current, shared]) reader.stop();
+    client.clear();
+  }
+});
 
 it("targets two of twenty active queries without refetching the other eighteen", async () => {
   const client = new QueryClient({

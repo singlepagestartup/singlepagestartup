@@ -262,13 +262,13 @@ export class Service {
         quotes.every((quote) => quote.currencyIds.includes(currencyId)),
       );
     }
-    const deposit = quotes.find((quote) => quote.walletDeposit);
+    const deposit = quotes.find((quote) => quote.productKind === "deposit");
     const depositWallets = deposit
       ? await new DepositWallets(
           service.module.subjectsToBillingModuleWallets,
           service.modules.billing,
           service.modules.ecommerce.storesToBillingModuleWallets,
-        ).eligible(props.subjectId, deposit.storeId, deposit.currencyId)
+        ).eligible(props.subjectId, deposit.storeId)
       : undefined;
     return {
       ...details,

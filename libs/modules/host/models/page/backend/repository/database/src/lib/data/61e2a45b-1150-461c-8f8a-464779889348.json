@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Transaction details",
+        "ru": "Данные операции"
+      }
+    }
+  },
+  "id": "61e2a45b-1150-461c-8f8a-464779889348",
+  "title": "Store | Transaction details",
+  "url": "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/transactions/[billing.transactions.id]",
+  "slug": "rbac-store-billing-transaction",
+  "description": "Transaction details",
+  "createdAt": "2026-12-29T08:54:54.686Z",
+  "updatedAt": "2026-12-29T08:54:54.686Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store | Transaction details"
+}

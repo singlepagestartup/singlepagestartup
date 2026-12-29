@@ -68,6 +68,8 @@ it("checks each Widget ID and current role through the Subject authorization con
       const second = await widget.create({ data: { variant: "default" } });
       const opened = widgetRoute + "/" + first.id;
       const closed = widgetRoute + "/" + second.id;
+      // The public reads are deliberate grants for these two test records.
+      await permission.ensureRecordReads([opened, closed]);
       expect(await check(opened)).toBe(200);
       expect(await check(closed)).toBe(200);
       expect(await check(closed + "?preview=1")).toBe(200);
@@ -134,9 +136,10 @@ it("checks each Widget ID and current role through the Subject authorization con
         [opened, closed],
         ["GET"],
       );
-      expect(remaining.permissions.map(({ id }) => id)).toEqual([
-        secondGrant.id,
-      ]);
+      expect(remaining.permissions.map(({ id }) => id).sort()).toEqual(
+        [firstGrant.id, secondGrant.id].sort(),
+      );
+      expect(await widget.findById({ id: first.id })).toBeFalsy();
       expect(await check(closed)).toBe(403);
       throw rollback;
     });

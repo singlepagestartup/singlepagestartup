@@ -10,10 +10,7 @@ export function Component(props: IComponentPropsExtended) {
       isServer={props.isServer}
       variant={props.variant}
     >
-      <ClientComponent
-        language={props.language}
-        socialModuleProfileId={props.socialModuleProfileId}
-      />
+      <ClientComponent language={props.language} />
     </Presentation>
   );
 }

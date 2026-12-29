@@ -1,13 +1,27 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository, type ISeedResult } from "@sps/shared-backend-api";
+import {
+  trackRepositoryRead,
+  DatabaseRepository,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { and, eq, inArray } from "drizzle-orm";
+
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async retainedForArticle(articleId: string) {
+    // A hidden article still owns its non-deleted placements.
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "articleId", method: "eq", value: articleId }],
+    });
+    return this.db
+      .select()
+      .from(Table)
+      .where(and(eq(Table.articleId, articleId), isNull(Table.deletedAt)));
+  }
+
   privatePlacements(articleId: string) {
     return this.find({
       params: {
@@ -16,7 +30,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             {
               column: "variant",
               method: "eq",
-              value: privateArticleWidgetPlacementVariant,
+              value: "private",
             },
             { column: "articleId", method: "eq", value: articleId },
           ],
@@ -54,37 +68,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  async deletePrivatePlacements(articleId: string, placementIds: string[]) {
-    if (placementIds.length === 0) {
-      return;
-    }
-    await this.db
-      .delete(Table)
+  async lockPrivatePlacements(articleId: string, placementIds: string[]) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "inArray", value: placementIds }],
+    });
+    return this.db
+      .select({ id: Table.id, widgetId: Table.websiteBuilderModuleWidgetId })
+      .from(Table)
       .where(
         and(
+          isNull(Table.deletedAt),
           eq(Table.articleId, articleId),
-          eq(Table.variant, privateArticleWidgetPlacementVariant),
+          eq(Table.variant, "private"),
           inArray(Table.id, placementIds),
         ),
-      );
-  }
-
-  async isExclusivePlacement(widgetId: string) {
-    const links = await this.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "websiteBuilderModuleWidgetId",
-              method: "eq",
-              value: widgetId,
-            },
-          ],
-        },
-        limit: 2,
-      },
-    });
-    return links.length === 1;
+      )
+      .orderBy(Table.websiteBuilderModuleWidgetId, Table.id)
+      .for("update");
   }
 
   createPrivatePlacement(
@@ -95,7 +95,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   ) {
     return this.insert({
       ...data,
-      variant: privateArticleWidgetPlacementVariant,
+      variant: "private",
     });
   }
 
@@ -113,15 +113,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
           {
             column: "variant",
             method: "eq",
-            value: privateArticleWidgetPlacementVariant,
+            value: "private",
           },
           { column: "articleId", method: "eq", value: props.articleId },
         ],
       },
     );
-  }
-
-  override seed(props?: { seeds: ISeedResult[] }) {
-    return this.inTransaction(() => super.seed(props));
   }
 }

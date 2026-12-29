@@ -2,7 +2,9 @@ import "reflect-metadata";
 import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/identity/backend/repository/database";
@@ -32,8 +34,22 @@ type TEmailEvidenceUpdate = Pick<
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async clearCode(id: string) {
+    await this.db.update(Table).set({ code: null }).where(eq(Table.id, id));
+  }
+
   protected override get readScope() {
     return eq(this.Table.usage, "inbound");
+  }
+
+  outboundProviderProjection(alias: string) {
+    return this.scopedProjection(
+      alias,
+      eq(this.Table.usage, "outbound_api"),
+      false,
+      null,
+      { id: this.Table.id },
+    ) as unknown as IReadProjection<{ id: string }>;
   }
 
   private get publicColumns() {
@@ -68,6 +84,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(table)
       .where(
         and(
+          activeRecord(table),
           this.readScope,
           inArray(table.provider, providers),
           id === undefined ? undefined : eq(table.id, id),
@@ -94,7 +111,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         hasSalt: sql<boolean>`coalesce(${table.salt} <> '', false)`,
       })
       .from(table)
-      .where(and(this.writeScope, eq(table.id, props.id)))
+      .where(and(activeRecord(table), this.writeScope, eq(table.id, props.id)))
       .for("update");
     return identity;
   }
@@ -111,7 +128,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [identity] = await this.db
       .update(this.Table)
       .set(data)
-      .where(and(this.writeScope, eq(this.Table.id, id)))
+      .where(
+        and(activeRecord(this.Table), this.writeScope, eq(this.Table.id, id)),
+      )
       .returning(this.publicColumns);
     return identity ? (this.selectSchema.parse(identity) as IModel) : null;
   }
@@ -127,7 +146,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
         hasCredential: sql<boolean>`coalesce(${table.password} <> '', false)`,
       })
       .from(table)
-      .where(and(eq(table.id, id), eq(table.usage, "outbound_api")));
+      .where(
+        and(
+          activeRecord(table),
+          eq(table.id, id),
+          eq(table.usage, "outbound_api"),
+        ),
+      );
     return identity;
   }
 
@@ -140,7 +165,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [identity] = await this.db
       .update(table)
       .set({ password: props.secret, updatedAt: props.updatedAt })
-      .where(and(eq(table.id, props.id), eq(table.usage, "outbound_api")))
+      .where(
+        and(
+          activeRecord(table),
+          eq(table.id, props.id),
+          eq(table.usage, "outbound_api"),
+        ),
+      )
       .returning({ id: table.id });
     return identity;
   }
@@ -153,7 +184,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [identity] = await this.db
       .select({ secret: table.password })
       .from(table)
-      .where(and(eq(table.id, id), eq(table.usage, "outbound_api")));
+      .where(
+        and(
+          activeRecord(table),
+          eq(table.id, id),
+          eq(table.usage, "outbound_api"),
+        ),
+      );
     return identity;
   }
 
@@ -176,6 +213,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(table)
       .where(
         and(
+          activeRecord(table),
           this.readScope,
           eq(table.provider, props.provider),
           props.field === "email"

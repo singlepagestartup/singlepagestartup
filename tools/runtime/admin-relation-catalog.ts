@@ -692,29 +692,32 @@ async function renderBindings(
   for (const entity of repositories) {
     const name = JSON.stringify(entity.name);
     const component = componentName(entity.name);
+    const inCatalog = catalog.some((source) => source.name === entity.name);
+    const scopedReader = standaloneScopedReaders.has(key(entity));
+    const tablePath =
+      inCatalog && !scopedReader && hasFrontendVariant(entity, "admin-v2-table")
+        ? `${module}/${entity.kind}s/${entity.name}/frontend/component`
+        : undefined;
     if (entity.kind === "model") {
       const path = modelFormPath(entity);
       if (path) {
-        imports.add(
-          `import { Component as ${component}Form } from "@sps/${path}";`,
-        );
+        const form = path === tablePath ? component : `${component}Form`;
+        imports.add(`import { Component as ${form} } from "@sps/${path}";`);
         helpers.add("modelForm");
         const sdk = await clientSdk(entity);
         const readOnly = typeof sdk.api?.update !== "function";
         forms.push(
-          `  ${name}: modelForm(${component}Form${readOnly ? ", { readOnly: true }" : ""}),`,
+          `  ${name}: modelForm(${form}${readOnly ? ", { readOnly: true }" : ""}),`,
         );
       }
     }
 
-    if (!catalog.some((source) => source.name === entity.name)) continue;
+    if (!inCatalog) continue;
     const tableOptions = hasOptions ? `relationOptions[${name}]` : "undefined";
-    const scopedReader = standaloneScopedReaders.has(key(entity));
-    if (!scopedReader && hasFrontendVariant(entity, "admin-v2-table")) {
+    if (tablePath) {
       helpers.add("relationTable");
-      const componentPath = `${module}/${entity.kind}s/${entity.name}/frontend/component`;
       imports.add(
-        `import { Component as ${component} } from "@sps/${componentPath}";`,
+        `import { Component as ${component} } from "@sps/${tablePath}";`,
       );
       const editable =
         entity.kind === "relation" && relationForms.get(key(entity)) !== false;

@@ -47,7 +47,7 @@ function DepositAmountInput(props: IQuantityInputProps) {
 }
 
 export function QuantityInput(props: IQuantityInputProps) {
-  if (props.walletDeposit) return <DepositAmountInput {...props} />;
+  if (props.isDeposit) return <DepositAmountInput {...props} />;
   const numeric = Number(props.value);
   const canStep = Number.isSafeInteger(props.max) && props.max >= props.min;
   const valid =

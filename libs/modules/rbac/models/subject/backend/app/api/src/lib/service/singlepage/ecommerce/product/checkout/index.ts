@@ -233,13 +233,13 @@ export class Service {
         }
       }
     }
-    if (quote.walletDeposit && product.type !== "one_off") {
+    if (quote.productKind === "deposit" && product.type !== "one_off") {
       throw new Error(
         "Configuration error. Wallet deposits require a one-off product",
       );
     }
     if (
-      quote.walletDeposit &&
+      quote.productKind === "deposit" &&
       !this.service.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
         data.provider,
       )
@@ -248,13 +248,14 @@ export class Service {
         "Validation error. Selected payment provider is unavailable for wallet deposits",
       );
     }
-    const depositWalletId = quote.walletDeposit
-      ? await new DepositWallets(
-          this.service.module.subjectsToBillingModuleWallets,
-          this.service.modules.billing,
-          this.service.modules.ecommerce.storesToBillingModuleWallets,
-        ).select(id, quote, data.depositWalletId)
-      : undefined;
+    const depositWalletId =
+      quote.productKind === "deposit"
+        ? await new DepositWallets(
+            this.service.module.subjectsToBillingModuleWallets,
+            this.service.modules.billing,
+            this.service.modules.ecommerce.storesToBillingModuleWallets,
+          ).select(id, quote, data.depositWalletId)
+        : undefined;
     const created = await this.service.ecommerceModuleOrderCreate({
       subjectId: id,
       productId,

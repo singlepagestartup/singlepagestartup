@@ -29,6 +29,13 @@
       "when": 1796338204414,
       "tag": "0003_magical_tomorrow_man",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798151227558,
+      "tag": "0004_omniscient_big_bertha",
+      "breakpoints": true
     }
   ]
 }

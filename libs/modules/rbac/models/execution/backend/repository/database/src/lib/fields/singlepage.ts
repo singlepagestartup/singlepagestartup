@@ -50,7 +50,7 @@ export interface IWorkResult {
 }
 
 export interface IWorkBudget {
-  scope: "task" | "stage";
+  scope: "task" | "stage" | "message";
   precision?: number;
   stageAmount?: string;
   taskAmount?: string;
@@ -81,7 +81,7 @@ export const fields = {
       | NonNullable<ReturnType<typeof workDecisionBody>>
     >(),
   publicationId: pg.uuid("publication_id"),
-  assignmentRevision: pg.integer("assignment_revision").notNull(),
+  assignmentRevision: pg.integer("assignment_revision"),
   capability: pg.text("capability").$type<IProviderCapability>().notNull(),
   currencyId: pg.uuid("currency_id").notNull(),
   providerConnectionId: pg.uuid("provider_connection_id"),
@@ -100,4 +100,5 @@ export const fields = {
   state: pg.text("state").$type<TExecutionState>().notNull(),
   result: pg.jsonb("result").$type<IWorkResult>(),
   providerRequestId: pg.text("provider_request_id"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

@@ -1,0 +1,10 @@
+{
+  "id": "c6fea3b4-286d-4700-9a2d-a2b9c6eaab5d",
+  "createdAt": "2026-12-28T00:12:40.500Z",
+  "updatedAt": "2026-12-28T00:12:40.500Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/customer-work/products/[ecommerce.products.id]/offers/[ecommerce.stores-to-products.id]/questions",
+  "deletedAt": null
+}

@@ -9,7 +9,6 @@ import { IModel } from "@sps/rbac/models/subject/sdk/model";
  * Only ordinary visitor subjects are cleaned up. Agent, hidden and every other
  * project-defined variant stays out of the candidate query.
  */
-export const ANONYMOUS_SUBJECT_VARIANT = "default";
 
 export interface IRetentionBlocker {
   reason: string;
@@ -20,7 +19,7 @@ export interface IRetentionBlocker {
 
 export interface IConstructorProps {
   find: (props?: any) => Promise<IModel[]>;
-  delete: (props: { id: string }) => Promise<any>;
+  delete: (props: { id: string }, candidate: IModel) => Promise<any>;
   blockers: IRetentionBlocker[];
 }
 
@@ -78,7 +77,7 @@ export class Service {
             {
               column: "variant",
               method: "eq",
-              value: ANONYMOUS_SUBJECT_VARIANT,
+              value: "default",
             },
             {
               column: "updatedAt",
@@ -121,7 +120,7 @@ export class Service {
       }
 
       try {
-        await this.delete({ id: candidate.id });
+        await this.delete({ id: candidate.id }, candidate);
 
         result.deleted += 1;
       } catch (error: any) {

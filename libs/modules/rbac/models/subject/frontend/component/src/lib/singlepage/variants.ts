@@ -6,6 +6,9 @@ import { Component as EcommerceModuleProductProfileDefault } from "./ecommerce-m
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
 import { Component as MeBlogModuleArticleCreateDefault } from "./me/blog-module/article/create-default";
 import { Component as MeAccount } from "./me/account";
+import { Component as MeEcommerceModuleStoreProductCount } from "./me/ecommerce-module/store/product-count";
+import { Component as MeEcommerceModuleStoreOrderCount } from "./me/ecommerce-module/store/order-count";
+import { Component as MeEcommerceModuleStoreCrmModuleTaskCount } from "./me/ecommerce-module/store/crm-module/task-count";
 import { Component as SocialModuleProfileFind } from "./social-module/profile/find";
 import { Component as MeBlogModuleArticlePrivateContentDefault } from "./me/blog-module/article/private-content-default";
 import { Component as MeEcommerceModuleProductCartRowDefault } from "./me/ecommerce-module/product/cart-row-default";
@@ -17,6 +20,7 @@ import { Component as MeCrmModuleFormRequestCreate } from "./me/crm-module/form/
 import { Component as MeSocialModuleProfileChatOverviewDefault } from "./me/social-module/profile/chat/overview-default";
 import { Component as MeAuthenticationDefault } from "./me/authentication/default";
 import { Component as MeEcommerceModuleCartDefault } from "./me/ecommerce-module/cart-default";
+import { Component as MeEcommerceModuleStoreProductCreate } from "./me/ecommerce-module/store/product-create";
 import { Component as MeEcommerceModuleProductCheckoutDefault } from "./me/ecommerce-module/product/checkout-default";
 import { Component as MeEcommerceModuleProductCartDefault } from "./me/ecommerce-module/product/cart-default";
 import { Component as MeEcommerceModuleOrderListCheckoutDefault } from "./me/ecommerce-module/order/list/checkout-default";
@@ -90,6 +94,10 @@ export const variants = {
   hidden: Hidden,
   "me-blog-module-article-create-default": MeBlogModuleArticleCreateDefault,
   "me-account": MeAccount,
+  "me-ecommerce-module-store-product-count": MeEcommerceModuleStoreProductCount,
+  "me-ecommerce-module-store-order-count": MeEcommerceModuleStoreOrderCount,
+  "me-ecommerce-module-store-crm-module-task-count":
+    MeEcommerceModuleStoreCrmModuleTaskCount,
   "social-module-profile-find": SocialModuleProfileFind,
   "me-blog-module-article-private-content-default":
     MeBlogModuleArticlePrivateContentDefault,
@@ -107,6 +115,8 @@ export const variants = {
     MeSocialModuleProfileChatOverviewDefault,
   "me-authentication-default": MeAuthenticationDefault,
   "me-ecommerce-module-cart-default": MeEcommerceModuleCartDefault,
+  "me-ecommerce-module-store-product-create":
+    MeEcommerceModuleStoreProductCreate,
   "me-ecommerce-module-product-checkout-default":
     MeEcommerceModuleProductCheckoutDefault,
   "me-ecommerce-module-product-cart-default":

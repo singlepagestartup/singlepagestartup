@@ -1,4 +1,10 @@
-/** Real PostgreSQL transactions; the tariff adapter returns deterministic quotes. */
+/**
+ * BDD Suite: selecting a SKU and its services in an open order.
+ * Given two SKUs in one store and services from a contractor
+ * When a buyer changes a selection, using deterministic tariff responses
+ * Then PostgreSQL keeps each order independent and rolls back incomplete changes.
+ */
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { sign } from "hono/jwt";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
@@ -47,7 +53,7 @@ async function fixture() {
   const subject = await subjects.insert({
     slug: `issue414-selection-${suffix}`,
   });
-  cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
+  cleanup.push(() => purgeFixture(subjects, subject.id));
   const paths = {
     product: "@sps/ecommerce/models/product",
     store: "@sps/ecommerce/models/store",
@@ -85,9 +91,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const record = await create(props);
       cleanup.push(async () => {
-        if (await repository.findFirstByField("id", record.id)) {
-          await repository.deleteFirstByField("id", record.id);
-        }
+        await purgeFixture(repository, record.id);
       });
       return record;
     };
@@ -110,28 +114,29 @@ async function fixture() {
   const assembly = await services.product.create({
     data: { slug: `assembly-${suffix}`, kind: "service" },
   });
-  const stores = await Promise.all(
-    ["a", "b"].map((seller) =>
-      services.store.create({ data: { slug: `seller-${seller}-${suffix}` } }),
-    ),
-  );
+  const store = await services.store.create({
+    data: { slug: `retail-${suffix}` },
+  });
+  const contractor = await services.store.create({
+    data: { slug: `contractor-${suffix}` },
+  });
   const currency = await services.currency.create({
     data: { slug: `currency-${suffix}`, title: "Fixture RUB", symbol: "₽" },
   });
   const offers: any[][] = [];
-  for (let seller = 0; seller < 2; seller += 1) {
+  for (let option = 0; option < 2; option += 1) {
     offers.push([]);
     for (const [role, item] of [
       ["product", product],
       ["delivery", delivery],
       ["assembly", assembly],
     ] as const) {
-      offers[seller].push(
+      offers[option].push(
         await services.offer.create({
           data: {
-            sku: `${role}-${seller}-${suffix}`,
+            sku: `${role}-${option}-${suffix}`,
             productId: item.id,
-            storeId: stores[seller].id,
+            storeId: role === "product" ? store.id : contractor.id,
             configurationKey: "oak-120",
           },
         }),
@@ -145,15 +150,15 @@ async function fixture() {
   let sharedServices = false;
   let pickup = false;
   services.offer.quote = jest.fn(async (input: any) => {
-    const seller = offers.findIndex((set) => set[0].id === input.offerId);
-    const set = offers[seller];
-    const prices = seller === 0 ? [5000, 1000, 2000] : [5400, 500, 1500];
+    const option = offers.findIndex((set) => set[0].id === input.offerId);
+    const set = offers[option];
+    const prices = option === 0 ? [5000, 1000, 2000] : [5400, 500, 1500];
     const charges = [
       {
         offerId: input.offerId,
         productId: product.id,
-        storeId: stores[seller].id,
-        providerStoreId: stores[seller].id,
+        storeId: store.id,
+        providerStoreId: store.id,
         role: "product",
         recurrence: "each",
         quantity: input.quantity,
@@ -195,7 +200,7 @@ async function fixture() {
     return {
       ...input,
       productId: product.id,
-      storeId: stores[seller].id,
+      storeId: store.id,
       amount: String(
         charges.reduce((sum, charge) => sum + Number(charge.amount), 0),
       ),
@@ -284,7 +289,7 @@ async function fixture() {
       },
     });
     await services.storeLink.create({
-      data: { orderId: order.id, storeId: stores[0].id },
+      data: { orderId: order.id, storeId: store.id },
     });
     await services.currencyLink.create({
       data: { orderId: order.id, billingModuleCurrencyId: currency.id },
@@ -313,15 +318,15 @@ async function fixture() {
       ).toISOString(),
     };
   }
-  const selected = (seller = 0, quantity = 1) =>
+  const selected = (option = 0, quantity = 1) =>
     ({
-      offerId: offers[seller][0].id,
+      offerId: offers[option][0].id,
       quantity,
       currencyId: currency.id,
       destination: { address: "City address", region: "city" },
       services: [
-        { offerId: offers[seller][1].id, quantity: 1 },
-        { offerId: offers[seller][2].id, quantity: 1 },
+        { offerId: offers[option][1].id, quantity: 1 },
+        { offerId: offers[option][2].id, quantity: 1 },
       ],
     }) satisfies IEcommerceCartSelection;
   return {
@@ -330,7 +335,7 @@ async function fixture() {
     subjects,
     services,
     lineHierarchy: createLineHierarchy(appAssembly),
-    stores,
+    store,
     offers,
     currency,
     operation,
@@ -549,7 +554,7 @@ it.each(["preview", "save", "apply"] as const)(
   },
 );
 
-it("changes one seller atomically while a separate order retains its own address and offer", async () => {
+it("changes one SKU atomically while a separate order retains its own address and offer", async () => {
   const f = await fixture();
   const first = await f.order(1);
   const untouched = await f.order(1);
@@ -563,13 +568,13 @@ it("changes one seller atomically while a separate order retains its own address
   expect(primary.offerId).toBe(f.offers[1][0].id);
   expect(
     (await f.services.storeLink.find(f.byOrder(first.order.id)))[0].storeId,
-  ).toBe(f.stores[1].id);
+  ).toBe(f.store.id);
   expect(
     await f.services.line.findByIdSelection({ id: untouched.primary.id }),
   ).toEqual(untouched.primary);
 });
 
-it("clears stale pickup point data when changing the retail store and retains the independent line", async () => {
+it("clears stale pickup point data when changing the retail SKU and retains the independent line", async () => {
   const f = await fixture();
   f.pickup();
   const source = await f.order(1);
@@ -590,20 +595,20 @@ it("clears stale pickup point data when changing the retail store and retains th
     .operation()
     .execute({ subjectId: f.subject.id, orderId: source.order.id, data });
   expect(result.quotes[0].destination).toEqual({});
-  expect(result.quotes[0].storeId).toBe(f.stores[1].id);
+  expect(result.quotes[0].storeId).toBe(f.store.id);
   const saved = await f.services.line.findByIdSelection({ id: primary.id });
   expect(saved.offerId).toBe(f.offers[1][0].id);
   expect(saved.destination).toEqual({});
   expect(
     (await f.services.storeLink.find(f.byOrder(source.order.id)))[0].storeId,
-  ).toBe(f.stores[1].id);
+  ).toBe(f.store.id);
   expect(
     await f.services.line.findByIdSelection({ id: untouched.primary.id }),
   ).toEqual(untouched.primary);
   expect(primary.destination).toEqual(destination);
 });
 
-it("retains exact contractor service aliases on a seller change and persists the server default", async () => {
+it("retains exact contractor service aliases on a SKU change and persists the server default", async () => {
   const f = await fixture();
   f.sharedServices();
   const source = await f.order(1);
@@ -698,12 +703,14 @@ it("saves an older cart line and its default delivery through the standard selec
   ).toHaveLength(0);
 });
 
-it("rolls back a seller and service change when its store link fails", async () => {
+it("rolls back a SKU and service change when restoring a missing order-store link fails", async () => {
   const f = await fixture();
   const source = await f.order(1);
   const data = await f.preview(source, [f.selected(1)]);
+  const [link] = await f.services.storeLink.find(f.byOrder(source.order.id));
+  await f.services.storeLink.delete({ id: link.id });
   jest
-    .spyOn(f.services.storeLink, "update")
+    .spyOn(f.services.storeLink, "create")
     .mockRejectedValueOnce(new Error("fixture link failure"));
   await expect(
     f
@@ -862,7 +869,7 @@ it("merges the latest complete Product selection, retaining independent orders a
   const guest = await f.subjects.insert({
     slug: `issue414-guest-${randomUUID()}`,
   });
-  cleanup.push(() => f.subjects.deleteFirstByField("id", guest.id));
+  cleanup.push(() => purgeFixture(f.subjects, guest.id));
   const account = await f.order(1);
   const guestFirst = await f.order(1);
   const guestSecond = await f.order(1);
@@ -925,14 +932,21 @@ it("merges the latest complete Product selection, retaining independent orders a
       },
     },
   });
-  expect(
-    owners
-      .map(
-        (owner: { ecommerceModuleOrderId: string }) =>
-          owner.ecommerceModuleOrderId,
-      )
-      .sort(),
-  ).toEqual([guestFirst.order.id, guestSecond.order.id].sort());
+  // The archived cart keeps its owner link. Only active orders appear in the cart.
+  const ownedIds = owners.map(
+    (owner: { ecommerceModuleOrderId: string }) => owner.ecommerceModuleOrderId,
+  );
+  expect(ownedIds.sort()).toEqual(
+    [account.order.id, guestFirst.order.id, guestSecond.order.id].sort(),
+  );
+  const active = await f.services.order.find({
+    params: {
+      filters: { and: [{ column: "id", method: "inArray", value: ownedIds }] },
+    },
+  });
+  expect(active.map(({ id }: { id: string }) => id).sort()).toEqual(
+    [guestFirst.order.id, guestSecond.order.id].sort(),
+  );
   expect(await f.services.order.findById({ id: account.order.id })).toBeFalsy();
   for (const target of [guestFirst, guestSecond]) {
     const lines = await f.services.line.findSelection(

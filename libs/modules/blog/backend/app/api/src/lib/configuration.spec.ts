@@ -1,54 +1,26 @@
 /**
- * BDD Suite: public article widget snapshots.
- * Given public and private article placements
- * When a project imports the snapshots
- * Then each placement references an existing public widget.
+ * BDD Suite: article placements in repository JSON.
+ * Given an enabled article placement, when the project is imported,
+ * then its Widget has a matching record regardless of its variant.
  */
 import { Configuration as PlacementConfiguration } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/app/api/src/lib/configuration";
 import type { ISelectSchema as IPlacement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { readDump } from "@sps/shared-backend-api";
 import { Configuration as WidgetConfiguration } from "@sps/website-builder/models/widget/backend/app/api/src/lib/configuration";
 import type { ISelectSchema as IWidget } from "@sps/website-builder/models/widget/backend/repository/database";
-import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 
-describe("article widget snapshots", () => {
-  it("includes public records and skips protected variants during seed", () => {
-    const placement = new PlacementConfiguration().repository.seed;
-    const widget = new WidgetConfiguration().repository.seed;
+it("resolves every Article Widget placement to an exported widget", async () => {
+  const placement = new PlacementConfiguration().repository;
+  const widget = new WidgetConfiguration().repository;
+  const [placements, widgets] = await Promise.all([
+    readDump<IPlacement>(placement.dump.directory),
+    readDump<IWidget>(widget.dump.directory),
+  ]);
+  const widgetIds = new Set(widgets.map(({ id }) => id));
 
-    expect(placement.include?.({ variant: "default" })).toBe(true);
-    expect(
-      placement.include?.({ variant: privateArticleWidgetPlacementVariant }),
-    ).toBe(false);
-    expect(widget.include?.({ variant: "content-rich" })).toBe(true);
-    expect(widget.include?.({ variant: protectedTextWidgetVariant })).toBe(
-      false,
-    );
-  });
-
-  it("keeps Article Widget snapshots public and their Widget endpoints present", async () => {
-    const placement = new PlacementConfiguration().repository;
-    const widget = new WidgetConfiguration().repository;
-    const [placements, widgets] = await Promise.all([
-      readDump<IPlacement>(placement.dump.directory),
-      readDump<IWidget>(widget.dump.directory),
-    ]);
-    const widgetIds = new Set(widgets.map(({ id }) => id));
-
-    expect(
-      widgets
-        .filter(({ variant }) => variant === protectedTextWidgetVariant)
-        .map(({ id }) => id),
-    ).toEqual([]);
-    expect(
-      placements
-        .filter(
-          ({ variant, websiteBuilderModuleWidgetId }) =>
-            variant === privateArticleWidgetPlacementVariant ||
-            !widgetIds.has(websiteBuilderModuleWidgetId),
-        )
-        .map(({ id }) => id),
-    ).toEqual([]);
-  });
+  expect(
+    placements.filter(
+      (row) => !widgetIds.has(row.websiteBuilderModuleWidgetId),
+    ),
+  ).toEqual([]);
 });

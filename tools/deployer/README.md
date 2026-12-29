@@ -96,7 +96,7 @@ MCP image does not generate the bundle.
 
 `up.sh` and root `create_env.sh` do not generate client connections. Developers
 configure them explicitly after setting their own MCP endpoint. Client
-generation runs on Bun 1.4.4 without installing dependencies or logging in.
+generation runs on Bun 1.5.0 without installing dependencies or logging in.
 
 Use `MCP_CLIENT_OPENCODE_VERSION=auto` to preserve the project's existing
 OpenCode format. A new configuration uses the installed client's version, or
@@ -305,13 +305,11 @@ publishes the MCP hostname and HTTPS port. The public server card at
 
 ### DNSSEC for production discovery
 
-The initial MCP deployment and the production release workflow run the same
-Ansible playbook. To apply the DNS configuration from `tools/deployer/.env`
-without restarting any service, run `./mcp_dns_aid.sh present production` from
-`tools/deployer`. A full deployment reconciles withdrawals as well. A release
-skips discovery when the public URL is missing or points outside this
-installation. Releases never delete records or move an existing binding.
-Use the full MCP deployment to change the website hostname or MCP target.
+The MCP deployment manages discovery and DNSSEC. Image releases leave DNS
+unchanged. To apply the DNS configuration from `tools/deployer/.env` without
+restarting any service, run `./mcp_dns_aid.sh present production` from
+`tools/deployer`. Use the full MCP deployment to change the website hostname
+or MCP target or to withdraw a record.
 
 Publishing a local MCP endpoint enables Cloudflare signing for the entire
 production zone by default. Set `MCP_DNSSEC_ENABLED=false` before deployment
@@ -468,6 +466,19 @@ from stdin. Their arguments contain no credential values. Use a trusted
 controller account: root, Docker administrators and processes running as that
 account can still access deployment credentials.
 
+### Deploy repository JSON
+
+Run `npx nx run api:db:dump` on the publishing installation and review the
+changed repository `data/*.json` files before building the API image.
+The API seeds these files during startup. Each entity controls export with
+`repository.dump.active` and import with `repository.seed.active`.
+
+The export includes deleted rows, protected material and file metadata.
+Restrict Git access and registry access accordingly. Application permissions
+cannot protect readers of the JSON itself. Deliver uploaded objects through
+the project's file storage and back it up with the database. See the
+[transfer and rollback checks](../runtime/README.md#transferring-deletions).
+
 ### Local database dump
 
 Run `./apps/db/dump.sh` from the repository root to back up this checkout's
@@ -486,7 +497,9 @@ The archive contains application objects and data. The target bootstrap installs
 `vector`; backup and restore omit object grants. Reapply any project-specific
 access grants separately from reviewed configuration after recovery.
 
-A dump contains every table, identities and subjects included. The directory is
+A dump contains application data including identities and subjects. It preserves
+the diagnostics schema and excludes all rows in `sps_diagnostics`, including
+error events and delivery and cleanup checkpoints. The directory is
 `0700` and each dump `0600`, both owned by root, and the script also tightens
 dumps that an earlier version left readable. A new dump replaces nothing until
 `pg_dump` succeeds, and only then are dumps older than
@@ -514,6 +527,8 @@ Keep a copy off the database host for recovery after host loss. To restore:
 
 3. Check the exit status, a known row, sequence values and the application
    schema on the target. Start the API against it only after those checks.
+   Redeploy the API stack to restore the diagnostics delivery grant and start
+   the collector against the empty index. Review its coverage start time.
 
 The restore connects as the target application login. `pg_restore` ignores
 original ownership and grants, and rolls back the transaction on the first
@@ -572,9 +587,11 @@ project that syncs and redeploys still runs on the old values. **The values have
 to be rotated by hand.**
 
 On a developer checkout whose data is disposable: stop the `apps/db` and
-`apps/redis` stacks, move aside `apps/api/.env`, `apps/db/.env`,
-`apps/redis/.env`, `apps/mcp/.env` and `apps/telegram/.env`, remove
-`apps/db/db_data` and `apps/redis/redis_data`, then run `./create_env.sh`.
+`apps/redis` stacks. Check their active mounts before moving aside
+`apps/api/.env`, `apps/db/.env`, `apps/redis/.env`, `apps/mcp/.env` and
+`apps/telegram/.env`. For a clean start use empty storage for both services
+and run `./create_env.sh`. Reusing an existing PostgreSQL volume keeps its
+original login credentials. See [local storage](../../README.md#3-start-postgresql-and-redis-and-run-migrations).
 Set an administrator email you control and an initial password in
 `apps/api/.env`. Run `./up.sh` from the repository root and start the API. The command writes the account before the first HTTP request.
 Copy the administrator password from
@@ -761,8 +778,14 @@ API and Host share `HOST_SERVICE_REVALIDATION_SECRET`. The API sends it in
 `X-HOST-REVALIDATION-SECRET`. When Host rejects a request, Consistency leaves
 the batch pending and retries it.
 
-Configure both services before releasing the upgrade. Update the API and Host
-as part of the same rollout so their request format and credential match.
+The API and Host require this secret at startup. The deployer checks the
+shared setting before provisioning and the containers check it before API
+migrations or Host warmup. An empty value, whitespace or the example
+placeholder stops startup. The Host image build needs no secret.
+
+Configure both services before releasing the upgrade. Separate processes
+can validate their local settings only. After rotating the secret, verify
+that a page edit invalidates the cached document on each Host replica.
 
 1. Generate a value with `openssl rand -hex 32` for each environment.
 2. Set it as `HOST_SERVICE_REVALIDATION_SECRET` in `tools/deployer/.env` and
@@ -772,8 +795,11 @@ as part of the same rollout so their request format and credential match.
    workflow or `./api.sh up` and `./host.sh up` from `tools/deployer`.
    An image release alone does not add the variable to existing services.
 
-In an existing developer checkout, set the same value in `apps/api/.env`
-and `apps/host/.env.development.local`, then restart both services.
+On a new local installation, `./create_env.sh` generates the secret in
+`apps/api/.env` and copies it to `apps/host/.env.development.local`.
+On an existing checkout, keep the API value and run `./create_env.sh`
+to fill a missing Host entry. If the files disagree, align them manually.
+Restart both services after changing the value.
 
 ### Traefik log level
 
@@ -855,13 +881,67 @@ sudo journalctl -t "$tag" --since yesterday --no-pager -o cat |
   sort | uniq -c | sort -nr
 ```
 
+The versioned records feed **Settings → Logs** in Admin V2. Administrators
+can filter incidents by request and Subject ID and read counts and route
+summaries for this installation. [Private route grants](../../apps/api/README.md#admin-v2-diagnostics)
+also allow API access independently of panel access. The private index
+accepts events marked by either logger.
+It keeps their individual event IDs and occurrence times, and stores only
+the diagnostic projection. It excludes general stdout/stderr and the
+unversioned history from previous releases.
+
+Deploy the updated installation using the API playbook. It creates a separate
+Swarm service, `api_diagnostics`, in global mode on the API's manager nodes
+and provisions its database account after the API migrates the technical schema.
+The API image supplies `journalctl`. Only the collector mounts
+`/var/log/journal` and the node's machine ID, read-only. It runs as a
+non-root user with the host's numeric `systemd-journal` group, no added Linux
+capabilities, and a memory limit. The group ID must match on the manager nodes,
+and the deployment inventory must include the node running PostgreSQL.
+There is no Docker socket mount.
+
+If you tested the earlier PR with prefixed settings, rename the diagnostics
+variables by dropping the `SPS_` prefix. Keep the same source value in the API
+and collector so the retained events stay visible. Restart both together.
+The Docker journal label and the collector now use `DIAGNOSTICS_SOURCE`.
+
+`DIAGNOSTICS_SOURCE` defaults to an installation identifier derived from
+the API hostname. To keep the source stable when changing that hostname, set
+the existing identifier in the deployer's environment or Actions repository
+variable (`PREVIEW_DIAGNOSTICS_SOURCE` for preview). Each installation and
+environment must have its own value. Both `github.sh up PREVIEW` and
+`api.sh up PREVIEW` read only
+`PREVIEW_DIAGNOSTICS_SOURCE`. A blank value leaves an existing Actions
+variable unchanged. The deployment passes that value to the
+API, the Docker logging metadata and the collector. Source, service metadata
+and host identity are checked before parsing a record. The collector uses a
+dedicated Swarm secret and a PostgreSQL login limited to inserting events and
+reading/writing its own delivery checkpoint through row-level policies. The
+root-only copy of that secret is under `/root/.sps-diagnostics/` on the
+deployment manager. Keep that file protected and available for redeploys. The
+diagnostics database is connected on the internal network.
+
+The collector polls in batches of at most 100 journal entries per node.
+Storage and the stream cursor commit together. During a database outage the
+collector retries with a bounded delay, independently of API request handling.
+After a restart it resumes at the committed cursor. A missing cursor caused
+by journal rotation records a coverage gap and resumes from available history.
+Records more than 14 days old are excluded even on replay. The
+`diagnostics-purge-expired` Agent task physically removes expired rows in
+bounded batches. Verify delivery timestamps and coverage in the Admin V2
+summary and use the collector service's own fixed operational messages to
+diagnose a failure. A webhook that updates only the API task does not update
+its collector image. For a change to the diagnostics protocol or collector,
+run `./api.sh up` to update both services and provision their grant.
+
 The node administrator controls journal rotation, rate limiting and free space.
 `sudo journalctl --disk-usage` shows current usage;
 `sudo journalctl -t "$tag" --no-pager -o short-iso | head -1` shows the oldest
 available API entry. A seven-day query does not guarantee seven days of
 retention. Disk loss, rotation and journal rate limits can remove entries.
-For a fixed retention period or recovery after node loss, forward the
-allowlisted incident events to a private store with an explicit quota and TTL.
+The private Error log retains delivered events for up to 14 days. Node
+loss, journal rate limiting and a delivery outage longer than source retention
+can reduce its coverage.
 
 Telegram is optional. Set the four `BUG_SERVICE_*` entries in the deployer's
 `.env.example` in your local `.env`, or supply the corresponding repository
@@ -871,14 +951,51 @@ token private. A blocked network results in one delivery attempt, a local
 See [API diagnostics](../../apps/api/README.md#environment) for the precise
 per-process limits and the one allowed chat-migration retry.
 
-Only trusted server operators should have journal or Docker access. Both
-grant visibility beyond API incidents. For a future admin view, the narrowest
-option is read-only aggregates by route, status and time. For per-incident
-lookup, project only the allowlisted fields into a private store, enforce
-authenticated RBAC Subject plus a dedicated diagnostics permission and tenant
-scope, and audit access. Bound date ranges and pagination. Give the app
-neither the Docker socket nor access to host journals, shell commands or
-arbitrary file paths. Treat the request ID as a lookup key, never a credential.
+Only trusted server operators should have journal or Docker access. The
+administrator's read-only Error log uses the private index and bounded queries.
+The request ID is a lookup key. Downstream installations with a different
+logging driver must deliver the same versioned records through a separate
+collector with a persistent source cursor and the same projection and
+installation-scoped grant. Exclude both the private index and any temporary
+capture data from long-lived backups, and keep source retention under operator
+control. When rolling back, stop the collector, retain scheduled expiry until
+the remaining incidents have expired, and preserve the technical schema.
+
+#### Local file delivery without journald
+
+Set a unique `DIAGNOSTICS_SOURCE` in the API's development environment
+and in the separate collector process. Create a private temporary directory
+with `mktemp -d`. Set `DIAGNOSTICS_INPUT` to a file in that directory
+and keep the path stable while testing. From the repository root, start the API
+with its development command and direct its output to the safe capture writer:
+
+```bash
+(cd apps/api && bun run dev) 2>&1 | bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts capture "$DIAGNOSTICS_INPUT"
+```
+
+Capture only writes versioned records matching the source, rotates between complete
+lines at 16 MiB, and retains the current file and one predecessor.
+
+After applying the normal development migrations, provision the source's
+delivery login using `tools/deployer/api/create_diagnostics_role.sh` with
+the local PostgreSQL container ID, the role name `sps_diag_` followed by
+the first 48 hex characters of SHA-256 of `DIAGNOSTICS_SOURCE`, and the
+source itself as arguments. Pass a private file containing a 64-character
+random hexadecimal password over stdin. Configure the collector's
+`DIAGNOSTICS_DATABASE_HOST`, `DIAGNOSTICS_DATABASE_PORT`,
+`DIAGNOSTICS_DATABASE_NAME`, `DIAGNOSTICS_DATABASE_USERNAME`
+and `DIAGNOSTICS_DATABASE_PASSWORD_FILE` with that login and the
+connected development database. The default port is 5432. Set
+`DIAGNOSTICS_DATABASE_TLS=true` when the database requires verified TLS.
+Start the reader in another terminal:
+
+```bash
+bun --no-env-file --tsconfig-override=tsconfig.base.json tools/runtime/diagnostics-collector/index.ts file "$DIAGNOSTICS_INPUT" developer-stream
+```
+
+Use a new stream name for each separate capture input. Stop the capture writer
+and collector when testing is complete, then remove the private temporary
+input according to your local retention needs.
 
 ### Traefik access log and security headers
 
@@ -1442,6 +1559,14 @@ existing installation. Use step 5 to verify the rollout.
    verify that the authenticated cron request returns 204 and the configured
    Agent runs.
 
+For storefront or RBAC changes, check an existing offer on the restored
+installation and again after rollout. Open the storefront in a guest session,
+choose a currency and change the quantity or deposit amount. Check the total
+and stop before checkout. A quote can return HTTP 200 with an empty
+`currencyIds` array and a null `amount`. If that happens, check the
+[price and its links](../../libs/modules/ecommerce/relations/stores-to-products/README.md#checking-a-public-price)
+against the local IDs. Verify that restricted tariffs still require authorization.
+
 If migrations have changed the database and an image rollback cannot use the
 new schema, [restore the pre-upgrade backup](#nightly-database-dumps) into a
 separate PostgreSQL instance. Validate the restored schema and data. Switch to
@@ -1513,20 +1638,29 @@ API startup applies consistency infrastructure migrations before model and
 relation migrations, finishes seeding, and then starts the HTTP listener.
 A failed migration or seed stops startup. The API service health check probes
 its loopback `authentication/me` endpoint and requires a successful HTTP
-response; an unauthenticated request returns an empty session. The 30-minute
-startup allowance covers migrations. The probe sends `Cache-Control: no-store`
+response. The API stack template allows 30 minutes for startup. Compare that
+allowance with the measured migration and seed time on staging before rollout.
+The probe sends `Cache-Control: no-store`
 so cache-version lookups cannot stall the liveness request. Without credentials,
 the endpoint returns an empty session without querying subjects or identities.
 With `start-first` updates, Swarm retains the previous API task until the new
 task passes this check. Existing services must apply the API compose health
 check once before an image with synchronous migrations is rolled out.
 
-The API release job waits for its Swarm update and every target-image task to
-reach `running` before dependent service jobs can continue. It resolves the
-service and endpoint from the existing Portainer webhook; no separate service
-ID map is required. A paused update, rollback, missing health check or timeout
-fails the job and keeps dependent services on their previous images. Check the
-gate with `node --test tools/deployer/portainer/wait-service.test.mjs`.
+For production and preview, [the release workflow](../../.github/workflows/release.yml)
+builds and publishes the image, then sends independent Portainer webhooks for
+API, Host, LLM, MCP and Telegram. Each POST carries the published tag and
+manifest digest. Each job ends when its HTTP request finishes, with a timeout
+of 40 seconds. A failed request fails that job. The other requests can still
+run.
+
+Swarm pulls the image and manages startup, health checks and replacement.
+GitHub Actions reports webhook delivery. Verify the running versions and
+service health separately using [step 5 of the upgrade procedure](#upgrade-an-existing-deployment).
+Services can switch versions in any order. Check that the new Host works with
+the previous API during migrations and that existing clients work with the
+new API. A Host that starts early can exhaust its cache warmup attempts
+before the API is ready.
 
 At the end of `api:db:seed`, the new API task clears the HTTP response cache
 directly in KV if caching is enabled. The previous task can still serve
@@ -1541,8 +1675,9 @@ The local Host, internal Host service and API must all report the image's
 it on the health check with `X-SPS-Deployment-Probe: 1`. The runtime then
 sends one operator POST to the internal Agent using `API_SERVICE_URL` and
 `RBAC_SECRET_KEY`. It never forwards the key to Host or follows redirects.
-Missing configuration skips warmup. The job checks readiness up to 60 times,
-waiting ten seconds between attempts. The POST has a 30-minute deadline,
+Missing configuration skips warmup. The job checks readiness up to 390 times,
+waiting ten seconds between attempts to cover an hour of API startup.
+The POST has a 30-minute deadline,
 including the wait for response headers while Agent visits the pages.
 The site stays up if the warmup fails.
 
@@ -1560,18 +1695,12 @@ if the service already has a hook. A login failure or a mismatched hook stops
 the play before publishing an update URL. The server and the deployer keep the
 token-bearing files readable only by their owner (mode `0600`).
 
-Release workflows still update each service through its Portainer webhook. A
-shared preparation job first pulls every unique release image through the
-Portainer Docker API and waits for extraction to finish. This prevents API,
-Host, LLM, MCP, and Telegram Swarm tasks from concurrently extracting the same
-large image before their webhooks run.
-
-The release passes the published manifest digest to both the preparation job
-and the service webhooks. Both pulls use that digest. When given a tag alone,
-the standalone preparation job and the Ansible playbook resolve it in the
-registry before pulling. If cleanup runs between preparation and service
-startup, the webhook can fetch the same digest again. Release tags remain
-available in the registry.
+Several services may pull the same large image at once. For a manual rollout,
+the standalone [Prepare Docker images workflow](../../.github/workflows/prepare-docker-images.yml)
+can pull each unique image through Portainer in advance. It runs separately
+from releases. Given a tag alone, this workflow and the Ansible playbook
+resolve its digest in the registry before pulling. If cleanup removes a
+prepared image, Swarm can fetch the pinned digest again.
 
 The server's root cron job runs every five minutes. It removes stopped
 containers, then removes all images without a container, including tagged
@@ -1655,16 +1784,16 @@ image releases preserve and update the volume automatically.
 
 ## API admission and proxy addresses
 
-All API replicas must share the same KV store and `API_RATE_LIMIT_*` settings.
-The defaults allow a Subject 20000 requests per 10 seconds and 120000 per minute;
-an IP gets 100000 and 600000. These budgets leave room for pages assembled from
-many widgets, including several users behind one IP. The values are initial
-budgets to tune against normal traffic, not a claim about the server's capacity.
-Limits do not replace CDN/WAF protection against distributed floods, network
-saturation, or per-operation resource bounds. The Next.js Host is a separate
-entry point.
+The API limits writes in each process by default. All methods except GET,
+HEAD and OPTIONS spend the general budgets. Session creation and OAuth
+callbacks have separate limits even on GET. Profile and permission reads
+skip the counters. The operator credential guard checks supplied secrets
+on every method. Setting `RBAC_RATE_LIMIT_ENABLED=false` disables all these
+limits, including password protection.
 
-Set the four values in `tools/deployer/.env` before deploying API:
+Each API replica has its own counters. A restart resets them. Set overrides
+consistently across replicas and allow for traffic distribution when sizing
+the limits. Blank `API_RATE_LIMIT_*` settings use the following defaults.
 
 ```dotenv
 API_RATE_LIMIT_BURST_PER_SUBJECT=20000
@@ -1676,9 +1805,8 @@ API_RATE_LIMIT_MINUTE_PER_ADDRESS=600000
 For local API startup, put overrides in `apps/api/.env` and restart API.
 For GitHub Actions deployment, use repository secrets with these names for
 production and the `PREVIEW_` prefix for preview. Both workflows pass the values
-through the deployer into the API container. Empty settings use the defaults;
-existing explicit overrides remain in effect. Authentication route budgets
-are separate and are not raised by these variables.
+through the deployer into the API container. Existing explicit overrides remain
+in effect.
 
 The deployer publishes Traefik ports 80/443 in host mode, preserving the peer IP.
 It uses `stop-first` updates because two tasks on the same node cannot bind those
@@ -1717,11 +1845,12 @@ sudo journalctl -t "$tag" --since '1 hour ago' --no-pager -o cat |
 ```
 
 To locate a particular Subject, add `and .subjectId == $id` to the predicate
-and pass `--arg id "$subject_id"` to jq. HTTP 429 carries `Retry-After`; clients
-should wait that long rather than retry immediately. The temporary marker is a
-Redis counter with TTL under `rate-limit:*`. It disappears automatically and
-never changes the account's status. A KV outage returns HTTP 503 with a one-second
-retry delay; bounded commands and a short retry pause prevent an unbounded queue.
+and pass `--arg id "$subject_id"` to jq. Clients receiving HTTP 429 should
+wait for the interval in `Retry-After`. The counters expire automatically.
+Account status stays unchanged. Redis still stores aggregate security
+summaries. The default limiter makes its decision in memory. See
+[RBAC rate limits](../../libs/modules/rbac/models/subject/README.md#rate-limits)
+for window sizes and capacity limits.
 
 A new environment setting must be passed through both production and preview
 sections of `.github/workflows/ansible.yml`, `api.sh`, and `api/api.env.j2`.

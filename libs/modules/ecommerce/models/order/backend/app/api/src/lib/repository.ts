@@ -1,29 +1,16 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
   consistencyContext,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
-import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
-import {
-  Table as OrderTransaction,
-  bankQuoteConfirmationVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import {
-  and,
-  asc,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type {
   IOrderWork,
   TWorkFulfillmentState,
@@ -38,6 +25,27 @@ function storedWork(row: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  workOriginProjection(alias: string) {
+    return this.scopedProjection(alias, undefined, false, this.readScope, {
+      id: Table.id,
+      fulfillmentWork: Table.fulfillmentWork,
+    }) as unknown as IReadProjection<
+      Pick<typeof Table.$inferSelect, "id" | "fulfillmentWork">
+    >;
+  }
+
+  async isEditable(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
+    const [eligible] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(and(eq(Table.id, id), activeRecord(Table), this.writeScope))
+      .limit(1);
+    return Boolean(eligible);
+  }
+
   protected override get writeScope() {
     return isNull(Table.bankQuote);
   }
@@ -62,15 +70,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return deleted;
   }
 
-  async promoteBankExchange(id: string) {
+  async promoteBankExchange(id: string, unconfirmed: ReturnType<typeof sql>) {
     const [order] = await this.db
       .update(Table)
       .set({ status: "paid", type: "history", variant: "currency-exchange" })
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           eq(Table.type, "quote"),
-          sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${bankQuoteConfirmationVariant})`,
+          unconfirmed,
           sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
         ),
       )
@@ -125,46 +134,30 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async lockBankQuote(id: string, senderWalletId: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
     const [row] = await this.db
       .select({ terms: Table.bankQuote })
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           eq(Table.id, id),
           sql`${Table.bankQuote}->>'senderWalletId' = ${senderWalletId}`,
         ),
       )
       .for("update");
-    if (row?.terms) {
-      const [confirmation] = await this.db
-        .select({ receiptId: OrderTransaction.transactionId })
-        .from(OrderTransaction)
-        .where(
-          and(
-            eq(OrderTransaction.orderId, id),
-            eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
-          ),
-        );
-      return {
-        terms: { ...row.terms, id },
-        receiptId: confirmation?.receiptId ?? null,
-      };
-    }
-    return undefined;
+    return row?.terms ? { ...row.terms, id } : undefined;
   }
 
-  async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
-    await this.db.insert(OrderTransaction).values({
-      orderId: id,
-      transactionId: receiptId,
-      variant: bankQuoteConfirmationVariant,
-    });
+  async markBankQuoteAccepted(id: string, duplicate: boolean) {
     await this.db
       .update(Table)
       .set({
         status: duplicate ? "duplicate" : "paid",
       })
-      .where(and(eq(Table.id, id), isNotNull(Table.bankQuote)));
+      .where(
+        and(activeRecord(Table), eq(Table.id, id), isNotNull(Table.bankQuote)),
+      );
   }
 
   async fulfillmentForOrder(orderId: string) {
@@ -174,7 +167,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ work: Table.fulfillmentWork })
       .from(Table)
-      .where(eq(Table.id, orderId));
+      .where(and(activeRecord(Table), eq(Table.id, orderId)));
     return row?.work ? storedWork(row.work) : undefined;
   }
 
@@ -194,6 +187,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           inArray(Table.id, orderIds),
           eq(Table.type, "history"),
           sql`${work}->>'orderId' = ${Table.id}::text`,
@@ -207,7 +201,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .update(Table)
       .set({ fulfillmentWork: work })
-      .where(eq(Table.id, orderId))
+      .where(and(activeRecord(Table), eq(Table.id, orderId)))
       .returning({ work: Table.fulfillmentWork });
     if (!row?.work) {
       throw new Error("Not Found error. Order does not exist");
@@ -226,51 +220,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .set({
         fulfillmentWork: sql`${Table.fulfillmentWork} || ${patch}::jsonb`,
       })
-      .where(and(eq(Table.id, orderId), isNotNull(Table.fulfillmentWork)))
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.id, orderId),
+          isNotNull(Table.fulfillmentWork),
+        ),
+      )
       .returning({ work: Table.fulfillmentWork });
     if (!row?.work) {
       throw new Error("Not Found error. Order work does not exist");
     }
     return storedWork(row.work);
-  }
-
-  async missingPayments(limit: number) {
-    await this.trackRead();
-    await trackRepositoryRead(Invoice, this.db, {
-      and: [{ column: "status", method: "eq", value: "paid" }],
-    });
-    const paidServiceInvoice = this.db
-      .select({ id: Invoice.id })
-      .from(Invoice)
-      .where(
-        and(
-          eq(
-            Invoice.id,
-            sql`(${Table.fulfillmentWork}->'resultInvoice'->>'id')::uuid`,
-          ),
-          eq(Invoice.variant, "service-result"),
-          eq(Invoice.status, "paid"),
-        ),
-      );
-    return this.db
-      .select({ orderId: Table.id })
-      .from(Table)
-      .where(
-        and(
-          or(
-            eq(Table.status, "paid"),
-            and(
-              eq(Table.status, "canceled"),
-              sql`${Table.fulfillmentWork}->>'state' = 'canceled'`,
-              exists(paidServiceInvoice),
-            ),
-          ),
-          isNotNull(Table.fulfillmentWork),
-          sql`${Table.fulfillmentWork}->>'paid' is null`,
-        ),
-      )
-      .orderBy(asc(Table.updatedAt), asc(Table.id))
-      .limit(limit);
   }
 
   async undeliveredPayments(limit: number) {
@@ -280,8 +241,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({ work })
       .from(Table)
       .where(
-        sql`${work}->>'paid' is not null and (${work}->>'paidDispatchedAt' is null or
+        and(
+          activeRecord(Table),
+          sql`${work}->>'paid' is not null and (${work}->>'paidDispatchedAt' is null or
         (${work}->>'receiptFileId' is null and (${work}->>'paidDispatchedAt')::timestamptz < now() - interval '5 minutes'))`,
+        ),
       )
       .orderBy(asc(Table.updatedAt), asc(Table.id))
       .limit(limit);
@@ -313,7 +277,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(eq(Table.id, props.id))
+      .where(and(activeRecord(Table), eq(Table.id, props.id)))
       .for(props.mode ?? "update");
   }
 }

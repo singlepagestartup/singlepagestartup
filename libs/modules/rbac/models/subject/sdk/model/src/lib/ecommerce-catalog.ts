@@ -7,7 +7,6 @@ import {
   type IModel as IProduct,
 } from "@sps/ecommerce/models/product/sdk/model";
 import { insertSchema as attributeInsertSchema } from "@sps/ecommerce/models/attribute/sdk/model";
-import { insertSchema as attributeKeyInsertSchema } from "@sps/ecommerce/models/attribute-key/sdk/model";
 import {
   insertSchema as offerInsertSchema,
   type IModel as IOffer,
@@ -21,9 +20,6 @@ import { insertSchema as productAttributeInsertSchema } from "@sps/ecommerce/rel
 import { insertSchema as offerAttributeInsertSchema } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
 import { insertSchema as attributeKeyAttributeInsertSchema } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
 import { insertSchema as attributeCurrencyInsertSchema } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
-import { insertSchema as subjectStoreInsertSchema } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/model";
-import { insertSchema as subjectProductInsertSchema } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/sdk/model";
-import { insertSchema as subjectOrderInsertSchema } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/sdk/model";
 import { offerSettingsInputSchema } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/settings";
 import { z } from "zod";
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
@@ -56,6 +52,7 @@ export interface ICatalogContext {
   links: (IOfferLink & { sourceProductId?: string })[];
   attributes: ICatalogAttributeValue[];
   ownedProductIds: string[];
+  storeIdByProductId: Record<string, string>;
 }
 
 const money = z
@@ -80,6 +77,19 @@ export const storeProductListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().trim().max(180).optional(),
 });
+
+export type IStoreCurrency = Pick<ICurrency, "id" | "title">;
+export const storeProductScopeSchema = z
+  .object({
+    storeId: z.uuid().toLowerCase(),
+    productId: z.uuid().toLowerCase(),
+  })
+  .strict();
+export const storeScopeSchema = storeProductScopeSchema.pick({ storeId: true });
+export const storeDirectoryRecordSchema = z.object({
+  recordId: z.uuid().toLowerCase(),
+});
+export const storeProductImageSchema = z.tuple([z.file()]);
 
 export const storeProductDetailSchema = z.object({
   ordersOffset: z.coerce.number().int().min(0).max(100000).optional(),
@@ -290,7 +300,6 @@ export interface IStoreProductOrder {
 
 export interface IStoreProductDetail extends IStoreProduct {
   canEditProduct: boolean;
-  sharedProduct: boolean;
   priceFormula?: { expression: string | null; editable: boolean };
   orders?: { items: IStoreProductOrder[]; nextOffset?: number };
   funnels?: IStoreProductFunnel[];
@@ -375,6 +384,30 @@ export const storeProductCreateOfferSchema = catalogCreateOfferSchema
     { message: "Select categories when creating a new product" },
   );
 
+export const storeProductCreateSchema =
+  storeProductCreateOfferSchema.safeExtend({
+    storeId: z.uuid(),
+    product: catalogCreateOfferSchema.shape.product.unwrap(),
+    productId: z.never().optional(),
+  });
+
+export const storeExistingProductOfferCreateSchema =
+  storeProductCreateOfferSchema.safeExtend({
+    storeId: z.uuid(),
+    productId: z.uuid(),
+    product: z.never().optional(),
+    categoryIds: z.never().optional(),
+  });
+
+export type IStoreProductCreate = Omit<
+  z.input<typeof storeProductCreateSchema>,
+  "storeId" | "productId"
+>;
+export type IStoreExistingProductOfferCreate = Omit<
+  z.input<typeof storeExistingProductOfferCreateSchema>,
+  "storeId" | "productId" | "product" | "categoryIds"
+>;
+
 export type IStoreProductCreateOfferInput = z.input<
   typeof storeProductCreateOfferSchema
 >;
@@ -447,7 +480,7 @@ export type ICatalogSetAttributeInput = z.input<
   typeof catalogSetAttributeSchema
 >;
 
-export const catalogEntitySchemas = {
+const recordSchemas = {
   stores: storeInsertSchema.omit({
     id: true,
     createdAt: true,
@@ -459,11 +492,6 @@ export const catalogEntitySchemas = {
     updatedAt: true,
   }),
   attributes: attributeInsertSchema.omit({
-    id: true,
-    createdAt: true,
-    updatedAt: true,
-  }),
-  "attribute-keys": attributeKeyInsertSchema.omit({
     id: true,
     createdAt: true,
     updatedAt: true,
@@ -505,69 +533,87 @@ export const catalogEntitySchemas = {
       updatedAt: true,
     },
   ),
-  "subjects-to-ecommerce-module-stores": subjectStoreInsertSchema.omit({
-    id: true,
-    createdAt: true,
-    updatedAt: true,
-  }),
-  "subjects-to-ecommerce-module-products": subjectProductInsertSchema.omit({
-    id: true,
-    createdAt: true,
-    updatedAt: true,
-  }),
-  "subjects-to-ecommerce-module-orders": subjectOrderInsertSchema.omit({
-    id: true,
-    createdAt: true,
-    updatedAt: true,
-  }),
 } as const;
 
-export const catalogMutationSchema = z
-  .object({
-    entity: z.enum(
-      Object.keys(catalogEntitySchemas) as [
-        keyof typeof catalogEntitySchemas,
-        ...Array<keyof typeof catalogEntitySchemas>,
-      ],
-    ),
-    method: z.enum(["POST", "PATCH", "DELETE"]),
-    recordId: z.uuid().optional(),
-    expectedUpdatedAt: z.iso.datetime().optional(),
-    data: z.record(z.string(), z.unknown()).default({}),
+export const catalogStoreCreate = recordSchemas.stores.strict();
+export const catalogStoreUpdate = recordSchemas.stores.partial().strict();
+export const catalogProductUpdate = recordSchemas.products
+  .partial()
+  .extend({
+    _expectedMetadata: recordSchemas.products.shape.metadata.optional(),
   })
   .strict()
-  .superRefine((input, context) => {
-    if (
-      input.expectedUpdatedAt &&
-      (input.entity !== "stores" || input.method !== "PATCH")
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["expectedUpdatedAt"],
-        message: "A store update is required for this version check",
-      });
-    }
-    if (input.entity === "products" && input.method === "POST") {
-      context.addIssue({
-        code: "custom",
-        message: "Create a seller product through a store offer",
-      });
-    }
-    if ((input.method === "POST") === Boolean(input.recordId)) {
-      context.addIssue({
-        code: "custom",
-        message: "Only updates and deletions require a record ID",
-      });
-    }
-    if (input.method === "DELETE" && Object.keys(input.data).length) {
-      context.addIssue({
-        code: "custom",
-        message: "Deletions do not accept record values",
-      });
-    }
-  });
-export type ICatalogMutationInput = z.input<typeof catalogMutationSchema>;
-export interface ICatalogMutationResult {
+  .refine(
+    (value) =>
+      !Object.hasOwn(value, "_expectedMetadata") ||
+      Object.hasOwn(value, "metadata"),
+    { message: "A product metadata version requires metadata values" },
+  );
+export const catalogOfferCreate = recordSchemas["stores-to-products"]
+  .omit({ storeId: true })
+  .strict();
+export const catalogOfferUpdate = catalogOfferCreate
+  .omit({ productId: true })
+  .partial()
+  .strict();
+export const catalogOfferLinkCreate = recordSchemas[
+  "stores-to-products-to-stores-to-products"
+]
+  .omit({ sourceStoresToProductsId: true })
+  .strict();
+export const catalogOfferLinkUpdate = catalogOfferLinkCreate
+  .omit({ targetStoresToProductsId: true })
+  .partial()
+  .strict();
+export const catalogAttributeUpdate = recordSchemas.attributes
+  .partial()
+  .strict();
+export const catalogStoreAttributeCreate = recordSchemas["stores-to-attributes"]
+  .omit({ storeId: true })
+  .strict();
+export const catalogProductAttributeCreate = recordSchemas[
+  "products-to-attributes"
+]
+  .omit({ productId: true })
+  .strict();
+export const catalogOfferAttributeCreate = recordSchemas[
+  "stores-to-products-to-attributes"
+]
+  .omit({ storesToProductsId: true })
+  .strict();
+export const catalogAttributeKeyLinkCreate = recordSchemas[
+  "attribute-keys-to-attributes"
+]
+  .omit({ attributeId: true })
+  .strict();
+export const catalogAttributeCurrencyCreate = recordSchemas[
+  "attributes-to-billing-module-currencies"
+]
+  .omit({ attributeId: true })
+  .strict();
+
+export const catalogStoreAttributeUpdate = catalogStoreAttributeCreate
+  .omit({ attributeId: true })
+  .partial()
+  .strict();
+export const catalogProductAttributeUpdate = catalogProductAttributeCreate
+  .omit({ attributeId: true })
+  .partial()
+  .strict();
+export const catalogOfferAttributeUpdate = catalogOfferAttributeCreate
+  .omit({ attributeId: true })
+  .partial()
+  .strict();
+export const catalogAttributeKeyLinkUpdate = catalogAttributeKeyLinkCreate
+  .omit({ attributeKeyId: true })
+  .partial()
+  .strict();
+export const catalogAttributeCurrencyUpdate = catalogAttributeCurrencyCreate
+  .omit({ billingModuleCurrencyId: true })
+  .partial()
+  .strict();
+
+export interface ICatalogRecord {
   id: string;
   [key: string]: unknown;
 }

@@ -65,6 +65,26 @@ describe("Given: an agent whose executions are tracked on the cron channel", () 
     jest.restoreAllMocks();
   });
 
+  it("waits for the first scheduled warmup without delaying other agents", () => {
+    const run = createAgentRun();
+    const agent = {
+      slug: "host-module-page-cache",
+      interval: "15 */6 * * *",
+    } as any;
+    const now = new Date(2026, 11, 24, 11, 30, 0);
+    expect(run.isDue({ agent, now })).toEqual({
+      due: false,
+      reason: "not-scheduled",
+    });
+    expect(run.isDue({ agent: { ...agent, slug: "other" }, now })).toEqual({
+      due: true,
+      reason: "first-run",
+    });
+    expect(
+      run.isDue({ agent, now: new Date(2026, 11, 24, 12, 15, 32) }),
+    ).toEqual({ due: true, reason: "first-run" });
+  });
+
   it("refuses an invalid schedule before the first run", () => {
     expect(
       createAgentRun().isDue({

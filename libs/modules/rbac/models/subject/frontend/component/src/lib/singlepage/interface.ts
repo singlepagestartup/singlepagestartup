@@ -6,6 +6,9 @@ import type { IComponentProps as IEcommerceModuleProductProfileDefaultProps } fr
 import { IComponentProps as IHiddenComponentProps } from "@sps/shared-frontend-components/singlepage/hidden/interface";
 import type { IComponentProps as IMeBlogModuleArticleCreateDefaultProps } from "./me/blog-module/article/create-default/interface";
 import type { IComponentProps as IMeAccountProps } from "./me/account/interface";
+import type { IComponentProps as IMeEcommerceModuleStoreProductCountProps } from "./me/ecommerce-module/store/product-count/interface";
+import type { IComponentProps as IMeEcommerceModuleStoreOrderCountProps } from "./me/ecommerce-module/store/order-count/interface";
+import type { IComponentProps as IMeEcommerceModuleStoreCrmModuleTaskCountProps } from "./me/ecommerce-module/store/crm-module/task-count/interface";
 import type { IComponentProps as ISocialModuleProfileFindProps } from "./social-module/profile/find/interface";
 import type { IComponentProps as IMeBlogModuleArticlePrivateContentDefault } from "./me/blog-module/article/private-content-default/interface";
 import type { IComponentProps as IMeEcommerceModuleProductCartRowDefaultInterface } from "./me/ecommerce-module/product/cart-row-default/interface";
@@ -17,6 +20,7 @@ import type { IComponentProps as IMeCrmModuleFormRequestCreateInterface } from "
 import type { IComponentProps as IMeSocialModuleProfileChatOverviewDefaultInterface } from "./me/social-module/profile/chat/overview-default/interface";
 import type { IComponentProps as IMeAuthenticationDefaultInterface } from "./me/authentication/default/interface";
 import type { IComponentProps as IMeEcommerceModuleCartDefaultInterface } from "./me/ecommerce-module/cart-default/interface";
+import type { IComponentProps as IMeEcommerceModuleStoreProductCreateInterface } from "./me/ecommerce-module/store/product-create/interface";
 import type { IComponentProps as IMeEcommerceModuleProductCheckoutDefaultInterface } from "./me/ecommerce-module/product/checkout-default/interface";
 import type { IComponentProps as IMeEcommerceModuleProductCartDefaultInterface } from "./me/ecommerce-module/product/cart-default/interface";
 import type { IComponentProps as IMeEcommerceModuleOrderListCheckoutDefaultInterface } from "./me/ecommerce-module/order/list/checkout-default/interface";
@@ -83,6 +87,9 @@ export type IComponentProps =
   | IHiddenComponentProps
   | IMeBlogModuleArticleCreateDefaultProps
   | IMeAccountProps
+  | IMeEcommerceModuleStoreProductCountProps
+  | IMeEcommerceModuleStoreOrderCountProps
+  | IMeEcommerceModuleStoreCrmModuleTaskCountProps
   | ISocialModuleProfileFindProps
   | IMeBlogModuleArticlePrivateContentDefault
   | IMeEcommerceModuleProductCartRowDefaultInterface
@@ -94,6 +101,7 @@ export type IComponentProps =
   | IMeSocialModuleProfileChatOverviewDefaultInterface
   | IMeAuthenticationDefaultInterface
   | IMeEcommerceModuleCartDefaultInterface
+  | IMeEcommerceModuleStoreProductCreateInterface
   | IMeEcommerceModuleProductCheckoutDefaultInterface
   | IMeEcommerceModuleProductCartDefaultInterface
   | IMeEcommerceModuleOrderListCheckoutDefaultInterface

@@ -3,7 +3,6 @@ import { TypingIndicator } from "./TypingIndicator";
 
 import type { ProfileSummary } from "../types";
 import {
-  AI_EXECUTION_ACTION_VARIANT,
   formatAiExecutionActionStepToolName,
   parseAiExecutionActionPayload,
   type IAiExecutionActionStep,
@@ -166,7 +165,7 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
         data-module="social"
         data-model="action"
         data-id={props.action.id}
-        data-variant={AI_EXECUTION_ACTION_VARIANT}
+        data-variant="ai-execution"
         data-status="unavailable"
         className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
       >
@@ -220,7 +219,7 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
       data-model="action"
       data-id={props.action.id}
       data-run-id={payload.runId}
-      data-variant={AI_EXECUTION_ACTION_VARIANT}
+      data-variant="ai-execution"
       data-status={payload.status}
       className={cn(
         "rounded-xl border border-border bg-card",

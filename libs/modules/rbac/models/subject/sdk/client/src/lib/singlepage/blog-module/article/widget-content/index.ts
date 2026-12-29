@@ -3,8 +3,7 @@
 import { api as blogModuleArticlesToFileStorageModuleFilesApi } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/client";
-import * as Placement from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import * as Widget from "@sps/website-builder/models/widget/sdk/model";
+
 import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/client";
 import { articleAccessTopics } from "@sps/rbac/models/subject/sdk/model";
 import {
@@ -39,7 +38,15 @@ export function blogArticleWidgetContent({
     [articleId],
   );
   const attachments = filePlacements.links.filter(
-    (row) => row.variant === "private",
+    (row) =>
+      ![
+        "default",
+        "guide-cover",
+        "inline-image",
+        "inline-video",
+        "inline-download",
+        "hidden",
+      ].includes(row.variant),
   );
   const metadata = useScopedRecords(
     context,
@@ -47,9 +54,7 @@ export function blogArticleWidgetContent({
     attachments.map(({ fileStorageModuleFileId }) => fileStorageModuleFileId),
   );
   const sections = placements.links.filter(
-    (row) =>
-      row.variant === "default" ||
-      row.variant === Placement.privateArticleWidgetPlacementVariant,
+    (row) => row.variant === "default" || row.variant === "private",
   );
   const widgets = useScopedRecords(
     context,
@@ -60,9 +65,7 @@ export function blogArticleWidgetContent({
   );
   const materials = websiteBuilderModuleWidgetApi.publicationMaterials(
     context,
-    [...widgets.records.values()]
-      .filter((record) => record.variant === Widget.protectedTextWidgetVariant)
-      .map((record) => record.id),
+    [...widgets.records.keys()],
   );
   return {
     files: attachments.flatMap((data) => {

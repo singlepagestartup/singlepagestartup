@@ -8,7 +8,6 @@
 
 import {
   AI_EXECUTION_ACTION_MAX_STEPS,
-  AI_EXECUTION_ACTION_VARIANT,
   formatAiExecutionActionStepToolName,
   parseAiExecutionActionPayload,
 } from "./ai-execution-action";
@@ -17,7 +16,7 @@ const now = "2026-07-13T12:00:00.000Z";
 
 function createAction() {
   return {
-    variant: AI_EXECUTION_ACTION_VARIANT,
+    variant: "ai-execution",
     payload: {
       version: 1,
       runId: "run-1",

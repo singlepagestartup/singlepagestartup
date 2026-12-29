@@ -9,6 +9,7 @@ import { Skeleton } from "./Skeleton";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
+  if (props.dataSource === "draft") return <ChildComponent {...props} />;
   return (
     <ParentComponent
       Component={ChildComponent as any}

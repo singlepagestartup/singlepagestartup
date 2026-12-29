@@ -15,6 +15,13 @@
       "when": 1796335657934,
       "tag": "0001_fixed_slipstream",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151272176,
+      "tag": "0002_dear_invaders",
+      "breakpoints": true
     }
   ]
 }

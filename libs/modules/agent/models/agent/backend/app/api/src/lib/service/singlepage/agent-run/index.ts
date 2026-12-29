@@ -159,11 +159,16 @@ export class Service {
       return { due: false, reason: "no-interval" };
     }
 
+    // The deployment already warms every path. A newly seeded recurring
+    // warmer should first run at its cron minute, not at API startup.
+    const firstWarmup = !marker && agent.slug === "host-module-page-cache";
     let nextExecutionTime: Date;
 
     try {
       nextExecutionTime = CronExpressionParser.parse(agent.interval, {
-        currentDate: marker?.datetime || now,
+        currentDate:
+          marker?.datetime ??
+          (firstWarmup ? new Date(now.getTime() - 60_000) : now),
       })
         .next()
         .toDate();
@@ -175,6 +180,9 @@ export class Service {
 
       return { due: false, reason: "invalid-interval" };
     }
+
+    if (firstWarmup && now < nextExecutionTime)
+      return { due: false, reason: "not-scheduled" };
 
     if (!marker) {
       return { due: true, reason: "first-run" };

@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../store-membership";
 import { StoreSection, type IStoreSectionContentProps } from "../StoreSection";
 import { StoreSectionStatus } from "../StoreSectionStatus";
 import { StoreEmployees } from "./StoreEmployees";
@@ -25,7 +26,7 @@ export function ClientComponent({
             storeSlug={ecommerceModuleStore.slug}
             subjectId={session.access.subjectId}
             language={language}
-            canManageEmployees={session.access.store.canManageEmployees}
+            canManageEmployees={storeMembership(session.access.store).owner}
           />
         ) : (
           <StoreSectionStatus

@@ -52,6 +52,7 @@ interface SheetContentProps
   extends
     React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>,
     VariantProps<typeof sheetVariants> {
+  overlayClassName?: string;
   closeLabel?: string;
   showCloseButton?: boolean;
 }
@@ -65,6 +66,7 @@ const SheetContent = React.forwardRef<
       side = "right",
       className,
       children,
+      overlayClassName,
       closeLabel = "Close",
       showCloseButton = true,
       ...props
@@ -72,7 +74,7 @@ const SheetContent = React.forwardRef<
     ref,
   ) => (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={overlayClassName} />
       <SheetPrimitive.Content
         ref={ref}
         className={cn(sheetVariants({ side }), className)}

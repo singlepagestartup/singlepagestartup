@@ -1,0 +1,1 @@
+ALTER TABLE "sps_bt_cs_to_ms_34z" ADD COLUMN "deleted_at" timestamp (3) with time zone;

@@ -5,7 +5,7 @@ import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 
 export function Client(props: IComponentProps) {
-  const files = api.blogArticlePrivateFiles({
+  const files = api.blogModuleArticleFindByIdPrivateFileFind({
     articleId: props.blogModuleArticleId,
   });
   return (

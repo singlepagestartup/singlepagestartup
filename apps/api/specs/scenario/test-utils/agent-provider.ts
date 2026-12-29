@@ -11,8 +11,7 @@ export function connectAgentProvider(
   secret: string,
   models?: IProviderModelBinding[],
 ) {
-  return subject.providerConnections.change(ownerId, {
-    operation: "connect",
+  return subject.providerConnections.connect(ownerId, {
     storeId,
     subjectId,
     provider: "openai",

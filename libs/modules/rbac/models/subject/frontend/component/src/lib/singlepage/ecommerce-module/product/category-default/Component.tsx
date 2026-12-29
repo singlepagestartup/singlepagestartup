@@ -35,43 +35,29 @@ export function Component(props: IComponentProps) {
                   language={props.language}
                   key={categoryToProduct.id}
                   isServer={props.isServer}
-                  variant="find"
-                  apiProps={{
-                    params: {
-                      filters: {
-                        and: [
-                          {
-                            column: "id",
-                            method: "eq",
-                            value: categoryToProduct.categoryId,
-                          },
-                        ],
-                      },
-                    },
-                  }}
+                  variant="find-by-id"
+                  id={categoryToProduct.categoryId}
                 >
-                  {({ data: categories }) => {
-                    return categories?.map((category) => {
-                      return (
-                        <div
-                          key={category.id}
-                          data-module="ecommerce"
-                          data-relation="categories-to-products"
-                          data-id={categoryToProduct.id}
-                          data-variant={categoryToProduct.variant}
-                          className="contents"
-                        >
-                          <EcommerceModuleCategory
-                            isServer={props.isServer}
-                            variant="button-default"
-                            dataSource="props"
-                            data={category}
-                            language={props.language}
-                          />
-                        </div>
-                      );
-                    });
-                  }}
+                  {({ data: category }) =>
+                    category ? (
+                      <div
+                        key={category.id}
+                        data-module="ecommerce"
+                        data-relation="categories-to-products"
+                        data-id={categoryToProduct.id}
+                        data-variant={categoryToProduct.variant}
+                        className="contents"
+                      >
+                        <EcommerceModuleCategory
+                          isServer={props.isServer}
+                          variant="button-default"
+                          dataSource="props"
+                          data={category}
+                          language={props.language}
+                        />
+                      </div>
+                    ) : null
+                  }
                 </EcommerceModuleCategory>
               );
             })}

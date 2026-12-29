@@ -151,29 +151,19 @@ export class Handler {
         }
 
         const attributeKey =
-          await this.service.modules.ecommerce.attributeKey.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: attributeKeysToAttributes[0].attributeKeyId,
-                  },
-                ],
-              },
-            },
+          await this.service.modules.ecommerce.attributeKey.findById({
+            id: attributeKeysToAttributes[0].attributeKeyId,
           });
 
-        if (!attributeKey?.length) {
+        if (!attributeKey) {
           continue;
         }
 
-        if (attributeKey[0].type === "price") {
+        if (attributeKey.type === "price") {
           price = attribute;
         }
 
-        if (attributeKey[0].type === "interval") {
+        if (attributeKey.type === "interval") {
           interval = attribute;
         }
       }

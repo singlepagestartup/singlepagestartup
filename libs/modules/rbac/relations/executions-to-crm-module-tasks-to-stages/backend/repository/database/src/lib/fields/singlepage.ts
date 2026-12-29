@@ -14,4 +14,5 @@ export const fields = {
   executionId: pg.uuid("execution_id").notNull(),
   crmModuleTaskStageId: pg.uuid("crm_task_stage_id").notNull(),
   appliedRevision: pg.integer("applied_revision"),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

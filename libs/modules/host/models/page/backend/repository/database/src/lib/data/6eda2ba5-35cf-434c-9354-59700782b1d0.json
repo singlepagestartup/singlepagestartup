@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Transfer",
+        "ru": "Перевод"
+      }
+    }
+  },
+  "id": "6eda2ba5-35cf-434c-9354-59700782b1d0",
+  "title": "Store | Transfer",
+  "url": "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/transfer",
+  "slug": "rbac-store-billing-transfer",
+  "description": "Transfer",
+  "createdAt": "2026-12-29T08:54:54.886Z",
+  "updatedAt": "2026-12-29T08:54:54.886Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store | Transfer"
+}

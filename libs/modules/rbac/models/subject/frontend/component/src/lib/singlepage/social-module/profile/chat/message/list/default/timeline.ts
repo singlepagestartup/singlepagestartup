@@ -1,5 +1,4 @@
 import {
-  AI_EXECUTION_ACTION_VARIANT,
   customerWorkFundingDelayNoticeKey,
   customerWorkReplyFailureNoticeKey,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -74,7 +73,7 @@ export function createSocialModuleMessagesAndActionsQuery(props: {
   const actions = (props.socialModuleActions ?? []).filter((action) => {
     const runId = action.payload?.runId;
     if (
-      action.variant !== AI_EXECUTION_ACTION_VARIANT ||
+      action.variant !== "ai-execution" ||
       action.payload?.phase !== "reply_generation" ||
       typeof runId !== "string" ||
       !runId.startsWith("reply:")

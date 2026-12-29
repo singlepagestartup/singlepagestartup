@@ -8,11 +8,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -92,6 +94,7 @@ function createCheckout(name: string, remoteName = repositoryName): string {
 
   for (const file of [
     "tools/deployer/generate_secret.sh",
+    "tools/deployer/get_available_port.sh",
     "tools/deployer/get_env.sh",
     "apps/db/create_env.sh",
     "apps/db/create_application_role.sh",
@@ -182,6 +185,13 @@ describe("a fresh bootstrap", () => {
     expect(apiRun.stdout).not.toContain("superuser");
   });
 
+  test("creates a dedicated Host revalidation secret on a new installation", () => {
+    expect(api["HOST_SERVICE_REVALIDATION_SECRET"]).toMatch(/^[0-9a-f]{64}$/);
+    expect(api["HOST_SERVICE_REVALIDATION_SECRET"]).not.toBe(
+      api["RBAC_SECRET_KEY"],
+    );
+  });
+
   /**
    * BDD Scenario: Two roles with their own passwords
    * Given a fresh database bootstrap
@@ -249,6 +259,148 @@ describe("first administrator credentials in the local API environment", () => {
     expect(result.status).not.toBe(0);
     expect(existsSync(path.join(root, "apps/api/.env"))).toBe(false);
   });
+});
+
+/**
+ * BDD Scenario: Cloud bootstrap with existing or empty service storage.
+ * Given an operator with Docker Compose and no netcat installation
+ * When they start twice, with or without a request to import example data
+ * Then readiness and the application login precede migrations, and only a
+ * configured administrator receives an account.
+ */
+describe("local and Cloud startup", () => {
+  function prepare(name: string) {
+    const root = realpathSync(createCheckout(name));
+    rmSync(path.join(root, "apps/redis/.env"));
+    mkdirSync(path.join(root, "apps/llm"));
+    for (const file of [
+      "up.sh",
+      "apps/db/up.sh",
+      "apps/redis/up.sh",
+      "apps/redis/create_env.sh",
+      "apps/llm/up.sh",
+      "apps/llm/create_env.sh",
+    ]) {
+      copyFileSync(path.join(repositoryRoot, file), path.join(root, file));
+    }
+    const script = (name: string, body: string) =>
+      writeFileSync(path.join(root, name), "#!/bin/bash\n" + body + "\n", {
+        mode: 0o755,
+      });
+    script(
+      "create_env.sh",
+      "./apps/db/create_env.sh && ./apps/redis/create_env.sh",
+    );
+    script("nc", "echo 'unexpected netcat call' >> \"$TRACE\"; exit 1");
+    script(
+      "docker",
+      [
+        'echo "$PWD $*" >> "$TRACE"',
+        'if [[ "$*" == *"$FAIL_AT"* ]]; then exit 13; fi',
+      ].join("\n"),
+    );
+    script("npx", 'echo "$*" >> "$TRACE"');
+    script("apps/api/create_rbac_subject.sh", 'echo administrator >> "$TRACE"');
+    const credentials = path.join(root, "apps/api/.env");
+    writeFileSync(credentials, "");
+    const trace = path.join(root, "commands");
+    return {
+      root,
+      credentials,
+      start(env: Record<string, string> = {}) {
+        writeFileSync(trace, "");
+        const result = runShell(root, "./up.sh", {
+          PATH: root + path.delimiter + process.env["PATH"],
+          TRACE: trace,
+          FAIL_AT: "never",
+          ...env,
+        });
+        return {
+          status: result.status,
+          commands: readFileSync(trace, "utf8")
+            .replaceAll(root + "/", "")
+            .trim()
+            .split("\n"),
+        };
+      },
+    };
+  }
+
+  const startup = [
+    "apps/db compose up -d --wait",
+    "apps/db compose exec -T db /docker-entrypoint-initdb.d/create_application_role.sh --check-login",
+    "apps/redis compose up -d --wait",
+  ];
+
+  test("lets postgres run the initialization script in a private checkout and keeps credentials private", () => {
+    const { root, start } = prepare("private-checkout");
+    const script = path.join(root, "apps/db/create_application_role.sh");
+    chmodSync(script, 0o700);
+    expect(start().status).toBe(0);
+    expect(statSync(script).mode & 0o777).toBe(0o755);
+    expect(statSync(path.join(root, "apps/db/.env")).mode & 0o777).toBe(0o600);
+  });
+
+  test("imports once without an administrator and preserves both environments on restart", () => {
+    const { root, start } = prepare("seed-without-admin");
+    expect(start({ RUN_SEED: "true" })).toEqual({
+      status: 0,
+      commands: [...startup, "nx run api:db:migrate", "nx run api:db:seed"],
+    });
+    const db = path.join(root, "apps/db/.env");
+    const redis = path.join(root, "apps/redis/.env");
+    const files = [db, redis].map((file) => readEnv(file));
+    expect(files[0]["POSTGRES_DATA_SOURCE"]).toBe("pgdata");
+    expect(files[1]["REDIS_DATA_SOURCE"]).toBe("redisdata");
+    expect(start()).toEqual({
+      status: 0,
+      commands: [...startup, "nx run api:db:migrate"],
+    });
+    expect([db, redis].map((file) => readEnv(file))).toEqual(files);
+  });
+
+  test("keeps local data directories, builds the optional LLM and seeds once before admin setup", () => {
+    const { root, credentials, start } = prepare("existing-data");
+    mkdirSync(path.join(root, "apps/db/db_data"));
+    mkdirSync(path.join(root, "apps/redis/redis_data"));
+    writeFileSync(
+      credentials,
+      "RBAC_SUBJECT_IDENTITY_EMAIL=owner@example.test\nRBAC_SUBJECT_IDENTITY_PASSWORD=test\n",
+    );
+    const run = () => start({ START_LLM: "true", RUN_SEED: "true" });
+    expect(run()).toEqual({
+      status: 0,
+      commands: [
+        ...startup,
+        "apps/llm compose up -d --build",
+        "nx run api:db:migrate",
+        "nx run api:db:seed",
+        "administrator",
+      ],
+    });
+    expect(
+      readEnv(path.join(root, "apps/db/.env"))["POSTGRES_DATA_SOURCE"],
+    ).toBeUndefined();
+    expect(
+      readEnv(path.join(root, "apps/redis/.env"))["REDIS_DATA_SOURCE"],
+    ).toBeUndefined();
+    expect(start({ START_LLM: "true" }).commands.slice(-2)).toEqual([
+      "nx run api:db:seed",
+      "administrator",
+    ]);
+  });
+
+  test.each(["--wait", "--check-login"])(
+    "stops before migrations when %s fails",
+    (step) => {
+      const { start } = prepare("failed-" + step);
+      const result = start({ FAIL_AT: step, RUN_SEED: "true" });
+      expect(result.status).toBe(13);
+      expect(result.commands).toEqual(
+        startup.slice(0, step === "--wait" ? 1 : 2),
+      );
+    },
+  );
 });
 
 describe("a checkout bootstrapped before the application role", () => {
@@ -351,7 +503,7 @@ describe("Host MCP discovery environment", () => {
     );
     writeFileSync(
       path.join(root, hostEnv),
-      "HOST_SERVICE_REVALIDATION_SECRET=existing-secret\n",
+      "HOST_SERVICE_REVALIDATION_SECRET=revalidate-secret\n",
     );
     expect(runShell(root, "./create_env.sh").status).toBe(0);
     expect(readHostEndpoint(root)).toBe(customMcpUrl);
@@ -464,13 +616,86 @@ describe("Host MCP discovery environment", () => {
     expect(readHostEndpoint(root)).toBeUndefined();
   });
 
+  test("copies the API secret and reports conflicting values without printing or changing them", () => {
+    const root = fixture("host-secret");
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    const file = path.join(root, hostEnv);
+    const secret = readEnv(
+      path.join(root, "apps/api/.env"),
+    ).HOST_SERVICE_REVALIDATION_SECRET;
+    expect(readEnv(file).HOST_SERVICE_REVALIDATION_SECRET).toBe(secret);
+    const quoted = `export HOST_SERVICE_REVALIDATION_SECRET="${secret}"\n`;
+    writeFileSync(file, quoted);
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    expect(readFileSync(file, "utf8")).toContain(quoted);
+    const override = "HOST_SERVICE_REVALIDATION_SECRET=other-host-secret\n";
+    writeFileSync(file, override);
+    const result = runShell(root, "./create_env.sh");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("HOST_SERVICE_REVALIDATION_SECRET");
+    expect(result.stderr + result.stdout).not.toContain(secret);
+    expect(result.stderr + result.stdout).not.toContain("other-host-secret");
+    expect(readFileSync(file, "utf8")).toBe(override);
+  });
+
+  test("rejects a quoted empty API secret before copying it into Host", () => {
+    const root = fixture("empty-api-secret");
+    const target = path.join(root, hostEnv);
+    writeFileSync(
+      path.join(root, "apps/api/.env"),
+      'HOST_SERVICE_REVALIDATION_SECRET=""\nRBAC_SECRET_KEY=rbac-secret\n',
+    );
+    writeFileSync(target, "EXISTING=yes\n");
+    const result = runShell(path.join(root, "apps/host"), "./create_env.sh");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("HOST_SERVICE_REVALIDATION_SECRET");
+    expect(readFileSync(target, "utf8")).toBe("EXISTING=yes\n");
+  });
+
+  test.each(["host", "api"])(
+    "refuses an unconfigured %s before writing the deployment environment",
+    (app) => {
+      const root = fixture("required-" + app);
+      const target = path.join(
+        root,
+        "apps",
+        app,
+        app === "host" ? ".env.local" : ".env",
+      );
+      writeFileSync(target, "EXISTING=yes\n");
+      for (const value of ["", "  ", "X".repeat(64)]) {
+        const result = runShell(
+          root,
+          "./create_env.sh " + app + " deployment",
+          {
+            HOST_SERVICE_REVALIDATION_SECRET: value,
+          },
+        );
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain("HOST_SERVICE_REVALIDATION_SECRET");
+        expect(readFileSync(target, "utf8")).toBe("EXISTING=yes\n");
+      }
+      const result = runShell(root, "./create_env.sh " + app + " deployment", {
+        HOST_SERVICE_REVALIDATION_SECRET: "shared-deployment-secret",
+      });
+      expect(result.status).toBe(0);
+      expect(readEnv(target).HOST_SERVICE_REVALIDATION_SECRET).toBe(
+        "shared-deployment-secret",
+      );
+    },
+  );
+
   test("does not inherit MCP configuration into the Host deployment env", () => {
     const root = fixture("mcp-deployment");
     writeFileSync(
       path.join(root, "apps/mcp/.env"),
       `MCP_SERVICE_PUBLIC_URL=${defaultMcpUrl}\n`,
     );
-    expect(runShell(root, "./create_env.sh host deployment").status).toBe(0);
+    expect(
+      runShell(root, "./create_env.sh host deployment", {
+        HOST_SERVICE_REVALIDATION_SECRET: "deployment-fixture",
+      }).status,
+    ).toBe(0);
     const deployed = readEnv(path.join(root, "apps/host/.env.local"));
     expect(deployed["HOST_PUBLIC_MCP_URL"]).toBeUndefined();
   });

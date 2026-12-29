@@ -18,34 +18,20 @@ export function Component(props: IComponentPropsExtended) {
       <BillingModuleCurrency
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.billingModuleCurrencyId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data.billingModuleCurrencyId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <BillingModuleCurrency
-                key={entity.id}
-                isServer={props.isServer}
-                variant="default"
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <BillingModuleCurrency
+              key={entity.id}
+              isServer={props.isServer}
+              variant="default"
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </BillingModuleCurrency>
     </div>
   );

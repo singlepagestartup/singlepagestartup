@@ -78,6 +78,12 @@
         "kind": "jsonb",
         "nullable": true,
         "default": {}
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -94,7 +100,8 @@
       "sourceSystemId": null,
       "workReplyKey": null,
       "interaction": {},
-      "metadata": {}
+      "metadata": {},
+      "deletedAt": null
     },
     {
       "id": "206ca1f4-ca6e-4f4d-a41d-56554cd24e0a",
@@ -108,7 +115,8 @@
       "sourceSystemId": null,
       "workReplyKey": null,
       "interaction": {},
-      "metadata": {}
+      "metadata": {},
+      "deletedAt": null
     },
     {
       "id": "d1bb8605-ca01-4b3c-ab0f-4001f762c953",
@@ -122,7 +130,8 @@
       "sourceSystemId": null,
       "workReplyKey": null,
       "interaction": {},
-      "metadata": {}
+      "metadata": {},
+      "deletedAt": null
     }
   ]
 }

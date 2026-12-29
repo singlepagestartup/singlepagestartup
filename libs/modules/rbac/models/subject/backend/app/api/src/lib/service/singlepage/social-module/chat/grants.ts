@@ -1,7 +1,4 @@
-import {
-  route as chatRoute,
-  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
-} from "@sps/social/models/chat/sdk/model";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { route as threadRoute } from "@sps/social/models/thread/sdk/model";
 import { route as messageRoute } from "@sps/social/models/message/sdk/model";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
@@ -12,7 +9,7 @@ import { route as profileMessageRoute } from "@sps/social/relations/profiles-to-
 import { route as messageFileRoute } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
 import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
+
 import type { SubjectServiceDependencies } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
@@ -82,15 +79,15 @@ export class Service {
     const chat = await social.chat.findById({ id: chatId });
     if (
       !chat ||
-      [
-        "customer-work",
-        STORE_EMPLOYEE_CHAT_VARIANT,
-        PLACED_ORDER_SUPPORT_CHAT_VARIANT,
-      ].includes(chat.variant)
+      ["customer-work", "store-employee", "order-support"].includes(
+        chat.variant,
+      )
     ) {
       return false;
     }
-    const tasks = await social.chatsToCrmModuleTasks.find(criteria({ chatId }));
+    const tasks = await social.threadsToCrmModuleTasks.channelBindings({
+      chatId,
+    });
     return tasks.length === 0;
   }
 
@@ -100,6 +97,21 @@ export class Service {
     );
     if (placements.length !== 1 || placements[0].chatId !== chatId) {
       throw new Error("Conflict error. Thread belongs to another chat");
+    }
+    const { social } = this.subject.modules;
+    const chat = await social.chat.findById({ id: chatId });
+    if (chat?.variant === "customer-work") {
+      const links = await social.threadsToCrmModuleTasks.channels({ chatId });
+      const [primary] = links;
+      if (
+        !primary ||
+        links.some((link) => link.crmModuleTaskId !== primary.crmModuleTaskId)
+      ) {
+        throw new Error("Conflict error. The task conversation is unavailable");
+      }
+      await social.threadsToCrmModuleTasks.create({
+        data: { threadId, crmModuleTaskId: primary.crmModuleTaskId },
+      });
     }
     await this.forChat(chatId, [
       `${threadRoute}/${threadId}`,

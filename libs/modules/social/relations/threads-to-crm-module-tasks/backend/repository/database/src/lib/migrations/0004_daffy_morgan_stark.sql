@@ -1,0 +1,1 @@
+DROP TABLE "sl_chat_to_crm_task" CASCADE;

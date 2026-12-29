@@ -27,6 +27,12 @@ write_host_runtime_env() {
   chmod 600 "$target_path"
 }
 
+# Stop before creating runtime files, seeding the API or warming Host.
+if [[ "${2:-}" == deployment && ( "${1:-}" == api || "${1:-}" == host ) ]]; then
+  . "$REPO_ROOT/tools/deployer/get_env.sh" || exit 1
+  require_host_revalidation_secret "${HOST_SERVICE_REVALIDATION_SECRET:-}" || exit 1
+fi
+
 if [ "$1" = "host" ]; then
   if [ "$2" = "deployment" ]; then
     write_host_runtime_env

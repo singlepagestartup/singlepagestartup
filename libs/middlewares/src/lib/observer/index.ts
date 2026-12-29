@@ -113,7 +113,7 @@ export class Middleware {
               }
 
               return broadcastModuleChannelApi
-                .messageFind({
+                .findByIdMessageFind({
                   id: channel.id,
                   params: {
                     filters: {

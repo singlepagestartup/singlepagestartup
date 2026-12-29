@@ -34,10 +34,9 @@ export class ProductAgent {
         "Configuration error. Select an employee on the current service stage",
       );
     }
-    const [employee] = await this.subject.crmWorkspace.employees.list(
-      task.storeId,
-      [configured],
-    );
+    const [employee] = await this.subject.storeEmployees.list(task.storeId, [
+      configured,
+    ]);
     if (!employee) {
       throw new Error(
         "Configuration error. The stage employee is unavailable in this store",

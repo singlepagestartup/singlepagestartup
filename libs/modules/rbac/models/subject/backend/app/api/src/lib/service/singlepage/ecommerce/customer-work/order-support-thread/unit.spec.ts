@@ -1,9 +1,5 @@
 import { isSocialMessageExcludedFromOpenRouter } from "@sps/social/models/message/sdk/model";
-import {
-  CLOSED_THREAD_VARIANT,
-  SUPPORT_THREAD_VARIANT,
-} from "@sps/social/models/thread/sdk/model";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+
 import type { ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { Service as Delivery } from "../delivery";
 import { Service } from "./index";
@@ -23,9 +19,9 @@ function fixture() {
   const support = {
     id: "support",
     variant: "default",
-    metadata: { orderSupportTaskId: task.id },
   };
   const threads = [work];
+  const taskLinks = [{ threadId: work.id, crmModuleTaskId: task.id }];
   const authors: Array<{ profileId: string; messageId: string }> = [];
   const threadMessages: Array<{ threadId: string; messageId: string }> = [];
   const placements: Array<{
@@ -59,9 +55,8 @@ function fixture() {
   });
   const service = new Service({
     findById: async ({ id }: { id: string }) => ({ id, variant: "default" }),
-    crmWorkspace: {
-      employees: { ensureActorProfile: async () => "owner-profile" },
-    },
+    storeAccess: { humanStoreOwnerIds: async () => ["owner"] },
+    storeEmployees: { ensureActorProfile: async () => "owner-profile" },
     module: {
       subjectsToEcommerceModuleStores: {
         find: async () => [{ subjectId: "owner" }],
@@ -94,9 +89,19 @@ function fixture() {
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
-          channels: async () => [{ chatId: "chat", threadId: "work" }],
-          find: async () => [{ chatId: "chat", crmModuleTaskId: task.id }],
+        threadsToCrmModuleTasks: {
+          channels: async () => [
+            { chatId: "chat", threadId: "work", crmModuleTaskId: task.id },
+          ],
+          create: async ({ data }) => taskLinks.push(data),
+          find: async ({ params }) =>
+            taskLinks.filter((link) =>
+              params.filters.and.every(({ column, value }) =>
+                Array.isArray(value)
+                  ? value.includes(link[column])
+                  : link[column] === value,
+              ),
+            ),
         },
         chatsToThreads: {
           create: createPlacement,
@@ -164,18 +169,18 @@ it("creates the support thread and owner-authored greeting only once for a compl
   await expect(f.service.ensure(f.task)).resolves.toBe("support");
   await expect(f.service.ensure(f.task)).resolves.toBe("support");
   expect(f.threads).toEqual([
-    { id: "work", variant: CLOSED_THREAD_VARIANT },
+    { id: "work", variant: "closed" },
     expect.objectContaining({
       id: "support",
       title: "Поддержка",
-      variant: SUPPORT_THREAD_VARIANT,
+      variant: "support",
     }),
   ]);
   expect(f.placements).toEqual([
     {
       chatId: "chat",
       threadId: "support",
-      variant: ORDER_SUPPORT_THREAD_VARIANT,
+      variant: "order-support",
     },
   ]);
   expect(f.messages).toEqual([
@@ -205,14 +210,14 @@ it("promotes an existing support thread and keeps it private without replacing i
     new Map([["task", "support"]]),
   );
   expect(f.threads).toEqual([
-    { id: "work", variant: CLOSED_THREAD_VARIANT },
-    expect.objectContaining({ id: "support", variant: SUPPORT_THREAD_VARIANT }),
+    { id: "work", variant: "closed" },
+    expect.objectContaining({ id: "support", variant: "support" }),
   ]);
   expect(f.placements).toEqual([
     {
       chatId: "chat",
       threadId: "support",
-      variant: ORDER_SUPPORT_THREAD_VARIANT,
+      variant: "order-support",
     },
   ]);
   expect(f.messages).toEqual([greeting]);

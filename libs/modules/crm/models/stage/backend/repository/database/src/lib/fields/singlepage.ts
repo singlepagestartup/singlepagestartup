@@ -13,4 +13,8 @@ export const fields = {
     .jsonb("configuration")
     .$type<Omit<IFunnelStage, "id" | "name">>()
     .notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

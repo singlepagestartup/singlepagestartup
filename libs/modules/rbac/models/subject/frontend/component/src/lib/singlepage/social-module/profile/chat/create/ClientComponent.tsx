@@ -2,8 +2,7 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Form, Button } from "@sps/shared-ui-shadcn";
-import { api, queryClient } from "@sps/rbac/models/subject/sdk/client";
-import { route } from "@sps/rbac/models/subject/sdk/model";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,11 +15,13 @@ const formSchema = socialModuleChatInsertSchema;
 export function Component(props: IComponentPropsExtended) {
   const router = useRouter();
   const ru = props.language === "ru";
-  const socialModuleChatCreate = api.socialModuleChatCreate({
-    id: props.data.id,
-    mute: true,
-  });
-  const error = socialModuleChatCreate.error;
+  const socialModuleProfileFindByIdChatCreate =
+    api.socialModuleProfileFindByIdChatCreate({
+      id: props.data.id,
+      socialModuleProfileId: props.socialModuleProfile.id,
+      mute: true,
+    });
+  const error = socialModuleProfileFindByIdChatCreate.error;
   const accessDenied = error && "status" in error && error.status === 403;
   const errorMessage = accessDenied
     ? ru
@@ -39,17 +40,18 @@ export function Component(props: IComponentPropsExtended) {
   });
 
   function onSubmit(data: z.infer<typeof formSchema>) {
-    socialModuleChatCreate.mutate(
-      { id: props.data.id, data },
+    socialModuleProfileFindByIdChatCreate.mutate(
       {
-        onSuccess({ socialModuleChat }) {
-          void queryClient.invalidateQueries({
-            queryKey: [
-              `${route}/${props.data.id}/social-module/profiles/${props.socialModuleProfile.id}/chats`,
-            ],
-          });
+        id: props.data.id,
+        socialModuleProfileId: props.socialModuleProfile.id,
+        data,
+      },
+      {
+        onSuccess({ socialModuleChat, socialModuleDefaultThreadId }) {
           props.onCreate?.();
-          router.push(`/${props.language}/social/chats/${socialModuleChat.id}`);
+          router.push(
+            `/${props.language}/social/chats/${socialModuleChat.id}/threads/${socialModuleDefaultThreadId}`,
+          );
         },
       },
     );
@@ -91,7 +93,7 @@ export function Component(props: IComponentPropsExtended) {
             type="submit"
             variant="primary"
             className="w-fit"
-            disabled={socialModuleChatCreate.isPending}
+            disabled={socialModuleProfileFindByIdChatCreate.isPending}
           >
             {ru ? "Создать чат" : "Create chat"}
           </Button>

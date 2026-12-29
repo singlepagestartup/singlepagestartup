@@ -59,7 +59,8 @@ if ! docker exec "$POSTGRES_CONTAINER_ID" \
         /docker-entrypoint-initdb.d/create_application_role.sh --check-login >&2
         export PGDATABASE="$POSTGRES_DB" PGPASSWORD="$DATABASE_PASSWORD" PGREQUIREAUTH=scram-sha-256,md5
         exec pg_dump --host="$(hostname)" --username="$DATABASE_USERNAME" --no-password \
-            --format=custom --no-acl --exclude-extension=vector
+            --format=custom --no-acl --exclude-extension=vector \
+            --exclude-table-data="sps_diagnostics.*"
     ' \
     > "$PARTIAL_DUMP_PATH"
 then

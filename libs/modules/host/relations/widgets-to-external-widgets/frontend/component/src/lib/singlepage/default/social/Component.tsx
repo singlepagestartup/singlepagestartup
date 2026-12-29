@@ -13,23 +13,11 @@ export function Component(props: IExternalWidgetProps) {
         <SocialModuleWidget
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data.externalWidgetId,
-                  },
-                ],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.data.externalWidgetId}
         >
-          {({ data }) =>
-            data?.map((entity) => (
+          {({ data: entity }) =>
+            entity ? (
               <SocialModuleWidget
                 key={entity.id}
                 isServer={props.isServer}
@@ -40,7 +28,7 @@ export function Component(props: IExternalWidgetProps) {
                 profileId={routeParams?.["social.profiles.id"]}
                 variant={entity.variant as any}
               />
-            ))
+            ) : null
           }
         </SocialModuleWidget>
       )}

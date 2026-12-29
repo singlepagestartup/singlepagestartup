@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Currency exchange",
+        "ru": "Обмен валюты"
+      }
+    }
+  },
+  "id": "0c4edae2-590c-43e2-807a-310137f5a5d7",
+  "title": "Personal | Currency exchange",
+  "url": "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/exchange",
+  "slug": "rbac-billing-exchange",
+  "description": "Currency exchange",
+  "createdAt": "2026-12-29T08:54:54.255Z",
+  "updatedAt": "2026-12-29T08:54:54.255Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Personal | Currency exchange"
+}

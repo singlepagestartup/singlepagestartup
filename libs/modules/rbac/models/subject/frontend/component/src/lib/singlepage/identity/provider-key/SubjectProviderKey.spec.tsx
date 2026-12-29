@@ -7,11 +7,15 @@ import { SubjectProviderKey } from "./SubjectProviderKey";
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     useSubjectProviderConnection: jest.fn(),
-    changeProviderConnection: jest.fn(),
+    connectAdminProvider: jest.fn(),
+    rotateAdminProvider: jest.fn(),
+    revokeAdminProvider: jest.fn(),
   },
 }));
 const read = jest.mocked(api.useSubjectProviderConnection);
-const change = jest.mocked(api.changeProviderConnection);
+const change = jest.mocked(api.connectAdminProvider);
+const rotate = jest.mocked(api.rotateAdminProvider);
+const revoke = jest.mocked(api.revokeAdminProvider);
 const actorId = "00000000-0000-4000-8000-000000000001";
 const subjectId = "00000000-0000-4000-8000-000000000002";
 const second = "00000000-0000-4000-8000-000000000003";
@@ -39,6 +43,8 @@ function fill(label: string, value: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   change.mockResolvedValue({ id: connection.id });
+  rotate.mockResolvedValue({ id: connection.id });
+  revoke.mockResolvedValue({ id: connection.id });
 });
 it("accepts independent manual entries for two subjects, including the same key", async () => {
   show([]);
@@ -58,10 +64,8 @@ it("accepts independent manual entries for two subjects, including the same key"
     expect(await screen.findByText("Key saved.")).toBeVisible();
     expect(change).toHaveBeenLastCalledWith({
       id: actorId,
-      storeId: undefined,
+      agentSubjectId: target,
       data: {
-        operation: "connect",
-        subjectId: target,
         provider: "openai",
         secret: "sample-credential",
         label: "Studio",
@@ -85,20 +89,19 @@ it("rotates the loaded version, preserves its model rates and confirms revocatio
   fill("Новый API-ключ", "another-sample");
   fireEvent.click(screen.getByRole("button", { name: "Заменить ключ" }));
   expect(await screen.findByText("Ключ сохранён.")).toBeVisible();
-  expect(change.mock.lastCall?.[0].data).toEqual({
-    operation: "rotate",
-    subjectId,
+  expect(rotate).toHaveBeenLastCalledWith({
+    id: actorId,
+    agentSubjectId: subjectId,
     connectionId: connection.id,
-    expectedVersion: connection.version,
-    secret: "another-sample",
+    data: { expectedVersion: connection.version, secret: "another-sample" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Отозвать ключ" }));
-  expect(change).toHaveBeenCalledTimes(1);
+  expect(revoke).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Подтвердить отзыв" }));
   expect(await screen.findByText("Ключ отозван.")).toBeVisible();
-  expect(change.mock.lastCall?.[0].data).toEqual({
-    operation: "revoke",
-    subjectId,
+  expect(revoke).toHaveBeenLastCalledWith({
+    id: actorId,
+    agentSubjectId: subjectId,
     connectionId: connection.id,
     expectedVersion: connection.version,
   });
@@ -126,8 +129,6 @@ it("requires a model and agreed rates for OpenRouter", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save key" }));
   await waitFor(() =>
     expect(change.mock.lastCall?.[0].data).toMatchObject({
-      operation: "connect",
-      subjectId,
       provider: "openrouter",
       models: [
         {
@@ -154,7 +155,7 @@ it("clears the entry on conflict and hides cached connection details on denied r
       language="en"
     />,
   );
-  change.mockRejectedValueOnce({ status: 409 });
+  rotate.mockRejectedValueOnce({ status: 409 });
   fill("New API key", "replacement-secret");
   fireEvent.click(screen.getByRole("button", { name: "Replace key" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(

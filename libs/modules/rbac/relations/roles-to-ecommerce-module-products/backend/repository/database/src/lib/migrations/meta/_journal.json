@@ -8,6 +8,13 @@
       "when": 1737754268858,
       "tag": "0000_mysterious_virginia_dare",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151274419,
+      "tag": "0001_secret_luminals",
+      "breakpoints": true
     }
   ]
 }

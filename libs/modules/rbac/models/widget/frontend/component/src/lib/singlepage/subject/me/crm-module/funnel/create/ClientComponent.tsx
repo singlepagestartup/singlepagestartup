@@ -27,11 +27,11 @@ function CreateFunnelReader({
   store,
   language,
 }: ICreateFunnelProps) {
-  const options = subjectApi.crmWorkspace.useOptions(
-    subjectId,
-    store.id,
-    "editor",
-  );
+  const options = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions({
+    id: subjectId,
+    ecommerceModuleStoreId: store.id,
+    params: { view: "editor" },
+  });
   return (
     <CreateFunnelView
       subjectId={subjectId}
@@ -43,7 +43,9 @@ function CreateFunnelReader({
 }
 
 interface ICreateFunnelViewProps extends ICreateFunnelProps {
-  options: ReturnType<typeof subjectApi.crmWorkspace.useOptions>;
+  options: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >;
 }
 
 function CreateFunnelView({
@@ -54,7 +56,6 @@ function CreateFunnelView({
 }: ICreateFunnelViewProps) {
   const router = useRouter();
   const ru = language === "ru";
-  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const denied = hasStatus(options.error, 401, 403);
 
   return (
@@ -93,7 +94,6 @@ function CreateFunnelView({
               storeSlug={store.slug}
               language={language}
               options={options.data}
-              execute={command.mutateAsync}
               onCreated={(funnel) =>
                 router.replace(
                   funnelEditHref(language, store.slug, funnel.slug),

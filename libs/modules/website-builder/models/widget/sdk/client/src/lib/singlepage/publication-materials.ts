@@ -24,7 +24,7 @@ import type {
   IPublicationMaterialButton,
   IPublicationMaterialItem,
 } from "@sps/website-builder/models/widget/sdk/model";
-import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
+
 import {
   useScopedLinks,
   useScopedRecords,
@@ -59,7 +59,7 @@ export function usePublicationMaterials(
   read: IScopedRead,
   widgetIds: string[],
 ) {
-  const context = { ...read, variant: publicationPrivateMaterialVariant };
+  const context = { ...read, variant: "publication-private" };
   const widgetSliders = useScopedLinks(
     context,
     widgetsToSlidersApi,

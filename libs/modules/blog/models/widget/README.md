@@ -52,11 +52,10 @@ slots; Blog imports no RBAC code. Callbacks execute beside the owning reader and
 produce JSX before any client boundary. Lower entity reads do not receive the
 routing map.
 
-Both overview Widgets resolve `renderAuthorCard`, `renderCommentsContent` and
-`renderNavigation` beside the loaded Article. Host supplies author cards from
-the saved Social Profile→Article links and the public `author-card-default`
-reader. Comments remain a neutral optional JSX port: the runtime has no
-Article-comment association or persisted comment operation to attach here.
+Both overview Widgets use `renderAuthor` for the byline below the article.
+Host reads the saved Social Profile→Article links once for that byline.
+Custom compositions can supply `renderAuthorCard`, `renderCommentsContent`
+and `renderNavigation` alongside the loaded Article. Comments are optional.
 
 Without a supplied navigation port, overview Widgets browse real Articles in a
 stable ascending `id` sequence. The preceding Article uses `id < currentId`

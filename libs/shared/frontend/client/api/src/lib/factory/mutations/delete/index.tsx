@@ -7,10 +7,7 @@ import {
 } from "@sps/shared-frontend-client-utils";
 import { toast } from "sonner";
 
-export interface IMutationProps<T> {
-  id?: IDeleteProps["id"];
-  options?: IDeleteProps["options"];
-  params?: IDeleteProps["params"];
+export interface IMutationProps<T> extends IMutationFunctionProps {
   host: string;
   route: string;
   cb?: (data: T) => void;
@@ -19,6 +16,7 @@ export interface IMutationProps<T> {
 
 export interface IMutationFunctionProps {
   id?: IDeleteProps["id"];
+  cascade?: IDeleteProps["cascade"];
   options?: IDeleteProps["options"];
   params?: IDeleteProps["params"];
 }
@@ -26,7 +24,7 @@ export interface IMutationFunctionProps {
 export function mutation<T>(
   props: IMutationProps<T>,
 ): (mutationFunctionProps: IMutationFunctionProps) => Promise<T> {
-  return async (mutationFunctionProps: IMutationFunctionProps) => {
+  return async (mutationFunctionProps: IMutationFunctionProps = {}) => {
     try {
       const cookies = document.cookie;
 
@@ -58,6 +56,7 @@ export function mutation<T>(
 
       const res = await actions.delete<T>({
         id,
+        cascade: mutationFunctionProps.cascade ?? props.cascade,
         host: props.host,
         route: props.route,
         params: mutationFunctionProps.params || props.params,

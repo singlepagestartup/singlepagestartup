@@ -6,6 +6,10 @@ import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-payment
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   async walletsByAllocation(ids: string[]): Promise<Map<string, string>> {
     if (!ids.length) return new Map();
     const links = await this.find({

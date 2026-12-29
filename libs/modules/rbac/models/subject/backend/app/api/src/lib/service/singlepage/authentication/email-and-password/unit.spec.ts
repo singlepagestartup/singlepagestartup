@@ -44,8 +44,11 @@ import { verify } from "hono/jwt";
 import { Service } from "./index";
 
 function registration() {
+  const wallets: string[] = [];
   const subject = {
     repository: {
+      withWalletLocks: async (_keys: string[], run: () => Promise<unknown>) =>
+        run(),
       withAuthenticationLocks: async (
         _keys: string[],
         run: () => Promise<unknown>,
@@ -56,6 +59,13 @@ function registration() {
     findById: mockSubjectFind,
     create: mockSubjectCreate,
     module: {
+      subjectsToBillingModuleWallets: {
+        accessible: async () => [],
+        ensureDefaultWallet: async (id: string) => {
+          wallets.push(id);
+          return id;
+        },
+      },
       identity: {
         emailIdentities: async () => [],
         preparePasswordRegistration: async () => ({}),
@@ -66,7 +76,9 @@ function registration() {
       subjectsToRoles: { find: async () => [], create: mockRoleCreate },
     },
   };
-  return new Service(subject.repository as any, subject as any);
+  return Object.assign(new Service(subject.repository as any, subject as any), {
+    wallets,
+  });
 }
 
 beforeEach(() => {
@@ -91,6 +103,22 @@ beforeEach(() => {
           },
         ],
   );
+});
+
+it("opens a personal account without assigning a bank", async () => {
+  const account = registration();
+  await account.execute({
+    type: "registration",
+    subjectId: "visitor",
+    roles: [],
+    data: {
+      login: "buyer@example.com",
+      password: "test-password",
+      code: "123456",
+      challengeId: "challenge",
+    },
+  });
+  expect(account.wallets).toEqual(["visitor"]);
 });
 
 it("registers the current visitor Subject instead of creating a second Subject", async () => {

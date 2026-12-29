@@ -57,18 +57,20 @@ jest.mock("next/link", () => ({
 const mockWalletRefetch = async () => ({ data: null });
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    walletRead: () => ({
+    ecommerceModuleStoreFindByIdBillingModuleWalletFind: () => ({ data: [] }),
+    ecommerceModuleOrderFindByIdWalletOptions: () => ({
       data: null,
       isPending: false,
       refetch: mockWalletRefetch,
     }),
-    walletAccounts: () => ({ data: undefined, isPending: false }),
+    billingModuleWalletFind: () => ({ data: undefined, isPending: false }),
     customerWork: () => ({ data: undefined }),
     customerWorkAvailability: () => ({
       data: { consultation: false, order: false },
       isPending: false,
     }),
-    changeCustomerWork: () => ({ isPending: false }),
+    enterCustomerOrderDiscussion: () => ({ isPending: false }),
+    openCustomerCartDiscussion: () => ({ isPending: false }),
     identityFind: () => ({ data: [] }),
     ecommerceModuleOrderUpdate: () => ({
       mutateAsync: jest.fn(),

@@ -15,10 +15,10 @@ import {
   type IResult as IPushMessageResult,
 } from "./push-message";
 import {
-  action as messageFind,
-  type IProps as IMessageFindProps,
-  type IResult as IMessageFindResult,
-} from "./message-find";
+  action as findByIdMessageFind,
+  type IProps as IFindByIdMessageFindProps,
+  type IResult as IFindByIdMessageFindResult,
+} from "./find-by-id/message/find";
 import {
   action as messageCreate,
   type IProps as IMessageCreateProps,
@@ -32,14 +32,14 @@ import {
 
 export type IProps = {
   IPushMessageProps: IPushMessageProps;
-  IMessageFindProps: IMessageFindProps;
+  IFindByIdMessageFindProps: IFindByIdMessageFindProps;
   IMessageCreateProps: IMessageCreateProps;
   IMessageDeleteProps: IMessageDeleteProps;
 };
 
 export type IResult = {
   IPushMessageResult: IPushMessageResult;
-  IMessageFindResult: IMessageFindResult;
+  IFindByIdMessageFindResult: IFindByIdMessageFindResult;
   IMessageCreateResult: IMessageCreateResult;
   IMessageDeleteResult: IMessageDeleteResult;
 };
@@ -53,7 +53,7 @@ export const api = {
     options,
   }),
   pushMessage,
-  messageFind,
+  findByIdMessageFind,
   messageCreate,
   messageDelete,
 };

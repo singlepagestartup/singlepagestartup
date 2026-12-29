@@ -8,6 +8,13 @@
       "when": 1738000011079,
       "tag": "0000_high_kat_farrell",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151229173,
+      "tag": "0001_curved_shadowcat",
+      "breakpoints": true
     }
   ]
 }

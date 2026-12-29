@@ -1,4 +1,3 @@
-export const AI_EXECUTION_ACTION_VARIANT = "ai-execution" as const;
 export const AI_EXECUTION_ACTION_VERSION = 1 as const;
 export const AI_EXECUTION_ACTION_MAX_STEPS = 20;
 
@@ -319,7 +318,7 @@ function parseStep(value: unknown): IAiExecutionActionStep | null {
 export function parseAiExecutionActionPayload(
   action: IActionLike,
 ): IAiExecutionActionPayload | null {
-  if (action.variant !== AI_EXECUTION_ACTION_VARIANT) {
+  if (action.variant !== "ai-execution") {
     return null;
   }
 

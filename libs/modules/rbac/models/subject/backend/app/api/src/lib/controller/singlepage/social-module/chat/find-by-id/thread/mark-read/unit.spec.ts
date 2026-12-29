@@ -24,7 +24,7 @@ function request(messageId: string) {
 it("rejects malformed markers before querying the database", async () => {
   const readableMessageProfile = jest.fn();
   const handler = new Handler({
-    repository: { readableMessageProfile },
+    chatActivityRead: { readableMessageProfile },
   } as never);
   await expect(handler.execute(request("invalid"))).rejects.toThrow(
     "valid message ID",
@@ -40,6 +40,7 @@ it("marks the requested thread for the owner resolved by the route", async () =>
   };
   const handler = new Handler({
     repository,
+    chatActivityRead: repository,
     modules: { social: { profilesToMessages: { markRead: jest.fn() } } },
   } as never);
 

@@ -21,6 +21,7 @@ import { Button, Form } from "@sps/shared-ui-shadcn";
 import {
   DepositWallet,
   selectedDepositWallet,
+  useDepositWalletSelection,
 } from "../../../../ecommerce-module/order/checkout-default/DepositWallet";
 import { ReceiptEmail } from "../../../../ecommerce-module/order/checkout-default/ReceiptEmail";
 import { CheckoutForm } from "../../../../ecommerce-module/order/checkout-default/CheckoutForm";
@@ -139,19 +140,19 @@ export function Component(props: IComponentPropsExtended) {
   const [rejectedKey, setRejectedKey] = useState("");
   const liveConfiguration = props.purchaseConfiguration;
   const configuration = submittedConfiguration ?? liveConfiguration;
-  const depositRequired = Boolean(configuration?.quote.walletDeposit);
-  const accounts = api.walletAccounts({
+  const depositRequired = configuration?.quote.productKind === "deposit";
+  const accounts = api.billingModuleWalletFind({
     id: props.data.id,
     enabled: depositRequired,
   });
-  const [depositSelection, setDepositSelection] = useState("");
+  const [depositSelection, setDepositSelection] = useDepositWalletSelection();
   const depositWallets =
     accounts.data?.wallets.filter(
-      (w) =>
-        w.ownerId === props.data.id &&
-        w.bank?.id === configuration?.storeId &&
+      (wallet) =>
         configuration &&
-        w.allowedCurrencyIds?.includes(configuration.selection.currencyId),
+        !wallet.storeId &&
+        !wallet.workPayout &&
+        wallet.bank?.id === configuration.storeId,
     ) ?? [];
   const depositWallet = selectedDepositWallet(depositWallets, depositSelection);
   const availableProviders = depositRequired
@@ -483,6 +484,20 @@ export function Component(props: IComponentPropsExtended) {
                   : "Complete the product, fulfillment and service selection."}
               </p>
             )}
+            {depositRequired && (
+              <DepositWallet
+                wallets={depositWallets}
+                currencyCode={
+                  accounts.data?.currencies?.find(
+                    (row) => row.id === configuration?.selection.currencyId,
+                  )?.code
+                }
+                selectedId={depositSelection}
+                onChange={setDepositSelection}
+                language={props.language}
+                loading={accounts.isPending}
+              />
+            )}
             <CheckoutProvider
               deposit={depositRequired}
               providers={availableProviders}
@@ -490,15 +505,6 @@ export function Component(props: IComponentPropsExtended) {
               language={props.language}
               inputClassName="rounded-xl"
             />
-            {depositRequired && (
-              <DepositWallet
-                wallets={depositWallets}
-                selectedId={depositSelection}
-                onChange={setDepositSelection}
-                language={props.language}
-                loading={accounts.isPending}
-              />
-            )}
             <ReceiptEmail
               subject={props.data}
               form={form}

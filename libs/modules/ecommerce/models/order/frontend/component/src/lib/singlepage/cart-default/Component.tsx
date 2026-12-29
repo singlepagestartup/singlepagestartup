@@ -53,17 +53,11 @@ function Line({
         <Product
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [{ column: "id", method: "eq", value: line.productId }],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={line.productId}
         >
-          {({ data: products }) =>
-            products?.map((product) => (
+          {({ data: product }) =>
+            product ? (
               <Product
                 key={product.id}
                 isServer={props.isServer}
@@ -72,7 +66,7 @@ function Line({
                 data={product}
                 language={props.language}
               />
-            ))
+            ) : null
           }
         </Product>
         {visibleTotals.map((price) => (

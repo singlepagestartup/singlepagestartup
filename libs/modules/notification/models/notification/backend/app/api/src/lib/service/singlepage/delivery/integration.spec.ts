@@ -1,9 +1,10 @@
-import { DeliveryRepository } from "@sps/broadcast/models/channel/backend/app/api/src/lib/repository/delivery";
-import { Service as DeliveryQueue } from "@sps/broadcast/models/channel/backend/app/api/src/lib/service/startup/delivery-queue";
+import { purgeChannelFixture } from "../../../../../../../../../../../../../tools/testing/channel-fixture";
+import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
+import { createAppAssembly } from "@sps/shared-backend-api";
+import { createService as createChannel } from "@sps/broadcast/models/channel/backend/app/api/src/lib/bootstrap";
 import { randomUUID, createHash } from "node:crypto";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { DeliveryDeferredError } from "@sps/backend-utils";
-import { Configuration as MessageConfiguration } from "@sps/broadcast/models/message/backend/app/api/src/lib/configuration";
 import { Repository as ChannelRepository } from "@sps/broadcast/models/channel/backend/app/api/src/lib/repository";
 import { Configuration as ChannelConfiguration } from "@sps/broadcast/models/channel/backend/app/api/src/lib/configuration";
 import { Repository } from "../../../repository";
@@ -40,11 +41,9 @@ describe("Notification delivery on Broadcast", () => {
   const rateKey = `telegram:${createHash("sha256").update(mockBotId).digest("hex")}`;
   const channelId = randomUUID();
   const channelRepository = new ChannelRepository(new ChannelConfiguration());
-  const queue = new DeliveryQueue(
-    new DeliveryRepository(new MessageConfiguration()),
-  );
   const repository = new Repository(new Configuration());
   const notifications = new NotificationService(repository);
+  const queue = createChannel(createAppAssembly()).queue;
   const channel = {
     queue,
     find: jest.fn(async () => {
@@ -60,14 +59,14 @@ describe("Notification delivery on Broadcast", () => {
     if (client.status !== "ready") {
       await new Promise<void>((resolve) => client.once("ready", resolve));
     }
-    await sql`insert into sps_bt_channel(id,slug,title,admin_title) values(${channelId},${channelId},'Test delivery','Test delivery')`;
+    await sql`insert into sps_bt_channel(id,slug,title,admin_title) values(${channelId},${channelId},${channelId},${channelId})`;
   });
   afterEach(() => jest.restoreAllMocks());
   afterAll(async () => {
     for (const id of ids) {
-      await repository.deleteFirstByField("id", id);
+      await purgeFixture(repository, id);
     }
-    await channelRepository.deleteFirstByField("id", channelId);
+    await purgeChannelFixture(sql, channelId);
     await redis.del({ prefix: "notification:rate", key: rateKey });
     await redis.del({
       prefix: "notification:rate",

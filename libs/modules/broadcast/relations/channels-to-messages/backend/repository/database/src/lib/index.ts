@@ -1,3 +1,4 @@
+import type { RecordSelection } from "@sps/shared-utils";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 export * from "./schema";
 import { Table } from "./schema";
@@ -11,14 +12,18 @@ const workerFields = {
   leaseUntil: true,
   finishedAt: true,
 } as const;
-export const insertSchema = createInsertSchema(Table).omit(workerFields);
-export const selectSchema = createSelectSchema(Table).omit(workerFields);
+export const insertSchema = createInsertSchema(Table)
+  .omit(workerFields)
+  .omit({ deletedAt: true });
+export const selectSchema = createSelectSchema(Table)
+  .omit(workerFields)
+  .partial({ deletedAt: true });
 export type ISelectSchema = Omit<
-  typeof Table.$inferSelect,
+  RecordSelection<typeof Table.$inferSelect>,
   keyof typeof workerFields
 >;
 export type IInsertSchema = Omit<
   typeof Table.$inferInsert,
-  keyof typeof workerFields
+  "deletedAt" | keyof typeof workerFields
 >;
 export const dataDirectory = `${__dirname}/data`;

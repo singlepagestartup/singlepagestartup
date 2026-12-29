@@ -305,7 +305,7 @@ test("Одна основная область на локализованных
   expect(await session(page, true)).toBe(id);
   await visit(page, "/ru/rbac/subjects/settings");
   await expectPageLandmark(page);
-  await visit(page, "/ru/rbac/subjects/wallets");
+  await visit(page, "/ru/rbac/subjects/billing-module/wallets");
   await expectPageLandmark(page);
   const missing = await page.goto(`/ru/issue-481-missing-${randomUUID()}`, {
     waitUntil: "domcontentloaded",

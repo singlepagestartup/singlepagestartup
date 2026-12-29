@@ -10,7 +10,6 @@ import { content as ecommerceModuleWidgetsToProductsContent } from "@sps/ecommer
 import { content as widgetsToEcommerceModuleWidgetsContent } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/markdown";
 import { defaultPlacements } from "./placements";
 
-const catalogueVariant = "product-list-default";
 const catalogueSource = "ecommerce/models/widget";
 const productSource = "ecommerce/models/product";
 
@@ -18,7 +17,8 @@ export async function walletTopups(
   context: IContentReadContext,
   widget: IContentRecord,
 ): Promise<IContentChildRef[]> {
-  const catalogue = ecommerceModuleWidgetContent.variants[catalogueVariant];
+  const catalogue =
+    ecommerceModuleWidgetContent.variants["product-list-default"];
   const productVariants = Object.entries(ecommerceModuleProductContent.variants)
     .filter(([, variant]) => variant.card)
     .map(([name]) => name);
@@ -39,7 +39,7 @@ export async function walletTopups(
     },
   ).some(
     ({ parentVariants, parentView, view }) =>
-      (!parentVariants || parentVariants.includes(catalogueVariant)) &&
+      (!parentVariants || parentVariants.includes("product-list-default")) &&
       (parentView === "all" || parentView === "card") &&
       view === "card",
   );
@@ -89,7 +89,7 @@ export async function walletTopups(
       params: {
         filters: { and: [{ column: "id", method: "eq", value: widgetId }] },
       },
-      variants: [catalogueVariant],
+      variants: ["product-list-default"],
       limit: 1,
     },
   );

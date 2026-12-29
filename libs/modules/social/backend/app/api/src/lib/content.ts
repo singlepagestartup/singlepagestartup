@@ -12,7 +12,7 @@ import { content as modelWidget } from "@sps/social/models/widget/frontend/markd
 import { content as relationActionsToCrmModuleTasksToStages } from "@sps/social/relations/actions-to-crm-module-tasks-to-stages/frontend/markdown";
 import { content as relationAttributeKeysToAttributes } from "@sps/social/relations/attribute-keys-to-attributes/frontend/markdown";
 import { content as relationChatsToActions } from "@sps/social/relations/chats-to-actions/frontend/markdown";
-import { content as relationChatsToCrmModuleTasks } from "@sps/social/relations/chats-to-crm-module-tasks/frontend/markdown";
+import { content as relationThreadsToCrmModuleTasks } from "@sps/social/relations/threads-to-crm-module-tasks/frontend/markdown";
 import { content as relationChatsToEcommerceModuleOrders } from "@sps/social/relations/chats-to-ecommerce-module-orders/frontend/markdown";
 import { content as relationChatsToFileStorageModuleFiles } from "@sps/social/relations/chats-to-file-storage-module-files/frontend/markdown";
 import { content as relationChatsToMessages } from "@sps/social/relations/chats-to-messages/frontend/markdown";
@@ -55,7 +55,7 @@ export const content = {
       relationActionsToCrmModuleTasksToStages,
     "attribute-keys-to-attributes": relationAttributeKeysToAttributes,
     "chats-to-actions": relationChatsToActions,
-    "chats-to-crm-module-tasks": relationChatsToCrmModuleTasks,
+    "threads-to-crm-module-tasks": relationThreadsToCrmModuleTasks,
     "chats-to-ecommerce-module-orders": relationChatsToEcommerceModuleOrders,
     "chats-to-file-storage-module-files": relationChatsToFileStorageModuleFiles,
     "chats-to-messages": relationChatsToMessages,

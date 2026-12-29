@@ -12,6 +12,13 @@ it("leaves fee, exchange and refund instructions outside the manual allocation c
   const allocations: Record<string, unknown>[] = [];
   const service = new Service({
     withReceipt: async (_id: string, operation: () => unknown) => operation(),
+    insert: async (data: Record<string, unknown>) => {
+      const link = { ...data, id: randomUUID() };
+      allocations.push(link);
+      return link;
+    },
+  } as unknown as Repository);
+  Object.assign(service, {
     allocationRecords: async () => allocations,
     acceptedBankQuotes: async () => [
       {
@@ -21,12 +28,7 @@ it("leaves fee, exchange and refund instructions outside the manual allocation c
         },
       },
     ],
-    insert: async (data: Record<string, unknown>) => {
-      const link = { ...data, id: randomUUID() };
-      allocations.push(link);
-      return link;
-    },
-  } as unknown as Repository);
+  });
   Object.defineProperty(service, "modules", {
     value: {
       billing: {
@@ -93,17 +95,6 @@ it("allocates an action charge once while the original customer hold remains ope
   };
   const service = new Service({
     withReceipt: async (_id: string, operation: () => unknown) => operation(),
-    settlementSource: async () => ({ reservationId }),
-    allocationRecords: async ({ receiptIds, variants }: Parameters<
-      Repository["allocationRecords"]
-    >[0]) =>
-      allocations
-        .filter(
-          (link) =>
-            receiptIds?.includes(link.transactionId) &&
-            variants.includes(link.variant),
-        )
-        .map((link) => ({ ...link, orderLineId: null, parentId: null })),
     insert: async (data: Omit<typeof funding, "id">) => {
       const link = { ...data, id: randomUUID() };
       allocations.push(link);
@@ -112,6 +103,20 @@ it("allocates an action charge once while the original customer hold remains ope
     findFirstByField: async (_field: string, id: string) =>
       allocations.find((link) => link.id === id) ?? null,
   } as unknown as Repository);
+  Object.assign(service, {
+    settlementSource: async () => ({ reservationId }),
+    allocationRecords: async ({
+      receiptIds,
+      variants,
+    }: Parameters<Service["allocationRecords"]>[0]) =>
+      allocations
+        .filter(
+          (link) =>
+            receiptIds?.includes(link.transactionId) &&
+            variants.includes(link.variant),
+        )
+        .map((link) => ({ ...link, orderLineId: null, parentId: null })),
+  });
   Object.defineProperty(service, "modules", {
     value: {
       billing: {

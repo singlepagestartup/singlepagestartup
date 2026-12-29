@@ -17,35 +17,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Chat
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.actionId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.actionId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Chat
-                key={entity.id}
-                isServer={props.isServer}
-                variant="default"
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Chat
+              key={entity.id}
+              isServer={props.isServer}
+              variant="default"
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Chat>
     </div>
   );

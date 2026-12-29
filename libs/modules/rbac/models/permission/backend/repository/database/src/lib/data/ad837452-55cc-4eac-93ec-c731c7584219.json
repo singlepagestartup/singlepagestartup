@@ -1,0 +1,10 @@
+{
+  "id": "ad837452-55cc-4eac-93ec-c731c7584219",
+  "createdAt": "2026-12-28T00:22:13.979Z",
+  "updatedAt": "2026-12-28T00:22:13.979Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/profiles/[targetSocialModuleProfileId]/knowledge/sources/[knowledge.sources.id]/files",
+  "deletedAt": null
+}

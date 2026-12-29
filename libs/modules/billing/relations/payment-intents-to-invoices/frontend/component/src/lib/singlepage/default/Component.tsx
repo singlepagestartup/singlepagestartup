@@ -13,35 +13,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Invoice
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.invoiceId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.invoiceId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Invoice
-                language={props.language}
-                key={entity.id}
-                isServer={props.isServer}
-                variant="default"
-                data={entity}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Invoice
+              language={props.language}
+              key={entity.id}
+              isServer={props.isServer}
+              variant="default"
+              data={entity}
+            />
+          ) : null
+        }
       </Invoice>
     </div>
   );

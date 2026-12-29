@@ -1,5 +1,8 @@
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
-import { RBAC_JWT_SECRET, RBAC_SECRET_KEY, UUID_VALUE_REGEX } from "@sps/shared-utils";
+import {
+  RBAC_JWT_SECRET,
+  RBAC_SECRET_KEY,
+  UUID_VALUE_REGEX,
+} from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { authorization, getHttpErrorType, verifyJwt } from "@sps/backend-utils";
@@ -89,7 +92,7 @@ export class Handler {
                 {
                   column: "variant",
                   method: "ne",
-                  value: STORE_TEST_ORDER_VARIANT,
+                  value: "store-test",
                 },
               ],
             },

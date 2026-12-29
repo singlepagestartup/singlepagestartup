@@ -1,3 +1,21 @@
+import { Service as EcommerceModuleStoreFindByIdProductFind } from "../startup/ecommerce-module/store/id/product/find";
+import { Service as EcommerceModuleStoreFindByIdProductFindById } from "../startup/ecommerce-module/store/id/product/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdProductCreate } from "../startup/ecommerce-module/store/id/product/create";
+import { Service as EcommerceModuleStoreFindByIdProductFindByIdUpdate } from "../startup/ecommerce-module/store/id/product/find-by-id/update";
+import { Service as EcommerceModuleStoreFindByIdProductFindByIdImageCreate } from "../startup/ecommerce-module/store/id/product/find-by-id/image/create";
+import { Service as EcommerceModuleStoreFindByIdProductFindByIdOfferCreate } from "../startup/ecommerce-module/store/id/product/find-by-id/offer/create";
+import { Service as EcommerceModuleStoreFindByIdCurrencyFind } from "../startup/ecommerce-module/store/id/currency/find";
+import { Service as EcommerceModuleStoreFindByIdDirectoryFind } from "../startup/ecommerce-module/store/id/directory/find";
+import { Service as EcommerceModuleStoreFindByIdDirectoryFindById } from "../startup/ecommerce-module/store/id/directory/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdDirectoryCreate } from "../startup/ecommerce-module/store/id/directory/create";
+import { Service as EcommerceModuleStoreFindByIdDirectoryFindByIdUpdate } from "../startup/ecommerce-module/store/id/directory/find-by-id/update";
+import { Service as StoreOrderAccess } from "../startup/ecommerce/store/order-access";
+import { Service as PermissionVisibility } from "../startup/record-visibility";
+import { Service as ChatHistoryRead } from "../startup/social-module/chat/history-reads";
+import { Service as ChatActivityRead } from "../startup/social-module/chat/activity-reads";
+import { Service as WorkspaceRead } from "../startup/crm/task/reads";
+import { Service as CatalogRead } from "../startup/ecommerce/catalog/reads";
+import { Service as StoreOrdersRead } from "../startup/ecommerce/order/store-reads";
 import { createService as createExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
@@ -12,6 +30,47 @@ import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { Service as OrderPaymentDispatch } from "../startup/ecommerce/order/payment-dispatch";
 import { Service as Notify } from "../startup/notify";
 import type { IExecuteProps as INotifyProps } from "./notify";
+import { Service as Wallets } from "../startup/billing-module/wallet/find";
+import { Service as CreateWallet } from "../startup/billing-module/wallet/create";
+import { Service as StoreWallets } from "../startup/ecommerce-module/store/id/billing-module/wallet/find";
+import { Service as StoreWalletAssignments } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/find";
+import { Service as StoreWalletOptions } from "../startup/ecommerce-module/store/id/billing-module/wallet/options";
+import { Service as CreateStoreRevenueAccount } from "../startup/ecommerce-module/store/id/billing-module/revenue-account/create";
+import { Service as AssignStoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/create";
+import { Service as EndStoreWalletAssignment } from "../startup/ecommerce-module/store/id/billing-module/wallet-assignment/id/end";
+import { Service as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
+import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
+import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
+import { Service as WalletHistory } from "../startup/billing-module/wallet/id/history";
+import { Service as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
+import { Service as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
+import { Service as UpdateWalletTitle } from "../startup/billing-module/wallet/id/title/update";
+import { Service as StartWalletServicing } from "../startup/billing-module/wallet/id/servicing/start";
+import { Service as EndWalletServicing } from "../startup/billing-module/wallet/id/servicing/id/end";
+import { Service as QuoteWalletTransfer } from "../startup/billing-module/wallet/id/transfer/quote";
+import { Service as ConfirmWalletTransfer } from "../startup/billing-module/wallet/id/transfer/confirm";
+import { Service as QuoteWalletExchange } from "../startup/billing-module/wallet/id/exchange/quote";
+import { Service as ConfirmWalletExchange } from "../startup/billing-module/wallet/id/exchange/confirm";
+import { Service as PrepareWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/prepare";
+import { Service as ConfirmWalletPayment } from "../startup/billing-module/wallet/id/order/id/payment/confirm";
+import { Service as StoreWallet } from "../startup/ecommerce-module/store/id/billing-module/wallet/find-by-id";
+import { Service as StoreWalletTransferOffers } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer-offers";
+import { Service as StoreWalletHistory } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/history";
+import { Service as StoreWalletTransferRecipientFindById } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer-recipient/find-by-id";
+import { Service as UpdateStoreWalletCurrencyPolicy } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/currency-policy/update";
+import { Service as UpdateStoreWalletTitle } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/title/update";
+import { Service as StartStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/start";
+import { Service as EndStoreWalletServicing } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/servicing/id/end";
+import { Service as QuoteStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/quote";
+import { Service as ConfirmStoreWalletTransfer } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/transfer/confirm";
+import { Service as PrepareStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/prepare";
+import { Service as ConfirmStoreWalletPayment } from "../startup/ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/confirm";
+import { Service as CheckoutWalletOptions } from "../startup/ecommerce-module/order/id/wallet-option";
+import { Service as CancelSubscriptionRenewal } from "../startup/ecommerce-module/order/id/subscription-renewal/cancel";
+import { Service as OrderPayments } from "../startup/ecommerce-module/order/id/payment/find";
+import { Service as StoreOrderPayments } from "../startup/ecommerce-module/store/id/order/id/payment/find";
+import { Service as AllocateOrderPayout } from "../startup/ecommerce-module/store/id/order/id/payout-allocation/create";
+import { Service as RecordOrderWorkExpense } from "../startup/ecommerce-module/store/id/order/id/work-expense/create";
 import { Service as OrderPaymentCheck } from "../startup/ecommerce/order/payment-check";
 import { Service as StripeOrderPayment } from "../startup/ecommerce/order/stripe-payment";
 import { Service as ProviderPeriod } from "../startup/ecommerce/order/provider-period";
@@ -57,8 +116,92 @@ import type { IExecuteProps as IEcommerceOrderAccessProps } from "./ecommerce/or
 import { Service as CrmFormRequestCreate } from "../startup/crm/form/request";
 import type { IExecuteProps as ICrmFormRequestCreateProps } from "./crm/form/request";
 import { Service as OrderWork } from "../startup/ecommerce/order/work";
+import { Service as OrderWorkRead } from "../startup/ecommerce/order/work/read";
+import { Service as OrderWorkArtifact } from "../startup/ecommerce/order/work/artifact/read";
+import { Service as OrderWorkArtifactKnowledgeCreate } from "../startup/ecommerce/order/work/artifact/knowledge/create";
+import { Service as OrderWorkArtifactKnowledgeDelete } from "../startup/ecommerce/order/work/artifact/knowledge/delete";
 import { Service as PlacedOrderSupport } from "../startup/ecommerce/order/support";
-import { Service as CrmWorkspace } from "../startup/crm/workspace";
+import { Service as StoreAccess } from "../startup/ecommerce/store/access";
+import { Service as TaskChat } from "../startup/crm/task/chat";
+import { Service as StoreOrderFiles } from "../startup/ecommerce/store/order-files";
+import { Service as StoreTaskRows } from "../startup/crm/task/rows";
+import { Service as StoreTaskAccess } from "../startup/crm/task/access";
+import { Service as StoreTaskAssignment } from "../startup/crm/task/assignment";
+import { Service as StoreTaskThread } from "../startup/crm/task/thread";
+import { Service as StoreFunnelAccess } from "../startup/crm/funnel/access";
+import { Service as StoreParticipants } from "../startup/ecommerce/store/participants";
+import { Service as StoreProductFunnels } from "../startup/ecommerce/store/product-funnels";
+import { Service as StoreCatalogue } from "../startup/ecommerce/store/catalogue";
+import { Service as EcommerceModuleStoreFind } from "../startup/ecommerce-module/store/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskOptions } from "../startup/ecommerce-module/store/id/crm-module/task-options";
+import { Service as EcommerceModuleStoreFindByIdProductCount } from "../startup/ecommerce-module/store/id/product-count";
+import { Service as EcommerceModuleStoreFindByIdOrderCount } from "../startup/ecommerce-module/store/id/order-count";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskCount } from "../startup/ecommerce-module/store/id/crm-module/task-count";
+import { Service as EcommerceModuleStoreFindByIdOrderFind } from "../startup/ecommerce-module/store/id/order/find";
+import { Service as EcommerceModuleStoreFindByIdOrderFindById } from "../startup/ecommerce-module/store/id/order/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCustomerFind } from "../startup/ecommerce-module/store/id/customer/find";
+import { Service as EcommerceModuleStoreFindByIdCustomerFindById } from "../startup/ecommerce-module/store/id/customer/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFind } from "../startup/ecommerce-module/store/id/employee/find";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindById } from "../startup/ecommerce-module/store/id/employee/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFind } from "../startup/ecommerce-module/store/id/crm-module/funnel/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug } from "../startup/ecommerce-module/store/id/crm-module/funnel/find-by-slug";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFind } from "../startup/ecommerce-module/store/id/crm-module/task/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindById } from "../startup/ecommerce-module/store/id/crm-module/task/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskOfferFind } from "../startup/ecommerce-module/store/id/crm-module/task-offer/find";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/id/attachment/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
+import { Service as EcommerceModuleStoreFindById } from "../startup/ecommerce-module/store/find-by-id";
+import { Service as EcommerceModuleStoreFindByIdEmployeeCreate } from "../startup/ecommerce-module/store/id/employee/create";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate } from "../startup/ecommerce-module/store/id/employee/id/work-wallet/update";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen } from "../startup/ecommerce-module/store/id/employee/id/social-module/chat/open";
+import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate } from "../startup/ecommerce-module/store/id/employee/id/social-module/thread/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
+import { Service as EcommerceModuleStoreFindByIdOrderFindByIdWorkOpen } from "../startup/ecommerce-module/store/id/order/id/work/open";
+import { Service as EcommerceModuleStoreFindByIdOfferFindByIdQuestionCreate } from "../startup/ecommerce-module/store/id/offer/id/question/create";
+import { Service as EcommerceModuleStoreFindByIdOfferFindByIdCartAdd } from "../startup/ecommerce-module/store/id/offer/id/cart/add";
+import { Service as EcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate } from "../startup/ecommerce-module/store/id/order/id/crm-module/task/id/fulfillment/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelCreate } from "../startup/ecommerce-module/store/id/crm-module/funnel/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/settings/update";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/update";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/position/update";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete } from "../startup/ecommerce-module/store/id/crm-module/funnel/id/stage/id/delete";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate } from "../startup/ecommerce-module/store/id/crm-module/task/id/transition/create";
+import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate } from "../startup/ecommerce-module/store/id/crm-module/task/id/assignee/update";
+import { Service as StoreEmployees } from "../startup/ecommerce/store/employees";
+import { Service as TaskChatSettings } from "../startup/crm/task/chat-settings";
+import { Service as CatalogStoreCreate } from "../startup/ecommerce/catalog/store/create";
+import { Service as CatalogStoreUpdate } from "../startup/ecommerce/catalog/store/update";
+import { Service as CatalogStoreDelete } from "../startup/ecommerce/catalog/store/delete";
+import { Service as CatalogProductUpdate } from "../startup/ecommerce/catalog/product/update";
+import { Service as CatalogProductDelete } from "../startup/ecommerce/catalog/product/delete";
+import { Service as CatalogAttributeSet } from "../startup/ecommerce/catalog/attribute/set";
+import { Service as CatalogContext } from "../startup/ecommerce/catalog/context";
+import { Service as CatalogOfferCreate } from "../startup/ecommerce/catalog/offer/create";
+import { Service as CatalogOfferUpdate } from "../startup/ecommerce/catalog/offer/update";
+import { Service as CatalogOfferDelete } from "../startup/ecommerce/catalog/offer/delete";
+import { Service as CatalogOfferLinkCreate } from "../startup/ecommerce/catalog/offer-link/create";
+import { Service as CatalogOfferLinkUpdate } from "../startup/ecommerce/catalog/offer-link/update";
+import { Service as CatalogOfferLinkDelete } from "../startup/ecommerce/catalog/offer-link/delete";
+import { Service as CatalogAttributeUpdate } from "../startup/ecommerce/catalog/attribute/update";
+import { Service as CatalogAttributeDelete } from "../startup/ecommerce/catalog/attribute/delete";
+import { Service as CatalogStoreAttributeCreate } from "../startup/ecommerce/catalog/store-attribute/create";
+import { Service as CatalogStoreAttributeUpdate } from "../startup/ecommerce/catalog/store-attribute/update";
+import { Service as CatalogStoreAttributeDelete } from "../startup/ecommerce/catalog/store-attribute/delete";
+import { Service as CatalogProductAttributeCreate } from "../startup/ecommerce/catalog/product-attribute/create";
+import { Service as CatalogProductAttributeUpdate } from "../startup/ecommerce/catalog/product-attribute/update";
+import { Service as CatalogProductAttributeDelete } from "../startup/ecommerce/catalog/product-attribute/delete";
+import { Service as CatalogOfferAttributeCreate } from "../startup/ecommerce/catalog/offer-attribute/create";
+import { Service as CatalogOfferAttributeUpdate } from "../startup/ecommerce/catalog/offer-attribute/update";
+import { Service as CatalogOfferAttributeDelete } from "../startup/ecommerce/catalog/offer-attribute/delete";
+import { Service as CatalogAttributeKeyLinkCreate } from "../startup/ecommerce/catalog/attribute-key-link/create";
+import { Service as CatalogAttributeKeyLinkUpdate } from "../startup/ecommerce/catalog/attribute-key-link/update";
+import { Service as CatalogAttributeKeyLinkDelete } from "../startup/ecommerce/catalog/attribute-key-link/delete";
+import { Service as CatalogAttributeCurrencyCreate } from "../startup/ecommerce/catalog/attribute-currency/create";
+import { Service as CatalogAttributeCurrencyUpdate } from "../startup/ecommerce/catalog/attribute-currency/update";
+import { Service as CatalogAttributeCurrencyDelete } from "../startup/ecommerce/catalog/attribute-currency/delete";
 import { Service as StoreCatalogDirectories } from "../startup/ecommerce/catalog/directories";
 import { Service as StoreProducts } from "../startup/ecommerce/product/store-management";
 import "reflect-metadata";
@@ -66,12 +209,13 @@ import { inject, injectable } from "inversify";
 import {
   CRUDService,
   DI,
+  createSnapshotCache,
   withConsistencySnapshot,
 } from "@sps/shared-backend-api";
 import { Repository } from "../../repository";
 import { verify } from "hono/jwt";
 import { requestHostRevalidation } from "@sps/backend-utils";
-import { RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { RBAC_JWT_SECRET, RBAC_READ_CACHE_TTL_MS } from "@sps/shared-utils";
 import { Service as AiContextService } from "../startup/social-module/profile/ai/context";
 import type {
   IAiContextServiceProps,
@@ -81,6 +225,10 @@ import { Service as ProfileOwnership } from "../startup/social-module/profile/ow
 import { Service as AuthenticationMe } from "../startup/authentication/me";
 import { Service as AuthorPublications } from "../startup/blog/article/publications";
 import { Service as AuthorPublicationProducts } from "../startup/ecommerce/publication-products";
+import { Service as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog/article/private-files/find";
+import { Service as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog/article/private-files/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog/article/private-files/find-by-id/role/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog/article/private-files/find-by-id/role/find-by-id/delete";
 import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
 import { Service as PublicationGrants } from "../startup/blog/article/publication-grants";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
@@ -137,6 +285,7 @@ import type {
   IExecuteProps as IEcommerceOrderProceedProps,
 } from "./ecommerce/order/proceed";
 import { SubjectDI } from "../../di";
+import { RegistrationWallet } from "../startup/billing/accounts/registration";
 import { Service as TelegramBootstrap } from "../startup/telegram/bootstrap";
 import type {
   IExecuteProps as ITelegramBootstrapExecuteProps,
@@ -153,6 +302,8 @@ import type {
   IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
 import { Service as ChatSettings } from "../startup/social-module/chat/settings";
+import { Service as ChatAgentManagement } from "../startup/social-module/profile/management";
+import { Service as ChatAgentInvitations } from "../startup/social-module/chat/invitations";
 import { Service as ChatOwnership } from "../startup/social-module/chat/ownership";
 import { Service as ChatGrants } from "../startup/social-module/chat/grants";
 import { Service as ChatLifecycleService } from "../startup/social-module/chat/lifecycle";
@@ -174,9 +325,11 @@ import type {
 
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
 import { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
-import { setRbacAiThreadModelPreference } from "@sps/rbac/models/subject/sdk/model";
-import { Service as SocialProfileKnowledgeAccessService } from "../startup/social-module/profile/knowledge/access";
-import type { IEnsureSocialProfileKnowledgeAccessProps } from "./social-module/profile/knowledge/access";
+import {
+  setRbacAiThreadModelPreference,
+  selectSchema,
+  type IModel,
+} from "@sps/rbac/models/subject/sdk/model";
 import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-module/profile/avatar";
 import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./social-module/profile/avatar";
 
@@ -184,8 +337,28 @@ import {
   ProviderConnections,
   type IProviderConnectionOperations,
 } from "../startup/provider-connections";
-import { WalletAccounts } from "../startup/billing/accounts";
+
+import { Service as ProviderStoreAgent } from "../startup/provider-connections/store-agent";
+import { Service as ProviderConnectStore } from "../startup/provider-connections/connect-store";
+import { Service as ProviderRotateStore } from "../startup/provider-connections/rotate-store";
+import { Service as ProviderRevokeStore } from "../startup/provider-connections/revoke-store";
+import { Service as ProviderAdminAgent } from "../startup/provider-connections/admin-agent";
+import { Service as ProviderConnectAdmin } from "../startup/provider-connections/connect-admin";
+import { Service as ProviderRotateAdmin } from "../startup/provider-connections/rotate-admin";
+import { Service as ProviderRevokeAdmin } from "../startup/provider-connections/revoke-admin";
+import { Service as ProviderList } from "../startup/provider-connections/list";
+import { Service as ProviderAssociations } from "../startup/provider-connections/associations";
+import { Service as ProviderReconcile } from "../startup/provider-connections/reconcile";
+import { Service as ProviderFund } from "../startup/provider-connections/fund";
 import { Service as CustomerWork } from "../startup/ecommerce/customer-work";
+import { Service as StorefrontConversations } from "../startup/ecommerce/customer-work/storefront/list";
+import { Service as StorefrontDialog } from "../startup/ecommerce/customer-work/storefront/dialog";
+import { Service as StorefrontOpenConsultation } from "../startup/ecommerce/customer-work/storefront/open-consultation";
+import { Service as StorefrontOrderProduct } from "../startup/ecommerce/customer-work/storefront/order-product";
+import { Service as StorefrontOrderRecommendation } from "../startup/ecommerce/customer-work/storefront/order-recommendation";
+import { Service as StorefrontDialogOrder } from "../startup/ecommerce/customer-work/storefront/order-reply";
+import { Service as StorefrontResume } from "../startup/ecommerce/customer-work/storefront/resume";
+import { Service as StorefrontExit } from "../startup/ecommerce/customer-work/storefront/exit";
 import { Service as Storefront } from "../startup/ecommerce/customer-work/storefront";
 import { WorkLedger } from "../startup/billing/work-ledger";
 import { TelegramButtons } from "../startup/telegram/buttons";
@@ -193,6 +366,7 @@ import { ChatInput } from "../startup/social-module/chat/input";
 import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
 import { MessageDelivery } from "../startup/social-module/chat/message-delivery";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
+import { Service as Diagnostics } from "../startup/diagnostics";
 import { Service as FirstAdministrator } from "../startup/authentication/first-administrator";
 import type {
   IExecuteProps as IFirstAdministratorProps,
@@ -207,6 +381,34 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private nativeButtons?: TelegramButtons;
   private socialMessageDelivery?: MessageDelivery;
   private customerWorkWakeup?: (taskId: string) => void;
+
+  get storeOrdersRead() {
+    return new StoreOrdersRead(this);
+  }
+
+  get catalogRead() {
+    return new CatalogRead(this);
+  }
+
+  get workspaceRead() {
+    return new WorkspaceRead(this);
+  }
+
+  get chatActivityRead() {
+    return new ChatActivityRead(this);
+  }
+
+  get chatHistoryRead() {
+    return new ChatHistoryRead(this);
+  }
+
+  get permissionVisibility() {
+    return new PermissionVisibility(this);
+  }
+
+  chatActorProjection(alias: string) {
+    return this.repository.chatActorProjection(alias);
+  }
 
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
@@ -229,12 +431,46 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new AuthorPublicationProducts(this);
   }
 
+  get blogModuleArticleFindByIdPrivateFileFind() {
+    return new BlogModuleArticleFindByIdPrivateFileFind(
+      this.blogArticlePrivateFiles,
+    );
+  }
+  get blogModuleArticleFindByIdPrivateFileCreate() {
+    return new BlogModuleArticleFindByIdPrivateFileCreate(
+      this.blogArticlePrivateFiles,
+    );
+  }
+  get blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate() {
+    return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
+      this.blogArticlePrivateFiles,
+    );
+  }
+  get blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete() {
+    return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete(
+      this.blogArticlePrivateFiles,
+    );
+  }
   get blogArticlePrivateFiles() {
     return new BlogArticlePrivateFiles(this);
   }
 
   get publicationGrants() {
     return new PublicationGrants(this);
+  }
+
+  async hasRetainedSubjectLinks(id: string) {
+    const module = this.module;
+    for (const link of [
+      module.subjectsToIdentities,
+      module.subjectsToEcommerceModuleOrders,
+      module.subjectsToSocialModuleProfiles,
+      module.subjectsToRoles,
+      module.subjectsToBillingModuleWallets,
+    ]) {
+      if (await link.hasStoredLink("subjectId", id)) return true;
+    }
+    return false;
   }
 
   get protectedContent() {
@@ -262,22 +498,403 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new PurchaseAttempts(this.module, this.modules.ecommerce);
   }
 
+  get orderWorkRead() {
+    return new OrderWorkRead(this.orderWork);
+  }
+
+  get orderWorkArtifact() {
+    return new OrderWorkArtifact(this.orderWork);
+  }
+
+  get orderWorkArtifactKnowledgeCreate() {
+    return new OrderWorkArtifactKnowledgeCreate(this.orderWork);
+  }
+
+  get orderWorkArtifactKnowledgeDelete() {
+    return new OrderWorkArtifactKnowledgeDelete(this.orderWork);
+  }
+
   get orderWork() {
     return new OrderWork(this);
+  }
+
+  get chatAgentManagement() {
+    return new ChatAgentManagement(this);
+  }
+
+  get chatAgentInvitations() {
+    return new ChatAgentInvitations(this);
   }
 
   get chatOwnership() {
     return new ChatOwnership(this);
   }
 
-  get crmWorkspace() {
-    return new CrmWorkspace(this);
+  get storeAccess() {
+    return new StoreAccess(this);
   }
 
+  get taskChat() {
+    return new TaskChat(this);
+  }
+
+  get storeOrderAccess() {
+    return new StoreOrderAccess(this);
+  }
+
+  get storeOrderFiles() {
+    return new StoreOrderFiles(this);
+  }
+
+  get storeTaskRows() {
+    return new StoreTaskRows(this);
+  }
+
+  get storeTaskAccess() {
+    return new StoreTaskAccess(this);
+  }
+
+  get storeTaskAssignment() {
+    return new StoreTaskAssignment(this);
+  }
+
+  get storeTaskThread() {
+    return new StoreTaskThread(this);
+  }
+
+  get storeFunnelAccess() {
+    return new StoreFunnelAccess(this);
+  }
+
+  get storeParticipants() {
+    return new StoreParticipants(this);
+  }
+
+  get storeProductFunnels() {
+    return new StoreProductFunnels(this);
+  }
+
+  get storeCatalogue() {
+    return new StoreCatalogue(this);
+  }
+
+  get ecommerceModuleStoreFind() {
+    return new EcommerceModuleStoreFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskOptions() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskOptions(this);
+  }
+
+  get ecommerceModuleStoreFindByIdProductCount() {
+    return new EcommerceModuleStoreFindByIdProductCount(this);
+  }
+  get ecommerceModuleStoreFindByIdOrderCount() {
+    return new EcommerceModuleStoreFindByIdOrderCount(this);
+  }
+  get ecommerceModuleStoreFindByIdCrmModuleTaskCount() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskCount(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFind() {
+    return new EcommerceModuleStoreFindByIdOrderFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFindById() {
+    return new EcommerceModuleStoreFindByIdOrderFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCustomerFind() {
+    return new EcommerceModuleStoreFindByIdCustomerFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCustomerFindById() {
+    return new EcommerceModuleStoreFindByIdCustomerFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFind() {
+    return new EcommerceModuleStoreFindByIdEmployeeFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindById() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFind() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFind() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskOfferFind() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskOfferFind(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindById() {
+    return new EcommerceModuleStoreFindById(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeCreate() {
+    return new EcommerceModuleStoreFindByIdEmployeeCreate(this);
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate() {
+    return new EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen() {
+    return new EcommerceModuleStoreFindByIdOrderFindByIdWorkOpen(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate() {
+    return new EcommerceModuleStoreFindByIdOfferFindByIdQuestionCreate(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOfferFindByIdCartAdd() {
+    return new EcommerceModuleStoreFindByIdOfferFindByIdCartAdd(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate() {
+    return new EcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelCreate(this);
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete() {
+    return new EcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate(
+      this,
+    );
+  }
+
+  get ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate() {
+    return new EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate(
+      this,
+    );
+  }
+
+  get storeEmployees() {
+    return new StoreEmployees(this);
+  }
+
+  get taskChatSettings() {
+    return new TaskChatSettings(this);
+  }
+
+  get ecommerceModuleStoreCreate() {
+    return new CatalogStoreCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdUpdate() {
+    return new CatalogStoreUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdDelete() {
+    return new CatalogStoreDelete(this);
+  }
+  get ecommerceModuleCatalogProductUpdate() {
+    return new CatalogProductUpdate(this);
+  }
+  get ecommerceModuleCatalogProductDelete() {
+    return new CatalogProductDelete(this);
+  }
+  get ecommerceModuleCatalogAttributeSet() {
+    return new CatalogAttributeSet(this);
+  }
+  get ecommerceModuleCatalogContext() {
+    return new CatalogContext(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferCreate() {
+    return new CatalogOfferCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdUpdate() {
+    return new CatalogOfferUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdDelete() {
+    return new CatalogOfferDelete(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate() {
+    return new CatalogOfferLinkCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdate() {
+    return new CatalogOfferLinkUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete() {
+    return new CatalogOfferLinkDelete(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdUpdate() {
+    return new CatalogAttributeUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdDelete() {
+    return new CatalogAttributeDelete(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeLinkCreate() {
+    return new CatalogStoreAttributeCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeLinkFindByIdUpdate() {
+    return new CatalogStoreAttributeUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeLinkFindByIdDelete() {
+    return new CatalogStoreAttributeDelete(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreate() {
+    return new CatalogProductAttributeCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdate() {
+    return new CatalogProductAttributeUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDelete() {
+    return new CatalogProductAttributeDelete(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreate() {
+    return new CatalogOfferAttributeCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdate() {
+    return new CatalogOfferAttributeUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDelete() {
+    return new CatalogOfferAttributeDelete(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdKeyCreate() {
+    return new CatalogAttributeKeyLinkCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdate() {
+    return new CatalogAttributeKeyLinkUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDelete() {
+    return new CatalogAttributeKeyLinkDelete(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreate() {
+    return new CatalogAttributeCurrencyCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate() {
+    return new CatalogAttributeCurrencyUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete() {
+    return new CatalogAttributeCurrencyDelete(this);
+  }
   get storeCatalogDirectories() {
     return new StoreCatalogDirectories(this);
   }
 
+  get ecommerceModuleStoreFindByIdProductFind() {
+    return new EcommerceModuleStoreFindByIdProductFind(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindById() {
+    return new EcommerceModuleStoreFindByIdProductFindById(this);
+  }
+  get ecommerceModuleStoreFindByIdProductCreate() {
+    return new EcommerceModuleStoreFindByIdProductCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdUpdate() {
+    return new EcommerceModuleStoreFindByIdProductFindByIdUpdate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdImageCreate() {
+    return new EcommerceModuleStoreFindByIdProductFindByIdImageCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdProductFindByIdOfferCreate() {
+    return new EcommerceModuleStoreFindByIdProductFindByIdOfferCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdCurrencyFind() {
+    return new EcommerceModuleStoreFindByIdCurrencyFind(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryFind() {
+    return new EcommerceModuleStoreFindByIdDirectoryFind(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryFindById() {
+    return new EcommerceModuleStoreFindByIdDirectoryFindById(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryCreate() {
+    return new EcommerceModuleStoreFindByIdDirectoryCreate(this);
+  }
+  get ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate() {
+    return new EcommerceModuleStoreFindByIdDirectoryFindByIdUpdate(this);
+  }
   get storeProducts() {
     return new StoreProducts(this);
   }
@@ -288,14 +905,70 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.providerConnectionOperations = operations;
   }
 
+  get providerStoreAgent() {
+    return new ProviderStoreAgent(this);
+  }
+  get providerConnectStore() {
+    return new ProviderConnectStore(this);
+  }
+  get providerRotateStore() {
+    return new ProviderRotateStore(this);
+  }
+  get providerRevokeStore() {
+    return new ProviderRevokeStore(this);
+  }
+  get providerAdminAgent() {
+    return new ProviderAdminAgent(this);
+  }
+  get providerConnectAdmin() {
+    return new ProviderConnectAdmin(this);
+  }
+  get providerRotateAdmin() {
+    return new ProviderRotateAdmin(this);
+  }
+  get providerRevokeAdmin() {
+    return new ProviderRevokeAdmin(this);
+  }
+  get providerList() {
+    return new ProviderList(this);
+  }
+  get providerAssociations() {
+    return new ProviderAssociations(this);
+  }
+  get providerReconcile() {
+    return new ProviderReconcile(this);
+  }
+  get providerFund() {
+    return new ProviderFund(this);
+  }
   get providerConnections() {
     return new ProviderConnections(this);
   }
 
-  get walletAccounts() {
-    return new WalletAccounts(this, this.ecommerceOrderProceedService);
+  get storefrontConversations() {
+    return new StorefrontConversations(this);
   }
-
+  get storefrontDialog() {
+    return new StorefrontDialog(this);
+  }
+  get storefrontOpenConsultation() {
+    return new StorefrontOpenConsultation(this);
+  }
+  get storefrontOrderProduct() {
+    return new StorefrontOrderProduct(this);
+  }
+  get storefrontOrderRecommendation() {
+    return new StorefrontOrderRecommendation(this);
+  }
+  get storefrontDialogOrder() {
+    return new StorefrontDialogOrder(this);
+  }
+  get storefrontResume() {
+    return new StorefrontResume(this);
+  }
+  get storefrontExit() {
+    return new StorefrontExit(this);
+  }
   get storefront() {
     return new Storefront(this);
   }
@@ -312,7 +985,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.customerWorkWakeup = wake;
   }
 
-  private async workExecutions() {
+  async workExecutions() {
     const { createService } =
       await import("@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap");
     return createService(this.appAssembly);
@@ -423,6 +1096,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
+
+  latestProviderOperationsForTask(
+    input: Parameters<WorkspaceRead["latestProviderOperationsForTask"]>[0],
+  ) {
+    return this.workspaceRead.latestProviderOperationsForTask(input);
+  }
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    // Restoring a subject must not reactivate tokens issued before deletion.
+    if (action !== "destroy") await this.repository.revokeTokens(record.id);
+  }
+
   constructor(
     @inject(DI.IRepository) repository: Repository,
     @inject(SubjectDI.ISecurityNotificationsService)
@@ -430,7 +1118,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     @inject(SubjectDI.IIsAuthorizedService)
     readonly isAuthorizedService: IsAuthorized,
     @inject(SubjectDI.IEcommerceOrderProceedService)
-    private readonly ecommerceOrderProceedService: EcommerceOrderProceed,
+    readonly ecommerceOrderProceedService: EcommerceOrderProceed,
     @inject(SubjectDI.IEcommerceCatalogService)
     readonly ecommerceCatalog: EcommerceCatalog,
   ) {
@@ -568,15 +1256,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async socialModuleProfileAvatarUpdate(
-    props: ISocialModuleProfileAvatarUpdateProps,
+    props: ISocialModuleProfileAvatarUpdateProps & { personalOwnerId?: string },
   ) {
+    const { personalOwnerId, ...input } = props;
     return new SocialModuleProfileAvatarUpdate({
+      assertOwner: personalOwnerId
+        ? (profileId) =>
+            new ProfileOwnership(this).assertOwner(personalOwnerId, profileId)
+        : undefined,
       file: this.modules.fileStorage.file,
       profile: this.modules.social.profile,
       relations:
         this.modules.social.profile.module.profilesToFileStorageModuleFiles,
       action: this.module.action,
-    }).execute(props);
+    }).execute(input);
   }
 
   async socialModuleProfileMcpCatalogOpen(
@@ -624,10 +1317,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     socialModuleThreadId: string;
     modelId: string;
   }): Promise<ISocialModuleThread> {
-    await this.chatOwnership.assertOwner(
-      props.subjectId,
-      props.socialModuleChatId,
-    );
+    await this.customerWork.assertChatAccess({
+      subjectId: props.subjectId,
+      chatId: props.socialModuleChatId,
+      threadId: props.socialModuleThreadId,
+      edit: true,
+      settingsOperation: "update-thread",
+    });
     await this.socialModuleChatLifecycleAssertThreadBelongsToChat({
       socialModuleChatId: props.socialModuleChatId,
       socialModuleThreadId: props.socialModuleThreadId,
@@ -808,32 +1504,41 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     ).execute();
   }
 
-  async isAdmin(subjectId: string) {
-    const [adminRole] =
-      (await this.module.role.find({
-        params: {
-          filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
-          limit: 1,
-        },
-      })) ?? [];
-    if (!adminRole) return false;
+  get diagnostics() {
+    return new Diagnostics();
+  }
 
-    const links = await this.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            { column: "subjectId", method: "eq", value: subjectId },
-            { column: "roleId", method: "eq", value: adminRole.id },
-          ],
-        },
-        limit: 1,
-      },
-    });
-    return Boolean(links?.length);
+  async isAdmin(subjectId: string) {
+    return this.isAuthorizedService.hasRootPermission(subjectId);
   }
 
   async authenticationMe(props: { subjectId: string }) {
     return new AuthenticationMe(this).execute(props);
+  }
+
+  private readonly profiles = createSnapshotCache<
+    (IModel & { authenticated: boolean }) | null
+  >({
+    ttlMs: RBAC_READ_CACHE_TTL_MS,
+    maxSize: 512,
+  });
+
+  /** Called after the access token and current revocation mark are verified. */
+  async authenticationProfile(subjectId: string) {
+    const read = async () => {
+      const subject = await this.authenticationMe({ subjectId });
+      if (!subject) {
+        return null;
+      }
+      return {
+        ...selectSchema.parse(subject),
+        authenticated: subject.authenticated,
+      };
+    };
+    if (!RBAC_READ_CACHE_TTL_MS) {
+      return read();
+    }
+    return withConsistencySnapshot(() => this.profiles(subjectId, read));
   }
 
   protected async completeUserAuthentication<T extends { jwt: string }>(
@@ -861,7 +1566,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async deleteAnonymousSubjects(props?: IDeleteAnonymousSubjectsExecuteProps) {
     return new DeleteAnonymousSubjects({
       find: (findProps) => this.find(findProps),
-      delete: ({ id }) => this.delete({ id }),
+      delete: ({ id }, candidate) =>
+        this.repository.inTransaction(async () => {
+          if (
+            !(await this.repository.lockAnonymousSubject(
+              id,
+              candidate.updatedAt,
+            ))
+          ) {
+            throw new Error(
+              "Conflict error. Anonymous subject changed during cleanup",
+            );
+          }
+          if (await this.hasRetainedSubjectLinks(id)) {
+            throw new Error("Conflict error. Subject has retained records");
+          }
+          await this.purgeForMaintenance(id);
+        }),
       blockers: this.anonymousSubjectRetentionBlockers(),
     }).execute(props);
   }
@@ -909,6 +1630,167 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get ecommerceModuleOrderPaymentDispatch() {
     return new OrderPaymentDispatch(this.modules.ecommerce.order.paymentIntent);
+  }
+
+  get billingModuleWalletFind() {
+    return new Wallets(this);
+  }
+
+  get billingModuleWalletCreate() {
+    return new CreateWallet(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletFind() {
+    return new StoreWallets(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletAssignmentFind() {
+    return new StoreWalletAssignments(this);
+  }
+  get ecommerceModuleStoreIdBillingModuleWalletOptions() {
+    return new StoreWalletOptions(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleRevenueAccountCreate() {
+    return new CreateStoreRevenueAccount(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletAssignmentCreate() {
+    return new AssignStoreWallet(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletAssignmentIdEnd() {
+    return new EndStoreWalletAssignment(this);
+  }
+
+  get ecommerceModuleStoreIdOfferIdPriceCreate() {
+    return new PublishOfferPrice(this);
+  }
+
+  get ecommerceModuleStoreIdOfferIdPriceHistory() {
+    return new OfferPriceHistory(this);
+  }
+
+  get billingModuleWalletFindById() {
+    return new Wallet(this);
+  }
+
+  get billingModuleWalletIdHistory() {
+    return new WalletHistory(this);
+  }
+  get billingModuleWalletIdTransferRecipientFindById() {
+    return new WalletTransferRecipientFindById(this);
+  }
+
+  get billingModuleWalletIdCurrencyPolicyUpdate() {
+    return new UpdateWalletCurrencyPolicy(this);
+  }
+  get billingModuleWalletIdTitleUpdate() {
+    return new UpdateWalletTitle(this);
+  }
+
+  get billingModuleWalletIdServicingStart() {
+    return new StartWalletServicing(this);
+  }
+
+  get billingModuleWalletIdServicingIdEnd() {
+    return new EndWalletServicing(this);
+  }
+
+  get billingModuleWalletIdTransferQuote() {
+    return new QuoteWalletTransfer(this);
+  }
+
+  get billingModuleWalletIdTransferConfirm() {
+    return new ConfirmWalletTransfer(this);
+  }
+
+  get billingModuleWalletIdExchangeQuote() {
+    return new QuoteWalletExchange(this);
+  }
+
+  get billingModuleWalletIdExchangeConfirm() {
+    return new ConfirmWalletExchange(this);
+  }
+
+  get billingModuleWalletIdOrderIdPaymentPrepare() {
+    return new PrepareWalletPayment(this);
+  }
+
+  get billingModuleWalletIdOrderIdPaymentConfirm() {
+    return new ConfirmWalletPayment(this, this.ecommerceOrderProceedService);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletFindById() {
+    return new StoreWallet(this);
+  }
+  get ecommerceModuleStoreIdBillingModuleWalletFindByIdTransferOfferFind() {
+    return new StoreWalletTransferOffers(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdHistory() {
+    return new StoreWalletHistory(this);
+  }
+  get ecommerceModuleStoreIdBillingModuleWalletIdTransferRecipientFindById() {
+    return new StoreWalletTransferRecipientFindById(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdCurrencyPolicyUpdate() {
+    return new UpdateStoreWalletCurrencyPolicy(this);
+  }
+  get ecommerceModuleStoreIdBillingModuleWalletIdTitleUpdate() {
+    return new UpdateStoreWalletTitle(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdServicingStart() {
+    return new StartStoreWalletServicing(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdServicingIdEnd() {
+    return new EndStoreWalletServicing(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdTransferQuote() {
+    return new QuoteStoreWalletTransfer(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdTransferConfirm() {
+    return new ConfirmStoreWalletTransfer(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdOrderIdPaymentPrepare() {
+    return new PrepareStoreWalletPayment(this);
+  }
+
+  get ecommerceModuleStoreIdBillingModuleWalletIdOrderIdPaymentConfirm() {
+    return new ConfirmStoreWalletPayment(
+      this,
+      this.ecommerceOrderProceedService,
+    );
+  }
+
+  get ecommerceModuleOrderIdWalletOption() {
+    return new CheckoutWalletOptions(this);
+  }
+
+  get ecommerceModuleOrderIdSubscriptionRenewalCancel() {
+    return new CancelSubscriptionRenewal(this);
+  }
+
+  get ecommerceModuleOrderIdPaymentFind() {
+    return new OrderPayments(this);
+  }
+
+  get ecommerceModuleStoreIdOrderIdPaymentFind() {
+    return new StoreOrderPayments(this);
+  }
+
+  get ecommerceModuleStoreIdOrderIdPayoutAllocationCreate() {
+    return new AllocateOrderPayout(this);
+  }
+
+  get ecommerceModuleStoreIdOrderIdWorkExpenseCreate() {
+    return new RecordOrderWorkExpense(this);
   }
 
   get ecommerceModuleOrderPaymentCheck() {
@@ -999,10 +1881,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.getEcommerceProductCheckoutService().execute(props);
   }
 
-  async socialModuleChatLifecycleIsSubjectAdmin(props: { subjectId: string }) {
-    return this.getChatLifecycleService().isSubjectAdmin(props.subjectId);
-  }
-
   async socialModuleChatParticipants(props: IChatParticipantsProps) {
     return new ChatParticipants(this).execute(props);
   }
@@ -1025,6 +1903,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  async socialModuleChatCreate(props: {
+    subjectId: string;
+    data: Partial<ISocialModuleChat>;
+    requestedSocialModuleProfileId?: string;
+  }) {
+    return this.getChatLifecycleService().createPersonalChat(props);
+  }
+
   async socialModuleChatLifecycleCreateChatWithDefaultThread(props: {
     subjectId: string;
     data: Partial<ISocialModuleChat>;
@@ -1037,6 +1923,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async socialModuleChatLifecycleAssertSubjectOwnsChat(props: {
     subjectId: string;
     socialModuleChatId: string;
+    socialModuleProfileId?: string;
   }) {
     return this.getChatLifecycleService().assertSubjectOwnsChat(props);
   }
@@ -1097,6 +1984,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private telegramBootstrapService() {
     const grants = new ChatGrants(this);
     return new TelegramBootstrap({
+      createRegistrationWallet: (id) =>
+        new RegistrationWallet(this).execute(id),
       createOwnedChat: (subjectId, data) =>
         this.chatOwnership.create(subjectId, data),
       withThreadPlacementLock: (chatId, operation) =>
@@ -1113,8 +2002,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         this.module.subjectsToSocialModuleProfiles,
       resolvePersonalAiAgent: (personalAiAgentProps) =>
         this.telegramPersonalAiAgentEnsure(personalAiAgentProps),
-      ensureProfileManagementAccess: (accessProps) =>
-        this.socialModuleProfileKnowledgeAccessEnsure(accessProps),
     });
   }
 
@@ -1150,22 +2037,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       social: this.modules.social,
       subjectsToSocialModuleProfiles:
         this.module.subjectsToSocialModuleProfiles,
-      ensureKnowledgeAccess: (accessProps) =>
-        this.socialModuleProfileKnowledgeAccessEnsure(accessProps),
     }).execute(props);
-  }
-
-  async socialModuleProfileKnowledgeAccessEnsure(
-    props: IEnsureSocialProfileKnowledgeAccessProps,
-  ) {
-    const result = await new SocialProfileKnowledgeAccessService({
-      permission: this.module.role.module.permission,
-      role: this.module.role,
-      rolesToPermissions: this.module.role.module.rolesToPermissions,
-      subjectsToRoles: this.module.subjectsToRoles,
-    }).ensure(props);
-
-    return result;
   }
 
   async telegramSyncMembership(

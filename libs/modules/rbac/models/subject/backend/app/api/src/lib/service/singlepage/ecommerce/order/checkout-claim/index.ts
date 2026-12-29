@@ -1,5 +1,3 @@
-import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { Repository } from "../../../../../repository";
@@ -119,7 +117,7 @@ export class Service {
             ].includes(order.status);
           if (
             !order ||
-            order.variant === STORE_TEST_ORDER_VARIANT ||
+            order.variant === "store-test" ||
             (!openCart && !payingHistory && !acceptedServiceOrders.has(id))
           ) {
             throw new Error(
@@ -193,7 +191,7 @@ export class Service {
                     {
                       column: "variant",
                       method: "ne",
-                      value: walletCheckoutVariant,
+                      value: "wallet-checkout",
                     },
                   ],
                 },

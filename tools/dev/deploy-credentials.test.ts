@@ -266,6 +266,13 @@ test("the deployment wrapper gives credentials exclusively to API setup and keep
     });
   const invalid = run("");
   expect(invalid.status).not.toBe(0);
+  const missing = run(firstAdminPassword);
+  expect(missing.status).not.toBe(0);
+  expect(missing.stderr).toContain("HOST_SERVICE_REVALIDATION_SECRET");
+  writeFileSync(
+    path.join(directory, ".env"),
+    "HOST_SERVICE_REVALIDATION_SECRET=deployment-fixture\n",
+  );
   const successful = run(firstAdminPassword);
   expect(successful.status).toBe(0);
   expect(readFileSync(resultFile, "utf8").trim().split("\n")).toEqual(stages);

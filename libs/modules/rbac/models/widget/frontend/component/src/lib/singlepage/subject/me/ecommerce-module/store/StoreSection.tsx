@@ -4,7 +4,7 @@ import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/stor
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
-  ICrmWorkspaceStore,
+  IStoreMembership,
   TStoreCatalogDirectoryKind,
   IModel as ISubject,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -18,10 +18,11 @@ import { storeSectionHref, type TStoreSection } from "./paths";
 interface IStoreAccess {
   subjectId: string;
   subject: ISubject;
-  store: ICrmWorkspaceStore;
+  store: IStoreMembership;
 }
 
 export interface IStoreSession {
+  subjectId?: string;
   access?: IStoreAccess;
   pending?: boolean;
   retry?: () => void;
@@ -37,7 +38,7 @@ interface IStoreSectionProps extends IStoreSectionContentProps {
   section: TStoreSection;
   taskAccess?: boolean;
   directory?: TStoreCatalogDirectoryKind;
-  canOpen?: (store: ICrmWorkspaceStore) => boolean;
+  canOpen?: (store: IStoreMembership) => boolean;
   children?: (session: IStoreSession) => ReactNode;
 }
 
@@ -58,29 +59,28 @@ export function StoreProductsRedirect({
 function ResolvedAccess({
   subject,
   storeId,
-  storeSlug,
   taskAccess,
   children,
 }: {
   subject: ISubject;
   storeId: string;
-  storeSlug: string;
   taskAccess: boolean;
   children: (session: IStoreSession) => ReactNode;
 }) {
-  const stores = subjectApi.crmWorkspace.useStores(
-    subject.id,
-    storeSlug,
-    taskAccess,
-  );
-  const denied = hasStatus(stores.error, 401, 403);
-  const store = denied
-    ? undefined
-    : stores.data?.find(({ id }) => id === storeId);
+  const reading = subjectApi.ecommerceModuleStoreFindById({
+    id: subject.id,
+    ecommerceModuleStoreId: storeId,
+    params: { tasks: taskAccess },
+  });
+  const denied = hasStatus(reading.error, 401, 403);
+  const store =
+    !denied && reading.data?.id === storeId ? reading.data : undefined;
   return children({
+    subjectId: subject.id,
     access: store ? { subjectId: subject.id, subject, store } : undefined,
-    pending: stores.isPending,
-    retry: stores.isError && !denied ? () => void stores.refetch() : undefined,
+    pending: reading.isPending,
+    retry:
+      reading.isError && !denied ? () => void reading.refetch() : undefined,
   });
 }
 
@@ -130,7 +130,7 @@ export function StoreSection({
       language={language}
       isServer={false}
       variant="authentication-me-default"
-      waitForAuthenticationInit={Boolean(canOpen)}
+      waitForAuthenticationInit={section === "wallets" || Boolean(canOpen)}
       fallback={render({}, false)}
       skeleton={render({ pending: true })}
     >
@@ -140,7 +140,6 @@ export function StoreSection({
             key={`${data.id}:${ecommerceModuleStore.id}`}
             subject={data}
             storeId={ecommerceModuleStore.id}
-            storeSlug={ecommerceModuleStore.slug}
             taskAccess={taskAccess}
           >
             {render}

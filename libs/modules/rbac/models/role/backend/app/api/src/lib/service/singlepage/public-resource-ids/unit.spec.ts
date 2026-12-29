@@ -6,7 +6,10 @@ function fixture() {
     permission: {
       find: jest.fn(),
     },
-    rolesToPermissions: { find: jest.fn(async () => []) },
+    rolesToPermissions: {
+      restrictedPermissionIds: jest.fn(async () => new Set<string>()),
+    },
+    activeIds: jest.fn(async (_resource: string, ids: string[]) => ids),
   };
   return { dependencies, service: new Service(dependencies as any) };
 }
@@ -19,9 +22,9 @@ it("selects only exact roleless GET resource grants", async () => {
     { id: "other", path: "/api/custom/items-extra/" + first },
     { id: "nested", path: "/api/custom/items/" + first + "/files/" + second },
   ]);
-  dependencies.rolesToPermissions.find.mockResolvedValue([
-    { permissionId: "private" },
-  ] as any);
+  dependencies.rolesToPermissions.restrictedPermissionIds.mockResolvedValue(
+    new Set(["private"]),
+  );
   expect(await service.execute({ resource: "/api/custom/items" })).toEqual([
     first,
   ]);
@@ -37,7 +40,7 @@ it("discovers an explicitly published role without granting access to the collec
     first,
   ]);
 });
-it("paginates permission candidates and every role binding before publishing an ID", async () => {
+it("paginates permission candidates and excludes revoked bindings before publishing an ID", async () => {
   const { dependencies, service } = fixture();
   dependencies.permission.find
     .mockResolvedValueOnce(
@@ -49,11 +52,9 @@ it("paginates permission candidates and every role binding before publishing an 
     .mockResolvedValueOnce([
       { id: "public", variant: "hidden", path: "/api/custom/items/" + first },
     ]);
-  dependencies.rolesToPermissions.find
-    .mockResolvedValueOnce(
-      Array.from({ length: 100 }, () => ({ permissionId: "different" })) as any,
-    )
-    .mockResolvedValueOnce([{ permissionId: "public" }] as any);
+  dependencies.rolesToPermissions.restrictedPermissionIds.mockResolvedValue(
+    new Set(["public"]),
+  );
   expect(await service.execute({ resource: "/api/custom/items" })).toEqual([]);
   expect(dependencies.permission.find).toHaveBeenNthCalledWith(
     2,
@@ -61,12 +62,17 @@ it("paginates permission candidates and every role binding before publishing an 
       params: expect.objectContaining({ offset: 100 }),
     }),
   );
-  expect(dependencies.rolesToPermissions.find).toHaveBeenNthCalledWith(
-    2,
-    expect.objectContaining({
-      params: expect.objectContaining({ offset: 100 }),
-    }),
-  );
+});
+it("omits a deleted record even when its public permission remains", async () => {
+  const { dependencies, service } = fixture();
+  dependencies.permission.find.mockResolvedValue([
+    { id: "old", path: "/api/custom/items/" + first },
+    { id: "live", path: "/api/custom/items/" + second },
+  ]);
+  dependencies.activeIds.mockResolvedValue([second]);
+  expect(await service.execute({ resource: "/api/custom/items" })).toEqual([
+    second,
+  ]);
 });
 it.each([
   "https://example.test/api/items",

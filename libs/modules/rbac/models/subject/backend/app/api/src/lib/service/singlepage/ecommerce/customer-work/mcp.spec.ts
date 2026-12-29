@@ -69,11 +69,13 @@ function fixture() {
   const activeAgentConnection = jest
     .fn()
     .mockResolvedValue({ id: "agent-connection", version: "version" });
+  const requireDirectMessage = jest
+    .fn()
+    .mockResolvedValue({ profileId: profile.id });
   const service = new Service({
-    crmWorkspace: {
-      employees: {
-        employee: async () => ({ id: "agent", profileId: "profile" }),
-      },
+    storeEmployees: {
+      requireDirectMessage,
+      employee: async () => ({ id: "agent", profileId: "profile" }),
     },
     providerConnections: { activeAgentConnection },
     messageDelivery: { scope: messageScope },
@@ -90,7 +92,10 @@ function fixture() {
           params: { filters: { and: { column: string; value: string }[] } };
         }) => {
           const [filter] = params.filters.and;
-          if (filter.column === "subjectId" && filter.value === task.customerId) {
+          if (
+            filter.column === "subjectId" &&
+            filter.value === task.customerId
+          ) {
             return [
               {
                 subjectId: task.customerId,
@@ -133,7 +138,7 @@ function fixture() {
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [
             { chatId: "chat", threadId: "thread", crmModuleTaskId: "task" },
           ],
@@ -147,6 +152,7 @@ function fixture() {
   } as unknown as ConstructorParameters<typeof Service>[0]);
   return {
     service,
+    requireDirectMessage,
     input,
     profile,
     grants,
@@ -161,9 +167,38 @@ function fixture() {
   };
 }
 
+it("stops a direct employee tool session when the sender loses the store", async () => {
+  const { service, requireDirectMessage, callTool, me, read } = fixture();
+  me.mockResolvedValue({ id: "owner", variant: "default" });
+  const session = await service.openMcpForDirectMessage({
+    storeId: "store",
+    requesterId: "owner",
+    executorId: "agent",
+    messageId: "question",
+  });
+  expect(read).toHaveBeenCalledWith("question", "owner");
+  const name = session!.tools[0].function.name;
+  await session!.call(name, {});
+  requireDirectMessage.mockRejectedValueOnce(
+    new Error("Not Found error. Employee conversation unavailable"),
+  );
+  await expect(session!.call(name, {})).rejects.toThrow("unavailable");
+  expect(callTool).toHaveBeenCalledTimes(1);
+  await session!.close();
+});
+
 it("reauthorizes Exa on the assigned pending CRM event in the actual work tool path", async () => {
-  const { service, input, profile, open, read, callTool, grants, memberships, task } =
-    fixture();
+  const {
+    service,
+    input,
+    profile,
+    open,
+    read,
+    callTool,
+    grants,
+    memberships,
+    task,
+  } = fixture();
   profile.allowedMcpServerIds = ["exa"];
   open.mockResolvedValueOnce({
     catalog: {
@@ -357,10 +392,8 @@ function senderMessage(assigneeKind: "ai" | "human") {
         ],
       },
     },
-    repository: {
-      recentConsultationMessages: async () => [],
-      withSubjectLock: async (_, use) => use(),
-    },
+    workspaceRead: { recentConsultationMessages: async () => [] },
+    repository: { withSubjectLock: async (_, use) => use() },
     modules: {
       crm: {
         task: {
@@ -384,7 +417,7 @@ function senderMessage(assigneeKind: "ai" | "human") {
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           forThread: async () => ({ crmModuleTaskId: task.id }),
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
@@ -398,7 +431,11 @@ function senderMessage(assigneeKind: "ai" | "human") {
         chatsToMessages: { create: async () => {} },
         threadsToMessages: {
           find: async () => [...savedPlacements],
-          append: async ({ data }: { data: (typeof savedPlacements)[number] }) => {
+          append: async ({
+            data,
+          }: {
+            data: (typeof savedPlacements)[number];
+          }) => {
             savedPlacements.push(data);
           },
         },
@@ -454,7 +491,15 @@ it("keeps the first consultation sender credential on a delivery retry", async (
           async get({ prefix, key }: { prefix: string; key: string }) {
             return records.get(JSON.stringify([prefix, key])) ?? null;
           }
-          async set({ prefix, key, value }: { prefix: string; key: string; value: string }) {
+          async set({
+            prefix,
+            key,
+            value,
+          }: {
+            prefix: string;
+            key: string;
+            value: string;
+          }) {
             records.set(JSON.stringify([prefix, key]), value);
             return "OK";
           }
@@ -469,13 +514,15 @@ it("keeps the first consultation sender credential on a delivery retry", async (
     jest.dontMock("@sps/providers-kv");
   }
   save.mockImplementation(session.save.bind(session));
-  const { signJwt } = jest.requireActual<typeof import("@sps/backend-utils")>(
-    "@sps/backend-utils",
-  );
-  const issue = () => signJwt(
-    { subjectId: "buyer", type: "access", lifetimeInSeconds: 60 },
-    "scope-test-jwt",
-  );
+  const { signJwt } =
+    jest.requireActual<typeof import("@sps/backend-utils")>(
+      "@sps/backend-utils",
+    );
+  const issue = () =>
+    signJwt(
+      { subjectId: "buyer", type: "access", lifetimeInSeconds: 60 },
+      "scope-test-jwt",
+    );
   const firstAccess = await issue();
   const secondAccess = await issue();
   await service.execute("buyer", command, firstAccess);
@@ -492,8 +539,15 @@ it("keeps the first consultation sender credential on a delivery retry", async (
 });
 
 it("saves a buyer message during human takeover when MCP session storage is unavailable", async () => {
-  const { service, command, message, activity, savedMessages, savedPlacements, save } =
-    senderMessage("human");
+  const {
+    service,
+    command,
+    message,
+    activity,
+    savedMessages,
+    savedPlacements,
+    save,
+  } = senderMessage("human");
   save.mockClear().mockRejectedValue(new Error("Session storage unavailable"));
   await expect(
     service.execute("buyer", command, "buyer-access"),

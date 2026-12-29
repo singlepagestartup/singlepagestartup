@@ -1,12 +1,17 @@
+import { PrivateDirectory } from "@sps/providers-file-storage";
+import {
+  purgePrivateFileFixture,
+  purgeFixture,
+} from "../../../../../../../tools/testing/purge-fixture";
 import { connectAgentProvider } from "../../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/singlepage";
 import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/order/id/work";
+import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/order/id/work/artifact/read";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { eq, getTableName, inArray, sql as query } from "drizzle-orm";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { createScenarioAssembly } from "../../../test-utils/assembly";
 import { signJwt } from "@sps/backend-utils";
@@ -113,6 +118,23 @@ async function physicalFixture() {
       data: { subjectId: who.id, identityId: identity.id },
     });
     cleanup.push(async () => {
+      const { role, subjectsToRoles } = subjects.module;
+      const assignments = await subjectsToRoles.storedAssignments({
+        subjectId: who.id,
+      });
+      for (const personal of await role.personalRoles(
+        assignments.map((entry) => entry.roleId),
+      )) {
+        const owners = await subjectsToRoles.storedAssignments({
+          roleId: personal.id,
+        });
+        if (
+          owners.length &&
+          owners.every((entry) => entry.subjectId === who.id)
+        ) {
+          await purgeFixture(role.repository, personal.id);
+        }
+      }
       await subjects.delete({ id: who.id });
       await subjects.module.identity.delete({ id: identity.id });
     });
@@ -149,6 +171,9 @@ async function physicalFixture() {
         where stage.task_id = any(${taskIds}::uuid[])
       )`;
       await sql`delete from sps_cm_tasks_to_stages where task_id=any(${taskIds}::uuid[])`;
+      await sql`delete from sps_cm_tasks_to_offers where task_id=any(${taskIds}::uuid[])`;
+      await sql`delete from sps_cm_tasks_to_orders where task_id=any(${taskIds}::uuid[])`;
+      await sql`delete from sps_cm_funnels_to_offers where funnel_id=any(${funnelIds}::uuid[])`;
       await sql`delete from sps_cm_funnels_to_tasks where funnel_id=any(${funnelIds}::uuid[])`;
       await sql`delete from sps_cm_task where id=any(${taskIds}::uuid[])`;
       await sql`delete from sps_cm_stage where id=any(${stages.map((row) => row.stage_id)}::uuid[])`;
@@ -187,7 +212,40 @@ async function physicalFixture() {
     },
   });
   cleanup.push(() => ecommerce.product.delete({ id: product.id }));
-  cleanup.push(() => ecommerce.storesToProducts.delete({ id: offer.id }));
+  // Remove the SKU after the order and funnel have released their references.
+  cleanup.unshift(() =>
+    purgeFixture(ecommerce.storesToProducts.repository, offer.id),
+  );
+  cleanup.push(async () => {
+    const paths = [
+      `/api/ecommerce/products/${product.id}`,
+      `/api/ecommerce/stores-to-products/${offer.id}`,
+    ];
+    const links = await ecommerce.storesToProductsToAttributes.find(
+      by("storesToProductsId", offer.id),
+    );
+    for (const link of links) {
+      paths.push(
+        `/api/ecommerce/stores-to-products-to-attributes/${link.id}`,
+        `/api/ecommerce/attributes/${link.attributeId}`,
+      );
+      const filter = by("attributeId", link.attributeId);
+      for (const key of await ecommerce.attributeKeysToAttributes.find(
+        filter,
+      )) {
+        paths.push(`/api/ecommerce/attribute-keys-to-attributes/${key.id}`);
+      }
+      for (const currencyLink of await ecommerce.attributesToBillingModuleCurrencies.find(
+        filter,
+      )) {
+        paths.push(
+          `/api/ecommerce/attributes-to-billing-module-currencies/${currencyLink.id}`,
+        );
+      }
+    }
+    await subjects.protectedContent.removeRecordPermissions(paths);
+    await ecommerce.storesToProducts.delete({ id: offer.id });
+  });
   const selection = await subjects.ecommerceModuleOrderCreate({
     subjectId: buyer.id,
     storeId: store.id,
@@ -239,6 +297,8 @@ async function physicalFixture() {
           and link.delivery_key = any(${effectKeys}::text[])`;
       await sql`delete from sps_ee_payment_order_line where order_line_id in
         (select id from sps_ee_os_to_ps_d4c where or_id = ${orderId})`;
+      await sql`delete from sps_ee_order_line_offer where offer_id = ${offer.id}
+        and order_line_id in (select id from sps_ee_os_to_ps_d4c where or_id = ${orderId})`;
     });
     await ecommerce.order.delete({ id: orderId });
     for (const id of new Set(
@@ -261,7 +321,7 @@ async function physicalFixture() {
       });
     }
     for (const id of new Set(fileIds)) {
-      await subjects.modules.fileStorage.file.privateContent.delete({ id });
+      await purgePrivateFileFixture(subjects.modules.fileStorage.file, { id });
     }
   });
   const checkoutPermission =
@@ -273,9 +333,10 @@ async function physicalFixture() {
       },
     });
   cleanup.push(() =>
-    subjects.module.role.module.permission.delete({
-      id: checkoutPermission.entity.id,
-    }),
+    purgeFixture(
+      subjects.module.role.module.permission.repository,
+      checkoutPermission.entity.id,
+    ),
   );
   const initialStageId = "initial";
   const deliveryStages: ISaveFunnel["definition"]["stages"] = [
@@ -360,9 +421,16 @@ async function physicalFixture() {
   const scope = { storeId: store.id, taskId: task.id };
   cleanup.push(async () => {
     const social = subjects.modules.social;
-    const channels = await social.chatsToCrmModuleTasks.channels({
+    const channels = await social.threadsToCrmModuleTasks.channels({
       taskId: task.id,
     });
+    await subjects.protectedContent.removeRecordPermissions([
+      `/api/rbac/subjects/${buyer.id}/social-module/profiles`,
+      ...channels.map(
+        ({ chatId }) =>
+          `/api/rbac/subjects/${buyer.id}/social-module/chats/${chatId}/threads`,
+      ),
+    ]);
     for (const { chatId, threadId } of channels) {
       const placements = await social.threadsToMessages.find(
         by("threadId", threadId),
@@ -584,14 +652,15 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           owner.id,
         );
         await billing.walletsToCurrencies.applyDelta(storeWallet, usd.id, "10");
-        const employee = await subjects.crmWorkspace.execute(owner.id, {
-          kind: "create-employee",
-          employee: {
-            storeId: store.id,
-            name: "File editor",
-            operationKey: randomUUID(),
-          },
-        });
+        const employee =
+          await subjects.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+            owner.id,
+            {
+              storeId: store.id,
+              name: "File editor",
+              operationKey: randomUUID(),
+            },
+          );
         if (employee.kind !== "create-employee")
           throw new Error("Expected an assigned employee");
         const assigneeId = employee.data.id;
@@ -738,7 +807,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
         // Exercise artifact authorization with an authenticated subject supplied by the fixture.
         const read = (actor: string, id: string, method: "GET" | "HEAD") => {
           const app = new Hono<{ Variables: { signedInSubjectId: string } }>();
-          const handler = new Artifact(subjects.orderWork);
+          const handler = new Artifact(subjects.orderWorkArtifact);
           app.on(["GET", "HEAD"], "/:orderId/artifacts/:artifactId", (c) => {
             c.set("signedInSubjectId", actor);
             return handler.execute(c);
@@ -763,7 +832,6 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
         expect((await crm.task.get(scope)).stageId).toBe("draft");
         expect((await work.findByOrder(orderId))?.paid).toBeFalsy();
         const invoiceId = order!.resultInvoice!.id;
-        const privateFiles = subjects.modules.fileStorage.file.privateContent;
         const fileIds = [draft.originalFileId, draft.previewFileId];
         try {
           expect(await fileMessage(draft.originalFileId)).toHaveLength(0);
@@ -875,15 +943,15 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           );
           expect(original.toString("ascii", 0, 4)).toBe("%PDF");
           const assign = async (target: string) =>
-            subjects.crmWorkspace.execute(owner.id, {
-              kind: "assign",
-              assignment: {
+            subjects.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+              owner.id,
+              {
                 ...scope,
                 expectedRevision: (await crm.task.get(scope)).revision,
                 assigneeId: target,
                 operationKey: randomUUID(),
               },
-            });
+            );
           const [noticeWork] = await subjects.customerWork.listPendingWork({
             taskId: scope.taskId,
           });
@@ -1064,7 +1132,10 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           const recorded = await work.findByOrder(orderId);
           for (const file of recorded?.files ?? [])
             fileIds.push(file.originalFileId, file.previewFileId);
-          for (const id of new Set(fileIds)) await privateFiles.delete({ id });
+          for (const id of new Set(fileIds))
+            await purgePrivateFileFixture(subjects.modules.fileStorage.file, {
+              id,
+            });
         }
         throw rollback;
       }),
@@ -1094,21 +1165,22 @@ it("records the physical status in order and CRM and deduplicates handing it ove
     initial: "completed",
     delivery: "current",
   });
-  const managerRoute = orderWorkPath(f.manager.id, f.orderId) + "/fulfillment";
-  const workerRoute = orderWorkPath(f.stranger.id, f.orderId) + "/fulfillment";
+  const fulfill = (actor: string) =>
+    `/api/rbac/subjects/${actor}/ecommerce-module/stores/${f.scope.storeId}/orders/${f.orderId}/crm-module/tasks/${f.scope.taskId}/fulfillment`;
+  const managerRoute = fulfill(f.manager.id);
+  const workerRoute = fulfill(f.stranger.id);
   const prepare = {
-    ...f.scope,
     stage: "preparing",
     operationKey: randomUUID(),
   };
   const denied = await request(
-    f.route + "/fulfillment",
-    json(f.buyer.headers, prepare),
+    fulfill(f.buyer.id),
+    json(f.buyer.headers, { data: prepare }),
   );
   expect(denied.ok).toBe(false);
   const preparation = await request(
     managerRoute,
-    json(f.manager.headers, prepare),
+    json(f.manager.headers, { data: prepare }),
   );
   if (!preparation.ok) {
     throw new Error(
@@ -1118,7 +1190,8 @@ it("records the physical status in order and CRM and deduplicates handing it ove
   const prepared = await f.crm.task.get(f.scope);
   expect(prepared.stageId).toBe("shipping");
   expect(
-    (await request(managerRoute, json(f.manager.headers, prepare))).status,
+    (await request(managerRoute, json(f.manager.headers, { data: prepare })))
+      .status,
   ).toBe(200);
   expect((await f.crm.task.get(f.scope)).revision).toBe(prepared.revision);
   expect((await f.ecommerce.order.findById({ id: f.orderId }))?.status).toBe(
@@ -1142,32 +1215,32 @@ it("records the physical status in order and CRM and deduplicates handing it ove
     operationKey: randomUUID(),
   });
   const ship = {
-    ...f.scope,
     stage: "in-transit",
     trackingNumber: "TEST-418",
     operationKey: randomUUID(),
   };
   expect(
-    (await request(managerRoute, json(f.manager.headers, ship))).status,
+    (await request(managerRoute, json(f.manager.headers, { data: ship })))
+      .status,
   ).toBe(403);
   expect(
-    (await request(workerRoute, json(f.stranger.headers, ship))).status,
+    (await request(workerRoute, json(f.stranger.headers, { data: ship })))
+      .status,
   ).toBe(200);
   expect((await f.crm.task.get(f.scope)).stageId).toBe("carrier");
   expect((await f.getWork()).trackingNumber).toBe("TEST-418");
   const handoff = {
-    ...f.scope,
     stage: "delivered",
     carrierEvidenceId: "TEST-HANDOFF-418",
     operationKey: randomUUID(),
   };
   const delivered = await request(
     workerRoute,
-    json(f.stranger.headers, handoff),
+    json(f.stranger.headers, { data: handoff }),
   );
   const duplicate = await request(
     workerRoute,
-    json(f.stranger.headers, handoff),
+    json(f.stranger.headers, { data: handoff }),
   );
   expect([delivered.status, duplicate.status]).toEqual([200, 200]);
   expect(await delivered.json()).toEqual(await duplicate.json());
@@ -1233,7 +1306,9 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
     await f.ecommerce.order.delete({ id: order.id });
     await f.db.delete(PublicFile).where(eq(PublicFile.id, source.id));
     if (copy) {
-      await file.privateContent.delete({ id: copy.id });
+      // Receipt protection deliberately blocks ordinary file deletion.
+      await purgeFixture(file.repository, copy.id);
+      await new PrivateDirectory().remove(copy.id);
     }
     await unlink(pathname).catch(() => undefined);
   });
@@ -1263,10 +1338,27 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sps-order-dump-"));
   try {
     dump.directory = temporaryDirectory;
-    const result = await file.dump();
-    expect(result.dumps.length).toBeGreaterThan(0);
-    expect(result.dumps.map(({ id }) => id)).not.toContain(source.id);
-    expect(result.dumps.map(({ id }) => id)).not.toContain(alias.id);
+    // Export only this fixture. Receipt metadata belongs in the JSON even
+    // though neither alias may be downloaded through the public API.
+    await f.db.transaction(async (tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const table = query.identifier(getTableName(PublicFile));
+        await tx.execute(
+          query`CREATE TEMP TABLE ${table} ON COMMIT DROP AS SELECT * FROM public.${table} WHERE id IN (${source.id},${alias.id})`,
+        );
+        await file.dump();
+        for (const row of [source, alias]) {
+          const record = JSON.parse(
+            await readFile(join(temporaryDirectory, row.id + ".json"), "utf8"),
+          );
+          expect(record).toMatchObject({
+            id: row.id,
+            file: row.file,
+            deletedAt: null,
+          });
+        }
+      }),
+    );
   } finally {
     dump.directory = seedDirectory;
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -1321,7 +1413,7 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
   const held = await migration.migrate(orphan.id, true);
   cleanup.push(async () => {
     await f.db.delete(PublicFile).where(eq(PublicFile.id, orphan.id));
-    await file.privateContent.delete({ id: held.privateFileId! });
+    await purgePrivateFileFixture(file, { id: held.privateFileId! });
     await unlink(orphanPath).catch(() => undefined);
   });
   expect(held).toMatchObject({ status: "quarantined", digest: dryRun.digest });

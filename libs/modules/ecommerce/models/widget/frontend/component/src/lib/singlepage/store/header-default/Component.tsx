@@ -34,17 +34,10 @@ export function Component(props: IComponentPropsExtended) {
         <Store
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              limit: 1,
-              filters: {
-                and: [{ column: "id", method: "eq", value: props.storeId }],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.storeId}
         >
-          {({ data }) => data?.[0] && render(data[0])}
+          {({ data }) => (data ? render(data) : null)}
         </Store>
       )}
     </div>

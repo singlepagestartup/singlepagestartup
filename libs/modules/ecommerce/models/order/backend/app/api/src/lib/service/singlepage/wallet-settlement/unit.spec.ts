@@ -88,7 +88,11 @@ it("matches a purchased fee to its order line and charges the buyer once", async
     },
     modules: {
       billing: {
-        wallet: { findById: async () => ({ allowedCurrencyIds: ["rub"] }) },
+        wallet: { findById: async ({ id }: { id: string }) => ({ id }) },
+        walletsToCurrencies: {
+          hasCurrency: async (_id: string, currencyId: string) =>
+            currencyId === "rub",
+        },
         currency: { findById: async () => ({ id: "rub", minorUnitDigits: 2 }) },
       },
     },
@@ -304,12 +308,18 @@ it("uses the invoice for the published draft and reuses its wallet attempt after
     },
     modules: {
       billing: {
-        wallet: { findById: async () => ({ allowedCurrencyIds: ["usd"] }) },
+        wallet: { findById: async ({ id }: { id: string }) => ({ id }) },
+        walletsToCurrencies: {
+          hasCurrency: async (_id: string, currencyId: string) =>
+            currencyId === "usd",
+        },
         currency: { findById: async () => ({ id: "usd", minorUnitDigits: 2 }) },
       },
     },
     paymentIntent: {
-      prepareWalletPayment: async (input: Omit<(typeof payments)[number], "id">) => {
+      prepareWalletPayment: async (
+        input: Omit<(typeof payments)[number], "id">,
+      ) => {
         const payment = { ...input, id: "attempt-" + (payments.length + 1) };
         payments.push(payment);
         return payment;

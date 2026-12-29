@@ -22,6 +22,13 @@
       "when": 1783807791675,
       "tag": "0002_old_genesis",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798151243216,
+      "tag": "0003_silent_richard_fisk",
+      "breakpoints": true
     }
   ]
 }

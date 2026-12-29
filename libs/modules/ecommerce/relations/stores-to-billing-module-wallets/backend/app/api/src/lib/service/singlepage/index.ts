@@ -11,6 +11,7 @@ import { createService as createCurrencyLinks } from "@sps/ecommerce/relations/s
 import { z } from "zod";
 
 interface IAssignmentFilter {
+  storeIds?: string[];
   walletIds?: string[];
   walletId?: string;
   storeId?: string;
@@ -35,6 +36,10 @@ type AssignmentScope =
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  ledgerProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   constructor(@inject(DI.IRepository) readonly repository: Repository) {
     super(repository);
   }
@@ -42,6 +47,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return createCurrencyLinks(this.appAssembly);
   }
 
+  async lockWalletAssignments(walletIds: string[]) {
+    const rows = await this.repository.lockWalletAssignments(walletIds);
+    await this.currencyLinks.lockCurrencies(rows.map((row) => row.id));
+  }
   async withCurrencies(assignments: (typeof Table.$inferSelect)[]) {
     const links = assignments.length
       ? await this.currencyLinks.find({
@@ -79,7 +88,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   async current(filter: IAssignmentFilter) {
-    const { walletIds, role, currencyId, ...fields } = filter;
+    const { storeIds, walletIds, role, currencyId, ...fields } = filter;
     const matches = Object.entries(fields).flatMap(([column, value]) =>
       value === undefined ? [] : [{ column, method: "eq" as const, value }],
     );
@@ -94,6 +103,15 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
               value: role ? [role] : [...roles],
             },
             ...matches,
+            ...(storeIds
+              ? [
+                  {
+                    column: "storeId",
+                    method: "inArray" as const,
+                    value: storeIds,
+                  },
+                ]
+              : []),
             ...(walletIds
               ? [
                   {

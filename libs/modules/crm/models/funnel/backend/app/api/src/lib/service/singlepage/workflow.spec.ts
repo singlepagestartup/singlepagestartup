@@ -217,6 +217,40 @@ it("can invoice in chat only after an active file stage without its own invoice"
   expect(validate).toThrow("Invoice an approved file");
 });
 
+it("keeps an ongoing paid conversation on one chat stage without a delivery or invoice", () => {
+  const stage = {
+    id: "dialogue",
+    name: "Dialogue",
+    defaultAssigneeSubjectId: "5bd2af60-e3f0-4494-a8b1-c645c2369130",
+    output: "chat",
+    ongoingChat: true,
+  };
+  const dialogue = (overrides = {}, includeNext = false) =>
+    funnelDefinitionSchema.parse({
+      initialStageId: stage.id,
+      stages: [
+        { ...stage, ...overrides },
+        { ...stage, id: "finish", ongoingChat: false, archived: !includeNext },
+      ],
+    });
+  expect(() =>
+    validateFunnelDefinition(dialogue(), "individual-service"),
+  ).not.toThrow();
+  for (const invalid of [
+    dialogue({ output: "pdf" }),
+    dialogue({ invoiceAfterResult: true }),
+    dialogue({ evidenceInstruction: "Approve" }),
+    dialogue({}, true),
+  ]) {
+    expect(() =>
+      validateFunnelDefinition(invalid, "individual-service"),
+    ).toThrow("Ongoing chat");
+  }
+  expect(() => validateFunnelDefinition(dialogue(), "consultation")).toThrow(
+    "Ongoing chat",
+  );
+});
+
 it("requires a configured employee for each active service stage", () => {
   const definition = funnelDefinitionSchema.parse({
     initialStageId: "work",

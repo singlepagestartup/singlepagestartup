@@ -13,39 +13,25 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Input
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.inputId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.inputId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Input
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                dataSource="props"
-                form={props.form}
-                disabled={props.disabled}
-                language={props.language}
-                path={props.path}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Input
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              dataSource="props"
+              form={props.form}
+              disabled={props.disabled}
+              language={props.language}
+              path={props.path}
+            />
+          ) : null
+        }
       </Input>
     </div>
   );

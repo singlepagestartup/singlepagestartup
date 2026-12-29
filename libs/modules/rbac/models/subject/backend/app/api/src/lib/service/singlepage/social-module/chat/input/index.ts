@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { v5 as uuidV5 } from "uuid";
 import { z } from "zod";
-import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model";
+
 import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as Subject } from "../../../index";
 import { criteria, inIds } from "../../../ecommerce/customer-work/utils";
@@ -189,7 +189,7 @@ export class ChatInput {
         const previous = await social.action.findById({ id });
         if (previous) {
           if (
-            previous.variant !== CHAT_BUTTON_ACTION_VARIANT ||
+            previous.variant !== "chat-button" ||
             (choice.deliveryKey && previous.payload?.senderId !== subjectId) ||
             previous.payload?.placement !== this.placement(scope) ||
             !isDeepStrictEqual(previous.payload?.input, choice)
@@ -253,7 +253,7 @@ export class ChatInput {
   ): Promise<IStorefrontResult> {
     const { social } = this.subject.modules;
     const action = await social.action.findById({ id });
-    if (action?.variant !== CHAT_BUTTON_ACTION_VARIANT) return {};
+    if (action?.variant !== "chat-button") return {};
     const [
       [chat, ...extraChats],
       [thread, ...extraThreads],

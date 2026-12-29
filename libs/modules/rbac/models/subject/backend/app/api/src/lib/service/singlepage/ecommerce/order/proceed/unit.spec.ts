@@ -111,10 +111,12 @@ describe("durable subscription grant revocation", () => {
           },
         } as any),
       });
-      service.module.subjectsToBillingModuleWallets.forWallet = jest.fn(
-        async (walletId: string) =>
-          walletId === "payer-wallet" ? { subjectId: owner } : undefined,
-      ) as any;
+      Object.assign(service.module, {
+        subjectsToBillingModuleTransactions: {
+          initiators: async (ids: string[]) =>
+            new Map(ids.map((id) => [id, owner])),
+        },
+      });
       await service.execute({ subjectId: "subject" });
       expect(grants()).toEqual(
         granted
@@ -680,7 +682,7 @@ describe("durable subscription grant revocation", () => {
       cancel.grants().find((grant) => grant.id === id);
     const grantsService = new SubjectsToRolesService({
       findFirstByField: async (_field: string, id: string) => findGrant(id),
-      deleteFirstByField: async (_field: string, id: string) => {
+      delete: async ({ id }: { id: string }) => {
         const grant = findGrant(id);
         await mockSubjectsToRolesDelete({ id });
         return grant;
@@ -760,6 +762,9 @@ function createService(props?: {
       ) => operation(),
     } as any,
     module: {
+      subjectsToBillingModuleTransactions: {
+        initiators: async () => new Map(),
+      } as any,
       subjectsToBillingModuleWallets: {
         forWallet: jest.fn().mockResolvedValue(undefined),
       } as any,

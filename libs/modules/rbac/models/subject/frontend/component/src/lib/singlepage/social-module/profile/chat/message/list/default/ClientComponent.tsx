@@ -1,7 +1,5 @@
 "use client";
 
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
-
 import { toast } from "sonner";
 import { Composer } from "./components/Composer";
 import { CompactChat } from "./components/CompactChat";
@@ -25,12 +23,9 @@ import { isChatAccessError } from "./utils";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { ChatThreadPanel } from "@sps/ui-adapter";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model";
+
 import { Component as SocialModuleSkill } from "@sps/social/models/skill/frontend/component";
-import {
-  CLOSED_THREAD_VARIANT,
-  SUPPORT_THREAD_VARIANT,
-} from "@sps/social/models/thread/sdk/model";
+
 import Link from "next/link";
 import { useCallback, useImperativeHandle, useRef, useState } from "react";
 import type { IModel as SocialProfile } from "@sps/social/models/profile/sdk/model";
@@ -94,11 +89,10 @@ function FullChat(props: IComponentPropsExtended) {
     props.socialModuleThread.id === threadId
       ? props.socialModuleThread
       : undefined;
-  const isEmployeeChat =
-    props.socialModuleChat.variant === STORE_EMPLOYEE_CHAT_VARIANT;
+  const isEmployeeChat = props.socialModuleChat.variant === "store-employee";
   const isSupport =
-    thread?.variant === SUPPORT_THREAD_VARIANT ||
-    props.socialModuleChat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT;
+    thread?.variant === "support" ||
+    props.socialModuleChat.variant === "order-support";
   const isCustomerWork =
     !isSupport &&
     !isEmployeeChat &&
@@ -112,6 +106,13 @@ function FullChat(props: IComponentPropsExtended) {
   };
   const hasThreadFiles = useThreadHasFiles(threadScope, isCustomerWork);
   const staffView = Boolean(props.socialModuleChat.taskChatStaff);
+  const serviceTask = props.socialModuleChat.serviceTask;
+  const assignedManager =
+    serviceTask?.assigneeKind === "human" &&
+    serviceTask.assigneeId === props.data.id &&
+    ["owner", "crm-manager", "crm-manager-finance"].includes(
+      serviceTask.storeMembership?.variant ?? "",
+    );
   const workResult = api.customerWorkForThread({
     id: props.data.id,
     threadId:
@@ -153,7 +154,7 @@ function FullChat(props: IComponentPropsExtended) {
     },
     [sendTurn, threadId],
   );
-  const completedThread = thread?.variant === CLOSED_THREAD_VARIANT;
+  const completedThread = thread?.variant === "closed";
   const assistantProfile =
     isCustomerWork || isSupport
       ? null
@@ -210,7 +211,9 @@ function FullChat(props: IComponentPropsExtended) {
       (isCustomerWork && !staffView) || isEmployeeChat
         ? "order"
         : isArtificialIntelligenceAssistant &&
-            props.socialModuleChat.canManageChat === true
+            props.socialModuleChat.variant !== "order-support" &&
+            (props.socialModuleChat.chatMembership?.variant === "owner" ||
+              props.socialModuleChat.storeMembership?.variant === "owner")
           ? "assistant"
           : undefined,
     catalogRevision: [
@@ -498,7 +501,8 @@ function FullChat(props: IComponentPropsExtended) {
         composer={
           !isSupport &&
           staffView &&
-          props.socialModuleChat.canSendServiceChat === false &&
+          serviceTask &&
+          (serviceTask.status === "closed" || !assignedManager) &&
           !completedThread ? (
             <p className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
               {ru

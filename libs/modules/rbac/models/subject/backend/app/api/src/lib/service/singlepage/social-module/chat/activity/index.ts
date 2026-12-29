@@ -9,6 +9,7 @@ export interface IChatActivity {
 const emptyActivity: IChatActivity = { lastMessageAt: null, unreadCount: 0 };
 
 interface ISubject {
+  chatActivityRead: SubjectService["chatActivityRead"];
   repository: SubjectService["repository"];
   modules: {
     social: {
@@ -28,7 +29,7 @@ export class Service {
     chats: T[],
     profileId?: string,
   ) {
-    const activity = await this.subject.repository.socialThreadActivity({
+    const activity = await this.subject.chatActivityRead.socialThreadActivity({
       subjectId,
       profileId,
       chatIds: chats.map(({ id }) => id),
@@ -56,7 +57,7 @@ export class Service {
     threads: T[],
     profileId?: string,
   ) {
-    const activity = await this.subject.repository.socialThreadActivity({
+    const activity = await this.subject.chatActivityRead.socialThreadActivity({
       subjectId,
       profileId,
       chatIds: [chatId],
@@ -93,7 +94,7 @@ export class Service {
       this.subject.repository.db,
       async () => {
         const reader =
-          await this.subject.repository.readableMessageProfile(input);
+          await this.subject.chatActivityRead.readableMessageProfile(input);
         await this.subject.modules.social.profilesToMessages.markRead({
           profileId: reader,
           messageId: input.messageId,
@@ -101,7 +102,7 @@ export class Service {
         return reader;
       },
     );
-    const activity = await this.subject.repository.socialThreadActivity({
+    const activity = await this.subject.chatActivityRead.socialThreadActivity({
       subjectId: input.subjectId,
       profileId,
       chatIds: [input.chatId],

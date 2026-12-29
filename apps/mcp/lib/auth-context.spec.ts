@@ -123,6 +123,7 @@ describe("MCP outbound credential forwarding", () => {
     );
     expect(sent[0].redirect).toBe("error");
     expect(sent[0].headers.get("authorization")).toBe("Bearer explicit-jwt");
+    expect(sent[0].headers.has("x-rbac-secret-key")).toBe(false);
   });
 
   it("does not add operator credentials to login and refresh requests", async () => {

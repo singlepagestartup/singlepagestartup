@@ -75,6 +75,12 @@
         "kind": "jsonb",
         "nullable": true,
         "default": {}
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -92,7 +98,8 @@
         "en": "attribute-key example 1"
       },
       "prefix": {},
-      "suffix": {}
+      "suffix": {},
+      "deletedAt": null
     },
     {
       "id": "25986a04-dc68-4cda-ac2c-0651c336c86a",
@@ -107,7 +114,8 @@
         "en": "attribute-key example 2"
       },
       "prefix": {},
-      "suffix": {}
+      "suffix": {},
+      "deletedAt": null
     },
     {
       "id": "4192c779-5221-4168-a286-dffdb503b9a1",
@@ -122,7 +130,8 @@
         "en": "attribute-key example 3"
       },
       "prefix": {},
-      "suffix": {}
+      "suffix": {},
+      "deletedAt": null
     }
   ]
 }

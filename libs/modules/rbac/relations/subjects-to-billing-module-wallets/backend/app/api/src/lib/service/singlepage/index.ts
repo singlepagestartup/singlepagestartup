@@ -1,3 +1,4 @@
+import { createService as createPostings } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import type { IModel } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
@@ -5,6 +6,20 @@ import { Repository } from "../../repository";
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (
+      action !== "restore" &&
+      (await createPostings(this.appAssembly).walletHasPostings(
+        record.billingModuleWalletId,
+      ))
+    ) {
+      throw new Error("Conflict error. A posted wallet must retain its owner");
+    }
+  }
+
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {
@@ -20,18 +35,6 @@ export class Service extends CRUDService<IModel> {
       )
         throw new Error("Conflict error. A wallet keeps its original owner");
       return super.update(props);
-    });
-  }
-  override async delete(props: { id: string }) {
-    return this.repository.withOwnershipLock(props.id, async (owner) => {
-      if (
-        owner &&
-        (await this.repository.walletHasPostings(owner.billingModuleWalletId))
-      )
-        throw new Error(
-          "Conflict error. A posted wallet must retain its owner",
-        );
-      return super.delete(props);
     });
   }
   defaultWallet(subjectId: string) {

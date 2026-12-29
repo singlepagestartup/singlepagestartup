@@ -73,6 +73,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -94,7 +100,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "adminTitle": "widget example 1",
-      "slug": "widget-example-1"
+      "slug": "widget-example-1",
+      "deletedAt": null
     },
     {
       "title": {
@@ -113,7 +120,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "adminTitle": "widget example 2",
-      "slug": "widget-example-2"
+      "slug": "widget-example-2",
+      "deletedAt": null
     },
     {
       "title": {
@@ -132,7 +140,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "adminTitle": "widget example 3",
-      "slug": "widget-example-3"
+      "slug": "widget-example-3",
+      "deletedAt": null
     }
   ]
 }

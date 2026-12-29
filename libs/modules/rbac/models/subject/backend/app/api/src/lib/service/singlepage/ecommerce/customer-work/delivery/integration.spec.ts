@@ -24,7 +24,7 @@ import {
 } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
-import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
+
 import { Service } from "./index";
 
 afterAll(async () => {
@@ -70,7 +70,7 @@ it("queues wallet and rate notices as text for the customer's linked Telegram th
           social: {
             chat: { findById: async () => ({ variant: "customer-work" }) },
             thread: { findById: thread },
-            chatsToCrmModuleTasks: {
+            threadsToCrmModuleTasks: {
               forThread: async () => ({ crmModuleTaskId: "task" }),
             },
           },
@@ -202,13 +202,13 @@ it.each([
           modules: {
             social: {
               chat: { findById: async () => ({ variant: "customer-work" }) },
-              chatsToCrmModuleTasks: {
+              threadsToCrmModuleTasks: {
                 channels: async () => [{ threadId: "primary" }],
               },
               thread: {
                 findById: async () => ({
                   id: "support",
-                  variant: SUPPORT_THREAD_VARIANT,
+                  variant: "support",
                   metadata: {
                     telegramStorefrontChatId: binding === "support" ? "27" : "",
                   },

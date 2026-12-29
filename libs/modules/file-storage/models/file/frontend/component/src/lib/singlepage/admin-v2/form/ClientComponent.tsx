@@ -8,7 +8,6 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   variants,
-  privatePublicationFileVariant,
   insertSchema,
 } from "@sps/file-storage/models/file/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
@@ -134,11 +133,11 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          disabled={props.data?.variant === privatePublicationFileVariant}
+          disabled={props.data?.variant === "publication-protected"}
           options={variants
             .filter(
               (value) =>
-                value !== privatePublicationFileVariant ||
+                value !== "publication-protected" ||
                 value === props.data?.variant,
             )
             .map((value) => [value, value])}

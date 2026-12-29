@@ -90,10 +90,12 @@ function fixture() {
   const threads: { messageId: string; threadId: string }[] = [];
   const authors: { messageId: string; profileId: string }[] = [];
   const outbox: Parameters<CustomerDelivery["queue"]>[0][] = [];
-  const save = <T>(rows: T[]) => async ({ data }: { data: T }) => {
-    rows.push(data);
-    return data;
-  };
+  const save =
+    <T>(rows: T[]) =>
+    async ({ data }: { data: T }) => {
+      rows.push(data);
+      return data;
+    };
   const actionInThread = membership();
   const delivery = jest
     .spyOn(CustomerDelivery.prototype, "queue")
@@ -124,7 +126,7 @@ function fixture() {
       billing: { currency: { findById: async () => ({ slug: "usd" }) } },
       social: {
         action: { findById: findAction, delete: remove },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [
             { ...channel, threadId: randomUUID() },
             channel,
@@ -143,7 +145,10 @@ function fixture() {
           bindWorkReply: bind,
         },
         chatsToMessages: { create: save(chats) },
-        threadsToMessages: { find: async () => [channel], append: save(threads) },
+        threadsToMessages: {
+          find: async () => [channel],
+          append: save(threads),
+        },
         profilesToMessages: { create: save(authors) },
       },
     },
@@ -202,10 +207,8 @@ it("keeps a live reservation on replay until its delivered work is proven and it
   let reservationState: "held" | "settled" = "held";
   const service = new Service({
     executionStages: {
-      repository: {
-        hasReadCompletedWork: async (taskId: string, id: string) =>
-          taskId === task.id && id === messageId && delivered,
-      },
+      hasReadCompletedWork: async (taskId: string, id: string) =>
+        taskId === task.id && id === messageId && delivered,
     },
     workLedger: {
       customerRequest: async (storeId: string, id: string) =>
@@ -289,7 +292,9 @@ it.each([
     expect(f.messages).toHaveLength(1);
     const messageId = f.message.id;
     expect(f.chats).toMatchObject([{ messageId, chatId: f.channel.chatId }]);
-    expect(f.threads).toMatchObject([{ messageId, threadId: f.channel.threadId }]);
+    expect(f.threads).toMatchObject([
+      { messageId, threadId: f.channel.threadId },
+    ]);
     expect(f.authors).toMatchObject([{ messageId, profileId: f.profileId }]);
     expect(f.outbox).toMatchObject([
       {

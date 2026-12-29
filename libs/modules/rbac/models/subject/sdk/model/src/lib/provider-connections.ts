@@ -85,56 +85,56 @@ const existing = {
   connectionId: z.uuid(),
   expectedVersion: z.uuid(),
 };
-const accountCommands = [
-  z
-    .strictObject({
-      ...target,
-      operation: z.literal("connect"),
-      label: text,
-      externalAccount: text,
-      provider: providerType,
-      secret,
-      models: providerModelBindings.optional(),
-    })
-    .refine(
-      ({ provider, models }) =>
-        provider !== "openrouter" || Boolean(models?.length),
-      {
-        path: ["models"],
-        message: "OpenRouter requires a model and its rates",
-      },
-    ),
-  z.strictObject({
-    ...existing,
-    operation: z.literal("rotate"),
+export const providerConnectBody = z
+  .strictObject({
+    label: text,
+    externalAccount: text,
+    provider: providerType,
     secret,
     models: providerModelBindings.optional(),
-  }),
-  z.strictObject({ ...existing, operation: z.literal("revoke") }),
-] as const;
-const reconcile = z.strictObject({
-  operation: z.literal("reconcile"),
-  executionId: z.uuid(),
-  resolution: externalResolution.optional(),
-  storeId: z.uuid(),
-  connectionId: z.uuid(),
+  })
+  .refine(
+    ({ provider, models }) =>
+      provider !== "openrouter" || Boolean(models?.length),
+    {
+      path: ["models"],
+      message: "OpenRouter requires a model and its rates",
+    },
+  );
+export const providerRotateBody = z.strictObject({
+  expectedVersion: z.uuid(),
+  secret,
+  models: providerModelBindings.optional(),
 });
-const fund = z.strictObject({
-  operation: z.literal("fund"),
-  storeId: z.uuid(),
-  connectionId: z.uuid(),
-  executionId: z.uuid(),
+export const providerReconcileBody = z.strictObject({
+  resolution: externalResolution.optional(),
+});
+export const providerFundBody = z.strictObject({
   currencyId: z.uuid(),
-  taskId: z.uuid(),
   operationKey: text,
   amount: walletAmount,
 });
-export const connectionCommand = z.discriminatedUnion("operation", [
-  ...accountCommands,
-  reconcile,
-  fund,
-]);
-export type IConnectionCommand = z.infer<typeof connectionCommand>;
+
+export const connectProviderInput = providerConnectBody.safeExtend(target);
+export const rotateProviderInput = providerRotateBody.extend(existing);
+export const revokeProviderInput = z.strictObject(existing);
+const reservation = {
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+  executionId: z.uuid(),
+};
+export const reconcileProviderInput = providerReconcileBody.extend(reservation);
+export const fundProviderInput = providerFundBody.extend({
+  ...reservation,
+  taskId: z.uuid(),
+});
+
+export type IProviderConnectInput = z.infer<typeof connectProviderInput>;
+export type IProviderRotateInput = z.infer<typeof rotateProviderInput>;
+export type IProviderRevokeInput = z.infer<typeof revokeProviderInput>;
+export type IProviderReconcileInput = z.infer<typeof reconcileProviderInput>;
+export type IProviderFundInput = z.infer<typeof fundProviderInput>;
+
 export type IProviderType = z.infer<typeof providerType>;
 export type IProviderCapability = z.infer<typeof providerCapability>;
 export interface IProviderTerms extends Omit<

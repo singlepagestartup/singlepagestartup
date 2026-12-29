@@ -2,11 +2,11 @@
  * BDD Suite: Group chat attachment authorization.
  * Given: a private file attached to a message in an ordinary chat.
  * When: a member or outsider reads or edits the message.
- * Then: members and root administrators can read ordinary chat files.
+ * Then: the Subject needs a visible membership to read ordinary chat files.
  * Only a participating author can attach more files.
  */
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+
 import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
 import { Service } from "./index";
 
@@ -78,7 +78,7 @@ function fixture() {
         thread: {
           findById: jest.fn().mockResolvedValue({ variant: "default" }),
         },
-        chatsToCrmModuleTasks: { forThread: jest.fn() },
+        threadsToCrmModuleTasks: { forThread: jest.fn() },
         chatsToMessages: {
           find: jest.fn().mockResolvedValue([
             {
@@ -125,10 +125,9 @@ function fixture() {
         },
       },
     },
-    repository: {
-      withChatSettingsLock: inChat,
-      chatPlacementTime: async () => new Date(),
-      chatHistory,
+    repository: { withChatSettingsLock: inChat },
+    chatHistoryRead: { chatPlacementTime: async () => new Date(), chatHistory },
+    permissionVisibility: {
       readableChatMessageIds: jest.fn(
         async (_scope, ids, after) =>
           new Set<string>(!after || after < new Date(100) ? ids : []),
@@ -158,21 +157,15 @@ function fixture() {
   };
 }
 
-it("rechecks the root grant for observation and leaves uploads and edits to members", async () => {
-  const {
-    service,
-    membership,
-    isAdmin,
-    hasRootPermission,
-    files,
-  } = fixture();
+it("denies attachment reads, uploads and edits to a root user outside the conversation", async () => {
+  const { service, membership, isAdmin, hasRootPermission, files } = fixture();
   membership.mockResolvedValue([]);
   isAdmin.mockResolvedValue(true);
   hasRootPermission.mockResolvedValue(true);
   const read = () => service.canRead(scope.subjectId, "file");
   const describe = () => service.describe(scope, [message], [relation]);
-  await expect(read()).resolves.toBe(true);
-  expect((await describe()).get(message.id)).toHaveLength(1);
+  await expect(read()).resolves.toBe(false);
+  await expect(describe()).resolves.toEqual(new Map());
   const input = {
     ...scope,
     data: { description: "Observer post" },
@@ -187,8 +180,8 @@ it("rechecks the root grant for observation and leaves uploads and edits to memb
   await expect(describe()).resolves.toEqual(new Map());
   hasRootPermission.mockResolvedValue(true);
   isAdmin.mockResolvedValue(false);
-  await expect(read()).resolves.toBe(true);
-  expect((await describe()).get(message.id)).toHaveLength(1);
+  await expect(read()).resolves.toBe(false);
+  await expect(describe()).resolves.toEqual(new Map());
   isAdmin.mockResolvedValue(true);
   files.mockResolvedValue([]);
   await expect(read()).resolves.toBe(false);
@@ -210,7 +203,7 @@ it("keeps hidden, task and support conversations outside administrative observat
   for (const variant of [
     "hidden",
     "customer-work",
-    PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+    "order-support",
     "ai-chat",
   ]) {
     findChat.mockResolvedValue({ id: scope.chatId, variant });
@@ -256,18 +249,18 @@ it.each([
       { chatId: "other-chat", variant: "default" },
     ],
   },
-])("denies reads and omits filenames with a second $kind placement", async ({
-  fileLinks,
-  threadLinks,
-}) => {
-  const { service, files, placement } = fixture();
-  files.mockResolvedValue(fileLinks);
-  placement.mockResolvedValue(threadLinks);
-  await expect(service.canRead("member", "file")).resolves.toBe(false);
-  await expect(service.describe(scope, [message], [relation])).resolves.toEqual(
-    new Map(),
-  );
-});
+])(
+  "denies reads and omits filenames with a second $kind placement",
+  async ({ fileLinks, threadLinks }) => {
+    const { service, files, placement } = fixture();
+    files.mockResolvedValue(fileLinks);
+    placement.mockResolvedValue(threadLinks);
+    await expect(service.canRead("member", "file")).resolves.toBe(false);
+    await expect(
+      service.describe(scope, [message], [relation]),
+    ).resolves.toEqual(new Map());
+  },
+);
 
 it("projects only the descriptor for the requested chat and thread", async () => {
   const { service } = fixture();
@@ -284,9 +277,13 @@ it("projects only the descriptor for the requested chat and thread", async () =>
 });
 
 it("links only a newly written multipart file and keeps the response free of storage metadata", async () => {
-  const { service, createMessage, createFile, linkFile, files, inChat } = fixture();
+  const { service, createMessage, createFile, linkFile, files, inChat } =
+    fixture();
   const savedLinks: MessageFile[] = [];
-  createMessage.mockImplementation(async ({ data }) => ({ ...message, ...data }));
+  createMessage.mockImplementation(async ({ data }) => ({
+    ...message,
+    ...data,
+  }));
   files.mockResolvedValue(savedLinks);
   linkFile.mockImplementation(async ({ data }) => {
     const stored = { ...data, id: "file-placement" };

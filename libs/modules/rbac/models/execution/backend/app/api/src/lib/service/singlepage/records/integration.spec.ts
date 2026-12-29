@@ -1,3 +1,9 @@
+/**
+ * BDD Scenario: administration of execution history.
+ * Given paid, running and independent finished executions,
+ * When an administrator corrects a request copy and removes the finished record,
+ * Then only the independent record can be hidden and permanently destroyed.
+ */
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
@@ -104,11 +110,13 @@ it("edits the decision request copy and deletes only an unreferenced terminal ex
             decisionInput,
           });
           expect(ordinary.status).toBe(200);
-          expect(await ordinary.json()).toMatchObject({
+          const corrected = await ordinary.json();
+          expect(corrected).toMatchObject({
             data: {
               model: "corrected",
               stepKey: "skill-selection",
               decisionInput,
+              deletedAt: null,
             },
           });
           expect((await patch(paid.id, { decisionInput: {} })).status).toBe(
@@ -124,7 +132,37 @@ it("edits the decision request copy and deletes only an unreferenced terminal ex
             { id: running.id, data: { model: "bypass" } },
           ]);
           expect(bulk.status).toBe(409);
-          expect((await remove(independent.id)).status).toBe(200);
+          const removed = await remove(independent.id);
+          expect(removed.status).toBe(200);
+          const [archived] = await tx
+            .select({
+              deletedAt: Execution.deletedAt,
+              updatedAt: Execution.updatedAt,
+            })
+            .from(Execution)
+            .where(eq(Execution.id, independent.id));
+          expect(archived.deletedAt).toBeInstanceOf(Date);
+          const deletedAt = archived.deletedAt!.toISOString();
+          expect(await removed.json()).toEqual({
+            data: {
+              ...corrected.data,
+              deletedAt,
+              updatedAt: archived.updatedAt.toISOString(),
+            },
+          });
+          expect((await app.request(`/${independent.id}`)).status).toBe(404);
+          for (const { id } of [paid, running]) {
+            const retained = await app.request(`/${id}`);
+            expect(retained.status).toBe(200);
+            expect(await retained.json()).toMatchObject({
+              data: { id, deletedAt: null },
+            });
+          }
+          await expect(
+            service
+              .records()
+              .destroy({ id: independent.id, deletedAt, confirm: true }),
+          ).resolves.toEqual({ id: independent.id, destroyed: true });
           expect(
             await tx
               .select({ id: Execution.id })

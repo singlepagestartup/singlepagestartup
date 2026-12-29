@@ -37,6 +37,12 @@ export const systemEvidence: ReadonlySet<TEvidenceKind> = new Set([
   "order-created",
 ]);
 
+export function hasOngoingChat(definition: IFunnelDefinition) {
+  return definition.stages.some(
+    (stage) => !stage.archived && stage.ongoingChat,
+  );
+}
+
 export function serviceFunnelAssignee(definition: IFunnelDefinition) {
   const subjects = new Set(
     definition.stages

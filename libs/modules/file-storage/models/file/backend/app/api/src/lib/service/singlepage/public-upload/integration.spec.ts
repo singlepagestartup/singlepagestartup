@@ -24,8 +24,6 @@ function fileService() {
   const assembly = createAppAssembly();
   configureRecordAccess(
     {
-      create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,
@@ -101,3 +99,44 @@ it.each(["configuration", "denied", "provider", "lost response"])(
     ).rejects.toBe(rollback);
   },
 );
+
+it("keeps a completed file when a second find-or-create saw the upload in progress", async () => {
+  const rollback = new Error("Rollback concurrent upload fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const first = fileService();
+        const second = fileService();
+        const upload = jest
+          .spyOn(Provider.prototype, "uploadFile")
+          .mockImplementation(
+            async ({ file }) => "/file-storage/static/" + (file as File).name,
+          );
+        const input = {
+          metadata: { slug: randomUUID() },
+          upload: { name: "file", file: new File(["report"], "report.txt") },
+        };
+        const saved = await first.findOrCreateUpload(input);
+        // Both lookups started before the first writer committed. Reservation then
+        // sees the completed receipt in the database.
+        jest.spyOn(second, "publicMetadata").mockResolvedValueOnce([]);
+        const queue = second.modules.broadcast.channel.queue;
+        const states = queue.states.bind(queue);
+        jest
+          .spyOn(queue, "states")
+          .mockImplementationOnce(async (channelId, keys) => {
+            const [row] = await states(channelId, keys);
+            const payload = JSON.parse(row.payload);
+            delete payload.fileId;
+            return [
+              { ...row, finishedAt: null, payload: JSON.stringify(payload) },
+            ];
+          });
+        const repeated = await second.findOrCreateUpload(input);
+        expect(repeated.entity.id).toBe(saved.entity.id);
+        expect(upload).toHaveBeenCalledTimes(1);
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+});

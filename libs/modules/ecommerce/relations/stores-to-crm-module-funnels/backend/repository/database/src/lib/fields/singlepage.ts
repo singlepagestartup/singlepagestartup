@@ -17,4 +17,8 @@ export const fields = {
     .uuid("store_id")
     .notNull()
     .references(() => Store.id, { onDelete: "restrict" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

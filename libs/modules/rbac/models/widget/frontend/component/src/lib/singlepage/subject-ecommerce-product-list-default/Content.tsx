@@ -64,45 +64,32 @@ export function Component(props: IContentProps) {
                             language={props.language}
                             key={subjectToEcommerceModuleProduct.id}
                             isServer={props.isServer}
-                            variant="find"
-                            apiProps={{
-                              params: {
-                                filters: {
-                                  and: [
-                                    {
-                                      column: "id",
-                                      method: "eq",
-                                      value:
-                                        subjectToEcommerceModuleProduct.ecommerceModuleProductId,
-                                    },
-                                  ],
-                                },
-                              },
-                            }}
+                            variant="find-by-id"
+                            id={
+                              subjectToEcommerceModuleProduct.ecommerceModuleProductId
+                            }
                           >
-                            {({ data: products }) => {
-                              return products?.map((product) => {
-                                return (
-                                  <div
-                                    key={product.id}
-                                    data-module="rbac"
-                                    data-relation="subjects-to-ecommerce-module-products"
-                                    data-id={subjectToEcommerceModuleProduct.id}
-                                    data-variant={
-                                      subjectToEcommerceModuleProduct.variant
-                                    }
-                                    className="contents"
-                                  >
-                                    <Subject
-                                      isServer={false}
-                                      variant="me-ecommerce-module-product-card-default"
-                                      ecommerceModuleProduct={product}
-                                      language={props.language}
-                                    />
-                                  </div>
-                                );
-                              });
-                            }}
+                            {({ data: product }) =>
+                              product ? (
+                                <div
+                                  key={product.id}
+                                  data-module="rbac"
+                                  data-relation="subjects-to-ecommerce-module-products"
+                                  data-id={subjectToEcommerceModuleProduct.id}
+                                  data-variant={
+                                    subjectToEcommerceModuleProduct.variant
+                                  }
+                                  className="contents"
+                                >
+                                  <Subject
+                                    isServer={false}
+                                    variant="me-ecommerce-module-product-card-default"
+                                    ecommerceModuleProduct={product}
+                                    language={props.language}
+                                  />
+                                </div>
+                              ) : null
+                            }
                           </EcommerceModuleProduct>
                         );
                       },

@@ -181,15 +181,11 @@ include Default, Empty and Many (20 cards). Repeated cards use one local example
 Custom model variants retain their own props and interactive states. Studio
 composes its own models and fixtures without production SDKs, providers or an API.
 
-Studio shares three exact UI-only public entries with production:
-`@sps/shared-frontend-client-utils/chat-scroll`,
-`@sps/shared-utils/chat-scroll`, and `@sps/ui-adapter/toast`.
-The chat viewport controller owns follow-latest and history anchoring. Toast owns
-notification presentation and its Phosphor status icons. Studio maps these
-subpaths rather than their package barrels. Isolation gates walk their full
-import graphs, allowing only the named UI files and React, Sonner and
-Tailwind Merge. SDKs, app imports and broad shared barrels fail the gate.
-Workspace and Modules remain independent through these entries too.
+Studio maps approved imports to UI-only entries. The chat viewport controller
+owns follow-latest and history anchoring. Toast owns notification presentation
+and its Phosphor status icons. The [isolation rules](../../tools/studio/design-system/isolation.ts)
+check the full dependency graph of each entry. Application SDKs, Host imports
+and broad package barrels fail the check.
 
 `Modules/Shared/Toast/Singlepage/Default` renders Default, Success, Error,
 Warning, Info, Loading, Action, LongText, AllStates, Stacked and AutoDismiss.
@@ -214,6 +210,23 @@ resolves `singlepage` or `startup` from repository identity, and writes a
 standalone HTML snapshot, paginated PDF, per-slide PNG files, and a manifest to
 `apps/studio/output/<resolved-layer>/`. These files are gitignored derivatives;
 the React story and indexed workspace artifacts remain the editable sources.
+
+### Admin V2 error log
+
+Open **Modules → Host → Page → Singlepage → admin-settings → Logs**. The first
+event has two useful filters. **Same subject ID** finds a second error on a
+different request. **Same request ID** finds a Telegram delivery failure with
+no recorded Subject. **Requested by** opens a read-only RBAC Subject with
+local Identity and Role records. The other stories cover an empty source,
+an unavailable log with Retry and a link to an expired event.
+
+Studio and Host render the same chart, table, filters, event sheet and
+relation tabs. The Studio build resolves the named UI imports through
+`libs/shared/frontend/components/src/studio.ts` and
+`libs/shared/ui/shadcn/src/studio.ts`. Studio maps the shared utilities to
+the diagnostic formatters and the shadcn class-name helper. Only Studio
+loads the eight example events and two sample Subjects. The Admin V2 page
+reads the API and checks the viewer's grants.
 
 ## Browser PDF export
 

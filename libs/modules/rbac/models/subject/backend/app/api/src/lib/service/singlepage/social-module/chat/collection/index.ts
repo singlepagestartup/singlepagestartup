@@ -37,45 +37,41 @@ export class Service {
     );
     const profileIds = [
       ...new Set<string>(
-        (owned || []).map((link) => link.socialModuleProfileId),
+        (owned || [])
+          .filter((link) => ["default", "telegram"].includes(link.variant))
+          .map((link) => link.socialModuleProfileId),
       ),
     ];
     if (!profileIds.includes(props.socialModuleProfileId))
       throw new Error(
         "Permission error. Requested social-module profile does not belong to subject",
       );
-    const admin =
-      !props.membershipsOnly &&
-      (await this.service.socialModuleChatLifecycleIsSubjectAdmin({
-        subjectId: props.subjectId,
-      }));
-    let chatIds: string[] | undefined;
-    if (!admin) {
-      const links = await this.service.modules.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "inArray",
-                value: props.includeSubjectProfiles
-                  ? profileIds
-                  : [props.socialModuleProfileId],
-              },
-            ],
-          },
+    const links = await this.service.modules.social.profilesToChats.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "profileId",
+              method: "inArray",
+              value: props.includeSubjectProfiles
+                ? profileIds
+                : [props.socialModuleProfileId],
+            },
+          ],
         },
-      });
-      chatIds = [...new Set<string>((links || []).map((link) => link.chatId))];
-      if (!chatIds.length) {
-        return [];
-      }
-    }
-    const filters = chatIds
-      ? {
-          and: [{ column: "id", method: "inArray" as const, value: chatIds }],
-        }
-      : undefined;
+      },
+    });
+    const chatIds = [
+      ...new Set(
+        links
+          .filter((link) => link.variant !== "hidden")
+          .map((link) => link.chatId),
+      ),
+    ];
+    if (!chatIds.length) return [];
+    const filters = {
+      and: [{ column: "id", method: "inArray" as const, value: chatIds }],
+    };
     const search = props.search?.trim().toLowerCase();
     const language = props.language ?? "en";
     const untitled = language === "ru" ? "Чат без названия" : "Untitled chat";
@@ -84,7 +80,7 @@ export class Service {
       const candidates = await chatService.find({
         params: {
           ...props.params,
-          filters: filters ?? props.params?.filters,
+          filters,
           offset,
           limit,
         },

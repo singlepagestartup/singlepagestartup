@@ -1,6 +1,5 @@
 import { Context } from "hono";
 import { Service } from "../../../../../../../../service";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model";
 
 export function requireParam(c: Context, name: string) {
   const value = c.req.param(name);
@@ -70,6 +69,10 @@ export async function resolveKnowledgeSourceScope(
     props.targetSocialModuleProfileId?.trim() || props.socialModuleProfileId;
 
   if (targetSocialModuleProfileId === props.socialModuleProfileId) {
+    if (props.socialModuleChatId)
+      throw new Error(
+        "Validation error. Personal knowledge has no target chat",
+      );
     return { profileId: targetSocialModuleProfileId };
   }
 
@@ -82,8 +85,10 @@ export async function resolveKnowledgeSourceScope(
   const chat = await props.service.modules.social.chat.findById({
     id: props.socialModuleChatId,
   });
-  if (chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT) {
-    const scope = await props.service.crmWorkspace.employees.scopeForChat(
+  if (!chat || chat.variant === "hidden")
+    throw new Error("Not Found error. Chat is unavailable");
+  if (chat.variant === "store-employee") {
+    const scope = await props.service.storeEmployees.scopeForChat(
       props.subjectId,
       chat,
     );
@@ -139,61 +144,25 @@ export async function resolveKnowledgeSourceScope(
     }),
   ]);
 
-  if (
-    !requestingProfileToChat?.length &&
-    !(await props.service.socialModuleChatLifecycleIsSubjectAdmin({
-      subjectId: props.subjectId,
-    }))
-  ) {
+  if (!requestingProfileToChat?.some((link) => link.variant !== "hidden")) {
     throw new Error(
       "Permission error. Requesting social-module profile is not connected to chat",
     );
   }
 
-  if (!targetProfileToChat?.length) {
+  if (!targetProfileToChat?.some((link) => link.variant !== "hidden")) {
     throw new Error(
       "Permission error. Target social-module profile is not connected to chat",
     );
   }
 
-  const owners = await props.service.module.subjectsToSocialModuleProfiles.find(
-    {
-      params: {
-        filters: {
-          and: [
-            {
-              column: "socialModuleProfileId",
-              method: "eq",
-              value: targetSocialModuleProfileId,
-            },
-          ],
-        },
-      },
-    },
-  );
-  if (owners.length) {
-    const employees =
-      await props.service.module.subjectsToEcommerceModuleStores.find({
-        params: {
-          limit: 1,
-          filters: {
-            and: [
-              {
-                column: "subjectId",
-                method: "inArray",
-                value: owners.map(({ subjectId }) => subjectId),
-              },
-              { column: "variant", method: "eq", value: "crm-agent" },
-            ],
-          },
-        },
-      });
-    if (employees.length) {
-      throw new Error(
-        "Not Found error. Employee knowledge profile is unavailable",
-      );
-    }
-  }
+  const managed = await props.service.chatAgentManagement.execute({
+    subjectId: props.subjectId,
+    chatId: props.socialModuleChatId,
+    targetProfileId: targetSocialModuleProfileId,
+  });
+  if (managed.length !== 1 || managed[0].id !== targetSocialModuleProfileId)
+    throw new Error("Not Found error. Agent knowledge profile is unavailable");
   return { profileId: targetSocialModuleProfileId };
 }
 
@@ -230,24 +199,18 @@ export async function assertProfileKnowledgeSourceAccess(props: {
           filters: {
             and: [
               {
-                column: "profileId",
-                method: "eq",
-                value: scope.profileId,
-              },
-              {
                 column: "knowledgeModuleSourceId",
                 method: "eq",
                 value: props.knowledgeModuleSourceId,
               },
-              { column: "variant", method: "ne", value: "customer-memory" },
             ],
           },
-          limit: 1,
+          limit: 2,
         },
       },
     );
-
-  if (!relations?.length) {
+  const [relation] = relations;
+  if (relations.length !== 1 || relation.profileId !== scope.profileId) {
     throw new Error(
       "Authorization error. Requested Knowledge Source is not linked to profile",
     );
@@ -255,42 +218,14 @@ export async function assertProfileKnowledgeSourceAccess(props: {
   const source = await props.service.modules.knowledge.source.findById({
     id: props.knowledgeModuleSourceId,
   });
-  if (!source || source.variant === "customer-memory") {
-    throw new Error("Not Found error. Knowledge Source is unavailable");
+  if (
+    source?.variant !== "default" ||
+    relation.variant !== "default" ||
+    (relation.storeId && relation.storeId !== scope.storeId) ||
+    relation.offerId ||
+    relation.projectId
+  ) {
+    throw new Error("Not Found error. Profile knowledge source is unavailable");
   }
-
-  if (scope.storeId) {
-    const [relation] = relations;
-    const sourceLinks =
-      await props.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
-        {
-          params: {
-            limit: 2,
-            filters: {
-              and: [
-                {
-                  column: "knowledgeModuleSourceId",
-                  method: "eq",
-                  value: props.knowledgeModuleSourceId,
-                },
-              ],
-            },
-          },
-        },
-      );
-    if (
-      source?.variant !== "default" ||
-      sourceLinks.length !== 1 ||
-      relation.variant !== "default" ||
-      (relation.storeId && relation.storeId !== scope.storeId) ||
-      relation.offerId ||
-      relation.projectId
-    ) {
-      throw new Error(
-        "Not Found error. Employee knowledge source is unavailable",
-      );
-    }
-  }
-
-  return relations[0];
+  return relation;
 }

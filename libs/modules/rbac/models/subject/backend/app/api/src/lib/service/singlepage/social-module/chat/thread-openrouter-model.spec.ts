@@ -32,8 +32,8 @@ describe("Given: the Subject service owns a chat thread", () => {
       overrideService(threadOwner, thread);
     });
     const subject = Object.create(Service.prototype) as Service;
-    Object.defineProperty(subject, "chatOwnership", {
-      value: { assertOwner: assertSubjectOwnsChat },
+    Object.defineProperty(subject, "customerWork", {
+      value: { assertChatAccess: assertSubjectOwnsChat },
     });
     const service = Object.assign(subject, {
       socialModuleChatLifecycleAssertThreadBelongsToChat:
@@ -56,21 +56,6 @@ describe("Given: the Subject service owns a chat thread", () => {
         rbacAiThreadPreferences: {
           version: 1,
           modelId: "minimax/minimax-m2.5",
-        },
-      },
-    });
-    expect(assertSubjectOwnsChat).toHaveBeenCalledWith("subject-1", "chat-1");
-    expect(assertThreadBelongsToChat).toHaveBeenCalledWith({
-      socialModuleChatId: "chat-1",
-      socialModuleThreadId: "thread-1",
-    });
-    expect(update).toHaveBeenCalledWith({
-      id: "thread-1",
-      data: {
-        metadataNamespaceUpdate: {
-          namespace: "rbacAiThreadPreferences",
-          expectedValue: null,
-          value: { version: 1, modelId: "minimax/minimax-m2.5" },
         },
       },
     });

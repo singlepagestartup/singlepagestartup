@@ -58,8 +58,8 @@ it("stores one private signal with the message and resumes it only after the SDK
   });
   let messageId = "";
   try {
-    await expect(
-      getDrizzle({}).transaction((tx) =>
+    try {
+      await getDrizzle({}).transaction((tx) =>
         withConsistencyDatabase(tx, async () => {
           const [author, recipient] = await Promise.all([
             subject.create({ data: {} }),
@@ -105,7 +105,7 @@ it("stores one private signal with the message and resumes it only after the SDK
             criteria({ slug: "rbac-social-message-delivery" }),
           );
           const isolated = await channels.create({
-            data: { slug: randomUUID(), title: "Test delivery" },
+            data: { slug: randomUUID(), title: randomUUID() },
           });
           await channels.queue.publish({
             channelId: isolated.id,
@@ -211,8 +211,8 @@ it("stores one private signal with the message and resumes it only after the SDK
             sql`select ${signal.createdAtExact}::timestamp >= ${assignment.at}::timestamp as "afterAssignment"`,
           );
           expect(published.afterAssignment).toBe(true);
-          await social.chatsToCrmModuleTasks.create({
-            data: { chatId: chat.id, crmModuleTaskId: task.id },
+          await social.threadsToCrmModuleTasks.create({
+            data: { threadId: thread.id, crmModuleTaskId: task.id },
           });
           await tx.insert(SubjectTask).values({
             subjectId: recipient.id,
@@ -233,25 +233,25 @@ it("stores one private signal with the message and resumes it only after the SDK
           // A task discussion requires its scoped role grant even if the actor
           // could previously read the ordinary chat records.
           await expect(
-            subject.repository.canNotifyUnread(address, auth),
+            subject.chatActivityRead.canNotifyUnread(address, auth),
           ).resolves.toBe(false);
           await grants.grantScoped(recipient.id, chat.id);
           await expect(
-            subject.repository.canNotifyUnread(address, auth),
+            subject.chatActivityRead.canNotifyUnread(address, auth),
           ).resolves.toBe(true);
           await tx
             .update(CrmTask)
             .set({ assignmentRevision: 2 })
             .where(eq(CrmTask.id, task.id));
           await expect(
-            subject.repository.canNotifyUnread(address, auth),
+            subject.chatActivityRead.canNotifyUnread(address, auth),
           ).resolves.toBe(false);
           await tx
             .update(SubjectTask)
             .set({ variant: "default" })
             .where(eq(SubjectTask.crmModuleTaskId, task.id));
           await expect(
-            subject.repository.canNotifyUnread(address, {
+            subject.chatActivityRead.canNotifyUnread(address, {
               ...auth,
               task: { ...auth.task, assignmentRevision: 2 },
             }),
@@ -266,14 +266,14 @@ it("stores one private signal with the message and resumes it only after the SDK
             task: { ...auth.task, role: "customer" as const },
           };
           await expect(
-            subject.repository.canNotifyUnread(address, buyerAuth),
+            subject.chatActivityRead.canNotifyUnread(address, buyerAuth),
           ).resolves.toBe(true);
           await tx
             .update(ProfileChat)
             .set({ variant: "hidden" })
             .where(eq(ProfileChat.profileId, b.id));
           await expect(
-            subject.repository.canNotifyUnread(address, buyerAuth),
+            subject.chatActivityRead.canNotifyUnread(address, buyerAuth),
           ).resolves.toBe(false);
           await tx
             .update(ProfileChat)
@@ -284,7 +284,7 @@ it("stores one private signal with the message and resumes it only after the SDK
             messageId: message.id,
           });
           await expect(
-            subject.repository.canNotifyUnread(address, buyerAuth),
+            subject.chatActivityRead.canNotifyUnread(address, buyerAuth),
           ).resolves.toBe(false);
           const {
             socialModuleChat: commandChat,
@@ -414,8 +414,10 @@ it("stores one private signal with the message and resumes it only after the SDK
           expect(adapter.mock.calls).toEqual([[target.id, voice.id]]);
           throw rollback;
         }),
-      ),
-    ).rejects.toBe(rollback);
+      );
+    } catch (error) {
+      if (error !== rollback) throw error;
+    }
     expect(await social.message.findById({ id: messageId })).toBeFalsy();
     const [persistedChannel] = await channels.find(
       criteria({ slug: "rbac-social-message-delivery" }),

@@ -1,0 +1,10 @@
+{
+  "id": "37446fba-2c18-4218-8706-4e4accd9aaaf",
+  "createdAt": "2026-12-27T19:34:40.805Z",
+  "updatedAt": "2026-12-27T19:34:40.805Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/[ecommerce.orders.id]/payments",
+  "deletedAt": null
+}

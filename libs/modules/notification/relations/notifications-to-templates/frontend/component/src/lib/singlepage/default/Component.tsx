@@ -13,35 +13,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Notification
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.notificationId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.notificationId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Notification
-                language={props.language}
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Notification
+              language={props.language}
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+            />
+          ) : null
+        }
       </Notification>
     </div>
   );

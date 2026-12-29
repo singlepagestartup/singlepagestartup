@@ -58,8 +58,8 @@ function fixture() {
         },
       },
     },
-    repository: {
-      withSubjectLock: jest.fn(async (_scope, fn) => fn()),
+    repository: { withSubjectLock: jest.fn(async (_scope, fn) => fn()) },
+    chatActivityRead: {
       canNotifyUnread: jest.fn(async ({ subjectId }, { task }) => {
         if (!task) return true;
         if (task.role === "customer")
@@ -147,7 +147,7 @@ it("delivers to the other recipients while one is unavailable and renews the sig
 
 it("ignores a new human assignee for an old assignment, an unauthorized thread and an agent's own or system output", async () => {
   const { delivery, subject, state, human } = fixture();
-  subject.repository.canNotifyUnread.mockResolvedValueOnce(false);
+  subject.chatActivityRead.canNotifyUnread.mockResolvedValueOnce(false);
   await delivery.handle("recipient", "message");
   subject.customerWork.assertChatAccess.mockRejectedValueOnce(
     new Error("Forbidden error. Private thread"),
@@ -187,7 +187,7 @@ it("revokes a manager during the thread check and keeps customer access for a di
     return "staff";
   });
   await delivery.handle("recipient", "message");
-  expect(subject.repository.canNotifyUnread).toHaveBeenCalledWith(
+  expect(subject.chatActivityRead.canNotifyUnread).toHaveBeenCalledWith(
     expect.objectContaining({ subjectId: "recipient" }),
     expect.objectContaining({
       task: {
@@ -225,7 +225,7 @@ it("revalidates only the persisted human recipient on delayed delivery", async (
   await expect(
     delivery.canNotifyHuman({ ...recipient, profileId: "observer-profile" }),
   ).resolves.toBe(false);
-  subject.repository.canNotifyUnread.mockResolvedValueOnce(false);
+  subject.chatActivityRead.canNotifyUnread.mockResolvedValueOnce(false);
   await expect(delivery.canNotifyHuman(recipient)).resolves.toBe(false);
   expect(human).not.toHaveBeenCalled();
   expect(subject.executeAssignedMessage).not.toHaveBeenCalled();

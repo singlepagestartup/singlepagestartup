@@ -1,9 +1,10 @@
+import { getHttpErrorType } from "@sps/backend-utils";
 import {
   recordRouteFor,
   withConsistencyTransaction,
   type IService,
 } from "@sps/shared-backend-api";
-import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
+
 import type { SubjectServiceDependencies } from "./index";
 
 export interface IRecordCollection {
@@ -66,7 +67,13 @@ export class Service {
     });
     // Only a template we can retire in this transaction marks a first conversion.
     const firstConversion = resources.some(({ masks }) => masks.length > 0);
+    const widgetOwners = collections.some(
+      ({ service }) => service === blog.articlesToWebsiteBuilderModuleWidgets,
+    )
+      ? await this.subject.authorPublications.migrateWidgetOwners()
+      : { assigned: 0, unresolved: [], details: [] };
     const result = {
+      widgetOwners,
       collections: resources.length,
       restrictedRecords: 0,
       addedLists: 0,
@@ -104,7 +111,7 @@ export class Service {
         const paths = [route, route + "/count"].filter(
           (path) => !covered.has(path),
         );
-        await this.subject.repository.issueRecordPermissions(paths);
+        await this.subject.protectedContent.issueRecordPermissions(paths);
         result.addedLists += paths.length;
       }
       if (
@@ -128,7 +135,9 @@ export class Service {
           rows = await service.find({});
         }
         const paths = rows
-          .filter((row) => this.subject.recordAccess.startsPublic(row))
+          .filter((row) =>
+            this.subject.recordAccess.canGrantPublicRead(route, row),
+          )
           .map((row) => {
             if (typeof row.id !== "string") {
               throw new Error("Missing record ID for " + route);
@@ -138,7 +147,7 @@ export class Service {
           .filter((path) => !covered.has(path));
         const roles = links.map((link) => link.roleId);
         for (let offset = 0; offset < paths.length; offset += 500) {
-          await this.subject.repository.issueRecordPermissions(
+          await this.subject.protectedContent.issueRecordPermissions(
             paths.slice(offset, offset + 500),
             roles,
           );
@@ -182,7 +191,7 @@ export class Service {
             {
               column: "variant",
               method: "eq",
-              value: publicationArticleOwnerVariant,
+              value: "publication",
             },
           ],
         },
@@ -207,22 +216,61 @@ export class Service {
       if (!widgets.length && !files.length) {
         continue;
       }
-      const roles =
-        await subject.authorPublications.privateWidgetProductRoles(articleId);
+      const publications = subject.authorPublications;
+      const owner = await publications.publicationOwner(articleId);
+      const article = await blog.article.findById({ id: articleId });
+      if (
+        !owner ||
+        owner.subjectId !== subjectId ||
+        !article ||
+        !publications.isPublication(article) ||
+        !(await publications.ownedProfiles(owner.subjectId, owner.profileId))
+          .length
+      ) {
+        continue;
+      }
+      const managed: typeof widgets = [];
+      for (const placement of widgets) {
+        try {
+          await publications.assertOwnedWidgets(
+            owner.profileId,
+            [placement],
+            true,
+          );
+          managed.push(placement);
+        } catch (error) {
+          if (![404, 409].includes(getHttpErrorType(error).status)) {
+            throw error;
+          }
+        }
+      }
+      try {
+        await publications.files(subjectId, articleId);
+      } catch (error) {
+        if (getHttpErrorType(error).status !== 409) {
+          throw error;
+        }
+        continue;
+      }
+      if (!managed.length && !files.length) {
+        continue;
+      }
+      const roles = await publications.privateWidgetProductRoles(articleId);
       const ownerRole =
         await subject.protectedContent.personalRoleId(subjectId);
       roles.add(ownerRole);
-      await subject.publicationGrants.setPlacementRoles(widgets, roles, true);
+      await subject.publicationGrants.setPlacementRoles(managed, roles, true);
       for (const file of files) {
         for (const role of roles) {
           await subject.blogArticlePrivateFiles.setRole(
+            articleId,
             file.fileStorageModuleFileId,
             role,
             true,
           );
         }
       }
-      result.placements += widgets.length;
+      result.placements += managed.length;
       result.files += files.length;
     }
     return result;

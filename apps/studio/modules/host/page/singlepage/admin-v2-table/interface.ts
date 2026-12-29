@@ -14,6 +14,7 @@ export interface IRecord {
   className: string | null;
   language: string;
   adminTitle: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

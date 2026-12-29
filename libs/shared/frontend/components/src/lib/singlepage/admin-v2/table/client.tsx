@@ -34,6 +34,7 @@ export function Component<
     offset = 0,
     limit = 100,
     selectedField = "id",
+    deleted = false,
     setState,
   } = ctx ?? {};
   const { mutateAsync } = typedProps.api.delete();
@@ -43,13 +44,15 @@ export function Component<
   );
 
   const params = useMemo(() => {
+    const { deleted: _ignored, ...base } = typedProps.apiProps?.params ?? {};
+    const query = deleted ? { ...base, deleted: "only" as const } : base;
     const jsonFields = ["title", "subtitle", "description"];
     const field = selectedField ?? searchField ?? "id";
     const value = debouncedSearch?.trim() ?? "";
 
     if (!value) {
       return {
-        ...(typedProps.apiProps?.params ?? {}),
+        ...query,
         offset,
         limit,
       };
@@ -89,13 +92,14 @@ export function Component<
     };
 
     return {
-      ...(typedProps.apiProps?.params ?? {}),
+      ...query,
       filters,
       offset,
       limit,
     };
   }, [
     typedProps.apiProps?.params,
+    deleted,
     offset,
     limit,
     debouncedSearch,
@@ -106,16 +110,21 @@ export function Component<
   const countParams = useMemo(() => {
     const filters = "filters" in params ? params.filters : undefined;
 
-    if (!filters) {
+    if (!filters && !deleted) {
       return;
     }
 
     return {
-      filters,
+      ...(filters && { filters }),
+      ...(deleted && { deleted: "only" as const }),
     };
-  }, [params]);
+  }, [params, deleted]);
 
-  const { data: totalData, isLoading: isTotalLoading } = typedProps.api.count({
+  const {
+    data: totalData,
+    isLoading: isTotalLoading,
+    isError: countError,
+  } = typedProps.api.count({
     params: countParams,
     options: {
       ...typedProps.apiProps?.options,
@@ -125,7 +134,11 @@ export function Component<
       },
     },
   });
-  const { data, isLoading } = typedProps.api.find({
+  const {
+    data: records,
+    isLoading,
+    isError,
+  } = typedProps.api.find({
     params,
     options: {
       ...typedProps.apiProps?.options,
@@ -135,6 +148,13 @@ export function Component<
       },
     },
   });
+  const data = useMemo(
+    () =>
+      records?.filter(
+        (row) => Boolean("deletedAt" in row && row.deletedAt) === deleted,
+      ),
+    [records, deleted],
+  );
   const rowIds = useMemo(
     () => (data ?? []).flatMap(({ id }) => (id ? [id] : [])),
     [data],
@@ -146,17 +166,35 @@ export function Component<
     }
 
     setState((prev) => {
-      return { ...prev, total: totalData };
+      return prev.total === totalData ? prev : { ...prev, total: totalData };
     });
   }, [totalData, setState]);
 
+  if (isError || countError)
+    return (
+      <p role="alert">
+        {props.language === "ru"
+          ? "Не удалось загрузить список."
+          : "Couldn’t load records."}
+      </p>
+    );
   if (isLoading || isTotalLoading || !data) {
     return typedProps.Skeleton ?? <Skeleton />;
   }
 
   return (
     <>
-      <TableRowSelection rowIds={rowIds} onDelete={deleteRow} />
+      {!deleted && <TableRowSelection rowIds={rowIds} onDelete={deleteRow} />}
+      {deleted && !data.length && (
+        <p
+          role="status"
+          className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"
+        >
+          {props.language === "ru"
+            ? "Нет удалённых записей"
+            : "No deleted records"}
+        </p>
+      )}
 
       <Child {...readerViewProps(typedProps)} isServer={false} data={data} />
     </>

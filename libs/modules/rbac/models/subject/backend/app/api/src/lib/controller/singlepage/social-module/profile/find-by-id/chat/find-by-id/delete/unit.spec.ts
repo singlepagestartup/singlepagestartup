@@ -75,13 +75,19 @@ function createService(props: { isAdmin: boolean }) {
           find: jest.fn().mockResolvedValue([]),
         },
         chatsToThreads: {
-          find: jest.fn().mockResolvedValue([]),
+          find: jest
+            .fn()
+            .mockResolvedValue([{ chatId: "chat-1", threadId: "thread-1" }]),
         },
         chatsToMessages: {
-          find: jest.fn().mockResolvedValue([]),
+          find: jest
+            .fn()
+            .mockResolvedValue([{ chatId: "chat-1", messageId: "message-1" }]),
         },
         chatsToActions: {
-          find: jest.fn().mockResolvedValue([]),
+          find: jest
+            .fn()
+            .mockResolvedValue([{ chatId: "chat-1", actionId: "action-1" }]),
         },
       },
     },
@@ -99,64 +105,16 @@ describe("Given: RBAC social chat deletion", () => {
     });
   });
 
-  /**
-   * BDD Scenario
-   * Given: the subject has the admin role and the selected profile is not a chat member.
-   * When: the profile-scoped chat delete handler deletes the chat.
-   * Then: the profile-chat membership check is skipped and the chat is deleted.
-   */
-  it("When: admin deletes an unlinked profile-scoped chat Then: deletes the chat", async () => {
-    const service = createService({ isAdmin: true });
-    const handler = new Handler(service);
+  it.each([true, false])(
+    "refuses deletion from a profile outside the chat (project admin %s)",
+    async (isAdmin) => {
+      const service = createService({ isAdmin });
+      const handler = new Handler(service);
 
-    const response = await handler.execute(createContext(), jest.fn());
-
-    expect(
-      service.socialModuleChatLifecycleAssertSubjectOwnsChat,
-    ).toHaveBeenCalledWith({
-      subjectId: "subject-1",
-      socialModuleChatId: "chat-1",
-    });
-    expect(
-      service.modules.social.profilesToChats.find,
-    ).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          filters: expect.objectContaining({
-            and: expect.arrayContaining([
-              expect.objectContaining({
-                column: "profileId",
-                value: "profile-1",
-              }),
-            ]),
-          }),
-        }),
-      }),
-    );
-    expect(mockSocialModuleChatDelete).toHaveBeenCalledWith("chat-1");
-    expect(response).toEqual({
-      data: {
-        id: "chat-1",
-        title: {
-          en: "Lupapupa",
-        },
-      },
-    });
-  });
-
-  /**
-   * BDD Scenario
-   * Given: the subject is not admin and the selected profile is not a chat member.
-   * When: the profile-scoped chat delete handler checks membership.
-   * Then: deletion is rejected with the existing not-found message.
-   */
-  it("When: non-admin deletes an unlinked profile-scoped chat Then: rejects deletion", async () => {
-    const service = createService({ isAdmin: false });
-    const handler = new Handler(service);
-
-    await expect(handler.execute(createContext(), jest.fn())).rejects.toThrow(
-      "Not found error. Requested social-module chat not found",
-    );
-    expect(mockSocialModuleChatDelete).not.toHaveBeenCalled();
-  });
+      await expect(handler.execute(createContext(), jest.fn())).rejects.toThrow(
+        "Not found error. Requested social-module chat not found",
+      );
+      expect(mockSocialModuleChatDelete).not.toHaveBeenCalled();
+    },
+  );
 });

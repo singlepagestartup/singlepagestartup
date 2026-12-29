@@ -21,7 +21,7 @@ import type {
   IDnsStatus,
   IIndexingCheck,
   IIndexingPages,
-  IIndexingRequest,
+  IIndexingPagesInput,
   IIndexingScan,
   IIndexingSubmission,
   IPageUrl,
@@ -425,20 +425,7 @@ export class Service {
     }
   }
 
-  async execute(input: IIndexingRequest) {
-    switch (input.action) {
-      case "check":
-        return this.check();
-      case "scan":
-        return this.scan({ background: true });
-      case "pages":
-        return this.pages(input);
-      case "submit":
-        return this.submit(input.urls);
-    }
-  }
-
-  private async check(): Promise<IIndexingCheck> {
+  async check(): Promise<IIndexingCheck> {
     const [key, google, bing, yandex, scan] = await Promise.all([
       this.verifyKey(),
       this.dns(
@@ -590,10 +577,7 @@ export class Service {
     return urls;
   }
 
-  private async pages({
-    query,
-    offset,
-  }: Extract<IIndexingRequest, { action: "pages" }>): Promise<IIndexingPages> {
+  async pages({ query, offset }: IIndexingPagesInput): Promise<IIndexingPages> {
     const urls = await this.candidates();
     const term = query.trim().toLowerCase();
     const filtered = term
@@ -665,7 +649,7 @@ export class Service {
     }
   }
 
-  private async submit(urls: string[]): Promise<IIndexingSubmission> {
+  async submit(urls: string[]): Promise<IIndexingSubmission> {
     const key = await this.verifyKey(this.deployment);
     const result: IIndexingSubmission = { key, submitted: [], skipped: [] };
     if (key !== "verified") {

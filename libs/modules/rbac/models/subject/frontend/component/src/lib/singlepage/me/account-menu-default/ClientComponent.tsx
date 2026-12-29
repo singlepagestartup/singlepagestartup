@@ -59,7 +59,7 @@ function AccountFunds({
   subjectId: string;
   language: string;
 }) {
-  const { data } = api.walletAccounts({ id: subjectId });
+  const { data } = api.billingModuleWalletFind({ id: subjectId });
   const wallet = data?.wallets.find(
     (wallet) => wallet.id === data.preferredWalletId,
   );
@@ -173,22 +173,11 @@ function AccountMenu({
             <DropdownMenu.Separator className="my-1 h-px bg-border" />
             <DropdownMenu.Item asChild>
               <Link
-                href={`${localeBase}/rbac/subjects/wallets`}
+                href={`${localeBase}/rbac/subjects/billing-module/wallets`}
                 className={menuItemClassName}
               >
                 <Wallet aria-hidden="true" className="size-5" />
-                {language === "ru"
-                  ? "Кошельки и обмен"
-                  : "Wallets and exchange"}
-              </Link>
-            </DropdownMenu.Item>
-            <DropdownMenu.Item asChild>
-              <Link
-                href={`${localeBase}/ecommerce`}
-                className={menuItemClassName}
-              >
-                <Receipt aria-hidden="true" className="size-5" />
-                {language === "ru" ? "Пополнить в рублях" : "Deposit RUB"}
+                {language === "ru" ? "Счета и обмен" : "Accounts and exchange"}
               </Link>
             </DropdownMenu.Item>
             <DropdownMenu.Item asChild>
@@ -225,7 +214,7 @@ function AccountMenu({
                 className={menuItemClassName}
               >
                 <Store aria-hidden="true" className="size-5" />
-                {language === "ru" ? "Мои магазины" : "My stores"}
+                {language === "ru" ? "Компании" : "Companies"}
               </Link>
             </DropdownMenu.Item>
             <DropdownMenu.Item asChild>

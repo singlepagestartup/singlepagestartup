@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../store-membership";
 import { StoreSection, type IStoreSectionContentProps } from "../StoreSection";
 import { StoreSectionStatus } from "../StoreSectionStatus";
 import { StoreProducts } from "./StoreProducts";
@@ -25,7 +26,7 @@ export function ClientComponent({
             storeId={ecommerceModuleStore.id}
             storeSlug={ecommerceModuleStore.slug}
             language={language}
-            canManageCatalog={session.access.store.canManageCatalog === true}
+            canManageCatalog={storeMembership(session.access.store).owner}
           />
         ) : session.pending || session.retry ? (
           <StoreSectionStatus

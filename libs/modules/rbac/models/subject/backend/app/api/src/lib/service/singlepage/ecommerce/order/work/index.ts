@@ -146,7 +146,7 @@ export class Service {
     if (!task || task.customerId !== subjectId) {
       return;
     }
-    await ecommerce.order.repository.withLifecycleLock(order.id, async () => {
+    await ecommerce.order.withLifecycleLock(order.id, async () => {
       const current = await ecommerce.order.findByIdExtended({ id: order.id });
       if (
         current.subscriptionPeriodInvoiceId ||
@@ -343,34 +343,16 @@ export class Service {
     fileIds: string[],
   ) {
     await this.owner(payment.customerId, payment.orderId);
-    const { role, subjectsToRoles } = this.subject.module;
-    const { permission } = role.module;
-    const slug = `order-work-artifact-${payment.orderId}`;
-    const grant = await role.findOrCreate({
-      data: { slug, title: slug, availableOnRegistration: false },
-    });
+    const access = this.subject.protectedContent;
+    const roleId = await access.personalRoleId(payment.customerId);
     for (const fileId of fileIds) {
-      const paths = [
+      for (const path of [
         orderArtifactPath(payment.customerId, payment.orderId, fileId),
         protectedFileContentPath(payment.customerId, fileId),
-      ];
-      for (const path of paths) {
-        for (const method of ["GET", "HEAD"]) {
-          const capability = await permission.findOrCreate({
-            data: { type: "HTTP", method, path },
-          });
-          await role.module.rolesToPermissions.findOrCreate({
-            data: {
-              roleId: grant.entity.id,
-              permissionId: capability.entity.id,
-            },
-          });
-        }
+      ]) {
+        await access.setRole(path, ["GET", "HEAD"], roleId, true);
       }
     }
-    await subjectsToRoles.findOrCreate({
-      data: { subjectId: payment.customerId, roleId: grant.entity.id },
-    });
   }
 
   async consumePayment(input: { orderId: string; eventId: string }) {
@@ -635,13 +617,31 @@ export class Service {
     storeId?: string,
   ) {
     if (storeId) {
-      return this.subject.crmWorkspace.storeOrderArtifact(
+      return this.subject.storeOrderFiles.storeOrderArtifact(
         customerId,
         storeId,
         orderId,
         fileId,
       );
     }
+    await this.assertArtifactAccess(customerId, orderId, fileId, method);
+    const file =
+      await this.subject.modules.fileStorage.file.privateContent.findById({
+        id: fileId,
+      });
+    if (!file) {
+      throw new Error("Not Found error. Order artifact does not exist");
+    }
+    await this.assertArtifactAccess(customerId, orderId, fileId, method);
+    return file;
+  }
+
+  private async assertArtifactAccess(
+    customerId: string,
+    orderId: string,
+    fileId: string,
+    method: "GET" | "HEAD",
+  ) {
     await this.owner(customerId, orderId);
     const work = await this.work.findByOrder(orderId);
     const owned =
@@ -670,15 +670,6 @@ export class Service {
         throw new Error("Not Found error. Order artifact does not exist");
       }
     }
-
-    const file =
-      await this.subject.modules.fileStorage.file.privateContent.findById({
-        id: fileId,
-      });
-    if (!file) {
-      throw new Error("Not Found error. Order artifact does not exist");
-    }
-    return file;
   }
 
   private deliveredVersion(customerId: string, work: IOrderWork | undefined) {
@@ -754,11 +745,16 @@ export class Service {
     };
   }
 
-  async setArtifactKnowledge(
+  async withKnowledgeArtifact(
     customerId: string,
     orderId: string,
     artifactId: string,
-    method: "POST" | "DELETE",
+    requireResultGrant: boolean,
+    operation: (
+      personal: PersonalSources,
+      profileId: string,
+      origin: { orderId: string; versionId: string },
+    ) => Promise<IOrderArtifactKnowledge>,
   ): Promise<IOrderArtifactKnowledge> {
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId, savepoint: true },
@@ -768,7 +764,7 @@ export class Service {
         const result = await this.knowledgeArtifact(
           customerId,
           work,
-          method === "POST",
+          requireResultGrant,
         );
         if (work?.orderId !== orderId || result?.id !== artifactId) {
           throw new Error(
@@ -783,32 +779,7 @@ export class Service {
           );
         }
         const origin = { orderId, versionId: result.versionId };
-        if (method === "DELETE") {
-          await personal.removeOrderArtifact(customerId, profileId, origin);
-          return { profileId, sourceId: null };
-        }
-        const file = await this.artifact(
-          customerId,
-          orderId,
-          artifactId,
-          "GET",
-        );
-        if (
-          !isSupportedChatAttachment({ name: file.name, type: file.mimeType })
-        ) {
-          throw new Error(
-            "Validation error. This result format cannot be indexed",
-          );
-        }
-        const sourceId = await personal.saveOrderArtifact(
-          customerId,
-          profileId,
-          origin,
-          new File([Uint8Array.from(file.bytes)], file.name, {
-            type: file.mimeType,
-          }),
-        );
-        return { profileId, sourceId };
+        return operation(personal, profileId, origin);
       },
     );
   }
@@ -819,7 +790,7 @@ export class Service {
   ) {
     const tasks = this.subject.modules.crm.task;
     return tasks.withTask(input, async (task) => {
-      await this.subject.crmWorkspace.assertFulfillmentStaff(
+      await this.subject.storeOrderAccess.assertFulfillmentStaff(
         actorId,
         task.storeId,
       );

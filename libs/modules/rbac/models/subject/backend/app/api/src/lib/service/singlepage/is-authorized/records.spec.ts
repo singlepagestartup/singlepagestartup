@@ -7,7 +7,7 @@ it("applies the same concrete record lookup to an individual path and a normaliz
   const readableRecordPaths = jest
     .fn()
     .mockResolvedValue(new Set([publicPath]));
-  const service = new Service({ readableRecordPaths } as never, {} as never);
+  const service = new Service({} as never, { readableRecordPaths } as never);
   await expect(
     service.canReadRecords(undefined, [
       publicPath + "/",

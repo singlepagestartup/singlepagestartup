@@ -1,0 +1,1 @@
+ALTER TABLE "sps_bg_wallet_currency" ADD COLUMN "deleted_at" timestamp (3) with time zone;

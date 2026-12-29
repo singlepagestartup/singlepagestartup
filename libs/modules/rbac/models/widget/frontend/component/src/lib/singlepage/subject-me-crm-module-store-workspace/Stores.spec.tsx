@@ -8,10 +8,10 @@ jest.mock("@sps/social/models/profile/frontend/component", () => ({
   Component: () => null,
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { crmWorkspace: { useStores: jest.fn() } },
+  api: { ecommerceModuleStoreFind: jest.fn() },
 }));
 
-const useStores = jest.mocked(subjectApi.crmWorkspace.useStores);
+const useStores = jest.mocked(subjectApi.ecommerceModuleStoreFind);
 
 it("links each listed store to its overview and shows both counts", () => {
   useStores.mockReturnValue({
@@ -21,7 +21,7 @@ it("links each listed store to its overview and shows both counts", () => {
         id: "one",
         slug: "studio",
         title: "Студия",
-        canManageCatalog: true,
+        variants: ["owner"],
         productCount: 3,
         employeeCount: 0,
       },
@@ -29,7 +29,7 @@ it("links each listed store to its overview and shows both counts", () => {
         id: "two",
         slug: "shop",
         title: "Магазин",
-        canManageCatalog: false,
+        variants: ["crm-manager"],
         productCount: 0,
         employeeCount: 2,
       },
@@ -38,12 +38,11 @@ it("links each listed store to its overview and shows both counts", () => {
 
   render(<Stores subjectId="owner" language="ru" />);
 
-  expect(useStores).toHaveBeenCalledWith("owner");
+  expect(useStores).toHaveBeenCalledWith({ id: "owner" });
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Создать магазин" })).toHaveAttribute(
-    "href",
-    "/ru/crm/workspace/new",
-  );
+  expect(
+    screen.getByRole("link", { name: "Создать компанию" }),
+  ).toHaveAttribute("href", "/ru/crm/workspace/new");
   const studio = screen.getByRole("link", { name: "Студия" });
   expect(
     studio.closest('[data-module="ecommerce"][data-model="store"]'),
@@ -62,8 +61,8 @@ it("offers creation in the current language when the list is empty", () => {
   } as unknown as ReturnType<typeof useStores>);
   render(<Stores subjectId="owner" language="en" />);
 
-  expect(screen.getByText("You do not have any stores yet.")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Create store" })).toHaveAttribute(
+  expect(screen.getByText("You do not have any companies yet.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Create company" })).toHaveAttribute(
     "href",
     "/en/crm/workspace/new",
   );

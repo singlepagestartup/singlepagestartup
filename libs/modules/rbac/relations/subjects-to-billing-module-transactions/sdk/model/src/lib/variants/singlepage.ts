@@ -1,1 +1,1 @@
-export const variants = ["work"] as const;
+export const variants = ["work", "initiator"] as const;

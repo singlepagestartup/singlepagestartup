@@ -57,9 +57,7 @@ async function setupBank(subject: Subject, rubId: string, usdId: string) {
       title: { ru: "Демо-банк обложек", en: "Cover demo bank" },
     },
   });
-  const treasury = await billing.wallet.create({
-    data: { currencyMode: "multi", allowedCurrencyIds: [rubId, usdId] },
-  });
+  const treasury = await billing.wallet.createWithCurrencies([rubId, usdId]);
   for (const currencyId of [rubId, usdId]) {
     await ecommerce.storesToBillingModuleWallets.assign({
       storeId: bank.id,
@@ -74,7 +72,7 @@ async function setupBank(subject: Subject, rubId: string, usdId: string) {
   async function offer(sku: string, title: string, deposit = false) {
     const product = await ecommerce.product.create({
       data: {
-        kind: deposit ? "digital" : "service",
+        kind: deposit ? "deposit" : "service",
         type: "one_off",
         slug: sku + "-" + randomUUID(),
         title: { ru: title },
@@ -85,7 +83,7 @@ async function setupBank(subject: Subject, rubId: string, usdId: string) {
         storeId: bank.id,
         productId: product.id,
         sku: product.slug,
-        settings: deposit ? { walletDeposit: true } : { standalone: true },
+        settings: deposit ? {} : { standalone: true },
       },
     });
   }
@@ -156,7 +154,7 @@ async function setupBank(subject: Subject, rubId: string, usdId: string) {
       `${storesToProductsToAttributesRoute}/${link.id}`,
     );
   }
-  await subject.repository.issueRecordPermissions(depositAttributePaths);
+  await subject.protectedContent.issueRecordPermissions(depositAttributePaths);
   return {
     bankId: bank.id,
     treasuryId: treasury.id,
@@ -201,22 +199,19 @@ export async function setupFinance({
     title: string,
     currencyIds: string[],
   ) {
-    const { id: walletId } = await rbacModuleSubjectApi.walletCommand({
+    const { id: walletId } =
+      await rbacModuleSubjectApi.billingModuleWalletCreate({
+        ...actor,
+        data: {
+          title,
+          currencyIds,
+        },
+      });
+    await rbacModuleSubjectApi.billingModuleWalletFindByIdServicingStart({
       ...actor,
+      billingModuleWalletId: walletId,
       data: {
-        operation: "create",
-        title,
-        mode: currencyIds.length === 1 ? "single" : "multi",
-        currencyIds,
-      },
-    });
-    await rbacModuleSubjectApi.walletCommand({
-      ...actor,
-      data: {
-        operation: "assign",
-        role: "servicing",
-        walletId,
-        storeId: bank.bankId,
+        bankId: bank.bankId,
       },
     });
     return walletId;
@@ -234,10 +229,13 @@ export async function setupFinance({
     { walletId: revenueId, currencyId: rubId, role: "revenue" },
     { walletId: workFundingId, currencyId: usdId, role: "work-funding" },
   ] as const) {
-    await rbacModuleSubjectApi.walletCommand({
-      ...ownerSession,
-      data: { operation: "assign", storeId, ...assignment },
-    });
+    await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreate(
+      {
+        ...ownerSession,
+        ecommerceModuleStoreId: storeId,
+        data: assignment,
+      },
+    );
   }
 
   async function deposit(
@@ -273,37 +271,47 @@ export async function setupFinance({
 
   async function transfer(kind: "transfer" | "exchange") {
     const exchange = kind === "exchange";
-    const quote = await rbacModuleSubjectApi.walletCommand({
-      ...ownerSession,
-      data: {
-        operation: "quote",
-        kind,
-        walletId: ownerWalletId,
-        recipientWalletId: exchange ? ownerWalletId : workFundingId,
-        ...(!exchange && { fundingStoreId: storeId }),
-        currencyId: exchange ? rubId : usdId,
-        targetCurrencyId: usdId,
-        offerId: exchange ? bank.exchangeOfferId : bank.transferUsdId,
-        mode: "credit",
-        quantity: fundingUsd,
-        purpose: exchange
-          ? "Покупка долларов"
-          : "Финансирование работы дизайнера",
-      },
-    });
+    const terms = {
+      recipientWalletId: exchange ? ownerWalletId : workFundingId,
+      currencyId: exchange ? rubId : usdId,
+      targetCurrencyId: usdId,
+      offerId: exchange ? bank.exchangeOfferId : bank.transferUsdId,
+      mode: "credit" as const,
+      quantity: fundingUsd,
+      purpose: exchange
+        ? "Покупка долларов"
+        : "Финансирование работы дизайнера",
+    };
+    const quote = exchange
+      ? await rbacModuleSubjectApi.billingModuleWalletFindByIdExchangeQuote({
+          ...ownerSession,
+          billingModuleWalletId: ownerWalletId,
+          data: terms,
+        })
+      : await rbacModuleSubjectApi.billingModuleWalletFindByIdTransferQuote({
+          ...ownerSession,
+          billingModuleWalletId: ownerWalletId,
+          data: terms,
+        });
     assert(
       new Decimal(quote.debit.amount).eq(exchange ? fundingRub : fundingUsd),
     );
     assert(new Decimal(quote.credit.amount).eq(fundingUsd));
-    return rbacModuleSubjectApi.walletCommand({
-      ...ownerSession,
-      data: {
-        operation: "confirm",
-        walletId: ownerWalletId,
-        quoteId: quote.id,
-        operationKey: randomUUID(),
-      },
-    });
+    const confirmation = {
+      quoteId: quote.id,
+      operationKey: randomUUID(),
+    };
+    return exchange
+      ? rbacModuleSubjectApi.billingModuleWalletFindByIdExchangeConfirm({
+          ...ownerSession,
+          billingModuleWalletId: ownerWalletId,
+          data: confirmation,
+        })
+      : rbacModuleSubjectApi.billingModuleWalletFindByIdTransferConfirm({
+          ...ownerSession,
+          billingModuleWalletId: ownerWalletId,
+          data: confirmation,
+        });
   }
   const exchange = await transfer("exchange");
   assert.equal(await balance(subject, ownerWalletId, rubId), "0");

@@ -10,6 +10,7 @@ import {
 } from "@sps/shared-frontend-client-api";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { Component as Skeleton } from "./Skeleton";
+import { AdminInitialRelations } from "./relations";
 import { ReactNode, useContext } from "react";
 import {
   canEditEditorRecord,
@@ -33,6 +34,7 @@ function SavedRecord<M extends { id: string }>({
   fallback: ReactNode;
 }) {
   const editor = useContext(EditorContext);
+  const initial = useContext(AdminInitialRelations);
   const { data, isLoading, error } = api.findById({ ...apiProps, id });
   if (isLoading) return fallback;
   if (editor) {
@@ -45,6 +47,13 @@ function SavedRecord<M extends { id: string }>({
       </EditorProvider>
     );
   }
+  if (initial?.id === id && (!data || error))
+    return (
+      <div role="alert" className="space-y-2 p-6 text-sm">
+        <p>Record unavailable.</p>
+        <p className="break-all text-xs text-muted-foreground">{id}</p>
+      </div>
+    );
   return data ? children(data) : fallback;
 }
 

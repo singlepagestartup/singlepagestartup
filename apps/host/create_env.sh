@@ -14,6 +14,25 @@ add_missing_env() {
 
 touch "$target"
 chmod 600 "$target"
+
+# Compare dotenv values before adding any missing settings. Keep local overrides.
+node --input-type=module - "$target" <<'NODE'
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+
+const read = file => parseEnv(readFileSync(file, "utf8")).HOST_SERVICE_REVALIDATION_SECRET;
+const api = read("../api/.env");
+const host = read(process.argv[2]);
+if (!api || /\s|^X{64}$/.test(api)) {
+    console.error("Set HOST_SERVICE_REVALIDATION_SECRET in apps/api/.env.");
+    process.exit(1);
+}
+if (host !== undefined && host !== api) {
+    console.error("HOST_SERVICE_REVALIDATION_SECRET differs between apps/api/.env and apps/host/.env.development.local.");
+    process.exit(1);
+}
+NODE
+
 for key in HOST_SERVICE_REVALIDATION_SECRET RBAC_SECRET_KEY; do
     value=$(get_env "${BASH_SOURCE[0]}" "$key" "../api/.env")
     if [ -z "$value" ]; then

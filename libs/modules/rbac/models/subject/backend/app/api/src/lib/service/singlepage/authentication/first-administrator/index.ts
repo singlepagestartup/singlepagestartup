@@ -74,7 +74,7 @@ export class Service {
           { subjectId },
           async () => {
             if (!owner) {
-              await this.accounts.link(subjectId, credential.id);
+              await this.accounts.register(subjectId, credential.id);
             }
             await this.ensureAccess(subjectId, credential.id, adminRoleId);
           },
@@ -112,6 +112,10 @@ export class Service {
     }
     const { profile, role } =
       await this.service.socialModuleProfileOwnershipEnsure({ subjectId });
+    if (!profile)
+      throw new Error(
+        "Conflict error. Multiple personal profiles for this Subject",
+      );
     await this.verify({
       subjectId,
       identityId,

@@ -254,7 +254,7 @@ export class WalletPosting {
         movement.fromWalletId,
         movement.toWalletId,
       ]);
-      const { wallets: rows, currencies } = await this.balances.lockAccounts(
+      const { currencies } = await this.balances.lockAccounts(
         [...new Set([input.recipientWalletId, ...ids])],
         currencyIds,
       );
@@ -264,13 +264,6 @@ export class WalletPosting {
           currencyPrecision(currency),
         ]),
       );
-      const wallets = new Map(rows.map((row) => [row.id, row]));
-      if (input.operationType === "deposit") {
-        this.checkWalletCurrency(
-          wallets.get(input.recipientWalletId),
-          input.currencyId,
-        );
-      }
       for (const row of [input, ...input.movements, ...input.charges]) {
         if (
           new Money(row.amount).dp() >
@@ -281,20 +274,12 @@ export class WalletPosting {
           );
         }
       }
-      for (const movement of input.movements) {
-        this.checkWalletCurrency(
-          wallets.get(movement.fromWalletId),
-          movement.currencyId,
-        );
-        this.checkWalletCurrency(
-          wallets.get(movement.toWalletId),
-          movement.currencyId,
-        );
-      }
-
       const posting = this.constructor as typeof WalletPosting;
       for (const { walletId, currencyId, net } of posting.totals(input)) {
+        // A fee can be withheld from the incoming amount. Only the net debit
+        // needs funds on the account before this operation.
         const delta = new Money(net);
+        if (delta.isZero()) continue;
         const { total, available } = await this.availableBalance(
           walletId,
           currencyId,
@@ -313,22 +298,6 @@ export class WalletPosting {
       }
       return this.savePosting(input, precision);
     });
-  }
-
-  private checkWalletCurrency(
-    wallet:
-      | { currencyMode: string | null; allowedCurrencyIds: string[] | null }
-      | undefined,
-    currencyId: string,
-  ) {
-    if (
-      !wallet?.currencyMode ||
-      !wallet.allowedCurrencyIds?.includes(currencyId)
-    ) {
-      throw new Error(
-        "Validation error. Wallet does not support this currency",
-      );
-    }
   }
 
   private currencyPrecision(

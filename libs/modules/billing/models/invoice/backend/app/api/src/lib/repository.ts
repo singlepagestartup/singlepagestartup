@@ -1,11 +1,12 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
   consistencyContext,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Table } from "@sps/billing/models/invoice/backend/repository/database";
 
 @injectable()
@@ -18,7 +19,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ amount: sql<string>`${Table.amount}::text` })
       .from(Table)
-      .where(eq(Table.id, id));
+      .where(and(activeRecord(Table), eq(Table.id, id)));
     return row?.amount;
   }
 
@@ -44,7 +45,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .for("update");
   }
 }

@@ -56,12 +56,22 @@ function fixture(provider: string) {
   const service = createService(createAppAssembly());
   jest
     .spyOn(service.module.invoice, "find")
-    .mockImplementation(invoiceApi.find as jest.Mock);
+    .mockImplementation(async (props) => {
+      const matches = props?.params?.filters?.and?.every(
+        ({ column, value }) =>
+          invoice[column as keyof typeof invoice] === value,
+      );
+      return matches ? [invoice as never] : [];
+    });
+  jest
+    .spyOn(service.module.invoice, "findById")
+    .mockImplementation(invoiceApi.findById as jest.Mock);
   const settle = jest
     .spyOn(service, "settlePayment")
     .mockResolvedValue({ ...invoice, status: "paid" } as any);
-  (invoiceApi.find as jest.Mock).mockResolvedValue([invoice]);
-  (invoiceApi.findById as jest.Mock).mockResolvedValue(invoice);
+  (invoiceApi.findById as jest.Mock).mockImplementation(async ({ id }) =>
+    id === invoice.id ? invoice : undefined,
+  );
   return { service, settle, invoice };
 }
 beforeEach(() => jest.clearAllMocks());
@@ -321,9 +331,10 @@ it("dummy delegates to settlement and rejects another provider", async () => {
     amount: 100,
   });
   f.settle.mockClear();
-  (invoiceApi.find as jest.Mock).mockResolvedValue([
-    { ...f.invoice, provider: "stripe" },
-  ]);
+  (invoiceApi.findById as jest.Mock).mockResolvedValue({
+    ...f.invoice,
+    provider: "stripe",
+  });
   await expect(
     f.service.dummy({ action: "webhook", data: { id: f.invoice.id } }),
   ).rejects.toThrow("another payment provider");

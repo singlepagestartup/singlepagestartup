@@ -27,7 +27,16 @@ export class Handler {
         throw new Error("Validation error. Invalid avatar data payload");
       }
 
+      const personalOwnerId = c.req.param("id");
+      if (
+        !personalOwnerId ||
+        Object.keys(data).some(
+          (key) => !["reset", "requestId", "expectedVersion"].includes(key),
+        )
+      )
+        throw new Error("Validation error. Invalid personal avatar request");
       const result = await this.service.socialModuleProfileAvatarUpdate({
+        personalOwnerId,
         socialModuleProfileId: c.req.param("socialModuleProfileId"),
         file:
           formData.get("file") ||

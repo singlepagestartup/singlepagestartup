@@ -51,9 +51,10 @@ For existing links to that module, the form shows its name and a read-only
 widget ID. Editing the placement order or styling preserves the link. To
 replace it, choose a supported module and then a widget.
 
-The API stores `externalModule` and `externalWidgetId` as text without
-checking that the widget belongs to the module. SDK callers must supply a
-matching pair. Deleting a target can leave a dangling link.
+The API stores `externalModule` and `externalWidgetId` as text. For registered
+Widget modules, the shared repository checks the target before linking it
+and hides the placement while the target is deleted. Seed resolves
+the target ID in the selected module on the receiving installation.
 
 ## Fields
 

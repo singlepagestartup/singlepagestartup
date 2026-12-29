@@ -5,7 +5,7 @@
  * Then: each owned record and link gets an access path, and shared material blocks replacement.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { PgTableWithColumns } from "drizzle-orm/pg-core";
 import {
   configureRecordAccess,
@@ -19,8 +19,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
-import { publicationPrivateMaterialVariant as variant } from "@sps/shared-utils";
+
 import type { IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import { Table as WidgetSlider } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
 import { Table as SliderSlide } from "@sps/website-builder/relations/sliders-to-slides/backend/repository/database";
@@ -35,8 +34,6 @@ it("lists every material record and relation for exact access and replaces only 
   const assembly = createAppAssembly();
   configureRecordAccess(
     {
-      create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,
@@ -54,7 +51,7 @@ it("lists every material record and relation for exact access and replaces only 
           id: fileId,
           file: `private:${fileId}`,
           slug: fileId,
-          variant: privatePublicationFileVariant,
+          variant: "publication-protected",
           privateDigest: "a".repeat(64),
         },
         { id: publicFileId, file: `/${publicFileId}.png`, slug: publicFileId },
@@ -109,7 +106,7 @@ it("lists every material record and relation for exact access and replaces only 
       const paths: string[] = [];
       const expected: string[] = [];
       for (const material of materials) {
-        const widget = await services.widget.createProtectedText({
+        const widget = await services.widget.createPublicationWidget({
           title: { en: `Protected ${material.kind}` },
         });
         widgets.push(widget.id);
@@ -143,7 +140,7 @@ it("lists every material record and relation for exact access and replaces only 
           .from(Table)
           .where(
             and(
-              eq(Table.variant, variant),
+              eq(Table.variant, "publication-private"),
               sql`xmin::text = pg_current_xact_id()::text`,
             ),
           );
@@ -187,12 +184,13 @@ it("lists every material record and relation for exact access and replaces only 
       await expect(
         services.slide.findById({ id: publicSlide.id }),
       ).resolves.toMatchObject({ title: { en: "Public slide" } });
+      await services.widget.update({
+        id: widgets[0],
+        data: { variant: "default" },
+      });
       await expect(
-        services.widget.replacePublicationMaterial(
-          publicWidget.id,
-          materials[0],
-        ),
-      ).rejects.toThrow("Protected Widget not found");
+        services.widget.publicationMaterial(widgets[0]),
+      ).resolves.toEqual(materials[0]);
       await expect(
         services.widget.replacePublicationMaterial(widgets[0], {
           kind: "media",
@@ -216,7 +214,17 @@ it("lists every material record and relation for exact access and replaces only 
       await expect(
         services.widget.publicationRecordPaths(widgets[1]),
       ).rejects.toThrow("invalid association");
-      await services.widgetsToFeatures.delete({ id: sharedFeature.id });
+      const hidden = await services.widgetsToFeatures.delete({
+        id: sharedFeature.id,
+      });
+      await expect(
+        services.widget.replacePublicationMaterial(widgets[1], null),
+      ).rejects.toThrow("invalid association");
+      await services.widgetsToFeatures.destroy({
+        id: sharedFeature.id,
+        deletedAt: hidden.deletedAt!.toISOString(),
+        confirm: true,
+      });
 
       const [slider] = await transaction
         .select()
@@ -240,7 +248,11 @@ it("lists every material record and relation for exact access and replaces only 
 
       const [foreignLink] = await transaction
         .insert(SliderSlide)
-        .values({ variant, sliderId: slider.sliderId, slideId: publicSlide.id })
+        .values({
+          variant: "publication-private",
+          sliderId: slider.sliderId,
+          slideId: publicSlide.id,
+        })
         .returning();
       await expect(
         services.widget.publicationMaterial(widgets[0]),
@@ -279,7 +291,8 @@ it("lists every material record and relation for exact access and replaces only 
           .from(Table)
           .where(
             and(
-              eq(Table.variant, variant),
+              isNull(Table.deletedAt),
+              eq(Table.variant, "publication-private"),
               sql`xmin::text = pg_current_xact_id()::text`,
             ),
           );

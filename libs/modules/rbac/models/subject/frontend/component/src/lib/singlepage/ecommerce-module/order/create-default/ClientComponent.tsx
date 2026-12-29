@@ -161,7 +161,8 @@ export function Component(props: IClientProps) {
       offerUsesOrderDiscussion(consultationOffer?.settings) &&
       !workQuery.isPending &&
       !startsServiceDiscussion);
-  const workMutation = api.changeCustomerWork();
+  const question = api.askCustomerWork();
+  const add = api.addCustomerWork();
   const [selectionWork, setSelectionWork] = useState<{
     identity: string;
     offerId: string;
@@ -181,7 +182,8 @@ export function Component(props: IClientProps) {
     undefined,
   );
   const workPending =
-    workMutation.isPending ||
+    question.isPending ||
+    add.isPending ||
     (Boolean(consultationOffer) && workQuery.isPending);
   const pending = workPending || createOrder.isPending;
 
@@ -196,10 +198,9 @@ export function Component(props: IClientProps) {
     if (!consultationOffer || workPending) return;
     setError("");
     try {
-      const result = await workMutation.mutateAsync({
+      const result = await question.mutateAsync({
         id: props.data.id,
         data: {
-          operation: "ask",
           operationKey: workKey(`ask:${identity}:${consultationOffer.id}`),
           storeId: consultationOffer.storeId,
           offerId: consultationOffer.id,
@@ -333,6 +334,8 @@ export function Component(props: IClientProps) {
     (a, b) => Number(b.role === "delivery") - Number(a.role === "delivery"),
   );
   const currencyIds = metadata?.currencyIds ?? [];
+  const needsCurrency =
+    currencyIds.length > 0 && !currencyIds.includes(draft.currencyId);
   const currencies = billingModuleCurrencyApi.find({
     params: {
       filters: {
@@ -480,23 +483,21 @@ export function Component(props: IClientProps) {
     consultationQuery.isPending,
     newServiceOrder,
   ]);
+  // Follow changes to an automatic default, but let buyers replace an explicit choice.
+  const preferred = props.billingModule?.currency?.id;
+  const automaticCurrency =
+    resolvedQuote &&
+    needsCurrency &&
+    (!draft.currencyId || (!draft.manualPriceSelection && currentQuote))
+      ? preferred && currencyIds.includes(preferred)
+        ? preferred
+        : currencyIds[0]
+      : undefined;
   useEffect(() => {
-    if (metadata && !draft.currencyId && currencyIds.length) {
-      const preferred = props.billingModule?.currency?.id;
-      edit((value) => ({
-        ...value,
-        currencyId:
-          preferred && currencyIds.includes(preferred)
-            ? preferred
-            : currencyIds[0],
-      }));
+    if (automaticCurrency) {
+      edit((value) => ({ ...value, currencyId: automaticCurrency }));
     }
-  }, [
-    metadata?.offerId,
-    currencyIds.join(","),
-    draft.currencyId,
-    props.billingModule?.currency?.id,
-  ]);
+  }, [automaticCurrency]);
   useEffect(() => {
     if (!draft.transfer || !metadata) return;
     const services: Record<string, string> = {};
@@ -622,12 +623,11 @@ export function Component(props: IClientProps) {
           continueConsultation ||
           startsServiceDiscussion)
       ) {
-        const result = await workMutation.mutateAsync({
+        const result = await add.mutateAsync({
           id: props.data.id,
           data: {
             ...offer,
             selection,
-            operation: "add",
             operationKey: workKey(
               `add:${submittedIdentity}:${submittedSignature}`,
             ),
@@ -695,7 +695,10 @@ export function Component(props: IClientProps) {
     }
   }
   const currencyUnavailable = Boolean(
-    draft.currencyId && metadata && !currencyIds.includes(draft.currencyId),
+    currentQuote &&
+    draft.currencyId &&
+    draft.manualPriceSelection &&
+    needsCurrency,
   );
   const priceScope =
     metadata?.offerId === selected?.id &&
@@ -787,12 +790,14 @@ export function Component(props: IClientProps) {
               ) : quantityPolicy || resolvedQuote ? (
                 <QuantityInput
                   id={`${formId}-quantity`}
-                  walletDeposit={metadata?.walletDeposit}
+                  isDeposit={metadata?.productKind === "deposit"}
                   label={
-                    metadata?.walletDeposit
+                    metadata?.productKind === "deposit"
                       ? ru
-                        ? "Сумма, ₽"
-                        : "Deposit amount, RUB"
+                        ? ["Сумма", symbol].filter(Boolean).join(", ")
+                        : ["Deposit amount", currency?.slug?.toUpperCase()]
+                            .filter(Boolean)
+                            .join(", ")
                       : ru
                         ? "Количество"
                         : "Quantity"
@@ -842,7 +847,7 @@ export function Component(props: IClientProps) {
                   />
                 </div>
               )}
-              {!meteredOffer && !metadata?.walletDeposit && (
+              {!meteredOffer && metadata?.productKind !== "deposit" && (
                 <div className="col-span-2 flex min-w-0 flex-col items-end justify-center gap-0.5 text-right leading-tight @[420px]:col-span-1 @[420px]:min-h-12">
                   <output
                     aria-label={priceLabel}
@@ -1101,10 +1106,10 @@ export function Component(props: IClientProps) {
                   ? ru
                     ? "Количество услуги не может превышать количество товара."
                     : "Service quantity cannot exceed product quantity."
-                  : metadata?.walletDeposit
+                  : metadata?.productKind === "deposit"
                     ? ru
-                      ? "Введите положительную сумму с точностью до копеек."
-                      : "Enter a positive RUB amount with up to two decimal places."
+                      ? "Введите сумму больше нуля. После запятой можно указать до двух цифр."
+                      : "Enter a positive amount with up to two decimal places."
                     : ru
                       ? "Укажите целое положительное количество."
                       : "Enter a positive whole quantity."}
@@ -1157,9 +1162,13 @@ export function Component(props: IClientProps) {
                 )}
                 {workTariff?.rates.length ? (
                   <p className="text-sm text-muted-foreground">
-                    {ru
-                      ? "После оформления опишите задачу в чате заказа. Стоимость работы спишется с вашего USD-кошелька по фактическим затратам и условиям заказа."
-                      : "Describe your task in the order chat. Your USD wallet is charged for actual usage under the terms of your order."}
+                    {workQuery.data?.ongoingChat
+                      ? ru
+                        ? "Бессрочный диалог с ИИ. С вашего USD-кошелька спишется стоимость токенов и операций для ответа. Вы можете вернуться в чат заказа после любой паузы."
+                        : "Ongoing AI chat. Your USD wallet pays for the tokens and operations used to answer you. Return to the order chat whenever you like."
+                      : ru
+                        ? "После оформления опишите задачу в чате заказа. Стоимость работы спишется с вашего USD-кошелька по фактическим затратам и условиям заказа."
+                        : "Describe your task in the order chat. Your USD wallet is charged for actual usage under the terms of your order."}
                   </p>
                 ) : null}
               </div>
@@ -1178,7 +1187,15 @@ export function Component(props: IClientProps) {
                   </p>
                 ) : null}
                 {currentQuote?.issues
-                  .filter((issue) => !incompleteCodes.has(issue.code))
+                  .filter(
+                    (issue) =>
+                      !incompleteCodes.has(issue.code) &&
+                      !(
+                        needsCurrency &&
+                        issue.code === "unavailable" &&
+                        issue.offerId === selected?.id
+                      ),
+                  )
                   .map((issue) => (
                     <p
                       key={`${issue.offerId}-${issue.code}`}
@@ -1187,7 +1204,12 @@ export function Component(props: IClientProps) {
                     >
                       {ru && issue.code === "delivery_required"
                         ? "Для выбранных условий заказа нет доступного способа получения."
-                        : issue.message}
+                        : ru &&
+                            issue.code === "unavailable" &&
+                            issue.offerId === selected?.id &&
+                            !currencyIds.length
+                          ? "Для выбранных условий заказа нет доступной цены."
+                          : issue.message}
                     </p>
                   ))}
                 <dl className="space-y-1 text-xs">
@@ -1211,7 +1233,7 @@ export function Component(props: IClientProps) {
                             )?.title ||
                             (ru ? "Услуга" : "Service")}{" "}
                         {!(
-                          currentQuote.walletDeposit &&
+                          currentQuote.productKind === "deposit" &&
                           charge.role === "product"
                         ) && <>× {charge.quantity}</>}
                       </dt>

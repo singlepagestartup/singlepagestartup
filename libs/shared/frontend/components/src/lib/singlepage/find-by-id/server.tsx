@@ -14,6 +14,16 @@ export async function Component<M>(
     return null;
   }
 
-  const data = await api.findById({ id });
+  const data = await api.findById({ id }).catch((error: unknown) => {
+    if (
+      error &&
+      typeof error === "object" &&
+      "status" in error &&
+      [401, 403, 404].includes(Number(error.status))
+    ) {
+      return undefined;
+    }
+    throw error;
+  });
   return data ? (children?.({ data }) ?? null) : null;
 }

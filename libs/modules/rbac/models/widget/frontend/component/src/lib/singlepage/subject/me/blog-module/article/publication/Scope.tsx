@@ -20,7 +20,6 @@ import { useRouter } from "next/navigation";
 import { useId, type ReactNode } from "react";
 import { localizedTitle, publicationText } from "./dictionary";
 import { variant as workspaceVariant } from "./workspace/interface";
-import { variant as productsVariant } from "./products/interface";
 
 export interface IPublicationScope {
   subjectId: string;
@@ -33,7 +32,7 @@ interface IScopeProps {
   language: string;
   socialModuleProfileId?: string;
   articleId?: string;
-  view?: "workspace" | "new" | "edit" | "products";
+  view?: "workspace" | "new" | "edit";
   children: (scope: IPublicationScope) => ReactNode;
 }
 
@@ -223,7 +222,7 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
 
 interface IProfilePickerProps {
   language: string;
-  view?: "workspace" | "new" | "products";
+  view?: "workspace" | "new";
   profiles: IPublicationProfile[];
   socialModuleProfileId?: string;
 }
@@ -240,19 +239,8 @@ export function ProfilePicker({
   const label = (profile: IPublicationProfile) =>
     localizedTitle(profile.title, language) || profile.id;
 
-  if (profiles.length === 1 && socialModuleProfileId && profiles[0]) {
-    return (
-      <p
-        data-module="social"
-        data-model="profile"
-        data-id={profiles[0].id}
-        data-variant={view === "products" ? productsVariant : workspaceVariant}
-        className="text-sm text-muted-foreground"
-      >
-        {text.profiles} ·{" "}
-        <strong className="text-foreground">{label(profiles[0])}</strong>
-      </p>
-    );
+  if (profiles.length === 1 && socialModuleProfileId) {
+    return null;
   }
 
   return (
@@ -275,7 +263,14 @@ export function ProfilePicker({
         </SelectTrigger>
         <SelectContent>
           {profiles.map((profile) => (
-            <SelectItem key={profile.id} value={profile.id}>
+            <SelectItem
+              key={profile.id}
+              value={profile.id}
+              data-module="social"
+              data-model="profile"
+              data-id={profile.id}
+              data-variant={workspaceVariant}
+            >
               {label(profile)}
             </SelectItem>
           ))}

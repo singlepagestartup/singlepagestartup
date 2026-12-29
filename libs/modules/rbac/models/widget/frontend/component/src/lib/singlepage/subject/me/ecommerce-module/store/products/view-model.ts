@@ -28,6 +28,7 @@ export function productKind(
 ) {
   const labels = {
     service: ru ? "Услуга" : "Service",
+    deposit: ru ? "Пополнение счёта" : "Wallet deposit",
     physical: ru ? "Физический товар" : "Physical product",
     digital: ru ? "Цифровой товар" : "Digital product",
   };

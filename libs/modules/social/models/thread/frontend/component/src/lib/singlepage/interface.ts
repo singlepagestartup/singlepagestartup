@@ -11,6 +11,7 @@ import { IComponentProps as IAdminTableComponentProps } from "./admin/table/inte
 import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
 
 export type IComponentProps =
@@ -21,6 +22,7 @@ export type IComponentProps =
   | IAdminFormComponentProps
   | IAdminTableRowComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | IDefaultComponentProps
   | IAdminV2SidebarItemComponentProps
   | IAdminV2CardComponentProps

@@ -1,6 +1,5 @@
 import { Service as ProductAccess } from "../../../../startup/ecommerce/product/access";
-import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
+
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import type {
   IOfferQuote,
@@ -549,7 +548,7 @@ export class Service {
       !order ||
       order.type !== "cart" ||
       order.status !== "new" ||
-      payments.some((payment) => payment.variant !== walletCheckoutVariant)
+      payments.some((payment) => payment.variant !== "wallet-checkout")
     ) {
       throw new Error(
         "Conflict error. Only an editable cart order can change selection",
@@ -602,7 +601,7 @@ export class Service {
             {
               column: "variant",
               method: "ne",
-              value: STORE_TEST_ORDER_VARIANT,
+              value: "store-test",
             },
           ],
         },
@@ -633,7 +632,7 @@ export class Service {
           !paymentLinks.some(
             (payment) =>
               payment.orderId === order.id &&
-              payment.variant !== walletCheckoutVariant,
+              payment.variant !== "wallet-checkout",
           ),
       )
       .map((order) => order.id);

@@ -18,7 +18,7 @@ it("links to public headings and preserves existing anchors", () => {
       language="en"
       articleId="guide"
       title="Guide"
-      categories={null}
+      categories={<a href="/en/blog/categories/design">Design</a>}
       media={null}
       body={<h2 id="intro">Introduction</h2>}
       publicContent={
@@ -31,6 +31,14 @@ it("links to public headings and preserves existing anchors", () => {
       }
     />,
   );
+  const header = screen
+    .getByRole("heading", { name: "Guide" })
+    .closest("header")!;
+  expect(
+    within(header)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Design"]);
   const contents = within(
     screen.getByRole("navigation", { name: "In this guide" }),
   );
@@ -43,4 +51,39 @@ it("links to public headings and preserves existing anchors", () => {
   expect(document.querySelector(example.getAttribute("href")!)).toBe(
     screen.getByRole("heading", { name: "Example" }),
   );
+});
+
+it("places the cover after the summary and credits the author after the article, before comments", () => {
+  render(
+    <ArticleOverview
+      variant="overview-default"
+      language="en"
+      articleId="guide"
+      title="Guide"
+      categories={null}
+      subtitle={<p>Summary</p>}
+      media={<img src="/cover.jpg" alt="Cover" />}
+      body={<p>Opening</p>}
+      content={<p>Last section</p>}
+      author={<a href="/writer">Writer</a>}
+      dateTime="2026-12-26T10:00:00Z"
+      dateLabel="Dec 26, 2026"
+      commentsContent={<p>Comments</p>}
+    />,
+  );
+  const sequence = [
+    screen.getByText("Summary"),
+    screen.getByRole("img", { name: "Cover" }),
+    screen.getByText("Opening"),
+    screen.getByText("Last section"),
+    screen.getByRole("link", { name: "Writer" }),
+    screen.getByText("Dec 26, 2026"),
+    screen.getByText("Comments"),
+  ];
+  for (const [index, node] of sequence.slice(1).entries()) {
+    expect(
+      sequence[index].compareDocumentPosition(node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }
 });

@@ -4,10 +4,7 @@ import { useEffect, useRef } from "react";
 import { WalletCheckout } from "../../../../../../../ecommerce-module/order/checkout-default/WalletCheckout";
 import { Button } from "@sps/shared-ui-shadcn";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import type {
-  ICustomerWorkView,
-  TCustomerWorkCommand,
-} from "@sps/rbac/models/subject/sdk/model";
+import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
 import {
   OrderMessageKeyboard,
   type OrderMessageKeyboardRows,
@@ -18,29 +15,29 @@ interface IProps {
   work: ICustomerWorkView;
   language: string;
 }
-type Input = Extract<
-  TCustomerWorkCommand,
-  { operation: "chat-checkout" }
->["input"];
-
 function useCheckout(props: IProps) {
-  const { mutateAsync, isPending, error } = api.changeCustomerWork();
-  async function send(input: Input) {
-    const result = await mutateAsync({
-      id: props.subjectId,
-      data: {
-        operation: "chat-checkout",
-        taskId: props.work.taskId,
-        storeId: props.work.storeId,
-        operationKey: crypto.randomUUID(),
-        input,
-      },
-    });
+  const begin = api.beginCustomerCheckout();
+  const answer = api.answerCustomerCheckout();
+  async function send(button?: { messageId: string; value: string }) {
+    const scope = {
+      taskId: props.work.taskId,
+      storeId: props.work.storeId,
+      operationKey: crypto.randomUUID(),
+    };
+    const result = button
+      ? await answer.mutateAsync({
+          id: props.subjectId,
+          data: { ...scope, ...button },
+        })
+      : await begin.mutateAsync({ id: props.subjectId, data: scope });
     if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
   }
-  return { send, isPending, error };
+  return {
+    send,
+    isPending: begin.isPending || answer.isPending,
+    error: begin.error ?? answer.error,
+  };
 }
-
 export function StartOrderPayment(props: IProps) {
   const { send, error, isPending } = useCheckout(props);
   const attempted = useRef("");
@@ -48,7 +45,7 @@ export function StartOrderPayment(props: IProps) {
   useEffect(() => {
     if (attempted.current === key) return;
     attempted.current = key;
-    void send({ kind: "begin" }).catch(() => {});
+    void send().catch(() => {});
   }, [key, send]);
   if (!error) return null;
   return (
@@ -60,7 +57,7 @@ export function StartOrderPayment(props: IProps) {
         type="button"
         variant="outline"
         disabled={isPending}
-        onClick={() => void send({ kind: "begin" }).catch(() => {})}
+        onClick={() => void send().catch(() => {})}
       >
         {props.language === "ru" ? "Повторить" : "Retry"}
       </Button>
@@ -97,7 +94,6 @@ export function OrderPaymentButtons(
         error={error?.message}
         onSelect={(value) =>
           void send({
-            kind: "button",
             messageId: props.messageId,
             value,
           }).catch(() => {})

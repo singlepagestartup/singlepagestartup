@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
-import { WalletAccess } from "./index";
+import { Service as WalletOperationKey } from "../../../../startup/billing/accounts/orders/wallet-operation-key";
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -30,7 +30,7 @@ afterAll(async () => {
 it("permits a transfer retry on the same wallet and independent use of the key by another owner", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { billing } = subject.modules;
-  const access = new WalletAccess(subject);
+  const access = new WalletOperationKey(subject);
   const rollback = new Error("Discard transfers");
   try {
     await getDrizzle({}).transaction((tx) =>
@@ -47,9 +47,9 @@ it("permits a transfer retry on the same wallet and independent use of the key b
         });
         const currencyId = currency.id;
         async function account(subjectId: string, variant = "default") {
-          const { id } = await billing.wallet.create({
-            data: { currencyMode: "single", allowedCurrencyIds: [currencyId] },
-          });
+          const { id } = await billing.wallet.createWithCurrencies([
+            currencyId,
+          ]);
           await subject.module.subjectsToBillingModuleWallets.create({
             data: { subjectId, billingModuleWalletId: id, variant },
           });

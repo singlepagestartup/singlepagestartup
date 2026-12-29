@@ -106,6 +106,13 @@ export class ConsistencyStore {
     const status = props.status ?? (await this.status());
     const candidate = randomUUID() + randomUUID().replaceAll("-", "");
     const expires = new Date(Date.now() + CONSISTENCY_LEASE_MS);
+    // A detail read near the end of its first day can feed a new document
+    // for another day. Allow for regeneration without extending the ref lease.
+    const retention = props.tags?.some((tag) =>
+      /^sps:q:[a-f0-9]{64}$/.test(tag),
+    )
+      ? this.sql`now() + interval '49 hours'`
+      : this.sql`DEFAULT`;
     const sorted = (values: Record<string, string>) =>
       Object.entries(values).sort(([a], [b]) => a.localeCompare(b));
     const fingerprint = createHash("sha256")
@@ -122,13 +129,13 @@ export class ConsistencyStore {
       .digest("hex");
     const [registration] = await this.sql`
       INSERT INTO sps_consistency.query AS registration (
-        ref, fingerprint, auth, identity, dependencies, collections, tags, expires_at
+        ref, fingerprint, auth, identity, dependencies, collections, tags, expires_at, retain_until
       ) VALUES (
         ${candidate}, ${fingerprint}, ${props.auth}, ${props.identity},
         ${JSON.stringify(props.dependencies)}::text::jsonb,
         ${JSON.stringify(props.collections || {})}::text::jsonb,
         ${JSON.stringify(props.tags || [])}::text::jsonb,
-        ${expires.toISOString()}
+        ${expires.toISOString()}, ${retention}
       )
       ON CONFLICT (fingerprint) DO UPDATE SET
         expires_at = greatest(registration.expires_at, excluded.expires_at),
@@ -269,6 +276,17 @@ export class ConsistencyStore {
     return rows as unknown as IConsistencyEvent[];
   }
 
+  // Several versions of a page can retain the same tags. Send each tag
+  // across the database connection once, even for a large permissions change.
+  private async retainedTags(tx: TransactionSql, keys?: string[]) {
+    const filter = keys ? tx`AND dependencies ?| ${keys}::text[]` : tx``;
+    const rows = await tx<{ tag: string }[]>`
+      SELECT DISTINCT jsonb_array_elements_text(tags) AS tag
+      FROM sps_consistency.query
+      WHERE retain_until > now() AND jsonb_typeof(tags) = 'array' ${filter}`;
+    return rows.map(({ tag }) => tag);
+  }
+
   async dispatch(
     invalidateTags: (
       tags: string[],
@@ -283,12 +301,7 @@ export class ConsistencyStore {
         await tx`SELECT id,operation_id,keys FROM sps_consistency.outbox WHERE NOT processed ORDER BY created_at,id LIMIT 128 FOR UPDATE SKIP LOCKED`;
       if (!pending.length) return 0;
       const keys = [...new Set(pending.flatMap((row) => row.keys as string[]))];
-      const queryRows =
-        await tx`SELECT tags FROM sps_consistency.query WHERE retain_until>now() AND dependencies ?| ${keys}::text[]`;
-      const tags = [
-        ...new Set(queryRows.flatMap((row) => row.tags as string[])),
-      ];
-      await invalidateTags(tags, keys);
+      await invalidateTags(await this.retainedTags(tx, keys), keys);
       // Sequence allocation and commit are serialized by the transaction lock.
       // An outbox UUID/creation time is deliberately never used as a cursor.
       const versions = await this.versions(keys, tx);
@@ -315,6 +328,15 @@ export class ConsistencyStore {
   }
 
   async cleanup() {
+    // During a rolling upgrade the new Host can build a document against
+    // the old API. Repair those short registrations as they approach expiry.
+    // Only the invalidation window changes. The ref itself remains expired.
+    await this.sql`UPDATE sps_consistency.query
+      SET retain_until = expires_at + interval '49 hours'
+      WHERE retain_until < now() + interval '10 minutes'
+        AND expires_at + interval '49 hours' > now()
+        AND retain_until < expires_at + interval '48 hours'
+        AND tags @? '$[*] ? (@ like_regex "^sps:q:[a-f0-9]{64}$")'`;
     await this.sql`DELETE FROM sps_consistency.query WHERE retain_until<now()`;
     await this
       .sql`DELETE FROM sps_consistency.outbox WHERE processed AND created_at<now()-interval '7 days'`;
@@ -339,11 +361,7 @@ export class ConsistencyStore {
     await this.assertCoverage();
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(1936740195)`;
-      const rows =
-        await tx`SELECT tags FROM sps_consistency.query WHERE retain_until>now()`;
-      await invalidateTags([
-        ...new Set(rows.flatMap((row) => row.tags as string[])),
-      ]);
+      await invalidateTags(await this.retainedTags(tx));
       const epoch = randomUUID();
       const resetKeys =
         await tx`INSERT INTO sps_consistency.generation(key,version)

@@ -5,10 +5,7 @@ import {
   selectSchema,
   dataDirectory,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import {
-  route as recordRoute,
-  privateArticleWidgetPlacementVariant,
-} from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { route as recordRoute } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { injectable } from "inversify";
 
 @injectable()
@@ -17,6 +14,10 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        cascade: {
+          owner: "articleId",
+          child: "websiteBuilderModuleWidgetId",
+        },
         recordRoute,
         Table: Table,
         insertSchema,
@@ -31,8 +32,6 @@ export class Configuration extends ParentConfiguration {
           module: "blog",
           name: "articles-to-website-builder-module-widgets",
           type: "relation",
-          include: (placement) =>
-            placement.variant !== privateArticleWidgetPlacementVariant,
           filters: [
             {
               column: "variant",

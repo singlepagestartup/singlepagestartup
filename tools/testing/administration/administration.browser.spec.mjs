@@ -10,7 +10,8 @@ import { browserVisitors } from "../authentication/visitors.mjs";
 import { adminAccess } from "./access.mjs";
 import { adminDashboard } from "./dashboard.mjs";
 import { adminOverview } from "./overview.mjs";
-import { adminWidgets } from "./widgets.mjs";
+import { adminWidgetDeletion, adminWidgets } from "./widgets.mjs";
+import { adminProductDraft, adminProductLifecycle } from "./products.mjs";
 import { adminWidgetRelations } from "./widget-relations.mjs";
 import { adminPanel } from "./panel.mjs";
 import { adminStoreGrants } from "./relation-grants.mjs";
@@ -51,6 +52,24 @@ test(
   "admin.widgets · Виджеты разных вариантов доступны в одном списке, поиск открывает выбранную запись",
   () => adminWidgets(visitors, administrator.credentials),
   240000,
+);
+
+test(
+  "admin.widget-deletion · Администратор восстанавливает виджет и подтверждает его окончательное удаление",
+  () => adminWidgetDeletion(visitors, administrator),
+  300000,
+);
+
+test(
+  "admin.product-draft · Администратор сохраняет ввод после Escape и клика вне формы, затем отменяет создание",
+  () => adminProductDraft(visitors, administrator.credentials),
+  240000,
+);
+
+test(
+  "admin.product-lifecycle · Администратор создаёт товар без краткого описания, редактирует, удаляет, восстанавливает и удаляет навсегда",
+  () => adminProductLifecycle(visitors, administrator.credentials),
+  300000,
 );
 
 test(

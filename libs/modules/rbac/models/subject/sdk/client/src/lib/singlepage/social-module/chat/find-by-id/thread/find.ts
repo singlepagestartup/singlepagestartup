@@ -41,7 +41,8 @@ export function action(props: IProps) {
     "social.chats-to-messages",
     "social.threads-to-messages",
     "social.threads",
-    "social.chats-to-crm-module-tasks",
+    "social.chats-to-threads",
+    "social.threads-to-crm-module-tasks",
     "social.threads-to-ecommerce-module-products",
     "ecommerce.products",
   ];

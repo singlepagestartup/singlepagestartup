@@ -7,7 +7,7 @@ import type { IExecuteProps as ISettlementProps } from "../settlement";
 import { injectable, unmanaged } from "inversify";
 import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { RBAC_SECRET_KEY, TELEGRAM_SERVICE_BOT_TOKEN } from "@sps/shared-utils";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import type { Service as Payments } from "../..";
 import { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import { Bot, GrammyError } from "grammy";
 
@@ -33,6 +33,7 @@ export type IServiceProceedProps =
     };
 
 interface IConstructorProps {
+  invoices: Pick<Payments["module"]["invoice"], "findById">;
   checkout: Pick<ProviderCheckout, "run">;
   settle: (props: ISettlementProps) => Promise<IInvoice>;
 }
@@ -91,35 +92,13 @@ export class Service {
         },
       );
     } else {
-      const invoices = await invoiceApi.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "eq",
-                value: props.data.invoice_payload,
-              },
-            ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
-        },
+      const invoice = await this.dependencies.invoices.findById({
+        id: props.data.invoice_payload,
       });
 
-      if (!invoices?.length) {
+      if (!invoice) {
         throw new Error("Not Found error. Invoice not found");
       }
-
-      if (invoices.length > 1) {
-        throw new Error("Validation error. Multiple invoices found");
-      }
-
-      const invoice = invoices[0];
 
       this.assertSuccessfulTelegramStarPayment({
         invoice,

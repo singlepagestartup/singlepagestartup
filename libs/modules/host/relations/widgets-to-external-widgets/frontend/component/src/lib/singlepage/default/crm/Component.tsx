@@ -8,41 +8,27 @@ export function Component(props: IExternalWidgetProps) {
     <CrmModuleWidget
       language={props.language}
       isServer={props.isServer}
-      variant="find"
-      apiProps={{
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "eq",
-                value: props.data.externalWidgetId,
-              },
-            ],
-          },
-        },
-      }}
+      variant="find-by-id"
+      id={props.data.externalWidgetId}
     >
-      {({ data }) => {
-        return data?.map((entity) => {
-          return (
-            <CrmModuleWidget
-              key={entity.id}
-              isServer={props.isServer}
-              dataSource="props"
+      {({ data: entity }) =>
+        entity ? (
+          <CrmModuleWidget
+            key={entity.id}
+            isServer={props.isServer}
+            dataSource="props"
+            data={entity}
+            language={props.language}
+            variant={entity.variant as any}
+          >
+            <Widget
+              {...props}
               data={entity}
-              language={props.language}
-              variant={entity.variant as any}
-            >
-              <Widget
-                {...props}
-                data={entity}
-                variant={entity.variant as IWidgetProps["variant"]}
-              />
-            </CrmModuleWidget>
-          );
-        });
-      }}
+              variant={entity.variant as IWidgetProps["variant"]}
+            />
+          </CrmModuleWidget>
+        ) : null
+      }
     </CrmModuleWidget>
   );
 }

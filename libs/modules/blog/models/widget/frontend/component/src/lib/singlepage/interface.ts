@@ -7,6 +7,7 @@ import { IComponentProps as ICategoryOverviewDefaultComponentProps } from "./cat
 import { IComponentProps as ICategoryListDefaultComponentProps } from "./category/list/default/interface";
 import { IComponentProps as IArticleOverviewEcommerceModuleProductListCardDefaultComponentProps } from "./article/overview/ecommerce-module/product/list/default/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IAdminTableComponentProps } from "./admin/table/interface";
@@ -32,6 +33,7 @@ export type IComponentProps =
   | ICategoryListDefaultComponentProps
   | IArticleOverviewEcommerceModuleProductListCardDefaultComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | IAdminFormComponentProps
   | IAdminTableRowComponentProps
   | IAdminTableComponentProps

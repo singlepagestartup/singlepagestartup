@@ -60,44 +60,30 @@ export function Component(props: IComponentPropsExtended) {
                     <Identity
                       language={props.language}
                       key={subjectToIdentity.id}
-                      variant="find"
-                      apiProps={{
-                        params: {
-                          filters: {
-                            and: [
-                              {
-                                column: "id",
-                                method: "eq",
-                                value: subjectToIdentity.identityId,
-                              },
-                            ],
-                          },
-                        },
-                      }}
+                      variant="find-by-id"
+                      id={subjectToIdentity.identityId}
                       isServer={props.isServer}
                     >
-                      {({ data }) => {
-                        return data?.map((identity) => {
-                          return (
+                      {({ data: identity }) =>
+                        identity ? (
+                          <span
+                            key={identity.id}
+                            data-module="rbac"
+                            data-relation="subjects-to-identities"
+                            data-id={subjectToIdentity.id}
+                            data-variant={subjectToIdentity.variant}
+                          >
                             <span
-                              key={identity.id}
                               data-module="rbac"
-                              data-relation="subjects-to-identities"
-                              data-id={subjectToIdentity.id}
-                              data-variant={subjectToIdentity.variant}
+                              data-model="identity"
+                              data-id={identity.id}
+                              data-variant={identity.variant}
                             >
-                              <span
-                                data-module="rbac"
-                                data-model="identity"
-                                data-id={identity.id}
-                                data-variant={identity.variant}
-                              >
-                                {identity.email}
-                              </span>
+                              {identity.email}
                             </span>
-                          );
-                        });
-                      }}
+                          </span>
+                        ) : null
+                      }
                     </Identity>
                   );
                 });
@@ -132,42 +118,28 @@ export function Component(props: IComponentPropsExtended) {
                       language={props.language}
                       key={subjectToRole.id}
                       isServer={props.isServer}
-                      variant="find"
-                      apiProps={{
-                        params: {
-                          filters: {
-                            and: [
-                              {
-                                column: "id",
-                                method: "eq",
-                                value: subjectToRole.roleId,
-                              },
-                            ],
-                          },
-                        },
-                      }}
+                      variant="find-by-id"
+                      id={subjectToRole.roleId}
                     >
-                      {({ data }) => {
-                        return data?.map((role) => {
-                          return (
-                            <div
-                              key={role.id}
-                              data-module="rbac"
-                              data-relation="subjects-to-roles"
-                              data-id={subjectToRole.id}
-                              data-variant={subjectToRole.variant}
-                              className="contents"
-                            >
-                              <Role
-                                language={props.language}
-                                isServer={props.isServer}
-                                variant="default"
-                                data={role}
-                              />
-                            </div>
-                          );
-                        });
-                      }}
+                      {({ data: role }) =>
+                        role ? (
+                          <div
+                            key={role.id}
+                            data-module="rbac"
+                            data-relation="subjects-to-roles"
+                            data-id={subjectToRole.id}
+                            data-variant={subjectToRole.variant}
+                            className="contents"
+                          >
+                            <Role
+                              language={props.language}
+                              isServer={props.isServer}
+                              variant="default"
+                              data={role}
+                            />
+                          </div>
+                        ) : null
+                      }
                     </Role>
                   );
                 });

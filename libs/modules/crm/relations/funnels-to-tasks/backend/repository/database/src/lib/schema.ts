@@ -16,11 +16,14 @@ export const Table = pgTable(
       "cm_funnels_to_tasks_variant",
       sql`${t.variant} in ('primary', 'related')`,
     ),
-    pgCore.uniqueIndex("cm_funnels_to_tasks_pair").on(t.funnelId, t.taskId),
+    pgCore
+      .uniqueIndex("cm_funnels_to_tasks_pair")
+      .on(t.funnelId, t.taskId)
+      .where(sql`${t.deletedAt} IS NULL`),
     pgCore
       .uniqueIndex("cm_funnels_to_tasks_primary")
       .on(t.taskId)
-      .where(sql`${t.variant} = 'primary'`),
+      .where(sql`${t.variant} = 'primary' AND ${t.deletedAt} IS NULL`),
     pgCore.index("cm_funnels_to_tasks_task").on(t.taskId),
   ],
 );

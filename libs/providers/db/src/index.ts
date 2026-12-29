@@ -14,3 +14,4 @@ export const drop = drizzleDrop;
 export const seed = drizzleSeed;
 export const schemaPath = drizzleSchemaPath;
 export { ConsistencyStore } from "./lib/consistency";
+export { DiagnosticsStore, InvalidDiagnosticsQuery } from "./lib/diagnostics";

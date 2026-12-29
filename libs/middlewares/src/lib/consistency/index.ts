@@ -4,7 +4,11 @@ import { upgradeWebSocket } from "@hono/bun";
 import type { ServerWebSocket } from "bun";
 import { createConsistencyRuntime } from "@sps/shared-backend-api";
 import { websocketManager, verifyJwt } from "@sps/backend-utils";
-import { RBAC_JWT_SECRET, expandLegacyTopics } from "@sps/shared-utils";
+import {
+  RBAC_JWT_SECRET,
+  expandLegacyTopics,
+  RBAC_DIAGNOSTICS_READ_PATH,
+} from "@sps/shared-utils";
 import { v4 as uuidv4 } from "uuid";
 import { Middleware as RevalidationMiddleware } from "../revalidation";
 import { Middleware as OperatorSecretMiddleware } from "../operator-secret";
@@ -61,7 +65,11 @@ export class Middleware {
   }
 
   init() {
-    return this.runtime.middleware();
+    return this.runtime.middleware({
+      excludedRoutes: [
+        { regexPath: RBAC_DIAGNOSTICS_READ_PATH, methods: ["GET", "HEAD"] },
+      ],
+    });
   }
 
   async start() {

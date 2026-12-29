@@ -4,9 +4,12 @@ export * from "./schema";
 import { Table } from "./schema";
 
 export const insertSchema = createInsertSchema(Table).omit({
+  deletedAt: true,
   emailVerifiedAt: true,
 });
-export const selectSchema = createSelectSchema(Table);
+export const selectSchema = createSelectSchema(Table).partial({
+  deletedAt: true,
+});
 /** Public Identity fields for all HTTP, SDK and MCP callers, including operators. */
 export const outputSchema = selectSchema.omit({
   password: true,
@@ -15,5 +18,8 @@ export const outputSchema = selectSchema.omit({
   emailVerifiedAt: true,
 });
 export type ISelectSchema = z.infer<typeof outputSchema>;
-export type IInsertSchema = Omit<typeof Table.$inferInsert, "emailVerifiedAt">;
+export type IInsertSchema = Omit<
+  typeof Table.$inferInsert,
+  "deletedAt" | "emailVerifiedAt"
+>;
 export const dataDirectory = `${__dirname}/data`;

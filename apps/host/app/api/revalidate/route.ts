@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import {
   CONSISTENCY_REVALIDATION_BATCH_SIZE,
   HOST_SERVICE_REVALIDATION_SECRET,
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
     return invalidRequest();
 
   const unique = [...new Set(tags)];
+  await hostModulePageApi.invalidateRedirects({ tags: unique, path, type });
   for (const tag of unique) revalidateTag(tag, { expire: 0 });
   if (typeof path === "string") await revalidatePath(path, type);
   return NextResponse.json({

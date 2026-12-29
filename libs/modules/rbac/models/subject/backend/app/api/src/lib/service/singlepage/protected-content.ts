@@ -1,3 +1,4 @@
+import { route as placementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import type { SubjectServiceDependencies } from "./index";
 
 export class Service {
@@ -7,16 +8,115 @@ export class Service {
     >,
   ) {}
 
-  personalRoleId(subjectId: string) {
-    return this.subject.repository.personalRoleId(subjectId);
+  personalRoleId(subjectId: string, create = true): Promise<string> {
+    return this.subject.repository.withPersonalRoleLock(subjectId, async () => {
+      const { role, subjectsToRoles } = this.subject.module;
+      const links = await subjectsToRoles.assignmentsForAccess(subjectId);
+      const roles = links.length
+        ? await role.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "id",
+                    method: "inArray",
+                    value: links.map((link) => link.roleId),
+                  },
+                  { column: "variant", method: "eq", value: "personal" },
+                ],
+              },
+              limit: 2,
+            },
+          })
+        : [];
+      if (roles.length > 1 || roles[0]?.availableOnRegistration)
+        throw new Error("Conflict error. Personal role is ambiguous");
+      if (roles.length) {
+        const id = roles[0].id;
+        await role.lockForGrant([id]);
+        const owners = await subjectsToRoles.storedAssignments({ roleId: id });
+        if (owners.some((link) => link.subjectId !== subjectId))
+          throw new Error("Conflict error. Personal role is shared");
+        if (
+          !owners.some(
+            (link) => link.subjectId === subjectId && !link.deletedAt,
+          )
+        )
+          throw new Error("Conflict error. Personal role unavailable");
+        return id;
+      }
+      if (
+        !create ||
+        (await subjectsToRoles.hasRetainedPersonalRole(subjectId))
+      ) {
+        throw new Error("Conflict error. Personal role unavailable");
+      }
+      const slug = `subject-${subjectId}`;
+      const created = await role.create({
+        data: {
+          slug,
+          title: slug,
+          variant: "personal",
+          availableOnRegistration: false,
+        },
+      });
+      await subjectsToRoles.create({ data: { subjectId, roleId: created.id } });
+      return created.id;
+    });
   }
 
   existingPersonalRoleId(subjectId: string) {
-    return this.subject.repository.personalRoleId(subjectId, false);
+    return this.personalRoleId(subjectId, false);
   }
 
-  issueRecordPermissions(paths: readonly string[], roleIds: readonly string[]) {
-    return this.subject.repository.issueRecordPermissions(paths, roleIds);
+  async issueRecordPermissions(
+    paths: readonly string[],
+    roleIds: readonly string[] = [],
+  ) {
+    if (!paths.length) return;
+    const role = this.subject.module.role;
+    const { permission, rolesToPermissions } = role.module;
+    const roles = [...new Set(roleIds)].sort();
+    await this.subject.repository.withGrantTransaction(async () => {
+      if (roles.length) await role.lockForGrant(roles);
+      const reads = await permission.ensureRecordReads(paths, roles.length > 0);
+      if (roles.length) await rolesToPermissions.grantPermissions(roles, reads);
+    });
+  }
+
+  removeRecordPermissions(paths: readonly string[]) {
+    return this.subject.module.role.module.permission.removeRecordPermissions(
+      paths,
+    );
+  }
+
+  async hasIndependentFileGrant(
+    subjectId: string,
+    fileId: string,
+    path: string,
+    method: string,
+  ) {
+    const placements =
+      await this.subject.modules.blog.articlesToFileStorageModuleFiles.storedForFile(
+        fileId,
+      );
+    if (!placements.length) return true;
+    const { permission, rolesToPermissions } = this.subject.module.role.module;
+    const [assignments, grants, history] = await Promise.all([
+      this.subject.module.subjectsToRoles.assignmentsForAccess(subjectId),
+      this.grants([path], [method]),
+      permission.storedReads(
+        placements.map((link) => placementRoute + "/" + link.id),
+      ),
+    ]);
+    const inherited = new Set(
+      await rolesToPermissions.storedRoleIds(history.map((row) => row.id)),
+    );
+    return grants.links.some(
+      (link) =>
+        !inherited.has(link.roleId) &&
+        assignments.some((a) => a.roleId === link.roleId),
+    );
   }
 
   async currentSubjectId(token: string) {

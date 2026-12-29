@@ -1,5 +1,7 @@
 #!/bin/bash
-chmod +x ./create_env.sh
+set -euo pipefail
+
+cd "$(dirname "$0")"
 ./create_env.sh
 
 if [ -z "${DOCKER_CONFIG:-}" ] &&
@@ -16,4 +18,4 @@ if [ -z "${DOCKER_HOST:-}" ] && [ -S "$HOME/.docker/run/docker.sock" ]; then
   export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
 fi
 
-docker-compose up -d --build
+docker compose up -d --build

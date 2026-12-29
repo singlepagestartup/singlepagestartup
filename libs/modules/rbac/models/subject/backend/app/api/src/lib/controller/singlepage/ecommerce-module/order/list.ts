@@ -1,4 +1,3 @@
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import {
   RBAC_JWT_SECRET,
   RBAC_SECRET_KEY,
@@ -120,7 +119,7 @@ export class Handler {
             {
               column: "variant",
               method: "ne",
-              value: STORE_TEST_ORDER_VARIANT,
+              value: "store-test",
             },
           ];
         } else if (includeCartDetails || !params?.filters) {
@@ -148,7 +147,7 @@ export class Handler {
         const ownedOrders = (orders ?? []).filter(
           (order) =>
             ownedIds.has(order.id) &&
-            order.variant !== STORE_TEST_ORDER_VARIANT &&
+            order.variant !== "store-test" &&
             (!includeCustomerDetails || order.type === "history") &&
             (!requestedOrderId || order.id === requestedOrderId),
         );

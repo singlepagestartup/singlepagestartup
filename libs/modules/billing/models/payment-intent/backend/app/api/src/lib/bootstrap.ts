@@ -4,7 +4,9 @@ import {
   DI,
   ExceptionFilter,
   type IExceptionFilter,
+  type IAppAssembly,
 } from "@sps/shared-backend-api";
+import { createService as createTransactionService } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
 import { Configuration } from "./configuration";
 import { Repository } from "./repository";
 import { Controller } from "./controller";
@@ -22,5 +24,18 @@ const bindings = new ContainerModule(({ bind }) => {
   bind<Configuration>(DI.IConfiguration).to(Configuration);
 });
 
-export const serviceBootstrap = createAppBootstrap<App, Service>(bindings);
+// Both the Billing registry and directly bootstrapped Payment Intents use
+// the same ledger and the active assembly's settlement implementation.
+export function configureTransaction(assembly: IAppAssembly) {
+  const transaction = createTransactionService(assembly);
+  transaction.configureInvoiceSettlement(createService);
+  return transaction;
+}
+
+export const serviceBootstrap = createAppBootstrap<App, Service>(
+  bindings,
+  (_container, assembly) => {
+    assembly.getOrCreate(configureTransaction);
+  },
+);
 export const { bootstrap, createService } = serviceBootstrap;

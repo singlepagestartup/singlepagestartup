@@ -9,6 +9,7 @@ import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { useContext, useLayoutEffect } from "react";
 import { EditorActionsContext, EditorUnavailable } from "./editor";
 import { AdminFormUpdateContext } from "@sps/shared-frontend-client-hooks";
+import { useAdminFormSubmit } from "../../admin/form/useAdminFormSubmit";
 
 function formatLabel(value?: string) {
   return String(value || "")
@@ -22,6 +23,7 @@ export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>>,
 ) {
   const editor = useContext(EditorActionsContext);
+  const submit = useAdminFormSubmit(props, editor?.saveError);
   const saving = props.status === "pending";
   const busy = saving || !!editor?.deleting;
   const onPending = editor?.target.onPending;
@@ -117,11 +119,7 @@ export function Component<M extends { id: string }, V>(
               <Button
                 type="button"
                 variant="primary"
-                onClick={
-                  props.onSubmit
-                    ? props.form.handleSubmit(props.onSubmit)
-                    : undefined
-                }
+                onClick={submit}
                 disabled={saving || editor?.deleting}
                 className={cn(
                   "sm:w-auto",

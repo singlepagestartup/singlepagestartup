@@ -1,25 +1,22 @@
 import { INDEXNOW_BATCH_SIZE } from "@sps/shared-utils";
 import { z } from "zod";
 
-export const indexingRequestSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("check") }).strict(),
-  z.object({ action: z.literal("scan") }).strict(),
-  z
-    .object({
-      action: z.literal("pages"),
-      query: z.string().max(2048),
-      offset: z.number().int().min(0).max(10000000),
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal("submit"),
-      urls: z.array(z.string().url().max(2048)).min(1).max(INDEXNOW_BATCH_SIZE),
-    })
-    .strict(),
-]);
+export const indexingCheckSchema = z.object({}).strict();
+export const indexingScanSchema = z.object({}).strict();
+export const indexingPagesSchema = z
+  .object({
+    query: z.string().max(2048),
+    offset: z.number().int().min(0).max(10000000),
+  })
+  .strict();
+export const indexingSubmitSchema = z
+  .object({
+    urls: z.array(z.string().url().max(2048)).min(1).max(INDEXNOW_BATCH_SIZE),
+  })
+  .strict();
 
-export type IIndexingRequest = z.infer<typeof indexingRequestSchema>;
+export type IIndexingPagesInput = z.infer<typeof indexingPagesSchema>;
+export type IIndexingSubmitInput = z.infer<typeof indexingSubmitSchema>;
 export type IDnsStatus =
   "unconfigured" | "incomplete" | "found" | "missing" | "unavailable";
 export interface IIndexingCheck {

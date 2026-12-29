@@ -65,6 +65,48 @@ names, component state, CSS classes, mock call order or generated SQL. A
 security-specific unit check of an internal constraint must identify the
 risk it prevents and why a public denial alone cannot expose it.
 
+## Subject action permissions
+
+For [independently grantable actions](backend-code-style.md#one-action-one-route-one-permission),
+exercise the mounted API with a non-root session. Keep ownership fixed and
+grant only one of two actions in the fixture. Verify its result and the
+other action's 403 before the handler runs. A role-less Permission is public,
+so keep a restricted action linked to a role the caller lacks. Repeat with
+the route granted and a child of a different parent. After a denial, read
+back the records to confirm that nothing changed.
+
+For multi-step writes, revoke access between preparation and confirmation.
+Verify that confirmation and replay respect the new access. For a route
+migration, check that the old request cannot perform the operation. Exercise
+one Startup override through the public entrypoint and verify that another
+action still uses the inherited behavior.
+
+For [store management](backend-code-style.md#ownership-and-purchased-access),
+give two signed-in Subjects an `owner` link to one store. Exercise the same
+child without assigning a role to either owner. Change one link, remove the
+last owner and assign a successor. Check who can read and write after each
+change, including the original creator. Verify IDs, balances and history
+survive. Reject a child of another store. Verify that a sender can fund a
+different store without reading the recipient's accounts. For purchased
+access, test reading and editing separately.
+
+Warm a protected read in two browser sessions using the standard cache.
+After revocation and revalidation, verify that the affected section shows
+the API error, clears the denied data and keeps unrelated navigation and
+successful reads available. Verify access again after reassignment.
+
+### Management by relationship, reading by audience
+
+For [audience and relationship checks](backend-code-style.md#management-by-relationship-reading-by-audience)
+exercise the guest, a reader with a product role, the current manager and
+a former manager. A single actor can hold two independent rights. Remove
+one and prove the other still works. Test direct GETs on a placement and
+its target, then a write as a reader. Verify the public response stays
+cacheable and excludes protected fields. For a paid service, follow the
+order through a real thread and artifact. Swap IDs with another order and
+check both the response and persisted effects. Include an authorized
+message, stage transition and download so an unconditional denial fails.
+
 ## Organize and extend a scenario
 
 - Keep one scenario per independent outcome, with a stable capability name.

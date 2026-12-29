@@ -144,7 +144,7 @@ async function prepareServiceFunnel(
     const assignee = serviceFunnelAssignee(funnel.definition);
     if (
       !assignee ||
-      !(await subject.crmWorkspace.employees.employee(input.storeId, assignee))
+      !(await subject.storeEmployees.employee(input.storeId, assignee))
     ) {
       throw new Error(
         `Select one employee for all stages of ${funnel.name} in the store editor.`,
@@ -420,14 +420,12 @@ async function prepareConsultant(
   }
 
   const name = "Консультант магазина";
-  const employee = await subject.crmWorkspace.execute(ownerId, {
-    kind: "create-employee",
-    employee: {
+  const employee =
+    await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(ownerId, {
       storeId,
       name,
       operationKey: funnelIdFromKey("framework-store-consultant", storeId),
-    },
-  });
+    });
   if (employee.kind !== "create-employee") {
     throw new Error("Expected the store consultant");
   }
@@ -548,7 +546,7 @@ async function prepareConsultant(
     : undefined;
   const chat =
     knowledge ??
-    (await subject.crmWorkspace.employees.open(ownerId, {
+    (await subject.storeEmployees.open(ownerId, {
       storeId,
       subjectId: employee.data.id,
     }));
@@ -662,18 +660,19 @@ async function setup(
   const records: IPreparedService[] = [];
   for (const { service, product, offer } of catalog) {
     const productSlug = product.slug;
-    const created = await subject.crmWorkspace.execute(ownerId, {
-      kind: "create-employee",
-      employee: {
-        storeId: store.id,
-        name: service.specialist[0],
-        operationKey: createHash("sha256")
-          .update(productSlug)
-          .digest("hex")
-          .slice(0, 32)
-          .replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/, "$1-$2-5$3-8$4-$5"),
-      },
-    });
+    const created =
+      await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+        ownerId,
+        {
+          storeId: store.id,
+          name: service.specialist[0],
+          operationKey: createHash("sha256")
+            .update(productSlug)
+            .digest("hex")
+            .slice(0, 32)
+            .replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/, "$1-$2-5$3-8$4-$5"),
+        },
+      );
     if (created.kind !== "create-employee")
       throw new Error("Expected a store employee.");
     const employee = created.data;
@@ -736,14 +735,14 @@ async function setup(
       employee.id,
     );
     if (payout && (payout.wallets.length === 0 || payout.selectedWalletId)) {
-      await subject.crmWorkspace.execute(ownerId, {
-        kind: "set-employee-work-wallet",
-        employee: {
+      await subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
+        ownerId,
+        {
           storeId: store.id,
           subjectId: employee.id,
           walletId: payout.selectedWalletId,
         },
-      });
+      );
     }
     const collaborativeStage: IFunnelStage = {
       id: "work",

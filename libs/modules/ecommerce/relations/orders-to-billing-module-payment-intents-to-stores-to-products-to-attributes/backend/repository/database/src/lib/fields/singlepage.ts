@@ -25,4 +25,5 @@ export const fields = {
     .references(() => StoresToProductsToAttributesLink.id, {
       onDelete: "restrict",
     }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

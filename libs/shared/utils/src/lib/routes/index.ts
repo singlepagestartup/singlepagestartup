@@ -11,6 +11,11 @@ export function isExactResourceGrant(resource: string, path: string): boolean {
   return suffix?.index === resource.length && path === resource + suffix[0];
 }
 
+/** Lifecycle resources require their own permission and an active role. */
+export function privateRecordResource(path: string): string | undefined {
+  return path.match(/^(.+\/trash|\/api\/.+\/cascade)(?:\/|$)/)?.[1];
+}
+
 /** Named values resolved from a Page mask; missing keys remain undefined. */
 export type IRouteParams = Readonly<Record<string, string | undefined>>;
 

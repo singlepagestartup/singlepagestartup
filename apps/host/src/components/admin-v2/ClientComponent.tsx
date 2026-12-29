@@ -4,6 +4,9 @@ import { Component as RbacModuleRole } from "@sps/rbac/models/role/frontend/comp
 import { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as RbacModuleSubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/frontend/component";
 import { AdminRelationsProvider } from "./relations/ClientComponent";
+import { AdminRecordAccess } from "@sps/shared-frontend-components/singlepage/admin-v2/table-controller/Access";
+import { RecordPermission } from "./RecordPermission";
+import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Access } from "../admin/access";
 import { Component as AdminContent } from "./Component";
 import type { IClientComponentProps } from "./interface";
@@ -95,22 +98,31 @@ export function Component(props: IClientComponentProps) {
                       }
 
                       return (
-                        <AdminRelationsProvider>
-                          <AdminContent
-                            isServer={false}
-                            url={props.url}
-                            language={props.language}
-                            className={props.className}
-                            billingHref={billingHref}
-                            executionListHref={executionListHref}
-                            walletHref={walletHref}
-                            transactionHref={transactionHref}
-                            executionHref={executionHref}
-                            storeWalletAssignmentsHref={
-                              storeWalletAssignmentsHref
-                            }
-                          />
-                        </AdminRelationsProvider>
+                        <AdminRecordAccess.Provider
+                          key={me.id}
+                          value={{
+                            subjectId: me.id,
+                            Check: RecordPermission,
+                            Scope: QueryScopeProvider,
+                          }}
+                        >
+                          <AdminRelationsProvider>
+                            <AdminContent
+                              isServer={false}
+                              url={props.url}
+                              language={props.language}
+                              className={props.className}
+                              billingHref={billingHref}
+                              executionListHref={executionListHref}
+                              walletHref={walletHref}
+                              transactionHref={transactionHref}
+                              executionHref={executionHref}
+                              storeWalletAssignmentsHref={
+                                storeWalletAssignmentsHref
+                              }
+                            />
+                          </AdminRelationsProvider>
+                        </AdminRecordAccess.Provider>
                       );
                     }}
                   </RbacModuleRole>

@@ -1,7 +1,14 @@
+import type { SQL } from "drizzle-orm";
 import { createModules } from "@sps/broadcast/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI, type IRepository } from "@sps/shared-backend-api";
+import {
+  type FindServiceProps,
+  CRUDService,
+  type IDeleteRecord,
+  DI,
+  type IRepository,
+} from "@sps/shared-backend-api";
 import { logger } from "@sps/backend-utils";
 import type { ISelectSchema } from "@sps/broadcast/models/message/backend/repository/database";
 import { Repository } from "../../repository";
@@ -22,6 +29,30 @@ export class Service extends CRUDService<ISelectSchema> {
     private readonly payloadRepository: Pick<IRepository, "findFirstByField">,
   ) {
     super(repository);
+  }
+
+  queueProjection(alias: string) {
+    return this.repository.queueProjection(alias);
+  }
+
+  findFeed(props: FindServiceProps, visible: SQL) {
+    return this.repository.findFeed(props, visible);
+  }
+
+  createDeliveryPayload(payload: string) {
+    return this.repository.insertDelivery(payload);
+  }
+
+  applyDeliveryReceipt(change: SQL, payload?: string) {
+    return this.repository.updateDeliveryPayload(change, payload);
+  }
+
+  removeDeliveries(ids: SQL) {
+    return this.repository.removeDeliveries(ids);
+  }
+
+  deleteOrphanedDeliveries(linked: SQL, limit: number) {
+    return this.repository.deleteOrphanedDeliveries(linked, limit);
   }
 
   // Internal read. The higher owner checks visible membership before using it.
@@ -62,9 +93,13 @@ export class Service extends CRUDService<ISelectSchema> {
     return super.update(props);
   }
 
-  async delete(props: { id: string }) {
+  async delete(props: IDeleteRecord) {
     await this.requireOrdinaryMessage(props.id);
     return super.delete(props);
+  }
+
+  lockOrdinaryMessage(id: string) {
+    return this.repository.lockRecord(id);
   }
 
   async requireOrdinaryMessage(id: string) {

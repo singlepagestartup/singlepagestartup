@@ -1,5 +1,5 @@
 import type {
-  IExecution,
+  TFundedExecution,
   Service as Executions,
 } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage";
 import type { Service as SettlementLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
@@ -27,8 +27,8 @@ const operation = z
   .object({
     storeId: z.uuid(),
     taskId: z.uuid(),
-    senderId: z.uuid(),
-    recipientId: z.uuid(),
+    senderId: z.uuid().nullable(),
+    recipientId: z.uuid().nullable(),
     currencyId: z.uuid(),
     actorId: z.uuid(),
     operationKey: key.refine((value) => !value.startsWith("settlement:")),
@@ -36,7 +36,9 @@ const operation = z
     amount,
   })
   .strict();
-type IOperation = z.infer<typeof operation>;
+interface IOperation extends Omit<z.infer<typeof operation>, "taskId"> {
+  taskId: string | null;
+}
 interface IReservation extends IOperation {
   executionId?: string;
   workFunding?: IWorkFundingSnapshot;
@@ -49,7 +51,7 @@ interface IReservation extends IOperation {
 interface ISettlement {
   storeId: string;
   reservationKey: string;
-  recipientId: string;
+  recipientId: string | null;
   providerSubjectId?: string;
   workAmount: string;
   providerAmount?: string;
@@ -112,6 +114,11 @@ export class WorkLedger {
         currencyId: input.currencyId,
       };
     }
+    if (!input.senderId || !input.recipientId) {
+      throw new Error(
+        "Permission error. Store work requires accepted wallet assignments",
+      );
+    }
     const owners = this.owners;
     // Take first-use ownership locks in a stable order across currencies.
     const ids = [input.senderId, input.recipientId].sort();
@@ -167,7 +174,10 @@ export class WorkLedger {
       parties.recipientWalletId = saved.advanceRecipientWalletId;
     } else if (provider?.subjectId === input.recipientId) {
       parties.recipientWalletId = provider.walletId;
-    } else if (input.recipientId !== reservation.recipientId) {
+    } else if (
+      input.recipientId &&
+      input.recipientId !== reservation.recipientId
+    ) {
       parties.recipientWalletId = await this.owners.ensureDefaultWallet(
         input.recipientId,
       );
@@ -226,7 +236,7 @@ export class WorkLedger {
   ) {
     const walletId =
       workFunding?.payerWalletId ??
-      (await this.owners.defaultWallet(input.senderId));
+      (input.senderId && (await this.owners.defaultWallet(input.senderId)));
     if (!walletId) {
       throw new InsufficientWorkBalance();
     }
@@ -257,9 +267,10 @@ export class WorkLedger {
       input.currencyId,
     );
     const obligations =
-      budget !== undefined ||
-      runBudget !== undefined ||
-      taskBudget !== undefined
+      input.taskId &&
+      (budget !== undefined ||
+        runBudget !== undefined ||
+        taskBudget !== undefined)
         ? await this.subjects.budgetCommitted(
             input.storeId,
             input.taskId,
@@ -465,15 +476,14 @@ export class WorkLedger {
 
   private keys(input: IOperation) {
     return [
-      `owner:${input.senderId}`,
-      `owner:${input.recipientId}`,
-      this.walletKey(input.senderId, input.currencyId),
-      this.walletKey(input.recipientId, input.currencyId),
+      ...[input.senderId, input.recipientId].flatMap((id) =>
+        id ? ["owner:" + id, this.walletKey(id, input.currencyId)] : [],
+      ),
       `key:${input.storeId}:${input.operationKey}`,
     ];
   }
 
-  async transfer(data: IOperation) {
+  async transfer(data: z.infer<typeof operation>) {
     const input = operation.parse(data);
     this.positive(input);
     return this.withLocks(this.keys(input), async () => {
@@ -500,13 +510,14 @@ export class WorkLedger {
       data.executionId,
       (execution, checkNewReservation) =>
         this.reserveFunds(data, { execution, checkNewReservation }),
+      data.storeId,
     );
   }
 
   private async reserveFunds(
     data: IReservation,
     origin?: {
-      execution: IExecution;
+      execution: TFundedExecution;
       checkNewReservation: () => Promise<void>;
     },
   ) {
@@ -521,6 +532,7 @@ export class WorkLedger {
       ...input
     } = operation
       .extend({
+        taskId: z.uuid().nullable(),
         executionId: z.uuid().optional(),
         workFunding: z
           .object({
@@ -563,6 +575,19 @@ export class WorkLedger {
         "Validation error. Actual-cost settlement requires uncapped store-funded work",
       );
     }
+    if (
+      input.taskId === null &&
+      (!workFunding?.actualCost ||
+        !workFunding.assignmentId ||
+        workFunding.orderId ||
+        stageId ||
+        workFunding.requestHoldId ||
+        input.purpose !== "agent-work")
+    ) {
+      throw new Error(
+        "Permission error. Direct work requires actual-cost store funding",
+      );
+    }
     const holdId = workFunding?.requestHoldId;
     const isRequestHold = input.purpose === "customer-work-hold";
     if (!isRequestHold && (!executionId || !eventId)) {
@@ -583,13 +608,27 @@ export class WorkLedger {
     ) {
       throw new Error("Validation error. Invalid customer work hold terms");
     }
+    if (workFunding?.assignmentId) {
+      if (workFunding.payer === "store-owner") {
+        input.senderId = null;
+      } else {
+        input.recipientId = null;
+      }
+    }
+    if ((!input.senderId || !input.recipientId) && !workFunding?.assignmentId) {
+      throw new Error(
+        "Permission error. Store work requires an accepted assignment",
+      );
+    }
     this.positive(input, workFunding);
     return this.withLocks(
       [
         ...this.keys(input),
         ...(executionId ? [`execution:${executionId}`] : []),
         ...(holdId ? [`request-hold:${holdId}`] : []),
-        `task-budget:${input.storeId}:${input.taskId}:${input.currencyId}`,
+        ...(input.taskId
+          ? [`task-budget:${input.storeId}:${input.taskId}:${input.currencyId}`]
+          : []),
       ],
       async () => {
         const prior = await this.subjects.byKey(
@@ -969,6 +1008,14 @@ export class WorkLedger {
     const reservationKey = reservation.operationKey;
     const expectedId = reservation.id;
     const input = operation.parse(data);
+    if (
+      reservation.workFunding?.payer === "store-owner" &&
+      reservation.workFunding.assignmentId
+    ) {
+      // Provider commands carry the acting Subject. The reservation already
+      // identifies which Store wallet funds the advance.
+      input.senderId = null;
+    }
     this.positive(input);
     return this.withLocks(
       [...this.keys(input), `key:${input.storeId}:${reservationKey}`],
@@ -1043,7 +1090,7 @@ export class WorkLedger {
     }
     return {
       storeId: row.storeId,
-      taskId: row.taskId!,
+      taskId: row.taskId,
       currencyId: row.currencyId,
       senderId: row.advanceRecipientId,
       recipientId: row.senderId,
@@ -1061,7 +1108,9 @@ export class WorkLedger {
 
   async release(storeId: string, reservationKey: string, expectedId?: string) {
     const first = await this.reservation(storeId, reservationKey, expectedId);
-    const wallets = [this.walletKey(first.senderId, first.currencyId)];
+    const wallets = [
+      this.walletKey(first.senderId ?? first.senderWalletId, first.currencyId),
+    ];
     const executor = first.providerWork?.executorId ?? first.advanceRecipientId;
     if (executor) {
       wallets.push(this.walletKey(executor, first.currencyId));
@@ -1137,10 +1186,12 @@ export class WorkLedger {
       terms.storeId,
       reservationId,
     );
+    const recipientId = terms.recipientId ?? reservation.recipientId;
+
     return this.settle(
       {
         ...terms,
-        recipientId: terms.recipientId ?? reservation.recipientId,
+        recipientId,
         reservationKey: reservation.operationKey,
       },
       reservationId,
@@ -1152,7 +1203,7 @@ export class WorkLedger {
       .object({
         storeId: z.uuid(),
         reservationKey: key,
-        recipientId: z.uuid(),
+        recipientId: z.uuid().nullable(),
         providerSubjectId: z.uuid().optional(),
         workAmount: amount,
         providerAmount: amount.optional(),
@@ -1222,7 +1273,7 @@ export class WorkLedger {
     const providerKey = `settlement:${row.id}:provider`;
     const workPayment: IOperation = {
       storeId: row.storeId,
-      taskId: row.taskId!,
+      taskId: row.taskId,
       currencyId: row.currencyId,
       actorId: row.actorId,
       senderId: row.senderId,

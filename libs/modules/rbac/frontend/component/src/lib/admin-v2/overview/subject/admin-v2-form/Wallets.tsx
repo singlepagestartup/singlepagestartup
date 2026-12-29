@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, type ComponentProps } from "react";
+import { useCallback, useState, type ComponentProps } from "react";
 import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
 import {
-  route as walletRoute,
-  populateRoute as walletPopulateRoute,
+  statementRoute as billingModuleWalletStatementRoute,
+  route as billingModuleWalletRoute,
+  populateRoute as billingModuleWalletPopulateRoute,
 } from "@sps/billing/models/wallet/sdk/model";
+import { route as billingModuleWalletsToCurrenciesRoute } from "@sps/billing/relations/wallets-to-currencies/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import {
   api as subjectApi,
@@ -27,36 +29,64 @@ function WalletAccountForm({
   walletId,
   language,
 }: IWalletAccountFormProps) {
-  const accounts = subjectApi.walletAccounts({ id: subjectId });
+  const accounts = subjectApi.billingModuleWalletFind({ id: subjectId });
+  const [denial, setDenial] = useState("");
   const refresh = useCallback(() => {
+    setDenial("");
     void invalidateRouteQueries(queryClient, ownershipRoute);
-    void invalidateRouteQueries(queryClient, walletPopulateRoute);
-    void invalidateRouteQueries(queryClient, walletRoute);
+    void invalidateRouteQueries(queryClient, billingModuleWalletPopulateRoute);
+    void invalidateRouteQueries(queryClient, billingModuleWalletRoute);
+    void invalidateRouteQueries(
+      queryClient,
+      billingModuleWalletsToCurrenciesRoute,
+    );
+    void invalidateRouteQueries(queryClient, billingModuleWalletStatementRoute);
   }, []);
 
   if (accounts.isError) {
-    return <p role="alert">Couldn’t load wallet settings.</p>;
+    const status = (accounts.error as { status?: number } | null)?.status;
+    const ru = language === "ru";
+    return (
+      <p role="alert">
+        {status === 401 || status === 403
+          ? ru
+            ? "Доступ к настройкам счёта запрещён."
+            : "Access denied to account settings."
+          : ru
+            ? "Не удалось загрузить настройки счёта."
+            : "Could not load account settings."}
+      </p>
+    );
   }
   if (!accounts.data) {
     return <p role="status">Loading wallet settings…</p>;
   }
   const wallet = accounts.data.wallets.find(
-    (account) => account.id === walletId && account.ownerId === subjectId,
+    (account) => account.id === walletId,
   );
   if (walletId && !wallet) {
     return null;
   }
   return (
-    <AccountPolicy
-      variant="admin-v2-form"
-      subjectId={subjectId}
-      language={language}
-      wallet={wallet}
-      currencies={accounts.data.currencies}
-      servicingBanks={accounts.data.servicingBanks ?? []}
-      allowAdditionalAccount={false}
-      onSuccess={refresh}
-    />
+    <>
+      {denial && <p role="alert">{denial}</p>}
+      <AccountPolicy
+        onDenied={setDenial}
+        key={JSON.stringify([
+          subjectId,
+          wallet?.id,
+          wallet?.bank?.assignmentId,
+          wallet?.currencyIds,
+        ])}
+        variant="admin-v2-form"
+        subjectId={subjectId}
+        language={language}
+        wallet={wallet}
+        currencies={accounts.data.currencies}
+        servicingBanks={accounts.data.servicingBanks ?? []}
+        onSuccess={refresh}
+      />
+    </>
   );
 }
 

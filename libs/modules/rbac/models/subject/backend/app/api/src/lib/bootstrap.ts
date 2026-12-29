@@ -37,6 +37,12 @@ const bindings = new ContainerModule(({ bind }) => {
         get role() {
           return module.role;
         },
+        get permission() {
+          return module.role.module.permission;
+        },
+        get rolesToPermissions() {
+          return module.role.module.rolesToPermissions;
+        },
         get subjectsToRoles() {
           return module.subjectsToRoles;
         },
@@ -64,8 +70,18 @@ const bindings = new ContainerModule(({ bind }) => {
         createModule,
       );
       return new IsAuthorizedService(get<Repository>(DI.IRepository), {
-        get permission() {
-          return module.role.module.permission;
+        readableRecordPaths: (actor, paths) =>
+          get<Service>(DI.IService).permissionVisibility.readableRecordPaths(
+            actor,
+            paths,
+          ),
+        permission: {
+          resolveByRoute: (props) =>
+            module.role.module.rolesToPermissions.resolveActivePermission(
+              props,
+            ),
+          resolveRootPermission: (type) =>
+            module.role.module.permission.resolveRootPermission(type),
         },
         get rolesToPermissions() {
           return module.role.module.rolesToPermissions;
@@ -114,10 +130,18 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
         .get<Service>(DI.IService)
         .ecommerceCatalog.guardHttpAttributeUpdate(props, update),
     );
-    modules.crm.task.configureServiceManager((actorId, task) =>
-      container
-        .get<Service>(DI.IService)
-        .crmWorkspace.serviceChatManager(actorId, task),
+    module.subjectsToCrmModuleTasks.configureSubjectRead((alias) =>
+      container.get<Service>(DI.IService).readProjection(alias),
+    );
+    modules.crm.task.configureServiceManager(
+      (actorId, task) =>
+        container
+          .get<Service>(DI.IService)
+          .taskChat.serviceChatManager(actorId, task),
+      (storeId) =>
+        container
+          .get<Service>(DI.IService)
+          .storeAccess.humanStoreOwnerIds(storeId),
     );
     modules.crm.task.configureOrderCompletion(async (task) => {
       await container
@@ -133,6 +157,10 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
       .toDynamicValue(({ get }) => {
         const { billing, ecommerce, social } = modules;
         return new EcommerceCatalog({
+          issueRecordPermissions: (paths) =>
+            container
+              .get<Service>(DI.IService)
+              .protectedContent.issueRecordPermissions(paths),
           repository: get<Repository>(DI.IRepository),
           entities: {
             get "orders-to-products-to-stores-to-products"() {
@@ -190,29 +218,6 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
               return social.profilesToEcommerceModuleProducts;
             },
           } as unknown as ICatalogDependencies["entities"],
-          isAdmin: async (subjectId) => {
-            const roles = await module.role.find({
-              params: {
-                filters: {
-                  and: [{ column: "slug", method: "eq", value: "admin" }],
-                },
-              },
-            });
-            const ids = roles.map((role) => role.id);
-            const links = await module.subjectsToRoles.find({
-              params: {
-                filters: {
-                  and: [
-                    { column: "subjectId", method: "eq", value: subjectId },
-                  ],
-                },
-              },
-            });
-            return links.some(
-              (link) =>
-                link.subjectId === subjectId && ids.includes(link.roleId),
-            );
-          },
           validateWorkTariff: (offerId, expression) =>
             ecommerce.storesToProducts.workTariff(offerId, expression),
           get stock() {
@@ -229,5 +234,8 @@ export const { bootstrap, createService } = serviceBootstrap;
 export function configureSubjectRecordAccess(assembly: IAppAssembly) {
   const subject = createService(assembly);
   configureRecordAccess(subject.recordAccess, assembly);
+  subject.modules.fileStorage.file.configurePublicationImageScope(
+    subject.modules.blog.articlesToFileStorageModuleFiles.publicationImageScope(),
+  );
   return subject;
 }

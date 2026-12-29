@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/thread/backend/repository/database";
 import type { IThreadMetadataNamespaceUpdate } from "@sps/social/models/thread/sdk/model";
 import { and, eq, sql } from "drizzle-orm";
@@ -30,6 +30,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .where(
         and(
+          activeRecord(Table),
           eq(this.Table.id, props.id),
           replacement
             ? sql`${this.Table.title} is not distinct from ${replacement.previous}`

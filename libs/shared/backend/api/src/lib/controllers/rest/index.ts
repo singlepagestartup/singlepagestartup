@@ -8,6 +8,7 @@ import {
   CreateHandler,
   UpdateHandler,
   DeleteHandler,
+  DeletedRecordHandler,
   FindOrCreateHandler,
   BulkCreateHandler,
   BulkUpdateHandler,
@@ -126,15 +127,62 @@ export class Controller<
     return handler.execute(c, next);
   }
 
-  public async delete(c: Context, next: any): Promise<Response> {
+  public async delete(c: Context, _next: any): Promise<Response> {
     const handler = new DeleteHandler<Context, DTO>(this.recordService);
-    return handler.execute(c, next);
+    return handler.execute(c);
+  }
+
+  public async deleteCascade(c: Context): Promise<Response> {
+    const handler = new DeleteHandler<Context, DTO>(this.recordService);
+    return handler.execute(c, { cascade: true });
+  }
+
+  public async restore(c: Context): Promise<Response> {
+    return new DeletedRecordHandler(this.recordService, "restore").execute(c);
+  }
+
+  public async destroy(c: Context): Promise<Response> {
+    return new DeletedRecordHandler(this.recordService, "destroy").execute(c);
   }
 
   protected bindHttpRoutes(routes: IController<DTO>["httpRoutes"]) {
     this.httpRoutes = [];
 
-    for (const route of routes) {
+    // Reuse each resource's handlers and middleware, including private file
+    // projections. Register static paths before /:uuid and never widen the
+    // operations exposed by a custom or read-only controller.
+    const all: IController<DTO>["httpRoutes"] = [];
+    const add = (
+      source: "/" | "/count" | "/:uuid",
+      method: "GET" | "POST" | "DELETE",
+      path: string,
+      handler?: typeof this.restore,
+    ) => {
+      const original = routes.find(
+        (item) =>
+          item.path === source &&
+          item.method === (method === "GET" ? "GET" : "DELETE"),
+      );
+      if (
+        !original ||
+        routes.some((item) => item.method === method && item.path === path)
+      )
+        return;
+      all.push({
+        ...original,
+        method,
+        path,
+        handler: handler ?? original.handler,
+      });
+    };
+    add("/", "GET", "/trash");
+    add("/count", "GET", "/trash/count");
+    add("/:uuid", "GET", "/trash/:uuid");
+    add("/:uuid", "POST", "/trash/:uuid/restore", this.restore);
+    add("/:uuid", "DELETE", "/trash/:uuid", this.destroy);
+    add("/:uuid", "DELETE", "/cascade/:uuid", this.deleteCascade);
+    all.push(...routes);
+    for (const route of all) {
       const handler = route.handler.bind(this);
 
       this.httpRoutes.push({

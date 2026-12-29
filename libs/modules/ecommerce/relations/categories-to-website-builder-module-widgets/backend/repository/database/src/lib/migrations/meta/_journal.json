@@ -15,6 +15,13 @@
       "when": 1762241340627,
       "tag": "0001_easy_kree",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151226207,
+      "tag": "0002_wonderful_betty_ross",
+      "breakpoints": true
     }
   ]
 }

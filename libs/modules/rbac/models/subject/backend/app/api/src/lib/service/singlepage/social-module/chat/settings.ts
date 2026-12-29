@@ -2,14 +2,10 @@ import {
   localizedFieldHasValue,
   normalizeLocalizedField,
 } from "@sps/backend-utils";
-import {
-  type IModel as Chat,
-  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
-} from "@sps/social/models/chat/sdk/model";
+import { type IModel as Chat } from "@sps/social/models/chat/sdk/model";
 import type { IModel as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../../index";
 
-import { Service as Membership } from "../../../startup/social-module/chat/membership";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
 import type { IModel as Profile } from "@sps/social/models/profile/sdk/model";
 
@@ -47,33 +43,29 @@ export class Service {
       const viewer = input.includeParticipants
         ? input.viewerProfileId
         : undefined;
-      const scope =
-        await this.subject.crmWorkspace.chatSettings.threadPresentation(
-          chat.id,
-          input.sharedThread,
-          viewer,
-        );
+      const scope = await this.subject.taskChatSettings.threadPresentation(
+        chat.id,
+        input.sharedThread,
+        viewer,
+      );
       display = scope.chat;
       participants = scope.participants;
       settings = {
         taskChatThreadId: input.sharedThread.threadId,
-        canManageChat: false,
       };
     } else {
       coverFileId = await this.coverId(chat.id);
       if (input.readTaskSettings) {
-        settings = await this.subject.crmWorkspace.chatSettings.presentation(
+        settings = await this.subject.taskChatSettings.presentation(
           input.subjectId,
           chat.id,
         );
       } else {
         settings = {
-          canManageChat:
-            chat.variant !== PLACED_ORDER_SUPPORT_CHAT_VARIANT &&
-            (await this.subject.chatOwnership.isOwner(
-              input.subjectId,
-              chat.id,
-            )),
+          chatMembership: await this.subject.chatOwnership.ownerMembership(
+            input.subjectId,
+            chat.id,
+          ),
         };
       }
       if (input.includeParticipants) {
@@ -100,11 +92,10 @@ export class Service {
       ...(input.staff
         ? {
             taskChatStaff: true,
-            canSendServiceChat:
-              await this.subject.crmWorkspace.chatSettings.canSendServiceChat(
-                input.subjectId,
-                chat.id,
-              ),
+            serviceTask: await this.subject.taskChatSettings.serviceTask(
+              input.subjectId,
+              chat.id,
+            ),
           }
         : {}),
     };
@@ -148,7 +139,7 @@ export class Service {
     return file;
   }
 
-  async update(chatId: string, input: ISettings) {
+  async update(chatId: string, input: ISettings, subjectId: string) {
     const title = normalizeLocalizedField(input.title, "title", {
       entityName: "Chat",
     });
@@ -181,6 +172,12 @@ export class Service {
     }
 
     return this.subject.repository.withChatSettingsLock(chatId, async () => {
+      await this.subject.customerWork.assertChatAccess({
+        subjectId,
+        chatId,
+        edit: true,
+        settingsOperation: "update-chat",
+      });
       const chats = this.subject.modules.social.chat;
       let chat;
       if (Object.keys(patch).length) {
@@ -204,19 +201,13 @@ export class Service {
     });
   }
 
-  async deleteChat(chatId: string) {
+  async deleteChat(chatId: string, subjectId: string) {
     return this.subject.repository.withChatSettingsLock(chatId, async () => {
-      const cover = await this.coverLink(chatId);
-      if (cover) {
-        await this.replaceCover(chatId, cover);
-      }
-      const members = await this.subject.modules.social.profilesToChats.find({
-        params: {
-          filters: { and: [{ column: "chatId", method: "eq", value: chatId }] },
-        },
+      await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+      return this.subject.modules.social.chat.delete({
+        id: chatId,
+        cascade: true,
       });
-      await new Membership(this.subject).removeHistoryGrants(members);
-      return this.subject.modules.social.chat.delete({ id: chatId });
     });
   }
 
@@ -225,10 +216,13 @@ export class Service {
     previous: ChatFile | undefined,
     image?: ICoverImage,
   ) {
-    const files = this.subject.modules.fileStorage.file.privateContent;
+    const files = this.subject.modules.fileStorage.file;
     let cover;
     if (image) {
-      cover = await files.write({ ...image, variant: "chat-cover" });
+      cover = await files.privateContent.write({
+        ...image,
+        variant: "chat-cover",
+      });
     }
     if (cover && previous) {
       await this.links.update({
@@ -254,7 +248,8 @@ export class Service {
         },
       });
       if (!remaining.length) {
-        await files.delete({ id, variant: "chat-cover" });
+        const [file] = await files.privateContent.metadataByIds([id]);
+        if (file?.variant === "chat-cover") await files.delete({ id });
       }
     }
     return cover?.id ?? null;

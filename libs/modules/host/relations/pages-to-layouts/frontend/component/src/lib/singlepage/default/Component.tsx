@@ -18,39 +18,25 @@ export function Component(props: IComponentPropsExtended) {
       <Layout
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.layoutId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data.layoutId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Layout
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-                before={props.before}
-                after={props.after}
-              >
-                {props.children}
-              </Layout>
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Layout
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+              before={props.before}
+              after={props.after}
+            >
+              {props.children}
+            </Layout>
+          ) : null
+        }
       </Layout>
     </div>
   );

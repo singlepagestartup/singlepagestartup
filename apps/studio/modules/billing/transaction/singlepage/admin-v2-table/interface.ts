@@ -20,6 +20,7 @@ export interface IRecord {
   providerChargeId: string | null;
   providerBalanceTransactionId: string | null;
   providerConfirmation: string | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

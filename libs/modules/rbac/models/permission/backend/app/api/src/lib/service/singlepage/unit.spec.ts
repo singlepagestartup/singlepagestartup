@@ -12,6 +12,7 @@ interface IGrant {
   path: string;
   method: string;
   type: string;
+  deletedAt?: Date;
 }
 
 const recordId = "00000000-0000-4000-8000-000000000448";
@@ -25,14 +26,16 @@ function setup(permissions: IGrant[]) {
   const service = new Service({} as never);
   service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
     const filters = params?.filters?.and ?? [];
-    const rows = permissions.filter((permission) =>
-      filters.every(({ column, method, value }) => {
-        const field = Reflect.get(permission, column);
-        if (method === "like") {
-          return typeof field === "string" && field.includes(String(value));
-        }
-        return field === value;
-      }),
+    const rows = permissions.filter(
+      (permission) =>
+        Boolean(permission.deletedAt) === (params?.deleted === "only") &&
+        filters.every(({ column, method, value }) => {
+          const field = Reflect.get(permission, column);
+          if (method === "like") {
+            return typeof field === "string" && field.includes(String(value));
+          }
+          return field === value;
+        }),
     );
     if (
       params?.orderBy?.and?.some(
@@ -302,3 +305,62 @@ it.each([
     permission: undefined,
   });
 });
+
+it("keeps a revoked concrete permission closed under an active public template", async () => {
+  const base = "/api/blog/categories";
+  const route = base + "/" + recordId;
+  const { resolve } = setup([
+    { ...grant("revoked", route), deletedAt: new Date() },
+    grant("template", base + "/:uuid"),
+    grant("wide", "*"),
+  ]);
+  expect((await resolve(route)).permission).toBeUndefined();
+  expect((await resolve(base + "/" + otherId)).permission?.id).toBe("template");
+});
+it.each([
+  ["GET", "/trash"],
+  ["GET", "/trash/count"],
+  ["GET", "/trash/:uuid"],
+  ["POST", "/trash/:uuid/restore"],
+  ["DELETE", "/trash/:uuid"],
+  ["DELETE", "/cascade/:uuid"],
+  ["DELETE", "/cascade/[blog.categories.id]"],
+])(
+  "resolves %s %s independently of the active collection",
+  async (method, path) => {
+    const base = "/api/blog/categories";
+    const permissions = [
+      grant("active", base, method),
+      grant("activeById", base + "/:uuid", method),
+      grant("method", "*", method),
+      grant("rest", base + "/[...path]", method),
+    ];
+    const { resolve } = setup(permissions);
+    const target = base + path.replace(/:uuid|\[[^/]+\]/, recordId);
+    expect((await resolve(target, method)).permission).toBeUndefined();
+    permissions.push(grant("specific", base + path, method));
+    expect((await resolve(target, method)).permission?.id).toBe("specific");
+  },
+);
+
+it.each([
+  ["GET", "trash", "DELETE"],
+  ["DELETE", "cascade", "GET"],
+])(
+  "limits %s %s to the granted record and method",
+  async (method, resource, otherMethod) => {
+    const base = "/api/blog/categories/";
+    const path = base + resource + "/";
+    const { resolve } = setup([grant("one", path + recordId, method)]);
+    expect((await resolve(path + recordId, method)).permission?.id).toBe("one");
+    expect((await resolve(path + otherId, method)).permission).toBeUndefined();
+    expect(
+      (await resolve(path + recordId, otherMethod)).permission,
+    ).toBeUndefined();
+    expect((await resolve(path, method)).permission).toBeUndefined();
+    expect((await resolve(base + recordId, method)).permission).toBeUndefined();
+    expect(
+      (await resolve(base + "trash/" + recordId, "DELETE")).permission,
+    ).toBeUndefined();
+  },
+);

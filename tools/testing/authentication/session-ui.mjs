@@ -87,6 +87,9 @@ export async function requestRegistrationCode(
   const start = servers.messages.length;
   const sent = await submit(page, action, "registration/code", 202);
   const { data } = await sent.json();
+  if (new URL(sent.url()).origin === servers.api) {
+    servers.trackRegistration?.(email, data.challengeId);
+  }
   const nextSend = Date.now() + data.retryAfterSeconds * 1000;
   const letter = await openLetter(page, servers, email, start);
   const codes =

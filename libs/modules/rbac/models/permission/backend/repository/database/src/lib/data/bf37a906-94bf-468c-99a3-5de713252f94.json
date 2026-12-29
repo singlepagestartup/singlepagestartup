@@ -1,0 +1,10 @@
+{
+  "id": "bf37a906-94bf-468c-99a3-5de713252f94",
+  "createdAt": "2026-12-28T00:12:40.500Z",
+  "updatedAt": "2026-12-28T00:12:40.500Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/customer-work/tasks/[crm.tasks.id]/notes/[knowledge.sources.id]",
+  "deletedAt": null
+}

@@ -1,7 +1,9 @@
+import { storeMembership } from "./store-membership";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
-import type {
-  ICrmWorkspaceStore,
-  TStoreCatalogDirectoryKind,
+import {
+  walletHref,
+  type IStoreMembership,
+  type TStoreCatalogDirectoryKind,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Component as WidgetsToEcommerceModuleWidgets } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/component";
 import {
@@ -27,10 +29,7 @@ interface IStoreHeaderProps {
   ecommerceModuleStore?: IEcommerceModuleStore;
   section: TStoreSection;
   directory?: TStoreCatalogDirectoryKind;
-  access?: Pick<
-    ICrmWorkspaceStore,
-    "canManageCatalog" | "canManageTasks" | "canViewStoreWallets"
-  >;
+  access?: Pick<IStoreMembership, "variants">;
 }
 
 export function StoreHeader({
@@ -44,14 +43,13 @@ export function StoreHeader({
   access,
 }: IStoreHeaderProps) {
   const ru = language === "ru";
+  const { owner, manager } = storeMembership(access);
   const links = [
     {
       section: "overview",
       label: ru ? "Обзор" : "Overview",
       Icon: LayoutDashboard,
-      show: Boolean(
-        access && (access.canManageCatalog || access.canManageTasks !== false),
-      ),
+      show: manager,
     },
     {
       section: "products",
@@ -63,19 +61,19 @@ export function StoreHeader({
       section: "orders",
       label: ru ? "Заказы" : "Orders",
       Icon: ShoppingBag,
-      show: access?.canManageTasks === true,
+      show: manager,
     },
     {
       section: "customers",
       label: ru ? "Клиенты" : "Customers",
       Icon: ContactRound,
-      show: access?.canManageTasks === true,
+      show: manager,
     },
     {
       section: "employees",
       label: ru ? "Сотрудники" : "Employees",
       Icon: Users,
-      show: Boolean(access && access.canManageTasks !== false),
+      show: manager,
     },
     {
       section: "tasks",
@@ -87,19 +85,19 @@ export function StoreHeader({
       section: "funnels",
       label: ru ? "Воронки" : "Funnels",
       Icon: Workflow,
-      show: Boolean(access && access.canManageTasks !== false),
+      show: manager,
     },
     {
       section: "wallets",
       label: ru ? "Счета" : "Accounts",
       Icon: Wallet,
-      show: access?.canViewStoreWallets,
+      show: true,
     },
     {
       section: "settings",
       label: ru ? "Настройки" : "Settings",
       Icon: Settings,
-      show: access?.canManageCatalog,
+      show: owner,
     },
   ] as const;
 
@@ -137,7 +135,11 @@ export function StoreHeader({
                 .map(({ section: target, label, Icon }) => (
                   <Link
                     key={target}
-                    href={storeSectionHref(language, storeSlug, target)}
+                    href={
+                      target === "wallets"
+                        ? walletHref({ language, storeId })
+                        : storeSectionHref(language, storeSlug, target)
+                    }
                     aria-current={section === target ? "page" : undefined}
                     className="inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-1 py-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
                   >

@@ -8,6 +8,13 @@
       "when": 1746393398373,
       "tag": "0000_amusing_sentinels",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151250918,
+      "tag": "0001_robust_hedge_knight",
+      "breakpoints": true
     }
   ]
 }

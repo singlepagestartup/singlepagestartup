@@ -57,6 +57,13 @@
       "when": 1795914240828,
       "tag": "0007_flat_vanisher",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798151280823,
+      "tag": "0008_perfect_madame_hydra",
+      "breakpoints": true
     }
   ]
 }

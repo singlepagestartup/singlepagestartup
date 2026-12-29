@@ -88,7 +88,7 @@ it("projects the first read time and public profile only to a verified author in
     .mockResolvedValueOnce(new Set(["message"]))
     .mockResolvedValueOnce(new Set());
   const service = new Service({
-    repository: { authoredThreadMessages },
+    chatActivityRead: { authoredThreadMessages },
     modules: {
       social: {
         profilesToMessages: { find: async () => links },
@@ -219,4 +219,81 @@ it("indexes public file names and legacy protected records without reading media
     "public",
   ]);
   expect(readBytes).not.toHaveBeenCalled();
+});
+
+describe("changing a message in an ordinary chat", () => {
+  const request = {
+    subjectId: "member",
+    chatId: "room",
+    profileId: "writer",
+    messageId: "message",
+  };
+  function conversation() {
+    const members = [
+      { chatId: "room", profileId: "writer", variant: "default" },
+      { chatId: "room", profileId: "reader", variant: "default" },
+    ];
+    const messages = [
+      { chatId: "room", messageId: "message", variant: "default" },
+    ];
+    const authors = [
+      { messageId: "message", profileId: "writer", variant: "default" },
+      { messageId: "message", profileId: "reader", variant: "read" },
+    ];
+    const relation = (rows: Record<string, string>[]) => ({
+      find: async ({
+        params,
+      }: {
+        params: { filters: { and: { column: string; value: string }[] } };
+      }) =>
+        rows.filter((r) =>
+          params.filters.and.every(({ column, value }) => r[column] === value),
+        ),
+    });
+    const message = {
+      id: "message",
+      variant: "default",
+      description: "Sent by writer",
+    };
+    const service = new Service({
+      modules: {
+        social: {
+          profilesToChats: relation(members),
+          profilesToMessages: relation(authors),
+          chatsToMessages: relation(messages),
+          chat: { findById: async () => ({ id: "room", variant: "default" }) },
+          message: { findById: async () => message },
+        },
+      },
+      customerWork: { chatAccess: async () => new Map([["room", "ordinary"]]) },
+      chatHistoryRead: { chatHistory: async () => ({}) },
+      permissionVisibility: {
+        readableChatMessageIds: async () => new Set(["message"]),
+      },
+    } as unknown as ConstructorParameters<typeof Service>[0]);
+    return { service, members, messages, message };
+  }
+  it("allows the current author and refuses a reader who has seen the same message", async () => {
+    const { service, message } = conversation();
+    await expect(service.editable(request)).resolves.toEqual(message);
+    await expect(
+      service.editable({ ...request, profileId: "reader" }),
+    ).rejects.toThrow("unavailable");
+    expect(message.description).toBe("Sent by writer");
+  });
+  it("revokes the writer's access on leaving and rejects a message shared across chats", async () => {
+    const { service, members, messages } = conversation();
+    members[0].variant = "hidden";
+    await expect(service.editable(request)).rejects.toThrow("unavailable");
+    members[0].variant = "default";
+    messages.push({ ...messages[0], chatId: "another" });
+    await expect(service.editable(request)).rejects.toThrow("unavailable");
+  });
+  it("preserves the service conversation even for its author", async () => {
+    const { service, message } = conversation();
+    message.variant = "customer-work";
+    await expect(service.editable(request)).rejects.toThrow(
+      "cannot be changed",
+    );
+  });
 });

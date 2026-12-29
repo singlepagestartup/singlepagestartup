@@ -6,12 +6,8 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export interface IWalletPresentationSlots {
   walletAccounts?: {
-    selector: ReactNode;
-    balance: ReactNode;
-    currencies: ReactNode;
-    history: ReactNode;
-    offers: ReactNode;
-    operation?: ReactNode;
+    heading: ReactNode;
+    navigation?: ReactNode;
   };
 }
 

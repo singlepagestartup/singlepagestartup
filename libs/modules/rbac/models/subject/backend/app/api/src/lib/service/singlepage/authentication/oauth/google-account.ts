@@ -191,7 +191,7 @@ export class Service {
         email,
         emailVerified,
       });
-      await this.accounts.link(subject.id, identity.id);
+      await this.accounts.register(subject.id, identity.id);
       if (!visitor) {
         await this.accounts.grantRegistrationRoles(subject.id);
       }

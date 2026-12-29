@@ -1,0 +1,9 @@
+{
+  "id": "c4362f6f-bcff-4aa2-ad58-2a6322f8672f",
+  "createdAt": "2026-12-29T09:07:21.206Z",
+  "updatedAt": "2026-12-29T09:07:21.206Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages-to-layouts/7909e9d6-a236-45a7-aa83-9382ced1e7e7"
+}

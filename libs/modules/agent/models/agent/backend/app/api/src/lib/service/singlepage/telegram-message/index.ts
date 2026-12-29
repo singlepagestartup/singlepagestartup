@@ -118,31 +118,6 @@ export class TelegramMessage {
     }
   }
 
-  private async channel(create: boolean) {
-    const { broadcast, rbac } = this.agent.modules;
-    const find = async () =>
-      (
-        await broadcast.channel.find({
-          params: {
-            filters: {
-              and: [{ column: "slug", method: "eq", value: channelSlug }],
-            },
-            limit: 1,
-          },
-        })
-      )[0];
-    const existing = await find();
-    if (existing || !create) return existing;
-    return rbac.subject.repository.withSubjectLock(
-      { subjectId: channelSlug },
-      async () =>
-        (await find()) ??
-        broadcast.channel.create({
-          data: { slug: channelSlug, title: "Telegram message operations" },
-        }),
-    );
-  }
-
   async handle(subjectId: string, messageId: string) {
     const { rbac, social } = this.agent.modules;
     const state = await rbac.subject.messageDelivery.scope(messageId);
@@ -281,9 +256,15 @@ export class TelegramMessage {
     requiresStarted: boolean,
     effect: () => Promise<unknown>,
   ) {
-    const channel = await this.channel(!requiresStarted);
+    const channels = this.agent.modules.broadcast.channel;
+    const channel = requiresStarted
+      ? await channels.findBySlug(channelSlug)
+      : await channels.findOrCreateBySlug({
+          slug: channelSlug,
+          title: "Telegram message operations",
+        });
     if (!channel) return;
-    const queue = this.agent.modules.broadcast.channel.queue;
+    const queue = channels.queue;
     const [previous] = await queue.states(channel.id, [key]);
     if (previous?.finishedAt || (requiresStarted && !previous?.receipt)) return;
     await queue.publish({

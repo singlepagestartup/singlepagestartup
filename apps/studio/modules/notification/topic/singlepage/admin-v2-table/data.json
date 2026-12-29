@@ -53,6 +53,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -65,7 +71,8 @@
       "title": "topic example 1",
       "type": "info",
       "adminTitle": "topic example 1",
-      "slug": "topic-example-1"
+      "slug": "topic-example-1",
+      "deletedAt": null
     },
     {
       "id": "5d3325db-89f1-4002-a6fc-602e4dd4bbe2",
@@ -75,7 +82,8 @@
       "title": "topic example 2",
       "type": "info",
       "adminTitle": "topic example 2",
-      "slug": "topic-example-2"
+      "slug": "topic-example-2",
+      "deletedAt": null
     },
     {
       "id": "4ff64eae-ab63-4245-af39-bccde44be07e",
@@ -85,7 +93,8 @@
       "title": "topic example 3",
       "type": "info",
       "adminTitle": "topic example 3",
-      "slug": "topic-example-3"
+      "slug": "topic-example-3",
+      "deletedAt": null
     }
   ]
 }

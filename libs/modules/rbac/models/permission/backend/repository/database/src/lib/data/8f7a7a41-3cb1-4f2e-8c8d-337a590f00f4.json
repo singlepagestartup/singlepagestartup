@@ -1,0 +1,10 @@
+{
+  "id": "8f7a7a41-3cb1-4f2e-8c8d-337a590f00f4",
+  "createdAt": "2026-12-16T02:42:51.018Z",
+  "updatedAt": "2026-12-16T02:42:51.018Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/billing/currencies/311da2ee-6ee0-466c-bfca-bd0ecff7b549",
+  "deletedAt": null
+}

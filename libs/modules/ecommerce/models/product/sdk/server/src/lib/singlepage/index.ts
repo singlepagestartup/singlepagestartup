@@ -7,17 +7,17 @@ import {
   options,
 } from "@sps/ecommerce/models/product/sdk/model";
 import {
-  action as extended,
-  type IProps as IExtendedProps,
-  type IResult as IExtendedResult,
-} from "./extended";
+  action as findByIdPopulate,
+  type IProps as IFindByIdPopulateProps,
+  type IResult as IFindByIdPopulateResult,
+} from "./find-by-id/populate";
 
 export type IProps = {
-  IExtendedProps: IExtendedProps;
+  IFindByIdPopulateProps: IFindByIdPopulateProps;
 };
 
 export type IResult = {
-  IExtendedResult: IExtendedResult;
+  IFindByIdPopulateResult: IFindByIdPopulateResult;
 };
 
 export const api = {
@@ -27,5 +27,5 @@ export const api = {
     options,
     params: query,
   }),
-  extended,
+  findByIdPopulate,
 };

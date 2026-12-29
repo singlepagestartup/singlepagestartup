@@ -57,6 +57,7 @@ const topics = [
     "website-builder.widgets-to-logotypes",
     "website-builder.widgets-to-sliders",
     "ecommerce.products",
+    "rbac.subjects-to-ecommerce-module-stores",
     "ecommerce.stores",
     "ecommerce.stores-to-products",
     "ecommerce.attributes",
@@ -217,6 +218,7 @@ function articlePatch(detail: IPublicationDetail | { id: string }) {
     slug,
     title,
     subtitle,
+    variant,
     visibility,
     productId,
     productIds,
@@ -227,6 +229,7 @@ function articlePatch(detail: IPublicationDetail | { id: string }) {
     slug,
     title,
     subtitle,
+    variant,
     visibility,
     productId,
     productIds,
@@ -268,11 +271,19 @@ export function deletePublication(
   );
 }
 
-export function savePublicationWidget(
-  props: Parameters<typeof api.savePublicationWidget>[0],
+export function createPublicationWidget(
+  props: Parameters<typeof api.createPublicationWidget>[0],
 ) {
   return changeArticle(props, () =>
-    api.savePublicationWidget({ ...props, ...options() }),
+    api.createPublicationWidget({ ...props, ...options() }),
+  );
+}
+
+export function updatePublicationWidget(
+  props: Parameters<typeof api.updatePublicationWidget>[0],
+) {
+  return changeArticle(props, () =>
+    api.updatePublicationWidget({ ...props, ...options() }),
   );
 }
 

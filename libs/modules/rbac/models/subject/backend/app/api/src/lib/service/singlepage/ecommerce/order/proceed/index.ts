@@ -1,3 +1,4 @@
+import { DepositWallets } from "../../../../startup/billing/accounts/deposits";
 import { isDeepStrictEqual } from "node:util";
 import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import {
@@ -32,7 +33,7 @@ export type IExecuteProps = {
 
 type IExtendedEcommerceModuleOrder = IEcommerceModuleOrder & {
   checkoutAttributesByCurrency: IEcommerceOrderResult["ICheckoutAttributesByCurrencyResult"];
-} & IEcommerceOrderResult["IExtendedResult"];
+} & IEcommerceOrderResult["IFindByIdExtendedResult"];
 
 interface IOrderNotification {
   extendedEcommerceModuleOrder: IExtendedEcommerceModuleOrder;
@@ -49,10 +50,11 @@ interface ILifecycleProps {
     subjectId: string;
     ecommerceModuleOrderId: string;
   };
+  buyerSince?: Date;
   existingRolesIds?: string[];
   productsRolesIds?: string[];
   subjectsToRoles?: ISubjectsToRoles[];
-  permanentDigitalRoleIds?: Set<string>;
+  permanentProductRoleIds?: Set<string>;
   productRolesDigest?: string;
 }
 
@@ -136,6 +138,7 @@ export interface IConstructorProps {
     | "subjectsToEcommerceModuleOrders"
     | "subjectsToRoles"
     | "subjectsToBillingModuleWallets"
+    | "subjectsToBillingModuleTransactions"
     | "subjectsToIdentities"
   >;
   modules: Pick<
@@ -896,9 +899,12 @@ export class Service {
           "Conflict error. The confirmed external payment does not match the wallet deposit",
         );
       }
-      const owner =
-        await this.module.subjectsToBillingModuleWallets.forWallet(walletId);
-      if (owner?.subjectId !== props.subjectToEcommerceModuleOrder.subjectId) {
+      const owner = await new DepositWallets(
+        this.module.subjectsToBillingModuleWallets,
+        this.modules.billing,
+        this.modules.ecommerce.storesToBillingModuleWallets,
+      ).accepts(props.subjectToEcommerceModuleOrder.subjectId, walletId);
+      if (!owner) {
         throw new Error(
           "Conflict error. The deposit wallet no longer belongs to the order owner",
         );
@@ -1000,7 +1006,7 @@ export class Service {
       props.order.type === "history" &&
       props.order.status === "paid" &&
       props.extendedOrder.checkoutAttributesByCurrency.type === "one_off"
-        ? props.permanentDigitalRoleIds
+        ? props.permanentProductRoleIds
         : undefined;
     const newRolesIds = props.productsRolesIds?.filter(
       (productRoleId) =>
@@ -1105,15 +1111,30 @@ export class Service {
       ordersToBillingModulePaymentIntents,
     } = props.extendedOrder;
     const order = this.modules.ecommerce.order;
-    const ownsWallet = async (walletId: string) => {
-      const owner =
-        await this.module.subjectsToBillingModuleWallets.forWallet(walletId);
-      return owner?.subjectId === props.subjectToEcommerceModuleOrder.subjectId;
+    const acceptedByBuyer = async (transactionId: string) => {
+      const initiators =
+        await this.module.subjectsToBillingModuleTransactions.initiators([
+          transactionId,
+        ]);
+      const initiator = initiators.get(transactionId);
+      if (initiator) {
+        return initiator === props.subjectToEcommerceModuleOrder.subjectId;
+      }
+      // Historical payments and automatic renewals can have no manual actor.
+      // An ownership grant added after posting cannot claim a paid order.
+      const receipt = await this.modules.billing.transaction.findByIdReceipt({
+        id: transactionId,
+      });
+      return Boolean(
+        props.buyerSince &&
+        receipt?.walletPosting?.operationType === "checkout" &&
+        props.buyerSince <= new Date(receipt.createdAt),
+      );
     };
     if (checkoutAttributesByCurrency.type === "one_off") {
       return order.walletSettlement.hasPostedPurchase(
         props.order.id,
-        ownsWallet,
+        acceptedByBuyer,
       );
     }
     if (checkoutAttributesByCurrency.type !== "subscription") {
@@ -1137,7 +1158,7 @@ export class Service {
           payment?.terms.id === intent.id &&
           payment.terms.interval === checkoutAttributesByCurrency.interval &&
           typeof props.productRolesDigest === "string" &&
-          (await ownsWallet(payment.terms.payerWalletId))
+          (await acceptedByBuyer(payment.receiptId))
         ) {
           const confirmed = await order.paymentIntent.findById({
             id: intent.id,
@@ -1697,29 +1718,37 @@ export class Service {
     const productsRolesIds = paidRoles ?? [
       ...new Set(productRoles.map((link) => link.roleId).filter(Boolean)),
     ];
-    const digitalOneOffProducts = new Set(
+    const oneOffProducts = new Map(
       purchasedLines.flatMap((line) =>
-        line.product?.kind === "digital" && line.product.type === "one_off"
-          ? [line.productId]
+        line.product?.type === "one_off"
+          ? [[line.productId, line.product.kind] as const]
           : [],
       ),
     );
-    const permanentDigitalRoleIds = new Set(
-      productRoles.flatMap((link) =>
-        link.variant === "permanent" &&
-        digitalOneOffProducts.has(link.ecommerceModuleProductId)
-          ? [link.roleId]
-          : [],
-      ),
-    );
+    const permanentProductRoleIds = new Set<string>();
+    for (const link of productRoles) {
+      const productId = link.ecommerceModuleProductId;
+      if (
+        (link.variant === "publication" && oneOffProducts.has(productId)) ||
+        (link.variant === "permanent" &&
+          oneOffProducts.get(productId) === "digital")
+      ) {
+        permanentProductRoleIds.add(link.roleId);
+      }
+    }
     return {
       ...props,
+      buyerSince: ownership.find(
+        (link) =>
+          link.subjectId === props.subjectToEcommerceModuleOrder.subjectId &&
+          link.ecommerceModuleOrderId === props.order.id,
+      )?.createdAt,
       order: extendedOrder,
       extendedOrder,
       subjectsToRoles,
       existingRolesIds: subjectsToRoles.map((grant) => grant.roleId),
       productsRolesIds,
-      permanentDigitalRoleIds,
+      permanentProductRoleIds,
       productRolesDigest: productRolesDigest(productRoles),
     };
   }

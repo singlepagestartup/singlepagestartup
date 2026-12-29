@@ -8,6 +8,13 @@
       "when": 1792782650571,
       "tag": "0000_empty_whizzer",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151264468,
+      "tag": "0001_tearful_magus",
+      "breakpoints": true
     }
   ]
 }

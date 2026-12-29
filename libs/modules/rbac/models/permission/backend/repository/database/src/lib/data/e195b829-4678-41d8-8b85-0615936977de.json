@@ -1,0 +1,10 @@
+{
+  "id": "e195b829-4678-41d8-8b85-0615936977de",
+  "createdAt": "2026-12-27T19:34:40.805Z",
+  "updatedAt": "2026-12-27T19:34:40.805Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/[ecommerce.orders.id]/subscription-renewal/cancel",
+  "deletedAt": null
+}

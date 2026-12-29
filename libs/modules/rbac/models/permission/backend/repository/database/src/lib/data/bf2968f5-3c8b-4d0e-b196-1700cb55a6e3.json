@@ -1,0 +1,10 @@
+{
+  "id": "bf2968f5-3c8b-4d0e-b196-1700cb55a6e3",
+  "createdAt": "2026-12-27T22:05:32.437Z",
+  "updatedAt": "2026-12-29T14:43:52.685Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/payouts/confirm",
+  "deletedAt": "2026-12-29T14:43:52.685Z"
+}

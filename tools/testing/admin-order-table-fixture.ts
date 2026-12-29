@@ -10,7 +10,7 @@ export async function createAdminOrderTableFixture() {
     cache: "no-store" as const,
     headers: { "X-RBAC-SECRET-KEY": process.env.RBAC_SECRET_KEY },
   };
-  const creation = { params: { publicRead: false }, options };
+  const creation = { options };
   const byId = (id: string) => ({
     params: {
       filters: { and: [{ column: "id", method: "eq" as const, value: id }] },

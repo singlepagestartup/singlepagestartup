@@ -51,42 +51,28 @@ export function Component(props: IComponentPropsExtended) {
                     language={props.language}
                     key={subjectToIdentity.id}
                     isServer={props.isServer}
-                    variant="find"
-                    apiProps={{
-                      params: {
-                        filters: {
-                          and: [
-                            {
-                              column: "id",
-                              method: "eq",
-                              value: subjectToIdentity.identityId,
-                            },
-                          ],
-                        },
-                      },
-                    }}
+                    variant="find-by-id"
+                    id={subjectToIdentity.identityId}
                   >
-                    {({ data: identitities }) => {
-                      return identitities?.map((identity) => {
-                        return (
-                          <div
-                            key={identity.id}
-                            data-module="rbac"
-                            data-relation="subjects-to-identities"
-                            data-id={subjectToIdentity.id}
-                            data-variant={subjectToIdentity.variant}
-                            className="contents"
-                          >
-                            <Identity
-                              language={props.language}
-                              isServer={props.isServer}
-                              variant="default"
-                              data={identity}
-                            />
-                          </div>
-                        );
-                      });
-                    }}
+                    {({ data: identity }) =>
+                      identity ? (
+                        <div
+                          key={identity.id}
+                          data-module="rbac"
+                          data-relation="subjects-to-identities"
+                          data-id={subjectToIdentity.id}
+                          data-variant={subjectToIdentity.variant}
+                          className="contents"
+                        >
+                          <Identity
+                            language={props.language}
+                            isServer={props.isServer}
+                            variant="default"
+                            data={identity}
+                          />
+                        </div>
+                      ) : null
+                    }
                   </Identity>
                 );
               })}

@@ -21,6 +21,8 @@ describe("security summary configuration", () => {
   }) {
     return new Service({
       role: { find: jest.fn() },
+      permission: { resolveRootPermission: jest.fn() },
+      rolesToPermissions: { find: jest.fn() },
       subjectsToRoles: { find: jest.fn() },
       subjectsToIdentities: { find: jest.fn() },
       identity: { find: jest.fn() },

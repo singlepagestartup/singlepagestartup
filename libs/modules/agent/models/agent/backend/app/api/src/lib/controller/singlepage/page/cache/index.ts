@@ -78,7 +78,9 @@ export class Handler {
           if (technical) {
             parts = await this.fetchTechnicalPage(path, technical);
           } else {
-            await this.revalidatePage(pathname);
+            // A deployment forces the new release. Scheduled reads let Host
+            // reuse fresh entries and regenerate missing or expired paths.
+            if (!runId) await this.revalidatePage(pathname);
 
             const response = await this.fetchPage(path);
             if (response.body) {

@@ -71,6 +71,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -86,7 +92,8 @@
       "sourceSystemId": null,
       "metadata": {},
       "adminTitle": "thread example 1",
-      "slug": "thread-example-1"
+      "slug": "thread-example-1",
+      "deletedAt": null
     },
     {
       "id": "b3fd521c-dc85-452c-af9c-0c155bd2613c",
@@ -99,7 +106,8 @@
       "sourceSystemId": null,
       "metadata": {},
       "adminTitle": "thread example 2",
-      "slug": "thread-example-2"
+      "slug": "thread-example-2",
+      "deletedAt": null
     },
     {
       "id": "0c3fc9db-ede4-4858-a157-68e0bc2aefb0",
@@ -112,7 +120,8 @@
       "sourceSystemId": null,
       "metadata": {},
       "adminTitle": "thread example 3",
-      "slug": "thread-example-3"
+      "slug": "thread-example-3",
+      "deletedAt": null
     }
   ]
 }

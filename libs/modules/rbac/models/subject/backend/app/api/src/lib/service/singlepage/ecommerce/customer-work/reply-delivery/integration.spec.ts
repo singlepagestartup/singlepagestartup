@@ -76,8 +76,8 @@ async function conversation() {
     expectedRevision: opened.revision,
     operationKey: randomUUID(),
   });
-  await social.chatsToCrmModuleTasks.create({
-    data: { chatId: chat.id, crmModuleTaskId: task.id },
+  await social.threadsToCrmModuleTasks.create({
+    data: { threadId: thread.id, crmModuleTaskId: task.id },
   });
   const { event } = await crm.task.resumeCustomerWork({
     ...scope,
@@ -318,10 +318,8 @@ it("saves one clarification, waits for the buyer and leaves the earlier preview 
               withOrderLock: async (_id: string, run: () => Promise<unknown>) =>
                 run(),
             },
-            repository: {
-              patchFulfillment: async (_id: string, patch: unknown) => {
-                payments.push(patch);
-              },
+            patchFulfillment: async (_id: string, patch: unknown) => {
+              payments.push(patch);
             },
           },
         },

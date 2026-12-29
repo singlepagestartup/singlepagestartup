@@ -1,12 +1,14 @@
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { randomUUID } from "node:crypto";
+import { removeFixtureWalletPayments } from "../../../../../../../../../../../../../../tools/testing/wallet-payment-fixture";
 import { AccountOverview } from "../../../startup/billing/accounts/overview";
 import { WorkRate } from "../../../startup/billing/work-rate";
 import { inArray, eq, and } from "drizzle-orm";
 import type { TTaskEventKind } from "@sps/crm/relations/tasks-to-stages/sdk/model";
-import { signJwt } from "@sps/backend-utils";
-import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { Service as OrderPayments } from "../../../startup/ecommerce-module/order/id/payment/find";
+import { Service as StoreOrderPayments } from "../../../startup/ecommerce-module/store/id/order/id/payment/find";
+import { KV_PROVIDER } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
@@ -157,6 +159,7 @@ async function deleteTaskTransactions(taskIds: string[]) {
       .from(Settlements)
       .where(inArray(Settlements.targetTransactionId, ids));
     const allIds = [...new Set([...ids, ...movements.map(({ id }) => id)])];
+    await removeFixtureWalletPayments(db, allIds, [currencyId]);
     await db
       .delete(Settlements)
       .where(inArray(Settlements.sourceTransactionId, allIds));
@@ -168,7 +171,7 @@ async function deleteTaskTransactions(taskIds: string[]) {
 type Reservation = Omit<
   Parameters<typeof service.workLedger.reserve>[0],
   "executionId" | "eventId"
-> & { eventId?: string };
+> & { taskId: string; eventId?: string };
 const executionsByKey = new Map<
   string,
   Promise<{ eventId: string; executionId: string }>
@@ -197,11 +200,15 @@ async function addParticipants(
   });
 }
 
+function fixtureExecutor(terms: Reservation) {
+  const id = terms.workFunding?.provider?.subjectId ?? terms.recipientId;
+  if (!id) throw new Error("Missing executor for a synthetic reservation");
+  return id;
+}
 const fixtureIdentityIds: string[] = [];
 async function fixtureBinding(terms: Reservation) {
   const db = consistencyContext.getStore()?.database ?? getDrizzle({});
-  const executorId =
-    terms.workFunding?.provider?.subjectId ?? terms.recipientId;
+  const executorId = fixtureExecutor(terms);
   await db
     .update(Subject)
     .set({ variant: "agent" })
@@ -346,11 +353,7 @@ async function createFixtureExecution(terms: Reservation) {
     crmModuleTaskStageId: stage.id,
     crmModuleTaskStageEventId: eventId,
   });
-  await addParticipants(
-    execution.id,
-    terms.actorId,
-    terms.workFunding?.provider?.subjectId ?? terms.recipientId,
-  );
+  await addParticipants(execution.id, terms.actorId, fixtureExecutor(terms));
   return { eventId, executionId: execution.id };
 }
 
@@ -436,8 +439,14 @@ async function saveHistoricalReservation(
     storeId: terms.storeId,
     data: {
       subjectId: terms.actorId,
-      senderId: terms.senderId,
-      recipientId: terms.recipientId,
+      senderId:
+        funding.assignmentId && funding.payer === "store-owner"
+          ? null
+          : terms.senderId,
+      recipientId:
+        funding.assignmentId && funding.payer === "customer"
+          ? null
+          : terms.recipientId,
       providerSubjectId: funding.provider?.subjectId,
       transactionId: receipt.id,
       operationKey: terms.operationKey,
@@ -491,7 +500,7 @@ async function openTestWallet(subjectId: string, amount?: string) {
       subjectId,
     );
   const { wallet, walletsToCurrencies } = service.modules.billing;
-  await wallet.updateCurrencyPolicy(walletId, "single", [currencyId]);
+  await wallet.updateCurrencyPolicy(walletId, [currencyId]);
   if (amount) {
     await walletsToCurrencies.applyDelta(walletId, currencyId, amount);
   }
@@ -1087,12 +1096,7 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
       const usd = await createCurrency("USD", 8);
       const rub = await createCurrency("RUB", 2);
       const createWallet = (ids: string[]) =>
-        billing.wallet.create({
-          data: {
-            currencyMode: ids.length === 1 ? "single" : "multi",
-            allowedCurrencyIds: ids,
-          },
-        });
+        billing.wallet.createWithCurrencies(ids);
       const buyer = await createWallet([rub.id, usd.id]);
       const bankWallet = await createWallet([rub.id, usd.id]);
       const storeWallet = await createWallet([usd.id]);
@@ -1345,9 +1349,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
       const secondExecutorId = randomUUID();
       await db.insert(Subject).values({ id: secondExecutorId });
       const wallet = async (subjectId: string) => {
-        const { id } = await billing.wallet.create({
-          data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
-        });
+        const { id } = await billing.wallet.createWithCurrencies([currency.id]);
         await service.module.subjectsToBillingModuleWallets.create({
           data: {
             subjectId,
@@ -1915,9 +1917,7 @@ it("settles the measured expense beyond the estimate once without spending anoth
       minorUnitDigits: 8,
     });
     for (const account of [storeWallet, agentWallet]) {
-      await billing.wallet.updateCurrencyPolicy(account.id, "single", [
-        currencyId,
-      ]);
+      await billing.wallet.updateCurrencyPolicy(account.id, [currencyId]);
     }
     const credit = (amount: string) =>
       billing.transaction.creditExternal({
@@ -2020,6 +2020,11 @@ it("settles the measured expense beyond the estimate once without spending anoth
       .select({ id: Denominations.transactionId })
       .from(Denominations)
       .where(eq(Denominations.currencyId, currencyId));
+    await removeFixtureWalletPayments(
+      db,
+      (await transactionIds).map(({ id }) => id),
+      [currencyId],
+    );
     await db
       .delete(ExecutionTransactions)
       .where(
@@ -2069,7 +2074,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         .values([{}, {}])
         .returning();
       for (const wallet of [opening, next]) {
-        await wallets.updateCurrencyPolicy(wallet.id, "single", [currencyId]);
+        await wallets.updateCurrencyPolicy(wallet.id, [currencyId]);
         await owners.create({
           data: {
             billingModuleWalletId: wallet.id,
@@ -2111,7 +2116,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         .values({ title: "Other", symbol: "O", slug: randomUUID() })
         .returning();
       await expect(
-        wallets.updateCurrencyPolicy(providerWalletId, "single", [other.id]),
+        wallets.updateCurrencyPolicy(providerWalletId, [other.id]),
       ).rejects.toThrow("open obligation");
       await expect(
         ledger.settle({
@@ -2218,25 +2223,12 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
           variant: "owner",
         },
       });
-      async function session(subjectId: string) {
-        const identity = await service.module.identity.create({
-          data: { email: randomUUID() + "@example.test" },
-        });
-        await service.module.subjectsToIdentities.create({
-          data: { subjectId, identityId: identity.id },
-        });
-        return signJwt(
-          { subjectId, type: "access", lifetimeInSeconds: 300 },
-          RBAC_JWT_SECRET!,
-        );
-      }
-      const command = { operation: "orderPayments", orderId } as const;
-      const accounts = service.walletAccounts;
-      const sellerHistory = await accounts.execute(
-        senderId,
-        await session(senderId),
-        { ...command, storeId },
-      );
+      const seller = new StoreOrderPayments(service);
+      const buyer = new OrderPayments(service);
+      const sellerHistory = await seller.execute(senderId, {
+        orderId,
+        storeId,
+      });
       const [invoicePayment] =
         await billing.paymentIntent.module.invoicesToTransactions.find({
           params: {
@@ -2267,20 +2259,15 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
           }),
         ]),
       );
-      const buyerToken = await session(recipientId);
-      expect(await accounts.execute(recipientId, buyerToken, command)).toEqual([
+      expect(await buyer.execute(recipientId, { orderId })).toEqual([
         purchaseRow,
       ]);
       await expect(
-        accounts.execute(recipientId, buyerToken, { ...command, storeId }),
+        seller.execute(recipientId, { orderId, storeId }),
       ).rejects.toThrow("Store ownership required");
       await expect(
-        accounts.execute(
-          providerSubjectId,
-          await session(providerSubjectId),
-          command,
-        ),
-      ).rejects.toThrow("Purchase is unavailable");
+        buyer.execute(providerSubjectId, { orderId }),
+      ).rejects.toThrow(/Purchase .*unavailable/);
       throw complete;
     }),
   ).rejects.toBe(complete);

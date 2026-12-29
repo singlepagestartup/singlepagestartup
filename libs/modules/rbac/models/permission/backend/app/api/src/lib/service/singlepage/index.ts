@@ -1,10 +1,15 @@
+import type { Repository } from "../../repository";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
-import { UUID_VALUE_REGEX, normalizeRoutePath } from "@sps/shared-utils";
+import {
+  UUID_VALUE_REGEX,
+  normalizeRoutePath,
+  privateRecordResource,
+} from "@sps/shared-utils";
 import { match } from "path-to-regexp";
 import { type IModel as IPermissionsToBillingModuleCurrencies } from "@sps/rbac/relations/permissions-to-billing-module-currencies/sdk/model";
 export type IResolveByRouteProps = {
@@ -26,6 +31,39 @@ export type IResolveByRouteResult = {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  // Archived restrictions prevent a permission from silently becoming public.
+  restrictionHistory(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
+  storedReads(paths: string[]) {
+    return this.repository.storedReads(paths);
+  }
+
+  declare repository: Repository;
+
+  lockForGrantRemoval(permissionId: string) {
+    return this.repository.lockForGrantRemoval(permissionId);
+  }
+  async ensureRecordReads(paths: readonly string[], lock = false) {
+    const distinct = [...new Set(paths)].sort();
+    if (!distinct.length) return [];
+    await this.repository.insertMissing(
+      distinct.map((path) => ({ type: "HTTP", method: "GET", path })),
+    );
+    if (!lock) return [];
+    const rows = await this.repository.lockReads(distinct);
+    if (rows.length !== distinct.length)
+      throw new Error(
+        "Conflict error. Record permission was removed during grant",
+      );
+    return rows;
+  }
+
+  removeRecordPermissions(paths: readonly string[]) {
+    return this.repository.deleteReads(paths);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -116,6 +154,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     type: string;
     matchesTemplate: (path: string) => boolean;
     uuidPath?: string;
+    privateResource?: string;
   }) {
     const { method, type, matchesTemplate, uuidPath } = props;
     const permissions = await this.getTemplatePermissions({ method, type });
@@ -124,6 +163,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         permission.type === type &&
         permission.method.toUpperCase() === method.toUpperCase() &&
         permission.path.includes("[") &&
+        (!props.privateResource ||
+          permission.path.startsWith(props.privateResource + "/")) &&
         matchesTemplate(permission.path),
     );
     if (template) {
@@ -139,6 +180,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         return uuid;
       }
     }
+    // Broad grants cannot authorize a lifecycle operation.
+    // Root permissions are resolved independently.
+    if (props.privateResource) return undefined;
     return this.findExactPermission({ path: "*", method, type });
   }
 
@@ -154,6 +198,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         );
       },
       uuidPath: `${collection}/:uuid`,
+      privateResource: privateRecordResource(collection),
     });
   }
 
@@ -161,9 +206,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     path: string;
     method: string;
     type: string;
+    deleted?: "only";
   }) {
     const permissions = await this.find({
       params: {
+        deleted: props.deleted,
         filters: {
           and: [
             { column: "type", method: "eq", value: props.type },
@@ -210,6 +257,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       method,
       type,
       matchesTemplate: (path) => this.matchTemplate(path, route),
+      privateResource: privateRecordResource(route),
       uuidPath: uuidPath === route ? undefined : uuidPath,
     });
   }
@@ -236,11 +284,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
     }
     if (!literalMask && !matchedPermission && !props.exactOnly) {
-      matchedPermission = await this.findRoutePermission({
-        route: path,
+      // A revoked exact grant must still mask a wider public template.
+      const revoked = await this.findExactPermission({
+        path,
         method,
         type,
+        deleted: "only",
       });
+      if (!revoked) {
+        matchedPermission = await this.findRoutePermission({
+          route: path,
+          method,
+          type,
+        });
+      }
     }
     const rootPermission = await this.resolveRootPermission(type);
 

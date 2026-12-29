@@ -1,3 +1,4 @@
+import { purgeFixture, purgePrivateFileFixture } from "./purge-fixture";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
@@ -24,7 +25,11 @@ import type { configureSubjectRecordAccess } from "@sps/rbac/models/subject/back
 import { Table as SubjectAction } from "@sps/rbac/relations/subjects-to-actions/backend/repository/database";
 import { Table as SubjectWallet } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 import { Table as SubjectOrder } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/repository/database";
-import { consistencyContext } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  DatabaseRepository,
+  type IRepository,
+} from "@sps/shared-backend-api";
 import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 
 type SubjectService = ReturnType<typeof configureSubjectRecordAccess>;
@@ -40,6 +45,21 @@ function by(column: string, value: string) {
   };
 }
 
+// Disposable rows only. A normal delete hides a row and keeps its FK links.
+export async function purgeFixtureRecord(
+  service: { repository: IRepository },
+  id: string,
+) {
+  const db = consistencyContext.getStore()?.database;
+  const { repository } = service;
+  if (!db || !(repository instanceof DatabaseRepository)) {
+    throw new Error("Browser fixture cleanup requires a database transaction");
+  }
+  await purgeFixture(repository, id);
+  if (await db.$count(repository.Table, eq(repository.Table.id, id)))
+    throw new Error(`Test record ${id} remains`);
+}
+
 export async function cleanAccount(
   subjects: SubjectService,
   account: IFixtureAccount,
@@ -52,31 +72,25 @@ export async function cleanAccount(
   ]) {
     for (const grant of await role.find(by("slug", slug))) {
       const links = await rolesToPermissions.find(by("roleId", grant.id));
-      await role.delete({ id: grant.id });
+      await purgeFixtureRecord(role, grant.id);
       for (const { permissionId } of links) {
         const row = await permission.findById({ id: permissionId });
         const remaining = await rolesToPermissions.find(
           by("permissionId", permissionId),
         );
         if (row?.path.includes(account.id) && !remaining.length) {
-          await permission.delete({ id: permissionId });
+          await purgeFixtureRecord(permission, permissionId);
         }
       }
     }
   }
   const { profile } = subjects.modules.social;
   for (const row of await profile.find(by("slug", `subject-${account.id}`))) {
-    await profile.delete({ id: row.id });
+    await purgeFixtureRecord(profile, row.id);
   }
-  if (await subjects.findById({ id: account.id })) {
-    await subjects.delete({ id: account.id });
-  }
-  if (
-    account.identityId &&
-    (await identity.findById({ id: account.identityId }))
-  ) {
-    await identity.delete({ id: account.identityId });
-  }
+  await purgeFixtureRecord(subjects, account.id);
+  if (account.identityId)
+    await purgeFixtureRecord(identity, account.identityId);
 }
 
 export async function cleanPurchase(subjects: SubjectService, buyerId: string) {
@@ -154,8 +168,21 @@ export async function cleanPurchase(subjects: SubjectService, buyerId: string) {
       .select({ id: ChannelMessage.messageId })
       .from(ChannelMessage)
       .innerJoin(Channel, eq(Channel.id, ChannelMessage.channelId))
+      .innerJoin(Message, eq(Message.id, ChannelMessage.messageId))
       .where(
         or(
+          // Dummy checkout also schedules checks without a delivery key.
+          // Match both endpoints of this run, including consumed observers.
+          and(
+            eq(Channel.slug, "observer"),
+            sql`strpos(${Message.payload}, ${`/api/rbac/subjects/${buyerId}/check"`}) > 0`,
+            or(
+              ...orderIds.map(
+                (id) =>
+                  sql`strpos(${Message.payload}, ${`/api/ecommerce/orders/${id}`}) > 0`,
+              ),
+            ),
+          ),
           and(
             eq(Channel.slug, "notification-delivery"),
             inArray(ChannelMessage.deliveryKey, notificationIds),
@@ -202,7 +229,7 @@ export async function cleanPurchase(subjects: SubjectService, buyerId: string) {
       ),
     );
     for (const receipt of receipts) {
-      await subjects.modules.fileStorage.file.privateContent.delete(receipt);
+      await purgePrivateFileFixture(subjects.modules.fileStorage.file, receipt);
     }
   }
   return orderIds;

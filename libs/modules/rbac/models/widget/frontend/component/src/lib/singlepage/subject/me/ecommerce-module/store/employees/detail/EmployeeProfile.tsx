@@ -4,7 +4,7 @@ import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
-  ICrmWorkspaceEmployeeProfile,
+  IStoreEmployeeProfile,
   IModel as ISubject,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Select } from "@sps/ui-adapter";
@@ -105,20 +105,17 @@ function EmployeeTasks({
 }: IEmployeeProfileProps) {
   const ru = language === "ru";
   const [cursors, setCursors] = useState<string[]>([]);
-  const tasks = subjectApi.crmWorkspace.useTasks(
-    {
-      id: actor.id,
-      params: {
-        storeId,
-        assigneeId: subjectId,
-        limit: 20,
-        current: true,
-        includeStageNames: true,
-        cursor: cursors.at(-1),
-      },
+  const tasks = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskFind({
+    id: actor.id,
+    ecommerceModuleStoreId: storeId,
+    params: {
+      assigneeId: subjectId,
+      limit: 20,
+      current: true,
+      includeStageNames: true,
+      cursor: cursors.at(-1),
     },
-    true,
-  );
+  });
   const denied = hasStatus(tasks.error, 401, 403);
   const data = denied ? undefined : tasks.data;
 
@@ -195,7 +192,7 @@ interface IEmployeePayoutProps extends Pick<
   IEmployeeProfileProps,
   "actor" | "subjectId" | "storeId" | "language"
 > {
-  payout: NonNullable<ICrmWorkspaceEmployeeProfile["workPayout"]>;
+  payout: NonNullable<IStoreEmployeeProfile["workPayout"]>;
 }
 
 function EmployeePayout({
@@ -209,7 +206,8 @@ function EmployeePayout({
   const { wallets, selectedWalletId } = payout;
   const [choice, setChoice] = useState("");
   const [error, setError] = useState(false);
-  const command = subjectApi.crmWorkspace.useCommand(actor.id);
+  const workWallet =
+    subjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate({});
   const current = wallets.find(({ id }) => id === selectedWalletId);
   const walletId =
     wallets.find(({ id }) => id === choice)?.id ??
@@ -219,9 +217,13 @@ function EmployeePayout({
   async function save() {
     setError(false);
     try {
-      await command.mutateAsync({
-        kind: "set-employee-work-wallet",
-        employee: { storeId, subjectId, ...(walletId && { walletId }) },
+      await workWallet.mutateAsync({
+        id: actor.id,
+        data: {
+          storeId,
+          subjectId,
+          ...(walletId && { walletId }),
+        },
       });
       setChoice("");
     } catch {
@@ -249,7 +251,7 @@ function EmployeePayout({
             ui="shadcn"
             aria-label={ru ? "Счёт исполнителя в USD" : "Employee USD account"}
             value={walletId ?? ""}
-            disabled={command.isPending}
+            disabled={workWallet.isPending}
             options={wallets.map(({ id, title }) => ({
               value: id,
               label: title,
@@ -278,7 +280,7 @@ function EmployeePayout({
         type="button"
         className="w-fit"
         disabled={
-          command.isPending ||
+          workWallet.isPending ||
           Boolean(wallets.length && (!walletId || walletId === current?.id))
         }
         onClick={() => void save()}
@@ -303,9 +305,10 @@ function EmployeePayout({
 }
 
 export function EmployeeProfile(props: IEmployeeProfileProps) {
-  const profile = subjectApi.crmWorkspace.useEmployee({
+  const profile = subjectApi.ecommerceModuleStoreFindByIdEmployeeFindById({
     id: props.actor.id,
-    params: { storeId: props.storeId, subjectId: props.subjectId },
+    ecommerceModuleStoreId: props.storeId,
+    employeeSubjectId: props.subjectId,
   });
   return (
     <EmployeeProfileView
@@ -321,13 +324,22 @@ export function EmployeeProfile(props: IEmployeeProfileProps) {
 }
 
 interface IEmployeeProfileViewProps extends IEmployeeProfileProps {
-  profile: ReturnType<typeof subjectApi.crmWorkspace.useEmployee>;
+  profile: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdEmployeeFindById
+  >;
 }
 
 function EmployeeProfileView(props: IEmployeeProfileViewProps) {
   const { actor, subjectId, storeId, language, profile } = props;
   const ru = language === "ru";
-  const command = subjectApi.crmWorkspace.useCommand(actor.id);
+  const chat =
+    subjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen(
+      {},
+    );
+  const thread =
+    subjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate(
+      {},
+    );
   const [error, setError] = useState("");
   const searchParams = useSearchParams();
   const threadRequest = useRef<{ title: string; key: string } | null>(null);
@@ -356,10 +368,7 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
   async function openChat() {
     setError("");
     try {
-      await command.mutateAsync({
-        kind: "open-employee-chat",
-        employee: { storeId, subjectId },
-      });
+      await chat.mutateAsync({ id: actor.id, data: { storeId, subjectId } });
     } catch {
       setError(
         ru
@@ -384,9 +393,9 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
     if (threadRequest.current?.title !== title) {
       threadRequest.current = { title, key: crypto.randomUUID() };
     }
-    const result = await command.mutateAsync({
-      kind: "create-employee-thread",
-      employee: {
+    const result = await thread.mutateAsync({
+      id: actor.id,
+      data: {
         storeId,
         subjectId,
         title,
@@ -465,14 +474,14 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
               threadListLimit={training.threads?.length}
               getThreadHref={getThreadHref}
               onCreateThread={createThread}
-              isCreatingThread={command.isPending}
+              isCreatingThread={thread.isPending}
             />
           ) : (
             <div className="grid justify-items-start gap-2">
               <button
                 type="button"
                 className={primaryClass}
-                disabled={command.isPending}
+                disabled={chat.isPending}
                 onClick={() => void openChat()}
               >
                 <MessageSquare aria-hidden="true" className="size-4" />

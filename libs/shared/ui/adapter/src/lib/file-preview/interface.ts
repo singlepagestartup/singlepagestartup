@@ -18,7 +18,7 @@ export interface IFilePreviewProps {
   /** A client reader for stored text; mounted only while the dialog is open. */
   textContent?: ReactNode;
   onDownload?: (signal?: AbortSignal, maxBytes?: number) => Promise<Blob>;
-  layout?: "card" | "row" | "message" | "rail" | "gallery";
+  layout?: "card" | "row" | "message" | "rail" | "gallery" | "inline";
   showDownload?: boolean;
   availability?: "preview" | "download-only" | "unavailable";
   className?: string;

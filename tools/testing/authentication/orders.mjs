@@ -4,7 +4,7 @@ import { steps } from "./steps.mjs";
 import { checkOwnedOrder } from "./checkout.mjs";
 
 export async function addItem(page, rub = "178.27") {
-  const offer = steps.offer();
+  const offer = await steps.offer(page);
   const href = await steps.addDeposit(page, offer, rub);
   expect(href).toBeTruthy();
   const selected = { ...offer, href, rub };
@@ -78,8 +78,8 @@ async function receipt(page, id, order) {
 }
 
 export async function pay(page, id, email, selected) {
-  const title = "Счёт покупателя";
-  await steps.openWallet(page, title, selected.bank);
+  const title = "Основной счёт";
+  expect(await steps.openWallet(page, title, selected.bank)).toBe(1);
   const cart = await checkCart(page, selected);
   const comment = "Личный заказ " + randomUUID();
   const article = await steps.checkout(page, cart, { title, email, comment });

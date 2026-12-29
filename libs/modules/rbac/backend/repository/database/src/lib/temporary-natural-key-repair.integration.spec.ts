@@ -483,6 +483,19 @@ describe("Given: duplicate Telegram chats, profiles, and threads", () => {
 
     try {
       await insertTelegramDuplicates(context);
+      const members = quoteIdentifier(context.telegramTables.profilesToChats);
+      await context.sql.unsafe(
+        `ALTER TABLE ${members} ADD deleted_at timestamptz`,
+      );
+      const archivedId = randomUUID();
+      await context.sql.unsafe(
+        `
+        INSERT INTO ${members} (id, created_at, updated_at, variant, pe_id, ct_id, deleted_at)
+        SELECT $1, '2025-01-01', '2025-01-01', 'invited', pe_id, ct_id, '2025-01-02'
+        FROM ${members} WHERE id = '20000000-0000-0000-0000-000000000111'
+      `,
+        [archivedId],
+      );
 
       const checked = await repairTelegramNaturalKeys({
         mode: "check",
@@ -528,6 +541,18 @@ describe("Given: duplicate Telegram chats, profiles, and threads", () => {
         "20000000-0000-0000-0000-000000000034",
       ]);
       expect(applied.changes.threadsDeleted).toBe(2);
+      const memberships = await context.sql.unsafe<
+        { id: string; archived: boolean }[]
+      >(`
+        SELECT id, deleted_at IS NOT NULL AS archived FROM ${members}
+        WHERE pe_id = '20000000-0000-0000-0000-000000000022'
+          AND ct_id = '20000000-0000-0000-0000-000000000012'
+        ORDER BY created_at
+      `);
+      expect(memberships).toEqual([
+        { id: archivedId, archived: true },
+        { id: "20000000-0000-0000-0000-000000000112", archived: false },
+      ]);
 
       const [topicMessage] = await context.sql.unsafe<
         { td_id: string; me_id: string }[]

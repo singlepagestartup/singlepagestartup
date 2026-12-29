@@ -1,4 +1,7 @@
-import { registerRecordRoute } from "@sps/shared-backend-api";
+import {
+  registerRecordRoute,
+  createConsistencyRuntime,
+} from "@sps/shared-backend-api";
 import { RBAC_PUBLIC_CONTEXT_KEY } from "@sps/shared-utils";
 import { Hono } from "hono";
 import { Middleware } from "./index";
@@ -17,6 +20,56 @@ function app() {
   return app;
 }
 beforeEach(() => jest.resetAllMocks());
+it("reuses only the guest asset permission for this method while delivery is current", async () => {
+  const server = new Hono();
+  const path = "/public/file-storage/static/test.webp";
+  const status = { epoch: "version-1", cursor: "0", degraded: false };
+  const runtime = createConsistencyRuntime({
+    publicReads: true,
+    verifyAuthorization: async () => {},
+    cache: { get: jest.fn(), set: jest.fn(), delByPrefix: jest.fn() },
+    store: {
+      sql: { listen: async () => ({ unlisten: jest.fn() }) },
+      status: async () => status,
+      events: async () => [],
+      dispatch: async () => 0,
+    } as any,
+  });
+  server.use(runtime.middleware());
+  server.use(new Middleware().init());
+  server.get(path, (c) => c.text("file"));
+  const authorize = jest.mocked(
+    rbacModuleSubjectApi.authenticationIsAuthorized,
+  );
+  authorize
+    .mockResolvedValueOnce({ ok: true, public: true })
+    .mockRejectedValue(new Error("Forbidden error. Denied"));
+  const stop = runtime.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((await server.request(path)).status).toBe(200);
+    expect((await server.request(path)).status).toBe(200);
+    expect(authorize).toHaveBeenCalledTimes(1);
+    expect((await server.request(path, { method: "HEAD" })).status).toBe(403);
+    const bypassHeaders: Record<string, string>[] = [
+      { Authorization: "Bearer user" },
+      { Cookie: "session=user" },
+      { "Cache-Control": "no-store" },
+    ];
+    for (const headers of bypassHeaders) {
+      expect((await server.request(path, { headers })).status).toBe(403);
+    }
+    status.degraded = true;
+    await runtime.tick();
+    expect((await server.request(path)).status).toBe(403);
+    status.degraded = false;
+    status.epoch = "version-2";
+    await runtime.tick();
+    expect((await server.request(path)).status).toBe(403);
+  } finally {
+    stop();
+  }
+});
 it.each([
   ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", true],
   ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", false],
@@ -157,14 +210,21 @@ it.each(["missing", "%0A", "%0D", "%E2%80%A8", "%E2%80%A9"])(
   },
 );
 
-it("rejects a missing decision even when the SDK returns without an exception", async () => {
-  jest
-    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
-    .mockResolvedValue(undefined);
-  const result = await app().request("/api/private/undecided");
-  expect(result.status).toBe(403);
-  expect(result.headers.get("Cache-Control")).toBe("private, no-store");
-});
+it.each([undefined, { ok: true }, { ok: true, public: "false" }])(
+  "rejects an incomplete authorization decision %p",
+  async (decision) => {
+    jest
+      .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
+      .mockResolvedValue(
+        decision as Awaited<
+          ReturnType<typeof rbacModuleSubjectApi.authenticationIsAuthorized>
+        >,
+      );
+    const result = await app().request("/api/private/undecided");
+    expect(result.status).toBe(403);
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  },
+);
 it("returns not-found after authorization allows an unknown private path", async () => {
   jest
     .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
@@ -256,13 +316,25 @@ it.each([
   ["GET", subject + "/file-storage-module/files/" + recordId + "/content"],
   ["HEAD", subject + "/file-storage-module/files/" + recordId + "/content"],
   ["POST", subject + "/blog-module/articles"],
-  ["GET", subject + "/crm-module/workspace/orders"],
-  ["POST", subject + "/crm-module/workspace/command"],
+  ["GET", subject + "/ecommerce-module/stores/" + recordId + "/orders"],
+  [
+    "POST",
+    subject +
+      "/ecommerce-module/stores/22222222-2222-4222-8222-222222222222/employees",
+  ],
   ["GET", "/api/host/pages/find-by-url"],
   ["GET", "/api/host/pages/content"],
   ["POST", "/api/host/pages/seo-preview"],
   ["POST", "/api/host/pages/seo-preview/page"],
-  ["POST", "/api/host/pages/indexing"],
+  ["POST", "/api/host/pages/indexing/check"],
+  ["POST", "/api/host/pages/indexing/scan"],
+  ["POST", "/api/host/pages/indexing/pages"],
+  ["POST", "/api/host/pages/indexing/submit"],
+  ["GET", "/api/rbac/subjects/diagnostics/events"],
+  ["GET", "/api/rbac/subjects/diagnostics/events/" + recordId],
+  ["GET", "/api/rbac/subjects/diagnostics/summary"],
+  ["HEAD", "/api/rbac/subjects/diagnostics/events"],
+  ["POST", "/api/agent/agents/diagnostics-purge-expired"],
 ])(
   "requires permission for %s %s before the controller runs",
   async (method, route) => {
@@ -279,7 +351,8 @@ it.each([
 
     authorize
       .mockRejectedValueOnce(new Error("Forbidden error. Denied"))
-      .mockResolvedValueOnce({ ok: true, public: false });
+      .mockResolvedValueOnce({ ok: true, public: false })
+      .mockRejectedValueOnce(new Error("Forbidden error. Access revoked"));
     const request = () => apiApp.request(route, { method });
 
     const denied = await request();
@@ -287,7 +360,10 @@ it.each([
     expect(denied.headers.get("Cache-Control")).toBe("private, no-store");
     expect(controller).not.toHaveBeenCalled();
     expect((await request()).status).toBe(200);
-    expect(authorize).toHaveBeenCalledTimes(2);
+    const revoked = await request();
+    expect(revoked.status).toBe(403);
+    expect(revoked.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(authorize).toHaveBeenCalledTimes(3);
     expect(authorize).toHaveBeenLastCalledWith(
       expect.objectContaining({
         params: { permission: { route, method, type: "HTTP" } },

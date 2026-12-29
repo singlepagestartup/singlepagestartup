@@ -8,10 +8,20 @@ import {
   API_MAX_REQUEST_BODY_BYTES,
   API_SECRET_STRENGTH,
   API_SERVICE_PORT,
+  HOST_SERVICE_REVALIDATION_SECRET,
   assessSecrets,
   formatSecretAssessment,
   isFatalSecretAssessment,
 } from "@sps/shared-utils";
+
+if (
+  !HOST_SERVICE_REVALIDATION_SECRET ||
+  /\s|^X{64}$/.test(HOST_SERVICE_REVALIDATION_SECRET)
+) {
+  throw new Error(
+    "Set HOST_SERVICE_REVALIDATION_SECRET to the same nonempty value without whitespace on API and Host.",
+  );
+}
 
 const secretFindings = assessSecrets(process.env).filter(
   (assessment) => assessment.verdict !== "ok",

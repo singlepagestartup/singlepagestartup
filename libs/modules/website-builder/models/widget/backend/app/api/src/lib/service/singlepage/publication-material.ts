@@ -1,40 +1,71 @@
 import {
   publicationMaterialLimits as limits,
   publicationMaterialFileIds,
-} from "@sps/shared-utils";
-import type { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service";
-import {
   type IPublicationMaterial,
   type IPublicationMaterialButton,
   type IPublicationMaterialItem,
 } from "@sps/website-builder/models/widget/sdk/model";
-import {
-  Button,
-  ButtonsArray,
-  Feature,
-  Logotype,
-  Slide,
-  Slider,
-  widgetSliders,
-  widgetFeatures,
-  widgetButtons,
-  widgetFiles,
-  widgetLogotypes,
-  sliderSlides,
-  slideButtons,
-  slideFiles,
-  featureButtons,
-  featureFiles,
-  arrayButtons,
-  buttonFiles,
-  logotypeFiles,
-  recordRoutes,
-  type PublicationMaterialRepository,
-  type TMaterialTable,
-  type TRelationTable,
-  type IRelation,
-  type ILink,
-} from "../../repository/publication-material";
+import type { createServices } from "@sps/website-builder/backend/app/api/src/lib/services";
+import type { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service";
+
+import { route as buttonRoute } from "@sps/website-builder/models/button/sdk/model";
+import { route as buttonsArrayRoute } from "@sps/website-builder/models/buttons-array/sdk/model";
+import { route as featureRoute } from "@sps/website-builder/models/feature/sdk/model";
+import { route as logotypeRoute } from "@sps/website-builder/models/logotype/sdk/model";
+import { route as slideRoute } from "@sps/website-builder/models/slide/sdk/model";
+import { route as sliderRoute } from "@sps/website-builder/models/slider/sdk/model";
+import { route as buttonsArraysToButtonsRoute } from "@sps/website-builder/relations/buttons-arrays-to-buttons/sdk/model";
+import { route as buttonsToFilesRoute } from "@sps/website-builder/relations/buttons-to-file-storage-module-files/sdk/model";
+import { route as featuresToButtonsArraysRoute } from "@sps/website-builder/relations/features-to-buttons-arrays/sdk/model";
+import { route as featuresToFilesRoute } from "@sps/website-builder/relations/features-to-file-storage-module-files/sdk/model";
+import { route as logotypesToFilesRoute } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/sdk/model";
+import { route as slidersToSlidesRoute } from "@sps/website-builder/relations/sliders-to-slides/sdk/model";
+import { route as slidesToButtonsArraysRoute } from "@sps/website-builder/relations/slides-to-buttons-arrays/sdk/model";
+import { route as slidesToFilesRoute } from "@sps/website-builder/relations/slides-to-file-storage-module-files/sdk/model";
+import { route as widgetsToButtonsArraysRoute } from "@sps/website-builder/relations/widgets-to-buttons-arrays/sdk/model";
+import { route as widgetsToFeaturesRoute } from "@sps/website-builder/relations/widgets-to-features/sdk/model";
+import { route as widgetsToFilesRoute } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/model";
+import { route as widgetsToLogotypesRoute } from "@sps/website-builder/relations/widgets-to-logotypes/sdk/model";
+import { route as widgetsToSlidersRoute } from "@sps/website-builder/relations/widgets-to-sliders/sdk/model";
+
+import type { IPublicationLink as ILink } from "@sps/website-builder/backend/app/api/src/lib/publication-service";
+type TNode =
+  "button" | "buttonsArray" | "feature" | "logotype" | "slide" | "slider";
+type TRelation =
+  | "widgetsToSliders"
+  | "widgetsToFeatures"
+  | "widgetsToButtonsArrays"
+  | "widgetsToFileStorageModuleFiles"
+  | "widgetsToLogotypes"
+  | "slidersToSlides"
+  | "slidesToButtonsArrays"
+  | "slidesToFileStorageModuleFiles"
+  | "featuresToButtonsArrays"
+  | "featuresToFileStorageModuleFiles"
+  | "buttonsArraysToButtons"
+  | "buttonsToFileStorageModuleFiles"
+  | "logotypesToFileStorageModuleFiles";
+const recordRoutes = {
+  button: buttonRoute,
+  buttonsArray: buttonsArrayRoute,
+  feature: featureRoute,
+  logotype: logotypeRoute,
+  slide: slideRoute,
+  slider: sliderRoute,
+  buttonsArraysToButtons: buttonsArraysToButtonsRoute,
+  buttonsToFileStorageModuleFiles: buttonsToFilesRoute,
+  featuresToButtonsArrays: featuresToButtonsArraysRoute,
+  featuresToFileStorageModuleFiles: featuresToFilesRoute,
+  logotypesToFileStorageModuleFiles: logotypesToFilesRoute,
+  slidersToSlides: slidersToSlidesRoute,
+  slidesToButtonsArrays: slidesToButtonsArraysRoute,
+  slidesToFileStorageModuleFiles: slidesToFilesRoute,
+  widgetsToButtonsArrays: widgetsToButtonsArraysRoute,
+  widgetsToFeatures: widgetsToFeaturesRoute,
+  widgetsToFileStorageModuleFiles: widgetsToFilesRoute,
+  widgetsToLogotypes: widgetsToLogotypesRoute,
+  widgetsToSliders: widgetsToSlidersRoute,
+} satisfies Record<TNode | TRelation, string>;
 
 interface IStoredButton {
   id: string;
@@ -46,7 +77,11 @@ interface IStoredItem extends IStoredButton {
   description?: Record<string, string | undefined> | null;
 }
 
-const buttonsArrayOwners = [widgetButtons, slideButtons, featureButtons];
+const buttonsArrayOwners: TRelation[] = [
+  "widgetsToButtonsArrays",
+  "slidesToButtonsArrays",
+  "featuresToButtonsArrays",
+];
 
 function unavailable(): never {
   throw new Error(
@@ -112,18 +147,17 @@ function projectButton(
 
 /** Reads or replaces one Widget's dedicated graph in the caller's transaction. */
 export class PublicationMaterial {
-  private readonly ownedNodes = new Map<TMaterialTable, string[]>();
-  private readonly ownedLinks = new Map<TRelationTable, string[]>();
+  private readonly ownedNodes = new Map<TNode, string[]>();
+  private readonly ownedLinks = new Map<TRelation, string[]>();
   private readonly fileIds = new Set<string>();
 
   constructor(
-    private readonly repository: PublicationMaterialRepository,
     private readonly files: FileService,
+    private readonly services: ReturnType<typeof createServices>,
   ) {}
 
-  private async links(edge: IRelation, parentIds: string[]): Promise<ILink[]> {
-    const links = await this.repository.links(
-      edge,
+  private async links(edge: TRelation, parentIds: string[]): Promise<ILink[]> {
+    const links = await this.services[edge].publicationLinks(
       parentIds,
       limits.total + 1,
     );
@@ -131,17 +165,17 @@ export class PublicationMaterial {
       return unavailable();
     }
     this.ownedLinks.set(
-      edge.table,
+      edge,
       links.map(({ id }) => id),
     );
     return links;
   }
 
-  private async owned<T extends TMaterialTable>(
-    table: T,
+  private async owned(
+    table: TNode,
     links: ILink[],
-    owners: IRelation[],
-  ): Promise<T["$inferSelect"][]> {
+    owners: TRelation[],
+  ): Promise<IStoredItem[]> {
     if (!links.length) {
       return [];
     }
@@ -149,11 +183,11 @@ export class PublicationMaterial {
     if (new Set(ids).size !== ids.length) {
       return unavailable();
     }
-    const records = await this.repository.records(table, ids);
+    const records = await this.services[table].publicationNodes(ids);
     const incoming = (
       await Promise.all(
         owners.map((owner) =>
-          this.repository.incoming(owner, ids, limits.total + 1),
+          this.services[owner].incomingPublicationLinks(ids, limits.total + 1),
         ),
       )
     ).flat();
@@ -189,15 +223,17 @@ export class PublicationMaterial {
   }
 
   private async readButtons(arrays: ILink[]) {
-    const rows = await this.owned(ButtonsArray, arrays, buttonsArrayOwners);
+    const rows = await this.owned("buttonsArray", arrays, buttonsArrayOwners);
     const links = await this.links(
-      arrayButtons,
+      "buttonsArraysToButtons",
       rows.map(({ id }) => id),
     );
-    const buttons = await this.owned(Button, links, [arrayButtons]);
+    const buttons = await this.owned("button", links, [
+      "buttonsArraysToButtons",
+    ]);
     const files = this.fileLinks(
       await this.links(
-        buttonFiles,
+        "buttonsToFileStorageModuleFiles",
         buttons.map(({ id }) => id),
       ),
     );
@@ -219,8 +255,8 @@ export class PublicationMaterial {
 
   private async readItems(
     rows: IStoredItem[],
-    toButtons: IRelation,
-    toFiles: IRelation,
+    toButtons: TRelation,
+    toFiles: TRelation,
   ) {
     const ids = rows.map(({ id }) => id);
     const [arrays, fileLinks] = await Promise.all([
@@ -247,7 +283,7 @@ export class PublicationMaterial {
     await this.find(widgetId);
     const paths: string[] = [];
     for (const [table, ids] of [...this.ownedNodes, ...this.ownedLinks]) {
-      const route = recordRoutes.get(table);
+      const route = recordRoutes[table];
       if (!route) {
         return unavailable();
       }
@@ -261,11 +297,11 @@ export class PublicationMaterial {
   async find(widgetId: string): Promise<IPublicationMaterial | undefined> {
     const root = [widgetId];
     const [sliders, features, buttons, files, logotypes] = await Promise.all([
-      this.links(widgetSliders, root),
-      this.links(widgetFeatures, root),
-      this.links(widgetButtons, root),
-      this.links(widgetFiles, root),
-      this.links(widgetLogotypes, root),
+      this.links("widgetsToSliders", root),
+      this.links("widgetsToFeatures", root),
+      this.links("widgetsToButtonsArrays", root),
+      this.links("widgetsToFileStorageModuleFiles", root),
+      this.links("widgetsToLogotypes", root),
     ]);
     const kinds = [sliders, features, buttons, files, logotypes].filter(
       (links) => links.length,
@@ -275,18 +311,28 @@ export class PublicationMaterial {
     }
     let material: IPublicationMaterial;
     if (sliders.length) {
-      const slider = one(await this.owned(Slider, sliders, [widgetSliders]));
-      const links = await this.links(sliderSlides, [slider.id]);
-      const rows = await this.owned(Slide, links, [sliderSlides]);
+      const slider = one(
+        await this.owned("slider", sliders, ["widgetsToSliders"]),
+      );
+      const links = await this.links("slidersToSlides", [slider.id]);
+      const rows = await this.owned("slide", links, ["slidersToSlides"]);
       material = {
         kind: "slider",
-        items: await this.readItems(rows, slideButtons, slideFiles),
+        items: await this.readItems(
+          rows,
+          "slidesToButtonsArrays",
+          "slidesToFileStorageModuleFiles",
+        ),
       };
     } else if (features.length) {
-      const rows = await this.owned(Feature, features, [widgetFeatures]);
+      const rows = await this.owned("feature", features, ["widgetsToFeatures"]);
       material = {
         kind: "features",
-        items: await this.readItems(rows, featureButtons, featureFiles),
+        items: await this.readItems(
+          rows,
+          "featuresToButtonsArrays",
+          "featuresToFileStorageModuleFiles",
+        ),
       };
     } else if (buttons.length) {
       const array = one(buttons);
@@ -301,10 +347,10 @@ export class PublicationMaterial {
       };
     } else if (logotypes.length) {
       const logotype = one(
-        await this.owned(Logotype, logotypes, [widgetLogotypes]),
+        await this.owned("logotype", logotypes, ["widgetsToLogotypes"]),
       );
       const byLogotype = this.fileLinks(
-        await this.links(logotypeFiles, [logotype.id]),
+        await this.links("logotypesToFileStorageModuleFiles", [logotype.id]),
       );
       material = {
         kind: "logotype",
@@ -369,7 +415,7 @@ export class PublicationMaterial {
   }
 
   private async insertFiles(
-    edge: IRelation,
+    edge: TRelation,
     records: { id: string; item: IPublicationMaterialItem }[],
   ) {
     const files = records.flatMap(({ id, item }) =>
@@ -377,19 +423,17 @@ export class PublicationMaterial {
         ? [{ parentId: id, childId: item.fileStorageModuleFileId }]
         : [],
     );
-    await this.repository.insertLinks(edge, files);
+    await this.services[edge].createPublicationLinks(files);
   }
 
   private async insertButtons(
     arrayId: string,
     buttons: IPublicationMaterialButton[],
   ) {
-    const ids = await this.repository.insertNodes(
-      Button,
+    const ids = await this.services.button.createPublicationNodes(
       buttons.map(({ title, url }) => ({ title, url })),
     );
-    await this.repository.insertLinks(
-      arrayButtons,
+    await this.services.buttonsArraysToButtons.createPublicationLinks(
       ids.map((childId, orderIndex) => ({
         parentId: arrayId,
         childId,
@@ -397,26 +441,24 @@ export class PublicationMaterial {
       })),
     );
     await this.insertFiles(
-      buttonFiles,
+      "buttonsToFileStorageModuleFiles",
       ids.map((id, index) => ({ id, item: buttons[index] })),
     );
   }
 
   private async insertItemChildren(
     rows: { id: string; item: IPublicationMaterialItem }[],
-    toButtons: IRelation,
-    toFiles: IRelation,
+    toButtons: TRelation,
+    toFiles: TRelation,
   ) {
     await this.insertFiles(toFiles, rows);
     const buttonGroups = rows.flatMap(({ id, item }) =>
       item.buttons?.length ? [{ id, buttons: item.buttons }] : [],
     );
-    const arrayIds = await this.repository.insertNodes(
-      ButtonsArray,
+    const arrayIds = await this.services.buttonsArray.createPublicationNodes(
       buttonGroups.map(() => ({})),
     );
-    await this.repository.insertLinks(
-      toButtons,
+    await this.services[toButtons].createPublicationLinks(
       arrayIds.map((childId, index) => ({
         parentId: buttonGroups[index].id,
         childId,
@@ -431,20 +473,20 @@ export class PublicationMaterial {
     const { kind, items } = material;
     switch (kind) {
       case "slider": {
-        const sliderId = one(await this.repository.insertNodes(Slider, [{}]));
-        const slideIds = await this.repository.insertNodes(
-          Slide,
+        const sliderId = one(
+          await this.services.slider.createPublicationNodes([{}]),
+        );
+        const slideIds = await this.services.slide.createPublicationNodes(
           items.map(({ title, description, url }) => ({
             title,
             description,
             url,
           })),
         );
-        await this.repository.insertLinks(widgetSliders, [
+        await this.services.widgetsToSliders.createPublicationLinks([
           { parentId: widgetId, childId: sliderId },
         ]);
-        await this.repository.insertLinks(
-          sliderSlides,
+        await this.services.slidersToSlides.createPublicationLinks(
           slideIds.map((childId, orderIndex) => ({
             parentId: sliderId,
             childId,
@@ -453,18 +495,16 @@ export class PublicationMaterial {
         );
         await this.insertItemChildren(
           slideIds.map((id, index) => ({ id, item: items[index] })),
-          slideButtons,
-          slideFiles,
+          "slidesToButtonsArrays",
+          "slidesToFileStorageModuleFiles",
         );
         break;
       }
       case "features": {
-        const ids = await this.repository.insertNodes(
-          Feature,
+        const ids = await this.services.feature.createPublicationNodes(
           items.map(({ title, description }) => ({ title, description })),
         );
-        await this.repository.insertLinks(
-          widgetFeatures,
+        await this.services.widgetsToFeatures.createPublicationLinks(
           ids.map((childId, orderIndex) => ({
             parentId: widgetId,
             childId,
@@ -473,16 +513,16 @@ export class PublicationMaterial {
         );
         await this.insertItemChildren(
           ids.map((id, index) => ({ id, item: items[index] })),
-          featureButtons,
-          featureFiles,
+          "featuresToButtonsArrays",
+          "featuresToFileStorageModuleFiles",
         );
         break;
       }
       case "buttons": {
         const arrayId = one(
-          await this.repository.insertNodes(ButtonsArray, [{}]),
+          await this.services.buttonsArray.createPublicationNodes([{}]),
         );
-        await this.repository.insertLinks(widgetButtons, [
+        await this.services.widgetsToButtonsArrays.createPublicationLinks([
           { parentId: widgetId, childId: arrayId },
         ]);
         const buttons = items.map((item) =>
@@ -492,7 +532,7 @@ export class PublicationMaterial {
         break;
       }
       case "media": {
-        await this.insertFiles(widgetFiles, [
+        await this.insertFiles("widgetsToFileStorageModuleFiles", [
           { id: widgetId, item: one(items) },
         ]);
         break;
@@ -500,14 +540,16 @@ export class PublicationMaterial {
       case "logotype": {
         const item = one(items);
         const id = one(
-          await this.repository.insertNodes(Logotype, [
+          await this.services.logotype.createPublicationNodes([
             { title: item.title, url: item.url },
           ]),
         );
-        await this.repository.insertLinks(widgetLogotypes, [
+        await this.services.widgetsToLogotypes.createPublicationLinks([
           { parentId: widgetId, childId: id },
         ]);
-        await this.insertFiles(logotypeFiles, [{ id, item }]);
+        await this.insertFiles("logotypesToFileStorageModuleFiles", [
+          { id, item },
+        ]);
         break;
       }
     }
@@ -518,8 +560,17 @@ export class PublicationMaterial {
       this.assertMaterial(material);
       await this.assertPrivateFiles([...publicationMaterialFileIds(material)]);
     }
-    await this.find(widgetId);
-    await this.repository.deleteOwned(widgetId, this.ownedNodes);
+    if (await this.find(widgetId)) {
+      // An edit can reuse the same file in the replacement. Retire only the
+      // validated composition, with links first while both endpoints are visible.
+      for (const [table, ids] of [...this.ownedLinks, ...this.ownedNodes]) {
+        if (!ids.length) continue;
+        const service = this.services[table];
+        for (const id of ids) {
+          if (!(await service.delete({ id }))) return unavailable();
+        }
+      }
+    }
     if (material) {
       await this.insert(widgetId, material);
     }

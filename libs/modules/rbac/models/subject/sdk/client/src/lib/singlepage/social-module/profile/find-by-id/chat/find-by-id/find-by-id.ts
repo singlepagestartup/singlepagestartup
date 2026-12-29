@@ -36,7 +36,7 @@ export function action(props: IProps) {
     "crm.funnels",
     ...chatHistoryTopics,
     "rbac.subjects-to-social-module-chats",
-    "social.chats-to-crm-module-tasks",
+    "social.threads-to-crm-module-tasks",
     "social.chats-to-threads",
   ];
   // Merge caller meta last but never let it clobber topics (issue #195): a

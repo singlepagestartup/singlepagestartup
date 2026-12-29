@@ -15,6 +15,7 @@ import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import {
   CRUDService,
+  type IDeleteRecord,
   DI,
   RelationTarget,
   type FindServiceProps,
@@ -27,6 +28,10 @@ import { OrdersToProductsDI } from "../../di";
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  allocationHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -159,7 +164,7 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  override async delete(props: { id: string }) {
+  override async delete(props: IDeleteRecord) {
     return this.repository.inTransaction(async () => {
       await this.repository.lockLine(props.id);
       const row = await this.findById(props);
@@ -204,10 +209,11 @@ export class Service extends CRUDService<IModel> {
           }
         }
       }
+      const deleted = await super.delete(props);
       for (const id of removed) {
-        await super.delete({ id });
+        if (id !== row.id) await super.delete({ id });
       }
-      return row;
+      return deleted;
     });
   }
 

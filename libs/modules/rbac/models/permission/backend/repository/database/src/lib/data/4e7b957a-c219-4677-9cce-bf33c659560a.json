@@ -1,0 +1,10 @@
+{
+  "id": "4e7b957a-c219-4677-9cce-bf33c659560a",
+  "createdAt": "2026-12-16T02:42:51.018Z",
+  "updatedAt": "2026-12-16T02:42:51.018Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/ecommerce/attributes-to-billing-module-currencies/b4d9f6d7-e3ce-4707-996e-c849fb855ca1",
+  "deletedAt": null
+}

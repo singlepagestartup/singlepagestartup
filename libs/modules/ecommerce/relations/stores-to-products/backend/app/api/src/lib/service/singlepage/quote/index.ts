@@ -295,7 +295,7 @@ export class Service {
       quantity: input.quantity,
       ...(subscriptionInterval && { subscriptionInterval }),
       ...(primaryProduct.singleUnitPerOrder && { singleUnitPerOrder: true }),
-      ...(main.settings.walletDeposit === true && { walletDeposit: true }),
+      productKind: primaryProduct.kind,
       amount: null,
       availableQuantity: null,
       currencyIds: [],
@@ -322,7 +322,10 @@ export class Service {
       });
       return this.finalize(result, main.settings.quoteMinutes ?? 15);
     }
-    if (!isSupportedOrderType(primaryProduct.type)) {
+    if (
+      !isSupportedOrderType(primaryProduct.type) ||
+      (primaryProduct.kind === "deposit" && primaryProduct.type !== "one_off")
+    ) {
       result.issues.push({
         code: "unsupported_payment_terms",
         offerId: main.id,
@@ -932,7 +935,7 @@ export class Service {
           ...(result.subscriptionInterval
             ? ["subscription", result.subscriptionInterval]
             : []),
-          ...(result.walletDeposit ? ["wallet-deposit"] : []),
+          ...(result.productKind === "deposit" ? ["wallet-deposit"] : []),
           ...(result.workTariff ? [result.workTariff] : []),
           ...(result.workPricing?.mode === "fixed-result"
             ? [result.workPricing]

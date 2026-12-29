@@ -3,6 +3,7 @@
 import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
 
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
+import { api as walletsToCurrenciesApi } from "@sps/billing/relations/wallets-to-currencies/sdk/client";
 import { api, Provider } from "@sps/billing/models/wallet/sdk/client";
 import {
   route,
@@ -16,11 +17,6 @@ import Link from "next/link";
 import { useMemo, useCallback } from "react";
 import { Component as View } from "./Component";
 import type { IComponentProps } from "./interface";
-
-const currencyModes = {
-  single: "Single currency",
-  multi: "Multiple currencies",
-};
 
 interface IWalletRowsProps extends Pick<
   IComponentProps,
@@ -48,11 +44,19 @@ function WalletRows({
     ),
     [language, walletHref, transactionHref],
   );
-  const currencyIds = [
-    ...new Set(
-      rows.flatMap(({ allowedCurrencyIds }) => allowedCurrencyIds ?? []),
-    ),
-  ];
+  const walletIds = rows.map(({ id }) => id);
+  const walletsToCurrencies = walletsToCurrenciesApi.find({
+    params: {
+      filters: {
+        and: [{ column: "walletId", method: "inArray", value: walletIds }],
+      },
+    },
+    reactQueryOptions: { enabled: walletIds.length > 0 },
+  });
+  const links = walletsToCurrencies.isSuccess
+    ? walletsToCurrencies.data
+    : undefined;
+  const currencyIds = [...new Set(links?.map(({ currencyId }) => currencyId))];
   const currencies = currencyApi.find({
     params: {
       filters: {
@@ -67,6 +71,12 @@ function WalletRows({
         ? currencies.data?.map(({ id, slug }) => [id, slug.toUpperCase()])
         : [],
     );
+    const currenciesByWallet = new Map<string, string[]>();
+    for (const { walletId, currencyId } of links ?? []) {
+      const labels = currenciesByWallet.get(walletId) ?? [];
+      labels.push(codes.get(currencyId) ?? currencyId);
+      currenciesByWallet.set(walletId, labels);
+    }
     return [
       {
         label: "Wallet ID",
@@ -83,20 +93,12 @@ function WalletRows({
           ),
       },
       {
-        label: "Currency policy",
-        cell: ({ currencyMode }) =>
-          currencyMode ? currencyModes[currencyMode] : "Unconfigured",
-      },
-      {
-        label: "Allowed currencies",
-        cell: ({ allowedCurrencyIds }) =>
-          allowedCurrencyIds?.length ? (
-            <span className="break-words">
-              {allowedCurrencyIds.map((id) => codes.get(id) ?? id).join(", ")}
-            </span>
-          ) : (
-            "—"
-          ),
+        label: "Currencies",
+        cell: ({ id }) => (
+          <span className="break-words">
+            {currenciesByWallet.get(id)?.join(", ") ?? "—"}
+          </span>
+        ),
       },
       {
         label: "Created",
@@ -106,21 +108,30 @@ function WalletRows({
           ),
       },
     ];
-  }, [currencies.data, currencies.isSuccess, language, walletHref]);
+  }, [currencies.data, currencies.isSuccess, language, links, walletHref]);
 
   return (
-    <EditableTableView
-      module="billing"
-      name="wallet"
-      type="model"
-      language={language}
-      isServer={false}
-      columns={columns}
-      adminForm={adminForm}
-      useDelete={api.delete}
-      route={route}
-      rows={rows}
-    />
+    <>
+      {walletsToCurrencies.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {language === "ru"
+            ? "Не удалось загрузить валюты счетов."
+            : "Could not load wallet currencies."}
+        </p>
+      )}
+      <EditableTableView
+        module="billing"
+        name="wallet"
+        type="model"
+        language={language}
+        isServer={false}
+        columns={columns}
+        adminForm={adminForm}
+        useDelete={api.delete}
+        route={route}
+        rows={rows}
+      />
+    </>
   );
 }
 
@@ -167,10 +178,7 @@ export function Component({
               />
             )}
             useRecords={api.find}
-            searchableFields={[
-              { column: "id", match: "uuid" },
-              { column: "currencyMode", match: "exact" },
-            ]}
+            searchableFields={[{ column: "id", match: "uuid" }]}
             apiProps={{
               params: {
                 orderBy: {

@@ -12,7 +12,7 @@ import { Component as WidgetsToArticles } from "@sps/blog/relations/widgets-to-a
 import { Component as ArticlesToEcommerceModuleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
 import { Component as ArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
 import { Component as ArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
-import { privateContentArticleVariant } from "@sps/blog/models/article/sdk/model";
+
 import { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
@@ -247,7 +247,7 @@ export function Component(props: IComponentProps) {
         );
 
         if (
-          data.variant !== privateContentArticleVariant ||
+          data.variant !== "overview-with-private-content-default" ||
           !props.renderArticlePrivateFiles
         ) {
           return files;

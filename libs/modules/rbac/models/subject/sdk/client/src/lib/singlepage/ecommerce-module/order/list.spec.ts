@@ -61,7 +61,9 @@ describe("Subject order collection cache", () => {
     >("@tanstack/query-core");
     const { subscription } = jest.requireActual<
       Pick<typeof import("@sps/shared-frontend-client-api"), "subscription">
-    >("../../../../../../../../../../../shared/frontend/client/api/src/lib/factory");
+    >(
+      "../../../../../../../../../../../shared/frontend/client/api/src/lib/factory",
+    );
     const { globalActionsStore } = jest.requireActual<
       typeof import("@sps/shared-frontend-client-store")
     >("@sps/shared-frontend-client-store");
@@ -89,7 +91,11 @@ describe("Subject order collection cache", () => {
 
       for (const [payload, topic, orders] of [
         ["/api/ecommerce/orders", "ecommerce.orders", [{ id: "new-order" }]],
-        ["/api/billing/payment-intents", "billing.payment-intents", [{ id: "paid-order" }]],
+        [
+          "/api/billing/payment-intents",
+          "billing.payment-intents",
+          [{ id: "paid-order" }],
+        ],
       ] as const) {
         mockOrderList.mockResolvedValue(orders);
         globalActionsStore.getState().addAction({
@@ -122,7 +128,9 @@ describe("Subject order collection cache", () => {
     >("@tanstack/query-core");
     const { subscription } = jest.requireActual<
       Pick<typeof import("@sps/shared-frontend-client-api"), "subscription">
-    >("../../../../../../../../../../../shared/frontend/client/api/src/lib/factory");
+    >(
+      "../../../../../../../../../../../shared/frontend/client/api/src/lib/factory",
+    );
     const { globalActionsStore } = jest.requireActual<
       typeof import("@sps/shared-frontend-client-store")
     >("@sps/shared-frontend-client-store");
@@ -157,7 +165,7 @@ describe("Subject order collection cache", () => {
         "ecommerce.orders-to-billing-module-payment-intents",
         "rbac.subjects-to-ecommerce-module-orders",
         "crm.tasks",
-        "social.chats-to-crm-module-tasks",
+        "social.threads-to-crm-module-tasks",
         "social.chats-to-ecommerce-module-orders",
         "ecommerce.stores-to-orders",
         "rbac.subjects-to-ecommerce-module-stores",
@@ -197,7 +205,9 @@ describe("Subject order collection cache", () => {
     >("@tanstack/query-core");
     const { subscription } = jest.requireActual<
       Pick<typeof import("@sps/shared-frontend-client-api"), "subscription">
-    >("../../../../../../../../../../../shared/frontend/client/api/src/lib/factory");
+    >(
+      "../../../../../../../../../../../shared/frontend/client/api/src/lib/factory",
+    );
     const { globalActionsStore } = jest.requireActual<
       typeof import("@sps/shared-frontend-client-store")
     >("@sps/shared-frontend-client-store");

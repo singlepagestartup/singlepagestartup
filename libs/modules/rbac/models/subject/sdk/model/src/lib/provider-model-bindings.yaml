@@ -1,0 +1,47 @@
+type: array
+description: OpenRouter requires at least one model and rate. Omitting models during rotation preserves the previous rates.
+items:
+  type: object
+  required: [capability, model, terms]
+  properties:
+    capability:
+      {
+        type: string,
+        enum:
+          [
+            text,
+            decision,
+            image,
+            transcription,
+            embedding,
+            vision,
+            compression,
+          ],
+      }
+    model: { type: string }
+    terms:
+      type: object
+      required:
+        [
+          maxInputTokens,
+          maxOutputTokens,
+          maxCostUsd,
+          inputUsdPerMillion,
+          outputUsdPerMillion,
+          settlementCurrency,
+          workMultiplier,
+          version,
+        ]
+      properties:
+        maxInputTokens: { type: integer, minimum: 1, maximum: 2000000 }
+        maxOutputTokens: { type: integer, minimum: 1, maximum: 512000 }
+        maxCostUsd: { type: string }
+        inputUsdPerMillion: { type: string }
+        outputUsdPerMillion: { type: string }
+        cachedInputUsdPerMillion: { type: string }
+        cacheWriteUsdPerMillion: { type: string }
+        inputAudioUsdPerMillion: { type: string }
+        audioUsdPerMinute: { type: string }
+        settlementCurrency: { type: string, enum: [usd] }
+        workMultiplier: { type: string }
+        version: { type: string }

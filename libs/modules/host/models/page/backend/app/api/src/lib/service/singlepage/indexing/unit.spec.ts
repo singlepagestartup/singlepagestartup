@@ -9,7 +9,10 @@ import type {
   IIndexingLease,
 } from "../../../repository/indexing";
 import { Service } from "./index";
-import { indexingRequestSchema } from "@sps/host/models/page/sdk/model";
+import {
+  indexingSubmitSchema,
+  indexingCheckSchema,
+} from "@sps/host/models/page/sdk/model";
 
 jest.mock("@sps/shared-configuration", () => ({
   ...jest.requireActual("@sps/shared-configuration"),
@@ -29,7 +32,7 @@ const target = "https://api.indexnow.org/indexnow";
 const article = origin + "/ru/article";
 const alternate = origin + "/en/article";
 const urls = jest.fn();
-const fetcher = jest.fn();
+const fetcher = Object.assign(jest.fn(), { preconnect: jest.fn() });
 const content = jest.fn();
 const seo = jest.fn();
 jest.mock("@sps/host/models/page/sdk/server", () => ({
@@ -122,9 +125,7 @@ const posts = () =>
     .map(([, request]) => JSON.parse(request.body).urlList);
 const originalFetch = global.fetch;
 const environment = process.env;
-const run = (action: Parameters<Service["execute"]>[0]) =>
-  service().execute(action);
-const send = (urls = [article]) => run({ action: "submit", urls });
+const send = (urls = [article]) => service().submit(urls);
 const page = (url: string, variant = "default") => ({
   url,
   variant,
@@ -171,7 +172,8 @@ beforeEach(() => {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   providerStatus = 200;
-  global.fetch = fetcher.mockReset().mockImplementation(async (url: string) => {
+  global.fetch = fetcher;
+  fetcher.mockReset().mockImplementation(async (url: string) => {
     if (url === origin + "/" + key + ".txt")
       return new Response(key, {
         headers: process.env.NEXT_DEPLOYMENT_ID
@@ -218,7 +220,7 @@ it("finds the current DNS values by record owner and type without contacting Ind
       ? Response.json({ Status: 0, Answer: records })
       : new Response(key),
   );
-  expect(await run({ action: "check" })).toMatchObject({
+  expect(await service().check()).toMatchObject({
     origin,
     key: "verified",
     dns: { google: "found", bing: "found", yandex: "missing" },
@@ -234,16 +236,19 @@ it("distinguishes an incomplete configuration from DNS failure", async () => {
     BING_WEBMASTER_CNAME_NAME: "",
     BING_WEBMASTER_CNAME_TARGET: "",
   });
-  expect(await run({ action: "check" })).toMatchObject({
+  expect(await service().check()).toMatchObject({
     dns: { google: "unavailable", bing: "unconfigured", yandex: "incomplete" },
   });
 });
 it("includes an article that arrived through seed and refuses it after unpublishing", async () => {
-  const input = { action: "pages", query: "", offset: 0 } as const;
+  const input = { query: "", offset: 0 } as const;
   urls.mockResolvedValueOnce([]);
-  expect(await run(input)).toEqual({ urls: [], total: 0 });
-  expect(await run(input)).toEqual({ urls: [alternate, article], total: 2 });
-  expect(await run({ ...input, query: "RU/" })).toEqual({
+  expect(await service().pages(input)).toEqual({ urls: [], total: 0 });
+  expect(await service().pages(input)).toEqual({
+    urls: [alternate, article],
+    total: 2,
+  });
+  expect(await service().pages({ ...input, query: "RU/" })).toEqual({
     urls: [article],
     total: 1,
   });
@@ -297,7 +302,7 @@ it.each([
   },
 );
 it("checks the live key again before submitting", async () => {
-  expect(await run({ action: "check" })).toMatchObject({ key: "verified" });
+  expect(await service().check()).toMatchObject({ key: "verified" });
   fetcher.mockResolvedValueOnce(new Response("old-key"));
   expect(await send()).toMatchObject({ key: "invalid", submitted: [] });
   expect(urls).not.toHaveBeenCalled();
@@ -354,7 +359,10 @@ it("rejects arbitrary options and empty or oversized batches", () => {
     { action: "check", host: "https://foreign.test" },
     { action: "submit", urls: [article], key: "wrong-key" },
   ]) {
-    expect(indexingRequestSchema.safeParse(data).success).toBe(false);
+    const { action, ...input } = data;
+    const schema =
+      action === "check" ? indexingCheckSchema : indexingSubmitSchema;
+    expect(schema.safeParse(input).success).toBe(false);
   }
 });
 
@@ -682,7 +690,7 @@ describe("Nightly public page changes", () => {
     });
     expect(blocked).not.toHaveProperty("status");
     expect(posts()).toHaveLength(1);
-    expect(await run({ action: "check" })).toMatchObject({
+    expect(await service().check()).toMatchObject({
       scan: { retryAt: deadline, pending: 1 },
     });
     day("2026-12-20T01:00:00Z");

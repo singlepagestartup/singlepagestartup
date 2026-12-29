@@ -1,11 +1,12 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { WalletPayments } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/order/WalletPayments";
 import { OrderContents } from "./OrderContents";
 import { OrderStatusBadge } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/OrderStatusBadge";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreMembership } from "@sps/rbac/models/subject/sdk/model";
 import {
   Button,
   Select,
@@ -28,7 +29,7 @@ import { storeCustomerHref } from "../../paths";
 import { localizedText } from "../../products/view-model";
 
 interface IOrderProps {
-  store: ICrmWorkspaceStore;
+  store: IStoreMembership;
   orderId: string;
   subjectId: string;
   language: string;
@@ -40,9 +41,10 @@ function OrderDetailReader({
   subjectId,
   language,
 }: IOrderProps) {
-  const reading = subjectApi.crmWorkspace.useOrder({
+  const reading = subjectApi.ecommerceModuleStoreFindByIdOrderFindById({
     id: subjectId,
-    params: { storeId: store.id, orderId },
+    ecommerceModuleStoreId: store.id,
+    ecommerceModuleOrderId: orderId,
   });
   return (
     <OrderDetailView
@@ -56,7 +58,9 @@ function OrderDetailReader({
 }
 
 interface IOrderDetailViewProps extends IOrderProps {
-  reading: ReturnType<typeof subjectApi.crmWorkspace.useOrder>;
+  reading: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdOrderFindById
+  >;
 }
 
 function OrderDetailView({
@@ -186,7 +190,7 @@ function OrderDetailView({
           storeSlug={store.slug}
         />
       </section>
-      {store.canReadCosts && (
+      {storeMembership(store).finance && (
         <WalletPayments
           subjectId={subjectId}
           orderId={orderId}
@@ -260,7 +264,7 @@ export function ClientComponent({
       section="orders"
     >
       {(session) =>
-        session.access?.store.canManageTasks ? (
+        session.access && storeMembership(session.access.store).manager ? (
           <OrderDetailReader
             key={`${session.access.subjectId}:${ecommerceModuleStore.id}:${ecommerceModuleOrderId}`}
             store={session.access.store}

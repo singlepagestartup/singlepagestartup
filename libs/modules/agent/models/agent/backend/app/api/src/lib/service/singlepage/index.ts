@@ -1,3 +1,4 @@
+import { getPostgresClient } from "@sps/shared-backend-database-config";
 import type { ITelegramButtonScope } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/buttons";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
@@ -30,10 +31,7 @@ import { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
 import { IModel as IEcommerceModuleProductsToFileStorageFiles } from "@sps/ecommerce/relations/products-to-file-storage-module-files/sdk/model";
-import {
-  defaultSocialModulePersonalAssistantVariant,
-  IModel as IFileStorageModuleFile,
-} from "@sps/file-storage/models/file/sdk/model";
+import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { api as notificationModuleNotificationApi } from "@sps/notification/models/notification/sdk/server";
 import { blobifyFiles, logger, signJwt } from "@sps/backend-utils";
 import { AgentDI, type ITelegramConversationRuntime } from "../../di";
@@ -57,6 +55,7 @@ import {
   telegramReplySource,
 } from "./telegram-message";
 import { Service as CronQueue } from "../startup/cron-queue";
+import { DiagnosticsStore } from "@sps/providers-db/diagnostics";
 import { Service as AgentRun } from "../startup/agent-run";
 
 const activeSubscriptionProductsCheckoutMessage =
@@ -172,6 +171,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       },
     });
     this.cronQueue = new CronQueue(repository, this.agentRun);
+  }
+
+  async purgeExpiredDiagnostics() {
+    const source = process.env.DIAGNOSTICS_SOURCE;
+    if (!source) {
+      return;
+    }
+    return new DiagnosticsStore(source, getPostgresClient()).purge();
   }
 
   async expireBroadcastMessages() {
@@ -973,7 +980,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       file = undefined;
     }
     let isDefault =
-      file?.variant === defaultSocialModulePersonalAssistantVariant;
+      file?.variant === "default-social-module-personal-assistant";
 
     if (!this.isTelegramAssistantAvatarImage(file)) {
       const defaultFiles = await this.modules.fileStorage.file.find({
@@ -983,7 +990,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               {
                 column: "variant",
                 method: "eq",
-                value: defaultSocialModulePersonalAssistantVariant,
+                value: "default-social-module-personal-assistant",
               },
             ],
           },

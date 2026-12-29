@@ -8,7 +8,6 @@ export const offerSettingsSchema = z
   .object({
     workPaymentMode: z.enum(["metered", "fixed-result"]).optional(),
     closedForNewOrders: z.boolean().optional(),
-    walletDeposit: z.literal(true).optional(),
     standalone: z.boolean().optional(),
     requiredDelivery: z.boolean().optional(),
     receiptMethod: z.enum(["shipping", "pickup", "electronic"]).optional(),

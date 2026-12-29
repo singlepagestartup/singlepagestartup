@@ -20,7 +20,10 @@ export interface IProps {
   options?: Partial<NextRequestOptions>;
 }
 
-export type IResult = ISocialModuleChat;
+export interface IResult {
+  socialModuleChat: ISocialModuleChat;
+  socialModuleDefaultThreadId: string;
+}
 
 export async function action(props: IProps): Promise<IResult> {
   const { id, socialModuleProfileId, options, host = serverHost, data } = props;

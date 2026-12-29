@@ -1,3 +1,4 @@
+import type { Repository } from "../../repository";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
@@ -7,12 +8,28 @@ import { Table } from "@sps/ecommerce/relations/attributes-to-billing-module-cur
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
-  private assertWritable(variant?: unknown) {
+  publishBankPrice(
+    attributeId: string,
+    links: { billingModuleCurrencyId: string; variant: string }[],
+  ) {
+    return (this.repository as Repository).insertBankCurrencies(
+      links.map((link) => ({ ...link, attributeId })),
+    );
+  }
+
+  protected assertWritable(variant?: unknown) {
     if (variant === "bank-base-currency" || variant === "bank-quote-currency") {
       throw new Error(
         "Conflict error. Currency and offer links of a published bank price are immutable",
       );
     }
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    this.assertWritable(record.variant);
   }
 
   protected override insert(data: Record<string, unknown>) {
@@ -27,11 +44,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.assertWritable(props.data.variant);
     this.assertWritable((await this.findById({ id: props.id }))?.variant);
     return super.update(props);
-  }
-
-  override async delete(props: { id: string }) {
-    this.assertWritable((await this.findById(props))?.variant);
-    return super.delete(props);
   }
 
   get modules() {

@@ -225,12 +225,12 @@ function ProductDetail({
 }) {
   const ru = language === "ru";
   const [offset, setOffset] = useState(0);
-  const reading = subjectApi.storeProducts.useDetail(
-    subjectId,
-    storeId,
-    productId,
-    offset,
-  );
+  const reading = subjectApi.ecommerceModuleStoreFindByIdProductFindById({
+    id: subjectId,
+    ecommerceModuleStoreId: storeId,
+    ecommerceModuleProductId: productId,
+    params: { ordersOffset: offset },
+  });
   const showOrders = Boolean(reading.data?.orders);
   useEffect(() => {
     if (showOrders && window.location.hash === "#product-orders-title") {

@@ -1,0 +1,2 @@
+DROP INDEX "sps_rc_subject_current_provider_connection";--> statement-breakpoint
+CREATE UNIQUE INDEX "sps_rc_subject_current_provider_connection" ON "sps_rc_ss_to_is_h58" USING btree ("st_id") WHERE "sps_rc_ss_to_is_h58"."variant" = 'provider-connection' AND "sps_rc_ss_to_is_h58"."deleted_at" IS NULL;

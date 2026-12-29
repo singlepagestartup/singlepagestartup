@@ -3,13 +3,11 @@
 import { useId, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { ImagePlus, Upload } from "lucide-react";
+import { usePublicReadPermission } from "@sps/shared-frontend-client-api";
 import { Button, Input } from "@sps/shared-ui-shadcn";
 import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
-import {
-  type IModel as IFileStorageModuleFile,
-  privatePublicationFileVariant,
-} from "@sps/file-storage/models/file/sdk/model";
+import { type IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { api } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
 import type { IModel as IPageFile } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/model";
 import { getFilePreviewUrl } from "@sps/shared-frontend-client-utils";
@@ -28,7 +26,7 @@ function imageUrl(file?: IFileStorageModuleFile) {
     file.file.startsWith("private:") ||
     ("privateDigest" in file && file.privateDigest) ||
     file.variant === "protected" ||
-    file.variant === privatePublicationFileVariant
+    file.variant === "publication-protected"
   ) {
     return undefined;
   }
@@ -222,8 +220,16 @@ function ImageChoice({
   const inputId = useId();
   const form = useForm({ defaultValues: { fileId: "" } });
   const id = useWatch({ control: form.control, name: "fileId" });
-  const upload = fileStorageModuleFileApi.create();
-  const create = api.create();
+  const grantPublicRead = usePublicReadPermission();
+  const grantReadAfterCreate = (route: string) => ({
+    reactQueryOptions: {
+      onSuccess: ({ id }: { id: string }) => grantPublicRead?.({ route, id }),
+    },
+  });
+  const upload = fileStorageModuleFileApi.create(
+    grantReadAfterCreate(fileStorageModuleFileApi.route),
+  );
+  const create = api.create(grantReadAfterCreate(api.route));
   const update = api.update();
   const selected = fileStorageModuleFileApi.findById({
     id,
@@ -247,7 +253,6 @@ function ImageChoice({
     } else {
       create.mutate(
         {
-          params: { publicRead: true },
           data: {
             pageId,
             fileStorageModuleFileId: image.id,
@@ -282,7 +287,7 @@ function ImageChoice({
                   {
                     column: "variant",
                     method: "ne",
-                    value: privatePublicationFileVariant,
+                    value: "publication-protected",
                   },
                 ],
               },
@@ -307,7 +312,6 @@ function ImageChoice({
           if (!chosen?.type.startsWith("image/")) return;
           upload.mutate(
             {
-              params: { publicRead: true },
               data: {
                 file: chosen,
                 adminTitle: chosen.name,

@@ -144,6 +144,8 @@ function signIn(quantity = 1, { missing = false } = {}) {
         sessionStatus = response.status;
         return response;
       }
+      if (pathname === orders + "/" + orderId + "/wallet-options")
+        return json({ wallets: [] });
       if (pathname === orders + "/quantity") return json(quantity);
       if (pathname === orders) return json(quantity ? [order()] : []);
       if (pathname === "/api/billing/currencies") return json([currency]);
@@ -154,8 +156,6 @@ function signIn(quantity = 1, { missing = false } = {}) {
         return json([]);
     }
     if (method === "POST") {
-      if (pathname === buyer + "/billing-module/accounts")
-        return json({ wallets: [] });
       if (
         pathname ===
         "/api/ecommerce/stores-to-products/" + offer.id + "/quote"

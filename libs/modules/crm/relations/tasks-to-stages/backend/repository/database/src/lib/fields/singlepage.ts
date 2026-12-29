@@ -45,4 +45,8 @@ export const fields = {
   operationKey: pgCore.text("operation_key").notNull(),
   operationDigest: pgCore.text("operation_digest").notNull(),
   detail: pgCore.jsonb("detail").$type<IStoredTaskEventDetail>().notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

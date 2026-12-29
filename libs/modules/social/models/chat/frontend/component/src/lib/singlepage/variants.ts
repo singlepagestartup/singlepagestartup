@@ -10,6 +10,7 @@ import { Component as AdminTable } from "./admin/table";
 import { Component as AdminForm } from "./admin/form";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as Default } from "./default";
 export const variants = {
   hidden: Hidden,
@@ -18,6 +19,7 @@ export const variants = {
   "admin-form": AdminForm,
   "admin-table-row": AdminTableRow,
   find: Find,
+  "find-by-id": FindById,
   "admin-v2-table-row": AdminV2TableRow,
   "admin-v2-table": AdminV2Table,
   "admin-v2-select-input": AdminV2SelectInput,

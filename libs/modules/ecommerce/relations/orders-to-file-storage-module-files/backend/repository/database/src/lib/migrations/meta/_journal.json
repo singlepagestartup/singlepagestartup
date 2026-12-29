@@ -8,6 +8,13 @@
       "when": 1741466568666,
       "tag": "0000_equal_starfox",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151235724,
+      "tag": "0001_black_red_wolf",
+      "breakpoints": true
     }
   ]
 }

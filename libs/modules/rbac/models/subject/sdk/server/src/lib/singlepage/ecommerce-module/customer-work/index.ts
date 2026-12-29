@@ -4,7 +4,8 @@ import {
   customerWorkAttachmentPath,
   type ICustomerWorkScope,
   type ICustomerWorkView,
-  type TCustomerWorkCommand,
+  customerWorkPaths,
+  type ICustomerWorkInputs,
   type ICustomerWorkOfferScope,
   type ICustomerWorkOfferAvailability,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -38,8 +39,10 @@ export interface IAttachmentProps extends IThreadProps {
   attachmentId: string;
   maxBytes?: number;
 }
-export interface ICommandProps extends IRequest {
-  data: TCustomerWorkCommand;
+export interface ICustomerWorkProps<
+  K extends keyof ICustomerWorkInputs,
+> extends IRequest {
+  data: ICustomerWorkInputs[K];
 }
 
 function endpoint(host: string, id: string, storeId: string) {
@@ -48,11 +51,10 @@ function endpoint(host: string, id: string, storeId: string) {
 
 async function read<T>(
   props: IRequest & { storeId: string },
-  params: Record<string, string>,
+  path: string,
 ): Promise<T> {
   const { id, storeId, host = serverHost, options } = props;
-  const query = new URLSearchParams(params);
-  const res = await fetch(`${endpoint(host, id, storeId)}?${query}`, {
+  const res = await fetch(`${endpoint(host, id, storeId)}/${path}`, {
     credentials: "include",
     ...options,
     cache: "no-store",
@@ -67,20 +69,20 @@ async function read<T>(
 }
 
 export function customerWork(props: IReadProps) {
-  return read<ICustomerWorkView>(props, { taskId: props.taskId });
+  return read<ICustomerWorkView>(props, customerWorkPaths.customerWork(props));
 }
-
 export function customerWorkAvailability(props: IAvailabilityProps) {
-  return read<ICustomerWorkOfferAvailability>(props, {
-    offerId: props.offerId,
-    productId: props.productId,
-  });
+  return read<ICustomerWorkOfferAvailability>(
+    props,
+    customerWorkPaths.customerWorkAvailability(props),
+  );
 }
-
 export function customerWorkForOrder(props: IOrderProps) {
-  return read<ICustomerWorkView | null>(props, { orderId: props.orderId });
+  return read<ICustomerWorkView | null>(
+    props,
+    customerWorkPaths.customerWorkForOrder(props),
+  );
 }
-
 export async function customerWorkForThread({
   id,
   threadId,
@@ -131,29 +133,202 @@ export async function customerWorkAttachment({
   return readChatAttachmentBlob(res, maxBytes);
 }
 
-export async function changeCustomerWork({
-  id,
-  data,
-  host = serverHost,
-  options,
-}: ICommandProps): Promise<ICustomerWorkView> {
+async function writeCustomerWork(
+  props: IRequest & { data: { storeId: string } },
+  path: string,
+  method: "POST" | "PATCH" | "DELETE",
+  data?: object,
+): Promise<ICustomerWorkView> {
+  const { id, host = serverHost, options } = props;
   const headers = new Headers(options?.headers);
-  headers.set("content-type", "application/json");
-  const res = await fetch(endpoint(host, id, data.storeId), {
+  const url = endpoint(host, id, props.data.storeId) + "/" + path;
+  if (data) headers.set("content-type", "application/json");
+  const res = await fetch(url, {
     credentials: "include",
     ...options,
     headers,
     cache: "no-store",
-    method: "POST",
-    body: JSON.stringify(data),
+    method,
+    body: data ? JSON.stringify(data) : undefined,
   });
   const json = await responsePipe<{ data: ICustomerWorkView }>({ res });
-  if (!json?.data) {
-    throw new Error("Customer work returned no data");
-  }
+  if (!json?.data) throw new Error("Customer work returned no data");
   return json.data;
 }
-
+export function askCustomerWork(props: ICustomerWorkProps<"askCustomerWork">) {
+  const {
+    storeId: _storeId,
+    productId: _productId,
+    offerId: _offerId,
+    ...data
+  } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.askCustomerWork(props.data),
+    "POST",
+    data,
+  );
+}
+export function addCustomerWork(props: ICustomerWorkProps<"addCustomerWork">) {
+  const {
+    storeId: _storeId,
+    productId: _productId,
+    offerId: _offerId,
+    ...data
+  } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.addCustomerWork(props.data),
+    "POST",
+    data,
+  );
+}
+export function openCustomerCartDiscussion(
+  props: ICustomerWorkProps<"openCustomerCartDiscussion">,
+) {
+  const {
+    storeId: _storeId,
+    orderId: _orderId,
+    productId: _productId,
+    offerId: _offerId,
+    ...data
+  } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.openCustomerCartDiscussion(props.data),
+    "POST",
+    data,
+  );
+}
+export function enterCustomerOrderDiscussion(
+  props: ICustomerWorkProps<"enterCustomerOrderDiscussion">,
+) {
+  const {
+    storeId: _storeId,
+    orderId: _orderId,
+    taskId: _taskId,
+    ...data
+  } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.enterCustomerOrderDiscussion(props.data),
+    "POST",
+    data,
+  );
+}
+export function beginCustomerCheckout(
+  props: ICustomerWorkProps<"beginCustomerCheckout">,
+) {
+  const { storeId: _storeId, taskId: _taskId, ...data } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.beginCustomerCheckout(props.data),
+    "POST",
+    data,
+  );
+}
+export function answerCustomerCheckout(
+  props: ICustomerWorkProps<"answerCustomerCheckout">,
+) {
+  const {
+    storeId: _storeId,
+    taskId: _taskId,
+    messageId: _messageId,
+    ...data
+  } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.answerCustomerCheckout(props.data),
+    "POST",
+    data,
+  );
+}
+export function confirmCustomerCart(
+  props: ICustomerWorkProps<"confirmCustomerCart">,
+) {
+  const {
+    storeId: _storeId,
+    taskId: _taskId,
+    proposalId: _proposalId,
+    ...data
+  } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.confirmCustomerCart(props.data),
+    "POST",
+    data,
+  );
+}
+export function sendCustomerWorkMessage(
+  props: ICustomerWorkProps<"sendCustomerWorkMessage">,
+) {
+  const { storeId: _storeId, taskId: _taskId, ...data } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.sendCustomerWorkMessage(props.data),
+    "POST",
+    data,
+  );
+}
+export function requestCustomerHandoff(
+  props: ICustomerWorkProps<"requestCustomerHandoff">,
+) {
+  const { storeId: _storeId, taskId: _taskId, ...data } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.requestCustomerHandoff(props.data),
+    "POST",
+    data,
+  );
+}
+export function approveCustomerBudget(
+  props: ICustomerWorkProps<"approveCustomerBudget">,
+) {
+  const { storeId: _storeId, taskId: _taskId, ...data } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.approveCustomerBudget(props.data),
+    "POST",
+    data,
+  );
+}
+export function rememberCustomerWork(
+  props: ICustomerWorkProps<"rememberCustomerWork">,
+) {
+  const { storeId: _storeId, taskId: _taskId, ...data } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.rememberCustomerWork(props.data),
+    "POST",
+    data,
+  );
+}
+export function forgetCustomerWork(
+  props: ICustomerWorkProps<"forgetCustomerWork">,
+) {
+  const params = new URLSearchParams({ operationKey: props.data.operationKey });
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.forgetCustomerWork(props.data) + "?" + params.toString(),
+    "DELETE",
+  );
+}
+export function updateCustomerWorkNote(
+  props: ICustomerWorkProps<"updateCustomerWorkNote">,
+) {
+  const {
+    storeId: _storeId,
+    taskId: _taskId,
+    sourceId: _sourceId,
+    ...data
+  } = props.data;
+  return writeCustomerWork(
+    props,
+    customerWorkPaths.updateCustomerWorkNote(props.data),
+    "PATCH",
+    data,
+  );
+}
 export async function customerWorkTelegramCheckout({
   data,
   host = serverHost,

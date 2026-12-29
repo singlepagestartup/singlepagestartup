@@ -5,9 +5,9 @@ export interface IRecord {
   id: string;
   createdAt: string;
   updatedAt: string;
+  title: string | null;
   variant: string;
-  currencyMode: string | null;
-  allowedCurrencyIds: Array<string> | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

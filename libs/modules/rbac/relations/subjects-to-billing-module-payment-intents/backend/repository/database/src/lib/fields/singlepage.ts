@@ -13,4 +13,8 @@ export const fields = {
     .notNull()
     .references(() => Subject.id, { onDelete: "cascade" }),
   billingModulePaymentIntentId: pgCore.uuid("bg_me_pt_it_id").notNull(),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

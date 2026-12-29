@@ -1,3 +1,5 @@
+import { createService as createProfileActions } from "@sps/social/relations/profiles-to-actions/backend/app/api/src/lib/bootstrap";
+import { and, eq } from "drizzle-orm";
 import { createModule } from "../module";
 import { createModules } from "@sps/social/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -20,11 +22,44 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     profileId: string,
     operation: (action: Action | null) => Promise<T>,
   ) {
-    return (this.repository as Repository).withTypingAction(
-      threadId,
-      profileId,
-      operation,
-    );
+    const owner = this.repository as Repository;
+    return owner.inTransaction(async () => {
+      await owner.lockTyping(threadId, profileId);
+      const thread = this.readProjection("typing_threads");
+      const profile = createProfileActions(this.appAssembly).readProjection(
+        "typing_profiles",
+      );
+      const action = this.module.action.readProjection("typing_actions");
+      await thread.track({
+        and: [{ column: "threadId", method: "eq", value: threadId }],
+      });
+      await profile.track({
+        and: [{ column: "profileId", method: "eq", value: profileId }],
+      });
+      await action.track({
+        and: [{ column: "variant", method: "eq", value: "typing" }],
+      });
+      const [row] = await this.readQueries
+        .select()
+        .from(action.records)
+        .innerJoin(
+          thread.records,
+          eq(thread.records.actionId, action.records.id),
+        )
+        .innerJoin(
+          profile.records,
+          eq(profile.records.actionId, action.records.id),
+        )
+        .where(
+          and(
+            eq(action.records.variant, "typing"),
+            eq(thread.records.threadId, threadId),
+            eq(profile.records.profileId, profileId),
+          ),
+        )
+        .limit(1);
+      return operation(row?.typing_actions ?? null);
+    });
   }
 
   get module() {

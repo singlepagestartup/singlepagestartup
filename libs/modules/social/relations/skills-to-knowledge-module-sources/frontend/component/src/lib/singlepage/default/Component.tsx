@@ -13,35 +13,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <KnowledgeModuleSource
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.knowledgeModuleSourceId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.knowledgeModuleSourceId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <KnowledgeModuleSource
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <KnowledgeModuleSource
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </KnowledgeModuleSource>
     </div>
   );
