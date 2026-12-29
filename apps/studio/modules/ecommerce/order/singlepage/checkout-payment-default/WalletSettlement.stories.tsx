@@ -14,13 +14,18 @@ function SettlementPreview({
   internal = true,
   operator = false,
   paidBuyer = false,
+  revokeSource = false,
 }: {
   internal?: boolean;
   operator?: boolean;
   paidBuyer?: boolean;
+  revokeSource?: boolean;
 }) {
-  const [method, setMethod] = useState(paidBuyer ? "wallet" : "external"),
+  const [method, setMethod] = useState(
+      paidBuyer || revokeSource ? "wallet" : "external",
+    ),
     [paid, setPaid] = useState(paidBuyer);
+  const [revoked, setRevoked] = useState(false);
   const [viewer, setViewer] = useState(paidBuyer ? "buyer" : "seller");
   const [service, setService] = useState("direct");
   const [payer, setPayer] = useState("sender");
@@ -223,7 +228,16 @@ function SettlementPreview({
             {method === "wallet" && (
               <>
                 {choice("Счёт", wallet, setWallet, [
-                  ["store", "Личный счёт · 4821"],
+                  ...(revoked
+                    ? []
+                    : [
+                        [
+                          "store",
+                          revokeSource
+                            ? "Выручка · Бумага · 7402"
+                            : "Личный счёт · 4821",
+                        ],
+                      ]),
                   ["reserve", "Резерв · 2064"],
                 ])}
                 <p>Доступно {wallet === "store" ? "150,00" : "40,00"} ₽</p>
@@ -235,6 +249,19 @@ function SettlementPreview({
                 <p>Товары 100,00 ₽ · Банковская комиссия {money(fee)}</p>
                 {fee > 0n && <p>Получатель комиссии · Банк А</p>}
                 <p>Магазину поступит {money(credit)}</p>
+                {revokeSource && !revoked && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setRevoked(true);
+                      setWallet("reserve");
+                      setService("direct");
+                      setError("Счёт магазина больше недоступен.");
+                    }}
+                  >
+                    Отозвать доступ
+                  </Button>
+                )}
               </>
             )}
             <p>Итого к оплате {money(debit)}</p>
@@ -286,4 +313,9 @@ export const Operator: StoryObj<typeof meta> = {
 export const BuyerReceipt: StoryObj<typeof meta> = {
   name: "Квитанция в кабинете покупателя",
   args: { paidBuyer: true },
+};
+
+export const SourceRevoked: StoryObj<typeof meta> = {
+  name: "Отзыв доступа к счёту магазина",
+  args: { revokeSource: true },
 };

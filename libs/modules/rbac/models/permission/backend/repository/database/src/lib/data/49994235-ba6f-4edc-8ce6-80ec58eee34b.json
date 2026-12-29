@@ -1,0 +1,10 @@
+{
+  "id": "49994235-ba6f-4edc-8ce6-80ec58eee34b",
+  "createdAt": "2026-12-28T19:44:26.784Z",
+  "updatedAt": "2026-12-28T19:44:26.784Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/currencies",
+  "deletedAt": null
+}

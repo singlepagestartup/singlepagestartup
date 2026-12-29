@@ -20,6 +20,22 @@ type THttpUpdateGuard = (
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  publishBankPrice(
+    price: NonNullable<typeof Table.$inferInsert.bankPrice>,
+    datetime: Date,
+  ) {
+    return super.insert({
+      variant: "bank-price",
+      adminTitle: price.sku,
+      bankPrice: price,
+      datetime,
+    });
+  }
+
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   protected assertWritable(
     record: { variant?: unknown; bankPrice?: unknown } | null,
   ) {

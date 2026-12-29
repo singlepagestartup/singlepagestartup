@@ -1242,7 +1242,7 @@ it("edits funnel parts independently and moves unfinished work without recording
       },
       actorId,
     ),
-  ).rejects.toThrow("in this store");
+  ).rejects.toThrow("This funnel is unavailable in the store");
   const revision = { ...base, expectedRevision: edited.revision };
   const deletion = {
     kind: "delete-funnel-stage" as const,

@@ -46,7 +46,7 @@ import { Controller as WalletBalancesController } from "@sps/billing/relations/w
 import { Controller as OrderTransactionAllocationsController } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as SubjectTaskParticipantsController } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/controller";
 import { Controller as SubjectChatOwnersController } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/controller";
-import { Controller as ChatTasksController } from "@sps/social/relations/chats-to-crm-module-tasks/backend/app/api/src/lib/controller";
+import { Controller as ThreadTasksController } from "@sps/social/relations/threads-to-crm-module-tasks/backend/app/api/src/lib/controller";
 
 /** Stub the permission resolver's database read. */
 function createPermissionService(props: {
@@ -622,8 +622,8 @@ const relationAdministrativeControllers = [
     ["subjectId", "socialModuleChatId"],
   ],
   [
-    "/api/social/chats-to-crm-module-tasks",
-    ChatTasksController,
+    "/api/social/threads-to-crm-module-tasks",
+    ThreadTasksController,
     ["chatId", "crmModuleTaskId"],
   ],
 ] as const;

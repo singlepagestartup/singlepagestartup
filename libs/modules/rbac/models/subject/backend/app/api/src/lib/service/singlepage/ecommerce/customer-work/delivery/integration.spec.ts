@@ -70,7 +70,7 @@ it("queues wallet and rate notices as text for the customer's linked Telegram th
           social: {
             chat: { findById: async () => ({ variant: "customer-work" }) },
             thread: { findById: thread },
-            chatsToCrmModuleTasks: {
+            threadsToCrmModuleTasks: {
               forThread: async () => ({ crmModuleTaskId: "task" }),
             },
           },
@@ -202,7 +202,7 @@ it.each([
           modules: {
             social: {
               chat: { findById: async () => ({ variant: "customer-work" }) },
-              chatsToCrmModuleTasks: {
+              threadsToCrmModuleTasks: {
                 channels: async () => [{ threadId: "primary" }],
               },
               thread: {

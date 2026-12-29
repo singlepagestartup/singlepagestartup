@@ -4,6 +4,12 @@
 
 Permissions define allowed operations for resources (method/path pairs).
 
+Follow [One action, one route, one Permission](../../../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
+The HTTP resolver cannot distinguish commands in a request body. To grant
+history access independently of a transfer, register separate method and
+path pairs and attach the intended roles to each Permission. The Subject
+route then checks the session and the stored resource relationships.
+
 ## Fields
 
 - `id`: unique identifier (UUID).
@@ -41,6 +47,16 @@ An ending `[id]` or `[entity.id]` matches a UUID, so a detail grant does
 not cover a sibling named `count`. A `:uuid` segment always requires a UUID.
 Avoid overlapping bracket templates. The resolver uses the first match
 in ascending Permission ID order.
+
+A role-less Permission here means one with **no stored role links**.
+An archived link still marks the grant as restricted. The Subject
+[bootstrap](../subject/backend/app/api/src/lib/bootstrap.ts) resolves
+active permissions through Roles to Permissions. If every linked role
+or assignment is inactive, ordinary readers are denied. Archiving a
+reader’s membership revokes their access through that role. Publishing
+a previously restricted record requires an explicit public grant. See the
+[article example](../../../blog/models/article/README.md#author-access-to-private-blocks)
+for the separate checks that authorize an edit.
 
 Only [the listed authentication endpoints, favicon and Page SEO](../../../../middlewares/src/lib/is-authorized/routes/singlepage.ts)
 skip global authorization. The authorization endpoint itself must stay exempt

@@ -29,43 +29,28 @@ export function Component(props: IComponentProps) {
               language={props.language}
               key={subjectToSocialModuleProfile.id}
               isServer={props.isServer}
-              variant="find"
-              apiProps={{
-                params: {
-                  filters: {
-                    and: [
-                      {
-                        column: "id",
-                        method: "eq",
-                        value:
-                          subjectToSocialModuleProfile.socialModuleProfileId,
-                      },
-                    ],
-                  },
-                },
-              }}
+              variant="find-by-id"
+              id={subjectToSocialModuleProfile.socialModuleProfileId}
             >
-              {({ data: socialModuleProfiles }) => {
-                return socialModuleProfiles?.map((socialModuleProfile) => {
-                  return (
-                    <div
-                      key={socialModuleProfile.id}
-                      data-module="rbac"
-                      data-relation="subjects-to-social-module-profiles"
-                      data-id={subjectToSocialModuleProfile.id}
-                      data-variant={subjectToSocialModuleProfile.variant}
-                      className="contents"
-                    >
-                      <SocialModuleProfile
-                        isServer={props.isServer}
-                        variant="button-default"
-                        data={socialModuleProfile}
-                        language={props.language}
-                      />
-                    </div>
-                  );
-                });
-              }}
+              {({ data: socialModuleProfile }) =>
+                socialModuleProfile ? (
+                  <div
+                    key={socialModuleProfile.id}
+                    data-module="rbac"
+                    data-relation="subjects-to-social-module-profiles"
+                    data-id={subjectToSocialModuleProfile.id}
+                    data-variant={subjectToSocialModuleProfile.variant}
+                    className="contents"
+                  >
+                    <SocialModuleProfile
+                      isServer={props.isServer}
+                      variant="button-default"
+                      data={socialModuleProfile}
+                      language={props.language}
+                    />
+                  </div>
+                ) : null
+              }
             </SocialModuleProfile>
           );
         });

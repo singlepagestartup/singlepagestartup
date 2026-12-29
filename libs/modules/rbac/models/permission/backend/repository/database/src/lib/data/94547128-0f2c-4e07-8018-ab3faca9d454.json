@@ -1,0 +1,10 @@
+{
+  "id": "94547128-0f2c-4e07-8018-ab3faca9d454",
+  "createdAt": "2026-12-28T00:22:12.751Z",
+  "updatedAt": "2026-12-28T00:22:12.751Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/provider-connections/[rbac.subjects-to-identities.id]/executions/[rbac.executions.id]/tasks/[crm.tasks.id]/advances",
+  "deletedAt": null
+}

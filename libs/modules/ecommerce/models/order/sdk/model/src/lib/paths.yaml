@@ -125,12 +125,44 @@ paths:
               schema:
                 $ref: "ecommerce-order.yaml"
 
+  /ecommerce/orders/{id}/checkout-attributes:
+    get:
+      tags:
+        - "ecommerce-order"
+      summary: Read checkout terms
+      description: Requires operator access. Buyers use the RBAC Subject checkout actions.
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200": &checkoutTerms
+          description: Amount, type and subscription interval when applicable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [amount, type]
+                    properties:
+                      amount:
+                        type: number
+                      exactAmount:
+                        type: string
+                      type:
+                        type: string
+                      interval:
+                        type: string
+        "403":
+          description: Operator access required
+
   /ecommerce/orders/{id}/checkout-attributes/{billingModuleCurrencyId}:
     get:
       tags:
         - "ecommerce-order"
-      summary: Checkout attributes
-      description: Retrieve checkout attributes for an order
+      summary: Read checkout terms in a selected currency
+      description: Requires operator access. Buyers use the RBAC Subject checkout actions.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - name: billingModuleCurrencyId
@@ -140,36 +172,22 @@ paths:
             type: string
             format: uuid
       responses:
-        "200":
-          description: Checkout attributes
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  amount:
-                    type: number
-                  type:
-                    type: string
-                  interval:
-                    type: string
-                required:
-                  - amount
-                  - type
-                  - interval
+        "200": *checkoutTerms
+        "403":
+          description: Operator access required
 
   /ecommerce/orders/{id}/extended:
     get:
       tags:
         - "ecommerce-order"
-      summary: Extended order
+      summary: Order with checkout amounts and payment history
       description: Retrieve order with aggregated related entities
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
       responses:
         "200":
-          description: Extended order
+          description: Order lines, currencies, files, payments and calculated checkout attributes
           content:
             application/json:
               schema:

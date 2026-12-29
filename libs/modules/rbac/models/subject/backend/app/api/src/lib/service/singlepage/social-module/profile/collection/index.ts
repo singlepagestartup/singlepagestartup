@@ -44,17 +44,14 @@ export class Service {
         });
       const joined = new Set(
         (memberships || [])
-          .filter((link) => link.chatId === props.socialModuleChatId)
+          .filter(
+            (link) =>
+              link.chatId === props.socialModuleChatId &&
+              link.variant !== "hidden",
+          )
           .map((link) => link.profileId),
       );
       profileIds = ownIds.filter((id) => joined.has(id));
-      if (
-        !profileIds.length &&
-        (await this.service.socialModuleChatLifecycleIsSubjectAdmin({
-          subjectId: props.subjectId,
-        }))
-      )
-        profileIds = ownIds;
       if (!profileIds.length) return [];
     }
     const profiles = await this.service.modules.social.profile.find({

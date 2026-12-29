@@ -1,10 +1,8 @@
-import { Table as WorkWallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import {
   activeRecord,
   withConsistencyTransaction,
   consistencyContext,
   DatabaseRepository,
-  trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import "reflect-metadata";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -57,17 +55,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return consistencyContext.getStore()?.database
       ? execute()
       : withConsistencyTransaction(this.db, execute);
-  }
-  async walletHasPostings(walletId: string) {
-    await trackRepositoryRead(WorkWallets, this.db, {
-      and: [{ column: "walletId", method: "eq", value: walletId }],
-    });
-    const [row] = await this.db
-      .select({ id: WorkWallets.id })
-      .from(WorkWallets)
-      .where(eq(WorkWallets.walletId, walletId))
-      .limit(1);
-    return Boolean(row);
   }
   async defaultWallet(subjectId: string) {
     await this.trackRead({

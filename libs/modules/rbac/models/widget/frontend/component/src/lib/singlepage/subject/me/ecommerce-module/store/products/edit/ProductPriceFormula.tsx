@@ -42,7 +42,8 @@ export function ProductPriceFormula({
   onDirtyChange,
 }: IProps) {
   const ru = language === "ru";
-  const mutation = subjectApi.storeProducts.useUpdate();
+  const mutation =
+    subjectApi.ecommerceModuleStoreFindByIdProductFindByIdUpdate();
   const [draft, setDraft] = useState<IFormulaDraft>();
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -73,8 +74,8 @@ export function ProductPriceFormula({
     try {
       await mutation.mutateAsync({
         id: subjectId,
-        storeId,
-        productId,
+        ecommerceModuleStoreId: storeId,
+        ecommerceModuleProductId: productId,
         data: { priceFormula: { offerId, expected, expression: value } },
       });
       setDraft(undefined);

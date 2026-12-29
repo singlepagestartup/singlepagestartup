@@ -22,7 +22,7 @@ function by(column: string, value: string) {
   };
 }
 
-async function makeAccount(
+export async function makeAccount(
   subjects: SubjectService,
   email: string,
   roleId: string,
@@ -61,88 +61,94 @@ export async function createDepositFixture() {
   const adminEmail = `deposit-admin-${suffix}@example.test`;
   const walletTitle = "Тестовый рублёвый кошелёк";
   const storeTitle = "Демо-банк обложек";
-  const { buyer, admin, buyerJwt, adminJwt, walletId, otherWalletId } =
-    await withConsistencyTransaction(database, async () => {
-      const [currency] = await billing.currency.find(by("slug", "rub"));
-      const stores = await ecommerce.store.find({});
-      const [bank, duplicate] = stores.filter(
-        (row) => row.title?.ru === storeTitle,
+  const {
+    buyer,
+    admin,
+    buyerJwt,
+    adminJwt,
+    walletId,
+    otherWalletId,
+    productTitle,
+  } = await withConsistencyTransaction(database, async () => {
+    const [currency] = await billing.currency.find(by("slug", "rub"));
+    const stores = await ecommerce.store.find({});
+    const [bank, duplicate] = stores.filter(
+      (row) => row.title?.ru === storeTitle,
+    );
+    const [userRole] = await subjects.module.role.find(by("slug", "user"));
+    const [adminRole] = await subjects.module.role.find(by("slug", "admin"));
+    if (!currency || !bank || duplicate || !userRole || !adminRole) {
+      throw new Error(
+        "The demo bank, RUB currency and account roles are required",
       );
-      const [userRole] = await subjects.module.role.find(by("slug", "user"));
-      const [adminRole] = await subjects.module.role.find(by("slug", "admin"));
-      if (!currency || !bank || duplicate || !userRole || !adminRole) {
-        throw new Error(
-          "The demo bank, RUB currency and account roles are required",
-        );
-      }
-      const offers = await ecommerce.storesToProducts.find(
-        by("storeId", bank.id),
-      );
-      let hasDeposit = false;
-      for (const offer of offers.filter((row) => row.settings?.walletDeposit)) {
-        const quote = await ecommerce.storesToProducts.quote({
-          offerId: offer.id,
-          quantity: 100,
-          currencyId: currency.id,
-        });
-        if (quote.walletDeposit && quote.amount !== null) {
-          hasDeposit = true;
-          break;
-        }
-      }
-      if (!hasDeposit) {
-        throw new Error("The demo bank has no RUB deposit offer");
-      }
-
-      const buyer = await makeAccount(subjects, buyerEmail, userRole.id);
-      const admin = await makeAccount(subjects, adminEmail, adminRole.id);
-      await subjects.socialModuleProfileOwnershipEnsure({
-        subjectId: buyer.id,
+    }
+    const offers = await ecommerce.storesToProducts.find(
+      by("storeId", bank.id),
+    );
+    let productTitle: string | undefined;
+    for (const offer of offers) {
+      const product = await ecommerce.product.findById({ id: offer.productId });
+      if (product?.kind !== "deposit") continue;
+      const quote = await ecommerce.storesToProducts.quote({
+        offerId: offer.id,
+        quantity: 100,
+        currencyId: currency.id,
       });
-      const buyerJwt = await signJwt(
-        { subjectId: buyer.id, type: "access", lifetimeInSeconds: 1800 },
-        signingSecret,
-      );
-      const adminJwt = await signJwt(
-        { subjectId: admin.id, type: "access", lifetimeInSeconds: 1800 },
-        signingSecret,
-      );
-      async function createWallet(title: string) {
-        const wallet = await subjects.walletAccounts.execute(
-          buyer.id,
-          buyerJwt,
-          {
-            operation: "create",
-            title,
-            mode: "single",
-            currencyIds: [currency.id],
-          },
-        );
-        if (!wallet || !("id" in wallet) || typeof wallet.id !== "string") {
-          throw new Error("The buyer's RUB wallet was not created");
-        }
-        await subjects.walletAccounts.execute(buyer.id, buyerJwt, {
-          operation: "assign",
-          role: "servicing",
-          walletId: wallet.id,
-          storeId: bank.id,
-        });
-        return wallet.id;
+      if (quote.productKind === "deposit" && quote.amount !== null) {
+        productTitle = product.title?.ru;
+        break;
       }
-      const otherWalletId = await createWallet("Запасной кошелёк");
-      const walletId = await createWallet(walletTitle);
-      return {
-        buyer,
-        admin,
-        buyerJwt,
-        adminJwt,
-        walletId,
-        otherWalletId,
-      };
+    }
+    if (!productTitle) {
+      throw new Error("The demo bank has no RUB deposit offer");
+    }
+
+    const buyer = await makeAccount(subjects, buyerEmail, userRole.id);
+    const admin = await makeAccount(subjects, adminEmail, adminRole.id);
+    await subjects.socialModuleProfileOwnershipEnsure({
+      subjectId: buyer.id,
     });
+    const buyerJwt = await signJwt(
+      { subjectId: buyer.id, type: "access", lifetimeInSeconds: 1800 },
+      signingSecret,
+    );
+    const adminJwt = await signJwt(
+      { subjectId: admin.id, type: "access", lifetimeInSeconds: 1800 },
+      signingSecret,
+    );
+    async function createWallet(title: string) {
+      const wallet = await subjects.billingModuleWalletCreate.execute(
+        buyer.id,
+        {
+          title,
+          currencyIds: [currency.id],
+        },
+      );
+      if (!wallet || !("id" in wallet) || typeof wallet.id !== "string") {
+        throw new Error("The buyer's RUB wallet was not created");
+      }
+      await subjects.billingModuleWalletIdServicingStart.execute(buyer.id, {
+        walletId: wallet.id,
+        bankId: bank.id,
+      });
+      return wallet.id;
+    }
+    const otherWalletId = await createWallet("Запасной кошелёк");
+    const walletId = await createWallet(walletTitle);
+    return {
+      productTitle,
+      buyer,
+      admin,
+      buyerJwt,
+      adminJwt,
+      walletId,
+      otherWalletId,
+    };
+  });
 
   return {
     otherWalletId,
+    productTitle,
     buyerEmail,
     buyerJwt,
     adminJwt,

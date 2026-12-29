@@ -72,9 +72,9 @@ describe("Given: a signed-in browser calls the broadcast channel client", () => 
         }),
     ],
     [
-      "messageFind",
+      "findByIdMessageFind",
       () =>
-        api.messageFind({
+        api.findByIdMessageFind({
           id: "channel-id",
           options: { headers: { "X-Request-Id": "request-1" } },
         }),

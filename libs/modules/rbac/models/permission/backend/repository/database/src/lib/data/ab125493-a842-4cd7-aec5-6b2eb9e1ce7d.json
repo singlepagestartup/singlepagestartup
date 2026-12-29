@@ -1,0 +1,10 @@
+{
+  "id": "ab125493-a842-4cd7-aec5-6b2eb9e1ce7d",
+  "createdAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/attributes/[ecommerce.attributes.id]/currencies/[ecommerce.attributes-to-billing-module-currencies.id]",
+  "deletedAt": null
+}

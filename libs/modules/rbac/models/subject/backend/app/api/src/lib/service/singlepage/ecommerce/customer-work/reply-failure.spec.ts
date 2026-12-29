@@ -126,7 +126,7 @@ function fixture() {
       billing: { currency: { findById: async () => ({ slug: "usd" }) } },
       social: {
         action: { findById: findAction, delete: remove },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [
             { ...channel, threadId: randomUUID() },
             channel,

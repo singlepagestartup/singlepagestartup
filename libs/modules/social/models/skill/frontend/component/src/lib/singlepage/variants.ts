@@ -15,6 +15,7 @@ import { Component as AdminForm } from "./admin/form";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as Default } from "./default";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 export const variants = {
   hidden: Hidden,
   "chat-create-dialog": ChatCreateDialog,
@@ -33,4 +34,5 @@ export const variants = {
   "admin-table-row": AdminTableRow,
   default: Default,
   find: Find,
+  "find-by-id": FindById,
 };

@@ -216,9 +216,6 @@ export class Service {
       const after = await history.start(scope);
       return history.visible(scope, after, messages);
     }
-    if (await history.canObserve(scope)) {
-      return messages;
-    }
     return [];
   }
 
@@ -281,7 +278,10 @@ export class Service {
     ) {
       return false;
     }
-    const task = await social.chatsToCrmModuleTasks.forThread(threadId, chatId);
+    const task = await social.threadsToCrmModuleTasks.forThread(
+      threadId,
+      chatId,
+    );
     return !task;
   }
 

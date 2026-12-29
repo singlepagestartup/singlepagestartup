@@ -8,6 +8,10 @@ import { Table } from "@sps/ecommerce/models/attribute-key/backend/repository/da
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

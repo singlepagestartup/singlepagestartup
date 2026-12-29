@@ -1,9 +1,16 @@
+/**
+ * BDD Suite: balances and receipts in the account overview.
+ * Given a shop with multiple currencies and a customer with personal and business accounts
+ * When they open the overview and request a statement
+ * Then each balance appears once and historical holds retain their amounts.
+ */
 import type {
   IAccountWallet,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { AccountServices } from "../access";
-import { AccountOverview } from "./index";
+import { AccountOverview } from "../../../../startup/billing/accounts/overview";
+import { AccountHistory } from "../../../../startup/billing/accounts/overview/history";
 
 it("keeps historical hold amounts separate from transfers and scopes advances to their wallet", async () => {
   const record = {
@@ -39,9 +46,12 @@ it("keeps historical hold amounts separate from transfers and scopes advances to
     items: [record, provider, transfer],
     nextCursor: null,
   });
-  const overview = new AccountOverview({
+  const overview = new AccountHistory({
     module: {
-      subjectsToBillingModuleTransactions: { forWalletHistory: async () => [] },
+      subjectsToBillingModuleTransactions: {
+        forWalletHistory: async () => [],
+        initiators: async () => new Map(),
+      },
     },
     modules: {
       billing: { transaction: { listWalletOperations } },
@@ -105,27 +115,26 @@ it("keeps historical hold amounts separate from transfers and scopes advances to
 });
 
 it("lists each store wallet once with its assigned currencies, roles, and available balance", async () => {
-  const current = jest
-    .fn()
-    .mockImplementation(async ({ storeId, walletId, role }) => {
-      if (storeId === "store" && role === "revenue") {
-        return [
-          { walletId: "shared-wallet", currencyId: "usd" },
-          { walletId: "shared-wallet", currencyId: "rub" },
-          { walletId: "shared-wallet", currencyId: "usd" },
-        ];
-      }
-      if (storeId === "store" && role === "work-funding") {
-        return [
-          { walletId: "shared-wallet", currencyId: "usd" },
-          { walletId: "second-wallet", currencyId: "usd" },
-        ];
-      }
-      if (walletId === "shared-wallet" && role === "servicing") {
-        return [{ id: "bank-assignment", storeId: "bank" }];
-      }
-      return [];
-    });
+  const current = async ({
+    storeId,
+    walletId,
+    role,
+  }: {
+    storeId?: string;
+    walletId?: string;
+    role?: string;
+  }) => {
+    if (storeId === "store")
+      return [
+        { walletId: "shared-wallet", currencyId: "usd", role: "revenue" },
+        { walletId: "shared-wallet", currencyId: "rub", role: "revenue" },
+        { walletId: "shared-wallet", currencyId: "usd", role: "work-funding" },
+        { walletId: "second-wallet", currencyId: "usd", role: "work-funding" },
+      ].map((row) => ({ ...row, storeId: "store", startsAt: new Date(0) }));
+    return walletId === "shared-wallet" && role === "servicing"
+      ? [{ id: "bank-assignment", storeId: "bank" }]
+      : [];
+  };
   const findCurrencies = jest.fn().mockResolvedValue([
     { id: "usd", slug: "usd", title: "Dollar", minorUnitDigits: 8 },
     { id: "rub", slug: "rub", title: "Ruble", minorUnitDigits: 2 },
@@ -148,50 +157,48 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
   });
   const overview = new AccountOverview({
     module: {
-      subjectsToBillingModuleWallets: {
-        forWallet: async (id: string) => ({
-          subjectId: "other-owner",
-          title: id === "shared-wallet" ? "Settlement" : "Work",
-        }),
+      subjectsToEcommerceModuleStores: {
+        find: async () => [{ ecommerceModuleStoreId: "store" }],
       },
     },
     modules: {
       billing: {
-        currency: { find: findCurrencies },
         wallet: {
           find: async () => [
-            {
-              id: "shared-wallet",
-              currencyMode: "single",
-              allowedCurrencyIds: ["usd"],
-            },
-            {
-              id: "second-wallet",
-              currencyMode: null,
-              allowedCurrencyIds: null,
-            },
+            { id: "shared-wallet", title: "Operations" },
+            { id: "second-wallet", title: null },
           ],
+        },
+        currency: { find: findCurrencies },
+        walletsToCurrencies: {
+          currencyIdsByWallet: async () =>
+            new Map([
+              ["shared-wallet", ["usd", "rub"]],
+              ["second-wallet", ["usd", "rub"]],
+            ]),
         },
         transaction: { availableBalance: getBalance },
       },
       ecommerce: {
         storesToBillingModuleWallets: { current },
         store: {
+          find: async () => [{ id: "store", slug: "Shop" }],
           findById: async ({ id }: { id: string }) => ({ id, slug: "Bank" }),
         },
       },
     },
   } as unknown as AccountServices);
 
-  await expect(overview.storeWallets("store")).resolves.toEqual([
+  await expect(overview.storeWallets("owner", "store")).resolves.toMatchObject([
     {
       id: "shared-wallet",
-      title: "Settlement",
+      title: "Operations",
       bank: { id: "bank", title: "Bank" },
       balances: [
         {
           currencyId: "usd",
           code: "USD",
+          currencyTitle: "Dollar",
           precision: 8,
           roles: ["revenue", "work-funding"],
           acceptsTransfers: true,
@@ -204,7 +211,7 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
           code: "RUB",
           precision: 2,
           roles: ["revenue"],
-          acceptsTransfers: false,
+          acceptsTransfers: true,
           total: "3.50",
           held: "0.25",
           available: "3.25",
@@ -213,7 +220,7 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
     },
     {
       id: "second-wallet",
-      title: "Work",
+      title: "",
       bank: null,
       balances: [
         {
@@ -221,26 +228,32 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
           code: "USD",
           precision: 8,
           roles: ["work-funding"],
-          acceptsTransfers: false,
+          acceptsTransfers: true,
           total: "0.02",
           held: "0.01",
           available: "0.01",
         },
+        {
+          currencyId: "rub",
+          roles: [],
+          acceptsTransfers: false,
+          available: "0",
+        },
       ],
     },
   ]);
-  await expect(overview.storeWallets("other-store")).resolves.toEqual([]);
+  await expect(overview.storeWallets("owner", "other-store")).rejects.toThrow(
+    "Store ownership required",
+  );
 });
 
 it("opens the customer's bank wallet for RUB deposits and USD payments ahead of historical and merchant accounts", () => {
   const personal: IAccountWallet = {
     id: "personal",
     title: "Personal",
-    ownerId: "buyer",
     bank: { id: "bank", title: "Bank" },
     primary: false,
-    mode: "multi",
-    allowedCurrencyIds: ["rub", "usd"],
+    currencyIds: ["rub", "usd"],
     balances: [],
   };
   const legacy = {
@@ -248,9 +261,9 @@ it("opens the customer's bank wallet for RUB deposits and USD payments ahead of 
     id: "legacy",
     primary: true,
     bank: null,
-    allowedCurrencyIds: ["token"],
+    currencyIds: ["token"],
   };
-  const store = { ...personal, id: "store", ownerId: "merchant" };
+  const store = { ...personal, id: "store", storeId: "merchant" };
   const data: IWalletOverview = {
     wallets: [legacy, store, personal],
     currencies: [
@@ -258,14 +271,13 @@ it("opens the customer's bank wallet for RUB deposits and USD payments ahead of 
       { id: "usd", code: "USD", title: "Dollar", precision: 8 },
     ],
     offers: [],
-    receipts: [],
+    stores: [],
   };
   const overview = new AccountOverview({} as never);
   expect(
-    overview.preferredPersonalWallet(data.wallets, data.currencies, "buyer")
-      ?.id,
+    overview.preferredPersonalWallet(data.wallets, data.currencies)?.id,
   ).toBe("personal");
   expect(
-    overview.preferredPersonalWallet([store], data.currencies, "buyer"),
+    overview.preferredPersonalWallet([store], data.currencies),
   ).toBeUndefined();
 });

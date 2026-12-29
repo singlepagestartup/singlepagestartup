@@ -11,3 +11,7 @@ current context, retaining its scope, findings format, and action boundaries.
 
 Apply [Public imports and environment names](../../.agents/workflows/engineering/review_pr.md#public-imports-and-environment-names)
 when checking named library exports and new settings with an `SPS_` prefix.
+
+For every reader and user action, apply [Management by relationship, reading by audience](../../.agents/workflows/engineering/review_pr.md#management-by-relationship-reading-by-audience).
+
+For authorization changes, apply [Subject action routes](../../.agents/workflows/engineering/review_pr.md#subject-action-routes) and [API and cache review](../../.agents/workflows/engineering/review_pr.md#api-and-cache-review).

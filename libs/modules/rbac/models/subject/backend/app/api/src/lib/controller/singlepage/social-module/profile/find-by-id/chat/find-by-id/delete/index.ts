@@ -53,7 +53,7 @@ export class Handler {
         },
         "delete",
       );
-      await this.service.socialChatSettings.deleteChat(socialModuleChatId);
+      await this.service.socialChatSettings.deleteChat(socialModuleChatId, id);
 
       return c.json({
         data: socialModuleChat,

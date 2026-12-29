@@ -23,4 +23,8 @@ export const options = {
   },
 } as NextRequestOptions;
 
+export interface IMessageDeleteResult {
+  ok: true;
+}
+
 export * from "./delivery";

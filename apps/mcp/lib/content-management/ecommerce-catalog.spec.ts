@@ -7,11 +7,15 @@ import {
 
 afterEach(() => jest.restoreAllMocks());
 test("offer dry run validates the complete graph without a write", async () => {
-  const action = jest.spyOn(rbacModuleSubjectApi, "ecommerceModuleOfferCreate");
+  const action = jest.spyOn(
+    rbacModuleSubjectApi,
+    "ecommerceModuleStoreFindByIdProductFindByIdOfferCreate",
+  );
   const result = await createEcommerceOffer(
     {
       subjectId: randomUUID(),
       data: {
+        storeId: randomUUID(),
         productId: randomUUID(),
         prices: [{ currencyId: randomUUID(), amount: "5000" }],
         stockQuantity: "3",
@@ -28,10 +32,14 @@ test("offer dry run validates the complete graph without a write", async () => {
 test("offer apply delegates to the same Subject operation with caller credentials", async () => {
   const subjectId = randomUUID();
   const productId = randomUUID();
+  const storeId = randomUUID();
   const now = new Date();
   const common = { createdAt: now, updatedAt: now, variant: "default" };
   const action = jest
-    .spyOn(rbacModuleSubjectApi, "ecommerceModuleOfferCreate")
+    .spyOn(
+      rbacModuleSubjectApi,
+      "ecommerceModuleStoreFindByIdProductFindByIdOfferCreate",
+    )
     .mockResolvedValue({
       product: {
         ...common,
@@ -50,7 +58,7 @@ test("offer apply delegates to the same Subject operation with caller credential
         ...common,
         id: randomUUID(),
         productId,
-        storeId: randomUUID(),
+        storeId,
         sku: "test-offer",
         orderIndex: 0,
         className: null,
@@ -64,6 +72,7 @@ test("offer apply delegates to the same Subject operation with caller credential
       subjectId,
       data: {
         productId,
+        storeId,
         prices: [{ currencyId: randomUUID(), amount: "5000" }],
       },
       dryRun: false,
@@ -71,7 +80,12 @@ test("offer apply delegates to the same Subject operation with caller credential
     headers,
   );
   expect(action).toHaveBeenCalledWith(
-    expect.objectContaining({ id: subjectId, options: { headers } }),
+    expect.objectContaining({
+      id: subjectId,
+      ecommerceModuleStoreId: storeId,
+      ecommerceModuleProductId: productId,
+      options: { headers },
+    }),
   );
   expect(result).toMatchObject({
     product: { id: productId },

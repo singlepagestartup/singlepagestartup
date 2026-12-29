@@ -1,10 +1,10 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, eq } from "drizzle-orm";
-import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import {
   activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -13,22 +13,36 @@ import { Table } from "@sps/crm/relations/funnels-to-tasks/backend/repository/da
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  transaction<T>(operation: () => Promise<T>) {
-    return withConsistencyTransaction(this.db, operation);
+  async replacePrimaryFunnel(taskId: string, fromId: string, toId: string) {
+    const [link] = await this.db
+      .update(Table)
+      .set({ funnelId: toId })
+      .where(
+        and(
+          activeRecord(Table),
+          this.writeScope,
+          eq(Table.taskId, taskId),
+          eq(Table.funnelId, fromId),
+          eq(Table.variant, "primary"),
+        ),
+      )
+      .returning({ id: Table.id });
+    if (!link) {
+      throw new Error("Conflict error. The executing funnel has changed");
+    }
   }
 
-  async lockTask(taskId: string) {
-    await trackRepositoryRead(Task, this.db, {
-      and: [{ column: "id", method: "eq", value: taskId }],
-    });
-    const [task] = await this.db
-      .select({ id: Task.id })
-      .from(Task)
-      .where(and(activeRecord(Task), eq(Task.id, taskId)))
-      .for("update");
-    if (!task) {
-      throw new Error("Not Found error. Task does not exist");
-    }
+  assignmentReferences(alias: string) {
+    return this.scopedProjection(
+      alias,
+      undefined,
+      true,
+      null,
+    ) as unknown as IReadProjection<typeof Table.$inferSelect>;
+  }
+
+  transaction<T>(operation: () => Promise<T>) {
+    return withConsistencyTransaction(this.db, operation);
   }
 
   async primary(taskId: string) {

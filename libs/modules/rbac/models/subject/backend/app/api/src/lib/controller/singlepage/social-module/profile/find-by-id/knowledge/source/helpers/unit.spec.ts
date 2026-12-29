@@ -3,13 +3,10 @@ import { resolveKnowledgeSourceScope } from "./index";
 function setup({ admin = false, requester = false, target = true } = {}) {
   const service = {
     socialModuleChatLifecycleIsSubjectAdmin: jest.fn().mockResolvedValue(admin),
-    crmWorkspace: { employees: { scopeForChat: jest.fn() } },
-    module: {
-      subjectsToSocialModuleProfiles: { find: jest.fn().mockResolvedValue([]) },
-      subjectsToEcommerceModuleStores: {
-        find: jest.fn().mockResolvedValue([]),
-      },
+    chatAgentManagement: {
+      execute: jest.fn().mockResolvedValue([{ id: "assistant" }]),
     },
+    storeEmployees: { scopeForChat: jest.fn() },
     modules: {
       social: {
         chat: {
@@ -45,14 +42,11 @@ function setup({ admin = false, requester = false, target = true } = {}) {
   return { service, input };
 }
 
-it("allows the existing administrative chat scope without adding a membership", async () => {
-  const { service, input } = setup({ admin: true });
-  await expect(resolveKnowledgeSourceScope(input)).resolves.toEqual({
-    profileId: "assistant",
-  });
-  expect(service.socialModuleChatLifecycleIsSubjectAdmin).toHaveBeenCalledWith({
-    subjectId: "actual-subject",
-  });
+it("denies an unjoined administrator the assistant's knowledge", async () => {
+  const { input } = setup({ admin: true });
+  await expect(resolveKnowledgeSourceScope(input)).rejects.toThrow(
+    "not connected to chat",
+  );
 });
 
 it("denies an ordinary nonmember", async () => {
@@ -63,13 +57,18 @@ it("denies an ordinary nonmember", async () => {
 });
 
 it("still requires the target profile to belong to the selected chat for an administrator", async () => {
-  const { input } = setup({ admin: true, target: false });
+  const { input } = setup({ admin: true, target: false, requester: true });
   await expect(resolveKnowledgeSourceScope(input)).rejects.toThrow(
     "Target social-module profile is not connected to chat",
   );
 });
 
-it("allows joined profiles without an administrative role lookup", async () => {
+it("denies joined profiles without an assignment to this assistant", async () => {
+  const { service, input } = setup({ requester: true });
+  service.chatAgentManagement.execute.mockResolvedValue([]);
+  await expect(resolveKnowledgeSourceScope(input)).rejects.toThrow();
+});
+it("allows joined profiles with an explicit assistant assignment", async () => {
   const { service, input } = setup({ requester: true });
   await expect(resolveKnowledgeSourceScope(input)).resolves.toEqual({
     profileId: "assistant",
@@ -90,26 +89,13 @@ it("rejects a target scope without a Chat ID before querying memberships", async
   expect(service.modules.social.profilesToChats.find).not.toHaveBeenCalled();
 });
 
-it("does not give ordinary chat members access to a store employee profile", async () => {
-  const { service, input } = setup({ requester: true });
-  service.module.subjectsToSocialModuleProfiles.find.mockResolvedValue([
-    { subjectId: "employee" },
-  ]);
-  service.module.subjectsToEcommerceModuleStores.find.mockResolvedValue([
-    { variant: "crm-agent" },
-  ]);
-  await expect(resolveKnowledgeSourceScope(input)).rejects.toThrow(
-    "Employee knowledge profile is unavailable",
-  );
-});
-
 it("uses the verified store and both profiles for a managed employee", async () => {
   const { service, input } = setup();
   service.modules.social.chat.findById.mockResolvedValue({
     id: "chat",
     variant: "store-employee",
   });
-  service.crmWorkspace.employees.scopeForChat.mockResolvedValue({
+  service.storeEmployees.scopeForChat.mockResolvedValue({
     profileId: "assistant",
     actorProfileId: "requester",
     storeId: "store",
@@ -118,7 +104,7 @@ it("uses the verified store and both profiles for a managed employee", async () 
     profileId: "assistant",
     storeId: "store",
   });
-  service.crmWorkspace.employees.scopeForChat.mockResolvedValue({
+  service.storeEmployees.scopeForChat.mockResolvedValue({
     profileId: "assistant",
     actorProfileId: "another",
     storeId: "store",

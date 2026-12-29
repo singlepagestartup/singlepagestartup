@@ -19,6 +19,9 @@ Primary workflow skill. Canonical source: `.agents/workflows/engineering/core/20
 8. For GitHub issue comments, use `.claude/helpers/gh_issue_comment.sh` with `--body-file` (or stdin) to avoid shell interpolation issues in markdown bodies.
 9. Follow `.agents/contracts/engineering/repository-context.md` for repo/project context; never derive artifact namespaces from bare `gh repo view`.
 
+For Subject actions, follow [One action, one route, one Permission](../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+as directed by the canonical workflow.
+
 ## Codex Adaptation Rules
 
 - If the source references Claude `SlashCommand()`, continue in the same Codex context by executing the referenced command logic directly.

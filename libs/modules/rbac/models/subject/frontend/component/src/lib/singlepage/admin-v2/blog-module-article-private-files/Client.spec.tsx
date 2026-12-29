@@ -17,12 +17,20 @@ import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/sr
 
 const read = jest.fn();
 const change = jest.fn();
+const grant = jest.fn();
+const revoke = jest.fn();
 const articleId = "lesson";
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    blogArticlePrivateFiles: (props: unknown) => read(props),
-    blogArticlePrivateFileChange: (props: unknown) => change(props),
+    blogModuleArticleFindByIdPrivateFileFind: (props: unknown) => read(props),
+    blogModuleArticleFindByIdPrivateFileCreate: () => ({ mutateAsync: change }),
+    blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate: () => ({
+      mutateAsync: grant,
+    }),
+    blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete: () => ({
+      mutateAsync: revoke,
+    }),
   },
 }));
 
@@ -85,7 +93,8 @@ function openFiles(language = "en") {
 
 beforeEach(() => {
   read.mockReset().mockReturnValue({ data: files, isPending: false });
-  change.mockReset().mockResolvedValue(files);
+  for (const send of [change, grant, revoke])
+    send.mockReset().mockResolvedValue(files);
 });
 
 it("uploads to the saved article with the selected role and without submitting the article form", async () => {
@@ -110,13 +119,16 @@ it("uploads to the saved article with the selected role and without submitting t
   await waitFor(() =>
     expect(change).toHaveBeenCalledWith({
       articleId,
-      data: { action: "upload", file, roleId: "teacher", orderIndex: 9 },
+      file,
+      data: { roleId: "teacher", orderIndex: 9 },
     }),
   );
   expect(
-    (await screen.findByRole<HTMLButtonElement>("button", {
-      name: "Загрузить и выдать доступ",
-    })).disabled,
+    (
+      await screen.findByRole<HTMLButtonElement>("button", {
+        name: "Загрузить и выдать доступ",
+      })
+    ).disabled,
   ).toBe(true);
   expect(submit).not.toHaveBeenCalled();
 });
@@ -135,9 +147,10 @@ it("grants and revokes access on the selected file and role", async () => {
     }),
   );
   await waitFor(() =>
-    expect(change).toHaveBeenCalledWith({
+    expect(grant).toHaveBeenCalledWith({
       articleId,
-      data: { action: "grant", fileId: "guide", roleId: "teacher" },
+      fileId: "guide",
+      roleId: "teacher",
     }),
   );
 
@@ -145,9 +158,10 @@ it("grants and revokes access on the selected file and role", async () => {
     screen.getByRole("button", { name: "Revoke access — Learner" }),
   );
   await waitFor(() =>
-    expect(change).toHaveBeenCalledWith({
+    expect(revoke).toHaveBeenCalledWith({
       articleId,
-      data: { action: "revoke", fileId: "video", roleId: "learner" },
+      fileId: "video",
+      roleId: "learner",
     }),
   );
 });

@@ -85,7 +85,9 @@ export class Service {
     ) {
       return false;
     }
-    const tasks = await social.chatsToCrmModuleTasks.find(criteria({ chatId }));
+    const tasks = await social.threadsToCrmModuleTasks.channelBindings({
+      chatId,
+    });
     return tasks.length === 0;
   }
 
@@ -95,6 +97,21 @@ export class Service {
     );
     if (placements.length !== 1 || placements[0].chatId !== chatId) {
       throw new Error("Conflict error. Thread belongs to another chat");
+    }
+    const { social } = this.subject.modules;
+    const chat = await social.chat.findById({ id: chatId });
+    if (chat?.variant === "customer-work") {
+      const links = await social.threadsToCrmModuleTasks.channels({ chatId });
+      const [primary] = links;
+      if (
+        !primary ||
+        links.some((link) => link.crmModuleTaskId !== primary.crmModuleTaskId)
+      ) {
+        throw new Error("Conflict error. The task conversation is unavailable");
+      }
+      await social.threadsToCrmModuleTasks.create({
+        data: { threadId, crmModuleTaskId: primary.crmModuleTaskId },
+      });
     }
     await this.forChat(chatId, [
       `${threadRoute}/${threadId}`,

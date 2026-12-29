@@ -4,10 +4,11 @@
 
 Links subjects to ecommerce products.
 
-`variant="owner"` identifies a Subject that can edit the shared Product
-description and versioned price formula after the route permission check. A
-Product can have several owners. Administrators can edit any Product. The seller’s Subject operation assigns a new Product to its authenticated creator.
-Creating another store’s offer for the Product does not create an owner grant.
+`variant="owner"` grants editing rights to a standalone Product. Once a
+[Store offers the Product](../../../ecommerce/relations/stores-to-products/README.md#product-management),
+the Store’s current owners manage it, even if all its SKUs are archived.
+A former owner cannot edit it through a personal link. Administrators
+retain their direct CRUD access.
 Existing `default` associations retain their presentation and purchase behavior.
 The admin form writes this relation through its own SDK. The API checks the
 caller’s permission for the requested method and relation route.

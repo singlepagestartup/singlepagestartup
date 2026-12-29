@@ -214,7 +214,7 @@ export function Component(props: IComponentPropsExtended) {
           label="Kind"
           name="kind"
           form={form}
-          placeholder="physical, digital, service, tax, commission…"
+          placeholder="physical, digital, deposit, service, tax, commission…"
         />
         <FormField
           ui="shadcn"

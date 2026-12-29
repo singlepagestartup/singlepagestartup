@@ -194,7 +194,30 @@ test("publication.translations · Автор переводит блоки и п
     await publicArticle.click();
     const panel = await controls.boundingBox();
     const field = await heading.boundingBox();
+    const banner = await page.getByRole("banner").boundingBox();
+    const pageTitle = await page
+      .getByRole("heading", { name: "Редактирование статьи", exact: true })
+      .boundingBox();
+    expect(panel.y).toBeCloseTo(banner.y + banner.height, 0);
+    expect(pageTitle.x + pageTitle.width).toBeLessThanOrEqual(panel.x);
     expect(panel.x).toBeGreaterThanOrEqual(field.x + field.width);
+    const previewArticle = controls.getByRole("button", {
+      name: "Предпросмотр",
+      exact: true,
+    });
+    const saveArticle = controls.getByRole("button", {
+      name: "Сохранить изменения",
+    });
+    const previewButton = await previewArticle.boundingBox();
+    const openButton = await open.boundingBox();
+    const saveButton = await saveArticle.boundingBox();
+    expect(openButton.y).toBeGreaterThanOrEqual(
+      previewButton.y + previewButton.height,
+    );
+    expect(openButton.y + openButton.height).toBeLessThanOrEqual(saveButton.y);
+    await page.evaluate(() => window.scrollTo(0, window.innerHeight / 2));
+    expect((await controls.boundingBox()).y).toBeCloseTo(0, 0);
+    await page.evaluate(() => window.scrollTo(0, 0));
     const coverImage = page
       .getByRole("img", { name: "Обложка", exact: true })
       .last();
@@ -249,9 +272,7 @@ test("publication.translations · Автор переводит блоки и п
       page
         .getByRole("radiogroup", { name, exact: true })
         .getByRole("radio", { name: value, exact: true });
-    const save = await controls
-      .getByRole("button", { name: "Сохранить изменения" })
-      .boundingBox();
+    const save = await saveArticle.boundingBox();
     expect(save.y + save.height).toBeLessThanOrEqual(
       page.viewportSize().height,
     );
@@ -320,9 +341,7 @@ test("publication.translations · Автор переводит блоки и п
     expect(await open.getAttribute("href")).toBe(
       "/ru/blog/articles/" + slug + "-new",
     );
-    await page
-      .getByRole("button", { name: "Предпросмотр", exact: true })
-      .click();
+    await previewArticle.click();
     const src = await readCaption(page, "Летнее утро");
     const previewTitle = await page
       .getByRole("heading", { name: title, exact: true })

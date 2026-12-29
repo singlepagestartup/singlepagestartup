@@ -4,7 +4,7 @@ import { Component as ClientComponent } from "./ClientComponent";
 
 export function Component(props: IComponentPropsExtended) {
   if (
-    props.purchaseConfiguration?.quote.walletDeposit &&
+    props.purchaseConfiguration?.quote.productKind === "deposit" &&
     props.data.authenticated === false
   ) {
     if (props.hideWhenIdle) return null;

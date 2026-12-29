@@ -37,6 +37,7 @@ export class Handler {
       const operator = rbacSecretMatches(authorization(c));
       const readMessages = async () => {
         if (!operator) {
+          // Apply the caller’s record scope before reading this chat’s messages.
           const [chat] = await this.service.find({
             params: {
               filters: { and: [{ column: "id", method: "eq", value: id }] },

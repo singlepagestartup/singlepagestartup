@@ -808,22 +808,6 @@ export class Service extends CRUDService<TTask> {
     if (isStoreEmployeeTraining(input.operationKey?.trim())) {
       throw new Error("Validation error. This opening key is reserved");
     }
-    return this.openConversation(input, false);
-  }
-
-  async openEmployeeTraining(
-    input: Omit<IOpenTask, "productId" | "offerId" | "orderId" | "formId">,
-  ) {
-    if (
-      !isStoreEmployeeTraining(input.operationKey) ||
-      input.actorId !== input.customerId
-    ) {
-      throw new Error("Validation error. Invalid employee training task");
-    }
-    return this.openConversation(input, true);
-  }
-
-  private async openConversation(input: IOpenTask, employeeTraining: boolean) {
     const data = openTaskSchema.parse(input);
     const { expectedFunnelRevision, ...opening } = data;
     const digest = operationDigest("opened", opening);
@@ -867,48 +851,26 @@ export class Service extends CRUDService<TTask> {
           "Conflict error. Reload the funnel before opening a task",
         );
       }
-      let selection: Awaited<
-        ReturnType<
-          typeof this.ecommerce.storesToProductsToCrmModuleFunnels.resolveSelection
-        >
-      > = {
-        productId: undefined,
-        offerId: undefined,
-      };
-      if (employeeTraining) {
-        if (
-          data.productId ||
-          data.offerId ||
-          data.orderId ||
-          data.formId ||
-          funnel.definition.maintenanceSourceId
-        ) {
+      const selection =
+        await this.ecommerce.storesToProductsToCrmModuleFunnels.resolveSelection(
+          data,
+        );
+      this.module.funnel.assertApplicable(funnel.bindings, {
+        formId: data.formId,
+      });
+      if (funnel.kind === "individual-service" && selection.productId) {
+        const assigned =
+          await this.ecommerce.storesToProductsToCrmModuleFunnels.forProduct({
+            storeId: data.storeId,
+            productId: selection.productId,
+          });
+        if (assigned !== funnel.id)
           throw new Error(
-            "Validation error. Employee training requires a store funnel without products or orders",
+            "Conflict error. The selected product belongs to a different funnel",
           );
-        }
-      } else {
-        selection =
-          await this.ecommerce.storesToProductsToCrmModuleFunnels.resolveSelection(
-            data,
-          );
-        this.module.funnel.assertApplicable(funnel.bindings, {
-          formId: data.formId,
-        });
-        if (funnel.kind === "individual-service" && selection.productId) {
-          const assigned =
-            await this.ecommerce.storesToProductsToCrmModuleFunnels.forProduct({
-              storeId: data.storeId,
-              productId: selection.productId,
-            });
-          if (assigned !== funnel.id)
-            throw new Error(
-              "Conflict error. The selected product belongs to a different funnel",
-            );
-        }
-        if (data.orderId) {
-          await this.validateOrder(data.storeId, data.orderId, selection);
-        }
+      }
+      if (data.orderId) {
+        await this.validateOrder(data.storeId, data.orderId, selection);
       }
       const stage = getStage(
         funnel.definition,
@@ -919,7 +881,7 @@ export class Service extends CRUDService<TTask> {
         id,
         ...enterStage(
           id,
-          employeeTraining ? trainEmployeeStage(stage.id) : stage,
+          stage,
           1,
           0,
           new Date(),
@@ -933,7 +895,7 @@ export class Service extends CRUDService<TTask> {
       if (data.actorId !== data.customerId) {
         await this.participants.setOpenedBy(row.id, data.actorId);
       }
-      if (funnel.kind === "individual-service" && !employeeTraining) {
+      if (funnel.kind === "individual-service") {
         const agent = serviceFunnelAssignee(funnel.definition);
         const managers = (await this.humanStoreOwnerIds?.(data.storeId)) ?? [];
         if (
@@ -963,9 +925,9 @@ export class Service extends CRUDService<TTask> {
         });
       }
       const [task] = await this.project([row]);
-      const activeStages = employeeTraining
-        ? [stage]
-        : funnel.definition.stages.filter((entry) => !entry.archived);
+      const activeStages = funnel.definition.stages.filter(
+        (entry) => !entry.archived,
+      );
       const stageKeys = activeStages.map((entry) => entry.id);
       await this.stages.addStages(task, funnel.id, stageKeys);
       await this.append(

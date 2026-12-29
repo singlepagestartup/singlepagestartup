@@ -50,6 +50,7 @@ import { IComponentProps as ISubjectListSocialModuleProfileDefaultComponentProps
 import { IComponentProps as ISubjectOverviewSocialModuleProfileOverviewDefaultComponentProps } from "./subject/overview/social-module/profile/overview/default/interface";
 import { IComponentProps as ISubjectOverviewEcommerceModuleProductListDefaultComponentProps } from "./subject/overview/ecommerce-module/product/list/default/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IAdminTableComponentProps } from "./admin/table/interface";
 import { IComponentProps as IAdminSelectInputComponentProps } from "./admin/select-input/interface";
@@ -123,6 +124,7 @@ export type IComponentProps =
   | ISubjectOverviewSocialModuleProfileOverviewDefaultComponentProps
   | ISubjectOverviewEcommerceModuleProductListDefaultComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | IAdminTableRowComponentProps
   | IAdminTableComponentProps
   | IAdminSelectInputComponentProps

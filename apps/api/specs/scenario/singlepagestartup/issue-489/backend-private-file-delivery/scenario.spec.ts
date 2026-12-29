@@ -935,7 +935,7 @@ it("stores a scoped Social message upload privately and checks current group mem
   await expectPrivateDenial(path, 404, seek);
 });
 
-it("lets a root administrator read an ordinary chat and its files without joining or editing it until the role is revoked", async () => {
+it("keeps an unrelated profile outside an ordinary chat before and after the root role is revoked", async () => {
   const {
     subject,
     actor,
@@ -944,7 +944,6 @@ it("lets a root administrator read an ordinary chat and its files without joinin
     social,
     chat,
     thread,
-    expectHistory,
     name,
     message,
     path,
@@ -962,7 +961,7 @@ it("lets a root administrator read an ordinary chat and its files without joinin
   expect(await subject.isAuthorizedService.hasRootPermission(admin.id)).toBe(
     true,
   );
-  await expectStatus(adminPath, 200, options);
+  await expectStatus(adminPath, 403, options);
   const attempt = randomUUID();
   await expect(
     rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
@@ -980,7 +979,7 @@ it("lets a root administrator read an ordinary chat and its files without joinin
         },
       },
     ),
-  ).rejects.toMatchObject({ status: 404 });
+  ).rejects.toMatchObject({ status: 401 });
   expect(await social.message.find(only("sourceSystemId", attempt))).toEqual(
     [],
   );
@@ -995,27 +994,33 @@ it("lets a root administrator read an ordinary chat and its files without joinin
       options,
     }),
   ).rejects.toMatchObject({ status: 404 });
-  const routes = await expectHistory(adminPath, admin.headers);
-  await expectPrivate(path, admin.headers);
-  await expectPrivate(path, admin.headers, "HEAD");
+  const timeline = `${adminPath}/threads/${thread.id}/messages`;
+  const routes = [
+    adminPath,
+    timeline,
+    `${adminPath}/messages`,
+    `${timeline}?populate=attachment-index`,
+  ];
   const seek = { ...admin.headers, Range: "bytes=0-7" };
-  await expectPrivateRange(path, seek);
-  expect(await membership()).toEqual([]);
-
+  const denied = async (fileStatus: 403 | 404) => {
+    for (const route of routes) {
+      const response = await request(route, options);
+      expect([401, 403, 404]).toContain(response.status);
+      const body = await response.text();
+      expect(body).not.toContain(name);
+      expect(body).not.toContain(message.id);
+    }
+    await expectPrivateDenial(path, fileStatus, admin.headers);
+    await expectPrivateDenial(path, fileStatus, admin.headers, "HEAD");
+    await expectPrivateDenial(path, fileStatus, seek);
+    expect(await membership()).toEqual([]);
+  };
+  await denied(404);
   await subjectsToRoles.delete({ id: grant.id });
   expect(await subject.isAuthorizedService.hasRootPermission(admin.id)).toBe(
     false,
   );
-  for (const route of routes) {
-    const response = await request(route, options);
-    expect([401, 403, 404]).toContain(response.status);
-    const body = await response.text();
-    expect(body).not.toContain(name);
-    expect(body).not.toContain(message.id);
-  }
-  await expectPrivateDenial(path, 403, admin.headers);
-  await expectPrivateDenial(path, 403, admin.headers, "HEAD");
-  await expectPrivateDenial(path, 403, seek);
+  await denied(403);
 });
 
 it("lets an active Blog administrator manage private files and exact read permissions for each lesson", async () => {
@@ -1058,10 +1063,8 @@ it("lets an active Blog administrator manage private files and exact read permis
   const readerRequest = { host, options: { headers: firstReader.headers } };
   const operatorRequest = { host, options: { headers: operatorHeaders() } };
   const upload = (file: File, roleId: string, orderIndex: number) => ({
-    action: "upload" as const,
     file,
-    roleId,
-    orderIndex,
+    data: { roleId, orderIndex },
   });
   const permissionsForFile = (fileId: string) =>
     permission.find({
@@ -1098,28 +1101,28 @@ it("lets an active Blog administrator manage private files and exact read permis
   };
   const rejectedUpload = uploadFixture();
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
       articleId: first.id,
       ...readerRequest,
     }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileCreate({
       articleId: first.id,
-      data: upload(rejectedUpload.file, firstRole.id, 0),
+      ...upload(rejectedUpload.file, firstRole.id, 0),
       ...readerRequest,
     }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
       articleId: first.id,
       ...operatorRequest,
     }),
   ).rejects.toMatchObject({ status: 401 });
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileCreate({
       articleId: first.id,
-      data: upload(rejectedUpload.file, firstRole.id, 0),
+      ...upload(rejectedUpload.file, firstRole.id, 0),
       ...operatorRequest,
     }),
   ).rejects.toMatchObject({ status: 401 });
@@ -1127,14 +1130,14 @@ it("lets an active Blog administrator manage private files and exact read permis
   const { file: invalidFile, rows: invalidRows } = uploadFixture();
   const invalidOrder = upload(invalidFile, firstRole.id, -1);
   const clientSelectedPath = {
-    ...upload(invalidFile, firstRole.id, 0),
-    path: "/api/blog/articles",
+    file: invalidFile,
+    data: { roleId: firstRole.id, orderIndex: 0, path: "/api/blog/articles" },
   };
   for (const data of [invalidOrder, clientSelectedPath]) {
     await expect(
-      rbacModuleSubjectApi.blogArticlePrivateFileChange({
+      rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileCreate({
         articleId: first.id,
-        data,
+        ...data,
         ...adminRequest,
       }),
     ).rejects.toMatchObject({ status: 400 });
@@ -1142,7 +1145,7 @@ it("lets an active Blog administrator manage private files and exact read permis
   const unexpectedField = new FormData();
   unexpectedField.set(
     "data",
-    JSON.stringify({ action: "upload", roleId: firstRole.id, orderIndex: 0 }),
+    JSON.stringify({ roleId: firstRole.id, orderIndex: 0 }),
   );
   unexpectedField.set("file", invalidFile);
   unexpectedField.set("path", "/api/blog/articles");
@@ -1156,28 +1159,28 @@ it("lets an active Blog administrator manage private files and exact read permis
     },
   );
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
       articleId: "invalid-article-id",
       ...adminRequest,
     }),
   ).rejects.toMatchObject({ status: 400 });
   const nonexistentRole = randomUUID();
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileCreate({
       articleId: first.id,
-      data: upload(invalidFile, nonexistentRole, 0),
+      ...upload(invalidFile, nonexistentRole, 0),
       ...adminRequest,
     }),
   ).rejects.toMatchObject({ status: 404 });
   expect(await invalidRows()).toEqual([]);
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
       articleId: first.id,
       ...adminRequest,
     }),
   ).resolves.toEqual({ files: [] });
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
       articleId: second.id,
       ...adminRequest,
     }),
@@ -1185,16 +1188,18 @@ it("lets an active Blog administrator manage private files and exact read permis
 
   const firstUpload = uploadFixture();
   const secondUpload = uploadFixture();
-  const firstResult = await rbacModuleSubjectApi.blogArticlePrivateFileChange({
-    articleId: first.id,
-    data: upload(firstUpload.file, firstRole.id, 2),
-    ...adminRequest,
-  });
-  const secondResult = await rbacModuleSubjectApi.blogArticlePrivateFileChange({
-    articleId: second.id,
-    data: upload(secondUpload.file, secondRole.id, 7),
-    ...adminRequest,
-  });
+  const firstResult =
+    await rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileCreate({
+      articleId: first.id,
+      ...upload(firstUpload.file, firstRole.id, 2),
+      ...adminRequest,
+    });
+  const secondResult =
+    await rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileCreate({
+      articleId: second.id,
+      ...upload(secondUpload.file, secondRole.id, 7),
+      ...adminRequest,
+    });
   const [firstFile] = firstResult.files;
   const [secondFile] = secondResult.files;
   expect(firstFile.id).not.toBe(secondFile.id);
@@ -1220,7 +1225,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     };
     expect(result).toEqual(safeMetadata);
     await expect(
-      rbacModuleSubjectApi.blogArticlePrivateFiles({
+      rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
         articleId: savedLesson.id,
         ...adminRequest,
       }),
@@ -1266,35 +1271,43 @@ it("lets an active Blog administrator manage private files and exact read permis
   }
 
   const grantSecondRole = {
-    action: "grant" as const,
     roleId: secondRole.id,
     fileId: firstFile.id,
   };
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFileChange({
-      articleId: first.id,
-      data: { ...grantSecondRole, roleId: nonexistentRole },
-      ...adminRequest,
-    }),
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
+      {
+        articleId: first.id,
+        ...grantSecondRole,
+        roleId: nonexistentRole,
+        ...adminRequest,
+      },
+    ),
   ).rejects.toMatchObject({ status: 404 });
   await expectStoredGrants(firstFile.id, [firstRole.id]);
   await expect(
-    rbacModuleSubjectApi.blogArticlePrivateFileChange({
-      articleId: second.id,
-      data: grantSecondRole,
-      ...adminRequest,
-    }),
+    rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
+      {
+        articleId: second.id,
+        ...grantSecondRole,
+        ...adminRequest,
+      },
+    ),
   ).rejects.toMatchObject({ status: 404 });
   await expectPrivateDenial(firstPath, 403, secondReader.headers);
   // Two editors can save the same role at once. Both should observe one
   // complete pair of grants, or no grants after a concurrent revoke.
   for (const action of ["grant", "revoke"] as const) {
     const change = () =>
-      rbacModuleSubjectApi.blogArticlePrivateFileChange({
-        articleId: first.id,
-        data: { ...grantSecondRole, action },
-        ...adminRequest,
-      });
+      (action === "grant"
+        ? rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate
+        : rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete)(
+        {
+          articleId: first.id,
+          ...grantSecondRole,
+          ...adminRequest,
+        },
+      );
     const [result, repeated] = await Promise.all([change(), change()]);
     expect(repeated).toEqual(result);
     const expectedRoles =
@@ -1311,7 +1324,7 @@ it("lets an active Blog administrator manage private files and exact read permis
       expectedRoles.map(({ id }) => id),
     );
     await expect(
-      rbacModuleSubjectApi.blogArticlePrivateFiles({
+      rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
         articleId: first.id,
         ...adminRequest,
       }),
@@ -1332,10 +1345,12 @@ it("lets an active Blog administrator manage private files and exact read permis
   let rolledBackFileId = "";
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
-      const result = await subject.blogArticlePrivateFiles.change(
-        first.id,
-        upload(rollbackUpload.file, firstRole.id, 8),
-      );
+      const result =
+        await subject.blogModuleArticleFindByIdPrivateFileCreate.execute(
+          first.id,
+          { roleId: firstRole.id, orderIndex: 8 },
+          rollbackUpload.file,
+        );
       const saved = result.files.find(
         ({ name }) => name === rollbackUpload.name,
       );
@@ -1371,16 +1386,18 @@ it("lets an active Blog administrator manage private files and exact read permis
   ).toBeInstanceOf(Date);
   for (const attempt of [
     () =>
-      rbacModuleSubjectApi.blogArticlePrivateFiles({
+      rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFind({
         articleId: first.id,
         ...adminRequest,
       }),
     () =>
-      rbacModuleSubjectApi.blogArticlePrivateFileChange({
-        articleId: first.id,
-        data: grantSecondRole,
-        ...adminRequest,
-      }),
+      rbacModuleSubjectApi.blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
+        {
+          articleId: first.id,
+          ...grantSecondRole,
+          ...adminRequest,
+        },
+      ),
   ]) {
     const status = await attempt().then(
       () => 200,

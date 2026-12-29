@@ -1,51 +1,62 @@
 "use client";
 
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { storeMembership } from "../subject/me/ecommerce-module/store/store-membership";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { ArrowUpRight, Kanban, Package, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import {
-  secondaryClass,
-  storeList,
-} from "../subject-me-crm-module-store-workspace/primitives";
-import {
-  hasStatus,
-  taskHref,
-} from "../subject-me-crm-module-store-workspace/view-model";
+import { storeList } from "../subject-me-crm-module-store-workspace/primitives";
+import { taskHref } from "../subject-me-crm-module-store-workspace/view-model";
 import {
   StoreSection,
   type IStoreSectionContentProps,
 } from "../subject/me/ecommerce-module/store/StoreSection";
 import { storeSectionHref } from "../subject/me/ecommerce-module/store/paths";
 
-const metrics = [
-  {
-    section: "products",
-    count: "productCount",
-    ru: "Товары",
-    en: "Products",
-    Icon: Package,
-    color: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  },
-  {
-    section: "orders",
-    count: "orderCount",
-    ru: "Заказы",
-    en: "Orders",
-    Icon: ShoppingBag,
-    color:
-      "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200",
-  },
-  {
-    section: "tasks",
-    count: "taskCount",
-    ru: "Задачи",
-    en: "Tasks",
-    Icon: Kanban,
-    color: "bg-primary/25 text-foreground",
-  },
-] as const;
+interface IStoreMetricProps {
+  section: "products" | "orders" | "tasks";
+  language: string;
+  storeSlug: string;
+  storeId: string;
+  label: string;
+  Icon: typeof Package;
+  color: string;
+  children: React.ReactNode;
+}
+
+function StoreMetric({
+  section,
+  language,
+  storeSlug,
+  storeId,
+  label,
+  Icon,
+  color,
+  children,
+}: IStoreMetricProps) {
+  const id = `store-${storeId}-${section}`;
+  return (
+    <div className={`${storeList.row} relative grid gap-5 p-5 sm:gap-6 sm:p-6`}>
+      <Link
+        className="flex min-w-0 items-center gap-2.5 after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-ring"
+        href={storeSectionHref(language, storeSlug, section)}
+        aria-labelledby={`${id}-title ${id}-count`}
+      >
+        <span
+          className={`grid size-9 shrink-0 place-items-center rounded-xl ${color}`}
+        >
+          <Icon aria-hidden="true" className="size-[18px]" />
+        </span>
+        <span id={`${id}-title`} className="flex-1 text-sm font-semibold">
+          {label}
+        </span>
+        <ArrowUpRight aria-hidden="true" className={storeList.arrow} />
+      </Link>
+      <div id={`${id}-count`}>{children}</div>
+    </div>
+  );
+}
 
 interface IStoreCountsProps {
   subjectId: string;
@@ -60,88 +71,57 @@ function StoreCountsReader({
   storeSlug,
   language,
 }: IStoreCountsProps) {
-  const overview = subjectApi.crmWorkspace.useOverview({
-    id: subjectId,
-    params: { storeId },
-  });
-  return (
-    <StoreCountsView
-      storeSlug={storeSlug}
-      language={language}
-      overview={overview}
-    />
-  );
-}
-
-interface IStoreCountsViewProps extends Pick<
-  IStoreCountsProps,
-  "storeSlug" | "language"
-> {
-  overview: ReturnType<typeof subjectApi.crmWorkspace.useOverview>;
-}
-
-function StoreCountsView({
-  storeSlug,
-  language,
-  overview,
-}: IStoreCountsViewProps) {
   const ru = language === "ru";
-  if (overview.isError) {
-    const denied = hasStatus(overview.error, 401, 403);
-    return (
-      <div className={storeList.panel}>
-        <p role="alert">
-          {denied
-            ? ru
-              ? "У вас нет доступа к обзору магазина."
-              : "You do not have access to this store overview."
-            : ru
-              ? "Не удалось загрузить показатели магазина."
-              : "Could not load store totals."}
-        </p>
-        {!denied && (
-          <button
-            type="button"
-            className={`${secondaryClass} w-fit`}
-            onClick={() => void overview.refetch()}
-          >
-            {ru ? "Повторить" : "Retry"}
-          </button>
-        )}
-      </div>
-    );
-  }
-
+  const apiProps = { id: subjectId, ecommerceModuleStoreId: storeId };
+  const scope = { storeId, storeSlug, language };
   return (
     <section
+      key={storeId}
       aria-label={ru ? "Показатели магазина" : "Store totals"}
-      aria-busy={overview.isPending}
       className="grid min-w-0 gap-3 sm:grid-cols-3 sm:gap-4"
     >
-      {metrics.map(({ section, count, ru: labelRu, en, Icon, color }) => (
-        <Link
-          key={section}
-          href={storeSectionHref(language, storeSlug, section)}
-          className={`${storeList.row} grid gap-5 p-5 sm:gap-6 sm:p-6`}
-        >
-          <span className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={`grid size-9 shrink-0 place-items-center rounded-xl ${color}`}
-            >
-              <Icon aria-hidden="true" className="size-[18px]" />
-            </span>
-            <span className="flex-1 text-sm font-semibold">
-              {ru ? labelRu : en}
-            </span>
-            <ArrowUpRight aria-hidden="true" className={storeList.arrow} />
-          </span>
-          <span className="text-4xl font-semibold tracking-tight tabular-nums">
-            {overview.data
-              ? overview.data[count].toLocaleString(language)
-              : "—"}
-          </span>
-        </Link>
-      ))}
+      <StoreMetric
+        {...scope}
+        section="products"
+        label={ru ? "Товары" : "Products"}
+        Icon={Package}
+        color="bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200"
+      >
+        <Subject
+          isServer={false}
+          language={language}
+          variant="me-ecommerce-module-store-product-count"
+          apiProps={apiProps}
+        />
+      </StoreMetric>
+      <StoreMetric
+        {...scope}
+        section="orders"
+        label={ru ? "Заказы" : "Orders"}
+        Icon={ShoppingBag}
+        color="bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200"
+      >
+        <Subject
+          isServer={false}
+          language={language}
+          variant="me-ecommerce-module-store-order-count"
+          apiProps={apiProps}
+        />
+      </StoreMetric>
+      <StoreMetric
+        {...scope}
+        section="tasks"
+        label={ru ? "Задачи" : "Tasks"}
+        Icon={Kanban}
+        color="bg-primary/25 text-foreground"
+      >
+        <Subject
+          isServer={false}
+          language={language}
+          variant="me-ecommerce-module-store-crm-module-task-count"
+          apiProps={apiProps}
+        />
+      </StoreMetric>
     </section>
   );
 }
@@ -197,9 +177,7 @@ export function StoreManagement({
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="overview"
-      canOpen={(store) =>
-        store.canManageCatalog || store.canManageTasks !== false
-      }
+      canOpen={(store) => storeMembership(store).manager}
     >
       {({ access }) =>
         access && (

@@ -34,10 +34,18 @@ import type { SubjectServiceDependencies } from "../index";
 import { type ICustomerWorkFunding } from "../ecommerce/customer-work/utils";
 import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
-  connectionCommand,
+  connectProviderInput,
+  rotateProviderInput,
+  revokeProviderInput,
+  reconcileProviderInput,
+  fundProviderInput,
   providerModelBindings,
   providerType,
-  type IConnectionCommand,
+  type IProviderConnectInput,
+  type IProviderRotateInput,
+  type IProviderRevokeInput,
+  type IProviderReconcileInput,
+  type IProviderFundInput,
   type IProviderSettings,
   type IProviderAssociationSettings,
   type IProviderCapability,
@@ -181,13 +189,12 @@ export interface IProviderConnectionOperations {
     storeId: string,
     before?: string,
   ): Promise<IProviderSettings>;
-  change(actorId: string, command: IConnectionCommand): Promise<{ id: string }>;
 }
 
 export class ProviderConnections {
   constructor(
     private readonly subject: SubjectServiceDependencies<
-      "isAdmin" | "findById" | "workLedger" | "crmWorkspace" | "customerWork"
+      "isAdmin" | "findById" | "workLedger" | "storeEmployees" | "customerWork"
     >,
   ) {}
 
@@ -209,7 +216,12 @@ export class ProviderConnections {
           limit: 1,
         },
       });
-    return Boolean(owners.length);
+    return owners.some(
+      (grant) =>
+        grant.subjectId === actorId &&
+        grant.ecommerceModuleStoreId === storeId &&
+        grant.variant === "owner",
+    );
   }
 
   async assertOwner(actorId: string, storeId: string) {
@@ -285,7 +297,7 @@ export class ProviderConnections {
     const chat = await social.chat.findById({ id: chatId });
     const employeeChat =
       chat?.variant === "store-employee"
-        ? await this.subject.crmWorkspace.employees.scopeForChat(
+        ? await this.subject.storeEmployees.scopeForChat(
             customerId,
             chat,
             threadId,
@@ -390,7 +402,7 @@ export class ProviderConnections {
 
   private async modelScopeForTask(customerId: string, threadId: string) {
     const social = this.subject.modules.social;
-    const link = await social.chatsToCrmModuleTasks.forThread(threadId);
+    const link = await social.threadsToCrmModuleTasks.forThread(threadId);
     if (!link) {
       return;
     }
@@ -471,7 +483,36 @@ export class ProviderConnections {
     };
   }
 
-  private async assertManageAgent(
+  // The key belongs to the Subject across all stores. A customer assistant
+  // can work in a store without transferring control of its credentials.
+  protected async managesCredential(storeId: string, subjectId: string) {
+    const grants =
+      await this.subject.module.subjectsToEcommerceModuleStores.find({
+        params: {
+          filters: {
+            and: [
+              { column: "subjectId", method: "eq", value: subjectId },
+              {
+                column: "variant",
+                method: "inArray",
+                value: providerAgentGrantVariants,
+              },
+            ],
+          },
+        },
+      });
+    return (
+      grants.length > 0 &&
+      grants.every(
+        (link) =>
+          link.subjectId === subjectId &&
+          link.ecommerceModuleStoreId === storeId &&
+          link.variant === "crm-agent",
+      )
+    );
+  }
+
+  async assertManageAgent(
     actorId: string,
     storeId: string | undefined,
     subjectId: string,
@@ -479,6 +520,9 @@ export class ProviderConnections {
     if (storeId) {
       await this.assertOwner(actorId, storeId);
       await this.assertStoreAgent(storeId, subjectId);
+      if (!(await this.managesCredential(storeId, subjectId))) {
+        throw new Error("Permission error. Select a dedicated store agent");
+      }
       return;
     }
     if (!(await this.subject.isAdmin(actorId))) {
@@ -502,11 +546,17 @@ export class ProviderConnections {
     if (!storeId) throw new Error("Validation error. Select an agent Subject");
     await this.assertOwner(actorId, storeId);
     const assistants = await this.storeAgents(storeId);
-    return this.agentConnections(assistants);
+    return this.agentConnections(storeId, assistants);
   }
 
-  private async agentConnections(agents: { id: string }[]) {
-    const rows = await Promise.all(agents.map(({ id }) => this.connection(id)));
+  private async agentConnections(storeId: string, agents: { id: string }[]) {
+    const rows = await Promise.all(
+      agents.map(async ({ id }) => {
+        if (await this.managesCredential(storeId, id))
+          return this.connection(id);
+        return undefined;
+      }),
+    );
     return { connections: rows.filter((row) => row !== undefined) };
   }
 
@@ -532,7 +582,7 @@ export class ProviderConnections {
         },
       });
     const agentIds = new Set(links.map(({ subjectId }) => subjectId));
-    const employees = this.subject.crmWorkspace.employees;
+    const employees = this.subject.storeEmployees;
     const agents = await Promise.all(
       [...agentIds].map(async (id) => {
         const agent = await this.subject.findById({ id });
@@ -551,7 +601,7 @@ export class ProviderConnections {
     await this.assertOwner(actorId, storeId);
     const assistants = await this.storeAgents(storeId);
     const [associations, history] = await Promise.all([
-      this.agentConnections(assistants),
+      this.agentConnections(storeId, assistants),
       this.subject.module.subjectsToBillingModuleTransactions.history(
         storeId,
         before,
@@ -565,51 +615,68 @@ export class ProviderConnections {
     };
   }
 
-  async change(actorId: string, input: IConnectionCommand) {
-    const command = connectionCommand.parse(input);
-    const links = this.subject.module.subjectsToIdentities;
-    let subjectId: string;
-    if ("subjectId" in command) {
-      subjectId = command.subjectId;
-    } else {
-      await this.assertOwner(actorId, command.storeId);
-      const conn = await links.historicalProviderConnection(
-        command.connectionId,
-      );
-      if (!conn) throw new Error("Not found. Provider reservation");
-      subjectId = conn.subjectId;
+  private async lockStore(actorId: string, storeId: string, agentId?: string) {
+    const members = this.subject.module.subjectsToEcommerceModuleStores;
+    for (const id of [
+      ...new Set([actorId, ...(agentId ? [agentId] : [])]),
+    ].sort()) {
+      await members.lockMemberships(id, [storeId]);
     }
-    return links.withProviderSubjectLock(subjectId, async () => {
-      const result = await this.apply(actorId, command);
-      if (!result) throw new Error("Not found. Provider connection");
-      // Persist only the fact and participants. Never copy the request into Actions.
-      const action = await this.subject.module.action.create({
-        data: {
-          variant: "provider-connection",
-          payload: {
-            operation: command.operation,
-            ...(command.storeId && { storeId: command.storeId }),
-            subjectId,
-            actorId,
-            recordId: result.id,
-            connectionId:
-              "connectionId" in command ? command.connectionId : result.id,
-          },
-        },
-      });
-      await this.subject.module.subjectsToActions.create({
-        data: { subjectId: actorId, actionId: action.id },
-      });
-      return result;
-    });
+    await this.assertOwner(actorId, storeId);
   }
 
-  private async apply(actorId: string, command: IConnectionCommand) {
-    const service = this.subject.module.subjectsToIdentities;
-    if ("subjectId" in command) {
-      await this.assertManageAgent(actorId, command.storeId, command.subjectId);
-      const conn = await this.connection(command.subjectId);
-      if (command.operation === "connect") {
+  private async audit(
+    actorId: string,
+    subjectId: string,
+    storeId: string | undefined,
+    operation: "connect" | "rotate" | "revoke" | "fund" | "reconcile",
+    connectionId: string | undefined,
+    apply: () => Promise<{ id: string } | undefined | null>,
+  ) {
+    return this.subject.module.subjectsToIdentities.withProviderSubjectLock(
+      subjectId,
+      async () => {
+        if (storeId) await this.lockStore(actorId, storeId, subjectId);
+        const result = await apply();
+        if (!result) throw new Error("Not found. Provider connection");
+        // Persist only the fact and participants. Never copy the request into Actions.
+        const action = await this.subject.module.action.create({
+          data: {
+            variant: "provider-connection",
+            payload: {
+              operation,
+              ...(storeId && { storeId }),
+              subjectId,
+              actorId,
+              recordId: result.id,
+              connectionId: connectionId ?? result.id,
+            },
+          },
+        });
+        await this.subject.module.subjectsToActions.create({
+          data: { subjectId: actorId, actionId: action.id },
+        });
+        return { id: result.id };
+      },
+    );
+  }
+
+  async connect(actorId: string, input: IProviderConnectInput) {
+    const command = connectProviderInput.parse(input);
+    return this.audit(
+      actorId,
+      command.subjectId,
+      command.storeId,
+      "connect",
+      undefined,
+      async () => {
+        const service = this.subject.module.subjectsToIdentities;
+        await this.assertManageAgent(
+          actorId,
+          command.storeId,
+          command.subjectId,
+        );
+        const conn = await this.connection(command.subjectId);
         if (conn?.active)
           throw new Error(
             "Conflict error. This agent already has an active provider key",
@@ -626,106 +693,210 @@ export class ProviderConnections {
           version: randomUUID(),
           models: command.models,
         });
-      }
-      if (
-        !conn?.active ||
-        conn.id !== command.connectionId ||
-        conn.version !== command.expectedVersion
-      ) {
-        throw new Error("Conflict error. Agent provider connection changed");
-      }
-      const active = command.operation === "rotate";
-      if (
-        active &&
-        conn.provider === "openrouter" &&
-        command.models?.length === 0
-      ) {
-        throw new Error(
-          "Validation error. Configure an OpenRouter model and its rates",
-        );
-      }
-      await this.subject.module.identity.replaceOutboundCredential(
-        conn.identityId,
-        active ? command.secret : null,
-      );
-      return service.updateProviderConnection(command.subjectId, conn.id, {
-        active,
-        version: randomUUID(),
-        ...(active && command.models && { models: command.models }),
-      });
-    }
-    const conn = await service.historicalProviderConnection(
+      },
+    );
+  }
+
+  async requireConnection(subjectId: string, connectionId: string) {
+    const conn = await this.connection(subjectId);
+    if (!conn?.active || conn.id !== connectionId)
+      throw new Error("Conflict error. Agent provider connection changed");
+    return conn;
+  }
+
+  protected async current(actorId: string, command: IProviderRevokeInput) {
+    await this.assertManageAgent(actorId, command.storeId, command.subjectId);
+    const conn = await this.requireConnection(
+      command.subjectId,
       command.connectionId,
     );
-    if (!conn) throw new Error("Not found. Provider reservation");
-    if (command.operation === "reconcile") {
-      return this.subject.workLedger.changeProviderWork(
-        command.storeId,
-        command.executionId,
-        (record) => {
-          if (!record || record.connectionId !== conn.id) {
-            throw new Error("Not found. Provider reservation");
-          }
-          if (!["unknown", "dispatching"].includes(record.state)) {
-            throw new Error(
-              "Conflict error. This execution cannot be reconciled",
-            );
-          }
-          if (
-            command.resolution &&
-            (record.state !== "unknown" || record.resolution)
-          ) {
-            throw new Error(
-              "Conflict error. An external statement requires an unresolved execution",
-            );
-          }
-          return {
-            ...record,
-            reconcileRequested: true,
-            resolution: command.resolution
-              ? {
-                  ...command.resolution,
-                  actorId,
-                  recordedAt: new Date().toISOString(),
-                }
-              : record.resolution,
-          };
-        },
-      );
-    }
-    const original = await this.subject.workLedger.reservationForExecution(
+    if (conn.version !== command.expectedVersion)
+      throw new Error("Conflict error. Agent provider connection changed");
+    return conn;
+  }
+
+  async rotate(actorId: string, input: IProviderRotateInput) {
+    const command = rotateProviderInput.parse(input);
+    return this.audit(
+      actorId,
+      command.subjectId,
       command.storeId,
-      command.executionId,
-    );
-    if (
-      original.providerWork?.connectionId !== conn.id ||
-      original.taskId !== command.taskId ||
-      original.currencyId !== command.currencyId
-    ) {
-      throw new Error("Not found. Provider reservation");
-    }
-    if (
-      original.providerWork.providerSettlement === "external" ||
-      (original.workFunding?.provider?.subjectId &&
-        original.workFunding.provider.subjectId !== conn.subjectId)
-    ) {
-      throw new Error(
-        "Conflict error. The technical provider account does not receive this agent payment",
-      );
-    }
-    return this.subject.workLedger.advanceForExecution(
-      {
-        storeId: command.storeId,
-        taskId: command.taskId,
-        senderId: actorId,
-        recipientId: conn.subjectId,
-        currencyId: command.currencyId,
-        actorId,
-        operationKey: command.operationKey,
-        purpose: "provider-advance",
-        amount: command.amount,
+      "rotate",
+      command.connectionId,
+      async () => {
+        const conn = await this.current(actorId, command);
+        if (conn.provider === "openrouter" && command.models?.length === 0)
+          throw new Error(
+            "Validation error. Configure an OpenRouter model and its rates",
+          );
+        await this.subject.module.identity.replaceOutboundCredential(
+          conn.identityId,
+          command.secret,
+        );
+        return this.subject.module.subjectsToIdentities.updateProviderConnection(
+          command.subjectId,
+          conn.id,
+          {
+            active: true,
+            version: randomUUID(),
+            ...(command.models && { models: command.models }),
+          },
+        );
       },
-      command.executionId,
+    );
+  }
+
+  async revoke(actorId: string, input: IProviderRevokeInput) {
+    const command = revokeProviderInput.parse(input);
+    return this.audit(
+      actorId,
+      command.subjectId,
+      command.storeId,
+      "revoke",
+      command.connectionId,
+      async () => {
+        const conn = await this.current(actorId, command);
+        await this.subject.module.identity.replaceOutboundCredential(
+          conn.identityId,
+          null,
+        );
+        return this.subject.module.subjectsToIdentities.updateProviderConnection(
+          command.subjectId,
+          conn.id,
+          { active: false, version: randomUUID() },
+        );
+      },
+    );
+  }
+
+  async reservationAgent(
+    actorId: string,
+    input: {
+      storeId: string;
+      executionId: string;
+      connectionId: string;
+      taskId?: string;
+    },
+  ) {
+    await this.assertOwner(actorId, input.storeId);
+    const [conn, receipt] = await Promise.all([
+      this.subject.module.subjectsToIdentities.historicalProviderConnection(
+        input.connectionId,
+      ),
+      this.subject.workLedger.reservationForExecution(
+        input.storeId,
+        input.executionId,
+      ),
+    ]);
+    if (
+      !conn ||
+      receipt.providerWork?.connectionId !== conn.id ||
+      (receipt.workFunding?.provider?.subjectId &&
+        receipt.workFunding.provider.subjectId !== conn.subjectId) ||
+      (input.taskId && receipt.taskId !== input.taskId)
+    )
+      throw new Error("Not found. Provider reservation");
+    return conn;
+  }
+
+  async reconcile(actorId: string, input: IProviderReconcileInput) {
+    const command = reconcileProviderInput.parse(input);
+    const source = await this.reservationAgent(actorId, command);
+    return this.audit(
+      actorId,
+      source.subjectId,
+      command.storeId,
+      "reconcile",
+      source.id,
+      async () => {
+        const conn = await this.reservationAgent(actorId, command);
+        if (conn.subjectId !== source.subjectId)
+          throw new Error("Not found. Provider reservation");
+        return this.subject.workLedger.changeProviderWork(
+          command.storeId,
+          command.executionId,
+          (record) => {
+            if (!record || record.connectionId !== conn.id) {
+              throw new Error("Not found. Provider reservation");
+            }
+            if (!["unknown", "dispatching"].includes(record.state)) {
+              throw new Error(
+                "Conflict error. This execution cannot be reconciled",
+              );
+            }
+            if (
+              command.resolution &&
+              (record.state !== "unknown" || record.resolution)
+            ) {
+              throw new Error(
+                "Conflict error. An external statement requires an unresolved execution",
+              );
+            }
+            return {
+              ...record,
+              reconcileRequested: true,
+              resolution: command.resolution
+                ? {
+                    ...command.resolution,
+                    actorId,
+                    recordedAt: new Date().toISOString(),
+                  }
+                : record.resolution,
+            };
+          },
+        );
+      },
+    );
+  }
+
+  async fund(actorId: string, input: IProviderFundInput) {
+    const command = fundProviderInput.parse(input);
+    const source = await this.reservationAgent(actorId, command);
+    return this.audit(
+      actorId,
+      source.subjectId,
+      command.storeId,
+      "fund",
+      source.id,
+      async () => {
+        const conn = await this.reservationAgent(actorId, command);
+        if (conn.subjectId !== source.subjectId)
+          throw new Error("Not found. Provider reservation");
+        const original = await this.subject.workLedger.reservationForExecution(
+          command.storeId,
+          command.executionId,
+        );
+        if (
+          original.providerWork?.connectionId !== conn.id ||
+          original.taskId !== command.taskId ||
+          original.currencyId !== command.currencyId
+        ) {
+          throw new Error("Not found. Provider reservation");
+        }
+        if (
+          original.providerWork.providerSettlement === "external" ||
+          (original.workFunding?.provider?.subjectId &&
+            original.workFunding.provider.subjectId !== conn.subjectId)
+        ) {
+          throw new Error(
+            "Conflict error. The technical provider account does not receive this agent payment",
+          );
+        }
+        return this.subject.workLedger.advanceForExecution(
+          {
+            storeId: command.storeId,
+            taskId: command.taskId,
+            senderId: actorId,
+            recipientId: conn.subjectId,
+            currencyId: command.currencyId,
+            actorId,
+            operationKey: command.operationKey,
+            purpose: "provider-advance",
+            amount: command.amount,
+          },
+          command.executionId,
+        );
+      },
     );
   }
 
@@ -750,7 +921,7 @@ export class ProviderConnections {
     });
   }
 
-  private async assertStoreAgent(
+  async assertStoreAgent(
     storeId: string,
     subjectId: string,
     variants = providerAgentGrantVariants,

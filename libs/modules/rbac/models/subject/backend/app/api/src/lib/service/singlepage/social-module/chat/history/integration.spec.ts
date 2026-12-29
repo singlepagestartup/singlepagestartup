@@ -33,6 +33,7 @@ import {
 import { RequestCustomerWorkChat } from "@sps/rbac/models/subject/backend/app/middlewares";
 import { Handler as DeleteChat } from "../../../../../controller/startup/social-module/profile/find-by-id/chat/find-by-id/delete";
 import { Handler } from "../../../../../controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/find";
+import { Service as ChatActions } from "../../../../startup/social-module/chat/actions";
 import { Service as Activity } from "../../../../startup/social-module/chat/activity";
 import { Service as Attachments } from "../../../../startup/social-module/chat/attachments";
 import { Service as History } from "../../../../startup/social-module/chat/history";
@@ -497,13 +498,16 @@ it("rolls back the entire chat deletion when a child refuses removal", async () 
   await expect(
     getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        const chat = await social.chat.create({ data: { slug: randomUUID() } });
+        const owner = await subject.create({ data: {} });
+        const chat = await subject.chatOwnership.create(owner.id, {
+          slug: randomUUID(),
+        });
         const button = await social.action.recordChatButton(randomUUID(), {});
         const placement = await social.chatsToActions.create({
           data: { chatId: chat.id, actionId: button.id },
         });
         await expect(
-          subject.socialChatSettings.deleteChat(chat.id),
+          subject.socialChatSettings.deleteChat(chat.id, owner.id),
         ).rejects.toThrow("Use the conversation button");
         await expect(
           social.chat.findById({ id: chat.id }),
@@ -627,13 +631,17 @@ it("archives a shared message and cover without deleting the other chat or autho
         };
         await expect(social.message.count(filter)).resolves.toBe(2);
         const remove = async (id: string) => {
-          const row = await subject.socialChatSettings.deleteChat(id);
+          const row = await subject.socialChatSettings.deleteChat(id, owner.id);
           return {
             id,
             deletedAt: row.deletedAt!.toISOString(),
             confirm: true as const,
           };
         };
+        await expect(
+          subject.socialChatSettings.deleteChat(chat.id, reader.id),
+        ).rejects.toThrow("Only the chat owner");
+        expect(await social.message.count(filter)).toBe(2);
         const hidden = await remove(chat.id);
         const trash = { deleted: "only" as const };
         await expect(
@@ -727,3 +735,91 @@ it("archives a shared message and cover without deleting the other chat or autho
     ),
   ).rejects.toBe(rollback);
 }, 60000);
+
+/**
+ * Given a retained conversation whose thread has been archived,
+ * when a new message arrives after that change,
+ * then the old placement survives and the new message stays outside the thread.
+ */
+it("keeps the existing thread history and rejects a late message after archival", async () => {
+  const { social } = configureSubjectRecordAccess(createAppAssembly()).modules;
+  const rollback = new Error("Discard archived thread fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const thread = await social.thread.create({
+          data: { slug: randomUUID() },
+        });
+        const old = await social.message.create({
+          data: { description: "First message" },
+        });
+        const late = await social.message.create({
+          data: { description: "Late message" },
+        });
+        const place = (messageId: string) =>
+          social.threadsToMessages.append({
+            data: { threadId: thread.id, messageId },
+          });
+        await place(old.id);
+        await social.thread.delete({ id: thread.id });
+        await expect(place(late.id)).rejects.toThrow(/not found/i);
+        const links = await social.threadsToMessages.find({
+          params: {
+            filters: {
+              and: [{ column: "threadId", method: "eq", value: thread.id }],
+            },
+          },
+        });
+        expect(links.map((link) => link.messageId)).toEqual([old.id]);
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+});
+
+it("shows a fresh typing indicator when the same participant starts again after stopping", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const { social } = subject.modules;
+  const actions = new ChatActions(subject);
+  const rollback = new Error("Discard typing fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const { id: threadId } = await social.thread.create({
+          data: { slug: randomUUID() },
+        });
+        const { id: chatId } = await social.chat.create({
+          data: { slug: randomUUID() },
+        });
+        const { id: profileId } = await social.profile.create({
+          data: { slug: randomUUID() },
+        });
+        await social.profilesToChats.create({ data: { chatId, profileId } });
+        await social.chatsToThreads.create({ data: { chatId, threadId } });
+        const sessionId = randomUUID();
+        const typing = (active: boolean) =>
+          actions.setTyping({ chatId, threadId, profileId, sessionId, active });
+        const visible = async () => {
+          const links = await social.threadsToActions.find({
+            params: {
+              filters: {
+                and: [{ column: "threadId", method: "eq", value: threadId }],
+              },
+            },
+          });
+          const records = await Promise.all(
+            links.map((l) => social.action.findById({ id: l.actionId })),
+          );
+          return records.filter((row) => row?.variant === "typing");
+        };
+        await typing(true);
+        expect(await visible()).toHaveLength(1);
+        await typing(false);
+        expect(await visible()).toHaveLength(0);
+        await typing(true);
+        expect(await visible()).toHaveLength(1);
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+});

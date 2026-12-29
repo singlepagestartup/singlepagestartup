@@ -7,11 +7,29 @@ import {
   customerWorkForOrder,
   customerWorkForThread,
   customerWorkAttachment,
-  changeCustomerWork,
+  askCustomerWork,
+  addCustomerWork,
+  openCustomerCartDiscussion,
+  enterCustomerOrderDiscussion,
+  beginCustomerCheckout,
+  answerCustomerCheckout,
+  confirmCustomerCart,
+  sendCustomerWorkMessage,
+  requestCustomerHandoff,
+  approveCustomerBudget,
+  rememberCustomerWork,
+  forgetCustomerWork,
+  updateCustomerWorkNote,
 } from "./ecommerce-module/customer-work";
 import {
   storefrontConversations,
-  changeStorefrontConversation,
+  storefrontDialog,
+  storefrontOpenConsultation,
+  storefrontOrderProduct,
+  storefrontOrderRecommendation,
+  storefrontDialogOrder,
+  storefrontResume,
+  storefrontExit,
 } from "./ecommerce-module/storefront";
 import { socialModuleProfileChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
 import {
@@ -21,15 +39,481 @@ import {
 import { privateMediaResponse } from "./private-media";
 export { privateMediaTarget, type TPrivateMediaTarget } from "./private-media";
 import { orderWork } from "./ecommerce-module/order/work";
-import { crmWorkspace } from "./crm-module/workspace";
-import { walletAccounts, walletCommand } from "./wallet-accounts";
 import {
+  action as ecommerceModuleStoreFind,
+  type IProps as IEcommerceModuleStoreFindProps,
+  type IResult as IEcommerceModuleStoreFindResult,
+} from "./ecommerce-module/store/find";
+import {
+  action as ecommerceModuleStoreFindById,
+  type IProps as IEcommerceModuleStoreFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdResult,
+} from "./ecommerce-module/store/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskOptions,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskOptionsProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskOptionsResult,
+} from "./ecommerce-module/store/id/crm-module/task-options";
+import {
+  action as ecommerceModuleStoreFindByIdProductCount,
+  type IProps as IEcommerceModuleStoreFindByIdProductCountProps,
+  type IResult as IEcommerceModuleStoreFindByIdProductCountResult,
+} from "./ecommerce-module/store/id/product-count";
+import {
+  action as ecommerceModuleStoreFindByIdOrderCount,
+  type IProps as IEcommerceModuleStoreFindByIdOrderCountProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderCountResult,
+} from "./ecommerce-module/store/id/order-count";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskCount,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskCountProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskCountResult,
+} from "./ecommerce-module/store/id/crm-module/task-count";
+import {
+  action as ecommerceModuleStoreFindByIdProductFind,
+  type IProps as IEcommerceModuleStoreFindByIdProductFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdProductFindResult,
+} from "./ecommerce-module/store/id/product/find";
+import {
+  action as ecommerceModuleStoreFindByIdProductFindById,
+  type IProps as IEcommerceModuleStoreFindByIdProductFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdProductFindByIdResult,
+} from "./ecommerce-module/store/id/product/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdProductCreate,
+  type IProps as IEcommerceModuleStoreFindByIdProductCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdProductCreateResult,
+} from "./ecommerce-module/store/id/product/create";
+import {
+  action as ecommerceModuleStoreFindByIdProductFindByIdUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdProductFindByIdUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdProductFindByIdUpdateResult,
+} from "./ecommerce-module/store/id/product/find-by-id/update";
+import {
+  action as ecommerceModuleStoreFindByIdProductFindByIdImageCreate,
+  type IProps as IEcommerceModuleStoreFindByIdProductFindByIdImageCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdProductFindByIdImageCreateResult,
+} from "./ecommerce-module/store/id/product/find-by-id/image/create";
+import {
+  action as ecommerceModuleStoreFindByIdProductFindByIdOfferCreate,
+  type IProps as IEcommerceModuleStoreFindByIdProductFindByIdOfferCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdProductFindByIdOfferCreateResult,
+} from "./ecommerce-module/store/id/product/find-by-id/offer/create";
+import {
+  action as ecommerceModuleStoreFindByIdCurrencyFind,
+  type IProps as IEcommerceModuleStoreFindByIdCurrencyFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdCurrencyFindResult,
+} from "./ecommerce-module/store/id/currency/find";
+import {
+  action as ecommerceModuleStoreFindByIdDirectoryFind,
+  type IProps as IEcommerceModuleStoreFindByIdDirectoryFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdDirectoryFindResult,
+} from "./ecommerce-module/store/id/directory/find";
+import {
+  action as ecommerceModuleStoreFindByIdDirectoryFindById,
+  type IProps as IEcommerceModuleStoreFindByIdDirectoryFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdDirectoryFindByIdResult,
+} from "./ecommerce-module/store/id/directory/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdDirectoryCreate,
+  type IProps as IEcommerceModuleStoreFindByIdDirectoryCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdDirectoryCreateResult,
+} from "./ecommerce-module/store/id/directory/create";
+import {
+  action as ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdDirectoryFindByIdUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdDirectoryFindByIdUpdateResult,
+} from "./ecommerce-module/store/id/directory/find-by-id/update";
+import {
+  action as ecommerceModuleStoreFindByIdOrderFind,
+  type IProps as IEcommerceModuleStoreFindByIdOrderFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderFindResult,
+} from "./ecommerce-module/store/id/order/find";
+import {
+  action as ecommerceModuleStoreFindByIdOrderFindById,
+  type IProps as IEcommerceModuleStoreFindByIdOrderFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderFindByIdResult,
+} from "./ecommerce-module/store/id/order/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdCustomerFind,
+  type IProps as IEcommerceModuleStoreFindByIdCustomerFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdCustomerFindResult,
+} from "./ecommerce-module/store/id/customer/find";
+import {
+  action as ecommerceModuleStoreFindByIdCustomerFindById,
+  type IProps as IEcommerceModuleStoreFindByIdCustomerFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdCustomerFindByIdResult,
+} from "./ecommerce-module/store/id/customer/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdEmployeeFind,
+  type IProps as IEcommerceModuleStoreFindByIdEmployeeFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdEmployeeFindResult,
+} from "./ecommerce-module/store/id/employee/find";
+import {
+  action as ecommerceModuleStoreFindByIdEmployeeFindById,
+  type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdEmployeeFindByIdResult,
+} from "./ecommerce-module/store/id/employee/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelFind,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/find";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlugProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlugResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/find-by-slug";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFind,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindResult,
+} from "./ecommerce-module/store/id/crm-module/task/find";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindById,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdResult,
+} from "./ecommerce-module/store/id/crm-module/task/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskOfferFind,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskOfferFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskOfferFindResult,
+} from "./ecommerce-module/store/id/crm-module/task-offer/find";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdResult,
+} from "./ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreateResult,
+} from "./ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/create";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdResult,
+} from "./ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/id/attachment/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdResult,
+} from "./ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdEmployeeCreate,
+  type IProps as IEcommerceModuleStoreFindByIdEmployeeCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdEmployeeCreateResult,
+} from "./ecommerce-module/store/id/employee/create";
+import {
+  action as ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult,
+} from "./ecommerce-module/store/id/employee/id/work-wallet/update";
+import {
+  action as ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen,
+  type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps,
+  type IResult as IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult,
+} from "./ecommerce-module/store/id/employee/id/social-module/chat/open";
+import {
+  action as ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate,
+  type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateResult,
+} from "./ecommerce-module/store/id/employee/id/social-module/thread/create";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinResult,
+} from "./ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
+import {
+  action as ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen,
+  type IProps as IEcommerceModuleStoreFindByIdOrderFindByIdWorkOpenProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderFindByIdWorkOpenResult,
+} from "./ecommerce-module/store/id/order/id/work/open";
+import {
+  action as ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate,
+  type IProps as IEcommerceModuleStoreFindByIdOfferFindByIdQuestionCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdOfferFindByIdQuestionCreateResult,
+} from "./ecommerce-module/store/id/offer/id/question/create";
+import {
+  action as ecommerceModuleStoreFindByIdOfferFindByIdCartAdd,
+  type IProps as IEcommerceModuleStoreFindByIdOfferFindByIdCartAddProps,
+  type IResult as IEcommerceModuleStoreFindByIdOfferFindByIdCartAddResult,
+} from "./ecommerce-module/store/id/offer/id/cart/add";
+import {
+  action as ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate,
+  type IProps as IEcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreateResult,
+} from "./ecommerce-module/store/id/order/id/crm-module/task/id/fulfillment/create";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelCreate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelCreateResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/create";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdateResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/id/settings/update";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreateResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/id/stage/create";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdateResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/id/stage/id/update";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdateResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/id/stage/id/position/update";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDeleteProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDeleteResult,
+} from "./ecommerce-module/store/id/crm-module/funnel/id/stage/id/delete";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreateResult,
+} from "./ecommerce-module/store/id/crm-module/task/id/transition/create";
+import {
+  action as ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdateResult,
+} from "./ecommerce-module/store/id/crm-module/task/id/assignee/update";
+import {
+  action as billingModuleWalletFind,
+  type IProps as IBillingModuleWalletFindProps,
+  type IResult as IBillingModuleWalletFindResult,
+} from "./billing-module/wallet/find";
+import {
+  action as billingModuleWalletCreate,
+  type IProps as IBillingModuleWalletCreateProps,
+  type IResult as IBillingModuleWalletCreateResult,
+} from "./billing-module/wallet/create";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFind,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/find";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFind,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindResult,
+} from "./ecommerce-module/store/id/billing-module/wallet-assignment/find";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletOptions,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletOptionsProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletOptionsResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/options";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleRevenueAccountCreate,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleRevenueAccountCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleRevenueAccountCreateResult,
+} from "./ecommerce-module/store/id/billing-module/revenue-account/create";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreate,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreateResult,
+} from "./ecommerce-module/store/id/billing-module/wallet-assignment/create";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEnd,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEndProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEndResult,
+} from "./ecommerce-module/store/id/billing-module/wallet-assignment/id/end";
+import {
+  action as ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate,
+  type IProps as IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateResult,
+} from "./ecommerce-module/store/id/offer/id/price/create";
+import {
+  action as ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory,
+  type IProps as IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryProps,
+  type IResult as IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryResult,
+} from "./ecommerce-module/store/id/offer/id/price-history";
+import {
+  action as billingModuleWalletFindById,
+  type IProps as IBillingModuleWalletFindByIdProps,
+  type IResult as IBillingModuleWalletFindByIdResult,
+} from "./billing-module/wallet/find-by-id";
+import {
+  action as billingModuleWalletFindByIdHistory,
+  type IProps as IBillingModuleWalletFindByIdHistoryProps,
+  type IResult as IBillingModuleWalletFindByIdHistoryResult,
+} from "./billing-module/wallet/id/history";
+import {
+  action as billingModuleWalletFindByIdTransferRecipientFindById,
+  type IProps as IBillingModuleWalletFindByIdTransferRecipientFindByIdProps,
+  type IResult as IBillingModuleWalletFindByIdTransferRecipientFindByIdResult,
+} from "./billing-module/wallet/id/transfer-recipient/find-by-id";
+import {
+  action as billingModuleWalletFindByIdCurrencyPolicyUpdate,
+  type IProps as IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps,
+  type IResult as IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult,
+} from "./billing-module/wallet/id/currency-policy/update";
+import {
+  action as billingModuleWalletFindByIdTitleUpdate,
+  type IProps as IBillingModuleWalletFindByIdTitleUpdateProps,
+  type IResult as IBillingModuleWalletFindByIdTitleUpdateResult,
+} from "./billing-module/wallet/id/title/update";
+import {
+  action as billingModuleWalletFindByIdServicingStart,
+  type IProps as IBillingModuleWalletFindByIdServicingStartProps,
+  type IResult as IBillingModuleWalletFindByIdServicingStartResult,
+} from "./billing-module/wallet/id/servicing/start";
+import {
+  action as billingModuleWalletFindByIdServicingFindByIdEnd,
+  type IProps as IBillingModuleWalletFindByIdServicingFindByIdEndProps,
+  type IResult as IBillingModuleWalletFindByIdServicingFindByIdEndResult,
+} from "./billing-module/wallet/id/servicing/id/end";
+import {
+  action as billingModuleWalletFindByIdTransferQuote,
+  type IProps as IBillingModuleWalletFindByIdTransferQuoteProps,
+  type IResult as IBillingModuleWalletFindByIdTransferQuoteResult,
+} from "./billing-module/wallet/id/transfer/quote";
+import {
+  action as billingModuleWalletFindByIdTransferConfirm,
+  type IProps as IBillingModuleWalletFindByIdTransferConfirmProps,
+  type IResult as IBillingModuleWalletFindByIdTransferConfirmResult,
+} from "./billing-module/wallet/id/transfer/confirm";
+import {
+  action as billingModuleWalletFindByIdExchangeQuote,
+  type IProps as IBillingModuleWalletFindByIdExchangeQuoteProps,
+  type IResult as IBillingModuleWalletFindByIdExchangeQuoteResult,
+} from "./billing-module/wallet/id/exchange/quote";
+import {
+  action as billingModuleWalletFindByIdExchangeConfirm,
+  type IProps as IBillingModuleWalletFindByIdExchangeConfirmProps,
+  type IResult as IBillingModuleWalletFindByIdExchangeConfirmResult,
+} from "./billing-module/wallet/id/exchange/confirm";
+import {
+  action as billingModuleWalletFindByIdOrderFindByIdPaymentPrepare,
+  type IProps as IBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareProps,
+  type IResult as IBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareResult,
+} from "./billing-module/wallet/id/order/id/payment/prepare";
+import {
+  action as billingModuleWalletFindByIdOrderFindByIdPaymentConfirm,
+  type IProps as IBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmProps,
+  type IResult as IBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmResult,
+} from "./billing-module/wallet/id/order/id/payment/confirm";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindById,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFind,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFindResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/transfer-offers";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistory,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistoryProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistoryResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/history";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindById,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindByIdProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindByIdResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/transfer-recipient/find-by-id";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdateResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/currency-policy/update";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdate,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdateProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdateResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/title/update";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStart,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStartProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStartResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/servicing/start";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEnd,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEndProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEndResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/servicing/id/end";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuote,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuoteProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuoteResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/transfer/quote";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirm,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirmProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirmResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/transfer/confirm";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepare,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/prepare";
+import {
+  action as ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirm,
+  type IProps as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmProps,
+  type IResult as IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmResult,
+} from "./ecommerce-module/store/id/billing-module/wallet/id/order/id/payment/confirm";
+import {
+  action as ecommerceModuleOrderFindByIdWalletOptions,
+  type IProps as IEcommerceModuleOrderFindByIdWalletOptionsProps,
+  type IResult as IEcommerceModuleOrderFindByIdWalletOptionsResult,
+} from "./ecommerce-module/order/id/wallet-option";
+import {
+  action as ecommerceModuleOrderFindByIdSubscriptionRenewalCancel,
+  type IProps as IEcommerceModuleOrderFindByIdSubscriptionRenewalCancelProps,
+  type IResult as IEcommerceModuleOrderFindByIdSubscriptionRenewalCancelResult,
+} from "./ecommerce-module/order/id/subscription-renewal/cancel";
+import {
+  action as ecommerceModuleOrderFindByIdPaymentFind,
+  type IProps as IEcommerceModuleOrderFindByIdPaymentFindProps,
+  type IResult as IEcommerceModuleOrderFindByIdPaymentFindResult,
+} from "./ecommerce-module/order/id/payment/find";
+import {
+  action as ecommerceModuleStoreFindByIdOrderFindByIdPaymentFind,
+  type IProps as IEcommerceModuleStoreFindByIdOrderFindByIdPaymentFindProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderFindByIdPaymentFindResult,
+} from "./ecommerce-module/store/id/order/id/payment/find";
+import {
+  action as ecommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreate,
+  type IProps as IEcommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreateResult,
+} from "./ecommerce-module/store/id/order/id/payout-allocation/create";
+import {
+  action as ecommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreate,
+  type IProps as IEcommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreateProps,
+  type IResult as IEcommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreateResult,
+} from "./ecommerce-module/store/id/order/id/work-expense/create";
+import {
+  storeAgentProviderConnections,
+  connectStoreProvider,
+  rotateStoreProvider,
+  revokeStoreProvider,
+  adminAgentProviderConnections,
+  connectAdminProvider,
+  rotateAdminProvider,
+  revokeAdminProvider,
   providerConnections,
   providerAssociationSettings,
-  changeProviderConnection,
-  type IProps as IProviderConnectionsProps,
-  type ISubjectProps as ISubjectProviderConnectionProps,
-  type IChangeProps as IChangeProviderConnectionProps,
+  reconcileStoreProvider,
+  fundStoreProvider,
+  type IStoreAgentProviderConnectionsProps,
+  type IConnectStoreProviderProps,
+  type IRotateStoreProviderProps,
+  type IRevokeStoreProviderProps,
+  type IAdminAgentProviderConnectionsProps,
+  type IConnectAdminProviderProps,
+  type IRotateAdminProviderProps,
+  type IRevokeAdminProviderProps,
+  type IProviderConnectionsProps,
+  type IProviderAssociationSettingsProps,
+  type IReconcileStoreProviderProps,
+  type IFundStoreProviderProps,
 } from "./provider-connections";
 import {
   action as ecommerceModuleOrderPaymentProvider,
@@ -47,28 +531,118 @@ import {
   type IResult as IOrderPaymentWebhookResult,
 } from "./ecommerce-module/order/payment-intent/provider-webhook";
 import {
-  storeCatalogDirectories,
-  storeProducts,
-  mutation as ecommerceModuleCatalogMutation,
-  type IMutationProps as IEcommerceModuleCatalogMutationProps,
-  type IMutationResult as IEcommerceModuleCatalogMutationResult,
+  storeCreate as ecommerceModuleStoreCreate,
+  type IStoreCreateProps as IEcommerceModuleStoreCreateProps,
+  type IStoreCreateResult as IEcommerceModuleStoreCreateResult,
+  storeUpdate as ecommerceModuleStoreFindByIdUpdate,
+  type IStoreUpdateProps as IEcommerceModuleStoreFindByIdUpdateProps,
+  type IStoreUpdateResult as IEcommerceModuleStoreFindByIdUpdateResult,
+  storeDelete as ecommerceModuleStoreFindByIdDelete,
+  type IStoreDeleteProps as IEcommerceModuleStoreFindByIdDeleteProps,
+  type IStoreDeleteResult as IEcommerceModuleStoreFindByIdDeleteResult,
+  productUpdate as ecommerceModuleCatalogProductUpdate,
+  type IProductUpdateProps as IEcommerceModuleCatalogProductUpdateProps,
+  type IProductUpdateResult as IEcommerceModuleCatalogProductUpdateResult,
+  productDelete as ecommerceModuleCatalogProductDelete,
+  type IProductDeleteProps as IEcommerceModuleCatalogProductDeleteProps,
+  type IProductDeleteResult as IEcommerceModuleCatalogProductDeleteResult,
+  createStoreOfferRecord as ecommerceModuleStoreFindByIdOfferCreate,
+  type ICreateStoreOfferRecordProps as IEcommerceModuleStoreFindByIdOfferCreateProps,
+  type ICreateStoreOfferRecordResult as IEcommerceModuleStoreFindByIdOfferCreateResult,
+  offerUpdate as ecommerceModuleStoreFindByIdOfferFindByIdUpdate,
+  type IOfferUpdateProps as IEcommerceModuleStoreFindByIdOfferFindByIdUpdateProps,
+  type IOfferUpdateResult as IEcommerceModuleStoreFindByIdOfferFindByIdUpdateResult,
+  offerDelete as ecommerceModuleStoreFindByIdOfferFindByIdDelete,
+  type IOfferDeleteProps as IEcommerceModuleStoreFindByIdOfferFindByIdDeleteProps,
+  type IOfferDeleteResult as IEcommerceModuleStoreFindByIdOfferFindByIdDeleteResult,
+  offerLinkCreate as ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate,
+  type IOfferLinkCreateProps as IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateProps,
+  type IOfferLinkCreateResult as IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateResult,
+  offerLinkUpdate as ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdate,
+  type IOfferLinkUpdateProps as IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateProps,
+  type IOfferLinkUpdateResult as IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateResult,
+  offerLinkDelete as ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete,
+  type IOfferLinkDeleteProps as IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteProps,
+  type IOfferLinkDeleteResult as IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteResult,
+  attributeUpdate as ecommerceModuleStoreFindByIdAttributeFindByIdUpdate,
+  type IAttributeUpdateProps as IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateProps,
+  type IAttributeUpdateResult as IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateResult,
+  attributeDelete as ecommerceModuleStoreFindByIdAttributeFindByIdDelete,
+  type IAttributeDeleteProps as IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteProps,
+  type IAttributeDeleteResult as IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteResult,
+  storeAttributeCreate as ecommerceModuleStoreFindByIdAttributeLinkCreate,
+  type IStoreAttributeCreateProps as IEcommerceModuleStoreFindByIdAttributeLinkCreateProps,
+  type IStoreAttributeCreateResult as IEcommerceModuleStoreFindByIdAttributeLinkCreateResult,
+  storeAttributeUpdate as ecommerceModuleStoreFindByIdAttributeLinkFindByIdUpdate,
+  type IStoreAttributeUpdateProps as IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateProps,
+  type IStoreAttributeUpdateResult as IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateResult,
+  storeAttributeDelete as ecommerceModuleStoreFindByIdAttributeLinkFindByIdDelete,
+  type IStoreAttributeDeleteProps as IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteProps,
+  type IStoreAttributeDeleteResult as IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteResult,
+  productAttributeCreate as ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreate,
+  type IProductAttributeCreateProps as IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateProps,
+  type IProductAttributeCreateResult as IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateResult,
+  productAttributeUpdate as ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdate,
+  type IProductAttributeUpdateProps as IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateProps,
+  type IProductAttributeUpdateResult as IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateResult,
+  productAttributeDelete as ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDelete,
+  type IProductAttributeDeleteProps as IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteProps,
+  type IProductAttributeDeleteResult as IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteResult,
+  offerAttributeCreate as ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreate,
+  type IOfferAttributeCreateProps as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateProps,
+  type IOfferAttributeCreateResult as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateResult,
+  offerAttributeUpdate as ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdate,
+  type IOfferAttributeUpdateProps as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateProps,
+  type IOfferAttributeUpdateResult as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateResult,
+  offerAttributeDelete as ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDelete,
+  type IOfferAttributeDeleteProps as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteProps,
+  type IOfferAttributeDeleteResult as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteResult,
+  attributeKeyLinkCreate as ecommerceModuleStoreFindByIdAttributeFindByIdKeyCreate,
+  type IAttributeKeyLinkCreateProps as IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateProps,
+  type IAttributeKeyLinkCreateResult as IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateResult,
+  attributeKeyLinkUpdate as ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdate,
+  type IAttributeKeyLinkUpdateProps as IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateProps,
+  type IAttributeKeyLinkUpdateResult as IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateResult,
+  attributeKeyLinkDelete as ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDelete,
+  type IAttributeKeyLinkDeleteProps as IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteProps,
+  type IAttributeKeyLinkDeleteResult as IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteResult,
+  attributeCurrencyCreate as ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreate,
+  type IAttributeCurrencyCreateProps as IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateProps,
+  type IAttributeCurrencyCreateResult as IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateResult,
+  attributeCurrencyUpdate as ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate,
+  type IAttributeCurrencyUpdateProps as IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps,
+  type IAttributeCurrencyUpdateResult as IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult,
+  attributeCurrencyDelete as ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete,
+  type IAttributeCurrencyDeleteProps as IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps,
+  type IAttributeCurrencyDeleteResult as IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult,
   context as ecommerceModuleCatalogContext,
   type IContextProps as IEcommerceModuleCatalogContextProps,
   type IContextResult as IEcommerceModuleCatalogContextResult,
-  offerCreate as ecommerceModuleOfferCreate,
   attributeSet as ecommerceModuleCatalogAttributeSet,
-  type IOfferCreateProps as IEcommerceModuleOfferCreateProps,
   type IAttributeSetProps as IEcommerceModuleCatalogAttributeSetProps,
-  type IOfferCreateResult as IEcommerceModuleOfferCreateResult,
   type IAttributeSetResult as IEcommerceModuleCatalogAttributeSetResult,
 } from "./ecommerce-module/catalog";
 import {
-  blogArticlePrivateFiles,
-  blogArticlePrivateFileChange,
-  type IProps as IBlogArticlePrivateFilesProps,
-  type IChangeProps as IBlogArticlePrivateFileChangeProps,
-} from "./blog-module/article/private-files";
-import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
+  action as blogModuleArticleFindByIdPrivateFileFind,
+  type IProps as IBlogModuleArticleFindByIdPrivateFileFindProps,
+  type IResult as IBlogModuleArticleFindByIdPrivateFileFindResult,
+} from "./blog-module/article/private-files/find";
+import {
+  action as blogModuleArticleFindByIdPrivateFileCreate,
+  type IProps as IBlogModuleArticleFindByIdPrivateFileCreateProps,
+  type IResult as IBlogModuleArticleFindByIdPrivateFileCreateResult,
+} from "./blog-module/article/private-files/create";
+import {
+  action as blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate,
+  type IProps as IBlogModuleArticleFindByIdPrivateFileFindByIdRoleCreateProps,
+  type IResult as IBlogModuleArticleFindByIdPrivateFileFindByIdRoleCreateResult,
+} from "./blog-module/article/private-files/find-by-id/role/create";
+import {
+  action as blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete,
+  type IProps as IBlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDeleteProps,
+  type IResult as IBlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDeleteResult,
+} from "./blog-module/article/private-files/find-by-id/role/find-by-id/delete";
+
 import {
   action as blogModuleArticleCreate,
   type IProps as IBlogModuleArticleCreateProps,
@@ -592,24 +1166,152 @@ import {
 } from "./host-cache/revalidate";
 
 export type IProps = {
+  IBillingModuleWalletFindProps: IBillingModuleWalletFindProps;
+  IBillingModuleWalletCreateProps: IBillingModuleWalletCreateProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindProps: IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletOptionsProps: IEcommerceModuleStoreFindByIdBillingModuleWalletOptionsProps;
+  IEcommerceModuleStoreFindByIdBillingModuleRevenueAccountCreateProps: IEcommerceModuleStoreFindByIdBillingModuleRevenueAccountCreateProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreateProps: IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreateProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEndProps: IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEndProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateProps: IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryProps: IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryProps;
+  IBillingModuleWalletFindByIdProps: IBillingModuleWalletFindByIdProps;
+  IBillingModuleWalletFindByIdHistoryProps: IBillingModuleWalletFindByIdHistoryProps;
+  IBillingModuleWalletFindByIdTransferRecipientFindByIdProps: IBillingModuleWalletFindByIdTransferRecipientFindByIdProps;
+  IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps: IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps;
+  IBillingModuleWalletFindByIdTitleUpdateProps: IBillingModuleWalletFindByIdTitleUpdateProps;
+  IBillingModuleWalletFindByIdServicingStartProps: IBillingModuleWalletFindByIdServicingStartProps;
+  IBillingModuleWalletFindByIdServicingFindByIdEndProps: IBillingModuleWalletFindByIdServicingFindByIdEndProps;
+  IBillingModuleWalletFindByIdTransferQuoteProps: IBillingModuleWalletFindByIdTransferQuoteProps;
+  IBillingModuleWalletFindByIdTransferConfirmProps: IBillingModuleWalletFindByIdTransferConfirmProps;
+  IBillingModuleWalletFindByIdExchangeQuoteProps: IBillingModuleWalletFindByIdExchangeQuoteProps;
+  IBillingModuleWalletFindByIdExchangeConfirmProps: IBillingModuleWalletFindByIdExchangeConfirmProps;
+  IBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareProps: IBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareProps;
+  IBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmProps: IBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFindProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFindProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistoryProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistoryProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindByIdProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindByIdProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdateProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdateProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdateProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdateProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStartProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStartProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEndProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEndProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuoteProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuoteProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirmProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirmProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareProps;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmProps: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmProps;
+  IEcommerceModuleOrderFindByIdWalletOptionsProps: IEcommerceModuleOrderFindByIdWalletOptionsProps;
+  IEcommerceModuleOrderFindByIdSubscriptionRenewalCancelProps: IEcommerceModuleOrderFindByIdSubscriptionRenewalCancelProps;
+  IEcommerceModuleOrderFindByIdPaymentFindProps: IEcommerceModuleOrderFindByIdPaymentFindProps;
+  IEcommerceModuleStoreFindByIdOrderFindByIdPaymentFindProps: IEcommerceModuleStoreFindByIdOrderFindByIdPaymentFindProps;
+  IEcommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreateProps: IEcommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreateProps;
+  IEcommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreateProps: IEcommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreateProps;
+  IEcommerceModuleStoreFindProps: IEcommerceModuleStoreFindProps;
+  IEcommerceModuleStoreFindByIdProps: IEcommerceModuleStoreFindByIdProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskOptionsProps: IEcommerceModuleStoreFindByIdCrmModuleTaskOptionsProps;
+  IEcommerceModuleStoreFindByIdProductCountProps: IEcommerceModuleStoreFindByIdProductCountProps;
+  IEcommerceModuleStoreFindByIdOrderCountProps: IEcommerceModuleStoreFindByIdOrderCountProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskCountProps: IEcommerceModuleStoreFindByIdCrmModuleTaskCountProps;
+  IEcommerceModuleStoreFindByIdProductFindProps: IEcommerceModuleStoreFindByIdProductFindProps;
+  IEcommerceModuleStoreFindByIdProductFindByIdProps: IEcommerceModuleStoreFindByIdProductFindByIdProps;
+  IEcommerceModuleStoreFindByIdProductCreateProps: IEcommerceModuleStoreFindByIdProductCreateProps;
+  IEcommerceModuleStoreFindByIdProductFindByIdUpdateProps: IEcommerceModuleStoreFindByIdProductFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdProductFindByIdImageCreateProps: IEcommerceModuleStoreFindByIdProductFindByIdImageCreateProps;
+  IEcommerceModuleStoreFindByIdProductFindByIdOfferCreateProps: IEcommerceModuleStoreFindByIdProductFindByIdOfferCreateProps;
+  IEcommerceModuleStoreFindByIdCurrencyFindProps: IEcommerceModuleStoreFindByIdCurrencyFindProps;
+  IEcommerceModuleStoreFindByIdDirectoryFindProps: IEcommerceModuleStoreFindByIdDirectoryFindProps;
+  IEcommerceModuleStoreFindByIdDirectoryFindByIdProps: IEcommerceModuleStoreFindByIdDirectoryFindByIdProps;
+  IEcommerceModuleStoreFindByIdDirectoryCreateProps: IEcommerceModuleStoreFindByIdDirectoryCreateProps;
+  IEcommerceModuleStoreFindByIdDirectoryFindByIdUpdateProps: IEcommerceModuleStoreFindByIdDirectoryFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdOrderFindProps: IEcommerceModuleStoreFindByIdOrderFindProps;
+  IEcommerceModuleStoreFindByIdOrderFindByIdProps: IEcommerceModuleStoreFindByIdOrderFindByIdProps;
+  IEcommerceModuleStoreFindByIdCustomerFindProps: IEcommerceModuleStoreFindByIdCustomerFindProps;
+  IEcommerceModuleStoreFindByIdCustomerFindByIdProps: IEcommerceModuleStoreFindByIdCustomerFindByIdProps;
+  IEcommerceModuleStoreFindByIdEmployeeFindProps: IEcommerceModuleStoreFindByIdEmployeeFindProps;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlugProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlugProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskOfferFindProps: IEcommerceModuleStoreFindByIdCrmModuleTaskOfferFindProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreateProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdProps;
+  IEcommerceModuleStoreFindByIdEmployeeCreateProps: IEcommerceModuleStoreFindByIdEmployeeCreateProps;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinProps;
+  IEcommerceModuleStoreFindByIdOrderFindByIdWorkOpenProps: IEcommerceModuleStoreFindByIdOrderFindByIdWorkOpenProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdQuestionCreateProps: IEcommerceModuleStoreFindByIdOfferFindByIdQuestionCreateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdCartAddProps: IEcommerceModuleStoreFindByIdOfferFindByIdCartAddProps;
+  IEcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreateProps: IEcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelCreateProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelCreateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdateProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreateProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdateProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdateProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDeleteProps: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreateProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreateProps;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdateProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdateProps;
   ICreatePublicReadPermissionProps: ICreatePublicReadPermissionProps;
+  IStoreAgentProviderConnectionsProps: IStoreAgentProviderConnectionsProps;
+  IConnectStoreProviderProps: IConnectStoreProviderProps;
+  IRotateStoreProviderProps: IRotateStoreProviderProps;
+  IRevokeStoreProviderProps: IRevokeStoreProviderProps;
+  IAdminAgentProviderConnectionsProps: IAdminAgentProviderConnectionsProps;
+  IConnectAdminProviderProps: IConnectAdminProviderProps;
+  IRotateAdminProviderProps: IRotateAdminProviderProps;
+  IRevokeAdminProviderProps: IRevokeAdminProviderProps;
   IProviderConnectionsProps: IProviderConnectionsProps;
-  ISubjectProviderConnectionProps: ISubjectProviderConnectionProps;
-  IChangeProviderConnectionProps: IChangeProviderConnectionProps;
+  IProviderAssociationSettingsProps: IProviderAssociationSettingsProps;
+  IReconcileStoreProviderProps: IReconcileStoreProviderProps;
+  IFundStoreProviderProps: IFundStoreProviderProps;
   IOrderPaymentProviderProps: IOrderPaymentProviderProps;
   IOrderPaymentCheckProps: IOrderPaymentCheckProps;
   IOrderPaymentWebhookProps: IOrderPaymentWebhookProps;
-  IEcommerceModuleCatalogMutationProps: IEcommerceModuleCatalogMutationProps;
+  IEcommerceModuleStoreCreateProps: IEcommerceModuleStoreCreateProps;
+  IEcommerceModuleStoreFindByIdUpdateProps: IEcommerceModuleStoreFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdDeleteProps: IEcommerceModuleStoreFindByIdDeleteProps;
+  IEcommerceModuleCatalogProductUpdateProps: IEcommerceModuleCatalogProductUpdateProps;
+  IEcommerceModuleCatalogProductDeleteProps: IEcommerceModuleCatalogProductDeleteProps;
+  IEcommerceModuleStoreFindByIdOfferCreateProps: IEcommerceModuleStoreFindByIdOfferCreateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdUpdateProps: IEcommerceModuleStoreFindByIdOfferFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdDeleteProps: IEcommerceModuleStoreFindByIdOfferFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateProps: IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateProps: IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteProps: IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateProps: IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteProps: IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdAttributeLinkCreateProps: IEcommerceModuleStoreFindByIdAttributeLinkCreateProps;
+  IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateProps: IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteProps: IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateProps: IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateProps;
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateProps: IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteProps: IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateProps: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateProps: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteProps: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateProps: IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateProps: IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteProps: IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateProps: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps;
   IEcommerceModuleCatalogContextProps: IEcommerceModuleCatalogContextProps;
-  IEcommerceModuleOfferCreateProps: IEcommerceModuleOfferCreateProps;
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
   IPermissionDefaultsProps: IPermissionDefaultsProps;
   IDiagnosticEventsProps: IDiagnosticQuery;
   IDiagnosticSummaryProps: IDiagnosticQuery;
   IDiagnosticEventProps: string;
   IHostCacheRevalidateProps: IHostCacheRevalidateProps;
-  IBlogArticlePrivateFilesProps: IBlogArticlePrivateFilesProps;
-  IBlogArticlePrivateFileChangeProps: IBlogArticlePrivateFileChangeProps;
+  IBlogModuleArticleFindByIdPrivateFileFindProps: IBlogModuleArticleFindByIdPrivateFileFindProps;
+  IBlogModuleArticleFindByIdPrivateFileCreateProps: IBlogModuleArticleFindByIdPrivateFileCreateProps;
+  IBlogModuleArticleFindByIdPrivateFileFindByIdRoleCreateProps: IBlogModuleArticleFindByIdPrivateFileFindByIdRoleCreateProps;
+  IBlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDeleteProps: IBlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDeleteProps;
+
   IBlogModuleArticleCreateProps: IBlogModuleArticleCreateProps;
   IEcommerceModuleOrderFreezeSubscriptionPeriodProps: IEcommerceModuleOrderFreezeSubscriptionPeriodProps;
   IBillingModuleBalanceProps: IBillingModuleBalanceProps;
@@ -715,14 +1417,149 @@ export type IProps = {
 };
 
 export type IResult = {
+  IBillingModuleWalletFindResult: IBillingModuleWalletFindResult;
+  IBillingModuleWalletCreateResult: IBillingModuleWalletCreateResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindResult: IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletOptionsResult: IEcommerceModuleStoreFindByIdBillingModuleWalletOptionsResult;
+  IEcommerceModuleStoreFindByIdBillingModuleRevenueAccountCreateResult: IEcommerceModuleStoreFindByIdBillingModuleRevenueAccountCreateResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreateResult: IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreateResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEndResult: IEcommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEndResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateResult: IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryResult: IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryResult;
+  IBillingModuleWalletFindByIdResult: IBillingModuleWalletFindByIdResult;
+  IBillingModuleWalletFindByIdHistoryResult: IBillingModuleWalletFindByIdHistoryResult;
+  IBillingModuleWalletFindByIdTransferRecipientFindByIdResult: IBillingModuleWalletFindByIdTransferRecipientFindByIdResult;
+  IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult: IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult;
+  IBillingModuleWalletFindByIdTitleUpdateResult: IBillingModuleWalletFindByIdTitleUpdateResult;
+  IBillingModuleWalletFindByIdServicingStartResult: IBillingModuleWalletFindByIdServicingStartResult;
+  IBillingModuleWalletFindByIdServicingFindByIdEndResult: IBillingModuleWalletFindByIdServicingFindByIdEndResult;
+  IBillingModuleWalletFindByIdTransferQuoteResult: IBillingModuleWalletFindByIdTransferQuoteResult;
+  IBillingModuleWalletFindByIdTransferConfirmResult: IBillingModuleWalletFindByIdTransferConfirmResult;
+  IBillingModuleWalletFindByIdExchangeQuoteResult: IBillingModuleWalletFindByIdExchangeQuoteResult;
+  IBillingModuleWalletFindByIdExchangeConfirmResult: IBillingModuleWalletFindByIdExchangeConfirmResult;
+  IBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareResult: IBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareResult;
+  IBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmResult: IBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFindResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFindResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistoryResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistoryResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindByIdResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindByIdResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdateResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdateResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdateResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdateResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStartResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStartResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEndResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEndResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuoteResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuoteResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirmResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirmResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepareResult;
+  IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirmResult;
+  IEcommerceModuleOrderFindByIdWalletOptionsResult: IEcommerceModuleOrderFindByIdWalletOptionsResult;
+  IEcommerceModuleOrderFindByIdSubscriptionRenewalCancelResult: IEcommerceModuleOrderFindByIdSubscriptionRenewalCancelResult;
+  IEcommerceModuleOrderFindByIdPaymentFindResult: IEcommerceModuleOrderFindByIdPaymentFindResult;
+  IEcommerceModuleStoreFindByIdOrderFindByIdPaymentFindResult: IEcommerceModuleStoreFindByIdOrderFindByIdPaymentFindResult;
+  IEcommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreateResult: IEcommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreateResult;
+  IEcommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreateResult: IEcommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreateResult;
+  IEcommerceModuleStoreFindResult: IEcommerceModuleStoreFindResult;
+  IEcommerceModuleStoreFindByIdResult: IEcommerceModuleStoreFindByIdResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskOptionsResult: IEcommerceModuleStoreFindByIdCrmModuleTaskOptionsResult;
+  IEcommerceModuleStoreFindByIdProductCountResult: IEcommerceModuleStoreFindByIdProductCountResult;
+  IEcommerceModuleStoreFindByIdOrderCountResult: IEcommerceModuleStoreFindByIdOrderCountResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskCountResult: IEcommerceModuleStoreFindByIdCrmModuleTaskCountResult;
+  IEcommerceModuleStoreFindByIdProductFindResult: IEcommerceModuleStoreFindByIdProductFindResult;
+  IEcommerceModuleStoreFindByIdProductFindByIdResult: IEcommerceModuleStoreFindByIdProductFindByIdResult;
+  IEcommerceModuleStoreFindByIdProductCreateResult: IEcommerceModuleStoreFindByIdProductCreateResult;
+  IEcommerceModuleStoreFindByIdProductFindByIdUpdateResult: IEcommerceModuleStoreFindByIdProductFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdProductFindByIdImageCreateResult: IEcommerceModuleStoreFindByIdProductFindByIdImageCreateResult;
+  IEcommerceModuleStoreFindByIdProductFindByIdOfferCreateResult: IEcommerceModuleStoreFindByIdProductFindByIdOfferCreateResult;
+  IEcommerceModuleStoreFindByIdCurrencyFindResult: IEcommerceModuleStoreFindByIdCurrencyFindResult;
+  IEcommerceModuleStoreFindByIdDirectoryFindResult: IEcommerceModuleStoreFindByIdDirectoryFindResult;
+  IEcommerceModuleStoreFindByIdDirectoryFindByIdResult: IEcommerceModuleStoreFindByIdDirectoryFindByIdResult;
+  IEcommerceModuleStoreFindByIdDirectoryCreateResult: IEcommerceModuleStoreFindByIdDirectoryCreateResult;
+  IEcommerceModuleStoreFindByIdDirectoryFindByIdUpdateResult: IEcommerceModuleStoreFindByIdDirectoryFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdOrderFindResult: IEcommerceModuleStoreFindByIdOrderFindResult;
+  IEcommerceModuleStoreFindByIdOrderFindByIdResult: IEcommerceModuleStoreFindByIdOrderFindByIdResult;
+  IEcommerceModuleStoreFindByIdCustomerFindResult: IEcommerceModuleStoreFindByIdCustomerFindResult;
+  IEcommerceModuleStoreFindByIdCustomerFindByIdResult: IEcommerceModuleStoreFindByIdCustomerFindByIdResult;
+  IEcommerceModuleStoreFindByIdEmployeeFindResult: IEcommerceModuleStoreFindByIdEmployeeFindResult;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlugResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindBySlugResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskOfferFindResult: IEcommerceModuleStoreFindByIdCrmModuleTaskOfferFindResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreateResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdResult;
+  IEcommerceModuleStoreFindByIdEmployeeCreateResult: IEcommerceModuleStoreFindByIdEmployeeCreateResult;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult;
+  IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinResult;
+  IEcommerceModuleStoreFindByIdOrderFindByIdWorkOpenResult: IEcommerceModuleStoreFindByIdOrderFindByIdWorkOpenResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdQuestionCreateResult: IEcommerceModuleStoreFindByIdOfferFindByIdQuestionCreateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdCartAddResult: IEcommerceModuleStoreFindByIdOfferFindByIdCartAddResult;
+  IEcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreateResult: IEcommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelCreateResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelCreateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdateResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreateResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdateResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdateResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDeleteResult: IEcommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreateResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreateResult;
+  IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdateResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdateResult;
   IProviderConnectionsResult: import("./provider-connections").IResult;
-  IChangeProviderConnectionResult: import("./provider-connections").IChangeResult;
+  IStoreAgentProviderConnectionsResult: Awaited<
+    ReturnType<typeof storeAgentProviderConnections>
+  >;
+  IConnectStoreProviderResult: Awaited<ReturnType<typeof connectStoreProvider>>;
+  IRotateStoreProviderResult: Awaited<ReturnType<typeof rotateStoreProvider>>;
+  IRevokeStoreProviderResult: Awaited<ReturnType<typeof revokeStoreProvider>>;
+  IAdminAgentProviderConnectionsResult: Awaited<
+    ReturnType<typeof adminAgentProviderConnections>
+  >;
+  IConnectAdminProviderResult: Awaited<ReturnType<typeof connectAdminProvider>>;
+  IRotateAdminProviderResult: Awaited<ReturnType<typeof rotateAdminProvider>>;
+  IRevokeAdminProviderResult: Awaited<ReturnType<typeof revokeAdminProvider>>;
+  IProviderAssociationSettingsResult: Awaited<
+    ReturnType<typeof providerAssociationSettings>
+  >;
+  IReconcileStoreProviderResult: Awaited<
+    ReturnType<typeof reconcileStoreProvider>
+  >;
+  IFundStoreProviderResult: Awaited<ReturnType<typeof fundStoreProvider>>;
+
   IOrderPaymentProviderResult: IOrderPaymentProviderResult;
   IOrderPaymentCheckResult: IOrderPaymentCheckResult;
   IOrderPaymentWebhookResult: IOrderPaymentWebhookResult;
-  IEcommerceModuleCatalogMutationResult: IEcommerceModuleCatalogMutationResult;
+  IEcommerceModuleStoreCreateResult: IEcommerceModuleStoreCreateResult;
+  IEcommerceModuleStoreFindByIdUpdateResult: IEcommerceModuleStoreFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdDeleteResult: IEcommerceModuleStoreFindByIdDeleteResult;
+  IEcommerceModuleCatalogProductUpdateResult: IEcommerceModuleCatalogProductUpdateResult;
+  IEcommerceModuleCatalogProductDeleteResult: IEcommerceModuleCatalogProductDeleteResult;
+  IEcommerceModuleStoreFindByIdOfferCreateResult: IEcommerceModuleStoreFindByIdOfferCreateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdUpdateResult: IEcommerceModuleStoreFindByIdOfferFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdDeleteResult: IEcommerceModuleStoreFindByIdOfferFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateResult: IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateResult: IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteResult: IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateResult: IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteResult: IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdAttributeLinkCreateResult: IEcommerceModuleStoreFindByIdAttributeLinkCreateResult;
+  IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateResult: IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteResult: IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateResult: IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateResult;
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateResult: IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteResult: IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateResult: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateResult: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteResult: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateResult: IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateResult: IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteResult: IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateResult: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult;
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult;
   IEcommerceModuleCatalogContextResult: IEcommerceModuleCatalogContextResult;
-  IEcommerceModuleOfferCreateResult: IEcommerceModuleOfferCreateResult;
   IEcommerceModuleCatalogAttributeSetResult: IEcommerceModuleCatalogAttributeSetResult;
   ICreatePublicReadPermissionResult: ICreatePublicReadPermissionResult;
   IPermissionDefaultsResult: IPermissionDefaultsResult;
@@ -730,8 +1567,11 @@ export type IResult = {
   IDiagnosticSummaryResult: IDiagnosticSummary;
   IDiagnosticEventResult: IDiagnosticDetail;
   IHostCacheRevalidateResult: IHostCacheRevalidateResult;
-  IBlogArticlePrivateFilesResult: IArticlePrivateFiles;
-  IBlogArticlePrivateFileChangeResult: IArticlePrivateFiles;
+  IBlogModuleArticleFindByIdPrivateFileFindResult: IBlogModuleArticleFindByIdPrivateFileFindResult;
+  IBlogModuleArticleFindByIdPrivateFileCreateResult: IBlogModuleArticleFindByIdPrivateFileCreateResult;
+  IBlogModuleArticleFindByIdPrivateFileFindByIdRoleCreateResult: IBlogModuleArticleFindByIdPrivateFileFindByIdRoleCreateResult;
+  IBlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDeleteResult: IBlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDeleteResult;
+
   IBlogModuleArticleCreateResult: IBlogModuleArticleCreateResult;
   IEcommerceModuleOrderFreezeSubscriptionPeriodResult: IEcommerceModuleOrderFreezeSubscriptionPeriodResult;
   IBillingModuleBalanceResult: IBillingModuleBalanceResult;
@@ -844,29 +1684,167 @@ export const api = {
   customerWorkForOrder,
   customerWorkForThread,
   customerWorkAttachment,
-  changeCustomerWork,
+  askCustomerWork,
+  addCustomerWork,
+  openCustomerCartDiscussion,
+  enterCustomerOrderDiscussion,
+  beginCustomerCheckout,
+  answerCustomerCheckout,
+  confirmCustomerCart,
+  sendCustomerWorkMessage,
+  requestCustomerHandoff,
+  approveCustomerBudget,
+  rememberCustomerWork,
+  forgetCustomerWork,
+  updateCustomerWorkNote,
   storefrontConversations,
-  changeStorefrontConversation,
+  storefrontDialog,
+  storefrontOpenConsultation,
+  storefrontOrderProduct,
+  storefrontOrderRecommendation,
+  storefrontDialogOrder,
+  storefrontResume,
+  storefrontExit,
   orderWork,
   protectedFileContent,
   protectedFileContentHeaders,
   privateMediaResponse,
   queueWorkKnowledgeIndex: executionApi.queueKnowledgeIndex,
   socialModuleProfileChatCoverContent,
-  crmWorkspace,
+  ecommerceModuleStoreFind,
+  ecommerceModuleStoreFindById,
+  ecommerceModuleStoreFindByIdCrmModuleTaskOptions,
+  ecommerceModuleStoreFindByIdProductCount,
+  ecommerceModuleStoreFindByIdOrderCount,
+  ecommerceModuleStoreFindByIdCrmModuleTaskCount,
+  ecommerceModuleStoreFindByIdProductFind,
+  ecommerceModuleStoreFindByIdProductFindById,
+  ecommerceModuleStoreFindByIdProductCreate,
+  ecommerceModuleStoreFindByIdProductFindByIdUpdate,
+  ecommerceModuleStoreFindByIdProductFindByIdImageCreate,
+  ecommerceModuleStoreFindByIdProductFindByIdOfferCreate,
+  ecommerceModuleStoreFindByIdCurrencyFind,
+  ecommerceModuleStoreFindByIdDirectoryFind,
+  ecommerceModuleStoreFindByIdDirectoryFindById,
+  ecommerceModuleStoreFindByIdDirectoryCreate,
+  ecommerceModuleStoreFindByIdDirectoryFindByIdUpdate,
+  ecommerceModuleStoreFindByIdOrderFind,
+  ecommerceModuleStoreFindByIdOrderFindById,
+  ecommerceModuleStoreFindByIdCustomerFind,
+  ecommerceModuleStoreFindByIdCustomerFindById,
+  ecommerceModuleStoreFindByIdEmployeeFind,
+  ecommerceModuleStoreFindByIdEmployeeFindById,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelFind,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFind,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindById,
+  ecommerceModuleStoreFindByIdCrmModuleTaskOfferFind,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById,
+  ecommerceModuleStoreFindByIdEmployeeCreate,
+  ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
+  ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen,
+  ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin,
+  ecommerceModuleStoreFindByIdOrderFindByIdWorkOpen,
+  ecommerceModuleStoreFindByIdOfferFindByIdQuestionCreate,
+  ecommerceModuleStoreFindByIdOfferFindByIdCartAdd,
+  ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelCreate,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate,
+  ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate,
+  ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate,
+  storeAgentProviderConnections,
+  connectStoreProvider,
+  rotateStoreProvider,
+  revokeStoreProvider,
+  adminAgentProviderConnections,
+  connectAdminProvider,
+  rotateAdminProvider,
+  revokeAdminProvider,
   providerConnections,
   providerAssociationSettings,
-  changeProviderConnection,
-  walletAccounts,
-  walletCommand,
+  reconcileStoreProvider,
+  fundStoreProvider,
+  billingModuleWalletFind,
+  billingModuleWalletCreate,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFind,
+  ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFind,
+  ecommerceModuleStoreFindByIdBillingModuleWalletOptions,
+  ecommerceModuleStoreFindByIdBillingModuleRevenueAccountCreate,
+  ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreate,
+  ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEnd,
+  ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate,
+  ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory,
+  billingModuleWalletFindById,
+  billingModuleWalletFindByIdHistory,
+  billingModuleWalletFindByIdTransferRecipientFindById,
+  billingModuleWalletFindByIdCurrencyPolicyUpdate,
+  billingModuleWalletFindByIdTitleUpdate,
+  billingModuleWalletFindByIdServicingStart,
+  billingModuleWalletFindByIdServicingFindByIdEnd,
+  billingModuleWalletFindByIdTransferQuote,
+  billingModuleWalletFindByIdTransferConfirm,
+  billingModuleWalletFindByIdExchangeQuote,
+  billingModuleWalletFindByIdExchangeConfirm,
+  billingModuleWalletFindByIdOrderFindByIdPaymentPrepare,
+  billingModuleWalletFindByIdOrderFindByIdPaymentConfirm,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindById,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFind,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistory,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferRecipientFindById,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdate,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdate,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStart,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingFindByIdEnd,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuote,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirm,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentPrepare,
+  ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdOrderFindByIdPaymentConfirm,
+  ecommerceModuleOrderFindByIdWalletOptions,
+  ecommerceModuleOrderFindByIdSubscriptionRenewalCancel,
+  ecommerceModuleOrderFindByIdPaymentFind,
+  ecommerceModuleStoreFindByIdOrderFindByIdPaymentFind,
+  ecommerceModuleStoreFindByIdOrderFindByIdPayoutAllocationCreate,
+  ecommerceModuleStoreFindByIdOrderFindByIdWorkExpenseCreate,
   ecommerceModuleOrderPaymentProvider,
   ecommerceModuleOrderPaymentCheck,
   ecommerceModuleOrderPaymentWebhook,
-  storeCatalogDirectories,
-  storeProducts,
-  ecommerceModuleCatalogMutation,
+  ecommerceModuleStoreCreate,
+  ecommerceModuleStoreFindByIdUpdate,
+  ecommerceModuleStoreFindByIdDelete,
+  ecommerceModuleCatalogProductUpdate,
+  ecommerceModuleCatalogProductDelete,
+  ecommerceModuleStoreFindByIdOfferCreate,
+  ecommerceModuleStoreFindByIdOfferFindByIdUpdate,
+  ecommerceModuleStoreFindByIdOfferFindByIdDelete,
+  ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate,
+  ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdate,
+  ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete,
+  ecommerceModuleStoreFindByIdAttributeFindByIdUpdate,
+  ecommerceModuleStoreFindByIdAttributeFindByIdDelete,
+  ecommerceModuleStoreFindByIdAttributeLinkCreate,
+  ecommerceModuleStoreFindByIdAttributeLinkFindByIdUpdate,
+  ecommerceModuleStoreFindByIdAttributeLinkFindByIdDelete,
+  ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreate,
+  ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdate,
+  ecommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDelete,
+  ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreate,
+  ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdate,
+  ecommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDelete,
+  ecommerceModuleStoreFindByIdAttributeFindByIdKeyCreate,
+  ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdate,
+  ecommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDelete,
+  ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreate,
+  ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate,
+  ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete,
   ecommerceModuleCatalogContext,
-  ecommerceModuleOfferCreate,
   ecommerceModuleCatalogAttributeSet,
   createPublicReadPermission,
   permissionDefaults,
@@ -874,8 +1852,11 @@ export const api = {
   diagnosticEvents,
   diagnosticSummary,
   hostCacheRevalidate,
-  blogArticlePrivateFiles,
-  blogArticlePrivateFileChange,
+  blogModuleArticleFindByIdPrivateFileFind,
+  blogModuleArticleFindByIdPrivateFileCreate,
+  blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate,
+  blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete,
+
   blogModuleArticleCreate,
   ecommerceModuleOrderFreezeSubscriptionPeriod,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesUpdate,

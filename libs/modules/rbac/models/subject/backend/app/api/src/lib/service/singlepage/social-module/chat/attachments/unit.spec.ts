@@ -2,7 +2,7 @@
  * BDD Suite: Group chat attachment authorization.
  * Given: a private file attached to a message in an ordinary chat.
  * When: a member or outsider reads or edits the message.
- * Then: members and root administrators can read ordinary chat files.
+ * Then: the Subject needs a visible membership to read ordinary chat files.
  * Only a participating author can attach more files.
  */
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
@@ -78,7 +78,7 @@ function fixture() {
         thread: {
           findById: jest.fn().mockResolvedValue({ variant: "default" }),
         },
-        chatsToCrmModuleTasks: { forThread: jest.fn() },
+        threadsToCrmModuleTasks: { forThread: jest.fn() },
         chatsToMessages: {
           find: jest.fn().mockResolvedValue([
             {
@@ -157,15 +157,15 @@ function fixture() {
   };
 }
 
-it("rechecks the root grant for observation and leaves uploads and edits to members", async () => {
+it("denies attachment reads, uploads and edits to a root user outside the conversation", async () => {
   const { service, membership, isAdmin, hasRootPermission, files } = fixture();
   membership.mockResolvedValue([]);
   isAdmin.mockResolvedValue(true);
   hasRootPermission.mockResolvedValue(true);
   const read = () => service.canRead(scope.subjectId, "file");
   const describe = () => service.describe(scope, [message], [relation]);
-  await expect(read()).resolves.toBe(true);
-  expect((await describe()).get(message.id)).toHaveLength(1);
+  await expect(read()).resolves.toBe(false);
+  await expect(describe()).resolves.toEqual(new Map());
   const input = {
     ...scope,
     data: { description: "Observer post" },
@@ -180,8 +180,8 @@ it("rechecks the root grant for observation and leaves uploads and edits to memb
   await expect(describe()).resolves.toEqual(new Map());
   hasRootPermission.mockResolvedValue(true);
   isAdmin.mockResolvedValue(false);
-  await expect(read()).resolves.toBe(true);
-  expect((await describe()).get(message.id)).toHaveLength(1);
+  await expect(read()).resolves.toBe(false);
+  await expect(describe()).resolves.toEqual(new Map());
   isAdmin.mockResolvedValue(true);
   files.mockResolvedValue([]);
   await expect(read()).resolves.toBe(false);

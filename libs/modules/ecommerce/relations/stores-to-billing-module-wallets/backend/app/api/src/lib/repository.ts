@@ -1,8 +1,10 @@
 import "reflect-metadata";
+import { and, isNull, inArray, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
-import { sql } from "drizzle-orm";
+
 import {
   DatabaseRepository,
+  activeRecord,
   consistencyContext,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -11,6 +13,27 @@ import { Table } from "@sps/ecommerce/relations/stores-to-billing-module-wallets
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async lockWalletAssignments(ids: string[]) {
+    if (!ids.length) {
+      return [];
+    }
+    await this.trackRead({
+      and: [{ column: "walletId", method: "inArray", value: ids }],
+    });
+    return this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          activeRecord(Table),
+          inArray(Table.walletId, ids),
+          isNull(Table.endsAt),
+        ),
+      )
+      .orderBy(Table.id)
+      .for("share");
+  }
+
   async withLocks<T>(
     keys: string[],
     run: () => Promise<T>,

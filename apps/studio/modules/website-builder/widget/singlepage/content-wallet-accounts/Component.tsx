@@ -25,9 +25,11 @@ export function Component(props: IComponentProps) {
             </span>
           </div>
           <div className="flex items-center gap-2 text-sm">
-            <span className="hidden sm:inline">Анна К.</span>
+            <span className="hidden sm:inline">
+              {props.userName ?? "Анна К."}
+            </span>
             <span className="grid size-9 place-items-center rounded-full bg-[#e8eddf] text-xs font-bold">
-              АК
+              {props.userName?.[0] ?? "А"}К
             </span>
           </div>
         </div>
@@ -39,54 +41,58 @@ export function Component(props: IComponentProps) {
           </h1>
           {props.selector}
         </div>
-        <div className="grid items-stretch gap-4 lg:grid-cols-[1.65fr_1fr]">
-          <section
-            aria-label="Остаток счёта"
-            className="relative isolate flex min-h-[240px] flex-col overflow-hidden rounded-[26px] bg-[#d6f694] p-5 sm:min-h-[268px] sm:p-7"
-          >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-36 -top-32 -z-10 size-80 rounded-full border-[34px] border-[#b8df71] sm:-right-24 sm:-top-40 sm:size-96 sm:border-[44px]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-20 -top-20 -z-10 size-48 rounded-full border-[22px] border-[#c6e983] sm:-right-8 sm:-top-24 sm:size-64 sm:border-[32px]"
-            />
-            {props.balance}
-          </section>
-          <section className={panel} aria-label="Валюты счёта">
-            <h2 className="mb-2 text-xl font-semibold tracking-tight">
-              Валюты счёта
-            </h2>
-            {props.currencies}
-          </section>
-        </div>
-        {props.operation && (
-          <section
-            aria-label="Детали операции"
-            aria-live="polite"
-            className={panel}
-          >
-            {props.operation}
-          </section>
-        )}
-        <div className="grid items-stretch gap-4 lg:grid-cols-[1.65fr_1fr]">
-          <section className={panel} aria-label="Последние операции">
-            <h2 className="mb-1 text-xl font-semibold tracking-tight">
-              Последние операции
-            </h2>
-            {props.activity}
-          </section>
-          <section className={panel} aria-label="Курсы банка">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold tracking-tight">
-                Курсы банка
-              </h2>
-              <SharedIcon variant="phosphor" name="trend-up" size={20} />
+        {props.notice || (
+          <>
+            <div className="grid items-stretch gap-4 lg:grid-cols-[1.65fr_1fr]">
+              <section
+                aria-label="Остаток счёта"
+                className="relative isolate flex min-h-[240px] flex-col overflow-hidden rounded-[26px] bg-[#d6f694] p-5 sm:min-h-[268px] sm:p-7"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-36 -top-32 -z-10 size-80 rounded-full border-[34px] border-[#b8df71] sm:-right-24 sm:-top-40 sm:size-96 sm:border-[44px]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-20 -top-20 -z-10 size-48 rounded-full border-[22px] border-[#c6e983] sm:-right-8 sm:-top-24 sm:size-64 sm:border-[32px]"
+                />
+                {props.balance}
+              </section>
+              <section className={panel} aria-label="Валюты счёта">
+                <h2 className="mb-2 text-xl font-semibold tracking-tight">
+                  Валюты счёта
+                </h2>
+                {props.currencies}
+              </section>
             </div>
-            {props.offers}
-          </section>
-        </div>
+            {props.operation && (
+              <section
+                aria-label="Детали операции"
+                aria-live="polite"
+                className={panel}
+              >
+                {props.operation}
+              </section>
+            )}
+            <div className="grid items-stretch gap-4 lg:grid-cols-[1.65fr_1fr]">
+              <section className={panel} aria-label="Последние операции">
+                <h2 className="mb-1 text-xl font-semibold tracking-tight">
+                  Последние операции
+                </h2>
+                {props.activity}
+              </section>
+              <section className={panel} aria-label="Курсы банка">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-semibold tracking-tight">
+                    Курсы банка
+                  </h2>
+                  <SharedIcon variant="phosphor" name="trend-up" size={20} />
+                </div>
+                {props.offers}
+              </section>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );

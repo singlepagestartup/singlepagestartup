@@ -30,6 +30,15 @@ Follow `.agents/contracts/engineering/knowledge-first.md`: the plan, research do
 Follow `.agents/contracts/engineering/code-placement.md`: before creating any file, name what kind of thing it is and put it where that kind already lives. List the target directory and check the siblings are the same kind; search for an existing home before making a new one. Do not add a layer, a top-level directory or a shared package to fit a change — where nothing fits, raise it and wait rather than inventing a seam.
 
 Apply the [backend implementation contract](../../../contracts/engineering/backend-code-style.md).
+Implement the approved access matrix and verify each route against [Management by relationship, reading by audience](../../../contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience).
+
+For user actions, follow [One action, one route, one Permission](../../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
+Trace a sibling action and follow its [handler and service structure](../../../contracts/engineering/backend-code-style.md#follow-the-existing-action-structure).
+Check the mounted routes and middleware through the effective SDK. Apply
+[ownership and purchased access](../../../contracts/engineering/backend-code-style.md#ownership-and-purchased-access).
+Follow active relationships for management. Keep subscription roles separate.
+Exercise a denied request and [revalidation in the frontend](../../../contracts/engineering/frontend-components.md#client-state-cache-and-realtime).
+Run the [permission and override scenarios](../../../contracts/engineering/testing.md#subject-action-permissions).
 
 For changes to an MCP operation or the API it calls, follow the [MCP development contract](../../../contracts/engineering/mcp.md) for registration placement, SDK calls and client verification.
 

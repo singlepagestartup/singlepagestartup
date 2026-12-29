@@ -37,6 +37,12 @@ const bindings = new ContainerModule(({ bind }) => {
         get role() {
           return module.role;
         },
+        get permission() {
+          return module.role.module.permission;
+        },
+        get rolesToPermissions() {
+          return module.role.module.rolesToPermissions;
+        },
         get subjectsToRoles() {
           return module.subjectsToRoles;
         },
@@ -124,15 +130,18 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
         .get<Service>(DI.IService)
         .ecommerceCatalog.guardHttpAttributeUpdate(props, update),
     );
+    module.subjectsToCrmModuleTasks.configureSubjectRead((alias) =>
+      container.get<Service>(DI.IService).readProjection(alias),
+    );
     modules.crm.task.configureServiceManager(
       (actorId, task) =>
         container
           .get<Service>(DI.IService)
-          .crmWorkspace.serviceChatManager(actorId, task),
+          .taskChat.serviceChatManager(actorId, task),
       (storeId) =>
         container
           .get<Service>(DI.IService)
-          .crmWorkspace.humanStoreOwnerIds(storeId),
+          .storeAccess.humanStoreOwnerIds(storeId),
     );
     modules.crm.task.configureOrderCompletion(async (task) => {
       await container
@@ -209,29 +218,6 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
               return social.profilesToEcommerceModuleProducts;
             },
           } as unknown as ICatalogDependencies["entities"],
-          isAdmin: async (subjectId) => {
-            const roles = await module.role.find({
-              params: {
-                filters: {
-                  and: [{ column: "slug", method: "eq", value: "admin" }],
-                },
-              },
-            });
-            const ids = roles.map((role) => role.id);
-            const links = await module.subjectsToRoles.find({
-              params: {
-                filters: {
-                  and: [
-                    { column: "subjectId", method: "eq", value: subjectId },
-                  ],
-                },
-              },
-            });
-            return links.some(
-              (link) =>
-                link.subjectId === subjectId && ids.includes(link.roleId),
-            );
-          },
           validateWorkTariff: (offerId, expression) =>
             ecommerce.storesToProducts.workTariff(offerId, expression),
           get stock() {

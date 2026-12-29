@@ -32,22 +32,10 @@ export function Component(props: IComponentPropsExtended) {
         <Feature
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data?.featureId,
-                  },
-                ],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.data?.featureId}
         >
-          {({ data }) => data?.map(renderFeature)}
+          {({ data }) => (data ? renderFeature(data) : null)}
         </Feature>
       )}
     </div>

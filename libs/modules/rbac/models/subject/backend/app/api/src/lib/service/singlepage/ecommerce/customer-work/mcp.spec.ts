@@ -69,11 +69,13 @@ function fixture() {
   const activeAgentConnection = jest
     .fn()
     .mockResolvedValue({ id: "agent-connection", version: "version" });
+  const requireDirectMessage = jest
+    .fn()
+    .mockResolvedValue({ profileId: profile.id });
   const service = new Service({
-    crmWorkspace: {
-      employees: {
-        employee: async () => ({ id: "agent", profileId: "profile" }),
-      },
+    storeEmployees: {
+      requireDirectMessage,
+      employee: async () => ({ id: "agent", profileId: "profile" }),
     },
     providerConnections: { activeAgentConnection },
     messageDelivery: { scope: messageScope },
@@ -136,7 +138,7 @@ function fixture() {
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [
             { chatId: "chat", threadId: "thread", crmModuleTaskId: "task" },
           ],
@@ -150,6 +152,7 @@ function fixture() {
   } as unknown as ConstructorParameters<typeof Service>[0]);
   return {
     service,
+    requireDirectMessage,
     input,
     profile,
     grants,
@@ -163,6 +166,26 @@ function fixture() {
     messageScope,
   };
 }
+
+it("stops a direct employee tool session when the sender loses the store", async () => {
+  const { service, requireDirectMessage, callTool, me, read } = fixture();
+  me.mockResolvedValue({ id: "owner", variant: "default" });
+  const session = await service.openMcpForDirectMessage({
+    storeId: "store",
+    requesterId: "owner",
+    executorId: "agent",
+    messageId: "question",
+  });
+  expect(read).toHaveBeenCalledWith("question", "owner");
+  const name = session!.tools[0].function.name;
+  await session!.call(name, {});
+  requireDirectMessage.mockRejectedValueOnce(
+    new Error("Not Found error. Employee conversation unavailable"),
+  );
+  await expect(session!.call(name, {})).rejects.toThrow("unavailable");
+  expect(callTool).toHaveBeenCalledTimes(1);
+  await session!.close();
+});
 
 it("reauthorizes Exa on the assigned pending CRM event in the actual work tool path", async () => {
   const {
@@ -394,7 +417,7 @@ function senderMessage(assigneeKind: "ai" | "human") {
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           forThread: async () => ({ crmModuleTaskId: task.id }),
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },

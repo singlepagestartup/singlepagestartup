@@ -31,6 +31,10 @@ Goal: prove that ticket, research, and plan are consistent and executable.
 
    - Verify critical claims are aligned across all three artifacts.
    - Highlight contradictions explicitly with evidence (`file:line`).
+   - For Subject actions, check [One action, one route, one Permission](../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
+     Flag any independently grantable action missing its own route, grant,
+     SDK method, applicable resource checks or independent override. For
+     migrations, account for every command, caller and legacy grant.
 
 2. **Path validity**
 

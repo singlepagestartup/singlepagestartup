@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_execution" ALTER COLUMN "assignment_revision" DROP NOT NULL;

@@ -14,35 +14,21 @@ export function Component(props: IComponentPropsExtended) {
       <Slider
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.sliderId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data.sliderId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Slider
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Slider
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Slider>
     </div>
   );

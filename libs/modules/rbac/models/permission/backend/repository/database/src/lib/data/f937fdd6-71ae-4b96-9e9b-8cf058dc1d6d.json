@@ -1,0 +1,10 @@
+{
+  "id": "f937fdd6-71ae-4b96-9e9b-8cf058dc1d6d",
+  "createdAt": "2026-12-29T14:50:56.712Z",
+  "updatedAt": "2026-12-29T14:50:56.712Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/transfer-offers",
+  "deletedAt": null
+}

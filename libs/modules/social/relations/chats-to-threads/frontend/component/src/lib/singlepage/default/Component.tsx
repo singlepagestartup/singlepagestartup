@@ -17,35 +17,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Thread
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.threadId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.threadId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Thread
-                key={entity.id}
-                isServer={props.isServer}
-                variant="default"
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Thread
+              key={entity.id}
+              isServer={props.isServer}
+              variant="default"
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Thread>
     </div>
   );

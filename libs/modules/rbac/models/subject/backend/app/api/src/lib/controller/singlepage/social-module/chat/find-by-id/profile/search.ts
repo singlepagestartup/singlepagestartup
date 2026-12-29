@@ -26,7 +26,6 @@ export class Handler {
   protected profileSearchColumns() {
     return [
       "slug",
-      "adminTitle",
       ...internationalization.languages.flatMap((language) => {
         return [`title->>${language.code}`, `subtitle->>${language.code}`];
       }),
@@ -95,7 +94,7 @@ export class Handler {
       const profilesById = new Map<string, ISocialModuleProfile>();
       const taskChat = c.get("taskChatScope");
       const candidates = taskChat
-        ? await this.service.crmWorkspace.taskChatCandidates(
+        ? await this.service.taskChat.taskChatCandidates(
             taskChat.storeId,
             taskChat.assignedAgentId,
           )
@@ -104,7 +103,9 @@ export class Handler {
         return c.json({ data: [] });
       }
 
-      for (const column of this.profileSearchColumns()) {
+      const columns = this.profileSearchColumns();
+      if (candidates) columns.push("adminTitle");
+      for (const column of columns) {
         const socialModuleProfiles =
           await this.service.modules.social.profile.find({
             params: {
@@ -127,7 +128,13 @@ export class Handler {
                           value: candidates.map(({ profileId }) => profileId),
                         },
                       ]
-                    : []),
+                    : [
+                        {
+                          column: "variant",
+                          method: "inArray" as const,
+                          value: ["default", "telegram"],
+                        },
+                      ]),
                   {
                     column,
                     method: "ilike",
@@ -160,7 +167,15 @@ export class Handler {
       }
 
       return c.json({
-        data: Array.from(profilesById.values()).slice(0, limit),
+        data: Array.from(profilesById.values())
+          .slice(0, limit)
+          .map(({ id, slug, variant, title, subtitle }) => ({
+            id,
+            slug,
+            variant,
+            title,
+            subtitle,
+          })),
       });
     } catch (error: any) {
       const { status, message, details } = getHttpErrorType(error);

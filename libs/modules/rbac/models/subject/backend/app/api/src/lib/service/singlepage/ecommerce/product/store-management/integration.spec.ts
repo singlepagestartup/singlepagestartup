@@ -191,7 +191,6 @@ it("creates a multipart store product, isolates its feature edit and removes its
     form.set(
       "data",
       JSON.stringify({
-        storeId: store.id,
         language: "en",
         product: {
           title: { en: "Integration desk" },
@@ -212,7 +211,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
       RBAC_JWT_SECRET!,
     );
     const response = await http.request(
-      `/api/rbac/subjects/${owner.id}/ecommerce-module/offers`,
+      `/api/rbac/subjects/${owner.id}/ecommerce-module/stores/${store.id}/products`,
       {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
@@ -290,7 +289,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
       subjectId: owner.id,
       data: {
         storeId: otherStore.id,
-        productId,
+        product: { title: { en: "Other desk" }, kind: "physical" },
         prices,
       },
     });
@@ -464,7 +463,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
     );
     const otherDetail = await subject.storeProducts.detail(
       owner.id,
-      { storeId: otherStore.id, productId },
+      { storeId: otherStore.id, productId: foreign.product.id },
       undefined,
       true,
     );
@@ -534,15 +533,13 @@ it("recalculates a store product quote after a formula save and leaves a shared 
     const other = await createOffer("Other product");
     const productOwner = await subject.create({ data: {} });
     const productGrants = subject.module.subjectsToEcommerceModuleProducts;
-    const [primaryGrant] = await productGrants.find(
-      criteria({
+    // A previous personal grant must not block a store administrator.
+    await productGrants.create({
+      data: {
+        subjectId: productOwner.id,
         ecommerceModuleProductId: primary.product.id,
         variant: "owner",
-      }),
-    );
-    await productGrants.update({
-      id: primaryGrant.id,
-      data: { subjectId: productOwner.id },
+      },
     });
     const catalog = await ecommerce.storesToProducts.catalog.catalog([
       primary.offer.id,
@@ -614,7 +611,7 @@ it("recalculates a store product quote after a formula save and leaves a shared 
       status: 200,
       body: {
         data: {
-          canEditProduct: false,
+          canEditProduct: true,
           priceFormula: { expression: nextFormula, editable: true },
         },
       },

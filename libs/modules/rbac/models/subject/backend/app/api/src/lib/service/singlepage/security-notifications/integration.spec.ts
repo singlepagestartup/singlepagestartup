@@ -1,3 +1,4 @@
+import { createService as createChannel } from "@sps/broadcast/models/channel/backend/app/api/src/lib/bootstrap";
 import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { Repository as MessageRepository } from "@sps/broadcast/models/message/backend/app/api/src/lib/repository";
 import { Service as TopicService } from "@sps/notification/models/topic/backend/app/api/src/lib/service";
@@ -11,8 +12,6 @@ import { Table as Channel } from "@sps/broadcast/models/channel/backend/reposito
 import { Table as Delivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import { Repository as TopicRepository } from "@sps/notification/models/topic/backend/app/api/src/lib/repository";
 import { Configuration as TopicConfiguration } from "@sps/notification/models/topic/backend/app/api/src/lib/configuration";
-import { DeliveryRepository } from "@sps/broadcast/models/channel/backend/app/api/src/lib/repository/delivery";
-import { Service as DeliveryQueue } from "@sps/broadcast/models/channel/backend/app/api/src/lib/service/startup/delivery-queue";
 import type { IModel as ITemplate } from "@sps/notification/models/template/sdk/model";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -87,9 +86,6 @@ describe("Security summaries and password limits with real storage", () => {
   const subjectId = randomUUID();
   const savedNotifications = new Set<string>();
   const channelRepository = new ChannelRepository(new ChannelConfiguration());
-  const queue = new DeliveryQueue(
-    new DeliveryRepository(new MessageConfiguration()),
-  );
   const notificationRepository = new NotificationRepository(
     new NotificationConfiguration(),
   );
@@ -101,6 +97,7 @@ describe("Security summaries and password limits with real storage", () => {
   const assembly = createAppAssembly(({ overrideService }) => {
     overrideService(notificationOwner, notification);
   });
+  const queue = createChannel(assembly).queue;
   const topic = new TopicService(
     new TopicRepository(new TopicConfiguration()),
   ).withAppAssembly(assembly);
@@ -376,7 +373,9 @@ describe("Security summaries and password limits with real storage", () => {
       counts: { "password-failed": 21 },
     };
     jest.spyOn(SecurityEvents.prototype, "read").mockResolvedValue(summary);
-    const role = { find: jest.fn(async () => [{ id: "admin" }]) };
+    const rolesToPermissions = {
+      find: jest.fn(async () => [{ roleId: "admin" }]),
+    };
     const assignments = { find: jest.fn(async () => [{ subjectId }]) };
     const identities = {
       find: jest.fn(async () => [
@@ -395,7 +394,11 @@ describe("Security summaries and password limits with real storage", () => {
     });
     const createWorker = () =>
       new Service({
-        role: role as any,
+        role: { find: async () => [{ id: "admin" }] } as never,
+        permission: {
+          resolveRootPermission: async () => ({ id: "root" }),
+        } as never,
+        rolesToPermissions: rolesToPermissions as never,
         subjectsToRoles: assignments as any,
         subjectsToIdentities: links as any,
         identity: identities as any,

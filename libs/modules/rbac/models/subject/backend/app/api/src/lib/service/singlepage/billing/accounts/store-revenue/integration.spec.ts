@@ -4,11 +4,12 @@
  * When: assignments compete or the opening transaction fails.
  * Then: the stores keep separate wallets and a failed opening leaves no partial assignment.
  */
+import { Service as CreateStore } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/store/create";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { signJwt } from "@sps/backend-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import type { IWalletCommand } from "@sps/rbac/models/subject/sdk/model";
+import { Service as StoreWalletAssignments } from "../../../../startup/ecommerce-module/store/id/billing-module/wallet-assignment/find";
+import { Service as CreateStoreRevenueAccount } from "../../../../startup/ecommerce-module/store/id/billing-module/revenue-account/create";
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -18,7 +19,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { KV_PROVIDER } from "@sps/shared-utils";
 import { configureSubjectRecordAccess } from "../../../../../bootstrap";
 
 afterAll(async () => {
@@ -30,7 +31,7 @@ afterAll(async () => {
   }
 });
 
-it("creates an owned revenue account per store, serializes competing assignments and rolls back a failed opening", async () => {
+it("creates a revenue account without granting the creator personal access per store, serializes competing assignments and rolls back a failed opening", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const { billing, ecommerce } = subject.modules;
   const assignments = ecommerce.storesToBillingModuleWallets;
@@ -41,31 +42,14 @@ it("creates an owned revenue account per store, serializes competing assignments
 
   const test = db.transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      async function actor() {
-        const row = await subject.create({ data: {} });
-        const identity = await subject.module.identity.create({
-          data: { email: `${randomUUID()}@example.test` },
-        });
-        await subject.module.subjectsToIdentities.create({
-          data: { subjectId: row.id, identityId: identity.id },
-        });
-        const token = await signJwt(
-          { subjectId: row.id, type: "access", lifetimeInSeconds: 300 },
-          RBAC_JWT_SECRET!,
-        );
-        return { id: row.id, token };
-      }
-
-      const owner = await actor();
-      const worker = await actor();
+      const opening = new CreateStoreRevenueAccount(subject);
+      const list = new StoreWalletAssignments(subject);
+      const owner = await subject.create({ data: {} });
+      const worker = await subject.create({ data: {} });
       async function store(title: string, subjectId = owner.id) {
-        return subject.ecommerceCatalog.mutation({
-          subjectId,
-          data: {
-            entity: "stores",
-            method: "POST",
-            data: { title: { en: title }, adminTitle: title },
-          },
+        return new CreateStore(subject).execute({
+          subjectId: subjectId,
+          data: { title: { en: title }, adminTitle: title },
         });
       }
 
@@ -95,9 +79,7 @@ it("creates an owned revenue account per store, serializes competing assignments
         },
       });
 
-      const personal = await billing.wallet.create({
-        data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
-      });
+      const personal = await billing.wallet.createWithCurrencies([currency.id]);
       fixtureWalletIds.push(personal.id);
       await owners.create({
         data: {
@@ -119,8 +101,7 @@ it("creates an owned revenue account per store, serializes competing assignments
         currencyId: currency.id,
       });
       await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, {
-          operation: "storeAccounts",
+        list.execute(owner.id, {
           storeId: legacy.id,
         }),
       ).resolves.toEqual([
@@ -134,39 +115,30 @@ it("creates an owned revenue account per store, serializes competing assignments
         },
       ]);
       await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, {
-          operation: "storeAccounts",
+        list.execute(owner.id, {
           storeId: otherLegacy.id,
         }),
       ).rejects.toThrow("Store ownership required");
       await assignments.endAssignment({ id: otherLegacyAssignment.id });
       await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, {
-          operation: "storeAccounts",
+        list.execute(owner.id, {
           storeId: legacy.id,
         }),
       ).resolves.toEqual([expect.objectContaining({ sharedRevenue: false })]);
 
-      const create: Extract<
-        IWalletCommand,
-        { operation: "createStoreRevenueAccount" }
-      > = {
-        operation: "createStoreRevenueAccount",
+      const create = {
         storeId: first.id,
         currencyId: currency.id,
       };
       await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, {
+        opening.execute(owner.id, {
           ...create,
           currencyId: randomUUID(),
         }),
       ).rejects.toThrow("Select a settlement currency");
-      await expect(
-        subject.walletAccounts.execute(worker.id, worker.token, create),
-      ).rejects.toThrow("Store ownership required");
-      await expect(
-        subject.walletAccounts.execute(owner.id, worker.token, create),
-      ).rejects.toThrow("A signed-in wallet subject is required");
+      await expect(opening.execute(worker.id, create)).rejects.toThrow(
+        "Store ownership required",
+      );
       expect(await assignments.current({ storeId: first.id })).toEqual([]);
       expect(
         (await owners.accessible(owner.id)).map(
@@ -174,28 +146,22 @@ it("creates an owned revenue account per store, serializes competing assignments
         ),
       ).toEqual([personal.id]);
 
-      const created = await subject.walletAccounts.execute(
-        owner.id,
-        owner.token,
-        create,
-      );
+      const created = await opening.execute(owner.id, create);
+      await expect(opening.execute(owner.id, create)).resolves.toEqual(created);
       await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, create),
-      ).resolves.toEqual(created);
-      await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, {
+        opening.execute(owner.id, {
           ...create,
           storeId: first.id.toUpperCase(),
           currencyId: currency.id.toUpperCase(),
         }),
       ).resolves.toEqual(created);
       await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, {
+        opening.execute(owner.id, {
           ...create,
           storeId: legacy.id,
         }),
       ).resolves.toEqual({ id: legacyAssignment.id });
-      await subject.walletAccounts.execute(owner.id, owner.token, {
+      await opening.execute(owner.id, {
         ...create,
         storeId: second.id,
       });
@@ -218,20 +184,12 @@ it("creates an owned revenue account per store, serializes competing assignments
       fixtureWalletIds.push(firstWalletId, secondWalletId);
       expect(new Set(fixtureWalletIds).size).toBe(3);
       expect(await owners.defaultWallet(owner.id)).toBe(personal.id);
-      expect(await owners.forWallet(firstWalletId)).toMatchObject({
-        subjectId: owner.id,
-        variant: "secondary",
-        title: `First shop · ${currency.slug.toUpperCase()}`,
-      });
+      expect(await owners.forWallet(firstWalletId)).toBeUndefined();
       expect(
-        await billing.wallet.findById({ id: firstWalletId }),
-      ).toMatchObject({
-        currencyMode: "single",
-        allowedCurrencyIds: [currency.id],
-      });
+        await billing.wallet.findByIdStatement({ id: firstWalletId }),
+      ).toMatchObject({ balances: [{ currencyId: currency.id, total: "0" }] });
       await expect(
-        subject.walletAccounts.execute(owner.id, owner.token, {
-          operation: "storeAccounts",
+        list.execute(owner.id, {
           storeId: first.id,
         }),
       ).resolves.toEqual([
@@ -271,7 +229,7 @@ it("creates an owned revenue account per store, serializes competing assignments
         });
       try {
         await expect(
-          subject.walletAccounts.execute(owner.id, owner.token, {
+          opening.execute(owner.id, {
             ...create,
             currencyId: alternate.id,
           }),

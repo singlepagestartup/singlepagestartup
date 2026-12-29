@@ -160,6 +160,9 @@ function fixture() {
       crm: {
         task: {
           getWork,
+          getFunnel: async () => ({
+            definition: { stages: [(await getWork()).stage] },
+          }),
         },
         tasksToStages: {
           findEvents: findEvents,
@@ -175,7 +178,7 @@ function fixture() {
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: jest
             .fn()
             .mockResolvedValue([{ threadId, chatId: randomUUID() }]),
@@ -536,7 +539,7 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
           createWorkMessage,
           bindWorkReply: jest.fn(),
         },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
         profilesToMessages: {

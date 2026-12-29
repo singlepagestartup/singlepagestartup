@@ -12,6 +12,7 @@ import { Component as AdminForm } from "./admin/form";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as Default } from "./default";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 export const variants = {
   hidden: Hidden,
   "chat-action-row": ChatActionRow,
@@ -27,4 +28,5 @@ export const variants = {
   "admin-v2-sidebar-item": AdminV2SidebarItem,
   default: Default,
   find: Find,
+  "find-by-id": FindById,
 };

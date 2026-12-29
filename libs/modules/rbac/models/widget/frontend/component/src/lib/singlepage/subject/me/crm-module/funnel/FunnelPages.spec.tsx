@@ -9,7 +9,15 @@ import {
 } from "@testing-library/react";
 import { stageSchema } from "@sps/crm/models/stage/sdk/model";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { ICrmWorkspaceFunnel } from "@sps/rbac/models/subject/sdk/model";
+import type {
+  ICrmWorkspaceFunnel,
+  IStoreCreateFunnelInput,
+  IStoreCreateFunnelStageInput,
+  IStoreDeleteFunnelStageInput,
+  IStoreMoveFunnelStageInput,
+  IStoreSaveFunnelSettingsInput,
+  IStoreUpdateFunnelStageInput,
+} from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 import type { ReactNode } from "react";
 import { Component as Create } from "./create";
@@ -73,25 +81,56 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    crmWorkspace: {
-      useStores: jest.fn(),
-      useOptions: jest.fn(),
-      useFunnels: jest.fn(),
-      useFunnel: jest.fn(),
-      useDetail: jest.fn(),
-      useCommand: jest.fn(),
-    },
+    ecommerceModuleStoreFind: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskOptions: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFind: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelCreate: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate:
+      jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate:
+      jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate:
+      jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete:
+      jest.fn(),
   },
 }));
 
-const workspace = jest.mocked(subjectApi.crmWorkspace);
-type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];
-const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();
+const subject = jest.mocked(subjectApi);
+type TWrite =
+  | { kind: "save"; funnel: IStoreCreateFunnelInput }
+  | {
+      kind: "save-funnel-settings";
+      funnel: IStoreSaveFunnelSettingsInput;
+    }
+  | {
+      kind: "save-funnel-stage";
+      funnel: IStoreUpdateFunnelStageInput;
+    }
+  | {
+      kind: "move-funnel-stage";
+      funnel: IStoreMoveFunnelStageInput;
+    }
+  | {
+      kind: "delete-funnel-stage";
+      funnel: IStoreDeleteFunnelStageInput;
+    };
+const execute = jest.fn<
+  Promise<{ kind: TWrite["kind"]; data: ICrmWorkspaceFunnel }>,
+  [TWrite]
+>();
 function showFunnel(data: ICrmWorkspaceFunnel) {
-  workspace.useFunnel.mockReturnValue({
-    data,
-    refetch: async () => ({ data }),
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug.mockReturnValue(
+    {
+      data,
+      refetch: async () => ({ data }),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug
+    >,
+  );
 }
 const date = "2026-11-20T10:00:00.000Z";
 const agentId = "10ebbf67-6ecb-4cdf-ac05-b7ef640ab544";
@@ -194,10 +233,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   execute.mockReset();
   mockAuthenticated = true;
-  workspace.useStores.mockReturnValue({
+  subject.ecommerceModuleStoreFind.mockReturnValue({
     data: [{ id: funnel.storeId, slug: "shop", title: "Магазин" }],
-  } as ReturnType<typeof workspace.useStores>);
-  workspace.useOptions.mockReturnValue({
+  } as ReturnType<typeof subject.ecommerceModuleStoreFind>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions.mockReturnValue({
     data: {
       stageModelsByAssignee: {
         [agentId]: {
@@ -221,44 +260,103 @@ beforeEach(() => {
       employees: [],
       canManageEmployees: true,
     },
-  } as unknown as ReturnType<typeof workspace.useOptions>);
-  workspace.useFunnels.mockReturnValue({
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >);
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind.mockReturnValue({
     data: { items: [funnel], total: 1, nextCursor: null },
-  } as ReturnType<typeof workspace.useFunnels>);
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind
+  >);
   showFunnel(funnel);
-  workspace.useDetail.mockReturnValue(
-    {} as ReturnType<typeof workspace.useDetail>,
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.mockReturnValue(
+    {} as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById
+    >,
   );
-  workspace.useCommand.mockReturnValue({
-    mutateAsync: execute,
-  } as unknown as ReturnType<typeof workspace.useCommand>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelCreate.mockReturnValue({
+    mutateAsync: ({ data: funnel }: { data: IStoreCreateFunnelInput }) =>
+      execute({ kind: "save", funnel }),
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelCreate
+  >);
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate.mockReturnValue(
+    {
+      mutateAsync: ({
+        data: funnel,
+      }: {
+        data: IStoreSaveFunnelSettingsInput;
+      }) => execute({ kind: "save-funnel-settings", funnel }),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdSettingsUpdate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate.mockReturnValue(
+    {
+      mutateAsync: ({ data: funnel }: { data: IStoreCreateFunnelStageInput }) =>
+        execute({ kind: "save-funnel-stage", funnel }),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageCreate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate.mockReturnValue(
+    {
+      mutateAsync: ({ data: funnel }: { data: IStoreUpdateFunnelStageInput }) =>
+        execute({ kind: "save-funnel-stage", funnel }),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdUpdate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate.mockReturnValue(
+    {
+      mutateAsync: ({ data: funnel }: { data: IStoreMoveFunnelStageInput }) =>
+        execute({ kind: "move-funnel-stage", funnel }),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdPositionUpdate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete.mockReturnValue(
+    {
+      mutateAsync: ({ data: funnel }: { data: IStoreDeleteFunnelStageInput }) =>
+        execute({ kind: "delete-funnel-stage", funnel }),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindByIdStageFindByIdDelete
+    >,
+  );
 });
 
 it("uses the routed widget's presentation and links to the saved funnel slug", () => {
-  workspace.useStores.mockImplementation(
-    (subjectId, slug) =>
+  subject.ecommerceModuleStoreFind.mockImplementation(
+    ({ id: subjectId, params }) =>
       ({
         data:
-          subjectId === "owner" && slug === widgetProps.ecommerceModuleStoreSlug
+          subjectId === "owner" &&
+          params?.storeSlug === widgetProps.ecommerceModuleStoreSlug
             ? [
                 {
                   id: "other-store",
                   slug: "other-shop",
                   title: "Другой магазин",
                 },
-                { id: funnel.storeId, slug, title: "Магазин" },
+                {
+                  id: funnel.storeId,
+                  slug: params.storeSlug,
+                  title: "Магазин",
+                },
               ]
             : [],
-      }) as ReturnType<typeof workspace.useStores>,
+      }) as ReturnType<typeof subject.ecommerceModuleStoreFind>,
   );
-  workspace.useFunnels.mockImplementation(
-    ({ id, params }) =>
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind.mockImplementation(
+    ({ id, params, ecommerceModuleStoreId }) =>
       ({
         data:
-          id === "owner" && params?.storeId === funnel.storeId
+          id === "owner" && ecommerceModuleStoreId === funnel.storeId
             ? { items: [funnel], total: 1, nextCursor: null }
             : { items: [], total: 0, nextCursor: null },
-      }) as ReturnType<typeof workspace.useFunnels>,
+      }) as ReturnType<
+        typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind
+      >,
   );
   render(<List variant={listVariant} {...widgetProps} />);
 
@@ -287,21 +385,27 @@ it("uses the routed widget's presentation and links to the saved funnel slug", (
 
 it("saves the routed funnel revision without asking the owner to select products", async () => {
   const name = "Новые обложки";
-  workspace.useFunnels.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind.mockReturnValue({
     data: { items: [] as ICrmWorkspaceFunnel[], total: 0, nextCursor: null },
-  } as ReturnType<typeof workspace.useFunnels>);
-  workspace.useFunnel.mockImplementation(({ id, params }) => {
-    const data =
-      id === "owner" &&
-      params?.storeId === funnel.storeId &&
-      params?.funnelSlug === funnel.slug
-        ? funnel
-        : undefined;
-    return {
-      data,
-      refetch: async () => ({ data }),
-    } as unknown as ReturnType<typeof workspace.useFunnel>;
-  });
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind
+  >);
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug.mockImplementation(
+    ({ id, params, ecommerceModuleStoreId }) => {
+      const data =
+        id === "owner" &&
+        ecommerceModuleStoreId === funnel.storeId &&
+        params?.funnelSlug === funnel.slug
+          ? funnel
+          : undefined;
+      return {
+        data,
+        refetch: async () => ({ data }),
+      } as unknown as ReturnType<
+        typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug
+      >;
+    },
+  );
   execute.mockResolvedValue({
     kind: "save-funnel-settings",
     data: { ...funnel, name, revision: 6 },
@@ -310,7 +414,10 @@ it("saves the routed funnel revision without asking the owner to select products
 
   const nameInput = screen.getByRole("textbox", { name: "Название воронки" });
   expect(nameInput).toHaveValue(funnel.name);
-  expect(nameInput.closest('[data-model="funnel"]')).toHaveAttribute("data-id", funnel.id);
+  expect(nameInput.closest('[data-model="funnel"]')).toHaveAttribute(
+    "data-id",
+    funnel.id,
+  );
   expect(screen.queryByText("Товары воронки")).not.toBeInTheDocument();
   fireEvent.change(nameInput, {
     target: { value: name },
@@ -342,15 +449,17 @@ it("waits for sign-in before reading shop data and blocks editing when access is
   expect(
     screen.queryByRole("textbox", { name: "Название воронки" }),
   ).not.toBeInTheDocument();
-  expect(workspace.useStores).not.toHaveBeenCalled();
-  expect(workspace.useFunnel).not.toHaveBeenCalled();
+  expect(subject.ecommerceModuleStoreFind).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug,
+  ).not.toHaveBeenCalled();
 
   unmount();
   mockAuthenticated = true;
-  workspace.useStores.mockReturnValue({
+  subject.ecommerceModuleStoreFind.mockReturnValue({
     isError: true,
     error: { status: 403 },
-  } as unknown as ReturnType<typeof workspace.useStores>);
+  } as unknown as ReturnType<typeof subject.ecommerceModuleStoreFind>);
   render(edit);
 
   expect(screen.getByRole("alert")).toHaveTextContent(
@@ -359,7 +468,9 @@ it("waits for sign-in before reading shop data and blocks editing when access is
   expect(
     screen.queryByRole("textbox", { name: "Название воронки" }),
   ).not.toBeInTheDocument();
-  expect(workspace.useFunnel).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug,
+  ).not.toHaveBeenCalled();
 });
 
 it("retries with the same creation key and opens the saved funnel route", async () => {
@@ -433,14 +544,16 @@ it("edits the funnel without opening or starting a test task", async () => {
 });
 
 it("links to employee creation when no one can be assigned to the stage", () => {
-  const current = workspace.useOptions.getMockImplementation()?.(
-    "owner",
-    funnel.storeId,
-  );
-  workspace.useOptions.mockReturnValue({
+  const current =
+    subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions.getMockImplementation()?.(
+      { id: "owner", ecommerceModuleStoreId: funnel.storeId },
+    );
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions.mockReturnValue({
     ...current,
     data: { ...current?.data, participants: [] },
-  } as unknown as ReturnType<typeof workspace.useOptions>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >);
   render(<Create variant={createVariant} {...widgetProps} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Название воронки" }), {
     target: { value: "Обложки" },
@@ -736,10 +849,14 @@ it("saves a reminder edit alongside changes received from another editor", async
       stages: [updatedStage],
     },
   };
-  workspace.useFunnel.mockReturnValue({
-    data: initial,
-    refetch: async () => ({ data: updated }),
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug.mockReturnValue(
+    {
+      data: initial,
+      refetch: async () => ({ data: updated }),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug
+    >,
+  );
   execute.mockResolvedValue({
     kind: "save-funnel-stage",
     data: {
@@ -967,14 +1084,19 @@ it("retries a rejected deletion in its dialog without hiding the stage or changi
 
 it("appends a new stage through its own save and treats the returned stage as persisted", async () => {
   const employeeId = "630c718b-f4e6-4dfa-b733-3d06287fc262";
-  const options = workspace.useOptions("owner", funnel.storeId);
-  workspace.useOptions.mockReturnValue({
+  const options = subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions({
+    id: "owner",
+    ecommerceModuleStoreId: funnel.storeId,
+  });
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions.mockReturnValue({
     ...options,
     data: {
       ...options.data!,
       participants: [{ id: employeeId, name: "Владелец", kind: "human" }],
     },
-  } as ReturnType<typeof workspace.useOptions>);
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >);
   const { current, stages, sidebar } = showStages(["Приём"]);
   execute.mockImplementationOnce(async (command) => {
     if (command.kind !== "save-funnel-stage")

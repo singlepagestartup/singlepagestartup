@@ -20,7 +20,7 @@ function fixture() {
   const subject = {
     modules: { ecommerce: { storesToProducts: { findById: findOffer } } },
     module: { subjectsToEcommerceModuleProducts: { find } },
-    crmWorkspace: { employees: { list } },
+    storeEmployees: { list },
   } as unknown as Subject;
   return { find, list, findOffer, agent: new ProductAgent(subject) };
 }

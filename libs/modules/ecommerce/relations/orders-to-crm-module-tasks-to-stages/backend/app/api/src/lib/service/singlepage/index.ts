@@ -1,3 +1,6 @@
+import { eq, and, inArray } from "drizzle-orm";
+import { createService as createTaskEvent } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { createService as createTaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
@@ -8,14 +11,13 @@ import type {
   ITaskEventReferenceValues,
   ITaskEventReferenceStore,
 } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
-import type { Repository } from "../../repository";
+
 @injectable()
 @injectFromBase()
 export class Service
   extends CRUDService<typeof Table.$inferSelect>
   implements ITaskEventReferenceStore
 {
-  declare repository: Repository;
   prepare(input: ITaskEventReferenceInput) {
     const { orderId, evidence, ...detail } = input.detail;
     let rest = evidence;
@@ -79,7 +81,7 @@ export class Service
           },
         },
       }),
-      this.repository.openingOrders(eventIds),
+      this.openingOrders(eventIds),
     ]);
     for (const {
       taskToStageId: id,
@@ -105,5 +107,35 @@ export class Service
       values.set(eventId, { detail: { ...detail, orderId } });
     }
     return values;
+  }
+
+  private async openingOrders(eventIds: string[]) {
+    const taskEvent = createTaskEvent(this.appAssembly).readProjection(
+      "event_taskEvent",
+    );
+    const taskOrder = createTaskOrder(this.appAssembly).readProjection(
+      "event_taskOrder",
+    );
+    await taskEvent.track();
+    await taskOrder.track();
+    return this.readQueries
+      .select({
+        eventId: taskEvent.records.id,
+        orderId: taskOrder.records.orderId,
+      })
+      .from(taskEvent.records)
+      .innerJoin(
+        taskOrder.records,
+        and(
+          eq(taskOrder.records.taskId, taskEvent.records.taskId),
+          eq(taskOrder.records.variant, "opening"),
+        ),
+      )
+      .where(
+        and(
+          inArray(taskEvent.records.id, eventIds),
+          eq(taskEvent.records.kind, "opened"),
+        ),
+      );
   }
 }

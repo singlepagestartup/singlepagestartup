@@ -13,6 +13,7 @@ import { IComponentProps as IAdminV2CardComponentProps } from "./admin-v2/card/i
 import { IComponentProps as IAdminV2SidebarItemComponentProps } from "./admin-v2/sidebar-item/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 export type IComponentProps =
   | IHiddenComponentProps
   | IChatSidebarItemComponentProps
@@ -29,4 +30,5 @@ export type IComponentProps =
   | IAdminV2SidebarItemComponentProps
   | IDefaultComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | never;

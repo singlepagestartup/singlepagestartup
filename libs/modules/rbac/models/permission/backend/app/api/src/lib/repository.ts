@@ -31,7 +31,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       and: [{ column: "path", method: "inArray", value: paths }],
     });
     return this.db
-      .select({ id: Table.id })
+      .select({ id: Table.id, path: Table.path })
       .from(Table)
       .where(
         and(

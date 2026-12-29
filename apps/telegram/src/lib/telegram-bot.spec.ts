@@ -1022,12 +1022,10 @@ describe("Private Telegram customer work callbacks", () => {
         ecommerce: {
           order: {
             work: { findByOrder: async () => work },
-            repository: {
-              patchFulfillment: async (
-                _id: string,
-                patch: Partial<typeof work>,
-              ) => Object.assign(work, patch),
-            },
+            patchFulfillment: async (
+              _id: string,
+              patch: Partial<typeof work>,
+            ) => Object.assign(work, patch),
           },
         },
         billing: {
@@ -1058,7 +1056,7 @@ describe("Private Telegram customer work callbacks", () => {
               sourceSystemId: "1834",
             }),
           },
-          chatsToCrmModuleTasks: {
+          threadsToCrmModuleTasks: {
             channels: async () => [{ chatId: "chat", threadId: "thread" }],
             forThread: async () => ({
               crmModuleTaskId: taskId,
@@ -1280,19 +1278,31 @@ describe("Private Telegram customer work callbacks", () => {
 
   it.each([
     [
-      "method", "method:paykeeper", "email", "Send your receipt email.",
+      "method",
+      "method:paykeeper",
+      "email",
+      "Send your receipt email.",
       { callback_data: "back" },
     ],
     [
-      "email", "back", "method", "Choose a payment method.",
+      "email",
+      "back",
+      "method",
+      "Choose a payment method.",
       { callback_data: "method:paykeeper" },
     ],
     [
-      "comment", "skip", "ready", "Your order is ready for payment.",
+      "comment",
+      "skip",
+      "ready",
+      "Your order is ready for payment.",
       { callback_data: "pay" },
     ],
     [
-      "ready", "pay", "link", "Your payment link is ready.",
+      "ready",
+      "pay",
+      "link",
+      "Your payment link is ready.",
       { url: "https://payments.test/invoice" },
     ],
   ] as const)(

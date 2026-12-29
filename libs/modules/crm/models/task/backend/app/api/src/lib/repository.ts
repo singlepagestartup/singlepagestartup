@@ -3,6 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -42,6 +43,16 @@ interface ITaskQuery extends IPageInput {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  // Conversation classification must survive archival and narrowed visibility.
+  openingHistory(alias: string) {
+    return this.scopedProjection(alias, undefined, true, null, {
+      id: Table.id,
+      openingKey: Table.openingKey,
+    }) as unknown as IReadProjection<
+      Pick<typeof Table.$inferSelect, "id" | "openingKey">
+    >;
+  }
+
   transaction<T>(operation: () => Promise<T>) {
     return withConsistencyTransaction(this.db, operation);
   }

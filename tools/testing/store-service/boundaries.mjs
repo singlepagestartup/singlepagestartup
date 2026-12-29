@@ -32,19 +32,19 @@ export async function inspectShortfall(page, payment) {
   };
 }
 
-function isWalletCommand(request, operation) {
-  return (
-    request.method() === "POST" &&
-    new URL(request.url()).pathname.endsWith("/billing-module/accounts") &&
-    request.postDataJSON()?.data?.operation === operation
-  );
+const payment =
+  /\/billing-module\/wallets\/[^/]+\/orders\/([^/]+)\/payments\/(prepare|confirm)$/;
+function paymentRequest(request) {
+  if (request.method() !== "POST") return;
+  const match = new URL(request.url()).pathname.match(payment);
+  if (match) return { orderId: match[1], action: match[2] };
 }
-
-const isConfirmation = (request) => isWalletCommand(request, "pay");
+const isConfirmation = (request) =>
+  paymentRequest(request)?.action === "confirm";
 
 export async function paymentTerms(page) {
-  const response = await page.waitForResponse((response) =>
-    isWalletCommand(response.request(), "preparePayment"),
+  const response = await page.waitForResponse(
+    (response) => paymentRequest(response.request())?.action === "prepare",
   );
   if (!response.ok()) {
     throw new Error(
@@ -56,7 +56,7 @@ export async function paymentTerms(page) {
 
 // Hold the browser's own POST until the other tab finishes its action.
 export async function confirmAfter(page, action) {
-  const pattern = "**/billing-module/accounts";
+  const pattern = "**/billing-module/wallets/*/orders/*/payments/confirm";
   const gate = Promise.withResolvers();
   const hold = async (route) => {
     if (isConfirmation(route.request()) && !(await gate.promise))
@@ -72,7 +72,8 @@ export async function confirmAfter(page, action) {
     const result = await action();
     const response = page.waitForResponse((r) => r.request() === request);
     gate.resolve(true);
-    const { orderId, paymentIntentId } = request.postDataJSON().data;
+    const { orderId } = paymentRequest(request);
+    const { paymentIntentId } = request.postDataJSON();
     return {
       status: (await response).status(),
       orderId,
@@ -96,7 +97,7 @@ export async function confirmTwice(first, second) {
   const accepted = repeated.result;
   return {
     status: [accepted.status(), repeated.status],
-    orders: [accepted.request().postDataJSON().data.orderId, repeated.orderId],
+    orders: [paymentRequest(accepted.request()).orderId, repeated.orderId],
   };
 }
 

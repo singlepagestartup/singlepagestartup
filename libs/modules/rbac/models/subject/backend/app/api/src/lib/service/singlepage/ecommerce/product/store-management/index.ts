@@ -1,3 +1,4 @@
+import { catalogAccess } from "../../../ecommerce/store/access";
 import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
 import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
 import { route as attributesToBillingModuleCurrenciesRoute } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
@@ -57,26 +58,36 @@ interface IPriceRemoval {
 export class Service {
   constructor(private readonly subject: Subject) {}
 
-  private async storeAccess(subjectId: string, storeId: string) {
+  async storeAccess(subjectId: string, storeId: string) {
     const store = await this.subject.modules.ecommerce.store.findById({
       id: storeId,
     });
     const [access] = store
-      ? await this.subject.crmWorkspace.stores(subjectId, store.slug)
+      ? await this.subject.ecommerceModuleStoreFind.execute(
+          subjectId,
+          store.slug,
+        )
       : [];
     if (!access || access.id !== storeId) {
       throw new Error("Permission error. Store catalog access is required");
     }
-    return access;
+    return catalogAccess(access.variants);
   }
 
   private async canOwn(
     subjectId: string,
     kind: "store" | "product" | "offer",
     id: string,
+    storeId?: string,
   ) {
     try {
-      await this.subject.ecommerceCatalog.assertOwner(subjectId, kind, id);
+      await this.subject.ecommerceCatalog.assertOwner(
+        subjectId,
+        kind,
+        id,
+        false,
+        storeId,
+      );
       return true;
     } catch (error) {
       if (getHttpErrorType(error).status !== 403) {
@@ -382,13 +393,9 @@ export class Service {
     const canEdit =
       access.canManageCatalog &&
       (await this.canOwn(subjectId, "store", scope.storeId));
-    const sharedProduct = allOffers.some(
-      ({ storeId }) => storeId !== scope.storeId,
-    );
     const canEditProduct =
       canEdit &&
-      !sharedProduct &&
-      (await this.canEditStoreProduct(subjectId, product.id, allOffers));
+      (await this.canOwn(subjectId, "product", product.id, scope.storeId));
     const editableOffers = new Set<string>();
     if (canEdit) {
       const permissions = await Promise.all(
@@ -424,7 +431,7 @@ export class Service {
           )
         : undefined,
       canReadRelatedWork
-        ? this.subject.crmWorkspace.productFunnels(subjectId, scope)
+        ? this.subject.storeProductFunnels.execute(subjectId, scope)
         : undefined,
       canEdit &&
       product.kind === "service" &&
@@ -439,9 +446,8 @@ export class Service {
     const [formula] = formulas;
     const [formulaVersion] = versions;
     const canEditFormula =
-      canEdit &&
-      !sharedProduct &&
-      !allOffers.some(({ settings }) => settings.walletDeposit) &&
+      canEditProduct &&
+      product.kind !== "deposit" &&
       formulas.length <= 1 &&
       (!formula ||
         (formula.field === "formula" && formula.currencyIds.length === 0)) &&
@@ -454,7 +460,6 @@ export class Service {
         productPrices.get(product.id) ?? [],
       ),
       canEditProduct,
-      sharedProduct,
       ...(canEdit && {
         priceFormula: {
           expression:
@@ -470,25 +475,6 @@ export class Service {
       relations,
     };
     return { detail, allOffers, formula, formulaVersion, offerAttributes };
-  }
-
-  private async canEditStoreProduct(
-    subjectId: string,
-    productId: string,
-    offers: IOffer[],
-  ) {
-    if (await this.canOwn(subjectId, "product", productId)) {
-      return true;
-    }
-    if (offers.some(({ settings }) => settings.walletDeposit)) {
-      return false;
-    }
-    // Older single-store products have no separate product owner grant.
-    const grants =
-      await this.subject.module.subjectsToEcommerceModuleProducts.find(
-        criteria({ ecommerceModuleProductId: productId, variant: "owner" }),
-      );
-    return grants.length === 0;
   }
 
   private async updateAttributeValue(
@@ -758,7 +744,6 @@ export class Service {
       throw new Error("Conflict error. The offer payment terms changed");
     }
     if (
-      settings.walletDeposit ||
       current.product.kind !== "service" ||
       current.product.type !== "one_off"
     ) {
@@ -1074,7 +1059,7 @@ export class Service {
         (changes.priceFormula && !formulaOfferId) ||
         productCommerce ||
         (relation && !relationOfferId);
-      const scopedOffers = changes.priceFormula ? allOffers : current.offers;
+      const scopedOffers = affectsProductOffers ? allOffers : current.offers;
       const offerIds = affectsProductOffers
         ? scopedOffers.map(({ id }) => id)
         : [offer?.id, relationOffer?.id, formulaOfferId].filter(

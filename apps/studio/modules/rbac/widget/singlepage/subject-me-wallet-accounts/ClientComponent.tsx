@@ -88,10 +88,15 @@ export function Component({
   variant = "subject-me-wallet-accounts",
   scenario,
 }: IComponentProps) {
-  const [account, setAccount] = useState("personal");
+  const store =
+    scenario && scenario !== "bid-only" && scenario !== "lost-response";
+  const [unavailable, setUnavailable] = useState(scenario === "access-denied");
+  const [account, setAccount] = useState(store ? "store" : "personal");
   const [currency, setCurrency] = useState("RUB");
-  const [detail, setDetail] = useState<string | null>(null);
-  const served = account === "personal";
+  const [detail, setDetail] = useState<string | null>(
+    scenario === "access-revoked" ? "transfer" : null,
+  );
+  const served = account !== "reserve";
   const singleSide = scenario === "bid-only";
   const [balances, setBalances] = useState(openingBalances);
   const [history, setHistory] = useState<
@@ -141,19 +146,29 @@ export function Component({
     >
       <WebsiteBuilderModuleWidget
         variant="content-wallet-accounts"
+        userName={scenario === "second-owner" ? "Борис К." : "Анна К."}
+        notice={
+          unavailable && <p role="alert">Доступ к счёту магазина закрыт.</p>
+        }
         selector={
-          <>
-            <AccountSelect
-              aria-label="Счёт"
-              className="h-11 w-fit gap-3 rounded-md border-[#dce2d8] bg-white"
-              value={account}
-              onValueChange={chooseAccount}
-              options={[
-                { value: "personal", label: "Личный счёт · 4821" },
-                { value: "reserve", label: "Резервный счёт · 2064" },
-              ]}
-            />
-          </>
+          !unavailable && (
+            <>
+              <AccountSelect
+                aria-label="Счёт"
+                className="h-11 w-fit gap-3 rounded-md border-[#dce2d8] bg-white"
+                value={account}
+                onValueChange={chooseAccount}
+                options={
+                  store
+                    ? [{ value: "store", label: "Выручка · Бумага · 7402" }]
+                    : [
+                        { value: "personal", label: "Личный счёт · 4821" },
+                        { value: "reserve", label: "Резервный счёт · 2064" },
+                      ]
+                }
+              />
+            </>
+          )
         }
         balance={
           <>
@@ -338,6 +353,19 @@ export function Component({
                   kind={isExchange ? "exchange" : "transfer"}
                   currency={active.code}
                   available={active.available}
+                  confirmationError={
+                    scenario === "history-only" && detail === "transfer"
+                      ? "У вас нет права подтвердить перевод."
+                      : undefined
+                  }
+                  revokeAccess={
+                    scenario === "access-revoked"
+                      ? () => {
+                          setDetail(null);
+                          setUnavailable(true);
+                        }
+                      : undefined
+                  }
                   lostResponse={scenario === "lost-response"}
                   symbol={active.symbol}
                   onComplete={({

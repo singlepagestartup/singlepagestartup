@@ -47,7 +47,8 @@ jest.mock("@sps/backend-utils", () => ({
 jest.mock("@sps/broadcast/models/channel/sdk/server", () => ({
   api: {
     find: (...args: unknown[]) => mockChannelFind(...args),
-    messageFind: (...args: unknown[]) => mockChannelMessageFind(...args),
+    findByIdMessageFind: (...args: unknown[]) =>
+      mockChannelMessageFind(...args),
   },
 }));
 

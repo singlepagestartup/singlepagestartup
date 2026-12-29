@@ -108,26 +108,28 @@ it.each([
               sku: randomUUID(),
             },
           });
-          const expert = await rbac.subject.crmWorkspace.execute(owner.id, {
-            kind: "create-employee",
-            employee: {
-              storeId: store.id,
-              name: "Store specialist",
-              operationKey: randomUUID(),
-            },
-          });
+          const expert =
+            await rbac.subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId: store.id,
+                name: "Store specialist",
+                operationKey: randomUUID(),
+              },
+            );
           if (expert.kind !== "create-employee") {
             throw new Error("Expected a store employee");
           }
           const selectAgentWallet = async (walletId?: string) => {
-            const result = await rbac.subject.crmWorkspace.execute(owner.id, {
-              kind: "set-employee-work-wallet",
-              employee: {
-                storeId: store.id,
-                subjectId: expert.data.id,
-                walletId,
-              },
-            });
+            const result =
+              await rbac.subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
+                owner.id,
+                {
+                  storeId: store.id,
+                  subjectId: expert.data.id,
+                  walletId,
+                },
+              );
             if (result.kind !== "set-employee-work-wallet")
               throw new Error("No assigned agent USD wallet");
             return result.data.walletId;
@@ -217,7 +219,7 @@ it.each([
           );
           const event = await askQuestion("Product details?");
           await expect(worker.dispatch(event)).rejects.toThrow(
-            "Select one bank-serviced USD account",
+            "Select one account for the assigned agent at the store’s bank",
           );
           expect(reply).not.toHaveBeenCalled();
           expect(
@@ -227,15 +229,18 @@ it.each([
             "owned by this agent",
           );
           await expect(
-            rbac.subject.crmWorkspace.execute(buyer.id, {
-              kind: "set-employee-work-wallet",
-              employee: { storeId: store.id, subjectId: expert.data.id },
-            }),
-          ).rejects.toThrow("Store ownership");
+            rbac.subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
+              buyer.id,
+              {
+                storeId: store.id,
+                subjectId: expert.data.id,
+              },
+            ),
+          ).rejects.toThrow("Permission error");
           const one = await createAccount(expert.data.id);
           const two = await createAccount(expert.data.id);
           await expect(worker.dispatch(event)).rejects.toThrow(
-            "Select one bank-serviced USD account",
+            "Select one account for the assigned agent at the store’s bank",
           );
           const agentWallet = await selectAgentWallet(two);
           expect(await billing.walletsToCurrencies.total(one, usd.id)).toBe(
@@ -275,14 +280,15 @@ it.each([
               store.id,
               reservationId!,
             ),
-          ).toMatchObject({ senderId: owner.id });
+          ).toMatchObject({ senderId: null, senderWalletId: storeWallet });
           const charges = (
             await rbac.subject.providerConnections.list(owner.id, store.id)
           ).operations.filter((row) => row.kind === "transfer");
           const cost = actualBill ? "1.601" : "0.0018";
           expect(charges).toHaveLength(1);
           expect(charges[0]).toMatchObject({
-            senderId: owner.id,
+            senderId: null,
+            senderWalletId: storeWallet,
             recipientId: expert.data.id,
           });
           expect(new Decimal(charges[0].amount).eq(cost)).toBe(true);

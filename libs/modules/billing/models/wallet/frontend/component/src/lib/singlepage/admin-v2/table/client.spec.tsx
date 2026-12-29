@@ -8,14 +8,12 @@ import QueryString from "qs";
 jest.mock("server-only", () => ({}), { virtual: true });
 jest.mock("client-only", () => ({}), { virtual: true });
 
-it("reads allowed currency labels on the current page and hides cached wallet records after an error", async () => {
+it("reads connected currency labels on the current page and hides cached wallet records after an error", async () => {
   const wallet = {
     id: "wallet-a",
     createdAt: new Date("2026-01-01T00:00:00Z"),
     updatedAt: new Date("2026-01-01T00:00:00Z"),
     variant: "default",
-    currencyMode: "multi" as const,
-    allowedCurrencyIds: ["rub-id", "usd-id"],
   };
   const currencies = [
     { id: "usd-id", slug: "usd" },
@@ -25,22 +23,36 @@ it("reads allowed currency labels on the current page and hides cached wallet re
   const currencyRoute = "/api/billing/currencies";
   const denied = new Set<string>();
   const requests: URL[] = [];
-  const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    const request = new URL(String(url));
-    requests.push(request);
-    if (denied.has(request.pathname)) {
-      return new Response(JSON.stringify({ message: "Permission denied" }), {
-        status: 403,
-      });
-    }
-    if (request.pathname === walletRoute) {
-      return new Response(JSON.stringify({ data: [wallet] }));
-    }
-    if (request.pathname === currencyRoute) {
-      return new Response(JSON.stringify({ data: currencies }));
-    }
-    throw new Error(`Unexpected request: ${url}`);
-  });
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url) => {
+      const request = new URL(String(url));
+      requests.push(request);
+      if (denied.has(request.pathname)) {
+        return new Response(JSON.stringify({ message: "Permission denied" }), {
+          status: 403,
+        });
+      }
+      if (request.pathname === walletRoute) {
+        return new Response(JSON.stringify({ data: [wallet] }));
+      }
+      if (request.pathname === "/api/billing/wallets-to-currencies") {
+        return new Response(
+          JSON.stringify({
+            data: ["rub-id", "usd-id"].map((currencyId) => ({
+              id: currencyId,
+              walletId: wallet.id,
+              currencyId,
+              amount: "0",
+            })),
+          }),
+        );
+      }
+      if (request.pathname === currencyRoute) {
+        return new Response(JSON.stringify({ data: currencies }));
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
   const defaults = queryClient.getDefaultOptions();
   queryClient.setDefaultOptions({
     ...defaults,
@@ -58,8 +70,14 @@ it("reads allowed currency labels on the current page and hides cached wallet re
     );
 
     expect(await screen.findByText("RUB, USD")).toBeTruthy();
-    const currencyRequest = requests.find(({ pathname }) => pathname === currencyRoute);
-    expect(QueryString.parse(currencyRequest?.search ?? "", { ignoreQueryPrefix: true }).filters).toEqual({
+    const currencyRequest = requests.find(
+      ({ pathname }) => pathname === currencyRoute,
+    );
+    expect(
+      QueryString.parse(currencyRequest?.search ?? "", {
+        ignoreQueryPrefix: true,
+      }).filters,
+    ).toEqual({
       and: [{ column: "id", method: "inArray", value: ["rub-id", "usd-id"] }],
     });
     expect(

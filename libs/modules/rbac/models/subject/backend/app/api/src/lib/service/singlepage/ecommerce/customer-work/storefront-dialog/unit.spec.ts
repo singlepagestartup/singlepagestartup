@@ -190,7 +190,7 @@ function setup() {
             { chatId: findConversation(params.filters.and[0].value)?.chatId },
           ]),
         },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           forThread: jest.fn(async (threadId) => {
             const conversation = [...conversations.values()].find(
               (item) => item.threadId === threadId,
@@ -234,9 +234,11 @@ function setup() {
   const turn = (input: TStorefrontDialogTurn) =>
     dialog.turn(customerId, input, ctx);
   const navigation = () =>
-    [...stored].reverse().find((message) =>
-      message.workReplyKey?.startsWith("storefront-dialog:"),
-    )!;
+    [...stored]
+      .reverse()
+      .find((message) =>
+        message.workReplyKey?.startsWith("storefront-dialog:"),
+      )!;
   const click = (message: IStored, value: string) =>
     turn({
       kind: "button",
@@ -281,9 +283,7 @@ it.each([
     const catalog = f.navigation();
     expect(result.conversation).toEqual(f.consultation);
     expect(catalog.description).toBe("Каталог");
-    expect(catalog.interaction?.inline_keyboard[0][0].text).toBe(
-      "Услуга 1",
-    );
+    expect(catalog.interaction?.inline_keyboard[0][0].text).toBe("Услуга 1");
     expect(f.stored).toContainEqual(
       expect.objectContaining({
         description: text,
@@ -476,7 +476,12 @@ it("shows owned order status, opens its thread and records and deduplicates exit
 it("routes /status to the current order without posting a paid agent request", async () => {
   const f = setup();
   jest.mocked(f.ctx.orders).mockResolvedValue([
-    { ...f.order, orderId: randomUUID(), taskId: randomUUID(), title: "Another order" },
+    {
+      ...f.order,
+      orderId: randomUUID(),
+      taskId: randomUUID(),
+      title: "Another order",
+    },
     f.order,
   ]);
   await f.say("/orders");

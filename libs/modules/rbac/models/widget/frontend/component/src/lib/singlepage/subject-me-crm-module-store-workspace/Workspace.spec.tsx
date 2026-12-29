@@ -5,7 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceFunnel,
-  ICrmWorkspaceOptions,
+  IStoreTaskOptions,
   ICrmWorkspaceTask,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Workspace } from "./Workspace";
@@ -31,18 +31,17 @@ jest.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    crmWorkspace: {
-      useStores: jest.fn(),
-      useOptions: jest.fn(),
-      useFunnels: jest.fn(),
-      useTasks: jest.fn(),
-      useDetail: jest.fn(),
-      useCommand: jest.fn(),
-    },
+    ecommerceModuleStoreFind: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskOptions: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleFunnelFind: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFind: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate:
+      jest.fn(),
   },
 }));
 
-const workspace = jest.mocked(subjectApi.crmWorkspace);
+const subject = jest.mocked(subjectApi);
 const date = "2026-11-20T10:00:00.000Z";
 const funnel: ICrmWorkspaceFunnel = {
   id: "funnel-1",
@@ -61,27 +60,40 @@ const funnel: ICrmWorkspaceFunnel = {
   },
   bindings: { formIds: [] },
 };
-const options: ICrmWorkspaceOptions = {
+const options: IStoreTaskOptions = {
   participants: [],
   employees: [],
   canManageEmployees: true,
 };
-type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];
+type Execute = ReturnType<
+  typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate
+>["mutateAsync"];
 const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();
 
 beforeEach(() => {
-  workspace.useStores.mockClear();
+  subject.ecommerceModuleStoreFind.mockClear();
   execute.mockReset();
-  workspace.useStores.mockReturnValue({
-    data: [{ id: funnel.storeId, slug: "shop", title: "Магазин" }],
+  subject.ecommerceModuleStoreFind.mockReturnValue({
+    data: [
+      {
+        id: funnel.storeId,
+        slug: "shop",
+        title: "Магазин",
+        variants: ["owner"],
+      },
+    ],
     isSuccess: true,
-  } as ReturnType<typeof workspace.useStores>);
-  workspace.useOptions.mockReturnValue({
+  } as ReturnType<typeof subject.ecommerceModuleStoreFind>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions.mockReturnValue({
     data: options,
-  } as ReturnType<typeof workspace.useOptions>);
-  workspace.useFunnels.mockReturnValue({
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >);
+  subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind.mockReturnValue({
     data: { items: [funnel] },
-  } as ReturnType<typeof workspace.useFunnels>);
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleFunnelFind
+  >);
   const tasks = {
     data: {
       items: [
@@ -103,24 +115,31 @@ beforeEach(() => {
         },
       ],
     },
-  } as ReturnType<typeof workspace.useTasks>;
-  workspace.useTasks.mockImplementation(({ id, params }, enabled) =>
-    enabled &&
-    id === "owner-1" &&
-    params?.storeId === funnel.storeId &&
-    params.funnelId === funnel.id &&
-    !("publicationId" in params)
-      ? tasks
-      : ({ data: { items: [] as ICrmWorkspaceTask[] } } as ReturnType<
-          typeof workspace.useTasks
-        >),
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind>;
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockImplementation(
+    ({ id, params, ecommerceModuleStoreId, reactQueryOptions }) =>
+      reactQueryOptions?.enabled &&
+      id === "owner-1" &&
+      ecommerceModuleStoreId === funnel.storeId &&
+      params?.funnelId === funnel.id &&
+      !("publicationId" in params)
+        ? tasks
+        : ({ data: { items: [] as ICrmWorkspaceTask[] } } as ReturnType<
+            typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
+          >),
   );
-  workspace.useDetail.mockReturnValue(
-    {} as ReturnType<typeof workspace.useDetail>,
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById.mockReturnValue(
+    {} as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindById
+    >,
   );
-  workspace.useCommand.mockReturnValue({
-    mutateAsync: execute,
-  } as unknown as ReturnType<typeof workspace.useCommand>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate.mockReturnValue(
+    {
+      mutateAsync: execute,
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate
+    >,
+  );
   window.history.replaceState({}, "", "/ru/ecommerce/stores/shop/crm");
 });
 
@@ -217,12 +236,19 @@ it("keeps board links within the current store without opening the legacy editor
 });
 
 it("opens only tasks of the shop named in the board URL", () => {
-  workspace.useStores.mockImplementation(
-    (id, slug) =>
+  subject.ecommerceModuleStoreFind.mockImplementation(
+    ({ id, params }) =>
       ({
         data:
-          id === "owner-1" && slug === "shop"
-            ? [{ id: funnel.storeId, slug: "shop", title: "Магазин" }]
+          id === "owner-1" && params?.storeSlug === "shop"
+            ? [
+                {
+                  id: funnel.storeId,
+                  slug: "shop",
+                  title: "Магазин",
+                  variants: ["owner"],
+                },
+              ]
             : [
                 {
                   id: "store-2",
@@ -231,7 +257,7 @@ it("opens only tasks of the shop named in the board URL", () => {
                 },
               ],
         isSuccess: Boolean(id),
-      }) as ReturnType<typeof workspace.useStores>,
+      }) as ReturnType<typeof subject.ecommerceModuleStoreFind>,
   );
 
   render(

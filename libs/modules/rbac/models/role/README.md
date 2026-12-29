@@ -11,7 +11,7 @@ Roles group permissions and can be assigned to subjects.
 - `slug`: role slug.
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
-- `variant`: display variant.
+- `variant`: stored role variant.
 - `availableOnRegistration`: flag for default registration roles.
 
 ## Assignment and ownership
@@ -22,7 +22,12 @@ new grant. The slug names the role and can change. Role membership and
 access follow stored IDs. Only the Subject lifecycle can retire an unused
 personal role automatically after checking retained links.
 
-## Variants
+[Store ownership](../../relations/subjects-to-ecommerce-module-stores/README.md)
+is a relationship between a Subject and a Store. Editing the store and its
+children requires no additional role. Purchased roles can grant access to
+content independently of the right to edit it.
+
+## View variants
 
 - `default`: placeholder role view.
 - `find`: data-fetch wrapper for querying roles.

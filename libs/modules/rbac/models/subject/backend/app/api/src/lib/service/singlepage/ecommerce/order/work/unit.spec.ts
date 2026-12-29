@@ -1,5 +1,6 @@
 import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service } from "./index";
+import { Service as CreateKnowledge } from "./artifact/knowledge/create";
 import type { Service as Subject } from "../../../index";
 import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
 
@@ -424,7 +425,7 @@ it.each([
           mimeType: original.mimeType,
         });
         await expect(
-          service.setArtifactKnowledge("buyer", "order", original.id, "POST"),
+          new CreateKnowledge(service).execute("buyer", "order", original.id),
         ).resolves.toEqual({
           profileId: "profile",
           sourceId: "knowledge-source",
@@ -434,7 +435,7 @@ it.each([
           service.profileKnowledgeResult("buyer", work as never),
         ).resolves.toBeUndefined();
         await expect(
-          service.setArtifactKnowledge("buyer", "order", original.id, "POST"),
+          new CreateKnowledge(service).execute("buyer", "order", original.id),
         ).rejects.toThrow("cannot be indexed");
       }
       hasGrant.mockResolvedValue(true);

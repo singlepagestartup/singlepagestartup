@@ -1,0 +1,10 @@
+{
+  "id": "845b7e64-7e93-4741-9600-a73a43b5fe5a",
+  "createdAt": "2026-12-28T19:44:26.784Z",
+  "updatedAt": "2026-12-28T19:44:26.784Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/crm-module/task-count",
+  "deletedAt": null
+}

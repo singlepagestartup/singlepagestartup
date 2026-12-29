@@ -225,7 +225,10 @@ export function StageList({
       <Button
         type="button"
         variant="outline"
-        disabled={disabled}
+        disabled={
+          disabled ||
+          stages.some((stage) => !stage.archived && stage.ongoingChat)
+        }
         className={settingsFormStyles.secondary}
         onClick={onAdd}
       >

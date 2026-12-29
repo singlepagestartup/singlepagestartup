@@ -411,8 +411,8 @@ describe("subscription invalidation timing", () => {
 
   it("refreshes matching topics and untagged queries for a root resource batch", async () => {
     const client = makeClient();
-    const route = "/api/rbac/subjects/buyer/billing-module/accounts";
-    const history = [route, "operation=history"];
+    const route = "/api/rbac/subjects/buyer/billing-module/wallets";
+    const history = [route + "/checking/history", "limit=10"];
     const overview = [route, undefined];
     const legacy = [route, "legacy"];
     await seedTopicQuery(client, history, ["billing.transactions"]);

@@ -19,11 +19,12 @@ import {
   type LocalizedTextFields,
   normalizeLocalizedTextFields,
 } from "../../title";
-import { api, queryClient } from "@sps/rbac/models/subject/sdk/client";
 import {
-  route,
-  type IModel as IRbacSubject,
-} from "@sps/rbac/models/subject/sdk/model";
+  api,
+  queryClient,
+  type IResult as ISubjectApiResult,
+} from "@sps/rbac/models/subject/sdk/client";
+import { route } from "@sps/rbac/models/subject/sdk/model";
 import {
   ChatWorkspace,
   ChatWorkspaceNavigation,
@@ -69,7 +70,7 @@ type ProfileListItem = {
 };
 
 type AgentSubjectListItem = {
-  subject: IRbacSubject;
+  subject: ISubjectApiResult["ISocialModuleChatFindByIdAgentSubjectSearchResult"][number];
   title: string;
   subtitle: string;
   initial: string;
@@ -403,7 +404,8 @@ function ChatOverview(props: IComponentPropsExtended) {
     !orderSupport &&
     !accessDenied &&
     !scopedThreadId &&
-    props.socialModuleChat.canManageChat === true;
+    (props.socialModuleChat.chatMembership?.variant === "owner" ||
+      props.socialModuleChat.storeMembership?.variant === "owner");
   const canManageMembers = canManageChat && !employeeChat;
   const chooseHistory =
     standardChat && props.socialModuleChat.variant === "default";
@@ -717,16 +719,20 @@ function ChatOverview(props: IComponentPropsExtended) {
   }, [memberProfileIds, props.language, searchedSocialModuleProfiles]);
   const searchedAgentSubjectItems = useMemo<AgentSubjectListItem[]>(() => {
     return (searchedAgentSubjects || []).map((subject) => {
-      const title = subject.slug || "agent";
+      const title = subject.displayName || subject.slug || "agent";
 
       return {
         subject,
         title,
-        subtitle: subject.id,
+        subtitle: subject.displayName
+          ? ru
+            ? "Сотрудник магазина"
+            : "Store employee"
+          : "",
         initial: profileInitial(title),
       };
     });
-  }, [searchedAgentSubjects]);
+  }, [searchedAgentSubjects, ru]);
   const chatDisplayTitle = getLocalizedText(
     props.socialModuleChat.title,
     props.language,
@@ -821,8 +827,14 @@ function ChatOverview(props: IComponentPropsExtended) {
       {
         onSuccess() {
           refetchMemberQueries();
-          void refetchSearchedAgentSubjects();
-          toast.success(ru ? "Агент добавлен" : "Agent profile added to chat");
+          if (agentSubjectItem.subject.displayName) {
+            setMemberSearch("");
+            setShowSettings(false);
+            router.refresh();
+          } else {
+            void refetchSearchedAgentSubjects();
+          }
+          toast.success(ru ? "Агент добавлен" : "Agent added to chat");
         },
         onSettled() {
           setPendingAddAgentSubjectId(null);
@@ -1780,7 +1792,8 @@ function ChatOverview(props: IComponentPropsExtended) {
                                     {agentSubjectItem.title}
                                   </p>
                                   <p className="truncate text-[10px] text-slate-400">
-                                    {ru ? "Агент" : "Agent subject"}
+                                    {agentSubjectItem.subtitle ||
+                                      (ru ? "Агент" : "Agent subject")}
                                   </p>
                                 </div>
                                 <button

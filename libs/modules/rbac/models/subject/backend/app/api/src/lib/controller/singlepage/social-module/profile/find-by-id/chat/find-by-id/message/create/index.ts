@@ -136,6 +136,28 @@ export class Handler {
         throw new Error("Validation error. Invalid JSON in body['data']");
       }
 
+      if (parsedBody.data) {
+        const {
+          description,
+          title,
+          subtitle,
+          metadata,
+          sourceSystemId,
+          threadId,
+          telegramReplyToMessageId,
+        } = parsedBody.data;
+        parsedBody.data = {
+          description,
+          title,
+          subtitle,
+          metadata,
+          sourceSystemId,
+          threadId,
+          ...(telegramReplyToMessageId !== undefined && {
+            telegramReplyToMessageId,
+          }),
+        };
+      }
       let requestMetadata: Record<string, unknown> | undefined;
       let attachedProduct: IAttachedProductReference | undefined;
       let providerSelection: IProviderModelSelection | undefined;

@@ -8,6 +8,18 @@ import { Table } from "@sps/ecommerce/relations/stores-to-products-to-attributes
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  publishBankPrice(storesToProductsId: string, attributeId: string) {
+    return super.insert({
+      storesToProductsId,
+      attributeId,
+      variant: "bank-price",
+    });
+  }
+
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   protected assertWritable(variant?: unknown) {
     if (variant === "bank-price") {
       throw new Error(

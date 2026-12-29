@@ -10,7 +10,7 @@ export interface IRecord {
   requestDigest: string | null;
   decisionInput: JsonValue | null;
   publicationId: string | null;
-  assignmentRevision: number;
+  assignmentRevision: number | null;
   capability: string;
   currencyId: string;
   providerConnectionId: string | null;

@@ -34,16 +34,16 @@ it("submits only the chosen URLs via the public Page API without retries", async
     .spyOn(global, "fetch")
     .mockResolvedValue(Response.json({ data }));
   try {
-    api.submitIndexing();
+    api.indexingSubmit();
     const options = jest.mocked(useMutation).mock.calls[0][0];
     expect(options.retry).toBe(false);
-    const submit = options.mutationFn as unknown as (
-      input: string[],
-    ) => Promise<unknown>;
-    expect(await submit(urls)).toEqual(data);
+    const submit = options.mutationFn as unknown as (input: {
+      data: { urls: string[] };
+    }) => Promise<unknown>;
+    expect(await submit({ data: { urls } })).toEqual(data);
     expect(fetcher).toHaveBeenCalledTimes(1);
     const [url, request] = fetcher.mock.calls[0];
-    expect(url).toBe("https://api.site.test/api/host/pages/indexing");
+    expect(url).toBe("https://api.site.test/api/host/pages/indexing/submit");
     expect(new Headers(request?.headers).get("authorization")).toBe(
       "Bearer fixture",
     );
@@ -51,7 +51,7 @@ it("submits only the chosen URLs via the public Page API without retries", async
       method: "POST",
       credentials: "omit",
       cache: "no-store",
-      body: JSON.stringify({ action: "submit", urls }),
+      body: JSON.stringify({ urls }),
     });
   } finally {
     fetcher.mockRestore();
@@ -64,15 +64,15 @@ it("starts a background scan with the distinct scan action and updates the share
     .spyOn(global, "fetch")
     .mockResolvedValue(Response.json({ data }));
   try {
-    api.scanIndexing();
+    api.indexingScan();
     const options = jest.mocked(useMutation).mock.calls[0][0];
     expect(options.retry).toBe(false);
     const scan = options.mutationFn as unknown as () => Promise<unknown>;
     expect(await scan()).toEqual(data);
     expect(fetcher).toHaveBeenCalledWith(
-      "https://api.site.test/api/host/pages/indexing",
+      "https://api.site.test/api/host/pages/indexing/scan",
       expect.objectContaining({
-        body: JSON.stringify({ action: "scan" }),
+        body: JSON.stringify({}),
         cache: "no-store",
         credentials: "omit",
         method: "POST",
@@ -81,7 +81,7 @@ it("starts a background scan with the distinct scan action and updates the share
     const onSuccess = options.onSuccess as unknown as (value: unknown) => void;
     onSuccess(data);
     expect(queryClient.setQueryData).toHaveBeenCalledWith(
-      ["/api/host/pages/indexing", "check"],
+      ["/api/host/pages/indexing/check"],
       expect.any(Function),
     );
     const update = jest.mocked(queryClient.setQueryData).mock.calls[0][1] as (
@@ -102,7 +102,7 @@ it("reads check status on demand with a cancellable authenticated SDK request", 
     .spyOn(global, "fetch")
     .mockResolvedValue(Response.json({ data }));
   try {
-    api.checkIndexing();
+    api.indexingCheck();
     const options = jest.mocked(useQuery).mock.calls[0][0];
     expect(options.enabled).toBe(false);
     expect(options.retry).toBe(false);
@@ -112,9 +112,9 @@ it("reads check status on demand with a cancellable authenticated SDK request", 
     }) => Promise<unknown>;
     expect(await request({ signal: controller.signal })).toEqual(data);
     expect(fetcher).toHaveBeenCalledWith(
-      "https://api.site.test/api/host/pages/indexing",
+      "https://api.site.test/api/host/pages/indexing/check",
       expect.objectContaining({
-        body: JSON.stringify({ action: "check" }),
+        body: JSON.stringify({}),
         signal: controller.signal,
       }),
     );

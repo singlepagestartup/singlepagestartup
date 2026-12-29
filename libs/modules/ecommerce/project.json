@@ -767,6 +767,9 @@
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
+          },
+          {
+            "command": "bun run ./src/lib/enforce-product-store.ts"
           }
         ]
       }

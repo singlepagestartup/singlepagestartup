@@ -30,19 +30,13 @@ export class Service {
     const links = await this.subject.modules.social.profilesToChats.find(
       criteria({ profileId, chatId }),
     );
-    return Boolean(links?.length);
+    return links.some((link) => link.variant !== "hidden");
   }
 
   async findChat(input: IProfileChatScope, operation: "read" | "delete") {
-    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
-      subjectId: input.subjectId,
-    });
-    if (!admin && !(await this.isMember(input))) {
-      if (operation === "read") {
-        throw new Error(
-          "Permission error. Requested profile cannot access this chat",
-        );
-      }
+    if (operation === "read") {
+      await this.assertProfileCanReadChat(input);
+    } else if (!(await this.isMember(input))) {
       throw new Error(
         "Not found error. Requested social-module chat not found",
       );
@@ -63,14 +57,16 @@ export class Service {
     if (await this.isMember(input)) {
       return;
     }
-    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
-      subjectId: input.subjectId,
-    });
-    if (!admin) {
-      throw new Error(
-        "Authorization error. Requested social-module chat does not belong to profile",
-      );
-    }
+    throw new Error(
+      "Authorization error. Requested social-module chat does not belong to profile",
+    );
+  }
+
+  async assertProfileCanReadChat(input: IProfileChatScope) {
+    if (await this.isMember(input)) return;
+    throw new Error(
+      "Permission error. Requested profile cannot access this chat",
+    );
   }
 
   async invite(input: IInvitation) {
@@ -83,6 +79,11 @@ export class Service {
       const social = this.subject.modules.social;
       const chat = await social.chat.findById({ id: chatId });
       if (!chat) throw new Error("Not Found error. Chat not found");
+      if (chat.variant === "store-employee") {
+        throw new Error(
+          "Permission error. Store employee conversations are private",
+        );
+      }
       const ordinary = chat.variant === "default";
       if (!ordinary && history !== undefined) {
         throw new Error("Validation error. This chat manages its own history");
@@ -90,12 +91,30 @@ export class Service {
 
       let profileId = input.profileId;
       if (agentSubjectId) {
-        const profile = await this.agentProfile(chatId, agentSubjectId);
+        const allowed = await this.subject.chatAgentInvitations.execute({
+          subjectId,
+          agentIds: [agentSubjectId],
+        });
+        if (!allowed.has(agentSubjectId)) {
+          if (!ordinary)
+            throw new Error("Not Found error. Agent is unavailable");
+          return this.inviteEmployee(subjectId, chatId, agentSubjectId);
+        }
+        const profile = await this.agentProfile(
+          chatId,
+          agentSubjectId,
+          subjectId,
+        );
         if ("membership" in profile) return profile.membership;
         profileId = profile.id;
       } else if (profileId) {
         const profile = await social.profile.findById({ id: profileId });
-        if (!profile || profile.variant === "hidden") {
+        if (profile && !["default", "telegram"].includes(profile.variant)) {
+          throw new Error(
+            "Permission error. Invite a personal profile or select an agent",
+          );
+        }
+        if (!profile) {
           throw new Error("Not Found error. Profile not found");
         }
         const [existing] = await social.profilesToChats.find(
@@ -119,6 +138,15 @@ export class Service {
         );
       }
 
+      if (agentSubjectId) {
+        await this.subject.module.subjectsToSocialModuleProfiles.create({
+          data: {
+            subjectId,
+            socialModuleProfileId: profileId,
+            variant: "assistant",
+          },
+        });
+      }
       const membership = await social.profilesToChats.create({
         data: {
           chatId,
@@ -150,9 +178,49 @@ export class Service {
     });
   }
 
+  private async inviteEmployee(
+    ownerId: string,
+    chatId: string,
+    agentId: string,
+  ) {
+    const employee = await this.subject.storeEmployees.directEmployee(
+      ownerId,
+      agentId,
+    );
+    if (!employee) throw new Error("Not Found error. Agent is unavailable");
+
+    const owner = await this.subject.chatAgentInvitations.privateEmployeeChat(
+      ownerId,
+      chatId,
+    );
+    if (!owner) {
+      throw new Error(
+        "Conflict error. Start a new private chat to invite this employee",
+      );
+    }
+    const grants = new Grants(this.subject);
+    await grants.remove(chatId, ownerId);
+    await this.subject.protectedContent.removeRecordPermissions([
+      route + "/" + owner.id,
+    ]);
+    const { social } = this.subject.modules;
+    const chat = await social.chat.update({
+      id: chatId,
+      data: { variant: "store-employee" },
+    });
+    if (!chat) throw new Error("Conflict error. Chat is unavailable");
+    const member = await social.profilesToChats.create({
+      data: { chatId, profileId: employee.profileId, variant: "default" },
+    });
+    await grants.grantScoped(ownerId, chatId);
+    await this.subject.storeEmployees.scopeForChat(ownerId, chat);
+    return member;
+  }
+
   private async agentProfile(
     chatId: string,
     subjectId: string,
+    ownerId: string,
   ): Promise<{ id: string } | { membership: Membership }> {
     const agent = await this.subject.findById({ id: subjectId });
     if (!agent)
@@ -179,7 +247,21 @@ export class Service {
             { chatId },
           ),
         );
-        if (membership) return { membership };
+        if (membership) {
+          const links = await ownership.find(
+            criteria({
+              subjectId: ownerId,
+              socialModuleProfileId: membership.profileId,
+              variant: "assistant",
+            }),
+          );
+          if (links.length !== 1 || membership.variant === "hidden") {
+            throw new Error(
+              "Permission error. Assistant profile is unavailable",
+            );
+          }
+          return { membership };
+        }
       }
     }
 
@@ -258,6 +340,14 @@ export class Service {
   async remove(subjectId: string, chatId: string, profileId: string) {
     return this.subject.repository.withChatSettingsLock(chatId, async () => {
       await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+      const chat = await this.subject.modules.social.chat.findById({
+        id: chatId,
+      });
+      if (chat?.variant === "store-employee") {
+        throw new Error(
+          "Permission error. Store employee conversations are private",
+        );
+      }
       const members = this.subject.modules.social.profilesToChats;
       const rows = await members.find(criteria({ chatId }));
       const leaving = rows.filter((row) => row.profileId === profileId);

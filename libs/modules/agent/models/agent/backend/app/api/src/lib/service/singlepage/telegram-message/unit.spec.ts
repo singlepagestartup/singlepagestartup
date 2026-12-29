@@ -140,7 +140,8 @@ function fixture(description: string, personal = false) {
       },
       broadcast: {
         channel: {
-          find: jest.fn(async () => [{ id: "private-channel" }]),
+          findBySlug: jest.fn(async () => ({ id: "private-channel" })),
+          findOrCreateBySlug: jest.fn(async () => ({ id: "private-channel" })),
           queue,
         },
       },

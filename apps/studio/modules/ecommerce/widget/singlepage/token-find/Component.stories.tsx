@@ -8,7 +8,7 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     variant: "token-find",
-    walletHref: "/rbac/subjects/wallets",
+    walletHref: "/rbac/subjects/billing-module/wallets",
     linkTarget: "_top",
   },
 } satisfies Meta<

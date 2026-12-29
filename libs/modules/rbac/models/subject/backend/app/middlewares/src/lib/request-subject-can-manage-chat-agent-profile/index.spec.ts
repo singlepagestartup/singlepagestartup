@@ -6,6 +6,17 @@ function createService() {
   const targetProfileId = "target-profile-id";
 
   return {
+    repository: {
+      withChatSettingsLock: (_id: string, run: () => Promise<unknown>) => run(),
+    },
+    chatAgentManagement: {
+      withLock: (_id: string, run: () => Promise<unknown>) => run(),
+      execute: jest
+        .fn()
+        .mockResolvedValue([
+          { id: targetProfileId, variant: "artificial-intelligence" },
+        ]),
+    },
     find: jest.fn(async () => [{ id: "agent-subject-id", variant: "agent" }]),
     socialModuleChatLifecycleAssertSubjectOwnsChat: jest.fn(async () => true),
     modules: {
@@ -47,7 +58,7 @@ function createService() {
           )?.value;
 
           if (profileId === requesterProfileId) {
-            return [{ id: "requester-owner-relation" }];
+            return [{ id: "requester-owner-relation", variant: "default" }];
           }
 
           if (profileId === targetProfileId) {
@@ -69,9 +80,7 @@ function createService() {
 describe("Given: RBAC authorizes management of a chat AI profile", () => {
   it("rejects a customer chat as a way to edit an employee's knowledge", async () => {
     const service = createService();
-    service.module.subjectsToEcommerceModuleStores.find.mockResolvedValue([
-      { id: "store-grant" },
-    ]);
+    service.chatAgentManagement.execute.mockResolvedValue([]);
     const app = new Hono();
     app.get(
       "/subjects/:id/profiles/:socialModuleProfileId/chats/:socialModuleChatId/profiles/:targetSocialModuleProfileId/knowledge/sources",
@@ -113,9 +122,11 @@ describe("Given: RBAC authorizes management of a chat AI profile", () => {
       subjectId: "subject-id",
       socialModuleChatId: "chat-id",
     });
-    expect(service.modules.social.profilesToChats.find).toHaveBeenCalledTimes(
-      1,
+    service.chatAgentManagement.execute.mockResolvedValue([]);
+    const revoked = await app.request(
+      "/subjects/subject-id/profiles/requester-profile-id/chats/chat-id/profiles/target-profile-id/knowledge/sources",
     );
+    expect(revoked.status).toBe(404);
   });
 
   /**

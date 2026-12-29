@@ -39,7 +39,7 @@ export class Service {
   }
 
   protected supportsProduct({ kind, type }: Pick<IProduct, "kind" | "type">) {
-    return kind === "digital" || type === "subscription";
+    return kind === "digital" || kind === "deposit" || type === "subscription";
   }
 
   protected async parties(orderId: string) {

@@ -37,26 +37,28 @@ export class Service {
 
     const primary = orderToProducts.filter((line) => !line.parentLineId);
     // A single unit contributes one to the badge for either kind of offer.
-    const offerIds = new Set<string>();
+    const productIds = new Set<string>();
     for (const line of primary) {
-      if (line.quantity !== 1 && line.offerId) offerIds.add(line.offerId);
+      if (line.quantity !== 1 && line.offerId) productIds.add(line.productId);
     }
-    const offers = offerIds.size
-      ? await this.ordersToProducts.offers.find({
+    const products = productIds.size
+      ? await this.ordersToProducts.module.product.find({
           params: {
             filters: {
-              and: [{ column: "id", method: "inArray", value: [...offerIds] }],
+              and: [
+                { column: "id", method: "inArray", value: [...productIds] },
+              ],
             },
           },
         })
       : [];
     const depositIds = new Set(
-      offers
-        .filter((offer) => offer.settings?.walletDeposit === true)
-        .map((offer) => offer.id),
+      products
+        .filter((product) => product.kind === "deposit")
+        .map((product) => product.id),
     );
     return primary.reduce((total, line) => {
-      const deposit = line.offerId && depositIds.has(line.offerId);
+      const deposit = line.offerId && depositIds.has(line.productId);
       return total + (deposit ? 1 : line.quantity);
     }, 0);
   }

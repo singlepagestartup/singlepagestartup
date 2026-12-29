@@ -1,3 +1,4 @@
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { createModule } from "../module";
 import { randomUUID } from "node:crypto";
 import { createModules } from "@sps/knowledge/backend/app/api/src/lib/modules";
@@ -759,9 +760,28 @@ export class Service extends CRUDService<Source> {
       verifyBytes,
     );
   }
+  private async attachedSources(fileId: string) {
+    const files = this.module.sourcesToFileStorageModuleFiles.indexBindings();
+    const sources = this.owner().indexOwners();
+    await files.track({
+      and: [{ column: "fileStorageModuleFileId", method: "eq", value: fileId }],
+    });
+    await sources.track();
+    const attached = this.readQueries
+      .select({ id: files.records.sourceId })
+      .from(files.records)
+      .where(eq(files.records.fileStorageModuleFileId, fileId));
+    return this.readQueries
+      .select()
+      .from(sources.records)
+      .where(inArray(sources.records.id, attached))
+      .orderBy(sources.records.id)
+      .for("update");
+  }
+
   async invalidateFileSources(fileId: string) {
     await this.withTransaction(async (scope) => {
-      const sources = await scope.owner().attachedSources(fileId);
+      const sources = await scope.attachedSources(fileId);
       await scope.invalidateSources(sources);
     });
   }
@@ -1204,6 +1224,59 @@ export class Service extends CRUDService<Source> {
     );
   }
 
+  /** Rank only current, public index entries, without loading Source text. */
+  private async searchPublicIndex(props: {
+    embedding: number[];
+    topK: number;
+    minSimilarity?: number;
+    embeddingIndex?: string;
+  }) {
+    const placements =
+      this.module.sourcesToChunks.readProjection("search_links");
+    const sources = this.readProjection("search_sources");
+    const chunks = this.module.chunk.readProjection("search_chunks");
+    await placements.track();
+    await sources.track();
+    await chunks.track();
+    const link = placements.records;
+    const source = sources.records;
+    const chunk = chunks.records;
+    const vector = `[${props.embedding.join(",")}]`;
+    const distance = sql<number>`${chunk.embedding} <=> ${vector}::vector`;
+    const rows = await this.readQueries
+      .select({
+        id: chunk.id,
+        text: chunk.text,
+        chunkIndex: chunk.chunkIndex,
+        metadata: chunk.metadata,
+        distance,
+        similarity: sql<number>`1 - (${distance})`,
+        sourceId: source.id,
+        sourceTitle: source.title,
+        sourceVersion: source.contentHash,
+      })
+      .from(chunk)
+      .innerJoin(link, eq(link.chunkId, chunk.id))
+      .innerJoin(source, eq(source.id, link.sourceId))
+      .where(
+        and(
+          eq(source.indexedContentHash, source.contentHash),
+          ne(source.variant, "customer-memory"),
+          props.embeddingIndex
+            ? sql`${chunk.metadata}->>'embeddingIndex' = ${props.embeddingIndex}`
+            : sql`${chunk.metadata}->>'embeddingIndex' IS NULL`,
+          sql`1 - (${distance}) >= ${props.minSimilarity ?? -1}`,
+        ),
+      )
+      .orderBy(distance)
+      .limit(props.topK);
+    return rows.map((row) => ({
+      ...row,
+      distance: Number(row.distance),
+      similarity: Number(row.similarity),
+    }));
+  }
+
   async searchChunks(props: {
     embedding: number[];
     topK: number;
@@ -1232,7 +1305,7 @@ export class Service extends CRUDService<Source> {
     }
 
     if (!props.sourceIds) {
-      const rows = await this.owner().searchPublicIndex(props);
+      const rows = await this.searchPublicIndex(props);
       return rows.map((row) => ({ ...row, retrievalRole: "seed" as const }));
     }
     const sources = await this.freshHeaders(

@@ -240,26 +240,15 @@ test("the Subject endpoint opens the linked participant even for a provider owne
   ]);
 });
 
-test("Wallet currency policy is separate from wallet currency balances", () => {
-  const wallet = relationCatalog.find(
-    ({ module, name }) => module === "billing" && name === "wallet",
+test("Wallet currencies use the balance relation", () => {
+  expect(relationCatalog).not.toContainEqual(
+    expect.objectContaining({ module: "billing", name: "wallet" }),
   );
-  expect(wallet).toMatchObject({
-    kind: "model",
-    fields: [
-      {
-        column: "allowedCurrencyIds",
-        module: "billing",
-        name: "currency",
-        label: "Allowed currencies",
-        many: true,
-      },
-    ],
-  });
   const balance = relationCatalog.find(
     ({ module, name }) =>
       module === "billing" && name === "wallets-to-currencies",
   );
+  expect(balance).toMatchObject({ left: "walletId", right: "currencyId" });
   expect(
     balance?.fields.find(({ column }) => column === "currencyId"),
   ).not.toHaveProperty("many");

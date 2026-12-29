@@ -7,16 +7,18 @@ import { Table } from "@sps/ecommerce/models/product/backend/repository/database
 import { Repository } from "../../repository";
 import { ProductDI } from "../../di";
 import { Service as AttributeKeyService } from "@sps/ecommerce/models/attribute-key/backend/app/api/src/lib/service";
-import { Service as GetExtendedService } from "../startup/get-extended";
+import { Service as FindByIdPopulateService } from "../startup/find-by-id/populate";
 import type {
-  IExecuteProps as IFindByIdExtendedExecuteProps,
-  IResult as IFindByIdExtendedResult,
-} from "./get-extended";
-
-export type IExtendedEcommerceModuleProduct = IFindByIdExtendedResult;
+  IExecuteProps as IFindByIdPopulateExecuteProps,
+  IResult as IFindByIdPopulateResult,
+} from "./find-by-id/populate";
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  offerLockProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -33,10 +35,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     super(repository);
   }
 
-  async findByIdExtended(
-    props: IFindByIdExtendedExecuteProps,
-  ): Promise<IFindByIdExtendedResult> {
-    return new GetExtendedService({
+  async findByIdPopulate(
+    props: IFindByIdPopulateExecuteProps,
+  ): Promise<IFindByIdPopulateResult> {
+    return new FindByIdPopulateService({
+      // Populate runs under the caller’s mandatory record scope. Active CRUD
+      // detail reads rely on their own GET middleware instead of this scope.
       findById: async ({ id }) => {
         const [product] = await this.find({
           params: {

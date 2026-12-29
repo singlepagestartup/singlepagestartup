@@ -917,7 +917,7 @@ export class Service {
         ? new Date(Date.now() + 5 * 60_000).toISOString()
         : selected!.quote.expiresAt;
       let depositWalletId: string | undefined;
-      if (selected?.quote.walletDeposit) {
+      if (selected?.quote.productKind === "deposit") {
         if (
           !this.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
             props.provider,

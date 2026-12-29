@@ -1,9 +1,10 @@
 {
   "id": "88b207a2-25ad-4635-a62e-4743790c66cf",
   "createdAt": "2026-12-21T08:42:40.227Z",
-  "updatedAt": "2026-12-21T08:42:40.227Z",
+  "updatedAt": "2026-12-28T17:42:36.368Z",
   "variant": "default",
   "type": "HTTP",
   "method": "GET",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/order"
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/orders/[ecommerce.orders.id]",
+  "deletedAt": null
 }

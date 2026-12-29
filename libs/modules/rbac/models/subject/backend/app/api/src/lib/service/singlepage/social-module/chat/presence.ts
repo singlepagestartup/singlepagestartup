@@ -12,7 +12,7 @@ interface IThreadPresence {
 export class Service {
   constructor(
     private readonly subject: SubjectServiceDependencies<
-      "chatHistoryRead" | "repository" | "crmWorkspace"
+      "chatHistoryRead" | "repository" | "taskChatSettings"
     >,
     private readonly sockets = recipientSockets,
   ) {}
@@ -30,7 +30,7 @@ export class Service {
         throw new Error("Not Found error. This discussion is unavailable");
       allowedProfiles = [
         scope.profileId,
-        ...(await this.subject.crmWorkspace.chatSettings.protectedProfiles(
+        ...(await this.subject.taskChatSettings.protectedProfiles(
           task,
           scope.chatId,
         )),

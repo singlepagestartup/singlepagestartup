@@ -1,0 +1,9 @@
+{
+  "id": "cadbb129-a929-4895-a68d-4aea69068cea",
+  "createdAt": "2026-12-29T09:07:21.824Z",
+  "updatedAt": "2026-12-29T09:07:21.824Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages-to-layouts/775dd0fa-b133-4d26-89be-1a72630ee424"
+}

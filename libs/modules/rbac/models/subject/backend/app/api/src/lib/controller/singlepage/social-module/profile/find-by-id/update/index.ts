@@ -1,19 +1,29 @@
 import { getHttpErrorType } from "@sps/backend-utils";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
+import type { Service } from "../../../../../../service";
+import { Service as ProfileOwnership } from "../../../../../../service/startup/social-module/profile/ownership";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
+
 export class Handler {
+  constructor(private readonly service: Service) {}
   async execute(c: Context): Promise<Response> {
     try {
       const id = c.req.param("socialModuleProfileId");
-      if (!id || !RBAC_SECRET_KEY)
+      const subjectId = c.req.param("id");
+      if (!id || !subjectId)
         throw new Error(
-          "Validation error. Profile id and configuration are required",
+          "Validation error. Profile and Subject ids are required",
         );
       const body = await c.req.json<{ data?: Record<string, unknown> }>();
       const data = body?.data;
-      if (!data || typeof data !== "object")
+      if (
+        !data ||
+        typeof data !== "object" ||
+        Array.isArray(data) ||
+        Object.keys(data).some(
+          (key) => !["title", "subtitle", "description", "slug"].includes(key),
+        )
+      )
         throw new Error("Validation error. Invalid Profile payload");
       const allowed: Record<string, unknown> = {};
       for (const key of ["title", "subtitle", "description"]) {
@@ -37,11 +47,11 @@ export class Handler {
           throw new Error("Validation error. Invalid Profile slug");
         allowed.slug = data.slug;
       }
-      const profile = await socialModuleProfileApi.update({
+      const profile = await new ProfileOwnership(this.service).update(
+        subjectId,
         id,
-        data: allowed,
-        options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
-      });
+        allowed,
+      );
 
       return c.json({
         data: profile,

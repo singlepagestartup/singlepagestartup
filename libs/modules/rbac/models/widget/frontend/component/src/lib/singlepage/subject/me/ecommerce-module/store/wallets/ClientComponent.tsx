@@ -1,332 +1,59 @@
 "use client";
 
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { IWalletCommand } from "@sps/rbac/models/subject/sdk/model";
-import { Button } from "@sps/shared-ui-shadcn/button";
-import { useCallback, useMemo, useState } from "react";
-import { storeList } from "../../../../../subject-me-crm-module-store-workspace/primitives";
-import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
-import {
-  StoreProductsRedirect,
-  StoreSection,
-  type IStoreSectionContentProps,
-} from "../StoreSection";
-import { AssignStoreAccount } from "./AssignStoreAccount";
-import { BankOfferEditor } from "./BankOfferEditor";
-import { CreateRevenueAccountDialog } from "./CreateRevenueAccountDialog";
-import {
-  StoreAccountRow,
-  storeAccountRoleLabels,
-  type IStoreAccountItem,
-  type TStoreAssignment,
-} from "./StoreAccountRow";
+import { Suspense } from "react";
+import { StoreSection, type IStoreSectionContentProps } from "../StoreSection";
+import { StoreSectionStatus } from "../StoreSectionStatus";
+import { WalletRoute } from "../../../billing-module/wallet/accounts/WalletRoute";
+import { Skeleton } from "../../../billing-module/wallet/accounts/Skeleton";
+import { StoreAccounts } from "./StoreAccounts";
 
-type TStoreAccountCommand = Extract<
-  IWalletCommand,
-  { operation: "createStoreRevenueAccount" | "assign" | "endAssignment" }
->;
-
-interface IStoreAccountsProps {
-  subjectId: string;
-  storeId: string;
-  storeSlug: string;
-  language: string;
-  canManage: boolean;
-}
-
-interface IStoreWalletsScope {
-  subjectId: string;
-  storeId: string;
-  enabled: boolean;
-}
-
-function useStoreWallets({ subjectId, storeId, enabled }: IStoreWalletsScope) {
-  const accounts = subjectApi.walletRead({
-    id: subjectId,
-    data: { operation: "storeWallets", storeId },
-  });
-  const overview = subjectApi.walletAccounts({
-    id: subjectId,
-    enabled,
-  });
-  const assignments = subjectApi.walletRead({
-    id: subjectId,
-    enabled,
-    data: { operation: "storeAccounts", storeId },
-  });
-  return { accounts, overview, assignments };
-}
-
-function StoreAccounts({
-  subjectId,
-  storeId,
-  storeSlug,
-  language,
-  canManage,
-}: IStoreAccountsProps) {
-  const ru = language === "ru";
-  const [commandDenial, setCommandDenial] = useState<401 | 403>();
-  const [message, setMessage] = useState("");
-  const { accounts, overview, assignments } = useStoreWallets({
-    subjectId,
-    storeId,
-    enabled: canManage && !commandDenial,
-  });
-  const accessDenied =
-    hasStatus(accounts.error, 401, 403) ||
-    (canManage &&
-      (commandDenial === 401 ||
-        hasStatus(overview.error, 401) ||
-        hasStatus(assignments.error, 401)));
-  const managementDenied =
-    Boolean(commandDenial) ||
-    hasStatus(overview.error, 403) ||
-    hasStatus(assignments.error, 403);
-  const managementOverview =
-    canManage && !managementDenied ? overview.data : undefined;
-  const storeAssignments =
-    canManage && !managementDenied ? assignments.data : undefined;
-  const canEdit = Boolean(managementOverview && storeAssignments);
-  const ownedWallets = useMemo(
-    () =>
-      managementOverview?.wallets.filter(
-        ({ ownerId }) => ownerId === subjectId,
-      ) ?? [],
-    [managementOverview, subjectId],
-  );
-  const items = useMemo(() => {
-    const owned = new Map(ownedWallets.map((wallet) => [wallet.id, wallet]));
-    const codes = new Map(
-      managementOverview?.currencies.map(({ id, code }) => [id, code]),
-    );
-    const rows = new Map<string, IStoreAccountItem>();
-    for (const account of accounts.data ?? []) {
-      rows.set(account.id, {
-        ...account,
-        assignments: [],
-        canManageServicing: canEdit && owned.has(account.id),
-      });
-    }
-    for (const assignment of storeAssignments ?? []) {
-      const ownedWallet = owned.get(assignment.walletId);
-      const row = rows.get(assignment.walletId) ?? {
-        id: assignment.walletId,
-        title: ownedWallet?.title,
-        bank: ownedWallet?.bank,
-        balances: [],
-        assignments: [],
-        canManageServicing: canEdit && Boolean(ownedWallet),
-      };
-      row.assignments.push({
-        assignment,
-        code: assignment.currencyId
-          ? codes.get(assignment.currencyId)
-          : undefined,
-      });
-      rows.set(assignment.walletId, row);
-    }
-    return [...rows.values()];
-  }, [
-    accounts.data,
-    canEdit,
-    managementOverview,
-    ownedWallets,
-    storeAssignments,
-  ]);
-
-  const save = useCallback(
-    async (data: TStoreAccountCommand, success: string) => {
-      setMessage("");
-      try {
-        // The SDK refreshes the subject's account, assignment and balance queries.
-        await subjectApi.walletCommand({ id: subjectId, data });
-        setMessage(success);
-      } catch (error) {
-        if (hasStatus(error, 401)) setCommandDenial(401);
-        if (hasStatus(error, 403)) setCommandDenial(403);
-        throw error;
-      }
-    },
-    [subjectId],
-  );
-  const disconnect = useCallback(
-    (assignment: TStoreAssignment) =>
-      save(
-        {
-          operation: "endAssignment",
-          id: assignment.id,
-          walletId: assignment.walletId,
-          storeId,
-        },
-        ru ? "Счёт отключён." : "Account disconnected.",
-      ),
-    [ru, save, storeId],
-  );
-
-  if (accessDenied) {
-    return <StoreProductsRedirect language={language} storeSlug={storeSlug} />;
-  }
-
-  const currencies =
-    managementOverview?.currencies.filter(({ code }) => code !== "TOKEN") ?? [];
-  const revenueCurrencies = currencies.filter(
-    (currency) =>
-      !storeAssignments?.some(
-        (assignment) =>
-          assignment.role === "revenue" &&
-          assignment.currencyId === currency.id,
-      ),
-  );
-  const ownerReadFailed =
-    canManage && !managementDenied && (overview.isError || assignments.isError);
-  const pending =
-    accounts.isPending ||
-    (canManage && !managementDenied && !canEdit && !ownerReadFailed);
-
-  function retry() {
-    if (accounts.isError) void accounts.refetch();
-    if (canManage && !managementDenied) {
-      if (overview.isError) void overview.refetch();
-      if (assignments.isError) void assignments.refetch();
-    }
-  }
-
-  return (
-    <section className={storeList.panel}>
-      <div className={storeList.heading}>
-        <h2 className={storeList.title}>
-          {ru ? "Счета магазина" : "Store accounts"}
-        </h2>
-        {canEdit && (
-          <CreateRevenueAccountDialog
-            language={language}
-            currencies={revenueCurrencies}
-            onCreate={(currencyId) =>
-              save(
-                { operation: "createStoreRevenueAccount", storeId, currencyId },
-                ru
-                  ? "Счёт для выручки подключён."
-                  : "Revenue account connected.",
-              )
-            }
-          />
-        )}
-      </div>
-      {(accounts.isError || ownerReadFailed) && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-sm text-destructive">
-            {accounts.isError
-              ? ru
-                ? "Не удалось загрузить остатки по счетам."
-                : "Could not load account balances."
-              : ru
-                ? "Не удалось загрузить настройки счетов."
-                : "Could not load account settings."}
-          </p>
-          <Button type="button" variant="outline" onClick={retry}>
-            {ru ? "Повторить" : "Retry"}
-          </Button>
-        </div>
-      )}
-      {canManage && managementDenied && (
-        <p role="alert" className="text-sm text-destructive">
-          {ru
-            ? "Управление счетами недоступно."
-            : "Account management is unavailable."}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="text-sm">
-          {message}
-        </p>
-      )}
-      {pending && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {ru ? "Загружаем счета…" : "Loading accounts…"}
-        </p>
-      )}
-      {items.length > 0 ? (
-        <ul className="grid gap-3">
-          {items.map((account) => (
-            <StoreAccountRow
-              key={account.id}
-              account={account}
-              language={language}
-              storeId={storeId}
-              onDisconnect={disconnect}
-            />
-          ))}
-        </ul>
-      ) : accounts.data && !pending ? (
-        <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-          {ru
-            ? "К магазину пока не подключены счета."
-            : "This store has no connected accounts yet."}
-        </div>
-      ) : null}
-      {canEdit && (
-        <>
-          <p className="text-sm text-muted-foreground">
-            {storeAssignments?.some(({ role }) => role === "revenue")
-              ? ru
-                ? "Оплата с баланса доступна, когда счёт покупателя и счёт магазина обслуживаются одним банком."
-                : "Wallet payments require the buyer and store accounts to use the same bank."
-              : ru
-                ? "Подключите счёт для выручки, чтобы принимать оплату с баланса."
-                : "Connect a revenue account to accept wallet payments."}
-          </p>
-          {ownedWallets.length > 0 && (
-            <AssignStoreAccount
-              language={language}
-              wallets={ownedWallets}
-              currencies={currencies}
-              roles={storeAccountRoleLabels[ru ? "ru" : "en"]}
-              onAssign={(walletId, currencyId, role) =>
-                save(
-                  { operation: "assign", storeId, walletId, currencyId, role },
-                  ru ? "Назначение сохранено." : "Assignment saved.",
-                )
-              }
-            />
-          )}
-          <BankOfferEditor
-            subjectId={subjectId}
-            storeId={storeId}
-            language={language}
-            currencies={currencies}
-          />
-        </>
-      )}
-    </section>
-  );
+interface IProps extends IStoreSectionContentProps {
+  billingModuleWalletId?: string;
+  billingModuleTransactionId?: string;
 }
 
 export function ClientComponent({
   widgetId,
   ecommerceModuleStore,
   language,
-}: IStoreSectionContentProps) {
+  billingModuleWalletId,
+  billingModuleTransactionId,
+}: IProps) {
+  const storeId = ecommerceModuleStore.id;
   return (
     <StoreSection
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="wallets"
-      canOpen={(store) => store.canViewStoreWallets === true}
     >
-      {({ access }) =>
-        access && (
-          <StoreAccounts
-            key={[
-              access.subjectId,
-              ecommerceModuleStore.id,
-              access.store.canManageProviderSettings,
-            ].join(":")}
-            subjectId={access.subjectId}
-            storeId={ecommerceModuleStore.id}
-            storeSlug={ecommerceModuleStore.slug}
+      {(session) =>
+        !session.subjectId ? (
+          <StoreSectionStatus
             language={language}
-            canManage={access.store.canManageProviderSettings === true}
+            session={session}
+            deniedMessage={
+              language === "ru"
+                ? "Войдите, чтобы открыть счета компании."
+                : "Sign in to open company accounts."
+            }
+          />
+        ) : billingModuleWalletId ? (
+          <Suspense fallback={<Skeleton />}>
+            <WalletRoute
+              subjectId={session.subjectId}
+              language={language}
+              storeId={storeId}
+              walletId={billingModuleWalletId}
+              transactionId={billingModuleTransactionId}
+            />
+          </Suspense>
+        ) : (
+          <StoreAccounts
+            key={session.subjectId + ":" + storeId}
+            subjectId={session.subjectId}
+            storeId={storeId}
+            language={language}
           />
         )
       }

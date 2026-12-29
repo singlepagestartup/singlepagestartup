@@ -7,5 +7,6 @@ export const content = {
   renderers: {
     default: renderDefault,
     hidden: renderHidden,
+    owner: renderHidden,
   },
 };

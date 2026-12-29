@@ -19,7 +19,74 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 - Guarding access to resources.
 - Linking subjects to application-specific data.
 
+### Paid service example
+
+Apply [Management by relationship, reading by audience](../../../.agents/contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience)
+to each step of a paid service. Suppose a store sells a report. A buyer asks
+a question, an assigned agent produces the report, and the buyer downloads it.
+
+1. **Browse.** The product page reads the published Product, offer, prices
+   and their links through their own SDKs. Give guests the intended GETs
+   and keep the normal cache. The page can reuse the same introduction for
+   two visitors. Order status, private messages and files stay out of it.
+2. **Configure the service.** A store owner edits the funnel and its stages
+   through Subject. Check the active owner link for that store,
+   then the store's funnel and the stage inside it. Saving a stage and
+   moving it have separate Permissions. A stage ID from another funnel
+   must fail even when the caller manages both stores.
+3. **Order.** Checkout associates the buyer with the order and the actual
+   offer with the work. Resolve the corresponding task and conversation
+   through the stored links. A retry must reuse the work already started.
+   A purchase may separately grant a product role for subscriber material.
+   That role cannot edit the process or read another order.
+4. **Read and reply.** The order conversation belongs to a particular task
+   and thread. Establish the active buyer, authorized staff member or
+   assigned worker before reading its messages. For a reply, also verify
+   the sending profile and the thread under the chat. A participant who
+   can read a colleague's message cannot rewrite it. Workflow membership,
+   stage history and task settings remain under the workflow's control.
+5. **Execute.** Resolve the current task stage, assignment and execution
+   before accepting an agent response or advancing work. A worker can use
+   the attachments authorized for that step. A credential for the worker
+   alone does not select an arbitrary order. Recheck mutable assignments
+   on completion and replay. Preserve the existing payment and retry rules.
+6. **Deliver.** The buyer requests
+   `GET /api/rbac/subjects/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId`.
+   Check the order, task and delivered artifact and use the protected file
+   response. Apply the same boundary to HEAD. A different buyer, an ID
+   from a different order or a file from a private draft must fail. A
+   separate knowledge import needs its own authorization.
+
+Use these routes under `/api/rbac/subjects/:id`. Each row describes
+the decision made after the method and path pass the Permission check.
+
+| Operation                      | Method and path                                                                                                        | Evidence required                                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Add a stage                    | `POST /ecommerce-module/stores/:storeId/crm-module/funnels/:funnelId/stages`                                           | Current store owner and a funnel of that store                                                               |
+| Edit, move or remove the stage | `PATCH …/stages/:stageId`, `PATCH …/stages/:stageId/position`, `DELETE …/stages/:stageId`                              | Stage belongs to that funnel, revision is current, affected tasks have a valid destination when required     |
+| Open an order discussion       | `GET /stores/:storeId/customer-work/orders/:orderId/discussion`                                                        | Buyer, store and order match the linked work                                                                 |
+| Read and reply as the buyer    | `GET /stores/:storeId/customer-work/tasks/:taskId`, `POST …/tasks/:taskId/messages`                                    | Buyer owns this task and can use this thread. The server resolves the sender                                 |
+| Respond as a participant       | `POST /social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/threads/:socialModuleThreadId/messages` | Active personal identity, chat membership, matching thread and the work-specific rules for this conversation |
+| Fulfill an order               | `POST /ecommerce-module/stores/:storeId/orders/:orderId/crm-module/tasks/:taskId/fulfillment`                          | Store authority, linked order and task, current work state                                                   |
+| Download a result              | `GET` or `HEAD /ecommerce-module/orders/:orderId/work/artifacts/:artifactId`                                           | Buyer, order, task and delivered file all match                                                              |
+
+In review, use two paid orders for one offer. Try the second order's
+thread and artifact with the first buyer. Remove one employee's assignment.
+Confirm the intended buyer can still reply and download their own report.
+After revalidation, the public product page must remain usable without
+login, and the removed employee must lose the affected private view.
+
+See [Subject authorization](models/subject/README.md#authorization-layering),
+[order attachments](models/subject/README.md#attachments-in-customer-conversations)
+and [Permission resolution](models/permission/README.md#role-less-permissions).
+
 ### Authorization layering:
+
+Follow [One action, one route, one Permission](../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+for Subject actions. Record the method and path of each action separately.
+Two permissions can share a role and still be changed independently.
+The [Subject controller](models/subject/README.md#authorization-layering)
+composes the checks for each resource in the path.
 
 - Server-side operator checks use `rbacSecretMatches`. An empty or missing
   configured key never matches. Each handler retains its credential source,
@@ -38,14 +105,17 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
   and `GET /api/host/pages/seo` skip the global Permission check.
   `authentication/is-authorized` must stay exempt to avoid recursion.
   Startup and constructor options can narrow the exceptions with `deny: true`.
-  All other application routes use the Subject SDK and the mounted authorization
-  handler, including public files and Consistency. A verified operator key
-  identifies a trusted server request.
+  For every other route, including public files and Consistency, the middleware
+  calls the mounted Subject authorization handler. A public Article reader still
+  calls the Blog SDK directly. It needs no Subject in its URL. A verified
+  operator key identifies a trusted server request.
 - CRUD and additional operations use the same HTTP method and path lookup.
-  A matching permission with no roles is public. Otherwise one matching
-  role or a role linked to `HTTP * *` grants access. Missing permissions
-  deny ordinary callers. Ownership, signatures and session checks remain
-  with the operations that require them.
+  A Permission with no history of role links can admit guests at this layer.
+  Protected file routes require active grants. A restricted route requires
+  a matching active role or a role linked to `HTTP * *`. Missing permissions
+  deny ordinary callers. Subject operations still check the session, actor
+  and resource relationships. A guest cannot use an open route template to
+  edit someone else's store.
 - No middleware or Subject decision survives the request. Consistency tracks
   reads of permissions, role links and data and manages response reuse.
 - With `MIDDLEWARE_HTTP_CACHE=true`, each API instance can reuse three
@@ -60,15 +130,17 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 - Each hit checks the Consistency epoch and dependency versions in the
   request's read-only PostgreSQL snapshot. A role grant moved between two
   permissions changes both sets of dependencies. Adding the first role
-  invalidates a public grant. Removing the last role restores public access
-  under the same permission. A membership change affects the linked Subject.
+  invalidates a public grant. Archiving the last link keeps the record
+  restricted. To publish again, issue an explicit public grant and verify
+  the guest response after revalidation. A membership change affects the
+  linked Subject.
   Logout and token expiry are checked before reuse. Journal delivery evicts
   stale entries, but correctness does not depend on delivery timing.
 - Set `RBAC_READ_CACHE_TTL_MS=0` on API to disable these reads from memory.
   Use this setting if a project overrides the readers to use untracked
   sources or introduces additional scope such as a tenant or device.
   Include that scope in the key and track its dependencies before enabling
-  reuse. Keep ownership and session checks in their existing handlers.
+  reuse. Check the session and resource access on each protected route.
 - Manage permissions and role assignments in the database. In **Admin v2 → Settings → Public API permissions**, an administrator can select missing public permissions from the project's RBAC dump. See the [permission model](models/permission/README.md#role-less-permissions).
 - Add route access through `rbac.permissions`; keep resource ownership and module-specific checks in `backend/app/middlewares/src/lib/*` middleware for that module.
 - Controllers should compose exported middleware instances, not define middleware bodies inline.
@@ -76,11 +148,18 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 
 ### Store work in Social conversations
 
+Use the [store readers on the Subject SDK](./models/subject/README.md#store-and-order-reads)
+for a signed-in manager. The Ecommerce store scopes orders, employees and
+customers. CRM owns the store's tasks and funnels. A linked conversation
+continues through Social.
+
 Open **Funnels** on a store page to see its CRM funnels. The list lives at `/:language/ecommerce/stores/:storeSlug/crm/funnels`. Open `/new` under that path to create a funnel, or open `/:funnelSlug` to edit its stages and run a store test. Renaming a funnel preserves its address. The link in a test chat returns to the editor for that funnel.
+
+Store management follows the active [Subject–Store ownership link](relations/subjects-to-ecommerce-module-stores/README.md) and the child record's relationship to that store. The caller needs no extra role for owning the store. Subscription roles govern purchased content separately.
 
 Stores link to their catalog at `/products`, employees at `/employees`, tasks at `/crm`, funnels at `/crm/funnels` and **Accounts** at `/wallets`, relative to the store URL. In **Accounts**, owners can open a revenue account, view balances and manage store assignments. Owners can open `/settings` to connect a provider, assign it to an agent and inspect wallet reservations and transfers for tasks. Set the payer and spending limits in the funnel editor.
 
-The **Employees** page lets an owner or administrator create a named AI Subject and open a private conversation with its Social profile. Reopening the employee returns to the same conversation for that operator. Send “Remember…” or “Запомни…” to save a source in the employee’s profile. The sidebar also lets the operator edit sources, upload reference files and manage the employee’s skills.
+The **Employees** page lets a store owner create a named AI Subject and open a private conversation with its Social profile. Reopening the employee returns to the same conversation for that operator. Send “Remember…” or “Запомни…” to save a source in the employee’s profile. The sidebar also lets the operator edit sources, upload reference files and manage the employee’s skills.
 
 Attach files to a message or send them on their own. The operator can download
 them from the conversation. A file-only message is saved without requesting
@@ -106,7 +185,11 @@ conversation. See [automatic task skill selection](./models/execution/README.md#
 
 A customer starts work by writing in the order's Social thread. RBAC checks the customer and the current assignment. Execution claims the message event and uses the assigned employee's provider Identity. The store pays the executor for each measured operation.
 
-Store owners can assign provider capabilities to AI Subjects with an `assistant` or `crm-agent` grant in that store. The same grant check applies when the worker resolves a model for the current assignee.
+A store owner manages the provider credentials for an AI employee dedicated
+to that store through `crm-agent`. The project administrator manages shared
+credentials. The worker verifies the current assignment and store membership
+again before dispatch. An `assistant` assignment can authorize work without
+allowing the store to replace the agent’s credentials.
 
 The worker processes pending messages for the current assignment in order. An individual service keeps its selected employee. Consultation staff can take over an assigned consultation in the same thread. Knowledge draws on permitted sources linked to the customer’s sending profile and the assigned employee’s profile. The composer saves the model choice on each message, and RBAC resolves it through an active provider connection allowed for the current stage.
 
@@ -163,19 +246,18 @@ POST /api/rbac/subjects/:id/social-module/profiles/:socialModuleProfileId/knowle
 
 These routes validate subject/profile access and the Social profile-Source relation before calling generic Knowledge Source update or reindex methods.
 
-Telegram personal AI provisioning assigns a management role to the
-authenticated Subject through `subjects-to-roles`. The service follows that
-assignment through `roles-to-permissions` to the exact profile permissions.
-Each manager has a separate role. The sixteen chat-scoped permissions cover
-profile management, skills, Knowledge Sources and attachments. A renamed
-role retains its grants. A matching slug alone confers no rights.
+For a personal assistant, the active chat owner has an `assistant` link
+to its Social profile. The agent has its own technical identity. Both
+profiles must belong to this chat. Each operation has an HTTP Permission,
+and the Subject checks the assignment on every request.
+Opening Knowledge leaves management rights unchanged. For employee training,
+the store and training conversation determine who can make changes.
+See [assistant management](models/subject/README.md#subject-scoped-assistant-management-api).
 
-The account menu links to RUB deposits and to wallet accounts. The authenticated Subject's wallet page shows the available and reserved amounts in each currency, bank offers and posted transactions.
+The account menu links to deposits and wallet accounts. The authenticated Subject's wallet page shows the available and reserved amounts in each currency, bank offers and posted transactions.
 Project, Skill and Source record wrappers use scoped SDK query functions.
 Scoped message responses include their authors and ordered Files, so chat
-rows need no global relation or File listing permission. Reading an owned
-assistant's Knowledge repairs older attachment grants; shared Chat membership
-alone does not create an owner grant.
+rows need no global relation or File listing permission. Opening a Knowledge Source never changes a participant’s grants.
 
 ### Natural-key integrity and concurrent Telegram bootstrap
 

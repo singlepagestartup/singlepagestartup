@@ -121,16 +121,22 @@ export async function prepareCoverFunnel(
   { ownerId, customerId, storeId, rubId }: ICoverFunnelInput,
 ) {
   const { ecommerce, social } = subject.modules;
-  const created = await subject.crmWorkspace.execute(ownerId, {
-    kind: "create-employee",
-    employee: { storeId, name: "Дизайнер обложек", operationKey: randomUUID() },
-  });
+  const created =
+    await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(ownerId, {
+      storeId,
+      name: "Дизайнер обложек",
+      operationKey: randomUUID(),
+    });
   if (created.kind !== "create-employee") throw new Error("Missing designer");
   const { id: employeeId, profileId } = created.data;
-  const payout = await subject.crmWorkspace.execute(ownerId, {
-    kind: "set-employee-work-wallet",
-    employee: { storeId, subjectId: employeeId },
-  });
+  const payout =
+    await subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
+      ownerId,
+      {
+        storeId,
+        subjectId: employeeId,
+      },
+    );
   if (payout.kind !== "set-employee-work-wallet") {
     throw new Error("Missing designer payout wallet");
   }
@@ -148,7 +154,7 @@ export async function prepareCoverFunnel(
   });
 
   const customerProfileId =
-    await subject.crmWorkspace.employees.ensureActorProfile(customerId);
+    await subject.storeEmployees.ensureActorProfile(customerId);
   const { source } = await new PersonalSources(subject).create(
     customerId,
     customerProfileId,

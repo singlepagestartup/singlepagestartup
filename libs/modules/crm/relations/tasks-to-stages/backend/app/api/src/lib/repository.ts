@@ -1,17 +1,21 @@
+import type { Subquery } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
+  type SQL,
   and,
   asc,
+  notInArray,
   notExists,
   or,
-  notInArray,
   ne,
   isNull,
   desc,
@@ -20,7 +24,6 @@ import {
   getTableColumns,
   inArray,
   lt,
-  lte,
   sql,
 } from "drizzle-orm";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
@@ -30,14 +33,41 @@ import type {
 } from "@sps/crm/models/funnel/sdk/model";
 
 import { alias } from "drizzle-orm/pg-core";
-import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
-import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
-import { Table as FunnelStage } from "@sps/crm/relations/funnels-to-stages/backend/repository/database";
-import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
-
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async rebindOpenStageStates(
+    linked: Subquery & {
+      taskId: AnyPgColumn;
+      stageId: AnyPgColumn;
+      key: AnyPgColumn;
+    },
+  ) {
+    await this.db
+      .update(Table)
+      .set({ stageId: linked.stageId })
+      .from(linked)
+      .where(
+        and(
+          activeRecord(Table),
+          this.writeScope,
+          ne(Table.variant, "history"),
+          eq(Table.taskId, linked.taskId),
+          ne(Table.stageId, linked.stageId),
+          eq(sql`${Table.detail}->>'stageId'`, linked.key),
+        ),
+      );
+  }
+
+  assignmentReferences(alias: string) {
+    return this.scopedProjection(
+      alias,
+      undefined,
+      true,
+      null,
+    ) as unknown as IReadProjection<typeof Table.$inferSelect>;
+  }
+
   transaction<T>(operation: () => Promise<T>) {
     return withConsistencyTransaction(this.db, operation);
   }
@@ -52,82 +82,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .returning();
     return row;
-  }
-
-  async stageContexts(eventIds: string[]) {
-    await trackRepositoryRead(Stage, this.db);
-    await trackRepositoryRead(Table, this.db);
-    await trackRepositoryRead(FunnelTask, this.db);
-    const history = alias(Table, "earlier_task_history");
-    const previous = this.db
-      .select({ stageId: history.stageId })
-      .from(history)
-      .where(
-        and(
-          activeRecord(history),
-          eq(history.taskId, Table.taskId),
-          eq(history.variant, "history"),
-          lt(history.revision, Table.revision),
-          inArray(Table.kind, ["transitioned", "migrated"]),
-        ),
-      )
-      .orderBy(desc(history.revision))
-      .limit(1)
-      .as("previous_task_history");
-    const previousStage = alias(Stage, "previous_task_history_stage");
-    const stageState = alias(Table, "event_stage_state");
-    const cause = alias(Table, "event_cause");
-    return this.db
-      .select({
-        id: Table.id,
-        key: Stage.key,
-        kind: Table.kind,
-        publication: FunnelTask.funnelId,
-        previousStageId: sql<string | null>`case
-          when ${Table.kind} = 'transitioned' and ${Table.status} = 'closed' then ${Stage.key}
-          when ${Table.kind} in ('transitioned', 'migrated') then ${previousStage.key}
-        end`,
-        causeId: sql<string | null>`coalesce(${stageState.id}, ${cause.id})`,
-      })
-      .from(Table)
-      .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .leftJoin(
-        FunnelTask,
-        and(
-          activeRecord(FunnelTask),
-          eq(FunnelTask.taskId, Table.taskId),
-          eq(FunnelTask.variant, "primary"),
-        ),
-      )
-      .leftJoinLateral(previous, sql`true`)
-      .leftJoin(
-        previousStage,
-        and(
-          activeRecord(previousStage),
-          eq(previousStage.id, previous.stageId),
-        ),
-      )
-      .leftJoin(
-        stageState,
-        and(
-          activeRecord(stageState),
-          eq(Table.kind, "stage-entry"),
-          eq(stageState.taskId, Table.taskId),
-          eq(stageState.stageId, Table.stageId),
-          ne(stageState.variant, "history"),
-        ),
-      )
-      .leftJoin(
-        cause,
-        and(
-          activeRecord(cause),
-          eq(cause.taskId, Table.taskId),
-          eq(cause.variant, "history"),
-          eq(cause.revision, sql`(${Table.detail}->>'causeRevision')::integer`),
-          lt(cause.revision, Table.revision),
-        ),
-      )
-      .where(and(activeRecord(Table), inArray(Table.id, eventIds)));
   }
 
   async eventRevision(taskId: string, id: string, beforeRevision: number) {
@@ -152,115 +106,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row.revision;
   }
 
-  async funnelStages(funnelId: string, keys: string[]) {
-    await trackRepositoryRead(Stage, this.db);
-    await trackRepositoryRead(FunnelStage, this.db, {
-      and: [{ column: "funnelId", method: "eq", value: funnelId }],
-    });
-    return this.db
-      .select({ id: Stage.id, key: Stage.key })
-      .from(Stage)
-      .innerJoin(FunnelStage, eq(FunnelStage.stageId, Stage.id))
-      .where(
-        and(
-          activeRecord(FunnelStage),
-          eq(FunnelStage.funnelId, funnelId),
-          inArray(Stage.key, keys),
-        ),
-      );
-  }
-
-  async retainedStages(
-    taskId: string,
-    configuredKeys: string[],
-    closed: boolean,
-  ) {
-    await trackRepositoryRead(Stage, this.db);
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "taskId", method: "eq", value: taskId }],
-    });
-    return this.db
-      .select({ stage: Stage })
-      .from(Table)
-      .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.taskId, taskId),
-          ne(Table.variant, "history"),
-          notInArray(Stage.key, configuredKeys),
-          closed
-            ? undefined
-            : inArray(Table.variant, ["completed", "closed", "current"]),
-        ),
-      )
-      .orderBy(asc(Table.createdAt), asc(Stage.key));
-  }
-
-  async stageForTask(taskId: string, key: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "taskId", method: "eq", value: taskId }],
-    });
-    await trackRepositoryRead(Stage, this.db);
-    const [row] = await this.db
-      .select({ stage: Stage })
-      .from(Table)
-      .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.taskId, taskId),
-          ne(Table.variant, "history"),
-          eq(Stage.key, key),
-        ),
-      );
-    if (!row) {
-      throw new Error("Consistency error. Stage has no state for this task");
-    }
-    return row.stage;
-  }
-
-  async stateForTask(taskId: string, key: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "taskId", method: "eq", value: taskId }],
-    });
-    await trackRepositoryRead(Stage, this.db);
-    const [row] = await this.db
-      .select(getTableColumns(Table))
-      .from(Table)
-      .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.taskId, taskId),
-          ne(Table.variant, "history"),
-          eq(Stage.key, key),
-        ),
-      );
-    return row;
-  }
-
-  async stageStates(taskId: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "taskId", method: "eq", value: taskId }],
-    });
-    await trackRepositoryRead(Stage, this.db);
-    return this.db
-      .select({
-        key: Stage.key,
-        variant: Table.variant,
-      })
-      .from(Table)
-      .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.taskId, taskId),
-          ne(Table.variant, "history"),
-        ),
-      );
-  }
-
   async addStageStates(rows: (typeof Table.$inferInsert)[]) {
     if (rows.length) {
       await this.db
@@ -275,12 +120,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async setStageState(
     taskId: string,
-    key: string,
+    activeStages: SQL,
     variant: Exclude<typeof Table.$inferSelect.variant, "history">,
     revision: number,
     assignmentRevision: number,
   ) {
-    await trackRepositoryRead(Stage, this.db);
     const [row] = await this.db
       .update(Table)
       .set({ variant, revision, assignmentRevision })
@@ -288,13 +132,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           activeRecord(Table),
           eq(Table.taskId, taskId),
-          inArray(
-            Table.stageId,
-            this.db
-              .select({ id: Stage.id })
-              .from(Stage)
-              .where(and(activeRecord(Stage), eq(Stage.key, key))),
-          ),
+          inArray(Table.stageId, activeStages),
           ne(Table.variant, "history"),
         ),
       )
@@ -334,54 +172,29 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  async finishPending(
-    id: string,
-    onFinish: () => Promise<void>,
-    beforeFinish?: (event: typeof Table.$inferSelect) => Promise<boolean>,
-  ) {
-    return withConsistencyTransaction(this.db, async () => {
-      if (beforeFinish) {
-        await this.trackRead({
-          and: [{ column: "id", method: "eq", value: id }],
-        });
-        await trackRepositoryRead(Task, this.db);
-        const task = this.db
-          .select({ id: Table.taskId })
-          .from(Table)
-          .where(and(activeRecord(Table), eq(Table.id, id)));
-        await this.db
-          .select({ id: Task.id })
-          .from(Task)
-          .where(and(activeRecord(Task), inArray(Task.id, task)))
-          .for("update");
-        const [event] = await this.db
-          .select()
-          .from(Table)
-          .where(
-            and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
-          )
-          .for("update");
-        if (!event) {
-          return true;
-        }
-        if (!(await beforeFinish(event))) {
-          return false;
-        }
-      }
-      const [event] = await this.db
-        .update(Table)
-        .set({ pending: false })
-        .where(
-          and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
-        )
-        .returning({ id: Table.id });
-      if (event) {
-        await onFinish();
-      }
-      return true;
-    });
+  async lockPending(id: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
+
+    const [event] = await this.db
+      .select()
+      .from(Table)
+      .where(
+        and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
+      )
+      .for("update");
+    return event;
   }
 
+  async clearPending(id: string) {
+    const [event] = await this.db
+      .update(Table)
+      .set({ pending: false })
+      .where(
+        and(activeRecord(Table), eq(Table.id, id), eq(Table.pending, true)),
+      )
+      .returning({ id: Table.id });
+    return event;
+  }
   private workRequestMatches(taskId: string, requestId: string) {
     return and(
       eq(Table.taskId, taskId),
@@ -614,28 +427,5 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .orderBy(desc(Table.revision))
       .limit(1);
     return rows.at(0);
-  }
-
-  async visitedStageIds(taskId: string, revision: number) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "taskId", method: "eq", value: taskId }],
-    });
-    await trackRepositoryRead(Stage, this.db);
-    const visits = await this.db
-      .selectDistinct({ stageId: Stage.key })
-      .from(Table)
-      .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .where(
-        and(
-          activeRecord(Table),
-          eq(Table.taskId, taskId),
-          lte(Table.revision, revision),
-          or(
-            eq(Table.variant, "history"),
-            inArray(Table.variant, ["current", "completed", "closed"]),
-          ),
-        ),
-      );
-    return visits.map(({ stageId }) => stageId);
   }
 }

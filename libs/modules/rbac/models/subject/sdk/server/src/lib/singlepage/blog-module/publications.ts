@@ -107,11 +107,22 @@ export function deletePublication(props: IDeletePublication) {
   );
 }
 
-export function savePublicationWidget(props: IEdit<IPublicationWidgetInput>) {
+export function createPublicationWidget(props: IEdit<IPublicationWidgetInput>) {
   return request<IPublicationDetail>(
     `${publicationsPath(props, props.articleId)}/widgets`,
     props,
     "POST",
+    props.data,
+  );
+}
+
+export function updatePublicationWidget(
+  props: IEdit<IPublicationWidgetInput> & { placementId: string },
+) {
+  return request<IPublicationDetail>(
+    `${publicationsPath(props, props.articleId)}/widgets/${encodeURIComponent(props.placementId)}`,
+    props,
+    "PATCH",
     props.data,
   );
 }

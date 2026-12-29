@@ -301,7 +301,7 @@ try{
    await expectTariff(true);
    return {offer,product,offerPath,data};
   };
-  const deposit=await tariffOffer({slug:"deposit",kind:"digital",settings:{walletDeposit:true},price:"0.01",quantity:10000,expected:"100.00"});
+  const deposit=await tariffOffer({slug:"deposit",kind:"deposit",price:"0.01",quantity:10000,expected:"100.00"});
   const fixed=await tariffOffer({slug:"fixed-result",kind:"service",settings:{standalone:true,workPaymentMode:"fixed-result"},price:"500",quantity:1,expected:"500.00"});
 
   // A linked service option still needs its own visible offer and product.
@@ -321,7 +321,7 @@ try{
 
   const productPath="/api/ecommerce/products/"+product.id;
   const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
-  const readExtended=async(requestOptions)=>app.request(productPath+"/extended",requestOptions);
+  const readExtended=async(requestOptions)=>app.request(productPath+"/populate",requestOptions);
   assert.equal((await readExtended(options)).status,200);
   await subjectService.protectedContent.removeRecordPermissions([productPath]);
   assert.equal((await readExtended(options)).status,404);

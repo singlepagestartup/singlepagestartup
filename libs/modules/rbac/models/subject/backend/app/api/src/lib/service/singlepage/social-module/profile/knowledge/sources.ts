@@ -1,6 +1,6 @@
 import { getKnowledgeConfiguration } from "@sps/knowledge/backend/app/api/src/lib/configuration";
 import { createKnowledgeEmbeddingClient } from "@sps/knowledge/backend/app/api/src/lib/embedding";
-import type { IStoreEmployeeTrainingScope } from "../../../crm/workspace/employees";
+import type { IStoreEmployeeTrainingScope } from "../../../ecommerce/store/employees";
 import { readKnowledgeUserContext } from "@sps/shared-utils";
 import { createHash, randomUUID } from "node:crypto";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";

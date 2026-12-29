@@ -184,6 +184,7 @@ export function ContentFields({
 }
 
 export interface ISectionDraft extends IPublicationWidgetInput {
+  placementId?: string;
   draftId: string;
   fileKind?: TFileBlock;
   focusOnMount?: boolean;

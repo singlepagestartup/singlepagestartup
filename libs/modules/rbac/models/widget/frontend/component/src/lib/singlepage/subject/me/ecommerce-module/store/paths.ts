@@ -9,13 +9,12 @@ export type TStoreSection =
   | "tasks"
   | "funnels";
 
-const sectionPath: Record<TStoreSection, string> = {
+const sectionPath: Record<Exclude<TStoreSection, "wallets">, string> = {
   overview: "",
   products: "/products",
   orders: "/orders",
   customers: "/customers",
   employees: "/employees",
-  wallets: "/wallets",
   settings: "/settings",
   tasks: "/crm",
   funnels: "/crm/funnels",
@@ -24,7 +23,7 @@ const sectionPath: Record<TStoreSection, string> = {
 export function storeSectionHref(
   language: string,
   storeSlug: string,
-  section: TStoreSection,
+  section: keyof typeof sectionPath,
 ) {
   return `/${language}/ecommerce/stores/${encodeURIComponent(storeSlug)}${sectionPath[section]}`;
 }

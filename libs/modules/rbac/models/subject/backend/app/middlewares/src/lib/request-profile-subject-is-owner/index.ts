@@ -1,19 +1,47 @@
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { MiddlewareHandler } from "hono";
 import { Middleware as RbacModuleRequestSubjectIsOwnerMiddleware } from "../request-subject-is-owner";
-import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
-import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
-import { getHttpErrorType } from "@sps/backend-utils";
+import type { FindServiceProps } from "@sps/shared-backend-api";
+import type { IModel as ISubjectsToSocialModuleProfiles } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/model";
+import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
+import {
+  getHttpErrorType,
+  readRbacSecret,
+  rbacSecretMatches,
+} from "@sps/backend-utils";
 
 export interface IMiddlewareGeneric {
   requireJwt?: boolean;
+  activeProfileOnly?: boolean;
   personalProfileOnly?: boolean;
   activeSubjectId?: (token: string) => Promise<string | undefined | null>;
 }
 
+interface IService {
+  module: {
+    subjectsToSocialModuleProfiles: {
+      find(
+        props: FindServiceProps,
+      ): Promise<
+        Pick<ISubjectsToSocialModuleProfiles, "subjectId" | "variant">[]
+      >;
+    };
+  };
+  modules: {
+    social: {
+      profile: {
+        findById(props: {
+          id: string;
+        }): Promise<Pick<ISocialModuleProfile, "variant"> | null>;
+      };
+    };
+  };
+}
+
 export class Middleware {
+  constructor(private readonly service: IService) {}
+
   init(options?: IMiddlewareGeneric): MiddlewareHandler<any, any, {}> {
     const checkOwner = new RbacModuleRequestSubjectIsOwnerMiddleware().init(
       options,
@@ -21,10 +49,6 @@ export class Middleware {
     return createMiddleware(async (c, next) => {
       await checkOwner(c, async () => {
         try {
-          if (!RBAC_SECRET_KEY) {
-            throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-          }
-
           const id = c.req.param("id");
 
           if (!id) {
@@ -39,12 +63,16 @@ export class Middleware {
             );
           }
 
+          const chatIdentity =
+            options?.activeProfileOnly &&
+            (options.requireJwt || !rbacSecretMatches(readRbacSecret(c)));
+          const uniqueOwner = options?.personalProfileOnly || chatIdentity;
           const subjectsToSocialModuleProfiles =
-            await subjectsToSocialModuleProfilesApi.find({
+            await this.service.module.subjectsToSocialModuleProfiles.find({
               params: {
                 filters: {
                   and: [
-                    ...(!options?.personalProfileOnly
+                    ...(!uniqueOwner
                       ? [
                           {
                             column: "subjectId",
@@ -60,12 +88,7 @@ export class Middleware {
                     },
                   ],
                 },
-              },
-              options: {
-                headers: {
-                  "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-                  "Cache-Control": "no-store",
-                },
+                limit: 2,
               },
             });
 
@@ -76,20 +99,20 @@ export class Middleware {
           }
 
           if (subjectsToSocialModuleProfiles.length > 1) {
+            if (chatIdentity) {
+              throw new Error(
+                "Not Found error. This chat identity is unavailable",
+              );
+            }
             throw new Error(
               "Validation error. Requested subjects-to-social-module-profiles have more than 1 entity",
             );
           }
 
-          const socialModuleProfile = await socialModuleProfileApi.findById({
-            id: socialModuleProfileId,
-            options: {
-              headers: {
-                "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-                "Cache-Control": "no-store",
-              },
-            },
-          });
+          const socialModuleProfile =
+            await this.service.modules.social.profile.findById({
+              id: socialModuleProfileId,
+            });
 
           if (!socialModuleProfile) {
             throw new Error(
@@ -98,9 +121,19 @@ export class Middleware {
           }
 
           if (
-            options?.personalProfileOnly &&
+            options?.activeProfileOnly &&
+            (subjectsToSocialModuleProfiles[0].variant === "hidden" ||
+              socialModuleProfile.variant === "hidden")
+          ) {
+            throw new Error("Not Found error. The profile is unavailable");
+          }
+
+          if (
+            uniqueOwner &&
             (subjectsToSocialModuleProfiles[0].subjectId !== id ||
-              subjectsToSocialModuleProfiles[0].variant !== "default" ||
+              !(chatIdentity ? ["default", "telegram"] : ["default"]).includes(
+                subjectsToSocialModuleProfiles[0].variant,
+              ) ||
               !["default", "telegram"].includes(socialModuleProfile.variant))
           ) {
             throw new Error("Not found error. Personal profile is unavailable");

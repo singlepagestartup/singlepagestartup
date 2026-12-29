@@ -6,40 +6,28 @@ import {
   activeRecord,
   DatabaseRepository,
   trackRepositoryRead,
-  withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/relations/threads-to-messages/backend/repository/database";
-import { Table as Thread } from "@sps/social/models/thread/backend/repository/database";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  append(
+  async append(
     data: Pick<
       typeof Table.$inferInsert,
       "threadId" | "messageId" | "createdAt"
     >,
   ) {
-    return withConsistencyTransaction(this.db, async () => {
-      await trackRepositoryRead(Thread, this.db, {
-        and: [{ column: "id", method: "eq", value: data.threadId }],
-      });
-      await this.db
-        .select({ id: Thread.id })
-        .from(Thread)
-        .where(and(activeRecord(Thread), eq(Thread.id, data.threadId)))
-        .for("update");
-      await this.trackRead({
-        and: [{ column: "threadId", method: "eq", value: data.threadId }],
-      });
-      const [last] = await this.db
-        .select({ index: max(Table.orderIndex) })
-        .from(Table)
-        .where(eq(Table.threadId, data.threadId));
-      return this.insert({
-        ...data,
-        orderIndex: (last.index ?? 0) + 1,
-      });
+    await this.trackRead({
+      and: [{ column: "threadId", method: "eq", value: data.threadId }],
+    });
+    const [last] = await this.db
+      .select({ index: max(Table.orderIndex) })
+      .from(Table)
+      .where(eq(Table.threadId, data.threadId));
+    return this.insert({
+      ...data,
+      orderIndex: (last.index ?? 0) + 1,
     });
   }
 

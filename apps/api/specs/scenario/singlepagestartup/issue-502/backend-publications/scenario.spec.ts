@@ -238,7 +238,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     description: { ru: rich(marker).en },
     orderIndex: 0,
   };
-  const first = await rbacModuleSubjectApi.savePublicationWidget({
+  const first = await rbacModuleSubjectApi.createPublicationWidget({
     ...scope,
     data: widget,
   });
@@ -405,9 +405,10 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       }),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
-      rbacModuleSubjectApi.savePublicationWidget({
+      rbacModuleSubjectApi.updatePublicationWidget({
         ...target,
-        data: { ...widget, placementId: first.privateWidgets[0].placementId },
+        placementId: first.privateWidgets[0].placementId,
+        data: widget,
       }),
     ).rejects.toMatchObject({ status: 404 });
   }
@@ -434,7 +435,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     ),
   ).not.toContain(marker);
 
-  const kept = await rbacModuleSubjectApi.savePublicationWidget({
+  const kept = await rbacModuleSubjectApi.createPublicationWidget({
     ...scope,
     data: {
       ...widget,

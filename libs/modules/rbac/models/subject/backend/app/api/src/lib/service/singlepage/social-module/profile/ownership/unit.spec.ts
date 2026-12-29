@@ -123,38 +123,20 @@ it("creates exactly one personal default profile and grants only its Subject's c
     }),
   ]);
   expect(deps.role.rows).toHaveLength(1);
-  expect(deps.permission.rows).toHaveLength(13);
   expect(deps.permission.rows.map((row) => [row.method, row.path])).toEqual([
     ["GET", "/api/rbac/subjects/owner"],
     ["GET", "/api/rbac/subjects/owner/billing-module/balance"],
     ["GET", "/api/rbac/subjects/owner/social-module/profiles"],
     ["GET", "/api/rbac/subjects/owner/identities"],
-    ["PATCH", "/api/rbac/subjects/owner/social-module/profiles/profile-1"],
-    [
-      "POST",
-      "/api/rbac/subjects/owner/social-module/profiles/profile-1/avatar",
-    ],
     ["GET", "/api/rbac/subjects/owner/social-module/profiles/profile-1/avatar"],
     [
       "GET",
       "/api/rbac/subjects/owner/social-module/profiles/profile-1/knowledge/sources/personal",
     ],
-    [
-      "POST",
-      "/api/rbac/subjects/owner/social-module/profiles/profile-1/knowledge/sources/personal",
-    ],
-    [
-      "PATCH",
-      "/api/rbac/subjects/owner/social-module/profiles/profile-1/knowledge/sources/personal/[knowledge.sources.id]",
-    ],
-    ["PATCH", "/api/rbac/subjects/owner/identities/identity"],
-    ["POST", "/api/rbac/subjects/owner/identities/identity/email-change/code"],
-    [
-      "POST",
-      "/api/rbac/subjects/owner/identities/identity/email-change/verify",
-    ],
   ]);
-  expect(deps.rolesToPermissions.rows).toHaveLength(13);
+  expect(deps.rolesToPermissions.rows).toHaveLength(
+    deps.permission.rows.length,
+  );
   expect(deps.subjectsToRoles.rows).toEqual([
     expect.objectContaining({
       subjectId: "owner",
@@ -195,7 +177,7 @@ it("keeps one personal profile under concurrent registration or login repair", a
 });
 
 it.each(["subject-owner", "legacy-personal"])(
-  "keeps the existing personal profile %s after the Subject gains another author profile",
+  "does not pick an author profile from its slug %s when there are two candidates",
   async (slug) => {
     const deps = dependencies();
     const service = new Service(deps.service as any);
@@ -212,8 +194,14 @@ it.each(["subject-owner", "legacy-personal"])(
       },
     });
     const current = await service.ensure({ subjectId: "owner" });
-    expect(current.profile.id).toBe(original.profile.id);
-    expect(deps.permission.rows).toHaveLength(13);
+    expect(current.profile).toBeUndefined();
+    expect(
+      deps.permission.rows.some((row) => row.path.includes(second.id)),
+    ).toBe(false);
+    expect(deps.links.rows.map((row) => row.socialModuleProfileId)).toEqual([
+      original.profile.id,
+      second.id,
+    ]);
     expect(deps.links.rows).toHaveLength(2);
   },
 );
@@ -355,7 +343,7 @@ it("preserves the existing personal profile and separates assistant ownership", 
   expect(deps.profiles.rows[0].title).toEqual({ en: "Saved name" });
 });
 
-it("rejects two owned profiles of type default before granting personal access", async () => {
+it("limits an account with two default profiles to account reads during bootstrap", async () => {
   const deps = dependencies();
   for (const id of ["one", "two"]) {
     deps.profiles.rows.push({ id, slug: id, variant: "default" });
@@ -365,15 +353,23 @@ it("rejects two owned profiles of type default before granting personal access",
       variant: "default",
     });
   }
-  await expect(
-    new Service(deps.service as any).ensure({ subjectId: "owner" }),
-  ).rejects.toThrow("one personal profile");
-  expect(deps.profiles.create).not.toHaveBeenCalled();
-  expect(deps.links.update).not.toHaveBeenCalled();
-  expect(deps.permission.create).not.toHaveBeenCalled();
+  const result = await new Service(deps.service as any).ensure({
+    subjectId: "owner",
+  });
+  expect(result.profile).toBeUndefined();
+  expect(deps.links.rows.map((row) => row.socialModuleProfileId)).toEqual([
+    "one",
+    "two",
+  ]);
+  expect(deps.permission.rows.map((row) => [row.method, row.path])).toEqual([
+    ["GET", "/api/rbac/subjects/owner"],
+    ["GET", "/api/rbac/subjects/owner/billing-module/balance"],
+    ["GET", "/api/rbac/subjects/owner/social-module/profiles"],
+    ["GET", "/api/rbac/subjects/owner/identities"],
+  ]);
 });
 
-it("restores a legacy assistant link only from the Subject's explicit profile owner grant", async () => {
+it("does not grant assistant management to a reader of the profile's knowledge", async () => {
   const deps = dependencies();
   const profileId = "98f95262-957a-4388-b6d1-56f676bca793";
   deps.profiles.rows.push({
@@ -401,7 +397,7 @@ it("restores a legacy assistant link only from the Subject's explicit profile ow
     permissionId: "owned-source-read",
   });
   await new Service(deps.service as any).ensure({ subjectId: "owner" });
-  expect(deps.links.rows).toContainEqual(
+  expect(deps.links.rows).not.toContainEqual(
     expect.objectContaining({
       subjectId: "owner",
       socialModuleProfileId: profileId,

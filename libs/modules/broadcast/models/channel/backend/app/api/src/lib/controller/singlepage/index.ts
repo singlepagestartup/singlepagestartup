@@ -7,7 +7,7 @@ import { Context, Next } from "hono";
 import { Service } from "../../service";
 import { Handler as MessageCreate } from "../startup/message/create";
 import { Handler as MessageDelete } from "../startup/message/delete";
-import { Handler as MessageFind } from "../startup/message/find";
+import { Handler as FindByIdMessageFind } from "../startup/message/find";
 import { Handler as PushMessage } from "../startup/push-message";
 
 @injectable()
@@ -27,7 +27,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "GET",
         path: "/:id/messages",
-        handler: this.messageFind,
+        handler: this.findByIdMessageFind,
       },
       {
         method: "POST",
@@ -51,15 +51,15 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     return new MessageCreate(this.service).execute(c, next);
   }
 
-  async messageDelete(c: Context, next: Next): Promise<Response> {
-    return new MessageDelete(this.service).execute(c, next);
+  async messageDelete(c: Context): Promise<Response> {
+    return new MessageDelete(this.service).execute(c);
   }
 
   async pushMessage(c: Context, next: Next): Promise<Response> {
     return new PushMessage(this.service).execute(c, next);
   }
 
-  async messageFind(c: Context, next: Next): Promise<Response> {
-    return new MessageFind(this.service).execute(c, next);
+  async findByIdMessageFind(c: Context, next: Next): Promise<Response> {
+    return new FindByIdMessageFind(this.service).execute(c, next);
   }
 }

@@ -315,10 +315,8 @@ it.each(["cloudpayments", "tiptoppay"] as const)(
           });
           const sender = await billing.wallet.create({ data: {} });
           const recipient = await billing.wallet.create({ data: {} });
-          await billing.wallet.updateCurrencyPolicy(sender.id, "single", [
-            currency.id,
-          ]);
-          await billing.wallet.updateCurrencyPolicy(recipient.id, "single", [
+          await billing.wallet.updateCurrencyPolicy(sender.id, [currency.id]);
+          await billing.wallet.updateCurrencyPolicy(recipient.id, [
             currency.id,
           ]);
           await billing.walletsToCurrencies.applyDelta(

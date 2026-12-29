@@ -47,7 +47,7 @@ export class Handler {
       });
       const skill = await this.service.modules.social.skill.create({
         data: {
-          variant: "default",
+          variant: "private",
           className: "",
           title: payload.title,
           slug,
@@ -58,7 +58,7 @@ export class Handler {
 
       await this.service.modules.social.profilesToSkills.create({
         data: {
-          variant: "default",
+          variant: "owner",
           className: "",
           orderIndex: this.toOrderIndex(
             body.data?.orderIndex ?? body.orderIndex,

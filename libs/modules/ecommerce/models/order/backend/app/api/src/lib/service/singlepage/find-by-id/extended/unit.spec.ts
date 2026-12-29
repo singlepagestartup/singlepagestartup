@@ -171,7 +171,7 @@ function fixture() {
   const dependencies = {
     findById: jest.fn(async () => state.order),
     findByIdCheckoutAttributes: checkout,
-    findByIdExtendedProduct: jest.fn(async () => product),
+    findByIdPopulateProduct: jest.fn(async () => product),
     ordersToProducts: {
       findSelection: jest.fn(async () => [selectedLine({ productId: "pro" })]),
     },

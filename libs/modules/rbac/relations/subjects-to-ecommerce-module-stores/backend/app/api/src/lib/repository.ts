@@ -1,8 +1,10 @@
 import "reflect-metadata";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
-import { sql } from "drizzle-orm";
+
 import {
   DatabaseRepository,
+  activeRecord,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
@@ -10,6 +12,29 @@ import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/b
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async lockMemberships(actorId: string, ids: string[]) {
+    if (!ids.length) {
+      return [];
+    }
+    await this.trackRead({
+      and: [
+        { column: "ecommerceModuleStoreId", method: "inArray", value: ids },
+      ],
+    });
+    return this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.subjectId, actorId),
+          inArray(Table.ecommerceModuleStoreId, ids),
+        ),
+      )
+      .orderBy(Table.id)
+      .for("share");
+  }
+
   withAssistantLock<T>(
     storeId: string,
     customerId: string,

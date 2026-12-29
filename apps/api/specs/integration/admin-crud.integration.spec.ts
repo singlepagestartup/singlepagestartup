@@ -181,8 +181,8 @@ try {
   const currency = await record(billing.currency, { slug: marker + "-currency", title: marker, symbol: "T", minorUnitDigits: 2 });
   const wallet = await record(billing.wallet, {variant: marker});
   const correctedWallet = await record(billing.wallet, {variant: marker});
-  await billing.wallet.updateCurrencyPolicy(wallet.id, "single", [currency.id]);
-  await billing.wallet.updateCurrencyPolicy(correctedWallet.id, "single", [currency.id]);
+  await billing.wallet.updateCurrencyPolicy(wallet.id, [currency.id]);
+  await billing.wallet.updateCurrencyPolicy(correctedWallet.id, [currency.id]);
   const receipt = await billing.transaction.creditExternal({
     walletId: wallet.id, currencyId: currency.id, amount: "5.00", operationKey: marker, purpose: "test-deposit",
   });
@@ -190,8 +190,10 @@ try {
   defer(async () => {
     await removeFixtureWalletPayments(getDrizzle({}), [receipt.id], [currency.id]);
     await purgeFixture(billing.transaction.repository, receipt.id);
-    for (const balance of await billing.walletsToCurrencies.find({ params: filter("walletId", wallet.id) })) {
-      await purgeFixture(billing.walletsToCurrencies.repository, balance.id);
+    for (const id of [wallet.id, correctedWallet.id]) {
+      for (const balance of await billing.walletsToCurrencies.find({ params: filter("walletId", id) })) {
+        await purgeFixture(billing.walletsToCurrencies.repository, balance.id);
+      }
     }
   });
   const path = "/api/billing/transactions-to-wallets";
@@ -252,8 +254,8 @@ try {
   const walletGrant = await record(permission,{type:"HTTP",method:"GET",path:walletPath});
   const ordinaryWallet = await assertStatus(await request(walletPath,"GET",undefined,{}),200);
   assert.equal(ordinaryWallet.id,wallet.id);
-  assert.equal(ordinaryWallet.currencyMode,"single");
-  assert.deepEqual(ordinaryWallet.allowedCurrencyIds,[currency.id]);
+  assert.equal("currencyMode" in ordinaryWallet, false);
+  assert.equal("allowedCurrencyIds" in ordinaryWallet, false);
   assert(!("transactions" in ordinaryWallet));
   const { walletsToCurrencies: populatedBalances, currencies: populatedCurrencies, transactions: populatedTransactions, nextCursor, ...populatedWallet } = walletDetail;
   assert.deepEqual(populatedWallet, ordinaryWallet);

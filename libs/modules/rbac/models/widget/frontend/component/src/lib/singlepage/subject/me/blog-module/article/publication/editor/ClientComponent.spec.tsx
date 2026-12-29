@@ -47,7 +47,8 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     publicationProducts: jest.fn(),
     createPublication: jest.fn(),
     updatePublication: jest.fn(),
-    savePublicationWidget: jest.fn(),
+    updatePublicationWidget: jest.fn(),
+    createPublicationWidget: jest.fn(),
     uploadPublicationFile: jest.fn(),
   },
 }));
@@ -200,7 +201,7 @@ it("keeps the protected body out of public article data and retries an interrupt
       return savedArticle;
     });
   jest
-    .mocked(subjectApi.savePublicationWidget)
+    .mocked(subjectApi.createPublicationWidget)
     .mockImplementation(async ({ data }) => {
       savedArticle = {
         ...savedArticle,
@@ -274,7 +275,7 @@ it("keeps the protected body out of public article data and retries an interrupt
     screen.queryByRole("button", { name: /Remove from upload.*notes.txt/ }),
   ).toBeNull();
   expect(screen.getByText("appendix.txt")).toBeVisible();
-  expect(subjectApi.savePublicationWidget).not.toHaveBeenCalled();
+  expect(subjectApi.createPublicationWidget).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
   expect(await screen.findByText("Changes saved.")).toBeVisible();
@@ -291,7 +292,7 @@ it("keeps the protected body out of public article data and retries an interrupt
     }),
   ]);
   const writes = jest
-    .mocked(subjectApi.savePublicationWidget)
+    .mocked(subjectApi.createPublicationWidget)
     .mock.calls.map(([request]) => request.data);
   expect(writes[0].description.en).toContain("Protected contents");
   expect(
@@ -540,7 +541,7 @@ it("loads saved protected titles and edits their text without requiring the titl
     },
   } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
   jest.mocked(subjectApi.updatePublication).mockResolvedValue(old);
-  jest.mocked(subjectApi.savePublicationWidget).mockResolvedValue(old);
+  jest.mocked(subjectApi.updatePublicationWidget).mockResolvedValue(old);
   render(
     <ClientComponent
       language="ru"
@@ -575,11 +576,11 @@ it("loads saved protected titles and edits their text without requiring the titl
   fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
 
   await waitFor(() =>
-    expect(subjectApi.savePublicationWidget).toHaveBeenCalledWith(
+    expect(subjectApi.updatePublicationWidget).toHaveBeenCalledWith(
       expect.objectContaining({
         articleId,
+        placementId,
         data: expect.objectContaining({
-          placementId,
           title: { en: "Saved heading" },
           description: {
             en: expect.stringContaining("Updated protected content"),
@@ -659,7 +660,9 @@ function renderSavedEditor(
     },
   } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
   jest.mocked(subjectApi.updatePublication).mockResolvedValue(savedArticle);
-  jest.mocked(subjectApi.savePublicationWidget).mockResolvedValue(savedArticle);
+  jest
+    .mocked(subjectApi.updatePublicationWidget)
+    .mockResolvedValue(savedArticle);
   render(
     <ClientComponent
       language="en"
@@ -678,7 +681,7 @@ it("keeps a draft private during a failed protected edit and publishes only afte
     .mockResolvedValueOnce(savedArticle)
     .mockResolvedValueOnce({ ...savedArticle, variant: publication.variant });
   jest
-    .mocked(subjectApi.savePublicationWidget)
+    .mocked(subjectApi.updatePublicationWidget)
     .mockRejectedValueOnce(new Error("Interrupted"));
   fireEvent.change(screen.getByRole("textbox", { name: "Text 3" }), {
     target: { value: "Edited section" },
@@ -741,10 +744,12 @@ it("uploads only the final selection to the existing media block", async () => {
     orderIndex: 2,
   });
   expect(
-    jest.mocked(subjectApi.savePublicationWidget).mock.calls[0][0].data,
+    jest.mocked(subjectApi.updatePublicationWidget).mock.calls[0][0],
   ).toMatchObject({
     placementId: firstPlacement,
-    material: { kind: "media", items: [{ fileStorageModuleFileId: newId }] },
+    data: {
+      material: { kind: "media", items: [{ fileStorageModuleFileId: newId }] },
+    },
   });
 });
 
@@ -760,7 +765,7 @@ it("removes a cleared media-only section without uploading or replacing other fi
       .removedPlacementIds,
   ).toEqual([firstPlacement]);
   expect(subjectApi.uploadPublicationFile).not.toHaveBeenCalled();
-  expect(subjectApi.savePublicationWidget).not.toHaveBeenCalled();
+  expect(subjectApi.updatePublicationWidget).not.toHaveBeenCalled();
   expect(document.body).toHaveTextContent("notes.pdf");
 });
 
@@ -1075,7 +1080,7 @@ it("removes only the requested saved placement, even on a retry", async () => {
     expect(request.data.removedPlacementIds).toEqual([first.placementId]);
     expect(request.data.visibility).toBe("private");
   }
-  expect(subjectApi.savePublicationWidget).not.toHaveBeenCalled();
+  expect(subjectApi.createPublicationWidget).not.toHaveBeenCalled();
   expect(
     screen.queryByRole("button", { name: /Restore section/ }),
   ).not.toBeInTheDocument();
@@ -1102,7 +1107,7 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
     .mocked(subjectApi.uploadPublicationFile)
     .mockResolvedValue(withFile);
   const save = jest
-    .mocked(subjectApi.savePublicationWidget)
+    .mocked(subjectApi.createPublicationWidget)
     .mockRejectedValueOnce(new Error("lost widget response"))
     .mockImplementationOnce(async ({ data }) => ({
       ...withFile,
@@ -1336,7 +1341,7 @@ it("sends a public photo and a locked photo to their respective storage operatio
   jest.mocked(subjectApi.createPublication).mockResolvedValue(publication);
   jest.mocked(subjectApi.uploadPublicationFile).mockResolvedValue(withFile);
   jest
-    .mocked(subjectApi.savePublicationWidget)
+    .mocked(subjectApi.createPublicationWidget)
     .mockImplementation(async ({ data }) => ({
       ...withFile,
       privateWidgets: [
@@ -1388,7 +1393,7 @@ it("sends a public photo and a locked photo to their respective storage operatio
   expect(uploads).toHaveLength(1);
   expect(uploads[0][0]).toMatchObject({ articleId, data: { orderIndex: 0 } });
   expect(uploads[0][0].data.file).toBe(protectedPhoto);
-  expect(subjectApi.savePublicationWidget).toHaveBeenCalledWith(
+  expect(subjectApi.createPublicationWidget).toHaveBeenCalledWith(
     expect.objectContaining({
       articleId,
       data: expect.objectContaining({
@@ -1565,7 +1570,7 @@ it("persists contextual insertion and retries the final ordering without duplica
     .mockRejectedValueOnce(new Error("Lost reorder response"))
     .mockResolvedValueOnce(ordered);
   const save = jest
-    .mocked(subjectApi.savePublicationWidget)
+    .mocked(subjectApi.createPublicationWidget)
     .mockResolvedValue(appended);
   fireEvent.click(
     screen.getByRole("button", { name: "Add section after section 2" }),
@@ -1612,7 +1617,7 @@ it("moves saved sections by identity without recreating their material", async (
   expect(screen.getByRole("group", { name: "Video 3" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("Changes saved.");
-  expect(subjectApi.savePublicationWidget).not.toHaveBeenCalled();
+  expect(subjectApi.createPublicationWidget).not.toHaveBeenCalled();
   expect(
     jest.mocked(subjectApi.updatePublication).mock.calls[1][0].data
       .orderedPlacementIds,
@@ -1636,13 +1641,14 @@ it("preserves an existing material association when changing only its section ti
       savedArticle.privateWidgets[1],
     ],
   };
-  jest.mocked(subjectApi.savePublicationWidget).mockResolvedValue(updated);
+  jest.mocked(subjectApi.updatePublicationWidget).mockResolvedValue(updated);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("Changes saved.");
-  const [{ data }] = jest.mocked(subjectApi.savePublicationWidget).mock
-    .calls[0];
+  const [{ data, placementId }] = jest.mocked(
+    subjectApi.updatePublicationWidget,
+  ).mock.calls[0];
+  expect(placementId).toBe(firstPlacement);
   expect(data).toMatchObject({
-    placementId: firstPlacement,
     title: { en: "Video title" },
   });
   expect(data.material).toBeUndefined();

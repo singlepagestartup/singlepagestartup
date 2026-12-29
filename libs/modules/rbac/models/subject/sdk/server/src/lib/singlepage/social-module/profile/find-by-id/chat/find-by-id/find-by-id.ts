@@ -8,6 +8,8 @@ import {
 import QueryString from "qs";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
 
+import type { IModel as ICrmTask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as IStoreMembership } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/model";
 import type {
   IModel as ISocialModuleProfile,
   IProfilePresentation,
@@ -30,8 +32,12 @@ export interface IProps {
 export type IResult = ISocialModuleChat & {
   coverFileId?: string | null;
   taskChatStaff?: boolean;
-  canSendServiceChat?: boolean;
-  canManageChat?: boolean;
+  chatMembership?: { variant: "owner" };
+  storeMembership?: { variant: "owner" };
+  serviceTask?: Pick<ICrmTask, "status" | "assigneeKind"> & {
+    assigneeId?: string;
+    storeMembership?: Pick<IStoreMembership, "variant">;
+  };
   protectedProfileIds?: string[];
   mainThreadId?: string;
   taskChatThreadId?: string;

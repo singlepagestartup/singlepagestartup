@@ -21,7 +21,8 @@ import {
 } from "@testing-library/react";
 import type {
   IIndexingCheck,
-  IIndexingRequest,
+  IIndexingPagesInput,
+  IIndexingSubmitInput,
   IIndexingScan,
   IIndexingSubmission,
 } from "@sps/host/models/page/sdk/model";
@@ -31,7 +32,11 @@ const originalPublicOrigin = process.env.NEXT_PUBLIC_API_SERVICE_URL;
 const originalInternalOrigin = process.env.API_SERVICE_URL;
 let SettingsPageComponent: typeof import("./index").SettingsPageComponent;
 let queryClient: typeof import("@sps/host/models/page/sdk/client").queryClient;
-let indexingRequestSchema: typeof import("@sps/host/models/page/sdk/model").indexingRequestSchema;
+type IIndexingRequest =
+  | { action: "scan" | "check" }
+  | ({ action: "pages" } & IIndexingPagesInput)
+  | ({ action: "submit" } & IIndexingSubmitInput);
+let schemas: typeof import("@sps/host/models/page/sdk/model");
 
 const pendingUrl = "https://site.test/en/blog/new";
 const otherPendingUrl = "https://site.test/ru/blog/new";
@@ -93,7 +98,7 @@ function serve(initial: IIndexingCheck) {
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, options) => {
     const url = String(input);
     if (
-      url !== `${publicOrigin}/api/host/pages/indexing` ||
+      !url.startsWith(`${publicOrigin}/api/host/pages/indexing/`) ||
       options?.method !== "POST" ||
       new Headers(options.headers).get("authorization") !== `Bearer ${token}`
     ) {
@@ -103,7 +108,26 @@ function serve(initial: IIndexingCheck) {
 
     let request: IIndexingRequest;
     try {
-      request = indexingRequestSchema.parse(JSON.parse(String(options.body)));
+      const action = url.slice(
+        (publicOrigin + "/api/host/pages/indexing/").length,
+      );
+      const input = JSON.parse(String(options.body));
+      switch (action) {
+        case "scan":
+          request = { action, ...schemas.indexingScanSchema.parse(input) };
+          break;
+        case "check":
+          request = { action, ...schemas.indexingCheckSchema.parse(input) };
+          break;
+        case "pages":
+          request = { action, ...schemas.indexingPagesSchema.parse(input) };
+          break;
+        case "submit":
+          request = { action, ...schemas.indexingSubmitSchema.parse(input) };
+          break;
+        default:
+          throw new Error("Unexpected route");
+      }
     } catch {
       unexpected.push(String(options.body));
       return new Response(null, { status: 400 });
@@ -164,7 +188,7 @@ beforeAll(async () => {
   process.env.API_SERVICE_URL = "http://api.internal.test";
   // The actual SDK reads these origins when it is imported.
   ({ queryClient } = await import("@sps/host/models/page/sdk/client"));
-  ({ indexingRequestSchema } = await import("@sps/host/models/page/sdk/model"));
+  schemas = await import("@sps/host/models/page/sdk/model");
   ({ SettingsPageComponent } = await import("./index"));
 });
 

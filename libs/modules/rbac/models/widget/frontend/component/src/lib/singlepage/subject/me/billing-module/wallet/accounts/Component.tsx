@@ -14,6 +14,8 @@ export function Component(props: IComponentPropsExtended) {
         variant={props.variant}
         data={props.data}
         language={props.language}
+        billingModuleWalletId={props.billingModuleWalletId}
+        billingModuleTransactionId={props.billingModuleTransactionId}
       />
     </div>
   );

@@ -1,3 +1,14 @@
+import type { IModel as IAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { BankOffers } from "../startup/bank";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
@@ -36,16 +47,299 @@ const previewRoutes = new WeakMap<IOfferQuote, QuoteRoutes>();
 export class Service extends CRUDService<typeof Table.$inferSelect> {
   declare repository: Repository;
 
+  private async commerce() {
+    const { createServices } =
+      await import("@sps/ecommerce/backend/app/api/src/lib/services");
+    return this.appAssembly.getOrCreate(createServices);
+  }
+
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
+  lockOffers(props: { offerIds: string[] }) {
+    return this.repository.lockOffers(props);
+  }
+
+  async hasBankPrice(id: string) {
+    const prices =
+      this.module.storesToProductsToAttributes.purchaseHistoryProjection(
+        "protected_prices",
+      );
+    const OfferAttribute = prices.records;
+    await prices.track({
+      and: [{ column: "storesToProductsId", method: "eq", value: id }],
+    });
+    const [price] = await this.readQueries
+      .select({ id: OfferAttribute.id })
+      .from(OfferAttribute)
+      .where(
+        and(
+          eq(OfferAttribute.storesToProductsId, id),
+          eq(OfferAttribute.variant, "bank-price"),
+        ),
+      )
+      .limit(1);
+    return Boolean(price);
+  }
+
+  async bankOfferIds(offerIds: string[]) {
+    if (!offerIds.length) {
+      return [];
+    }
+    await this.readProjection("offers").track({
+      and: [{ column: "id", method: "inArray", value: offerIds }],
+    });
+    const prices =
+      this.module.storesToProductsToAttributes.readProjection(
+        "bank_offer_links",
+      );
+    const OfferAttribute = prices.records;
+    await prices.track({
+      and: [
+        { column: "storesToProductsId", method: "inArray", value: offerIds },
+      ],
+    });
+    const rows = await this.readQueries
+      .selectDistinct({ id: OfferAttribute.storesToProductsId })
+      .from(OfferAttribute)
+      .where(
+        and(
+          eq(OfferAttribute.variant, "bank-price"),
+          inArray(OfferAttribute.storesToProductsId, offerIds),
+        ),
+      );
+    return rows.map(({ id }) => id);
+  }
+
+  // Archived purchase snapshots still protect the original offer from edits.
+  async hasAcceptedPayment(offerId: string) {
+    const services = await this.commerce();
+    const accepted =
+      services.ordersToBillingModulePaymentIntentsToStoresToProducts.purchaseHistoryProjection(
+        "accepted_offers",
+      );
+    const payments =
+      services.ordersToBillingModulePaymentIntents.purchaseHistoryProjection(
+        "accepted_payments",
+      );
+    const AcceptedOffer = accepted.records;
+    const OrderPayment = payments.records;
+    await accepted.track({
+      and: [{ column: "offerId", method: "eq", value: offerId }],
+    });
+    await payments.track();
+    const [payment] = await this.readQueries
+      .select({ id: AcceptedOffer.id })
+      .from(AcceptedOffer)
+      .innerJoin(
+        OrderPayment,
+        eq(OrderPayment.id, AcceptedOffer.orderPaymentAllocationId),
+      )
+      .where(
+        and(
+          eq(AcceptedOffer.offerId, offerId),
+          inArray(AcceptedOffer.variant, [
+            "accepted",
+            "accepted-provider",
+            "wallet-offer",
+            "wallet-provider",
+          ]),
+          or(
+            isNotNull(OrderPayment.purchaseSnapshot),
+            isNotNull(OrderPayment.walletPurchaseTerms),
+          ),
+        ),
+      )
+      .limit(1);
+    return Boolean(payment);
+  }
+
+  async appendBankPrice(input: {
+    offerId: string;
+    price: NonNullable<IAttribute["bankPrice"]>;
+    startsAt: Date;
+    currencies: { billingModuleCurrencyId: string; variant: string }[];
+  }) {
+    const attribute = await this.module.attribute.publishBankPrice(
+      input.price,
+      input.startsAt,
+    );
+    await this.module.storesToProductsToAttributes.publishBankPrice(
+      input.offerId,
+      attribute.id,
+    );
+    await (
+      await this.commerce()
+    ).attributesToBillingModuleCurrencies.publishBankPrice(
+      attribute.id,
+      input.currencies,
+    );
+    return attribute.id;
+  }
+
+  async selectBankPrices(filter: {
+    storeId?: string;
+    offerId?: string;
+    currentSkuOnly?: boolean;
+    limit?: number;
+    at?: Date;
+    from?: Date;
+    to?: Date;
+  }) {
+    const offers = this.purchaseHistoryProjection("priced_offers");
+    const prices =
+      this.module.storesToProductsToAttributes.readProjection(
+        "published_prices",
+      );
+    const attributes =
+      this.module.attribute.purchaseHistoryProjection("price_versions");
+    const currencies = (await this.commerce())
+      .attributesToBillingModuleCurrencies;
+    const baseLinks = currencies.readProjection("bank_base");
+    const quoteLinks = currencies.readProjection("bank_quote_currency");
+    const base = baseLinks.records;
+    const quote = quoteLinks.records;
+    const Table = offers.records;
+    const OfferAttribute = prices.records;
+    const Attribute = attributes.records;
+    await offers.track(
+      filter.storeId
+        ? { and: [{ column: "storeId", method: "eq", value: filter.storeId }] }
+        : undefined,
+    );
+    await Promise.all([
+      prices.track(),
+      attributes.track(),
+      baseLinks.track(),
+      quoteLinks.track(),
+    ]);
+    const versions = this.readQueries
+      .select({
+        id: sql`${Attribute.id}`.mapWith(Attribute.id).as("version_id"),
+        offerId: sql`${OfferAttribute.storesToProductsId}`
+          .mapWith(OfferAttribute.storesToProductsId)
+          .as("offer_id"),
+        storeId: sql`${Table.storeId}`.mapWith(Table.storeId).as("store_id"),
+        currentSku: sql`${Table.sku}`.mapWith(Table.sku).as("current_sku"),
+        price: sql`${Attribute.bankPrice}`
+          .mapWith(Attribute.bankPrice)
+          .as("price"),
+        startsAt: sql`${Attribute.datetime}`
+          .mapWith(Attribute.datetime)
+          .as("starts_at"),
+        endsAt:
+          sql<Date | null>`lead(${Attribute.datetime}) over (partition by ${Table.id} order by ${Attribute.datetime}, ${Attribute.id})`
+            .mapWith(Attribute.datetime)
+            .as("ends_at"),
+        validUntil:
+          sql<Date | null>`(${Attribute.bankPrice}->>'validUntil')::timestamptz`
+            .mapWith((value: string | Date) => new Date(value))
+            .as("valid_until"),
+        baseCurrencyId: sql`${base.billingModuleCurrencyId}`
+          .mapWith(base.billingModuleCurrencyId)
+          .as("base_currency_id"),
+        quoteCurrencyId:
+          sql<string>`coalesce(${quote.billingModuleCurrencyId}, ${base.billingModuleCurrencyId})`.as(
+            "quote_currency_id",
+          ),
+      })
+      .from(Table)
+      .innerJoin(
+        OfferAttribute,
+        and(
+          eq(OfferAttribute.storesToProductsId, Table.id),
+          eq(OfferAttribute.variant, "bank-price"),
+        ),
+      )
+      .innerJoin(
+        Attribute,
+        and(
+          eq(Attribute.id, OfferAttribute.attributeId),
+          isNotNull(Attribute.bankPrice),
+          isNotNull(Attribute.datetime),
+        ),
+      )
+      .innerJoin(
+        base,
+        and(
+          eq(base.attributeId, Attribute.id),
+          eq(base.variant, "bank-base-currency"),
+        ),
+      )
+      .leftJoin(
+        quote,
+        and(
+          eq(quote.attributeId, Attribute.id),
+          eq(quote.variant, "bank-quote-currency"),
+        ),
+      )
+      .where(
+        and(
+          filter.storeId ? eq(Table.storeId, filter.storeId) : undefined,
+          filter.offerId ? eq(Table.id, filter.offerId) : undefined,
+        ),
+      )
+      .as("versions");
+    // Compute the next publication before applying any validity or range filter.
+    const at = filter.at;
+    const query = this.readQueries
+      .select()
+      .from(versions)
+      .where(
+        and(
+          filter.currentSkuOnly
+            ? eq(versions.currentSku, sql`${versions.price}->>'sku'`)
+            : undefined,
+          at
+            ? and(
+                sql`${versions.startsAt} <= ${at.toISOString()}`,
+                or(
+                  isNull(versions.endsAt),
+                  sql`${versions.endsAt} > ${at.toISOString()}`,
+                ),
+                or(
+                  isNull(versions.validUntil),
+                  sql`${versions.validUntil} > ${at.toISOString()}`,
+                ),
+              )
+            : undefined,
+          filter.from
+            ? and(
+                or(
+                  isNull(versions.endsAt),
+                  sql`${versions.endsAt} > ${filter.from.toISOString()}`,
+                ),
+                or(
+                  isNull(versions.validUntil),
+                  sql`${versions.validUntil} > ${filter.from.toISOString()}`,
+                ),
+              )
+            : undefined,
+          filter.to
+            ? sql`${versions.startsAt} < ${filter.to.toISOString()}`
+            : undefined,
+        ),
+      )
+      .orderBy(desc(versions.startsAt), desc(versions.id))
+      .$dynamic();
+    return filter.limit === undefined ? query : query.limit(filter.limit);
+  }
+  // An archived offer still identifies the product selected when the task opened.
+  taskHistoryProjection(alias: string) {
+    return this.repository.taskHistoryProjection(alias);
+  }
+
   protected override async beforeLifecycleChange(
     _action: "delete" | "restore" | "destroy",
     record: typeof Table.$inferSelect,
   ) {
-    if (await this.repository.hasBankPrice(record.id)) {
+    if (await this.hasBankPrice(record.id)) {
       throw new Error(
         "Conflict error. A published bank offer has a price history",
       );
     }
-    if (await this.repository.hasAcceptedPayment(record.id)) {
+    if (await this.hasAcceptedPayment(record.id)) {
       throw new Error(
         "Conflict error. An offer used in an accepted payment must keep its store and product",
       );
@@ -74,6 +368,31 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     super(repository);
   }
 
+  private async writeOffer<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      const cause = error instanceof Error && error.cause ? error.cause : error;
+      if (
+        cause &&
+        typeof cause === "object" &&
+        "code" in cause &&
+        cause.code === "23P01" &&
+        "constraint_name" in cause &&
+        cause.constraint_name === "sps_ee_one_store_per_product"
+      ) {
+        throw new Error(
+          "Conflict error. Another store has an active or archived offer for this product",
+        );
+      }
+      throw error;
+    }
+  }
+
+  protected override insert(data: Record<string, unknown>) {
+    return this.writeOffer(() => super.insert(data));
+  }
+
   override async update(props: {
     id: string;
     data: Partial<typeof Table.$inferSelect>;
@@ -83,22 +402,25 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     }
     return this.repository.atomic(async () => {
       const offer = await this.repository.lockOffer(props.id);
-      if (
-        offer &&
-        ((props.data.storeId && props.data.storeId !== offer.storeId) ||
-          (props.data.productId && props.data.productId !== offer.productId))
-      ) {
-        if (await this.repository.hasAcceptedPayment(offer.id)) {
+      if (!offer) {
+        return null;
+      }
+      const reassigned =
+        (props.data.storeId && props.data.storeId !== offer.storeId) ||
+        (props.data.productId && props.data.productId !== offer.productId);
+      if (reassigned) {
+        if (await this.hasAcceptedPayment(offer.id)) {
           throw new Error(
             "Conflict error. An offer used in an accepted payment must keep its store and product",
           );
         }
-        if ((await this.repository.bankOfferIds([offer.id])).length)
+        if ((await this.bankOfferIds([offer.id])).length) {
           throw new Error(
             "Conflict error. A published bank offer must keep its issuing Store and service",
           );
+        }
       }
-      return super.update(props);
+      return this.writeOffer(() => super.update(props));
     });
   }
 
@@ -337,7 +659,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     }
     const offers = await this.find({ params: { filters: { and: filters } } });
     const instruments = new Set(
-      await this.repository.bankOfferIds(offers.map((offer) => offer.id)),
+      await this.bankOfferIds(offers.map((offer) => offer.id)),
     );
     return offers.filter((offer) => !instruments.has(offer.id));
   }

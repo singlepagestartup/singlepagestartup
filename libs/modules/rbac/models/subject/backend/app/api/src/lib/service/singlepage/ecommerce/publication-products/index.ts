@@ -206,13 +206,12 @@ export class Service {
   }
 
   protected async stores(subjectId: string) {
-    const { admin, ids } =
-      await this.subject.ecommerceCatalog.storeScope(subjectId);
-    if (!admin && !ids.size) {
+    const { ids } = await this.subject.ecommerceCatalog.storeScope(subjectId);
+    if (!ids.size) {
       return [];
     }
     const stores = await this.subject.modules.ecommerce.store.find(
-      admin ? {} : inIds("id", ids),
+      inIds("id", ids),
     );
     return stores.flatMap(({ id, slug, title, variant }) =>
       variant === "hidden" ? [] : [{ id, slug, title: title ?? {} }],

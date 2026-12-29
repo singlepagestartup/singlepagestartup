@@ -23,7 +23,7 @@ export class Service {
     };
     const params = { filters: { and: [threadIdFilter] } };
     const [workLinks, productLinks] = await Promise.all([
-      social.chatsToCrmModuleTasks.channels({
+      social.threadsToCrmModuleTasks.channelBindings({
         threadIds: threadIdFilter.value,
       }),
       social.threadsToEcommerceModuleProducts.find({

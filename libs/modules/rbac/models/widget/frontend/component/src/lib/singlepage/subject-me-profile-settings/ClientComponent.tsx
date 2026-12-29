@@ -48,7 +48,7 @@ function Settings(props: ISettingsProps) {
   const sectionLabels: Record<string, string> = {
     Profile: ru ? "Профиль" : "Profile",
     "Sign-in methods": ru ? "Способы входа" : "Sign-in methods",
-    Transfers: ru ? "Переводы" : "Transfers",
+    Transfers: ru ? "Счета и обмен" : "Accounts and exchange",
     Orders: ru ? "Заказы" : "Orders",
     Chats: ru ? "Чаты" : "Chats",
     Publications: ru ? "Мои публикации" : "My publications",
@@ -56,7 +56,10 @@ function Settings(props: ISettingsProps) {
     "Data and privacy": ru ? "Данные и конфиденциальность" : "Data and privacy",
   };
   const destinations: Partial<Record<string, string>> = {
-    Transfers: getLocalizedHref(pathname, "/rbac/subjects/wallets"),
+    Transfers: getLocalizedHref(
+      pathname,
+      "/rbac/subjects/billing-module/wallets",
+    ),
     Orders: getLocalizedHref(pathname, "/rbac/subjects/orders"),
     Publications: publicationHref({ language: props.language }),
     Chats: getLocalizedHref(pathname, "/social/chats"),

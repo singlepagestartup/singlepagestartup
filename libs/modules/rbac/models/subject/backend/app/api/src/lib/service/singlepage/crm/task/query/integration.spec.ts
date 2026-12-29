@@ -113,10 +113,14 @@ it("keeps workspace pages full when a historical task loses its customer", async
       await open(customer.id);
       await open(customer.id);
       const input = { storeId: store.id, limit: 1 };
-      const original = await subject.crmWorkspace.tasks(manager.id, {
-        ...input,
-        limit: 3,
-      });
+      const original =
+        await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+          manager.id,
+          {
+            ...input,
+            limit: 3,
+          },
+        );
       expect(original.items).toHaveLength(3);
       const [incomplete, firstComplete, secondComplete] = original.items;
 
@@ -143,68 +147,78 @@ it("keeps workspace pages full when a historical task loses its customer", async
         }),
       ]);
 
-      const first = await subject.crmWorkspace.tasks(manager.id, input);
+      const first =
+        await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+          manager.id,
+          input,
+        );
       expect(first.items).toEqual([firstComplete]);
       expect(first.nextCursor).toEqual(expect.any(String));
-      const second = await subject.crmWorkspace.tasks(manager.id, {
-        ...input,
-        cursor: first.nextCursor!,
-      });
+      const second =
+        await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.execute(
+          manager.id,
+          {
+            ...input,
+            cursor: first.nextCursor!,
+          },
+        );
       expect(second).toEqual({ items: [secondComplete], nextCursor: null });
     },
   );
 });
 
 it("combines customer and assignee matches before selecting a page or count", async () => {
-  await withTaskFixture(async ({ tasks, manager, store, createPerson, open }) => {
-    const customer = await createPerson();
-    const assignToManager = async (customerId: string) => {
-      const task = await open(customerId);
-      return tasks.assign({
+  await withTaskFixture(
+    async ({ tasks, manager, store, createPerson, open }) => {
+      const customer = await createPerson();
+      const assignToManager = async (customerId: string) => {
+        const task = await open(customerId);
+        return tasks.assign({
+          storeId: store.id,
+          taskId: task.id,
+          actorId: manager.id,
+          operationKey: randomUUID(),
+          expectedRevision: task.revision,
+          assigneeId: manager.id,
+          assigneeKind: "human",
+        });
+      };
+      const byCustomer = await open(manager.id);
+      const byAssignee = await assignToManager(customer.id);
+      const both = await assignToManager(manager.id);
+      await open(customer.id);
+      const closed = await open(manager.id);
+      await tasks.close({
         storeId: store.id,
-        taskId: task.id,
+        taskId: closed.id,
         actorId: manager.id,
         operationKey: randomUUID(),
-        expectedRevision: task.revision,
-        assigneeId: manager.id,
-        assigneeKind: "human",
+        expectedRevision: closed.revision,
+        reason: "Question resolved",
       });
-    };
-    const byCustomer = await open(manager.id);
-    const byAssignee = await assignToManager(customer.id);
-    const both = await assignToManager(manager.id);
-    await open(customer.id);
-    const closed = await open(manager.id);
-    await tasks.close({
-      storeId: store.id,
-      taskId: closed.id,
-      actorId: manager.id,
-      operationKey: randomUUID(),
-      expectedRevision: closed.revision,
-      reason: "Question resolved",
-    });
 
-    const params = {
-      filters: {
-        and: [{ column: "status", method: "eq" as const, value: "waiting" }],
-        or: [
-          { column: "customerId", method: "eq" as const, value: manager.id },
-          { column: "assigneeId", method: "eq" as const, value: manager.id },
-        ],
-      },
-      orderBy: { and: [{ column: "id", method: "asc" as const }] },
-      limit: 2,
-    };
-    const first = await tasks.find({ params });
-    const next = { ...params, offset: 2 };
-    const last = await tasks.find({ params: next });
-    expect(first).toHaveLength(2);
-    expect(last).toHaveLength(1);
-    expect([...first, ...last].map(({ id }) => id)).toEqual(
-      [byCustomer.id, byAssignee.id, both.id].sort(),
-    );
-    await expect(tasks.count({ params: next })).resolves.toBe(3);
-  });
+      const params = {
+        filters: {
+          and: [{ column: "status", method: "eq" as const, value: "waiting" }],
+          or: [
+            { column: "customerId", method: "eq" as const, value: manager.id },
+            { column: "assigneeId", method: "eq" as const, value: manager.id },
+          ],
+        },
+        orderBy: { and: [{ column: "id", method: "asc" as const }] },
+        limit: 2,
+      };
+      const first = await tasks.find({ params });
+      const next = { ...params, offset: 2 };
+      const last = await tasks.find({ params: next });
+      expect(first).toHaveLength(2);
+      expect(last).toHaveLength(1);
+      expect([...first, ...last].map(({ id }) => id)).toEqual(
+        [byCustomer.id, byAssignee.id, both.id].sort(),
+      );
+      await expect(tasks.count({ params: next })).resolves.toBe(3);
+    },
+  );
 });
 
 it("combines a task ID with tasks for the customer sharing that UUID", async () => {
@@ -213,7 +227,10 @@ it("combines a task ID with tasks for the customer sharing that UUID", async () 
     const named = await open(other.id);
     // The OR filter searches for one UUID across several columns.
     const tx = consistencyContext.getStore()!.database!;
-    const [buyer] = await tx.insert(Subject).values({ id: named.id }).returning();
+    const [buyer] = await tx
+      .insert(Subject)
+      .values({ id: named.id })
+      .returning();
     const own = await open(buyer.id);
     await open(other.id);
 
@@ -228,7 +245,9 @@ it("combines a task ID with tasks for the customer sharing that UUID", async () 
     });
     const params = search(buyer.id);
     const page = await tasks.find({ params });
-    expect(page.map((task) => task.id).sort()).toEqual([own.id, named.id].sort());
+    expect(page.map((task) => task.id).sort()).toEqual(
+      [own.id, named.id].sort(),
+    );
     await expect(tasks.count({ params })).resolves.toBe(2);
 
     await expect(tasks.find({ params: search(other.id) })).rejects.toThrow(

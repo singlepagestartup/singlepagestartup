@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Account settings",
+        "ru": "Настройки счёта"
+      }
+    }
+  },
+  "id": "8d685c29-286b-4847-ace3-13dc3cd4479c",
+  "title": "Store | Account settings",
+  "url": "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/settings",
+  "slug": "rbac-store-billing-settings",
+  "description": "Account settings",
+  "createdAt": "2026-12-29T08:54:54.832Z",
+  "updatedAt": "2026-12-29T08:54:54.832Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store | Account settings"
+}

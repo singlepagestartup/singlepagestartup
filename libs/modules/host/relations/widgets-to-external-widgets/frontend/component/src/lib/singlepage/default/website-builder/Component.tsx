@@ -7,42 +7,24 @@ export function Component(props: IExternalWidgetProps) {
     <WebsiteBuilderModuleWidget
       language={props.language}
       isServer={props.isServer}
-      variant="find"
+      variant="find-by-id"
       skeleton={props.skeleton}
-      apiProps={{
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "eq",
-                value: props.data.externalWidgetId,
-              },
-            ],
-          },
-        },
-      }}
+      id={props.data.externalWidgetId}
     >
-      {({ data }) => {
-        return data?.map((entity) => {
-          return (
-            <WebsiteBuilderModuleWidget
-              key={entity.id}
-              isServer={props.isServer}
-              data={entity}
-              variant={entity.variant as any}
-              dataSource="props"
-              language={props.language}
-            >
-              <Widget
-                {...props}
-                data={entity}
-                variant={entity.variant as any}
-              />
-            </WebsiteBuilderModuleWidget>
-          );
-        });
-      }}
+      {({ data: entity }) =>
+        entity ? (
+          <WebsiteBuilderModuleWidget
+            key={entity.id}
+            isServer={props.isServer}
+            data={entity}
+            variant={entity.variant as any}
+            dataSource="props"
+            language={props.language}
+          >
+            <Widget {...props} data={entity} variant={entity.variant as any} />
+          </WebsiteBuilderModuleWidget>
+        ) : null
+      }
     </WebsiteBuilderModuleWidget>
   );
 }

@@ -80,7 +80,6 @@ widget:
   required: [orderIndex]
   properties:
     caption: { $ref: "#/localized" }
-    placementId: { type: string, format: uuid }
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
     title: { $ref: "#/localized" }
     description:

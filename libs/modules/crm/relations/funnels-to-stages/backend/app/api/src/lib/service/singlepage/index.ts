@@ -1,3 +1,4 @@
+import type { Repository } from "../../repository";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
@@ -12,6 +13,24 @@ import { createService as createFunnel } from "@sps/crm/models/funnel/backend/ap
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  unlinkStages(ids: string[]) {
+    return (this.repository as Repository).unlinkStages(ids);
+  }
+  repositionStage(id: string, stageId: string, position: number) {
+    return (this.repository as Repository).repositionStage(
+      id,
+      stageId,
+      position,
+    );
+  }
+  linkStages(links: (typeof Table.$inferInsert)[]) {
+    return (this.repository as Repository).linkStages(links);
+  }
+
+  assignmentReferences(alias: string) {
+    return (this.repository as Repository).assignmentReferences(alias);
+  }
+
   private get funnel() {
     return createFunnel(this.appAssembly);
   }

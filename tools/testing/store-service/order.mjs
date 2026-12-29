@@ -225,3 +225,21 @@ export async function askForDetails(page, employeeName) {
     await source.first().getAttribute("href"),
   ].join("\n");
 }
+
+export async function orderOngoingChat(page, product, storeTitle) {
+  const purchase = page
+    .getByRole("article")
+    .filter({
+      has: page.getByRole("heading", { name: product.title, exact: true }),
+    })
+    .locator("#product-purchase");
+  await choose(page, purchase, "Магазин", storeTitle);
+  await purchase.getByText(/^Бессрочный диалог с ИИ/).waitFor();
+  await button(purchase, "Добавить в корзину").click();
+  const entry = purchase
+    .locator('li[id^="order-"]')
+    .filter({ hasText: product.title });
+  await button(entry, "Перейти в чат").click();
+  await page.waitForURL(threadPath);
+  await page.getByRole("textbox", { name: "Сообщение", exact: true }).waitFor();
+}

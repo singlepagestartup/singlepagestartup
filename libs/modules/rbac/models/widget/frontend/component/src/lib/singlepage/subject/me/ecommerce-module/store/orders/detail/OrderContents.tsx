@@ -3,14 +3,14 @@ import { FilePreview } from "@sps/ui-adapter";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { memo, useCallback, useId, useState } from "react";
 import Link from "next/link";
-import type { ICrmOrderContents } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreOrderContents } from "@sps/rbac/models/subject/sdk/model";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { storeProductHref } from "../../paths";
 import { localizedText } from "../../products/view-model";
 
 interface IProps {
-  order: ICrmOrderContents;
+  order: IStoreOrderContents;
   language: string;
   storeSlug: string;
   subjectId: string;
@@ -38,7 +38,7 @@ const statusLabels: Record<string, [string, string]> = {
   requires_reconciliation: ["Требует сверки", "Requires reconciliation"],
 };
 
-type TOrderFile = NonNullable<ICrmOrderContents["resultFiles"]>[number];
+type TOrderFile = NonNullable<IStoreOrderContents["resultFiles"]>[number];
 
 const mobileFilesPerRow = 2;
 const desktopFilesPerRow = 3;

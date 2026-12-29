@@ -3,25 +3,14 @@ import { injectFromBase, injectable } from "inversify";
 import {
   activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
   consistencyContext,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
-import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
-import { Table as OrderTransaction } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import {
-  and,
-  asc,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type {
   IOrderWork,
   TWorkFulfillmentState,
@@ -36,6 +25,15 @@ function storedWork(row: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  workOriginProjection(alias: string) {
+    return this.scopedProjection(alias, undefined, false, this.readScope, {
+      id: Table.id,
+      fulfillmentWork: Table.fulfillmentWork,
+    }) as unknown as IReadProjection<
+      Pick<typeof Table.$inferSelect, "id" | "fulfillmentWork">
+    >;
+  }
+
   async isEditable(id: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: id }],
@@ -72,7 +70,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return deleted;
   }
 
-  async promoteBankExchange(id: string) {
+  async promoteBankExchange(id: string, unconfirmed: ReturnType<typeof sql>) {
     const [order] = await this.db
       .update(Table)
       .set({ status: "paid", type: "history", variant: "currency-exchange" })
@@ -81,8 +79,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           activeRecord(Table),
           eq(Table.id, id),
           eq(Table.type, "quote"),
-          // A past confirmation prevents a second exchange even after archival.
-          sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${"bank-quote-confirmation"})`,
+          unconfirmed,
           sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
         ),
       )
@@ -149,39 +146,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .for("update");
-    if (row?.terms) {
-      await trackRepositoryRead(OrderTransaction, this.db, {
-        and: [{ column: "orderId", method: "eq", value: id }],
-      });
-      const [confirmation] = await this.db
-        .select({
-          receiptId: OrderTransaction.transactionId,
-          active: activeRecord(OrderTransaction),
-        })
-        .from(OrderTransaction)
-        .where(
-          and(
-            eq(OrderTransaction.orderId, id),
-            eq(OrderTransaction.variant, "bank-quote-confirmation"),
-          ),
-        );
-      if (confirmation && !confirmation.active) {
-        throw new Error("Conflict error. The bank quote was already confirmed");
-      }
-      return {
-        terms: { ...row.terms, id },
-        receiptId: confirmation?.receiptId ?? null,
-      };
-    }
-    return undefined;
+    return row?.terms ? { ...row.terms, id } : undefined;
   }
 
-  async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
-    await this.db.insert(OrderTransaction).values({
-      orderId: id,
-      transactionId: receiptId,
-      variant: "bank-quote-confirmation",
-    });
+  async markBankQuoteAccepted(id: string, duplicate: boolean) {
     await this.db
       .update(Table)
       .set({
@@ -264,47 +232,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       throw new Error("Not Found error. Order work does not exist");
     }
     return storedWork(row.work);
-  }
-
-  async missingPayments(limit: number) {
-    await this.trackRead();
-    await trackRepositoryRead(Invoice, this.db, {
-      and: [{ column: "status", method: "eq", value: "paid" }],
-    });
-    const paidServiceInvoice = this.db
-      .select({ id: Invoice.id })
-      .from(Invoice)
-      .where(
-        and(
-          activeRecord(Invoice),
-          eq(
-            Invoice.id,
-            sql`(${Table.fulfillmentWork}->'resultInvoice'->>'id')::uuid`,
-          ),
-          eq(Invoice.variant, "service-result"),
-          eq(Invoice.status, "paid"),
-        ),
-      );
-    return this.db
-      .select({ orderId: Table.id })
-      .from(Table)
-      .where(
-        and(
-          activeRecord(Table),
-          or(
-            eq(Table.status, "paid"),
-            and(
-              eq(Table.status, "canceled"),
-              sql`${Table.fulfillmentWork}->>'state' = 'canceled'`,
-              exists(paidServiceInvoice),
-            ),
-          ),
-          isNotNull(Table.fulfillmentWork),
-          sql`${Table.fulfillmentWork}->>'paid' is null`,
-        ),
-      )
-      .orderBy(asc(Table.updatedAt), asc(Table.id))
-      .limit(limit);
   }
 
   async undeliveredPayments(limit: number) {

@@ -32,40 +32,23 @@ const offerScopeSchema = scopeSchema.extend({
   offerId: z.uuid(),
 });
 
-export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
-  scopeSchema
+export const customerWorkScopeSchema = z.object({
+  storeId: z.uuid(),
+  taskId: z.uuid(),
+});
+export const customerWorkOfferScopeSchema = z.object({
+  storeId: z.uuid(),
+  offerId: z.uuid(),
+  productId: z.uuid(),
+});
+export const customerOrderDiscussionScopeSchema = z.object({
+  storeId: z.uuid(),
+  orderId: z.uuid(),
+});
+export const customerWorkInputs = {
+  askCustomerWork: offerScopeSchema.strict(),
+  addCustomerWork: offerScopeSchema
     .extend({
-      operation: z.literal("chat-checkout"),
-      taskId: z.uuid(),
-      input: z.discriminatedUnion("kind", [
-        z.object({ kind: z.literal("begin") }).strict(),
-        z
-          .object({
-            kind: z.literal("button"),
-            messageId: z.uuid(),
-            value: z.string().min(1).max(64),
-          })
-          .strict(),
-      ]),
-    })
-    .strict(),
-  offerScopeSchema.extend({ operation: z.literal("ask") }).strict(),
-  scopeSchema
-    .extend({
-      operation: z.literal("enter-order-discussion"),
-      orderId: z.uuid(),
-      taskId: z.uuid(),
-    })
-    .strict(),
-  offerScopeSchema
-    .extend({
-      operation: z.literal("open-cart-discussion"),
-      orderId: z.uuid(),
-    })
-    .strict(),
-  offerScopeSchema
-    .extend({
-      operation: z.literal("add"),
       consultationTaskId: z.uuid().optional(),
       selection: ecommerceOrderCreateSchema
         .omit({
@@ -76,30 +59,45 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
         .strict(),
     })
     .strict(),
-  scopeSchema
+  openCustomerCartDiscussion: offerScopeSchema
     .extend({
-      operation: z.literal("confirm-cart"),
+      orderId: z.uuid(),
+    })
+    .strict(),
+  enterCustomerOrderDiscussion: scopeSchema
+    .extend({
+      orderId: z.uuid(),
+      taskId: z.uuid(),
+    })
+    .strict(),
+  beginCustomerCheckout: scopeSchema.extend({ taskId: z.uuid() }).strict(),
+  answerCustomerCheckout: scopeSchema
+    .extend({
+      taskId: z.uuid(),
+      messageId: z.uuid(),
+      value: z.string().min(1).max(64),
+    })
+    .strict(),
+  confirmCustomerCart: scopeSchema
+    .extend({
       taskId: z.uuid(),
       proposalId: z.uuid(),
     })
     .strict(),
-  scopeSchema
+  sendCustomerWorkMessage: scopeSchema
     .extend({
-      operation: z.literal("message"),
       attachedProduct: attachedProductReferenceSchema.optional(),
       taskId: z.uuid(),
       text: z.string().trim().min(1).max(8000),
     })
     .strict(),
-  scopeSchema
+  requestCustomerHandoff: scopeSchema
     .extend({
-      operation: z.literal("handoff"),
       taskId: z.uuid(),
     })
     .strict(),
-  scopeSchema
+  approveCustomerBudget: scopeSchema
     .extend({
-      operation: z.literal("approve-budget"),
       walletId: z.uuid().optional(),
       taskId: z.uuid(),
       messageId: z.uuid().optional(),
@@ -111,35 +109,132 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
       priceKey: z.string().regex(/^[a-f0-9]{64}$/),
     })
     .strict(),
-  scopeSchema
+  rememberCustomerWork: scopeSchema
     .extend({
-      operation: z.literal("remember"),
       taskId: z.uuid(),
-      sourceId: z.uuid().optional(),
       text: z.string().trim().min(1).max(2000),
     })
     .strict(),
-  scopeSchema
+  forgetCustomerWork: scopeSchema
     .extend({
-      operation: z.literal("forget"),
       taskId: z.uuid(),
       sourceId: z.uuid(),
     })
     .strict(),
-]);
+  updateCustomerWorkNote: scopeSchema
+    .extend({
+      taskId: z.uuid(),
+      sourceId: z.uuid(),
+      text: z.string().trim().min(1).max(2000),
+    })
+    .strict(),
+} as const;
+export interface ICustomerWorkInputs {
+  askCustomerWork: z.input<typeof customerWorkInputs.askCustomerWork>;
+  addCustomerWork: z.input<typeof customerWorkInputs.addCustomerWork>;
+  openCustomerCartDiscussion: z.input<
+    typeof customerWorkInputs.openCustomerCartDiscussion
+  >;
+  enterCustomerOrderDiscussion: z.input<
+    typeof customerWorkInputs.enterCustomerOrderDiscussion
+  >;
+  beginCustomerCheckout: z.input<
+    typeof customerWorkInputs.beginCustomerCheckout
+  >;
+  answerCustomerCheckout: z.input<
+    typeof customerWorkInputs.answerCustomerCheckout
+  >;
+  confirmCustomerCart: z.input<typeof customerWorkInputs.confirmCustomerCart>;
+  sendCustomerWorkMessage: z.input<
+    typeof customerWorkInputs.sendCustomerWorkMessage
+  >;
+  requestCustomerHandoff: z.input<
+    typeof customerWorkInputs.requestCustomerHandoff
+  >;
+  approveCustomerBudget: z.input<
+    typeof customerWorkInputs.approveCustomerBudget
+  >;
+  rememberCustomerWork: z.input<typeof customerWorkInputs.rememberCustomerWork>;
+  forgetCustomerWork: z.input<typeof customerWorkInputs.forgetCustomerWork>;
+  updateCustomerWorkNote: z.input<
+    typeof customerWorkInputs.updateCustomerWorkNote
+  >;
+}
 
-export const customerWorkScopeSchema = z.object({
-  storeId: z.uuid(),
-  taskId: z.uuid(),
-});
-export const customerWorkOfferScopeSchema = customerWorkScopeSchema
-  .pick({ storeId: true })
-  .extend({
-    offerId: z.uuid(),
-    productId: z.uuid(),
-  });
+export const customerWorkPaths = {
+  customerWorkAvailability: (input: ICustomerWorkOfferScope) =>
+    `products/${encodeURIComponent(input.productId)}/offers/${encodeURIComponent(input.offerId)}/availability`,
+  customerWorkForOrder: (
+    input: z.input<typeof customerOrderDiscussionScopeSchema>,
+  ) => `orders/${encodeURIComponent(input.orderId)}/discussion`,
+  customerWork: (input: ICustomerWorkScope) =>
+    `tasks/${encodeURIComponent(input.taskId)}`,
+  askCustomerWork: (input: ICustomerWorkInputs["askCustomerWork"]) =>
+    `products/${encodeURIComponent(input.productId)}/offers/${encodeURIComponent(input.offerId)}/questions`,
+  addCustomerWork: (input: ICustomerWorkInputs["addCustomerWork"]) =>
+    `products/${encodeURIComponent(input.productId)}/offers/${encodeURIComponent(input.offerId)}/cart`,
+  openCustomerCartDiscussion: (
+    input: ICustomerWorkInputs["openCustomerCartDiscussion"],
+  ) =>
+    `orders/${encodeURIComponent(input.orderId)}/products/${encodeURIComponent(input.productId)}/offers/${encodeURIComponent(input.offerId)}/discussion`,
+  enterCustomerOrderDiscussion: (
+    input: ICustomerWorkInputs["enterCustomerOrderDiscussion"],
+  ) =>
+    `orders/${encodeURIComponent(input.orderId)}/tasks/${encodeURIComponent(input.taskId)}/discussion`,
+  beginCustomerCheckout: (
+    input: ICustomerWorkInputs["beginCustomerCheckout"],
+  ) => `tasks/${encodeURIComponent(input.taskId)}/checkout`,
+  answerCustomerCheckout: (
+    input: ICustomerWorkInputs["answerCustomerCheckout"],
+  ) =>
+    `tasks/${encodeURIComponent(input.taskId)}/messages/${encodeURIComponent(input.messageId)}/checkout`,
+  confirmCustomerCart: (input: ICustomerWorkInputs["confirmCustomerCart"]) =>
+    `tasks/${encodeURIComponent(input.taskId)}/proposals/${encodeURIComponent(input.proposalId)}/confirmation`,
+  sendCustomerWorkMessage: (
+    input: ICustomerWorkInputs["sendCustomerWorkMessage"],
+  ) => `tasks/${encodeURIComponent(input.taskId)}/messages`,
+  requestCustomerHandoff: (
+    input: ICustomerWorkInputs["requestCustomerHandoff"],
+  ) => `tasks/${encodeURIComponent(input.taskId)}/handoff`,
+  approveCustomerBudget: (
+    input: ICustomerWorkInputs["approveCustomerBudget"],
+  ) => `tasks/${encodeURIComponent(input.taskId)}/budget-approvals`,
+  rememberCustomerWork: (input: ICustomerWorkInputs["rememberCustomerWork"]) =>
+    `tasks/${encodeURIComponent(input.taskId)}/notes`,
+  forgetCustomerWork: (input: ICustomerWorkInputs["forgetCustomerWork"]) =>
+    `tasks/${encodeURIComponent(input.taskId)}/notes/${encodeURIComponent(input.sourceId)}`,
+  updateCustomerWorkNote: (
+    input: ICustomerWorkInputs["updateCustomerWorkNote"],
+  ) =>
+    `tasks/${encodeURIComponent(input.taskId)}/notes/${encodeURIComponent(input.sourceId)}`,
+};
 
-export type TCustomerWorkCommand = z.infer<typeof customerWorkCommandSchema>;
+export type TCustomerWorkCommand =
+  | (ICustomerWorkInputs["askCustomerWork"] & { operation: "ask" })
+  | (ICustomerWorkInputs["addCustomerWork"] & { operation: "add" })
+  | (ICustomerWorkInputs["openCustomerCartDiscussion"] & {
+      operation: "open-cart-discussion";
+    })
+  | (ICustomerWorkInputs["enterCustomerOrderDiscussion"] & {
+      operation: "enter-order-discussion";
+    })
+  | (ICustomerWorkInputs["beginCustomerCheckout"] & {
+      operation: "chat-checkout";
+      input:
+        | { kind: "begin" }
+        | { kind: "button"; messageId: string; value: string };
+    })
+  | (ICustomerWorkInputs["confirmCustomerCart"] & { operation: "confirm-cart" })
+  | (ICustomerWorkInputs["sendCustomerWorkMessage"] & { operation: "message" })
+  | (ICustomerWorkInputs["requestCustomerHandoff"] & { operation: "handoff" })
+  | (ICustomerWorkInputs["approveCustomerBudget"] & {
+      operation: "approve-budget";
+    })
+  | (ICustomerWorkInputs["rememberCustomerWork"] & {
+      operation: "remember";
+      sourceId?: string;
+    })
+  | (ICustomerWorkInputs["forgetCustomerWork"] & { operation: "forget" });
 export interface ICustomerWorkScope extends z.infer<
   typeof customerWorkScopeSchema
 > {}
@@ -151,6 +246,7 @@ export interface ICustomerWorkOfferAvailability {
   order: boolean;
   workPaymentMode?: "metered" | "fixed-result";
   workMetered?: boolean;
+  ongoingChat?: true;
   workFundingRequired?: boolean;
   workAgentUnavailable?: boolean;
   workTariff?: ICustomerWorkTariff;
@@ -326,6 +422,7 @@ export interface ICustomerWorkView {
     title: string;
     stageId?: string;
     stageTitle: string;
+    ongoingChat?: true;
     checkoutPromptId?: string;
     checkoutCurrencyId?: string;
     orderStep?: "ecommerce-module-order-payment" | "order-file-delivery";

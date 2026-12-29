@@ -271,11 +271,19 @@ export function deletePublication(
   );
 }
 
-export function savePublicationWidget(
-  props: Parameters<typeof api.savePublicationWidget>[0],
+export function createPublicationWidget(
+  props: Parameters<typeof api.createPublicationWidget>[0],
 ) {
   return changeArticle(props, () =>
-    api.savePublicationWidget({ ...props, ...options() }),
+    api.createPublicationWidget({ ...props, ...options() }),
+  );
+}
+
+export function updatePublicationWidget(
+  props: Parameters<typeof api.updatePublicationWidget>[0],
+) {
+  return changeArticle(props, () =>
+    api.updatePublicationWidget({ ...props, ...options() }),
   );
 }
 

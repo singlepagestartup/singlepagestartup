@@ -10,6 +10,7 @@ import type { Service as RelationService } from "@sps/social/relations/profiles-
 import { selectProfileAvatarRelation } from "@sps/social/relations/profiles-to-file-storage-module-files/sdk/model";
 
 export interface IConstructorProps {
+  assertOwner?: (profileId: string) => Promise<void>;
   file: Pick<FileService, "find" | "findById" | "createUpload">;
   profile: Pick<
     ProfileService,
@@ -89,6 +90,7 @@ export class Service {
     const claim = await this.props.profile.withAvatarLock(
       profileId,
       async () => {
+        await this.props.assertOwner?.(profileId);
         const selection = await this.selection(profileId);
         if (scope) {
           const [existing] = await this.props.action.find({
@@ -186,6 +188,7 @@ export class Service {
     }
 
     return this.props.profile.withAvatarLock(profileId, async () => {
+      await this.props.assertOwner?.(profileId);
       const selection = await this.selection(profileId);
       if (claim.actionId) {
         const action = await this.props.action.findById({ id: claim.actionId });

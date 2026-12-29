@@ -63,8 +63,9 @@ export function ProductRelations({
   onPendingChange,
 }: IProps) {
   const ru = language === "ru";
-  const update = subjectApi.storeProducts.useUpdate();
-  const upload = subjectApi.storeProducts.useUploadImage();
+  const update = subjectApi.ecommerceModuleStoreFindByIdProductFindByIdUpdate();
+  const upload =
+    subjectApi.ecommerceModuleStoreFindByIdProductFindByIdImageCreate();
   const busy = useRef(false);
   const [pendingKey, setPendingKey] = useState<string>();
   const [refreshRevision, setRefreshRevision] = useState(0);
@@ -135,14 +136,24 @@ export function ProductRelations({
   const onAction = useCallback(
     (relation: TAction) =>
       write("id" in relation ? relation.id : relation.kind, () =>
-        mutate({ id: subjectId, storeId, productId, data: { relation } }),
+        mutate({
+          id: subjectId,
+          ecommerceModuleStoreId: storeId,
+          ecommerceModuleProductId: productId,
+          data: { relation },
+        }),
       ),
     [mutate, productId, storeId, subjectId, write],
   );
   const onUpload = useCallback(
     (file: File) =>
       write("upload", () =>
-        uploadImage({ id: subjectId, storeId, productId, file }),
+        uploadImage({
+          id: subjectId,
+          ecommerceModuleStoreId: storeId,
+          ecommerceModuleProductId: productId,
+          file,
+        }),
       ),
     [productId, storeId, subjectId, uploadImage, write],
   );

@@ -1,12 +1,15 @@
 import { expect } from "bun:test";
 import { button, submitLogin, visit } from "../authentication/session.mjs";
+import {
+  relationOpenRecord,
+  relationOpenTab,
+  relationTabs,
+} from "./relations-steps.mjs";
 
 const adminPages = "/ru/admin/host/page";
 const createPublicRead = "Создать публичное GET-разрешение";
 const pageForm =
   '[data-module="host"][data-model="page"][data-variant="admin-v2-form"]';
-const pageRow =
-  '[data-module="host"][data-model="page"][data-variant="admin-v2-table-row"]';
 const productWidget = {
   id: "54446c64-94e5-4972-b634-c6bb9cf73873",
   option: "Untitled | EC | Product | Overview | default",
@@ -40,18 +43,6 @@ async function createRecord(page, form, collection) {
   return data;
 }
 
-async function openSavedPage(page, id) {
-  await page.getByPlaceholder("Search entities...").fill(id);
-  const row = page.locator(pageRow).filter({ hasText: id });
-  await button(row, "Edit").click();
-  const form = page.locator(pageForm);
-  await form
-    .getByRole("heading", { name: "Update Page", exact: true })
-    .waitFor();
-  await form.getByText(id, { exact: true }).waitFor();
-  return form;
-}
-
 export async function createHostProductPage(page, { slug, title }) {
   const url = `/${slug}/[ecommerce.products.slug]`;
   if (new URL(page.url()).pathname !== adminPages)
@@ -68,7 +59,7 @@ export async function createHostProductPage(page, { slug, title }) {
     .locator('xpath=ancestor::*[@role="dialog"]')
     .getByRole("button", { name: "Close", exact: true })
     .click();
-  const savedForm = await openSavedPage(page, created.id);
+  const savedForm = await relationOpenRecord(page, "host", "page", created.id);
   expect(await savedForm.getByLabel("Url", { exact: true }).inputValue()).toBe(
     url,
   );
@@ -80,10 +71,10 @@ async function attachPageRelation(
   record,
   { target, tab, entity, orderIndex },
 ) {
-  const form = page.locator(pageForm);
-  await form.getByRole("tab", { name: /^Relations/ }).click();
-  await form.getByRole("tab", { name: tab, exact: true }).click();
-  await button(form, "Add new").click();
+  const form = await relationOpenRecord(page, "host", "page", record.id);
+  await relationTabs(form);
+  const { panel } = await relationOpenTab(page, form, tab);
+  await button(panel, "Add new").click();
   const collection = `pages-to-${entity}s`;
   const placement = page.locator(
     `[data-module="host"][data-relation="${collection}"][data-variant="admin-v2-form"]`,

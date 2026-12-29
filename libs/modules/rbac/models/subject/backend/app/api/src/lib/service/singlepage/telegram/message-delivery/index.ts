@@ -119,7 +119,7 @@ export class TelegramMessageDelivery {
     const target = await this.destination(chatId, threadId);
     if (!target) return;
     if (
-      await this.subject.modules.social.chatsToCrmModuleTasks.forThread(
+      await this.subject.modules.social.threadsToCrmModuleTasks.forThread(
         threadId,
         chatId,
       )

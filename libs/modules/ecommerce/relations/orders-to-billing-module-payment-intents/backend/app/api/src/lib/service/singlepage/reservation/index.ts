@@ -1,6 +1,6 @@
 import type { IPurchaseSnapshot } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import type { Service as PaymentRelationService } from "../index";
-import type { Repository } from "../../../repository";
+
 import { isDeepStrictEqual } from "node:util";
 
 export interface IReservationLine {
@@ -13,7 +13,7 @@ export interface IReservationLine {
 }
 
 interface IConstructorProps {
-  repository: Repository;
+  lockOffers: PaymentRelationService["lockOffers"];
   service: Pick<
     PaymentRelationService,
     | "findSelection"
@@ -32,9 +32,9 @@ export class Service {
   constructor(private readonly dependencies: IConstructorProps) {}
 
   async reserve(props: { paymentIntentId: string; lines: IReservationLine[] }) {
-    const { repository, service } = this.dependencies;
+    const { lockOffers, service } = this.dependencies;
     const offerIds = props.lines.map((line) => line.offerId);
-    await repository.lockOffers({ offerIds });
+    await lockOffers({ offerIds });
     const existing = await service.findSelection({
       params: {
         filters: {
@@ -140,7 +140,7 @@ export class Service {
     paymentIntentIds: string[];
     requiresReconciliation?: boolean;
   }): Promise<{ reconciliationPaymentIntentIds: string[] }> {
-    const { repository, service } = this.dependencies;
+    const { lockOffers, service } = this.dependencies;
     const rows = await service.findSelection({
       params: {
         filters: {
@@ -164,7 +164,7 @@ export class Service {
     if (!reservations.length) {
       return { reconciliationPaymentIntentIds: [] };
     }
-    await repository.lockOffers({
+    await lockOffers({
       offerIds: reservations.map((row) => row.offerId!),
     });
     const current = await service.findSelection({
@@ -246,7 +246,7 @@ export class Service {
   }
 
   async release(props: { paymentIntentIds: string[] }) {
-    const { repository, service } = this.dependencies;
+    const { lockOffers, service } = this.dependencies;
     const rows = await service.findSelection({
       params: {
         filters: {
@@ -261,7 +261,7 @@ export class Service {
         },
       },
     });
-    await repository.lockOffers({
+    await lockOffers({
       offerIds: rows.flatMap((row) => row.offerId ?? []),
     });
     for (const row of rows) {

@@ -70,7 +70,11 @@ interface ISubmission {
   metadata?: IPublicationUpdateInput;
   publishAfterSave?: boolean;
   detail: IPublicationDetail | null;
-  widgets: { draftId: string; data: IPublicationWidgetInput }[];
+  widgets: {
+    draftId: string;
+    placementId?: string;
+    data: IPublicationWidgetInput;
+  }[];
   orderedDraftIds: string[];
   placementIds: Map<string, string>;
   finalRequest?: IPublicationUpdateInput;
@@ -143,7 +147,7 @@ function nextPosition(occupied: Set<number>) {
   return index;
 }
 
-function hasSectionContent(widget: IPublicationWidgetInput) {
+function hasSectionContent(widget: ISectionDraft) {
   return (
     Boolean(widget.placementId) ||
     Boolean(widget.material) ||
@@ -924,7 +928,6 @@ function Editor({
           savedWidget &&
           samePublicationMaterial(savedWidget.material, widget.material);
         const parsed = publicationWidgetSchema.safeParse({
-          placementId: widget.placementId,
           orderIndex: widget.orderIndex,
           title: widget.title,
           ...(widget.fileKind === "photo" &&
@@ -974,7 +977,11 @@ function Editor({
           );
           return;
         }
-        modified.push({ draftId: widget.draftId, data: parsed.data });
+        modified.push({
+          draftId: widget.draftId,
+          placementId: widget.placementId,
+          data: parsed.data,
+        });
       }
     }
     // Keep an existing draft private until every pending upload and block is saved.
@@ -1067,17 +1074,18 @@ function Editor({
         setDetail(updated);
         setFiles((current) => current.filter((entry) => entry.id !== id));
       }
-      for (const { draftId, data: widget } of submission.widgets.slice()) {
-        const updated = await subjectApi.savePublicationWidget({
-          ...scope,
-          articleId,
-          data: widget,
-        });
-        const placement = updated.privateWidgets.find(
-          ({ placementId, orderIndex }) =>
-            widget.placementId
-              ? placementId === widget.placementId
-              : orderIndex === widget.orderIndex,
+      for (const { draftId, placementId, data } of submission.widgets.slice()) {
+        const request = { ...scope, articleId, data };
+        const updated = placementId
+          ? await subjectApi.updatePublicationWidget({
+              ...request,
+              placementId,
+            })
+          : await subjectApi.createPublicationWidget(request);
+        const placement = updated.privateWidgets.find((entry) =>
+          placementId
+            ? entry.placementId === placementId
+            : entry.orderIndex === data.orderIndex,
         );
         if (!placement)
           throw new Error("Missing section in publication save response");
@@ -1216,7 +1224,8 @@ function Editor({
 
   return (
     <form
-      className="grid min-w-0 grid-cols-1 items-start gap-8 pb-20 lg:grid-cols-[minmax(0,1fr)_19.2rem] lg:gap-10"
+      data-slot="content-with-sidebar"
+      className="grid min-w-0 grid-cols-1 items-start pb-20 max-lg:gap-8 lg:col-span-full lg:row-span-full lg:grid-cols-subgrid lg:grid-rows-subgrid"
       data-module="blog"
       data-model={detail ? "article" : undefined}
       data-id={detail?.id}
@@ -1315,7 +1324,7 @@ function Editor({
         }
       />
 
-      <div className="mx-auto w-full min-w-0 max-w-[54rem] lg:col-start-1 lg:row-start-1 lg:mx-0">
+      <div className="mx-auto w-full min-w-0 max-w-[54rem] lg:col-start-1 lg:row-start-2 lg:mx-0">
         <div className="mb-3">
           <LanguageSwitch
             language={language}

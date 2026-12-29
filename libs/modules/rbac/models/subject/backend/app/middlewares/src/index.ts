@@ -39,4 +39,18 @@ export {
 } from "./lib/request-rate-limit";
 export { Middleware as RequestPasswordAttempts } from "./lib/request-password-attempts";
 export { Middleware as RequestSignedInSubject } from "./lib/request-signed-in-subject";
+export { Middleware as RequestStorefrontStore } from "./lib/request-storefront-store";
+export { Middleware as RequestStorefrontResource } from "./lib/request-storefront-resource";
+export { Middleware as RequestProviderResource } from "./lib/request-provider-resource";
+export { Middleware as RequestCatalogResource } from "./lib/request-catalog-resource";
 export { Middleware as RequestCustomerWorkChat } from "./lib/request-customer-work-chat";
+
+export { Middleware as RequestWalletResource } from "./lib/request-wallet-resource";
+
+export { Middleware as RequestPublicationProfile } from "./lib/request-publication-profile";
+export { Middleware as RequestPublicationArticle } from "./lib/request-publication-article";
+export { Middleware as RequestPublicationWidget } from "./lib/request-publication-widget";
+
+export { Middleware as RequestStoreResource } from "./lib/request-store-resource";
+
+export { Middleware as RequestCustomerWorkResource } from "./lib/request-customer-work-resource";

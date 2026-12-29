@@ -365,7 +365,6 @@ describe("Given: rbac social skill transcript run", () => {
     async (actor) => {
       const service = createService({ profilesToSkills: [] });
       if (actor === "admin") {
-        service.modules.social.profilesToChats.find.mockResolvedValue([]);
         service.socialModuleChatLifecycleIsSubjectAdmin.mockResolvedValue(true);
       }
       const handler = new Handler(service);

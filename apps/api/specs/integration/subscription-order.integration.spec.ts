@@ -219,7 +219,7 @@ async function fixture() {
         ...(body && !form && { "Content-Type": "application/json" }),
       },
       method: body ? "POST" : "GET",
-      body: form ? body : body && JSON.stringify({ data: body }),
+      body: form ? body : body && JSON.stringify(body),
     });
   }
   const orderPath = `/ecommerce-module/orders`;
@@ -293,24 +293,18 @@ it("cancels a paid dummy renewal without changing the paid period or creating an
     await service.modules.ecommerce.ordersToProducts.createSelection({
       data: { orderId: next.id, productId: product.id, quantity: 1 },
     });
-    const cancel = {
-      operation: "cancelSubscriptionRenewal",
-      orderId: order.id,
-    };
-    const walletPath = "/billing-module/accounts";
+    const walletPath = `/ecommerce-module/orders/${order.id}/subscription-renewal/cancel`;
     const [before] = await responseData(await request(buyer, detailPath));
     expect(before).toMatchObject({
       id: order.id,
       purchaseDetails: { canCancelSubscriptionRenewal: true },
     });
     expect(await responseData(await request(stranger, detailPath))).toEqual([]);
-    await responseData(await request(stranger, walletPath, cancel), 403);
-    expect(
-      await responseData(await request(buyer, walletPath, cancel)),
-    ).toEqual({
+    await responseData(await request(stranger, walletPath, {}), 403);
+    expect(await responseData(await request(buyer, walletPath, {}))).toEqual({
       orderId: order.id,
     });
-    await responseData(await request(buyer, walletPath, cancel));
+    await responseData(await request(buyer, walletPath, {}));
     const [after] = await responseData(await request(buyer, detailPath));
     expect(after).toMatchObject({
       id: order.id,
@@ -455,13 +449,8 @@ it("opens one private support thread for the buyer and seller of a paid order", 
         profileId: seller.profileId,
       }),
     ).rejects.toThrow("Order support is unavailable");
-    const cancel = {
-      operation: "cancelSubscriptionRenewal",
-      orderId: order.id,
-    };
-    await responseData(
-      await request(buyer, "/billing-module/accounts", cancel),
-    );
+    const walletPath = `/ecommerce-module/orders/${order.id}/subscription-renewal/cancel`;
+    await responseData(await request(buyer, walletPath, {}));
     const [canceled] = await responseData(await request(buyer, detailPath));
     expect(canceled.customerDetails.discussion).toEqual(discussion);
     expect(await read(seller)).toEqual(

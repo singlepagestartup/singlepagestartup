@@ -1,0 +1,10 @@
+{
+  "id": "2eb1a3a9-98c9-4da0-991f-8f0c889fd6bc",
+  "createdAt": "2026-12-28T00:22:12.751Z",
+  "updatedAt": "2026-12-28T00:22:12.751Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/agents/[agentSubjectId]/provider-connections/[rbac.subjects-to-identities.id]",
+  "deletedAt": null
+}

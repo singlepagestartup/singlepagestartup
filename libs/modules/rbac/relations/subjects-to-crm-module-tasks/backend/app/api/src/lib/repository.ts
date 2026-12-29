@@ -1,12 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import {
-  activeRecord,
-  DatabaseRepository,
-  trackLinkedIds,
-} from "@sps/shared-backend-api";
+import { activeRecord, DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
-import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { type SQL, and, eq, inArray, or, sql } from "drizzle-orm";
 
 type ParticipantRole = "customer" | "active" | "opened-by";
@@ -14,33 +9,6 @@ type ParticipantRole = "customer" | "active" | "opened-by";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async participants(taskIds: string[]) {
-    if (!taskIds.length) {
-      return [];
-    }
-    await this.trackRead({
-      and: [{ column: "crmModuleTaskId", method: "inArray", value: taskIds }],
-    });
-    const scope = and(
-      activeRecord(Table),
-      inArray(Table.crmModuleTaskId, taskIds),
-    );
-    await trackLinkedIds(this.db, Table, Table.subjectId, scope, Subject);
-    return this.db
-      .select({
-        subjectVariant: Subject.variant,
-        taskId: Table.crmModuleTaskId,
-        subjectId: Table.subjectId,
-        role: Table.variant,
-      })
-      .from(Table)
-      .innerJoin(
-        Subject,
-        and(activeRecord(Subject), eq(Subject.id, Table.subjectId)),
-      )
-      .where(scope);
-  }
-
   async taskIds(filter: { customerId?: string; assigneeId?: string }) {
     const conditions: (SQL | undefined)[] = [];
     const subjectIds: string[] = [];

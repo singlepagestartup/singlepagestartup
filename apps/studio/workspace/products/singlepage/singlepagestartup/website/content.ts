@@ -405,7 +405,6 @@ export const websiteContent: ICodeFrameworkWebsiteContent = {
     "navigation-code": "Получить код",
     "navigation-included": "Посмотреть модули",
     "navigation-blog": "Блог",
-    "navigation-tokens": "Пополнить счёт",
     "navigation-sign-in": "Войти",
     "navigation-profile": "Мой профиль",
     "navigation-menu": "Открыть меню",

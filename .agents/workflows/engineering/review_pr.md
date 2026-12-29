@@ -325,6 +325,40 @@ Inspect other imports and loaded variables manually. Run
 `npm run check:sdk-imports` to audit all tracked sources and report existing
 findings outside the change separately.
 
+### Independent section reads
+
+Apply [management by relationship and reading by audience](../../contracts/engineering/testing.md#management-by-relationship-reading-by-audience)
+and [independent section reads](../../contracts/engineering/frontend-components.md#independent-section-reads).
+For each section record the reader, SDK operation, HTTP method and path,
+returned fields, authorized audience and query key. Trace a management
+write through Subject to its route Permission, current relationship and
+child membership. Check the actual audience of each read, including
+counts, relation rows and paid records. A successful route check alone
+does not prove ownership.
+
+When methods share a path, exercise each HTTP verb with its own grant
+and with only the other verb's grant. Check HEAD against GET. Register
+route middleware on its method and verify the whole chain after the
+change. A handler can lose a required guard if it previously relied on
+middleware registered for a different method.
+
+Exercise a 403 and a transient failure on one source while its siblings
+succeed. Check the values, section link, local retry, a change of object
+during loading and a second session with warm data after a write,
+revocation and restoration. Verify a retry requests only the failed source.
+Compare request counts for one and ten rows. If several sections depend
+on one response, document why they share an audience and must fail together.
+
+Run `npm run check:sdk-reads` and inspect each file and line it reports.
+This diagnostic flags literal single-ID collection reads and IDs nested
+in query or body fields for named path segments. Review dynamic calls,
+aliases and the actual outgoing URL manually. A relation lookup by a
+foreign key is a collection read. Before replacing a filtered collection
+read with a direct ID lookup, verify that the effective service applies
+the same record scope. Test the returned fields after revoking access to
+one record while leaving the route available. Keep tests focused on
+observed behavior.
+
 ### Client and server SDK execution
 
 Check [operation names and ownership](../../contracts/engineering/backend-code-style.md#operation-names-and-ownership).
@@ -460,6 +494,96 @@ scoped exception. An unanswered evidence question remains open. Passing tests,
 an import scan or a reply in the review thread do not resolve a verified
 architectural finding.
 
+### Management by relationship, reading by audience
+
+Apply [Управление по принадлежности, чтение по аудитории](../../contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience)
+to **every changed reader and action**, including callers, exports, previews,
+jobs and custom Startup implementations. Record the actor, method, path,
+effective Permission and role links, required stored relations, released
+fields or side effects, and cache scope. Trace a denial as well as a success.
+Mark confirmed violations **Changes requested**. State which actor can read
+or change which record, or which public reader loses caching. Request missing
+behavioral evidence when a required boundary remains unverified.
+
+- **Public reads.** Follow the model or relation SDK to its direct API and
+  global Permission. Reject a login requirement, Subject proxy or blanket
+  `no-store` added for public content. Inspect guest HTML, metadata, counts,
+  populated results and file URLs. A public article must not contain paid text.
+- **Audience.** Compare exact record grants with wider templates, archived
+  assignments and installed seed data. Test the placement, widget, nested
+  relation and bytes independently. A reader who bought a subscription can
+  read the selected block but cannot edit it or another author's publication.
+  Warm the guest and signed-in caches, revoke and verify after revalidation.
+- **Management.** Require the current relationship to the actual parent.
+  Reject a branch that treats a read Permission, a product role, a creator ID,
+  an admin flag or a supplied foreign key as the management relationship.
+  Confirm the caller cannot move the same product to a second store by adding
+  a SKU, even if they own both stores. Test a second SKU in the original store.
+- **Participation.** Trace [the paid service example](../../../libs/modules/rbac/README.md#paid-service-example)
+  from checkout to delivery. Try exchanging the thread, stage, message and
+  artifact IDs between orders. Check that the buyer cannot edit a funnel, a
+  previous assignee cannot submit the next stage and a second buyer cannot read
+  the first buyer's messages or files. Verify a legitimate reply and download.
+- **Independent operations.** Check actual HTTP verbs, SDK methods, route
+  middleware, effective services and overrides. Two URLs that still dispatch
+  arbitrary commands by body have the same defect as one URL. After a denied
+  write verify the record, events, billing and grants are unchanged.
+
+### Subject action routes
+
+Apply [One action, one route, one Permission](../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+to new or changed user actions. For each action trace the SDK request,
+mounted method and path, effective Permission and role links, route
+middleware, handler and service selected after Startup overrides.
+
+- Trace the SDK name from the parent to the requested child. Check
+  [operation names](../../contracts/engineering/backend-code-style.md#operation-names-and-ownership)
+  against the HTTP path and result. For example, `ecommerceModuleStoreFindByIdOrderFind`
+  requires a store ID and returns a page. Its `OrderFindById` counterpart
+  also requires the order ID and returns a single order. Flag UI group
+  names that hide the owning module, path IDs accepted only as filters, or
+  a second ID that can override the path. Exercise two stores managed by the
+  same Subject to distinguish a wrong parent from a missing membership.
+- Check that each write imports its own schema and declares its input and
+  result. Flag a shared command map when adding a write for one resource
+  requires editing the registry for unrelated domains.
+- Compare the new route with an existing action in its model. For Subject
+  use `OrderPaymentCheck` as a reference. Follow the [action structure](../../contracts/engineering/backend-code-style.md#follow-the-existing-action-structure)
+  through the individual Singlepage and Startup handler and service files.
+  Request changes for a second dispatch convention, a grouped override file,
+  or extra authorization checks without a business requirement. Distinguish
+  duplicate middleware from a necessary recheck under a write lock.
+- Distinguish [ownership and purchased access](../../contracts/engineering/backend-code-style.md#ownership-and-purchased-access).
+  For store management trace the signed-in Subject, the active `owner` link
+  and the link to the requested child. Check a second owner, a former creator,
+  a foreign store and a store with no owners. Flag generated management roles,
+  per-child grants or access that survives through a creator link. For
+  subscriptions trace the purchased
+  role and its read permissions and verify that editing still requires ownership.
+- Follow a denied request into the rendered section. Reject new API flags,
+  action lists and extra queries whose purpose is to hide frontend controls.
+  Confirm the error is visible and stale denied data disappears. Keep the
+  section and unrelated successful results available.
+- Request changes if separately grantable actions share a command endpoint,
+  including a body-selected method, entity or operation, or if a client
+  gains raw CRUD access to perform a scoped action. Name two actions the
+  project cannot grant independently. Check old endpoints after migration.
+- Verify the caller against the path and each stored relationship in order.
+  Flag missing checks and handlers that trust a supplied parent or child ID.
+  Confirm a private template has the intended role links after seed and on
+  upgrade. A Permission without role links is public.
+- Block an access class or dispatcher that forces a project to copy other
+  checks or actions to change one. Trace a single override through the
+  effective entrypoint and verify a sibling still inherits Singlepage.
+  Distinct route names calling the same command switch do not satisfy this rule.
+- Require [behavioral evidence](../../contracts/engineering/testing.md#subject-action-permissions)
+  for independent permissions, cross-parent denial and revocation where
+  applicable. Reusing the same policy inside a transaction protects a write
+  against a concurrent change. Check that the policy has one implementation.
+
+Report a confirmed violation as **Changes requested** with the affected route,
+caller and evidence. Keep unrelated legacy routes outside the verdict.
+
 ### Service boundaries and grants
 
 - Trace cross-model operations through the effective services, including
@@ -468,8 +592,8 @@ architectural finding.
   even if both entities belong to the same module.
 - Check every fixed variant key is a literal string and each SDK registry
   is an array of strings. Keep business variants out of shared helpers.
-- Require stored Subject assignments and live Role and Permission links
-  for protected access. Verify a renamed role still works and a matching
+- For role-based access, require stored Subject assignments and live
+  Role and Permission links. Verify a renamed role still works and a matching
   slug or file variant alone gives no access.
 - When a public response depends on related records, exercise it as a guest
   for both a newly created record and a restored one. Check each required
@@ -524,14 +648,23 @@ by the API: it has no outer HTTP middleware by default.
 1. **Read identity and access.** Trace authorization before a response-cache
    hit. The consistency cache partitions full URL/params, host, credentials,
    locale/representation and epoch, then checks PostgreSQL generations.
-   Redis is disposable. The legacy HTTP cache remains identity-blind and needs
-   private-route exclusions or `Cache-Control: no-store`. A fetch `cache`
-   option alone does not bypass an API cache.
+   Keep the default SDK and API cache policies. Require a concrete reason
+   for every new exception or forced `no-store`. Warm the read, change a role
+   or ownership link, and verify the result after revalidation in two sessions.
+   A brief stale display during revalidation is acceptable. A cross-user
+   response, stale data after revalidation or a write authorized by an old
+   view is a defect. Respect inherited private-response headers.
 2. **Capture and read coverage.** Check the generated catalog and deployed row
    and TRUNCATE triggers for each changed Table, including cascades, direct SQL,
    CLI and jobs. Reads record candidate scopes before SQL, including empty
-   relations, count and top-K candidates. Custom SQL calls `trackRepositoryRead`
-   for every source Table; run `node tools/dev/audit-consistency-reads.mjs`.
+   relations, count and top-K candidates. Run
+   `node tools/dev/audit-consistency-reads.mjs`. Trace each foreign read to
+   the effective service that owns it. A repository can register an endpoint
+   but must query and write only its own records. Check template SQL and
+   indirect imports manually. Register dependencies for each projection with
+   `await source.track(...)` or use the owning repository's tracker before
+   reading. Exercise a narrower Startup scope, archive and restore, and a
+   competing write where the operation uses row locks.
    Unsupported predicates widen to collection generations. Missing coverage or
    descriptors exclude an answer from the new cache. Effective service calls
    use the shared transaction scope; domain publisher setters and another

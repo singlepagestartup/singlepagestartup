@@ -1,3 +1,5 @@
+import { purgeChannelFixture } from "../../../../../../../../../../../../../tools/testing/channel-fixture";
+import { createService as createChannel } from "../../../bootstrap";
 import {
   DatabaseRepository,
   createAppAssembly,
@@ -13,10 +15,7 @@ import { Repository as Channels } from "@sps/broadcast/models/channel/backend/ap
 import { Configuration as ChannelsConfiguration } from "@sps/broadcast/models/channel/backend/app/api/src/lib/configuration";
 import { Configuration } from "@sps/broadcast/models/message/backend/app/api/src/lib/configuration";
 import { Repository } from "@sps/broadcast/models/message/backend/app/api/src/lib/repository";
-import { DeliveryRepository } from "../../../repository/delivery";
-import { Service as DeliveryQueue } from "../../startup/delivery-queue";
 import { Service } from "@sps/broadcast/models/message/backend/app/api/src/lib/service";
-import { Service as Channel } from "../index";
 
 describe("Broadcast competing consumers", () => {
   const sql = getPostgresClient();
@@ -30,28 +29,50 @@ describe("Broadcast competing consumers", () => {
   const linksService = new LinksService(
     new Links(new LinksConfiguration()),
   ).withAppAssembly(assembly);
-  const deliveryRepository = new DeliveryRepository(new Configuration());
-  const queue = new DeliveryQueue(deliveryRepository);
+  const channel = createChannel(assembly);
+  const queue = channel.queue;
   const channelId = randomUUID();
   beforeAll(async () => {
     await sql`insert into sps_bt_channel(id,slug,title,admin_title) values(${channelId},${channelId},${channelId},${channelId})`;
   });
   afterAll(async () => {
     try {
-      await new Channels(new ChannelsConfiguration()).deleteFirstByField(
-        "id",
-        channelId,
-      );
+      await purgeChannelFixture(sql, channelId);
     } finally {
       await sql.end();
     }
   });
 
+  it("routes a concurrent agent registration and broadcast to the same new channel", async () => {
+    const slug = randomUUID();
+    const payload = randomUUID();
+    try {
+      expect(await channel.findBySlug(slug)).toBeFalsy();
+      const register = () =>
+        channel.findOrCreateBySlug({ slug, title: "Agent operations" });
+      const [first, message, second] = await Promise.all([
+        register(),
+        channel.pushMessage({ slug, payload }),
+        register(),
+      ]);
+      expect(second.id).toBe(first.id);
+      expect(
+        await channel.find({
+          params: {
+            filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+          },
+        }),
+      ).toHaveLength(1);
+      expect(await channel.transientChannelMessages(first.id)).toEqual([
+        { id: message.id, payload },
+      ]);
+    } finally {
+      await sql`delete from sps_bt_message where payload=${payload}`;
+      await sql`delete from sps_bt_channel where slug=${slug}`;
+    }
+  });
+
   it("keeps one live registration for concurrent identical pushes and allows a new one once consumed", async () => {
-    const channel = new Channel(
-      new Channels(new ChannelsConfiguration()),
-      deliveryRepository,
-    ).withAppAssembly(assembly);
     const payload = randomUUID();
     const push = () =>
       channel.pushMessage({ slug: channelId, payload, deduplicate: true });
@@ -69,6 +90,39 @@ describe("Broadcast competing consumers", () => {
       ]);
     } finally {
       await sql`delete from sps_bt_message where payload=${payload}`;
+    }
+  });
+
+  it("preserves a message in other channels and removes it only with its last placement", async () => {
+    const other = randomUUID();
+    const payload = randomUUID();
+    await sql`insert into sps_bt_channel(id,slug,title,admin_title) values(${other},${other},${other},${other})`;
+    try {
+      const first = await channel.pushMessage({
+        slug: channelId,
+        payload,
+        deduplicate: false,
+      });
+      await expect(channel.messageDelete(other, first.id)).rejects.toThrow(
+        "Not Found",
+      );
+      expect(await channel.transientChannelMessages(channelId)).toEqual([
+        { id: first.id, payload },
+      ]);
+      await linksService.create({
+        data: { channelId: other, messageId: first.id },
+      });
+      await channel.messageDelete(channelId, first.id);
+      expect(await channel.transientChannelMessages(channelId)).toEqual([]);
+      expect(await channel.transientChannelMessages(other)).toEqual([
+        { id: first.id, payload },
+      ]);
+      await channel.messageDelete(other, first.id);
+      expect(await channel.transientChannelMessages(other)).toEqual([]);
+      expect(await service.findById({ id: first.id })).toBeFalsy();
+    } finally {
+      await sql`delete from sps_bt_message where payload=${payload}`;
+      await sql`delete from sps_bt_channel where id=${other}`;
     }
   });
 
@@ -92,6 +146,9 @@ describe("Broadcast competing consumers", () => {
     const linked =
       await sql`select m.id from sps_bt_message m join sps_bt_cs_to_ms_34z l on l.me_id=m.id where l.cl_id=${channelId}`;
     expect(linked).toHaveLength(1);
+    await expect(
+      channel.messageDelete(channelId, linked[0].id),
+    ).rejects.toThrow("Conflict");
     const links = new Links(new LinksConfiguration());
     const [feed] = await links.findByField("messageId", linked[0].id);
     expect(feed).toBeDefined();
@@ -133,7 +190,13 @@ describe("Broadcast competing consumers", () => {
     expect(await queue.start(retry)).toBe(true);
     expect(await queue.acknowledge(retry, "completed")).toBe(true);
     expect(await queue.reserve(props)).toEqual([]);
-    const saved = await deliveryRepository.findFirstByField("id", first.id);
+    const publicFeed = () =>
+      channel.findMessages({
+        params: {
+          filters: { and: [{ column: "id", method: "eq", value: first.id }] },
+        },
+      });
+    const [saved] = await publicFeed();
     expect(await service.findById({ id: first.id })).toBeFalsy();
     expect(saved?.payload).toBe("completed");
     expect((await linksService.findWithMessage(feed.id))?.message.payload).toBe(
@@ -158,9 +221,7 @@ describe("Broadcast competing consumers", () => {
     );
     await sql`update sps_bt_cs_to_ms_34z set feed_visible=false where id=${feed.id}`;
     expect(await linksService.findWithMessage(feed.id)).toBeNull();
-    expect(
-      await deliveryRepository.findFirstByField("id", first.id),
-    ).toBeFalsy();
+    expect(await publicFeed()).toEqual([]);
     expect(saved).not.toHaveProperty("receipt");
     await expect(service.delete({ id: first.id })).rejects.toThrow();
     expect(
@@ -210,12 +271,20 @@ describe("Broadcast competing consumers", () => {
       expect(retry.id).toBe(owner.id);
       expect(retry.receipt).not.toBe(owner.receipt);
       await channels.deleteFirstByField("id", other);
+      expect(await queue.states(other, ["private"])).toEqual([]);
       expect(
-        await sql`select id from sps_bt_message where id=${owner.id}`,
-      ).toHaveLength(0);
+        await queue.reserve({
+          channelId: other,
+          concurrency: 1,
+          leaseSeconds: 60,
+        }),
+      ).toEqual([]);
+      expect(await queue.start(retry)).toBe(false);
+      expect(await queue.release(retry)).toBe(false);
+      expect(await queue.acknowledge(retry, "stale")).toBe(false);
       expect(await queue.states(channelId, ["private"])).toHaveLength(1);
     } finally {
-      await channels.deleteFirstByField("id", other);
+      await purgeChannelFixture(sql, other);
     }
   });
 });

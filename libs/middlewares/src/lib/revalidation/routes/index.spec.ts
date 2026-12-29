@@ -58,6 +58,9 @@ it("does not broadcast a read-only Page SEO preview as a mutation", () => {
 
 it("never invalidates website content after an IndexNow notification", () => {
   const matcher = createNotRevalidatingRoutesMatcher();
-  expect(matcher.matches("/api/host/pages/indexing", "POST")).toBe(true);
+  for (const path of ["check", "scan", "pages", "submit"])
+    expect(matcher.matches("/api/host/pages/indexing/" + path, "POST")).toBe(
+      true,
+    );
   expect(matcher.matches("/api/host/pages", "POST")).toBe(false);
 });

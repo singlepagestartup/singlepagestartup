@@ -45,7 +45,7 @@ const {
 } = await import("@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap");
 const { createService: createProduct, serviceBootstrap: productBootstrap } =
   await import("@sps/ecommerce/models/product/backend/app/api/src/lib/bootstrap");
-const { serviceBootstrap: offerLinksOwner, createOfferLinksBootstrap } =
+const { serviceBootstrap: offerLinksOwner } =
   await import("@sps/ecommerce/relations/stores-to-products-to-stores-to-products/backend/app/api/src/lib/bootstrap");
 const { createService: createRolesLink } =
   await import("@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap");
@@ -167,10 +167,7 @@ const leftAssembly = createAppAssembly(({ overrideServiceWith }) => {
     return new FileWidget(new FileWidgetRepository(new FileWidgetConfiguration()));
   });
 });
-const offerReader = { find: async () => [{ id: "visible-offer" }] };
-const customOfferLinks = createOfferLinksBootstrap(() => offerReader);
 const rightAssembly = createAppAssembly(({ overrideServiceWith }) => {
-  overrideServiceWith(offerLinksOwner, (assembly) => customOfferLinks.createService(assembly));
   overrideServiceWith(orderBootstrap, (assembly) =>
     alternateOrder.createService(assembly),
   );
@@ -205,9 +202,7 @@ assert.equal(leftHttp.app.controller.service, leftOrder);
 assert.equal(rightHttp.app.controller.service, rightOrder);
 const links = rightAgent.service.modules.ecommerce.storesToProductsToStoresToProducts;
 assert.equal(links, (await offerLinksOwner.bootstrap(rightAssembly)).app.controller.service);
-assert.equal(links.offers, offerReader);
-assert.deepEqual(await links.offers.find(), [{ id: "visible-offer" }]);
-assert.notEqual(leftAgent.service.modules.ecommerce.storesToProductsToStoresToProducts.offers, offerReader);
+assert.notEqual(leftAgent.service.modules.ecommerce.storesToProductsToStoresToProducts, links);
 assert.equal(createOrder(), order);
 assertAgentOrder(createAgent(), order);
 

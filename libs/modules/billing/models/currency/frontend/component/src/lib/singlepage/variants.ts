@@ -1,5 +1,6 @@
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
 import { Component as find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminTable } from "./admin/table";
 import { Component as AdminSelectInput } from "./admin/select-input";
@@ -28,6 +29,7 @@ export const variants = {
   "admin-v2-sidebar-item": AdminV2SidebarItem,
   default: Default,
   find: find,
+  "find-by-id": FindById,
   "toggle-group-default": ToggleGroupDefault,
   symbol: Symbol,
 };

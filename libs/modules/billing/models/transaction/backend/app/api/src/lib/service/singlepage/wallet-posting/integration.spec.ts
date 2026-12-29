@@ -1,7 +1,7 @@
 import { purgeFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
-import { eq, inArray, or } from "drizzle-orm";
+import { eq, inArray, ne, or } from "drizzle-orm";
 import {
   consistencyContext,
   createAppAssembly,
@@ -13,6 +13,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
+import { serviceBootstrap as walletBootstrap } from "@sps/billing/models/wallet/backend/app/api/src/lib/bootstrap";
+import { Service as WalletService } from "@sps/billing/models/wallet/backend/app/api/src/lib/service";
 import { serviceBootstrap } from "../../../bootstrap";
 import { Service as TransactionService } from "../../index";
 import { createServices } from "@sps/billing/backend/app/api/src/lib/services";
@@ -49,11 +51,7 @@ async function currency(digits: number) {
 async function wallet(currencyIds: string[]) {
   const [row] = await db.insert(Wallet).values({}).returning();
   createdWallets.push(row.id);
-  await billing.wallet.updateCurrencyPolicy(
-    row.id,
-    currencyIds.length === 1 ? "single" : "multi",
-    currencyIds,
-  );
+  await billing.wallet.updateCurrencyPolicy(row.id, currencyIds);
   return row.id;
 }
 async function invoiceLinks(transactionIds: string[]) {
@@ -195,6 +193,36 @@ it("uses the current project's ledger restrictions when removing an unused walle
   }
 });
 
+it("keeps an excluded wallet out of project totals and rejects a posting without changing the balance", async () => {
+  const coin = await currency(2);
+  const excluded = await wallet([coin]);
+  const visible = await wallet([coin]);
+  await billing.walletsToCurrencies.applyDelta(excluded, coin, "12");
+  await billing.walletsToCurrencies.applyDelta(visible, coin, "5");
+  class ProjectWallet extends WalletService {
+    override readProjection(alias: string) {
+      return this.selectProjection(alias, (fields) => ne(fields.id, excluded));
+    }
+  }
+  const project = createServices(
+    createAppAssembly(({ overrideService }) => {
+      overrideService(
+        walletBootstrap,
+        new ProjectWallet(billing.wallet.repository),
+      );
+    }),
+  );
+  const accounts = project.walletsToCurrencies;
+  await expect(accounts.total(excluded, coin)).resolves.toBe("0");
+  await expect(accounts.total(visible, coin)).resolves.toBe("5");
+  await expect(accounts.applyDelta(excluded, coin, "-1")).rejects.toThrow(
+    "Not found",
+  );
+  await expect(billing.walletsToCurrencies.total(excluded, coin)).resolves.toBe(
+    "12",
+  );
+});
+
 it("excludes archived balances and wallets from totals while protecting recoverable funds", async () => {
   const currencyId = await currency(2);
   const walletId = await wallet([currencyId]);
@@ -325,15 +353,36 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
       (i) => i.id,
     ),
   ).toEqual([first.id]);
+  // The fee account participates in the exchange only through a token movement.
+  const feeStatement = (currencyId: string) =>
+    billing.transaction.listWalletOperations([fee], {
+      transactionId: first.id,
+      kind: "exchange",
+      currencyIds: [currencyId],
+      limit: 1,
+    });
+  expect((await feeStatement(token)).items.map((item) => item.id)).toEqual([
+    first.id,
+  ]);
+  expect((await feeStatement(rub)).items).toEqual([]);
+  expect(
+    (
+      await billing.transaction.listWalletOperations([a], {
+        kind: "exchange",
+        currencyIds: [rub],
+        limit: 1,
+      })
+    ).items.map((row) => row.id),
+  ).toEqual([first.id]);
   await expect(
     billing.transaction.postWalletOperation({
       ...input,
       purpose: "different-purpose",
     }),
   ).rejects.toThrow("different terms");
-  await expect(
-    billing.wallet.updateCurrencyPolicy(a, "single", [rub]),
-  ).rejects.toThrow("open obligation");
+  await expect(billing.wallet.updateCurrencyPolicy(a, [rub])).rejects.toThrow(
+    "open obligation",
+  );
   await expect(
     billing.currency.update({ id: token, data: { minorUnitDigits: 12 } }),
   ).rejects.toThrow("precision");
@@ -362,12 +411,12 @@ it("counts held work and serializes concurrent debits of an explicitly selected 
     { transactionId: hold.id, walletId: a, variant: "sender" },
     { transactionId: hold.id, walletId: b, variant: "recipient" },
   ]);
+  await expect(billing.wallet.updateCurrencyPolicy(b, [usd])).rejects.toThrow(
+    "open obligation",
+  );
   await expect(
-    billing.wallet.updateCurrencyPolicy(b, "single", [usd]),
-  ).rejects.toThrow("open obligation");
-  await expect(
-    billing.transaction.postWalletOperation(transfer(a, c, rub, "1")),
-  ).rejects.toThrow("support this currency");
+    billing.transaction.postWalletOperation(transfer(c, a, rub, "1")),
+  ).rejects.toThrow("Insufficient");
   await expect(
     billing.transaction.postWalletOperation(transfer(a, b, rub, "0.001")),
   ).rejects.toThrow("precision");
@@ -586,8 +635,8 @@ it.each([
 it("rolls back the client debit when the operator cannot fund the counter currency", async () => {
   const rub = await currency(2);
   const usd = await currency(2);
-  const client = await wallet([usd, rub]);
-  const bank = await wallet([usd, rub]);
+  const client = await wallet([usd]);
+  const bank = await wallet([rub]);
   await db.insert(Balance).values([
     { walletId: client, currencyId: usd, amount: "10" },
     { walletId: bank, currencyId: rub, amount: "900" },
@@ -607,6 +656,12 @@ it("rolls back the client debit when the operator cannot fund the counter curren
   expect(await billing.walletsToCurrencies.total(bank, rub)).toBe("900");
   expect(await billing.walletsToCurrencies.total(client, rub)).toBe("0");
   expect(await billing.walletsToCurrencies.total(bank, usd)).toBe("0");
+  expect(
+    (await billing.wallet.findByIdStatement({ id: client })).balances,
+  ).toHaveLength(1);
+  expect(
+    (await billing.wallet.findByIdStatement({ id: bank })).balances,
+  ).toHaveLength(1);
   expect(
     (await billing.transaction.listWalletOperations([client])).items,
   ).toHaveLength(0);
@@ -829,9 +884,35 @@ it("reconstructs the accepted movement and charge order in wallet operation rece
   ).rejects.toThrow("conflicting sender wallets");
 });
 
+it("combines concurrent first credits in one balance and counts a retried transfer once", async () => {
+  const rub = await currency(2),
+    usd = await currency(2);
+  const sender = await wallet([usd]);
+  const otherSender = await wallet([usd]);
+  const recipient = await wallet([rub]);
+  await billing.walletsToCurrencies.applyDelta(sender, usd, "10");
+  await billing.walletsToCurrencies.applyDelta(otherSender, usd, "4");
+  const input = transfer(sender, recipient, usd, "3");
+  const send = () => billing.transaction.postWalletOperation(input);
+  const [first, retry] = await Promise.all([
+    send(),
+    send(),
+    billing.transaction.postWalletOperation(
+      transfer(otherSender, recipient, usd, "4"),
+    ),
+  ]);
+  expect(first.id).toBe(retry.id);
+  const result = await billing.wallet.findByIdPopulate({ id: recipient });
+  expect(
+    result.walletsToCurrencies.filter((row) => row.currencyId === usd),
+  ).toMatchObject([{ amount: expect.stringMatching(/^7(?:[.]0+)?$/) }]);
+  expect(await billing.walletsToCurrencies.total(sender, usd)).toBe("7");
+  expect(await billing.walletsToCurrencies.total(otherSender, usd)).toBe("0");
+});
+
 it("stores the deposit recipient, returns one credit and rejects different replay terms", async () => {
   const rub = await currency(2);
-  const a = await wallet([rub]);
+  const a = await wallet([await currency(2)]);
   const b = await wallet([rub]);
   const input = {
     walletId: a,

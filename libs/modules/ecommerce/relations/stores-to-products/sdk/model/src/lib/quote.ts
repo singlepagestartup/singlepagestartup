@@ -62,7 +62,7 @@ export interface IOfferServiceOption {
   currencyIds: string[];
 }
 export interface IOfferQuote {
-  walletDeposit?: boolean;
+  productKind: string;
   workPricing?: IOfferWorkPricing;
   workTariff?: IOfferWorkTariff;
   workMetered?: boolean;

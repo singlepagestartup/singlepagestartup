@@ -1,12 +1,12 @@
+import type { Service as ChannelService } from "../index";
 import { randomUUID } from "node:crypto";
 import type {
   IEnqueueMessage,
   IDeliveryOwner,
-  DeliveryRepository,
-} from "../../../repository/delivery";
+} from "@sps/broadcast/relations/channels-to-messages/backend/app/api/src/lib/service";
 
 export type IDeliveryState = Awaited<
-  ReturnType<DeliveryRepository["deliveryStates"]>
+  ReturnType<ChannelService["deliveryStates"]>
 >[number];
 export interface ISelection {
   key: string;
@@ -27,34 +27,40 @@ interface IReserve {
 }
 
 export class Service {
-  constructor(private readonly repository: DeliveryRepository) {}
+  constructor(private readonly channel: ChannelService) {}
 
   async publish(message: IEnqueueMessage) {
     if (!message.key.trim()) {
       throw new Error("Validation error. A delivery key is required");
     }
-    return this.repository.publishDelivery(message);
+    return this.channel.publishDelivery(message);
   }
 
   states(channelId: string, keys: string[]) {
-    return this.repository.deliveryStates(channelId, keys);
+    return this.channel.deliveryStates(channelId, keys);
   }
 
   nextDeliveryDelay(channelId: string, concurrency: number) {
     this.positiveInteger(concurrency);
-    return this.repository.nextDeliveryDelay(channelId, concurrency);
+    return this.channel.module.channelsToMessages.nextDeliveryDelay(
+      this.channel.readProjection("delivery_channel"),
+      channelId,
+      concurrency,
+    );
   }
 
   async reserve(props: IReserve) {
     this.positiveInteger(props.concurrency);
     this.positiveInteger(props.leaseSeconds);
-    const reserved = await this.repository.withDeliveryQueue(
+    const reserved = await this.channel.withDeliveryQueue(
       props.channelId,
       async (now) => {
-        const active = await this.repository.activeDeliveryCount(
-          props.channelId,
-          now,
-        );
+        const active =
+          await this.channel.module.channelsToMessages.activeDeliveryCount(
+            this.channel.readProjection("delivery_channel"),
+            props.channelId,
+            now,
+          );
         const slots = props.concurrency - active;
         if (slots <= 0) {
           return [];
@@ -68,12 +74,14 @@ export class Service {
           );
           candidates = props.schedule.select(states, now);
         } else {
-          const ready = await this.repository.readyDeliveries(
-            props.channelId,
-            now,
-            slots,
-            props.orderByLastAttempt,
-          );
+          const ready =
+            await this.channel.module.channelsToMessages.readyDeliveries(
+              this.channel.readProjection("delivery_channel"),
+              props.channelId,
+              now,
+              slots,
+              props.orderByLastAttempt,
+            );
           candidates = ready.flatMap((row) =>
             row.key ? [{ key: row.key, previous: row.receipt }] : [],
           );
@@ -91,13 +99,15 @@ export class Service {
             key: candidate.key,
             receipt: randomUUID(),
           };
-          const message = await this.repository.reserveDelivery(
-            owner,
-            candidate.previous,
-            now,
-            leaseUntil,
-            candidate.payload?.(owner.receipt),
-          );
+          const message =
+            await this.channel.module.channelsToMessages.reserveDelivery(
+              this.channel.readProjection("delivery_channel"),
+              owner,
+              candidate.previous,
+              now,
+              leaseUntil,
+              candidate.payload?.(owner.receipt),
+            );
           if (message) {
             result.push({ ...owner, ...message });
           }
@@ -110,58 +120,91 @@ export class Service {
 
   // Suspend until an explicit update to this message resumes the same signal.
   waitForUpdate(owner: IDeliveryOwner) {
-    return this.repository.waitForUpdate(owner);
+    return this.channel.module.channelsToMessages.waitForUpdate(
+      this.channel.readProjection("delivery_channel"),
+      owner,
+    );
   }
 
   // A prerequisite that arrived after a pending-only acknowledgement can wake the
   // original delivery. A job that ran to completion keeps its receipt.
   resumeUnstarted(channelId: string, key: string) {
-    return this.repository.resumeUnstarted(channelId, key);
+    return this.channel.module.channelsToMessages.resumeUnstarted(
+      this.channel.readProjection("delivery_channel"),
+      channelId,
+      key,
+    );
   }
 
   start(owner: IDeliveryOwner) {
-    return this.repository.startDelivery(owner);
+    return this.channel.module.channelsToMessages.startDelivery(
+      this.channel.readProjection("delivery_channel"),
+      owner,
+    );
   }
 
   renew(owner: IDeliveryOwner, seconds: number) {
     this.positiveInteger(seconds);
-    return this.repository.renewDelivery(owner, seconds);
+    return this.channel.module.channelsToMessages.renewDelivery(
+      this.channel.readProjection("delivery_channel"),
+      owner,
+      seconds,
+    );
   }
 
   acknowledge(owner: IDeliveryOwner, payload?: string, pendingOnly = false) {
-    return this.repository.acknowledgeDelivery(owner, payload, pendingOnly);
+    return this.channel.module.channelsToMessages.acknowledgeDelivery(
+      this.channel.readProjection("delivery_channel"),
+      owner,
+      payload,
+      pendingOnly,
+    );
   }
 
   checkpoint(owner: IDeliveryOwner, payload: string) {
-    return this.repository.checkpointDelivery(owner, payload);
+    return this.channel.module.channelsToMessages.checkpointDelivery(
+      this.channel.readProjection("delivery_channel"),
+      owner,
+      payload,
+    );
   }
 
   release(owner: IDeliveryOwner) {
-    return this.repository.releaseDelivery(owner);
+    return this.channel.module.channelsToMessages.releaseDelivery(
+      this.channel.readProjection("delivery_channel"),
+      owner,
+    );
   }
 
   async removeCompleted(channelId: string, before: Date, limit: number) {
     this.positiveInteger(limit);
-    const removedMessages = await this.repository.removeCompleted(
-      channelId,
-      before,
-      limit,
-    );
+    const removedMessages =
+      await this.channel.module.channelsToMessages.removeCompleted(
+        this.channel.readProjection("delivery_channel"),
+        channelId,
+        before,
+        limit,
+      );
 
     return removedMessages.length;
   }
 
   owns(owner: IDeliveryOwner) {
-    return this.repository.ownsDelivery(owner);
+    return this.channel.module.channelsToMessages.ownsDelivery(
+      this.channel.readProjection("delivery_channel"),
+      owner,
+    );
   }
 
   async removeExpired(channelId: string, before: Date, limit: number) {
     this.positiveInteger(limit);
-    const removed = await this.repository.removeExpiredDeliveries(
-      channelId,
-      before,
-      limit,
-    );
+    const removed =
+      await this.channel.module.channelsToMessages.removeExpiredDeliveries(
+        this.channel.readProjection("delivery_channel"),
+        channelId,
+        before,
+        limit,
+      );
     return removed.length;
   }
 

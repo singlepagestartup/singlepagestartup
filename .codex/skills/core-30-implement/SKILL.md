@@ -18,6 +18,9 @@ Primary workflow skill. Canonical source: `.agents/workflows/engineering/core/30
 7. Follow `.agents/contracts/engineering/repository-context.md` for repo/project context; never derive artifact namespaces from bare `gh repo view`.
 8. After commit and PR creation, run `.claude/helpers/submit_pr_for_code_review.sh ISSUE_NUMBER PR_NUMBER_OR_URL` before giving the final implementation answer. Do not treat `$commit` + `$describe-pr` as complete implementation finalization unless the issue status has been verified as `Code Review`.
 
+For Subject actions, follow [One action, one route, one Permission](../../../.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+as directed by the canonical workflow.
+
 ## Codex Adaptation Rules
 
 - If the source references Claude `SlashCommand()`, continue in the same Codex context by executing the referenced command logic directly.

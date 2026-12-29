@@ -81,10 +81,9 @@ export class Service {
       socialChat: subject.modules.social.chat.readProjection(
         "social_chat_records",
       ),
-      chatTask:
-        subject.modules.social.chatsToCrmModuleTasks.readProjection(
-          "chat_task_records",
-        ),
+      threadTask: subject.modules.social.threadsToCrmModuleTasks.readProjection(
+        "thread_task_records",
+      ),
       chatThread: subject.modules.social.chatsToThreads.readProjection(
         "chat_thread_records",
       ),
@@ -108,13 +107,13 @@ export class Service {
   ) {
     const businessChat = exists(
       this.subject.readQueries
-        .select({ id: this.sources.chatTask.records.id })
-        .from(this.sources.chatTask.records)
+        .select({ id: this.sources.threadTask.records.id })
+        .from(this.sources.threadTask.records)
         .where(
           and(
             eq(
-              this.sources.chatTask.records.chatId,
-              this.sources.chatThread.records.chatId,
+              this.sources.threadTask.records.threadId,
+              this.sources.chatThread.records.threadId,
             ),
           ),
         ),
@@ -212,11 +211,11 @@ export class Service {
         .select({ id: this.sources.socialThread.records.id })
         .from(this.sources.socialThread.records)
         .innerJoin(
-          this.sources.chatTask.records,
+          this.sources.threadTask.records,
           and(
             eq(
-              this.sources.chatTask.records.chatId,
-              this.sources.chatThread.records.chatId,
+              this.sources.threadTask.records.threadId,
+              this.sources.chatThread.records.threadId,
             ),
           ),
         )
@@ -225,9 +224,8 @@ export class Service {
           and(
             eq(
               this.sources.crmTask.records.id,
-              this.sources.chatTask.records.crmModuleTaskId,
+              this.sources.threadTask.records.crmModuleTaskId,
             ),
-            sql`${this.sources.crmTask.records.id}::text = ${this.sources.socialThread.records.metadata}->>'orderSupportTaskId'`,
           ),
         )
         .where(
@@ -270,18 +268,23 @@ export class Service {
     threadIds?: string[];
     subjectId?: string;
   }) {
-    // The additional authorization graph only participates in the support
-    // branch of visibleChatThread. this.sources.chatThread.records covers a change of variant.
+    // A support placement can exist before its task link. Track the thread
+    // even when the join is empty, so attaching the task refreshes access.
+    await this.sources.threadTask.track(
+      threadIds
+        ? {
+            and: [{ column: "threadId", method: "inArray", value: threadIds }],
+          }
+        : undefined,
+    );
     const support = await this.subject.readQueries
-      .selectDistinct({ id: this.sources.chatTask.records.crmModuleTaskId })
+      .selectDistinct({ id: this.sources.threadTask.records.crmModuleTaskId })
       .from(this.sources.chatThread.records)
       .innerJoin(
-        this.sources.chatTask.records,
-        and(
-          eq(
-            this.sources.chatTask.records.chatId,
-            this.sources.chatThread.records.chatId,
-          ),
+        this.sources.threadTask.records,
+        eq(
+          this.sources.threadTask.records.threadId,
+          this.sources.chatThread.records.threadId,
         ),
       )
       .where(
@@ -333,7 +336,6 @@ export class Service {
       };
       await Promise.all([
         this.sources.chatThread.track(byChat),
-        this.sources.chatTask.track(byChat),
         this.sources.profileChat.track(byChat),
         this.sources.socialChat.track({
           and: [{ column: "id", method: "eq", value: input.chatId }],

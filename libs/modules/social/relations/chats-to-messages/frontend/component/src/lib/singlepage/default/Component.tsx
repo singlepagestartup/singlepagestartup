@@ -17,35 +17,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Message
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.messageId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.messageId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Message
-                key={entity.id}
-                isServer={props.isServer}
-                variant="default"
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Message
+              key={entity.id}
+              isServer={props.isServer}
+              variant="default"
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Message>
     </div>
   );

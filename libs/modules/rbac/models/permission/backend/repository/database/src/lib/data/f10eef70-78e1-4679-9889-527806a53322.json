@@ -1,0 +1,10 @@
+{
+  "id": "f10eef70-78e1-4679-9889-527806a53322",
+  "createdAt": "2026-12-28T00:12:40.500Z",
+  "updatedAt": "2026-12-28T00:12:40.500Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/customer-work/tasks/[crm.tasks.id]/messages/[social.messages.id]/checkout",
+  "deletedAt": null
+}

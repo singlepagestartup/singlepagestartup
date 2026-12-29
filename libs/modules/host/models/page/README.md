@@ -285,9 +285,22 @@ by Page API without applying another URL-prefix filter.
 
 ## IndexNow notifications
 
-The Admin V2 settings screen calls the Page client SDK. The Page controller
-requires an active administrator for each `POST /api/host/pages/indexing`.
-The Startup service inherits the Singlepage operations below.
+The Admin V2 settings screen calls four Page SDK operations. Each endpoint
+requires its own HTTP Permission and an active administrator. The routes use
+POST with strict JSON bodies and a 32 KiB limit. Responses are private and
+uncached.
+
+| Route under `/api/host/pages/indexing` | Page SDK           | Body                            |
+| -------------------------------------- | ------------------ | ------------------------------- |
+| `/check`                               | `indexingCheck`    | `{}`                            |
+| `/scan`                                | `indexingScan`     | `{}`                            |
+| `/pages`                               | `indexingPageFind` | `{query, offset}` from `params` |
+| `/submit`                              | `indexingSubmit`   | `{urls}` from `data`            |
+
+When upgrading a Startup override, move each former action to its own
+`indexing/<action>` handler and service. Replace the former shared POST
+Permission with one grant per allowed operation. Scheduled scans continue
+to call the indexing service directly.
 
 - `check` compares the configured Google and Yandex TXT and Bing CNAME
   challenges with public answers from Google Public DNS. It checks the

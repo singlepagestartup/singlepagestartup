@@ -20,6 +20,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
+  async lockMemberships(actorId: string, storeIds: string[]) {
+    await this.repository.lockMemberships(actorId, storeIds);
+  }
   private get customers() {
     return createCustomers(this.appAssembly);
   }

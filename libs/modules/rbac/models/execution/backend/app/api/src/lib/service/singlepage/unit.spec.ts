@@ -176,10 +176,7 @@ it.each([
       ),
     );
     jest.spyOn(service, "messageLinks", "get").mockReturnValue({
-      repository: {
-        forSource: async () =>
-          executions.map(({ id }) => ({ executionId: id })),
-      },
+      forSource: async () => executions.map(({ id }) => ({ executionId: id })),
       find: async () => [
         { variant: "input", socialModuleMessageId: input.messageId },
       ],
@@ -549,7 +546,7 @@ it("marks an outdated stage Decision stale and skips its reply or production", a
       id === check.id ? Object.assign(check, data) : null,
     );
   jest.spyOn(service, "messageLinks", "get").mockReturnValue({
-    repository: { forSource: async () => [{ executionId: check.id }] },
+    forSource: async () => [{ executionId: check.id }],
     find: async () => [{ variant: "input", socialModuleMessageId: messageId }],
   } as never);
   jest.spyOn(service, "stageLinks", "get").mockReturnValue({
@@ -1866,7 +1863,14 @@ async function prepareStageWork(
   jest.spyOn(service, "update").mockImplementation(async ({ id, data }) => {
     const saved = executions.get(id);
     if (!saved) throw new Error("Missing execution");
-    const updated = { ...saved, ...data };
+    if (data.assignmentRevision === null) {
+      throw new Error("Assigned work requires an assignment revision");
+    }
+    const updated = {
+      ...saved,
+      ...data,
+      assignmentRevision: data.assignmentRevision ?? saved.assignmentRevision,
+    };
     executions.set(id, updated);
     return updated;
   });
@@ -3187,7 +3191,39 @@ it.each(["revoke", "rotate"] as const)(
           ) => Object.assign(connection, changes),
         },
         subjectsToEcommerceModuleStores: {
-          find: async () => [{ subjectId: ownerId }],
+          lockMemberships: async () => {},
+          find: async ({
+            params,
+          }: {
+            params: { filters: { and: { column: string; value: unknown }[] } };
+          }) => {
+            const requested = params.filters.and.find(
+              ({ column }) => column === "subjectId",
+            )?.value;
+            if (requested === ownerId)
+              return [
+                {
+                  subjectId: ownerId,
+                  ecommerceModuleStoreId: storeId,
+                  variant: "owner",
+                },
+              ];
+            if (requested === subjectId)
+              return [
+                {
+                  subjectId,
+                  ecommerceModuleStoreId: storeId,
+                  variant: "crm-agent",
+                },
+              ];
+            return [
+              {
+                subjectId: ownerId,
+                ecommerceModuleStoreId: storeId,
+                variant: "owner",
+              },
+            ];
+          },
         },
         action: { create: async () => ({ id: "audit" }) },
         subjectsToActions: { create: jest.fn() },
@@ -3222,12 +3258,12 @@ it.each(["revoke", "rotate"] as const)(
         connectionId: connection.id,
         expectedVersion: pin,
       };
-      await providers.change(
-        ownerId,
-        operation === "revoke"
-          ? { ...command, operation }
-          : { ...command, operation, secret: "synthetic-replacement-key" },
-      );
+      if (operation === "revoke") await providers.revoke(ownerId, command);
+      else
+        await providers.rotate(ownerId, {
+          ...command,
+          secret: "synthetic-replacement-key",
+        });
       expect(connection.version).not.toBe(pin);
       expect(connection.active).toBe(operation === "rotate");
       const internals = service as unknown as {

@@ -16,8 +16,7 @@ import {
 } from "@testing-library/react";
 import type {
   IAccountPaymentPreview,
-  IWalletCommand,
-  IWalletCommandResults,
+  IWalletResults,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
@@ -55,7 +54,10 @@ beforeEach(() => {
   mockRead.mockReset();
   mockCommand.mockReset();
 });
-jest.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({}),
+  useSearchParams: () => new URLSearchParams(),
+}));
 jest.mock("../../../variants", () => ({
   variants: {
     "ecommerce-module-order-list-default": jest.requireActual(
@@ -77,18 +79,22 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     ecommerceModuleOrderList: () => mockOrderList(),
     ecommerceModuleOrderCheckout: () => ({ isPending: false }),
     identityFind: () => ({ data: [] }),
-    walletRead: (input: unknown) => mockRead(input),
-    walletCommand: (input: unknown) => mockCommand(input),
-    walletAccounts: () => ({
+    ecommerceModuleStoreFindByIdBillingModuleWalletFind: () => ({ data: [] }),
+    ecommerceModuleOrderFindByIdWalletOptions: (input: unknown) =>
+      mockRead(input),
+    billingModuleWalletFindByIdOrderFindByIdPaymentPrepare: (input: unknown) =>
+      mockCommand(input),
+    billingModuleWalletFindByIdOrderFindByIdPaymentConfirm: (input: unknown) =>
+      mockCommand(input),
+    billingModuleWalletFind: () => ({
       data: {
         wallets: [
           {
             id: mockIds.wallet,
             title: "Everyday",
-            ownerId: mockIds.buyer,
+            currencyIds: [mockIds.currency],
             primary: true,
             bank: null,
-            mode: "single",
             balances: [
               {
                 currencyId: mockIds.currency,
@@ -103,7 +109,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
           { id: mockIds.currency, code: "USD", title: "Dollar", precision: 2 },
         ],
         offers: [],
-        receipts: [],
+        stores: [],
       } satisfies IWalletOverview,
     }),
   },
@@ -162,10 +168,7 @@ const order = {
   storeTitle: "Merchant",
   currencyId: mockIds.currency,
   amount: "100",
-} satisfies Omit<
-  NonNullable<IWalletCommandResults["checkoutOptions"]>,
-  "wallets"
->;
+} satisfies Omit<NonNullable<IWalletResults["checkoutOptions"]>, "wallets">;
 const props = {
   subjectId: mockIds.buyer,
   orderId: mockIds.order,
@@ -175,8 +178,8 @@ const props = {
 };
 
 it("prepares the selected service, then retries a lost payment response with the accepted quote and the same key", async () => {
-  mockRead.mockImplementation(({ data }) => ({
-    data: { ...order, wallets: [data.offerId ? priced : direct] },
+  mockRead.mockImplementation(({ params }) => ({
+    data: { ...order, wallets: [params.offerId ? priced : direct] },
   }));
   mockCommand
     .mockResolvedValueOnce({
@@ -185,7 +188,7 @@ it("prepares the selected service, then retries a lost payment response with the
       orderId: mockIds.order,
       paymentIntentId: mockIds.quote,
       expiresAt: "2100-01-01T00:00:00Z",
-    } satisfies IWalletCommandResults["preparePayment"])
+    } satisfies IWalletResults["preparePayment"])
     .mockRejectedValueOnce(new Error("Connection lost"))
     .mockResolvedValueOnce({ receiptId: mockIds.receipt });
   render(<WalletCheckout {...props} />);
@@ -202,10 +205,9 @@ it("prepares the selected service, then retries a lost payment response with the
   await screen.findByText("Confirm payment");
   expect(mockCommand).toHaveBeenLastCalledWith({
     id: mockIds.buyer,
+    billingModuleWalletId: mockIds.wallet,
+    ecommerceModuleOrderId: mockIds.order,
     data: {
-      operation: "preparePayment",
-      walletId: mockIds.wallet,
-      orderId: mockIds.order,
       currencyId: mockIds.currency,
       offerId: mockIds.offer,
     },
@@ -213,11 +215,12 @@ it("prepares the selected service, then retries a lost payment response with the
   fireEvent.click(screen.getByText("Confirm payment"));
   await screen.findByText("Connection lost");
   const pay = mockCommand.mock.calls[1][0];
+  expect(pay).toMatchObject({
+    billingModuleWalletId: mockIds.wallet,
+    ecommerceModuleOrderId: mockIds.order,
+  });
   expect(pay.data).toMatchObject({
-    operation: "pay",
-    walletId: mockIds.wallet,
     paymentIntentId: mockIds.quote,
-    orderId: mockIds.order,
     currencyId: mockIds.currency,
     operationKey: expect.any(String),
   });
@@ -279,7 +282,7 @@ it("hides prepared terms during a cart change and requires review of the refresh
       orderId: mockIds.order,
       paymentIntentId: mockIds.quote,
       expiresAt: "2100-01-01T00:00:00Z",
-    } satisfies IWalletCommandResults["preparePayment"])
+    } satisfies IWalletResults["preparePayment"])
     .mockResolvedValueOnce({
       ...order,
       ...direct,
@@ -289,7 +292,7 @@ it("hides prepared terms during a cart change and requires review of the refresh
       orderId: mockIds.order,
       paymentIntentId: "new-intent",
       expiresAt: "2100-01-01T00:00:00Z",
-    } satisfies IWalletCommandResults["preparePayment"]);
+    } satisfies IWalletResults["preparePayment"]);
   const { rerender } = render(<WalletCheckout {...props} />);
   fireEvent.click(screen.getByText("Review payment terms"));
   await screen.findByRole("button", { name: "Confirm payment" });
@@ -382,17 +385,13 @@ it.each(["accepted work result", "prepaid offer"])(
       data: options,
       refetch: async () => ({ data: options, isError: false }),
     });
-    const payments: IWalletCommand[] = [];
+    const payments: { orderId: string; paymentIntentId: string }[] = [];
     let currentQuote = mockIds.quote;
-    mockCommand.mockImplementation(async ({ data }: { data: IWalletCommand }) => {
-      if (data.operation === "preparePayment") {
+    mockCommand.mockImplementation(async ({ data, ecommerceModuleOrderId }) => {
+      if (!data.paymentIntentId)
         return { ...terms, paymentIntentId: currentQuote };
-      }
-      if (data.operation === "pay") {
-        payments.push(data);
-        return { receiptId: mockIds.receipt };
-      }
-      throw new Error("Unexpected wallet action");
+      payments.push({ ...data, orderId: ecommerceModuleOrderId });
+      return { receiptId: mockIds.receipt };
     });
 
     const client = new QueryClient();

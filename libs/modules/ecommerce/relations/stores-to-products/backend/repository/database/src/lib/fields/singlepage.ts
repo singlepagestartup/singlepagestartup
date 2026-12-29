@@ -5,7 +5,6 @@ import { Table as Product } from "@sps/ecommerce/models/product/backend/reposito
 export interface IOfferSettings {
   workPaymentMode?: "metered" | "fixed-result";
   closedForNewOrders?: boolean;
-  walletDeposit?: true;
   standalone?: boolean;
   requiredDelivery?: boolean;
   receiptMethod?: "shipping" | "pickup" | "electronic";

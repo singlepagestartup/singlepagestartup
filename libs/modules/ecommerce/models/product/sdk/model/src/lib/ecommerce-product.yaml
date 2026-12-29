@@ -8,7 +8,7 @@ allOf:
       kind:
         type: string
         minLength: 1
-        description: Product classification, such as physical, digital, service, tax or commission. Startup projects may define additional values.
+        description: Product classification, such as physical, digital, deposit, service, tax or commission. Startup projects may define additional values.
       singleUnitPerOrder:
         type: boolean
         default: false

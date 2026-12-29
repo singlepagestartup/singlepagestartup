@@ -1,0 +1,10 @@
+{
+  "id": "f0508949-3666-49e7-b2f7-3bd1fd9d864f",
+  "createdAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-28T17:42:36.509Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/employees",
+  "deletedAt": null
+}

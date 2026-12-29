@@ -36,9 +36,8 @@ it.each(["commit", "rollback"])(
       assignmentRevision: 1,
       capability: "text" as const,
     };
-    const service = new Service({
-      hasUnfinishedOrReplyExecution: async () => false,
-    } as never);
+    const service = new Service({} as never);
+    service.hasUnfinishedOrReplyExecution = async () => false;
     const deliveries: { taskId: string; eventId: string }[] = [];
     const visible = async () =>
       (

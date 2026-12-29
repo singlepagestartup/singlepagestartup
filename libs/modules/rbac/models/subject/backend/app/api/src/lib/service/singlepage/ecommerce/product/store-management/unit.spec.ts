@@ -82,13 +82,10 @@ function fixture() {
   ]);
   const storeGrant = {
     id: storeId,
-    canManageCatalog: true,
-    canReadCosts: true,
-    canManageTasks: true,
+    variants: ["owner"],
   };
   const stores = jest.fn().mockResolvedValue([storeGrant]);
   const findOffers = jest.fn().mockResolvedValue([offer]);
-  const findOwners = jest.fn().mockResolvedValue([]);
   const assertOwner = jest.fn().mockResolvedValue(undefined);
   const createPriceFormulaAttribute = jest.fn().mockResolvedValue(undefined);
   const createScopedPrice = jest.fn().mockResolvedValue(undefined);
@@ -136,7 +133,8 @@ function fixture() {
     },
     storeOrdersRead: { storeCatalogProductOrders: findOrders },
     repository: { withCatalogLock },
-    crmWorkspace: { stores, productFunnels: jest.fn().mockResolvedValue([]) },
+    ecommerceModuleStoreFind: { execute: stores },
+    storeProductFunnels: { execute: jest.fn().mockResolvedValue([]) },
     ecommerceCatalog: {
       assertOwner,
       createPriceFormulaAttribute,
@@ -146,7 +144,6 @@ function fixture() {
       validateWorkOffer,
       dependencies: { stock: { withOfferLocks } },
     },
-    module: { subjectsToEcommerceModuleProducts: { find: findOwners } },
     modules: {
       crm: { task: { find: findTasks } },
       fileStorage: { file: { storePublicImage } },
@@ -250,7 +247,6 @@ function fixture() {
     stores,
     storeGrant,
     findOffers,
-    findOwners,
     assertOwner,
     findOrders,
     findTasks,
@@ -285,7 +281,7 @@ it("requires access before it reads store catalog details or order links", async
   );
   expect(f.findOffers).not.toHaveBeenCalled();
   expect(f.findOrders).not.toHaveBeenCalled();
-  expect(f.subject.crmWorkspace.productFunnels).not.toHaveBeenCalled();
+  expect(f.subject.storeProductFunnels.execute).not.toHaveBeenCalled();
 });
 
 it("updates the selected funnel from a one-off service product in the active store", async () => {
@@ -312,7 +308,9 @@ it("updates the selected funnel from a one-off service product in the active sto
   expect(
     modules.ecommerce.storesToProductsToCrmModuleFunnels.assign,
   ).toHaveBeenCalledWith({ ...scope, ...workflow });
-  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   await expect(
     f.service.update(f.actorId, scope, { workflow }),
   ).rejects.toThrow(/Permission/);
@@ -321,12 +319,10 @@ it("updates the selected funnel from a one-off service product in the active sto
   ).toHaveBeenCalledTimes(1);
 });
 
-it("returns orders for the exact scoped product and keeps another store's prices out", async () => {
+it("returns the scoped product with its prices and orders", async () => {
   const f = fixture();
-  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
   const detail = await f.service.detail(f.actorId, f.scope, 0);
-  expect(detail.sharedProduct).toBe(true);
-  expect(detail.canEditProduct).toBe(false);
+  expect(detail.canEditProduct).toBe(true);
   expect(detail.offers).toEqual([
     expect.objectContaining({
       id: f.offerId,
@@ -341,7 +337,7 @@ it("returns orders for the exact scoped product and keeps another store's prices
     offset: 0,
     limit: 21,
   });
-  expect(f.subject.crmWorkspace.productFunnels).toHaveBeenCalledWith(
+  expect(f.subject.storeProductFunnels.execute).toHaveBeenCalledWith(
     f.actorId,
     f.scope,
   );
@@ -350,7 +346,9 @@ it("returns orders for the exact scoped product and keeps another store's prices
 
 it("labels a read-only offer's billing mode without returning other offer settings", async () => {
   const f = fixture();
-  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   f.findOffers.mockResolvedValue([
     {
       ...f.offer,
@@ -387,12 +385,6 @@ it("lets the store catalogue manager edit a single-store formula and isolates a 
   f.productAttributes.set(f.productId, rows);
   f.productAttributes.set(unrelatedProductId, rows);
   f.findOffers.mockResolvedValue([f.offer, hiddenOffer]);
-  f.assertOwner.mockImplementation(async (_actorId, kind) => {
-    if (kind === "product") {
-      throw new Error("Permission error. The product has another owner");
-    }
-  });
-  f.findOwners.mockResolvedValue([{ subjectId: randomUUID() }]);
   ecommerce.storesToProductsToAttributes.find.mockResolvedValue([]);
   ecommerce.productsToAttributes.find.mockResolvedValue([
     { id: f.linkId, productId: f.productId, attributeId: formula.id },
@@ -408,7 +400,7 @@ it("lets the store catalogue manager edit a single-store formula and isolates a 
     string: { en: "Independent product text" },
   });
   const detail = await f.service.detail(f.actorId, f.scope);
-  expect(detail.canEditProduct).toBe(false);
+  expect(detail.canEditProduct).toBe(true);
   expect(detail.priceFormula).toEqual({
     expression: "unit_price",
     editable: true,
@@ -483,24 +475,17 @@ it("initializes the version before validating an unchanged legacy formula", asyn
   expect(f.patchAttribute).not.toHaveBeenCalled();
 });
 
-it("prevents formula saves for wallet deposits and products offered by another store", async () => {
+it("prevents formula saves for wallet deposits", async () => {
   const f = fixture();
   f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
   const input = {
     priceFormula: { expected: "unit_price", expression: "unit_price * 2" },
   };
-  const otherStoreOffer = { ...f.otherOffer, variant: "hidden" };
-  f.findOffers.mockResolvedValue([f.offer, otherStoreOffer]);
-  await expect(f.service.detail(f.actorId, f.scope)).resolves.toMatchObject({
-    priceFormula: { expression: "unit_price", editable: false },
+  const products = f.subject.modules.ecommerce.product;
+  products.findById.mockResolvedValue({
+    ...(await products.findById()),
+    kind: "deposit",
   });
-  await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
-    "price formula cannot be edited",
-  );
-
-  f.findOffers.mockResolvedValue([
-    { ...f.offer, settings: { walletDeposit: true } },
-  ]);
   await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
     "price formula cannot be edited",
   );
@@ -510,11 +495,6 @@ it("prevents formula saves for wallet deposits and products offered by another s
 
 it("merges localized fields for a legacy single-store product and refuses a stale revision", async () => {
   const f = fixture();
-  f.assertOwner.mockImplementation(async (_actorId, kind) => {
-    if (kind === "product") {
-      throw new Error("Permission error. Product owner grant is absent");
-    }
-  });
   await expect(
     f.service.update(f.actorId, f.scope, {
       product: {
@@ -542,12 +522,15 @@ it("merges localized fields for a legacy single-store product and refuses a stal
   );
 });
 
-it("rejects shared product edits and isolates the selected offer's shared price", async () => {
+it("rejects product edits by a viewer and lets the owner change only the selected SKU's shared price", async () => {
   const f = fixture();
-  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   await expect(
     f.service.update(f.actorId, f.scope, { product: f.localizedEdit }),
   ).rejects.toThrow("description cannot be edited");
+  f.stores.mockResolvedValue([f.storeGrant]);
   await f.service.update(f.actorId, f.scope, {
     offer: {
       id: f.offerId,
@@ -916,9 +899,11 @@ it("validates the final USD price before committing a metered offer update", asy
   );
 });
 
-it("rejects uploads to a shared Product before writing bytes", async () => {
+it("rejects image uploads from a viewer before writing bytes", async () => {
   const f = fixture();
-  f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
+  f.stores.mockResolvedValue([
+    { ...f.storeGrant, variants: ["crm-manager-finance"] },
+  ]);
   await expect(
     f.service.uploadImage(f.actorId, f.scope, new File([], "image.png")),
   ).rejects.toThrow("Product images cannot be edited for this store");
@@ -995,7 +980,7 @@ it("reads back a second offer currency and uploaded images with their persisted 
   };
   const productFunnels = jest.fn().mockResolvedValue([funnel]);
   const relatedOffers = jest.fn().mockResolvedValue([]);
-  Object.assign(f.subject.crmWorkspace, { productFunnels });
+  Object.assign(f.subject.storeProductFunnels, { execute: productFunnels });
   Object.assign(f.subject.modules.ecommerce, {
     categoriesToProducts: { find: noRows },
     category: { find: noRows },

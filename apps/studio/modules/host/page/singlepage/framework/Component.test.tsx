@@ -248,7 +248,7 @@ describe("Module-owned Framework pages", () => {
   test("the wallet page leads to exchange and explains how agent work is charged", () => {
     const html = render({ variant: "ecommerce-module-token-find" });
     expect(html).toContain("Обмен RUB на USD");
-    expect(html).toContain("/rbac/subjects/wallets");
+    expect(html).toContain("/rbac/subjects/billing-module/wallets");
     expect(html).toContain("0,144 USD");
     expect(html).toContain("0,024 USD");
   });

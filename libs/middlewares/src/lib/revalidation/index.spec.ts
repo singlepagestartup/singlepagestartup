@@ -120,10 +120,28 @@ it("keeps private chat paths and thread topics off the anonymous WebSocket broad
     ["POST", `${chat}/threads/${TID}/skills/${MID}/run`],
     ["DELETE", `${subject}/social-module/chats/${CID}/profiles/${PID}`],
     ["POST", `${subject}/social-module/chats/${CID}/threads/${TID}/read`],
-    ["POST", `${subject}/stores/${CID}/customer-work`],
-    ["POST", `${subject}/ecommerce-module/stores/${CID}/conversations`],
-    ["POST", `${subject}/crm-module/workspace/command`],
-    ["POST", `${subject}/crm-module/workspace/thread`],
+    ["POST", `${subject}/stores/${CID}/customer-work/tasks/${TID}/messages`],
+    [
+      "DELETE",
+      `${subject}/stores/${CID}/customer-work/tasks/${TID}/notes/${MID}`,
+    ],
+    ["POST", `${subject}/ecommerce-module/stores/${CID}/conversations/dialog`],
+    [
+      "PATCH",
+      `${subject}/ecommerce-module/stores/primary/conversations/${TID}/selection`,
+    ],
+    [
+      "PATCH",
+      `${subject}/ecommerce-module/stores/${CID}/crm-module/tasks/${TID}/assignee`,
+    ],
+    [
+      "POST",
+      `${subject}/ecommerce-module/stores/22222222-2222-4222-8222-222222222222/employees`,
+    ],
+    [
+      "POST",
+      `${subject}/ecommerce-module/stores/${CID}/crm-module/tasks/${TID}/social-module/chats/${CID}/threads/${TID}/messages`,
+    ],
     ["PATCH", `/api/social/messages/${MID}`],
     ["DELETE", `/api/social/threads-to-messages/${TID}`],
     ["PATCH", `/api/notification/notifications/${MID}`],

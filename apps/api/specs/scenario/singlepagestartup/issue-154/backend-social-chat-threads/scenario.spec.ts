@@ -108,14 +108,16 @@ describe("Given: issue-154 social chat thread scenario", () => {
   };
 
   const createSubjectProfileChat = async () => {
-    const chatPayload = await rbacModuleSubjectApi.socialModuleChatCreate({
-      host,
-      id: subjectId,
-      data: {},
-      options: {
-        headers: authHeaders(),
-      },
-    });
+    const chatPayload =
+      await rbacModuleSubjectApi.socialModuleProfileFindByIdChatCreate({
+        host,
+        socialModuleProfileId,
+        id: subjectId,
+        data: { title: "Test", description: "Test chat description" },
+        options: {
+          headers: authHeaders(),
+        },
+      });
 
     const id = getChatId(chatPayload);
     chatCleanup.push(() =>
@@ -127,7 +129,7 @@ describe("Given: issue-154 social chat thread scenario", () => {
         options: { headers: authHeaders() },
       }),
     );
-    return { id };
+    return { id, defaultThreadId: chatPayload.socialModuleDefaultThreadId };
   };
 
   const listChatThreads = async (socialModuleChatId: string) => {
@@ -360,6 +362,30 @@ describe("Given: issue-154 social chat thread scenario", () => {
     await cleanScenarioRecords(profileCleanup);
   });
 
+  it("denies creating a chat under an unrelated profile and leaves the current list unchanged", async () => {
+    const options = { headers: secretHeaders() };
+    const unrelated = await socialModuleProfileApi.create({
+      data: {},
+      options,
+    });
+    try {
+      const before = await listSubjectProfileChats();
+      const status = await rbacModuleSubjectApi
+        .socialModuleProfileFindByIdChatCreate({
+          host,
+          id: subjectId,
+          socialModuleProfileId: unrelated.id,
+          data: { title: "Test" },
+          options: { headers: authHeaders() },
+        })
+        .then(() => 200, parseStatus);
+      expect([403, 404]).toContain(status);
+      expect(await listSubjectProfileChats()).toEqual(before);
+    } finally {
+      await socialModuleProfileApi.delete({ id: unrelated.id, options });
+    }
+  });
+
   /**
    * BDD Scenario
    * Given: subject has a social profile.
@@ -371,8 +397,9 @@ describe("Given: issue-154 social chat thread scenario", () => {
 
     const threads = await listChatThreads(socialModuleChat.id);
 
-    expect(threads.length).toBeGreaterThan(0);
-    getSingleDefaultThread(threads);
+    expect(getSingleDefaultThread(threads).id).toBe(
+      socialModuleChat.defaultThreadId,
+    );
   });
 
   /**

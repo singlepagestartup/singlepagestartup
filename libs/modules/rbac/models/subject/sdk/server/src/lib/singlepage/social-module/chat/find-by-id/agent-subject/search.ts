@@ -17,7 +17,9 @@ export interface IProps {
   options?: Partial<NextRequestOptions>;
 }
 
-export type IResult = IModel[];
+export type IResult = (Pick<IModel, "id" | "variant" | "slug"> & {
+  displayName?: string;
+})[];
 
 export async function action(props: IProps): Promise<IResult> {
   const {

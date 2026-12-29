@@ -55,7 +55,7 @@ import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 
 const mockedInvoiceCreate = invoiceApi.create as jest.Mock;
-const mockedInvoiceFind = invoiceApi.find as jest.Mock;
+const mockedInvoiceFind = jest.fn();
 const mockedInvoiceUpdate = invoiceApi.update as jest.Mock;
 const mockedPaymentIntentToInvoiceCreate =
   paymentIntentsToInvoicesApi.create as jest.Mock;
@@ -106,7 +106,11 @@ describe("Telegram Star invoice creation", () => {
     mockedPaymentIntentToInvoiceCreate.mockResolvedValue({});
 
     await expect(
-      new Service({ checkout, settle: mockSettle }).proceed({
+      new Service({
+        checkout,
+        settle: mockSettle,
+        invoices: { findById: mockedInvoiceFind },
+      }).proceed({
         action: "create",
         account: "telegram-account-1",
         currency: "telegram-star",
@@ -165,7 +169,11 @@ describe("Telegram Star invoice creation", () => {
     mockSendInvoice.mockRejectedValue(new Error("telegram-unavailable"));
 
     await expect(
-      new Service({ checkout, settle: mockSettle }).proceed({
+      new Service({
+        checkout,
+        settle: mockSettle,
+        invoices: { findById: mockedInvoiceFind },
+      }).proceed({
         action: "create",
         account: "telegram-account-1",
         currency: "telegram-star",
@@ -198,7 +206,11 @@ describe("Telegram Star payment webhook", () => {
    * Then: settlement is delegated to the atomic billing service.
    */
   it("marks the invoice paid from successful_payment data", async () => {
-    const service = new Service({ checkout, settle: mockSettle });
+    const service = new Service({
+      checkout,
+      settle: mockSettle,
+      invoices: { findById: mockedInvoiceFind },
+    });
     const invoice = {
       id: "invoice-1",
       amount: 25,
@@ -214,7 +226,7 @@ describe("Telegram Star payment webhook", () => {
     };
     const fetchSpy = jest.spyOn(globalThis, "fetch");
 
-    mockedInvoiceFind.mockResolvedValue([invoice]);
+    mockedInvoiceFind.mockResolvedValue(invoice);
     mockedInvoiceUpdate.mockResolvedValue(updatedInvoice);
 
     await expect(
@@ -256,17 +268,19 @@ describe("Telegram Star payment webhook", () => {
    * Then: the service refuses to mark the invoice paid.
    */
   it("rejects mismatched Telegram Star amounts", async () => {
-    const service = new Service({ checkout, settle: mockSettle });
+    const service = new Service({
+      checkout,
+      settle: mockSettle,
+      invoices: { findById: mockedInvoiceFind },
+    });
 
-    mockedInvoiceFind.mockResolvedValue([
-      {
-        id: "invoice-1",
-        amount: 25,
-        status: "open",
-        provider: "telegram-star",
-        providerId: null,
-      },
-    ]);
+    mockedInvoiceFind.mockResolvedValue({
+      id: "invoice-1",
+      amount: 25,
+      status: "open",
+      provider: "telegram-star",
+      providerId: null,
+    });
 
     await expect(
       service.proceed({

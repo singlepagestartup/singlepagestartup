@@ -4,7 +4,9 @@ import { Hono } from "hono";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { route } from "@sps/rbac/models/subject/sdk/model";
 import { Handler } from "./index";
-import { Handler as CustomerWork } from "../../ecommerce-module/customer-work";
+import { Handler as StorefrontDialog } from "../../ecommerce-module/storefront/dialog";
+import { Service as SendDialog } from "../../../../service/startup/ecommerce/customer-work/storefront/dialog";
+const buyerId = "6caac476-0f47-4f34-919f-5c137fa17cee";
 import { Service as Storefront } from "../../../../service/singlepage/ecommerce/customer-work/storefront";
 
 const operationKey = "9f5bd751-6022-4595-9a9c-17c176a6bdbe";
@@ -38,9 +40,11 @@ function fixture() {
     },
   };
   const handler = new Handler(subject as never);
-  const web = new CustomerWork(subject as never);
+  const web = new StorefrontDialog(new SendDialog(subject as never));
   app.post(route + "/telegram/storefront", (ctx) => handler.execute(ctx));
-  app.post("/:id/storefront/:store", (ctx) => web.storefront(ctx));
+  app.post("/:id/ecommerce-module/stores/:store/conversations/dialog", (ctx) =>
+    web.execute(ctx),
+  );
   return { telegramStorefrontCustomer, dialog, app };
 }
 
@@ -52,20 +56,23 @@ it("passes each channel's customer JWT to the same consultation dialog", async (
     language: "en",
     text: "Which orders are mine?",
   };
-  const web = await app.request("/buyer/storefront/primary", {
-    method: "POST",
-    headers: {
-      authorization: "Bearer web-buyer-access",
-      "content-type": "application/json",
+  const web = await app.request(
+    `/${buyerId}/ecommerce-module/stores/primary/conversations/dialog`,
+    {
+      method: "POST",
+      headers: {
+        authorization: "Bearer web-buyer-access",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ turn }),
     },
-    body: JSON.stringify({ operation: "dialog", turn }),
-  });
+  );
   expect(web.status).toBe(200);
   await expect(web.json()).resolves.toEqual({
     data: { conversation: { taskId: "task" } },
   });
   expect(dialog).toHaveBeenCalledWith(
-    "buyer",
+    buyerId,
     turn,
     expect.objectContaining({
       scope: "web",

@@ -47,6 +47,19 @@ Keep existing project overrides when regenerating a model or relation.
   Use `findByIdPopulate` for a deeply populated record and `findPopulate`
   for a populated collection when one is needed. Declare the full result
   type in SDK Model before implementing either reader.
+- Name a scoped read after the resource path. Start with the owning module
+  and model. Append `FindById` after each model selected by ID and `Find`
+  for a collection. Include a module name at each change of domain. For
+  example, `ecommerceModuleStoreFindByIdOrderFind` lists the orders of one
+  store. `ecommerceModuleStoreFindByIdOrderFindById` reads one of those orders.
+  `ecommerceModuleStoreFindByIdCrmModuleTaskFind` lists that store's CRM tasks.
+  Expose each operation directly on both Subject SDKs. Give each path ID a
+  required prop. Keep filters, search and pagination in `params`. A slug
+  filter on a collection still returns a collection.
+- Export each write schema and its input and result types from the owning
+  SDK Model. Import the named schema in the handler and the server SDK.
+  A shared mutation helper can infer its types from the supplied operation.
+  Keep unrelated schemas out of a shared workspace command object.
 - Implement `populate` in the owning services. Follow the declared relations
   down through the services that own the next records. Define the fields,
   leaves, pagination and cycle boundaries explicitly. For a single record,
@@ -74,6 +87,158 @@ Keep existing project overrides when regenerating a model or relation.
   resource owner or service credential at the route that needs it. Before
   adding a global URL rule, trace the mounted middleware and test the route
   with each applicable kind of caller.
+
+## One action, one route, one Permission
+
+Expose each independently grantable user action through RBAC Subject. Give
+it a distinct HTTP method and path, its own HTTP Permission, a typed method
+in each applicable SDK, and an independently replaceable handler and service
+operation. Two actions are independent if a project could allow one and
+deny the other, such as reading history and confirming a transfer.
+
+1. Put the acting Subject, the parent that scopes access, and the target
+   resource in the path. For example, the route for editing a chat thread is
+   `PATCH /api/rbac/subjects/:id/social-module/chats/:socialModuleChatId/threads/:socialModuleThreadId`.
+   Create a child on its parent's collection. Use literal kebab-case path
+   segments for actions. A body can supply values for that action. Never
+   select a different action, resource type or HTTP method from a command
+   envelope, query parameter or generic action segment.
+2. Register each method and path template with its intended role links.
+   The global resolver sees the method and path. A template parameter does
+   not prove ownership. A Permission without roles is public. Reuse existing
+   roles where appropriate and check both the installed grants and the
+   standard dump and seed. Never grant a user raw CRUD on a lower module
+   to perform a Subject action. Keep administrative CRUD and explicitly
+   public reads under their own permissions. MCP uses the caller's authority.
+3. Compose small, exported route middleware in order. Verify the signed-in
+   Subject against the path, check the required relation to the parent, then
+   check the child belongs to that same parent. Use the actual stored links
+   and active records. Give each check one purpose. A controller binds the
+   route, middleware and handler. Keep business policy in the effective
+   services that middleware calls, outside the global permission resolver.
+4. Put each policy and operation behind its own effective service or handler
+   entrypoint. A project can override one in Startup and inherit changes to
+   the others. Never route independent actions through one command switch
+   or bundle unrelated access rules in a single class. Share an individual
+   policy across its callers. Keep atomic work in one service transaction.
+   If access can change before a write or replay, repeat the same policy
+   under the relevant locks before committing or returning private results.
+5. When replacing a dispatcher, map every old operation and caller to a
+   route. Migrate SDKs, UI, consumers and permissions together. Preserve
+   narrower project grants and remove the old execution path and grants.
+   Verify that a caller allowed one action cannot invoke its sibling, that
+   an unrelated child fails even with route access, and that overriding one
+   operation in Startup leaves its sibling inherited.
+
+### Follow the existing action structure
+
+Before adding an action, trace a sibling from its registered route to the
+effective service. In RBAC Subject, follow the order payment check. Each
+action has its own `Handler` and `Service` under the matching Singlepage
+paths and a matching Startup subclass for each. The controller supplies
+the specific operation through the Subject service. Keep the route, its
+middleware and that binding together. A handler validates the HTTP input,
+calls its operation and returns the response. Share parsing and calculations
+where the contract matches. Avoid a second dispatch layer, grouped Startup
+classes and handlers that construct a second service registry. A project
+changing one action should edit only that action's override.
+
+### Management by relationship, reading by audience
+
+**Управление по принадлежности, чтение по аудитории.** Classify the
+operation by what the caller can do and which facts authorize it. The HTTP
+verb alone cannot answer either question.
+
+| User need                                                | Entry point                                             | Decision                                                                                                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read a published record, placement or public child       | Owning model or relation SDK, direct GET                | Global Permission for that read, including the complete response. Retain the guest cache.                                                         |
+| Read a subscriber block                                  | Same direct SDK read with the reader's session          | Exact GET for the placement, widget and each separately protected child. Grant the intended product roles and the author's personal reading role. |
+| Edit a publication, product, funnel or stage             | Specific RBAC Subject action                            | Route Permission, authenticated actor, active authority over the parent and the stored link to the requested child.                               |
+| Open a private work thread or send a reply               | Scoped Subject action                                   | Check the buyer, participant, current assignment or store relationship for this action. Check the task, chat, thread and message together.        |
+| Read a delivered artifact                                | Scoped order operation and authorized file delivery     | Verify the order, recipient, delivered artifact and file. Authorize metadata and bytes, including HEAD, independently.                            |
+| Perform operator maintenance or execute a background job | Administrative CRUD or the designated service operation | Verify the operator or service credential and the scope of the operation. Enforce domain constraints on every write path.                         |
+
+#### Public and restricted reads
+
+Keep public reads independent of Subject login. Use the owning SDK's `find`
+and `findById` through the normal API. `IsAuthorizedMiddleware` checks the
+HTTP Permission for these requests too. Keep login, owner-only middleware
+and personal data out of public responses. Do not fetch a mixed graph with
+a privileged key, filter it in the browser or replace a cacheable public read
+with an authenticated Subject endpoint. A guest page can render its public
+portion while a signed-in client requests a protected continuation separately.
+
+A collection grant allows discovery. Review metadata, counts, filters, exact
+record URLs, populated responses, files and nested relations separately.
+A placement and its target have different IDs. A role-less GET on the article
+opens its public fields, so store a placeholder there for restricted text.
+Publish a specific record with an exact GET. Attach the selected roles before
+exposing a protected record. An absent exact Permission can fall back to a
+wider template. Verify effective grants, including archived links and root
+access, against both installed data and the seed. Neither `variant` nor a
+hidden button authorizes a request.
+
+Use the same cache and Consistency dependencies as other readers. Include
+changes to the content, permissions, role assignments and relevant relations
+in revalidation. A short propagation delay for cached reads is acceptable.
+After revalidation a revoked reader must lose the protected result. A guest
+must never receive another session's data. Recheck authority for every write
+and replay without relying on a cached page or a previous quote.
+
+#### Management and participation
+
+Use the [Subject action rules](#one-action-one-route-one-permission). A
+template grants entry to an operation. Check the actor, active parent
+relationship and each child in small, separately overridable policies.
+Recheck mutable facts inside the transaction. Never accept a GET grant,
+a purchase, a supplied parent ID or a former creator's ID as proof of
+authority to edit. Keep explicit administration on its own API. A project
+administrator using a store owner's route must satisfy that route's checks.
+
+For an existing article block, confirm the author's profile, the managed
+article, the placement and the authority to change its widget. A shared
+widget also affects other placements. Reject an in-place edit when the
+author cannot control the whole change. A purchased role or personal GET
+lets its holder read the block. Changing the audience is a separate
+decision. Preserve independently assigned grants on unrelated edits.
+
+A paid service illustrates why a private GET can require a Subject. The
+buyer may read the delivered result and write to the order conversation.
+Editing the seller's process requires the relationship to the store.
+An assigned agent can execute the authorized stage. A message reference
+alone cannot authorize a different task or attachment. See the
+[worked example](../../../libs/modules/rbac/README.md#paid-service-example).
+
+### Ownership and purchased access
+
+For management, follow the active relationships from the signed-in Subject
+to the parent and then to the child. Every `owner` in
+`subjects-to-ecommerce-module-stores` can manage that store's accounts,
+catalogue, employees, funnels and task discussions. Verify the child belongs
+to the same store. Who created the record does not decide access. Removing
+the last owner leaves the records intact until someone is assigned again.
+
+Register one HTTP Permission per action. A route template with no role links
+passes the global check for any caller. Require a signed-in Subject matching
+the path and enforce the ownership checks before returning data or writing.
+Adding a store, an owner or a child needs no new role, membership or
+record-specific Permission. Never copy a parent's rights to each child.
+For a transfer check authority over the source. Receiving a payment requires
+no management rights for the sender over the destination.
+
+For a purchased entitlement, such as reading widgets in a subscriber-only
+article, verify the assigned role and its Permission links. Use the record's
+literal ID when that entitlement covers one record. Verify editing through
+the author's relationship to the material. Buying access does not confer
+editing rights. Keep administrative CRUD on its own routes.
+
+The backend enforces each request and returns domain data or an error.
+The frontend owns which sections and controls it renders for its audience.
+Do not add an actions list, visibility flags or an endpoint for choosing
+which controls the frontend should draw. See [client state and caching](frontend-components.md#client-state-cache-and-realtime).
+
+See [Subject authorization](../../../libs/modules/rbac/models/subject/README.md#authorization-layering)
+and [HTTP Permission matching](../../../libs/modules/rbac/models/permission/README.md#role-less-permissions).
 
 ## Service and repository boundaries
 

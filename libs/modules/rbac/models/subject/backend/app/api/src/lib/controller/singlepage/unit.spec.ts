@@ -54,7 +54,7 @@ jest.mock("@sps/social/models/profile/sdk/server", () => ({
   },
 }));
 
-import { signJwt } from "@sps/backend-utils";
+import { signJwt, verifyJwt } from "@sps/backend-utils";
 import { DefaultApp, recipientSockets } from "@sps/shared-backend-api";
 import { Controller } from ".";
 import { Handler as ModelFavorites } from "./social-module/profile/find-by-id/chat/find-by-id/openrouter/model-favorites";
@@ -65,7 +65,17 @@ const catalogPath =
 function createApp(service = {}) {
   const app = new DefaultApp(
     {} as any,
-    new Controller(service as any) as any,
+    new Controller({
+      isAuthorizedService: {
+        getSubjectId: async (token: string) =>
+          (await verifyJwt(token, "test-jwt-secret", { type: "access" }))
+            .subject?.["id"],
+      },
+      authenticationMe: async () => ({ authenticated: true }),
+      socialModuleChatLifecycleAssertSubjectOwnsChat: async () => {},
+      socialModuleChatLifecycleAssertThreadBelongsToChat: async () => {},
+      ...service,
+    } as any) as any,
     {} as any,
   );
 
@@ -264,7 +274,11 @@ it("runs publication deletion only for the authenticated Subject in the path", a
   const app = createApp({
     isAuthorizedService: { getSubjectId: async () => subjectId },
     authenticationMe: async () => ({ authenticated: true }),
-    authorPublications: { delete: remove },
+    authorPublications: {
+      assertProfile: jest.fn(),
+      managedArticle: async () => ({ id: articleId }),
+      delete: remove,
+    },
   });
   const path = `/${subjectId}/social-module/profiles/${profileId}/publications/${articleId}`;
   const method = "DELETE";
@@ -315,9 +329,17 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       ],
     });
     mockSubjectsToSocialModuleProfilesFind.mockResolvedValue([
-      { id: "subject-owner-profile", subjectId: "subject-owner" },
+      {
+        id: "subject-owner-profile",
+        subjectId: "subject-owner",
+        variant: "default",
+        socialModuleProfileId: "profile-owned",
+      },
     ]);
-    mockSocialModuleProfileFindById.mockResolvedValue({ id: "profile-owned" });
+    mockSocialModuleProfileFindById.mockResolvedValue({
+      id: "profile-owned",
+      variant: "default",
+    });
   });
 
   it("returns thread presence to the signed-in member using only profile identifiers", async () => {
@@ -625,33 +647,32 @@ describe.each([
 
 const storeId = "15a00e14-8fc7-4720-a368-d1f051130e35";
 const operationKey = "f008f910-9cfd-4995-9dbe-62169b8a19b5";
+const buyerId = "cd090230-1d1b-40cb-a15a-768289d25cf3";
+const productId = "cdcb7b47-a9bc-4ac7-a2d9-fa64f42f8160";
+const offerId = "f4b655f5-dbd6-4911-9104-5c0ffcde82f8";
 describe.each([
   {
-    path: "/buyer/ecommerce-module/stores/primary/conversations",
-    command: {
-      operation: "dialog",
-      turn: { kind: "start", language: "en", operationKey },
-    },
+    path: `/${buyerId}/ecommerce-module/stores/primary/conversations/dialog`,
+    command: { turn: { kind: "start", language: "en", operationKey } },
   },
   {
-    path: `/buyer/stores/${storeId}/customer-work`,
-    command: {
-      operation: "add",
-      operationKey,
-      storeId,
-      productId: "cdcb7b47-a9bc-4ac7-a2d9-fa64f42f8160",
-      offerId: "f4b655f5-dbd6-4911-9104-5c0ffcde82f8",
-      selection: { quantity: 1 },
-    },
+    path: `/${buyerId}/stores/${storeId}/customer-work/products/${productId}/offers/${offerId}/cart`,
+    command: { operationKey, selection: { quantity: 1 } },
   },
 ])("Buyer session $path", ({ path, command }) => {
   it("accepts a guest's own session and rejects missing, mismatched and revoked tokens", async () => {
     const execute = jest.fn().mockResolvedValue({});
-    const getSubjectId = jest.fn().mockResolvedValue("buyer");
+    const getSubjectId = jest.fn().mockResolvedValue(buyerId);
     const app = createApp({
       isAuthorizedService: { getSubjectId },
-      storefront: { execute },
-      customerWork: { execute },
+      storefront: {
+        ensureStorefrontAccess: jest.fn().mockResolvedValue(undefined),
+      },
+      storefrontDialog: { execute },
+      customerWork: {
+        execute,
+        assertOfferScope: jest.fn().mockResolvedValue(undefined),
+      },
     });
 
     async function request(subjectId?: string) {
@@ -670,15 +691,60 @@ describe.each([
     getSubjectId.mockRejectedValueOnce(
       new Error("Authentication error. Token revoked"),
     );
-    expect((await request("buyer")).status).toBe(401);
+    expect((await request(buyerId)).status).toBe(401);
     expect(execute).not.toHaveBeenCalled();
 
-    const response = await request("buyer");
+    const response = await request(buyerId);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(execute).toHaveBeenCalledWith("buyer", command, expect.anything());
+    expect(execute).toHaveBeenCalledTimes(1);
+    const swapped = await app.request(path, {
+      method: "POST",
+      headers: {
+        ...(await createHeaders(buyerId)),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ...command, operation: "approve-budget" }),
+    });
+    expect(swapped.status).toBeGreaterThanOrEqual(400);
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(["PATCH", "DELETE"])(
+  "protects the buyer note for %s on the same path",
+  async (method) => {
+    const taskId = crypto.randomUUID(),
+      sourceId = crypto.randomUUID();
+    const path = `/${buyerId}/stores/${storeId}/customer-work/tasks/${taskId}/notes/${sourceId}`;
+    const execute = jest.fn().mockResolvedValue({ taskId });
+    const taskForCustomer = jest.fn().mockResolvedValue({ id: taskId });
+    const app = createApp({ customerWork: { execute, taskForCustomer } });
+    const write = async (id: string) =>
+      app.request(
+        method === "DELETE" ? path + "?operationKey=" + operationKey : path,
+        {
+          method,
+          headers: {
+            ...(await createHeaders(id)),
+            "content-type": "application/json",
+          },
+          body:
+            method === "DELETE"
+              ? undefined
+              : JSON.stringify({ operationKey, text: "My note" }),
+        },
+      );
+    expect((await write(crypto.randomUUID())).status).toBe(401);
+    taskForCustomer.mockRejectedValueOnce(
+      new Error("Not Found error. This task is unavailable"),
+    );
+    expect((await write(buyerId)).status).toBe(404);
+    expect(execute).not.toHaveBeenCalled();
+    expect((await write(buyerId)).status).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("rejects a revoked CRM submitter's token alongside a valid operator credential", async () => {
   const crmModuleFormRequestCreate = jest.fn();

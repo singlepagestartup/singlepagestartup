@@ -43,33 +43,29 @@ export class Service {
       const viewer = input.includeParticipants
         ? input.viewerProfileId
         : undefined;
-      const scope =
-        await this.subject.crmWorkspace.chatSettings.threadPresentation(
-          chat.id,
-          input.sharedThread,
-          viewer,
-        );
+      const scope = await this.subject.taskChatSettings.threadPresentation(
+        chat.id,
+        input.sharedThread,
+        viewer,
+      );
       display = scope.chat;
       participants = scope.participants;
       settings = {
         taskChatThreadId: input.sharedThread.threadId,
-        canManageChat: false,
       };
     } else {
       coverFileId = await this.coverId(chat.id);
       if (input.readTaskSettings) {
-        settings = await this.subject.crmWorkspace.chatSettings.presentation(
+        settings = await this.subject.taskChatSettings.presentation(
           input.subjectId,
           chat.id,
         );
       } else {
         settings = {
-          canManageChat:
-            chat.variant !== "order-support" &&
-            (await this.subject.chatOwnership.isOwner(
-              input.subjectId,
-              chat.id,
-            )),
+          chatMembership: await this.subject.chatOwnership.ownerMembership(
+            input.subjectId,
+            chat.id,
+          ),
         };
       }
       if (input.includeParticipants) {
@@ -96,11 +92,10 @@ export class Service {
       ...(input.staff
         ? {
             taskChatStaff: true,
-            canSendServiceChat:
-              await this.subject.crmWorkspace.chatSettings.canSendServiceChat(
-                input.subjectId,
-                chat.id,
-              ),
+            serviceTask: await this.subject.taskChatSettings.serviceTask(
+              input.subjectId,
+              chat.id,
+            ),
           }
         : {}),
     };
@@ -144,7 +139,7 @@ export class Service {
     return file;
   }
 
-  async update(chatId: string, input: ISettings) {
+  async update(chatId: string, input: ISettings, subjectId: string) {
     const title = normalizeLocalizedField(input.title, "title", {
       entityName: "Chat",
     });
@@ -177,6 +172,12 @@ export class Service {
     }
 
     return this.subject.repository.withChatSettingsLock(chatId, async () => {
+      await this.subject.customerWork.assertChatAccess({
+        subjectId,
+        chatId,
+        edit: true,
+        settingsOperation: "update-chat",
+      });
       const chats = this.subject.modules.social.chat;
       let chat;
       if (Object.keys(patch).length) {
@@ -200,10 +201,14 @@ export class Service {
     });
   }
 
-  async deleteChat(chatId: string) {
-    return this.subject.repository.withChatSettingsLock(chatId, () =>
-      this.subject.modules.social.chat.delete({ id: chatId, cascade: true }),
-    );
+  async deleteChat(chatId: string, subjectId: string) {
+    return this.subject.repository.withChatSettingsLock(chatId, async () => {
+      await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+      return this.subject.modules.social.chat.delete({
+        id: chatId,
+        cascade: true,
+      });
+    });
   }
 
   private async replaceCover(

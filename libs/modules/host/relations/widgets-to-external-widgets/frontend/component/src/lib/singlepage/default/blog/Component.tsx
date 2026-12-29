@@ -17,23 +17,11 @@ export function Component(props: IExternalWidgetProps) {
         <BlogModuleWidget
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data.externalWidgetId,
-                  },
-                ],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.data.externalWidgetId}
         >
-          {({ data }) =>
-            data?.map((entity) => (
+          {({ data: entity }) =>
+            entity ? (
               <ClientComposition key={entity.id} language={props.language}>
                 <BlogModuleWidget
                   isServer={props.isServer}
@@ -111,7 +99,7 @@ export function Component(props: IExternalWidgetProps) {
                   )}
                 />
               </ClientComposition>
-            ))
+            ) : null
           }
         </BlogModuleWidget>
       )}

@@ -13,40 +13,26 @@ export function Component(props: IComponentPropsExtended) {
     >
       <EcommerceModuleWidget
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.ecommerceModuleWidgetId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.ecommerceModuleWidgetId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <EcommerceModuleWidget
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-                store={props.ecommerceModuleStore}
-                storeId={props.ecommerceModuleStoreId}
-              >
-                {props.children}
-              </EcommerceModuleWidget>
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <EcommerceModuleWidget
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+              store={props.ecommerceModuleStore}
+              storeId={props.ecommerceModuleStoreId}
+            >
+              {props.children}
+            </EcommerceModuleWidget>
+          ) : null
+        }
       </EcommerceModuleWidget>
     </div>
   );

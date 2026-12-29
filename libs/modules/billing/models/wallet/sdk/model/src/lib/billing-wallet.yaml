@@ -1,5 +1,5 @@
 type: object
-required: [id, createdAt, updatedAt, variant, currencyMode, allowedCurrencyIds]
+required: [id, createdAt, updatedAt, variant]
 properties:
   id:
     type: string
@@ -12,13 +12,3 @@ properties:
     format: date-time
   variant:
     type: string
-  currencyMode:
-    type: string
-    enum: [single, multi]
-    nullable: true
-  allowedCurrencyIds:
-    type: array
-    nullable: true
-    items:
-      type: string
-      format: uuid

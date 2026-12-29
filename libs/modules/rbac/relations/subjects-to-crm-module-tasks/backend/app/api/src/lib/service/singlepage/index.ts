@@ -1,3 +1,6 @@
+import type { IReadProjection } from "@sps/shared-backend-api";
+import type { IModel as ISubject } from "@sps/rbac/models/subject/sdk/model";
+import { inArray } from "drizzle-orm";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
@@ -10,8 +13,49 @@ import type { Repository } from "../../repository";
 export class Service extends CRUDService<typeof Table.$inferSelect> {
   declare repository: Repository;
 
+  private participantScope?: (alias: string) => IReadProjection<ISubject>;
+  configureSubjectRead(project: (alias: string) => IReadProjection<ISubject>) {
+    this.participantScope = project;
+  }
+
+  private async participants(taskIds: string[]) {
+    if (!taskIds.length) return [];
+    const link = this.readProjection("task_participants");
+    await link.track({
+      and: [{ column: "crmModuleTaskId", method: "inArray", value: taskIds }],
+    });
+    const rows = await this.readQueries
+      .select({
+        taskId: link.records.crmModuleTaskId,
+        subjectId: link.records.subjectId,
+        role: link.records.variant,
+      })
+      .from(link.records)
+      .where(inArray(link.records.crmModuleTaskId, taskIds));
+    if (!rows.length) return [];
+    const ids = [...new Set(rows.map(({ subjectId }) => subjectId))];
+    if (!this.participantScope)
+      throw new Error(
+        "Configuration error. Task participant reads require the subject service",
+      );
+    const subject = this.participantScope("task_subjects");
+    await subject.track({
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
+    const subjects = await this.readQueries
+      .select({ id: subject.records.id, variant: subject.records.variant })
+      .from(subject.records)
+      .where(inArray(subject.records.id, ids));
+    const variants = new Map(subjects.map(({ id, variant }) => [id, variant]));
+    return rows.flatMap((row) =>
+      variants.has(row.subjectId)
+        ? [{ ...row, subjectVariant: variants.get(row.subjectId) }]
+        : [],
+    );
+  }
+
   async getForTasks(taskIds: string[]) {
-    const rows = await this.repository.participants(taskIds);
+    const rows = await this.participants(taskIds);
     const participants = new Map<string, ITaskParticipants>();
     for (const row of rows) {
       if (row.role === "customer") {

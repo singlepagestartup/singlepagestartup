@@ -306,6 +306,30 @@ keep `@injectFromBase()` when the subclass inherits its injected constructor.
 - Implements `IController` from `@sps/shared-backend-api`
 - Located under `backend/app/api/src/lib/controller/`
 
+#### Management by relationship, reading by audience
+
+**Управление по принадлежности, чтение по аудитории.** Keep published records
+on the owning model and relation SDKs so guests can reuse cached responses.
+Global RBAC Permissions govern each read. A subscription can unlock specific
+records. A Subject action follows stored relationships to determine who can
+edit a record or participate in a private conversation. See the
+[decision table](.agents/contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience),
+[paid service example](libs/modules/rbac/README.md#paid-service-example) and
+[review checklist](.agents/workflows/engineering/review_pr.md#management-by-relationship-reading-by-audience).
+
+#### One action, one route, one Permission
+
+For user actions with separate access rules, expose each action through
+RBAC Subject with its own method and path, Permission and SDK method.
+Put the parent and child in the URL. The global permission check cannot
+distinguish two commands sent in the body of the same POST. Compose small
+middleware checks for the session, access to the parent and the child's
+membership in it. A project must be able to override one check or operation
+in Startup and keep inheriting the rest.
+
+See the [backend rule and migration checks](.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+and the [Subject chat example](libs/modules/rbac/models/subject/README.md#authorization-layering).
+
 #### App Layer
 
 - Extends `DefaultApp` from `@sps/shared-backend-api`
@@ -519,6 +543,7 @@ before removing data permanently.
 | Middleware             | Purpose                                              |
 | ---------------------- | ---------------------------------------------------- |
 | RequestIdMiddleware    | Generates unique ID for each request                 |
+| IsAuthorizedMiddleware | Resolves HTTP permissions by method and path         |
 | ObserverMiddleware     | Runs configured pipelines after successful mutations |
 | ParseQueryMiddleware   | Parses complex query parameters                      |
 | ActionLoggerMiddleware | Records selected successful Subject actions          |
@@ -793,6 +818,10 @@ test. Set `SPS_HEADED=1` to watch Chromium.
   prices appear to a buyer on the product page. It covers a currency change
   in an open tab, a reload, a two-item total and removal of the buyer's
   selected currency. The test removes its temporary store and product.
+- `npm run test:browser:employee-dialogue:live` checks a store owner's direct
+  conversations with an employee and a second user's metered order with that
+  employee. It uses billable model calls and keeps the test store and receipts.
+  See [the two-profile scenario](tools/testing/authentication/README.md#личная-переписка-и-бессрочная-услуга).
 - `npm run test:browser:store-service:live` follows an administrator publishing
   a service and funding its store, then a different buyer ordering an answer
   for 5 RUB. The employee reads the public SPS module directory via a local
@@ -837,6 +866,11 @@ temporary buyer with two RUB wallets and an administrator with a test email
 address. Chromium adds a random amount to the cart, pays with Dummy and
 checks the order, the credit, the transaction history and the untouched wallet.
 The test removes its accounts and purchase records during teardown.
+
+If the same offer also has a public price of 0.01 USD, run
+`DEPOSIT_TEST_CURRENCY=USD bash tools/testing/wallet-deposit.sh`. The shopper
+switches from RUB to USD in the cart. The test checks the first USD credit
+and verifies that the RUB balance stays unchanged.
 
 A local SES endpoint captures the outgoing messages with test credentials.
 The test checks both recipients and opens the administrator's HTML in Chromium

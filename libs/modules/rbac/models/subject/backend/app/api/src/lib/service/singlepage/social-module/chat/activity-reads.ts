@@ -56,10 +56,9 @@ export class Service {
       socialChat: subject.modules.social.chat.readProjection(
         "social_chat_records",
       ),
-      chatTask:
-        subject.modules.social.chatsToCrmModuleTasks.readProjection(
-          "chat_task_records",
-        ),
+      threadTask: subject.modules.social.threadsToCrmModuleTasks.readProjection(
+        "thread_task_records",
+      ),
       chatThread: subject.modules.social.chatsToThreads.readProjection(
         "chat_thread_records",
       ),
@@ -99,28 +98,40 @@ export class Service {
       this.subject.chatHistoryRead.trackHistoryMembers(scope),
       this.sources.chatThread.track(chatFilter),
       this.sources.chatMessage.track(chatFilter),
-      this.sources.chatTask.track(chatFilter),
     ]);
-    if (threadIds) {
-      await this.sources.socialThread.track({
-        and: [{ column: "id", method: "inArray", value: threadIds }],
-      });
-      await this.sources.threadMessage.track({
-        and: [{ column: "threadId", method: "inArray", value: threadIds }],
-      });
-    } else {
-      await trackLinkedProjection(
-        this.subject.readQueries,
-        this.sources.chatThread.records,
-        this.sources.chatThread.records.threadId,
-        and(
-          isNull(this.sources.chatThread.records.deletedAt),
-          inArray(this.sources.chatThread.records.chatId, chatIds),
-        ),
-        this.sources.socialThread,
-      );
+    // The overview also depends on empty threads. Its chat placement
+    // dependency covers new discussions and changes to their variants.
+    let ids = threadIds;
+    if (!ids) {
+      const placements = await this.subject.readQueries
+        .selectDistinct({ id: this.sources.chatThread.records.threadId })
+        .from(this.sources.chatThread.records)
+        .where(
+          and(
+            isNull(this.sources.chatThread.records.deletedAt),
+            inArray(this.sources.chatThread.records.chatId, chatIds),
+          ),
+        )
+        .limit(CONSISTENCY_MAX_DEPENDENCIES);
+      if (placements.length < CONSISTENCY_MAX_DEPENDENCIES) {
+        ids = placements.map(({ id }) => id);
+      }
     }
-    await this.subject.chatHistoryRead.trackSupportAccess(scope);
+    await Promise.all([
+      this.sources.socialThread.track(
+        ids
+          ? { and: [{ column: "id", method: "inArray", value: ids }] }
+          : undefined,
+      ),
+      threadIds &&
+        this.sources.threadMessage.track({
+          and: [{ column: "threadId", method: "inArray", value: threadIds }],
+        }),
+      this.subject.chatHistoryRead.trackSupportAccess({
+        ...scope,
+        threadIds: ids,
+      }),
+    ]);
   }
 
   private async trackThreadActivity(scope: ISocialActivityScope) {
@@ -332,15 +343,15 @@ export class Service {
           ),
         )
         .innerJoin(
-          this.sources.chatTask.records,
+          this.sources.threadTask.records,
           and(
             eq(
-              this.sources.chatTask.records.crmModuleTaskId,
+              this.sources.threadTask.records.crmModuleTaskId,
               this.sources.crmTask.records.id,
             ),
             eq(
-              this.sources.chatTask.records.chatId,
-              this.sources.profileChat.records.chatId,
+              this.sources.threadTask.records.threadId,
+              this.sources.chatThread.records.threadId,
             ),
           ),
         )
@@ -382,6 +393,9 @@ export class Service {
     };
     await Promise.all([
       this.trackThreadScope(scope),
+      this.sources.threadTask.track({
+        and: [{ column: "threadId", method: "eq", value: threadId }],
+      }),
       this.sources.message.track({
         and: [{ column: "id", method: "inArray", value: messageIds }],
       }),

@@ -37,6 +37,9 @@ Use `path` for artifact I/O, substituting `THOUGHTS_LAYER` in examples.
 
 2. **Create local ticket file**:
 
+   - For independently grantable user actions, identify the resources and
+     give an example of a caller allowed one action and denied another.
+     Follow [One action, one route, one Permission](../../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission).
    - Determine a TEMP_IDENTIFIER (kebab-case from title, e.g., `auth-login-fix`)
    - Save to `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{TEMP_IDENTIFIER}.md`
    - Create a matching temporary process file at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{TEMP_IDENTIFIER}.md`

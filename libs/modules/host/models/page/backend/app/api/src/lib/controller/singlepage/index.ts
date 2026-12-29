@@ -1,6 +1,10 @@
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { Handler as Indexing } from "../startup/indexing";
+import { Handler as IndexingCheck } from "../startup/indexing/check";
+import { Handler as IndexingScan } from "../startup/indexing/scan";
+import { Handler as IndexingPages } from "../startup/indexing/pages";
+import { Handler as IndexingSubmit } from "../startup/indexing/submit";
+
 import { RequestAuthenticatedAdmin } from "@sps/rbac/models/subject/backend/app/middlewares";
 import {
   DI,
@@ -31,15 +35,36 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       isAdmin: (subjectId) =>
         this.service.modules.rbac.subject.isAdmin(subjectId),
     });
+    const indexingLimit = new RequestBodyFitsLimitMiddleware({
+      maxBytes: 32 * 1024,
+    }).init();
     this.bindHttpRoutes([
       {
         method: "POST",
-        path: "/indexing",
-        middlewares: [
-          authenticatedAdmin,
-          new RequestBodyFitsLimitMiddleware({ maxBytes: 32 * 1024 }).init(),
-        ],
-        handler: (c) => new Indexing(this.service).execute(c),
+        path: "/indexing/check",
+        middlewares: [authenticatedAdmin, indexingLimit],
+        handler: (c) =>
+          new IndexingCheck(this.service.indexingCheck).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/indexing/scan",
+        middlewares: [authenticatedAdmin, indexingLimit],
+        handler: (c) => new IndexingScan(this.service.indexingScan).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/indexing/pages",
+        middlewares: [authenticatedAdmin, indexingLimit],
+        handler: (c) =>
+          new IndexingPages(this.service.indexingPages).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/indexing/submit",
+        middlewares: [authenticatedAdmin, indexingLimit],
+        handler: (c) =>
+          new IndexingSubmit(this.service.indexingSubmit).execute(c),
       },
       {
         method: "GET",

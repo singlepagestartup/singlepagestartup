@@ -1,3 +1,4 @@
+import { WalletReads, type IWalletOperationPage } from "./wallet-reads";
 import Decimal from "decimal.js";
 import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
 import { createService as createBalances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
@@ -113,8 +114,16 @@ export class Service extends CRUDService<IModel> {
     );
   }
 
+  // Archived financial entries still contribute to the invoice total.
+  private get walletReads() {
+    return new WalletReads(this, this.appAssembly);
+  }
+  ledgerProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   async assertUnusedAccount(endpoint: "currencyId" | "walletId", id: string) {
-    if (await this.repository.hasAccountHistory(endpoint, id)) {
+    if (await this.walletReads.hasAccountHistory(endpoint, id)) {
       throw new Error(
         "Conflict error. Existing ledger entries or balances prevent removal",
       );
@@ -405,7 +414,7 @@ export class Service extends CRUDService<IModel> {
       return undefined;
     }
     return withConsistencySnapshot(async () => {
-      const row = await this.repository.walletOperationByKey(
+      const row = await this.walletReads.walletOperationByKey(
         senderWalletId,
         kind,
         key,
@@ -441,13 +450,13 @@ export class Service extends CRUDService<IModel> {
 
   private async walletOperationPage(
     walletIds: string[],
-    params?: { before?: string; limit?: number },
+    params?: IWalletOperationPage,
   ) {
     const limit = Math.max(1, Math.min(100, params?.limit ?? 50));
-    const rows = await this.repository.walletOperationRows(
+    const rows = await this.walletReads.walletOperationRows(
       walletIds,
       limit + 1,
-      params?.before,
+      params,
     );
     return {
       rows: rows.slice(0, limit),
@@ -457,7 +466,7 @@ export class Service extends CRUDService<IModel> {
 
   async listWalletOperations(
     walletIds: string[],
-    params?: { before?: string; limit?: number },
+    params?: IWalletOperationPage,
   ) {
     if (!walletIds.length) {
       return { items: [], nextCursor: null };
@@ -491,8 +500,8 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  private async holds(params: Parameters<Repository["heldRows"]>[0]) {
-    const rows = await this.repository.heldRows(params);
+  private async holds(params: Parameters<WalletReads["heldRows"]>[0]) {
+    const rows = await this.walletReads.heldRows(params);
     const holds = await this.walletReceipt.holds(rows);
     return holds.map((hold) => ({
       ...hold,

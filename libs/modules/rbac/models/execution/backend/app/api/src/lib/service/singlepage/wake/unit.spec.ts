@@ -19,9 +19,9 @@ const item = {
 function fixture() {
   const hasExecution = jest.fn().mockResolvedValue(false);
   const service = new Service({
-    hasUnfinishedOrReplyExecution: hasExecution,
     atomic: async (_key: string, run: () => Promise<unknown>) => run(),
   } as never);
+  service.hasUnfinishedOrReplyExecution = hasExecution;
   let preparationFailures = 0;
   let pending = true;
   const deliveries: { taskId: string; eventId: string }[] = [];

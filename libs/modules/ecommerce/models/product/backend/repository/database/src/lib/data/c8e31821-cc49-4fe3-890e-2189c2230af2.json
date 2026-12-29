@@ -4,7 +4,7 @@
   "createdAt": "2026-12-02T00:46:42.596Z",
   "updatedAt": "2026-12-02T00:50:14.978Z",
   "variant": "default",
-  "kind": "digital",
+  "kind": "deposit",
   "type": "one_off",
   "singleUnitPerOrder": false,
   "slug": "wallet-rub-deposit",

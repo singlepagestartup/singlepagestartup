@@ -100,6 +100,10 @@ interface IValidateCheckoutProviderProps {
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
   withPaymentIntentLocks<T>(ids: string[], operation: () => Promise<T>) {
     return this.repository.withPaymentIntentLocks(ids, operation);
   }
@@ -2083,27 +2087,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     } else {
       const { Signature, PaymentId, Email, Currency } = props.data;
 
-      const invoices = await invoiceApi.find({
+      const invoices = await this.module.invoice.find({
         params: {
           filters: {
-            and: [
-              {
-                column: "providerId",
-                method: "eq",
-                value: PaymentId,
-              },
-            ],
+            and: [{ column: "providerId", method: "eq", value: PaymentId }],
           },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
+          limit: 2,
         },
       });
 
-      if (!invoices?.length) {
+      if (!invoices.length) {
         throw new Error("Not Found error. Invoice not found");
       }
 
@@ -2111,7 +2104,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         throw new Error("Validation error. Multiple invoices found");
       }
 
-      let invoice = invoices[0];
+      const invoice = invoices[0];
 
       const string = `${PaymentId}:${O_X_PROCESSING_SHOP_ID}:${Email}:${Currency}:${O_X_PROCESSING_WEBHOOK_PASSWORD}`;
 
@@ -2122,7 +2115,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }
 
       if (props.data.Status === "Success") {
-        invoice = await this.settlePayment({
+        return this.settlePayment({
           invoiceId: invoice.id,
           provider: "0xprocessing",
           providerId: String(PaymentId),
@@ -2202,35 +2195,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         },
       );
     } else {
-      const invoices = await invoiceApi.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "eq",
-                value: props.data.id,
-              },
-            ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
-        },
-      });
+      const invoice = await this.module.invoice.findById({ id: props.data.id });
 
-      if (!invoices?.length) {
+      if (!invoice) {
         throw new Error("Not Found error. Invoice not found");
       }
-
-      if (invoices.length > 1) {
-        throw new Error("Validation error. Multiple invoices found");
-      }
-
-      let invoice = invoices[0];
 
       if (invoice.provider !== "dummy") {
         throw new Error(
@@ -2238,13 +2207,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         );
       }
 
-      invoice = await this.settlePayment({
+      return this.settlePayment({
         invoiceId: invoice.id,
         provider: "dummy",
         amount: invoice.amount,
       });
-
-      return invoice;
     }
   }
 
@@ -2467,6 +2434,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async telegramStar(props: ITelegramStarProps) {
     const telegramStar = new TelegramStar({
+      invoices: this.module.invoice,
       checkout: new ProviderCheckout(this),
       settle: (input) => this.settlePayment(input),
     });

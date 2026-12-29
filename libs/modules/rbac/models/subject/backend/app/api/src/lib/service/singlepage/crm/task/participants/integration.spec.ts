@@ -126,7 +126,7 @@ it("keeps the owner and service agent relation IDs through a handover and retry"
           .map((row) => row.variant)
           .sort(),
       ).toEqual(["default", "opened-by"]);
-      const readOwner = () => subject.crmWorkspace.humanStoreOwnerIds(store.id);
+      const readOwner = () => subject.storeAccess.humanStoreOwnerIds(store.id);
       const vacant = await observeRead(tx, readOwner);
       expect(vacant.value).toEqual([]);
       const unrelated = await createPerson("default");

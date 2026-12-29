@@ -135,7 +135,7 @@ export class Service {
         email,
         ...credentials,
       });
-      await this.accounts.link(subject.id, created.id);
+      await this.accounts.register(subject.id, created.id);
       await this.accounts.grantRegistrationRoles(subject.id, roles);
       return subject.id;
     });

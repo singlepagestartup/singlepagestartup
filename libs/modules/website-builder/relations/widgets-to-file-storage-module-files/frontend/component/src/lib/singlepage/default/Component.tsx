@@ -17,39 +17,25 @@ export function Component(
       <FileStorageModuleFile
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.fileStorageModuleFileId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data.fileStorageModuleFileId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <FileStorageModuleFile
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-                {...(entity.variant === "default" &&
-                props.variant === "priority-image"
-                  ? { prioritizeImage: true }
-                  : {})}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <FileStorageModuleFile
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+              {...(entity.variant === "default" &&
+              props.variant === "priority-image"
+                ? { prioritizeImage: true }
+                : {})}
+            />
+          ) : null
+        }
       </FileStorageModuleFile>
     </div>
   );

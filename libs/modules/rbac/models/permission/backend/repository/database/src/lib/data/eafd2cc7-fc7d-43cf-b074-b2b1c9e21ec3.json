@@ -1,0 +1,10 @@
+{
+  "id": "eafd2cc7-fc7d-43cf-b074-b2b1c9e21ec3",
+  "createdAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-28T17:42:36.529Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/employees/[employeeSubjectId]/social-module/chat",
+  "deletedAt": null
+}

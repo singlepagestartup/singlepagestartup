@@ -10,7 +10,10 @@ import { rbacHttpCacheExcludeRoutes } from "./index";
 const matcher = new RouteMatcher(rbacHttpCacheExcludeRoutes);
 const subject = "/api/rbac/subjects/3f2504e0-4f89-11d3-9a0c-0305e82c3301";
 const commerce = `${subject}/ecommerce-module`;
-const crm = `${subject}/crm-module/workspace`;
+const stores = `${commerce}/stores`;
+const store = `${stores}/shop`;
+const crm = `${store}/crm-module`;
+const thread = `${crm}/tasks/task/social-module/chats/chat/threads/thread`;
 
 it.each([
   subject,
@@ -24,16 +27,26 @@ it.each([
   `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/presence`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/openrouter/model-favorites`,
   `${subject}/blog-module/articles/article-id/content`,
-  `${crm}/overview`,
-  `${crm}/orders`,
-  `${crm}/order`,
-  `${crm}/customers`,
-  `${crm}/customer`,
-  `${crm}/employees`,
-  `${crm}/employee`,
-  `${crm}/thread`,
-  `${crm}/attachment`,
-  `${crm}/artifact`,
+  stores,
+  store,
+  `${store}/product-count`,
+  `${store}/order-count`,
+  `${crm}/task-count`,
+  `${store}/orders`,
+  `${store}/orders/order`,
+  `${store}/customers`,
+  `${store}/customers/customer`,
+  `${store}/employees`,
+  `${store}/employees/employee`,
+  `${crm}/task-options`,
+  `${crm}/task-offers`,
+  `${crm}/funnels`,
+  `${crm}/funnels/by-slug`,
+  `${crm}/tasks`,
+  `${crm}/tasks/task`,
+  thread,
+  `${thread}/messages/message/attachments/file`,
+  `${thread}/artifacts/file`,
   "/api/billing/invoices",
   "/api/billing/payment-intents",
   "/api/ecommerce/orders",
@@ -75,7 +88,7 @@ it.each([
 });
 
 it("bypasses the HTTP cache for task result file headers", () => {
-  expect(matcher.matches(`${crm}/artifact`, "HEAD")).toBe(true);
+  expect(matcher.matches(`${thread}/artifacts/file`, "HEAD")).toBe(true);
 });
 
 it.each([

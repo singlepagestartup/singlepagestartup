@@ -143,72 +143,86 @@ export class McpWork {
             }),
         expectedAssignmentRevision: input.assignmentRevision,
       });
-      const exchanges: TExchange[] = [];
-      const catalog = [...session.tools].sort((a, b) =>
-        a.function.name.localeCompare(b.function.name),
+      return await this.runSession(
+        session,
+        [
+          input.assigneeId,
+          input.assignmentRevision,
+          task.stageId,
+          task.publicationId,
+        ],
+        {
+          stageId: task.stageId,
+          publicationId: task.publicationId,
+          history: [],
+          evidence: "",
+        },
+        perform,
       );
-      const advice: IMcpAdvice = {
-        stageId: task.stageId,
-        publicationId: task.publicationId,
-        history: [],
-        evidence: "",
-      };
-      for (let index = 0; index < 2; index++) {
-        const stepKey = `mcp-tools-${index + 1}`;
-        const digest = createHash("sha256")
-          .update(
-            JSON.stringify([
-              input.assigneeId,
-              input.assignmentRevision,
-              task.stageId,
-              task.publicationId,
-              session.authorityKey,
-              catalog,
-              exchanges,
-            ]),
-          )
-          .digest("hex");
-        const execution = await perform(
-          { stepKey, digest, exchanges, session },
-          advice,
-        );
-        if (execution.state !== "delivered") {
-          return { blocked: execution };
-        }
-        if (execution.requestDigest !== digest) {
-          // An action may already have run with the earlier connection. Do not replay it or reuse its output.
-          return {};
-        }
-        const exchange = exchangeSchema
-          .nullable()
-          .parse(JSON.parse(execution.result!.text));
-        if (!exchange) {
-          break;
-        }
-        exchanges.push(exchange);
-        if (exchange.responseState) {
-          const states = (advice.responseStates ??= Object.create(null));
-          states[exchange.call.id] = exchange.responseState;
-        }
-        advice.history.push(
-          { role: "assistant", content: "", tool_calls: [exchange.call] },
-          {
-            role: "tool",
-            tool_call_id: exchange.call.id,
-            content: exchange.result,
-          },
-        );
-      }
-      advice.evidence = JSON.stringify(
-        exchanges.map(({ call, result }) => ({
-          tool: call.function.name,
-          result,
-        })),
-      );
-      return exchanges.length ? { advice } : {};
     } finally {
       await session.close();
     }
+  }
+
+  async runSession<
+    TAdvice extends Pick<IMcpAdvice, "history" | "evidence" | "responseStates">,
+    TResult extends Pick<IExecution, "requestDigest" | "state" | "result">,
+  >(
+    session: TSession,
+    scope: readonly (string | number | null)[],
+    advice: TAdvice,
+    perform: (round: IMcpRound, advice: TAdvice) => Promise<TResult>,
+  ): Promise<{ blocked?: TResult; advice?: TAdvice }> {
+    const exchanges: TExchange[] = [];
+    const catalog = [...session.tools].sort((a, b) =>
+      a.function.name.localeCompare(b.function.name),
+    );
+
+    for (let index = 0; index < 2; index++) {
+      const stepKey = `mcp-tools-${index + 1}`;
+      const digest = createHash("sha256")
+        .update(
+          JSON.stringify([...scope, session.authorityKey, catalog, exchanges]),
+        )
+        .digest("hex");
+      const execution = await perform(
+        { stepKey, digest, exchanges, session },
+        advice,
+      );
+      if (execution.state !== "delivered") {
+        return { blocked: execution };
+      }
+      if (execution.requestDigest !== digest) {
+        // An action may already have run with the earlier connection. Do not replay it or reuse its output.
+        return {};
+      }
+      const exchange = exchangeSchema
+        .nullable()
+        .parse(JSON.parse(execution.result!.text));
+      if (!exchange) {
+        break;
+      }
+      exchanges.push(exchange);
+      if (exchange.responseState) {
+        const states = (advice.responseStates ??= Object.create(null));
+        states[exchange.call.id] = exchange.responseState;
+      }
+      advice.history.push(
+        { role: "assistant", content: "", tool_calls: [exchange.call] },
+        {
+          role: "tool",
+          tool_call_id: exchange.call.id,
+          content: exchange.result,
+        },
+      );
+    }
+    advice.evidence = JSON.stringify(
+      exchanges.map(({ call, result }) => ({
+        tool: call.function.name,
+        result,
+      })),
+    );
+    return exchanges.length ? { advice } : {};
   }
 
   async planPublicSearch(

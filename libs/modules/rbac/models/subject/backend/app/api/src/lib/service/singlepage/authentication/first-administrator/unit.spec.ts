@@ -33,6 +33,8 @@ function fixture(identities: IIdentity[] = [], links: ILink[] = []) {
   const grants: IGrant[] = [];
   const service = {
     repository: {
+      withWalletLocks: async (_keys: string[], run: () => Promise<unknown>) =>
+        run(),
       withAuthenticationLocks: jest.fn(
         async (_keys: string[], run: () => Promise<unknown>) => run(),
       ),
@@ -54,6 +56,10 @@ function fixture(identities: IIdentity[] = [], links: ILink[] = []) {
       },
     ),
     module: {
+      subjectsToBillingModuleWallets: {
+        accessible: async () => [],
+        ensureDefaultWallet: async () => "wallet",
+      },
       identity: {
         emailIdentities: jest.fn(async () => identities),
         lockVerifiedPasswordBinding: jest.fn(async () => true),

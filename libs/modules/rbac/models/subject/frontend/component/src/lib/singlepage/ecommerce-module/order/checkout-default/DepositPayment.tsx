@@ -55,7 +55,12 @@ function DepositProvider({
         onValueChange={onChange}
         options={providers.map((provider) => ({
           value: provider,
-          label: provider,
+          label:
+            provider === "dummy"
+              ? ru
+                ? "Тестовая оплата (dummy)"
+                : "Test payment (dummy)"
+              : provider,
         }))}
         className={inputClassName}
       />
@@ -131,7 +136,7 @@ export function DepositTestPaymentResult({
       <div className="flex flex-wrap gap-4">
         <a
           className="font-medium underline"
-          href={`${account}/wallets?walletId=${encodeURIComponent(payment.walletId)}`}
+          href={`${account}/billing-module/wallets/${encodeURIComponent(payment.walletId)}`}
         >
           {ru ? "Проверить баланс" : "Check balance"}
         </a>

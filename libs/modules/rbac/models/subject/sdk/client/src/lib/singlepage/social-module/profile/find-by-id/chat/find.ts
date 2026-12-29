@@ -63,7 +63,11 @@ export function action(props: IProps) {
         "social.chats-to-messages",
         "social.threads-to-messages",
         ...(props.params?.membershipsOnly
-          ? ["social.chats-to-crm-module-tasks", "crm.tasks"]
+          ? [
+              "social.chats-to-threads",
+              "social.threads-to-crm-module-tasks",
+              "crm.tasks",
+            ]
           : []),
         ...((userMeta?.topics as string[] | undefined) ?? []),
       ],

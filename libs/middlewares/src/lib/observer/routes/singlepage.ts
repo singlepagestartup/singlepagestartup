@@ -16,6 +16,11 @@ export const skippedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
+      /^\/api\/rbac\/subjects\/blog-module\/articles\/[^/]+\/private-files\/[^/]+\/roles\/[^/]+\/?$/i,
+    methods: ["POST", "DELETE"],
+  },
+  {
+    regexPath:
       /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publication-products\/?$/i,
     methods: ["POST"],
   },

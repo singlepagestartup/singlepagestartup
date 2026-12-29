@@ -1,0 +1,10 @@
+{
+  "id": "174749f9-caea-4830-8447-2bec4229fc75",
+  "createdAt": "2026-12-28T00:54:04.646Z",
+  "updatedAt": "2026-12-28T00:54:04.646Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/chats/[social.chats.id]/profiles/[social.profiles.id]",
+  "deletedAt": null
+}

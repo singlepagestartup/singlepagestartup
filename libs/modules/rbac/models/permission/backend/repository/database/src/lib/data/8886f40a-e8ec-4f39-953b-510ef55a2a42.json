@@ -1,0 +1,10 @@
+{
+  "id": "8886f40a-e8ec-4f39-953b-510ef55a2a42",
+  "createdAt": "2026-12-27T19:34:40.805Z",
+  "updatedAt": "2026-12-27T22:05:37.426Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/billing-module/wallets/[billing.wallets.id]/servicing",
+  "deletedAt": null
+}

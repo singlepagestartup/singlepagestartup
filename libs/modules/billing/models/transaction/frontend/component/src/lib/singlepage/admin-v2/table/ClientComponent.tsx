@@ -64,12 +64,27 @@ function TransactionRows({
     },
     reactQueryOptions: { enabled: currencyIds.length > 0 },
   });
+  const ru = language === "ru";
+  const failedQuery = links.isError
+    ? links
+    : currencyIds.length > 0 && currencies.isError
+      ? currencies
+      : undefined;
   const columns = useMemo<IReadOnlyTableColumn<IModel>[]>(() => {
     const currencyCodes = new Map(
       currencies.isSuccess
         ? currencies.data?.map(({ id, slug }) => [id, slug.toUpperCase()])
         : [],
     );
+
+    const assignmentsByTransaction = new Map<string, string[]>();
+    if (links.isSuccess) {
+      for (const { transactionId, currencyId } of links.data ?? []) {
+        const ids = assignmentsByTransaction.get(transactionId) ?? [];
+        ids.push(currencyId);
+        assignmentsByTransaction.set(transactionId, ids);
+      }
+    }
     return [
       {
         label: "Transaction ID",
@@ -95,15 +110,22 @@ function TransactionRows({
       {
         label: "Amount",
         cell: (row) => {
-          const currencyIds = links.isSuccess
-            ? (links.data
-                ?.filter(({ transactionId }) => transactionId === row.id)
-                .map(({ currencyId }) => currencyId) ?? [])
-            : [];
+          const assigned = assignmentsByTransaction.get(row.id);
+          let denomination: string;
+          if (links.isError || (assigned && currencies.isError)) {
+            denomination = ru ? "Валюта недоступна" : "Currency unavailable";
+          } else if (!links.isSuccess || (assigned && !currencies.isSuccess)) {
+            denomination = ru ? "Загрузка валюты…" : "Loading currency…";
+          } else if (assigned) {
+            denomination = assigned
+              .map((id) => currencyCodes.get(id) ?? id)
+              .join(", ");
+          } else {
+            denomination = ru ? "Валюта не указана" : "No currency assigned";
+          }
           return (
             <span className="tabular-nums">
-              {formatCurrencyAmount(row.amount, language)}{" "}
-              {currencyIds.map((id) => currencyCodes.get(id) ?? id).join(", ")}
+              {formatCurrencyAmount(row.amount, language)} {denomination}
             </span>
           );
         },
@@ -112,25 +134,52 @@ function TransactionRows({
   }, [
     currencies.data,
     currencies.isSuccess,
+    currencies.isError,
+    links.isError,
     links.data,
     links.isSuccess,
     language,
+    ru,
     transactionHref,
   ]);
 
   return (
-    <EditableTableView
-      module="billing"
-      name="transaction"
-      type="model"
-      language={language}
-      isServer={false}
-      columns={columns}
-      adminForm={adminForm}
-      useDelete={api.delete}
-      route={route}
-      rows={rows}
-    />
+    <>
+      {failedQuery && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 text-sm text-destructive"
+        >
+          {links.isError
+            ? ru
+              ? "Не удалось загрузить связи с валютами."
+              : "Could not load transaction currencies."
+            : ru
+              ? "Не удалось загрузить коды валют."
+              : "Could not load currency codes."}
+          <button
+            type="button"
+            className="underline"
+            disabled={failedQuery.isFetching}
+            onClick={() => void failedQuery.refetch()}
+          >
+            {ru ? "Повторить" : "Retry"}
+          </button>
+        </div>
+      )}
+      <EditableTableView
+        module="billing"
+        name="transaction"
+        type="model"
+        language={language}
+        isServer={false}
+        columns={columns}
+        adminForm={adminForm}
+        useDelete={api.delete}
+        route={route}
+        rows={rows}
+      />
+    </>
   );
 }
 
