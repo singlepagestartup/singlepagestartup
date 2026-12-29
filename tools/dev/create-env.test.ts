@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -330,6 +331,15 @@ describe("local and Cloud startup", () => {
     "apps/db compose exec -T db /docker-entrypoint-initdb.d/create_application_role.sh --check-login",
     "apps/redis compose up -d --wait",
   ];
+
+  test("lets postgres run the initialization script in a private checkout and keeps credentials private", () => {
+    const { root, start } = prepare("private-checkout");
+    const script = path.join(root, "apps/db/create_application_role.sh");
+    chmodSync(script, 0o700);
+    expect(start().status).toBe(0);
+    expect(statSync(script).mode & 0o777).toBe(0o755);
+    expect(statSync(path.join(root, "apps/db/.env")).mode & 0o777).toBe(0o600);
+  });
 
   test("imports once without an administrator and preserves both environments on restart", () => {
     const { root, start } = prepare("seed-without-admin");
