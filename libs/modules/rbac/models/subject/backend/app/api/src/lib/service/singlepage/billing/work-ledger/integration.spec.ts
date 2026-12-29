@@ -1656,6 +1656,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
           expect.objectContaining({ id: secondCharge }),
         ]),
       );
+      await billing.wallet.updateNegativeBalancePolicy(buyer, true);
       await expect(
         ledger.reserveCustomerRequest({ ...terms, eventId: nextId }),
       ).rejects.toThrow("Insufficient available wallet balance");

@@ -11,7 +11,15 @@ export const fields = {
     .defaultNow()
     .notNull(),
   operationType: pg.text("operation_type", {
-    enum: ["transfer", "exchange", "checkout", "refund", "payout", "deposit"],
+    enum: [
+      "transfer",
+      "exchange",
+      "checkout",
+      "refund",
+      "payout",
+      "deposit",
+      "accounting",
+    ],
   }),
   operationKey: pg.text("operation_key"),
   purpose: pg.text("purpose").notNull(),

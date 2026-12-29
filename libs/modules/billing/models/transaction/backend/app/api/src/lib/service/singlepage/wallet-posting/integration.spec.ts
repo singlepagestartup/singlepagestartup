@@ -641,6 +641,7 @@ it("rolls back the client debit when the operator cannot fund the counter curren
     { walletId: client, currencyId: usd, amount: "10" },
     { walletId: bank, currencyId: rub, amount: "900" },
   ]);
+  await billing.wallet.updateNegativeBalancePolicy(bank, true);
   const input = transfer(client, bank, usd, "10");
   input.operationType = "exchange";
   input.movements.push({
@@ -1106,4 +1107,262 @@ it("reuses the issued wallet invoice and rejects a different amount on redeliver
     }),
   ).rejects.toThrow("rollback issued wallet checkout");
   expect(await billing.walletsToCurrencies.total(recipient, coin)).toBe("0");
+});
+
+/**
+ * BDD Scenario: a bookkeeper records an expense while funds are held.
+ * Given a wallet with 100 and an active hold for 20
+ * When a permitted debit of 110 posts, the hold is released and the policy is disabled
+ * Then the hold survives the debit, the debt survives the policy change and credits repay it.
+ */
+it("keeps reservations intact and accepts repayments after disabling accounting debt", async () => {
+  const usd = await currency(2);
+  const other = await currency(2);
+  const source = await wallet([usd, other]);
+  const recipient = await wallet([usd]);
+  await billing.walletsToCurrencies.applyDelta(source, usd, "100");
+  await billing.walletsToCurrencies.applyDelta(source, other, "7");
+  const hold = await billing.transaction.createFinancialRecord({
+    data: {
+      currencyId: usd,
+      kind: "reserve",
+      state: "held",
+      purpose: "work",
+      amount: "20",
+    },
+    precision: 2,
+  });
+  await db.insert(Parties).values([
+    { transactionId: hold.id, walletId: source, variant: "sender" },
+    { transactionId: hold.id, walletId: recipient, variant: "recipient" },
+  ]);
+  const balance = () => billing.transaction.availableBalance(source, usd);
+  const entry = {
+    senderWalletId: source,
+    recipientWalletId: recipient,
+    currencyId: usd,
+    amount: "110",
+    operationKey: randomUUID(),
+    purpose: "Expense",
+  };
+  const post = () => billing.transaction.postAccountingTransfer(entry);
+  expect(await balance()).toEqual({
+    total: "100",
+    held: "20",
+    available: "80",
+  });
+  await expect(post()).rejects.toThrow("Insufficient");
+  await billing.wallet.updateNegativeBalancePolicy(source, true);
+  const ordinary = transfer(source, recipient, usd, "110");
+  for (const operationType of [
+    "transfer",
+    "payout",
+    "checkout",
+    "refund",
+  ] as const) {
+    await expect(
+      billing.transaction.postWalletOperation({ ...ordinary, operationType }),
+    ).rejects.toThrow("Insufficient");
+  }
+  await expect(
+    billing.transaction.postWalletOperation({
+      ...ordinary,
+      operationType: "accounting",
+    }),
+  ).rejects.toThrow("Invalid wallet operation");
+  const receipt = await post();
+  expect(await balance()).toEqual({
+    total: "-10",
+    held: "20",
+    available: "-30",
+  });
+  await billing.transaction.updateReservation({
+    id: hold.id,
+    data: { state: "released" },
+  });
+  await billing.wallet.updateNegativeBalancePolicy(source, false);
+  expect(await balance()).toEqual({
+    total: "-10",
+    held: "0",
+    available: "-10",
+  });
+  expect((await post()).id).toBe(receipt.id);
+  await expect(
+    billing.transaction.postAccountingTransfer({
+      ...entry,
+      operationKey: randomUUID(),
+    }),
+  ).rejects.toThrow("Insufficient");
+  const deposit = (amount: string) =>
+    billing.transaction.creditExternal({
+      walletId: source,
+      currencyId: usd,
+      amount,
+      purpose: "Deposit",
+      operationKey: randomUUID(),
+    });
+  await deposit("3");
+  expect((await balance()).total).toBe("-7");
+  await deposit("10");
+  expect((await balance()).total).toBe("3");
+  expect(await billing.walletsToCurrencies.total(source, other)).toBe("7");
+  expect(await billing.walletsToCurrencies.total(recipient, usd)).toBe("110");
+});
+
+it("serializes concurrent accounting entries and counts each fee and receipt once", async () => {
+  const usd = await currency(2);
+  const source = await wallet([usd]),
+    recipient = await wallet([usd]),
+    collector = await wallet([usd]);
+  await billing.wallet.updateNegativeBalancePolicy(source, true);
+  const entry = {
+    senderWalletId: source,
+    recipientWalletId: recipient,
+    currencyId: usd,
+    amount: "4.50",
+    purpose: "Adjustment",
+    operationKey: randomUUID(),
+    fee: { recipientWalletId: collector, amount: "0.01" },
+  };
+  const post = (terms = entry) =>
+    billing.transaction.postAccountingTransfer(terms);
+  const [first, retry, second] = await Promise.all([
+    post(),
+    post(),
+    post({ ...entry, operationKey: randomUUID() }),
+  ]);
+  expect(retry.id).toBe(first.id);
+  expect(second.id).not.toBe(first.id);
+  expect(await documents(first.id)).toHaveLength(1);
+  await expect(
+    post({ ...entry, fee: { ...entry.fee, amount: "0.02" } }),
+  ).rejects.toThrow("different terms");
+  const total = (id: string) => billing.walletsToCurrencies.total(id, usd);
+  expect(await Promise.all([source, recipient, collector].map(total))).toEqual([
+    "-9.02",
+    "9",
+    "0.02",
+  ]);
+  const statement = await billing.wallet.findByIdStatement({ id: source });
+  expect(statement.operations).toHaveLength(2);
+  expect(statement.operations[0].movements).toHaveLength(2);
+});
+
+it("rejects unconnected, imprecise and excessive debits and rolls back a failed credit or invoice", async () => {
+  const usd = await currency(2);
+  const source = await wallet([usd]),
+    recipient = await wallet([usd]);
+  await billing.wallet.updateNegativeBalancePolicy(source, true);
+  const entry = {
+    senderWalletId: source,
+    recipientWalletId: recipient,
+    currencyId: usd,
+    amount: "1",
+    purpose: "Expense",
+    operationKey: randomUUID(),
+  };
+  const post = (change: Partial<typeof entry> = {}) =>
+    billing.transaction.postAccountingTransfer({ ...entry, ...change });
+  await expect(post({ currencyId: await currency(2) })).rejects.toThrow(
+    "unconnected",
+  );
+  await expect(post({ amount: "0.001" })).rejects.toThrow("precision");
+  await expect(post({ amount: "-1" })).rejects.toThrow("Invalid accounting");
+  await expect(post({ amount: "0" })).rejects.toThrow("positive movement");
+  await expect(post({ recipientWalletId: source })).rejects.toThrow(
+    "Principal movement",
+  );
+  const max = "9".repeat(26);
+  await billing.walletsToCurrencies.applyDelta(recipient, usd, max);
+  await expect(post()).rejects.toThrow("supported range");
+  const total = (id: string) => billing.walletsToCurrencies.total(id, usd);
+  expect(await total(source)).toBe("0");
+  expect(await total(recipient)).toBe(max);
+  await billing.walletsToCurrencies.applyDelta(recipient, usd, "-" + max);
+  const fail = jest
+    .spyOn(billing.paymentIntent, "attachWallet")
+    .mockRejectedValueOnce(new Error("Invoice unavailable"));
+  try {
+    await expect(post()).rejects.toThrow("Invoice unavailable");
+  } finally {
+    fail.mockRestore();
+  }
+  expect(await total(source)).toBe("0");
+  expect(await total(recipient)).toBe("0");
+  expect(
+    await billing.transaction.walletOperationByKey(
+      source,
+      "accounting",
+      entry.operationKey,
+    ),
+  ).toBeFalsy();
+  await billing.walletsToCurrencies.applyDelta(source, usd, "-" + max);
+  await expect(post()).rejects.toThrow("supported range");
+});
+
+/**
+ * BDD Scenario: a policy change takes effect before a debit locks the wallet.
+ * Given an enabled account with no funds
+ * When a concurrent update disables it while the bookkeeper waits for the account
+ * Then the debit fails, and ordinary writes cannot turn the policy back on.
+ */
+it("checks the locked wallet and protects the policy from ordinary writes", async () => {
+  const usd = await currency(2);
+  const source = await wallet([usd]),
+    recipient = await wallet([usd]);
+  const data = { allowNegativeBalance: true };
+  await expect(billing.wallet.create({ data })).rejects.toThrow(
+    "policy action",
+  );
+  await expect(billing.wallet.update({ id: source, data })).rejects.toThrow(
+    "policy action",
+  );
+  expect(
+    (await billing.wallet.findById({ id: source }))?.allowNegativeBalance,
+  ).toBe(false);
+  await billing.wallet.updateNegativeBalancePolicy(source, true);
+  const post = () =>
+    billing.transaction.postAccountingTransfer({
+      senderWalletId: source,
+      recipientWalletId: recipient,
+      currencyId: usd,
+      amount: "1",
+      purpose: "Expense",
+      operationKey: randomUUID(),
+    });
+  const accounts = billing.walletsToCurrencies;
+  const lock = accounts.lockAccounts.bind(accounts);
+  let arrived!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  const barrier = jest
+    .spyOn(accounts, "lockAccounts")
+    .mockImplementationOnce((...args) => {
+      arrived();
+      return lock(...args);
+    });
+  try {
+    let release!: () => void;
+    const updated = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const disable = withConsistencyTransaction(db, async () => {
+      await billing.wallet.updateNegativeBalancePolicy(source, false);
+      release();
+      await waiting;
+    });
+    await Promise.race([updated, disable]);
+    const result = expect(post()).rejects.toThrow("Insufficient");
+    await Promise.all([disable, result]);
+  } finally {
+    arrived();
+    barrier.mockRestore();
+  }
+  expect(await billing.walletsToCurrencies.total(recipient, usd)).toBe("0");
+  await billing.wallet.delete({ id: source });
+  await expect(
+    billing.wallet.updateNegativeBalancePolicy(source, true),
+  ).rejects.toThrow("Wallet not found");
+  await expect(post()).rejects.toThrow("Not found. Wallet");
 });

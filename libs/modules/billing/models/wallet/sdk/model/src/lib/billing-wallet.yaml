@@ -1,5 +1,5 @@
 type: object
-required: [id, createdAt, updatedAt, variant]
+required: [id, createdAt, updatedAt, variant, allowNegativeBalance]
 properties:
   id:
     type: string
@@ -10,5 +10,9 @@ properties:
   updatedAt:
     type: string
     format: date-time
+  allowNegativeBalance:
+    type: boolean
+    readOnly: true
+    description: Only the accounting transfer action can overdraw this wallet.
   variant:
     type: string

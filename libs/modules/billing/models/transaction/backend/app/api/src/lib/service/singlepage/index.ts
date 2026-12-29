@@ -6,6 +6,7 @@ import { createService as createParties } from "@sps/billing/relations/transacti
 import { createService as createDenominations } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/bootstrap";
 import type {
+  IAccountingTransfer,
   IInsertSchema,
   IModel,
   IModelPopulate,
@@ -389,6 +390,16 @@ export class Service extends CRUDService<IModel> {
     return this.repository.atomic(async () => {
       const receipt = await this.walletPostingService.creditExternal(input);
       await this.settlement.attachWallet(receipt, invoice);
+      return receipt;
+    });
+  }
+
+  postAccountingTransfer(input: IAccountingTransfer) {
+    return this.repository.atomic(async () => {
+      const receipt =
+        await this.walletPostingService.postAccountingTransfer(input);
+      // An accounting entry always has its own documents, never a buyer's checkout.
+      await this.settlement.attachWallet(receipt);
       return receipt;
     });
   }

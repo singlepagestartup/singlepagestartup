@@ -105,6 +105,21 @@ export const updateWalletTitleSchema = walletSchema.extend({
 export const updateStoreWalletTitleSchema = updateWalletTitleSchema.extend({
   storeId: id,
 });
+export const updateWalletNegativeBalancePolicySchema = z.strictObject({
+  walletId: id.toLowerCase(),
+  allowNegativeBalance: z.boolean(),
+});
+export const createWalletAccountingTransferSchema = z.strictObject({
+  walletId: id.toLowerCase(),
+  recipientWalletId: id.toLowerCase(),
+  currencyId: id.toLowerCase(),
+  amount: quantity,
+  purpose: z.string().trim().min(1).max(180),
+  operationKey: key,
+  fee: z
+    .strictObject({ recipientWalletId: id.toLowerCase(), amount: quantity })
+    .optional(),
+});
 export const updateWalletCurrencyPolicySchema = z.strictObject({
   walletId: id,
   ...policy,
@@ -433,6 +448,8 @@ export interface IWalletResults {
     | null;
   create: { id: string };
   title: { id: string };
+  negativeBalancePolicy: { id: string; allowNegativeBalance: boolean };
+  accountingTransfer: { receiptId: string };
   policy: { id: string };
   createStoreRevenueAccount: { id: string };
   assign: { id: string };

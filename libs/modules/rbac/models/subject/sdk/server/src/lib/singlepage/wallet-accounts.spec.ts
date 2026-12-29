@@ -42,6 +42,30 @@ const options = { headers: { Authorization: "Bearer buyer" } };
 type Fields = Record<string, unknown>;
 type Example = [string, string, string, Fields?, Fields?];
 const examples: Example[] = [
+  [
+    "billingModuleWalletFindByIdNegativeBalancePolicyUpdate",
+    "PATCH",
+    subject +
+      "/billing-module/wallets/" +
+      walletId +
+      "/negative-balance-policy",
+    { billingModuleWalletId: walletId },
+    { allowNegativeBalance: true },
+  ],
+  [
+    "billingModuleWalletFindByIdAccountingTransferCreate",
+    "POST",
+    subject + "/billing-module/wallets/" + walletId + "/accounting-transfers",
+    { billingModuleWalletId: walletId },
+    {
+      recipientWalletId: randomUUID(),
+      currencyId,
+      amount: "130",
+      purpose: "Adjustment",
+      operationKey: randomUUID(),
+      fee: { recipientWalletId: randomUUID(), amount: "0.01" },
+    },
+  ],
   ["billingModuleWalletFind", "GET", subject + "/billing-module/wallets"],
   [
     "billingModuleWalletCreate",

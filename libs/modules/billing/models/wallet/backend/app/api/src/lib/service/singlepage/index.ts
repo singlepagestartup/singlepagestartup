@@ -134,6 +134,36 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
+  private checkWritableFields(data: Record<string, unknown>) {
+    if (Object.hasOwn(data, "allowNegativeBalance")) {
+      throw new Error(
+        "Permission error. Use the wallet negative balance policy action",
+      );
+    }
+  }
+
+  protected override insert(data: Record<string, unknown>) {
+    this.checkWritableFields(data);
+    return super.insert(data);
+  }
+
+  override async update(props: { id: string; data: Partial<IModel> }) {
+    this.checkWritableFields(props.data);
+    return super.update(props);
+  }
+
+  async updateNegativeBalancePolicy(
+    walletId: string,
+    allowNegativeBalance: boolean,
+  ) {
+    const wallet = await this.repository.updateNegativeBalancePolicy(
+      walletId,
+      z.boolean().parse(allowNegativeBalance),
+    );
+    if (!wallet) throw new Error("Not Found error. Wallet not found");
+    return wallet;
+  }
+
   async createWithCurrencies(currencyIds: string[]) {
     return withConsistencyTransaction(this.repository.db, async () => {
       const wallet = await this.create({ data: { variant: "default" } });

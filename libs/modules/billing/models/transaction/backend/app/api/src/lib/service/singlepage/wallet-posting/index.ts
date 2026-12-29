@@ -7,6 +7,7 @@ import type { Service as Balances } from "@sps/billing/relations/wallets-to-curr
 import type { Service as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
 import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
 import type {
+  IAccountingTransfer,
   IWalletPosting,
   IWalletPostingReceipt,
 } from "@sps/billing/models/transaction/sdk/model";
@@ -19,6 +20,17 @@ const amount = z
   .transform((value) => new Money(value).toFixed());
 const id = z.uuid();
 const label = z.string().trim().min(1).max(180);
+const accounting = z.strictObject({
+  senderWalletId: id.toLowerCase(),
+  recipientWalletId: id.toLowerCase(),
+  currencyId: id.toLowerCase(),
+  amount,
+  operationKey: label,
+  purpose: label,
+  fee: z
+    .strictObject({ recipientWalletId: id.toLowerCase(), amount })
+    .optional(),
+});
 const posting = z
   .object({
     operationType: z.enum([
@@ -169,6 +181,45 @@ export class WalletPosting {
     return this.postValidated(input);
   }
 
+  async postAccountingTransfer(data: IAccountingTransfer) {
+    const parsed = accounting.safeParse(data);
+    if (!parsed.success) {
+      throw new Error("Validation error. Invalid accounting transfer");
+    }
+    const { fee, ...terms } = parsed.data;
+    const { senderWalletId, recipientWalletId, currencyId, amount } = terms;
+    const input: IWalletPosting = {
+      ...terms,
+      operationType: "accounting",
+      movements: [
+        {
+          fromWalletId: senderWalletId,
+          toWalletId: recipientWalletId,
+          currencyId,
+          amount,
+        },
+      ],
+      charges: [],
+    };
+    if (fee) {
+      input.charges.push({
+        ...fee,
+        id: "accounting-fee",
+        payerWalletId: senderWalletId,
+        currencyId,
+      });
+      input.movements.push({
+        fromWalletId: senderWalletId,
+        toWalletId: fee.recipientWalletId,
+        currencyId,
+        amount: fee.amount,
+        chargeId: "accounting-fee",
+      });
+    }
+    this.verifyWalletMovements(input);
+    return this.postValidated(input);
+  }
+
   /** Posts funds confirmed outside the wallet ledger. No wallet acts as the payer. */
   async creditExternal(data: {
     walletId: string;
@@ -254,10 +305,14 @@ export class WalletPosting {
         movement.fromWalletId,
         movement.toWalletId,
       ]);
-      const { currencies } = await this.balances.lockAccounts(
+      const { wallets, currencies } = await this.balances.lockAccounts(
         [...new Set([input.recipientWalletId, ...ids])],
         currencyIds,
       );
+      const accountingDebit =
+        input.operationType === "accounting" &&
+        wallets.find((wallet) => wallet.id === input.senderWalletId)
+          ?.allowNegativeBalance === true;
       const precision = new Map(
         currencies.map((currency) => [
           currency.id,
@@ -284,7 +339,15 @@ export class WalletPosting {
           walletId,
           currencyId,
         );
-        if (delta.isNegative() && new Money(available).plus(delta).lt(0)) {
+        const mayOverdraw =
+          accountingDebit &&
+          walletId === input.senderWalletId &&
+          currencyId === input.currencyId;
+        if (
+          !mayOverdraw &&
+          delta.isNegative() &&
+          new Money(available).plus(delta).lt(0)
+        ) {
           throw new Error(
             "Payment required. Insufficient available wallet balance",
           );

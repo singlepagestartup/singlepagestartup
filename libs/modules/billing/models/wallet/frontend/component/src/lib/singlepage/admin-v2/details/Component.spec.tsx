@@ -23,6 +23,7 @@ const props: IComponentPropsExtended = {
     wallet: {
       id: "own-wallet",
       title: null,
+      allowNegativeBalance: false,
       variant: "default",
       createdAt: new Date("2026-01-01"),
       updatedAt: new Date("2026-01-01"),

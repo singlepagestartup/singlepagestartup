@@ -390,6 +390,15 @@ copy. Screen names and modes do not belong in relation renderers. See the
 [Website Builder links](./relations/widgets-to-website-builder-module-widgets/README.md)
 and [CRM links](./relations/widgets-to-crm-module-widgets/README.md).
 
+## Accounting transfers
+
+The client and server Subject SDKs expose two independent HTTP permissions under `/api/rbac/subjects/:id/billing-module/wallets/:walletId`. The Subject ID identifies the signed-in operator. Each permission grants an operation across wallets. Only the administrator receives both by default. Wallet or store ownership alone grants neither operation.
+
+- `billingModuleWalletFindByIdNegativeBalancePolicyUpdate` sends `PATCH /negative-balance-policy` with `allowNegativeBalance`. It returns the wallet ID and the saved value.
+- `billingModuleWalletFindByIdAccountingTransferCreate` sends `POST /accounting-transfers` with `recipientWalletId`, `currencyId`, `amount`, `purpose`, `operationKey` and an optional `fee` containing `recipientWalletId` and `amount`. Use positive decimal strings. The response carries `receiptId`. The same operator can retry with identical terms while authorized.
+
+Both methods take `id`, `billingModuleWalletId` and `data`. Grant each path only to trusted roles. Read access to a wallet or its history remains separate. See [wallet balances](../billing/models/wallet/README.md#negative-balances).
+
 ## Agent provider credentials
 
 A store owner opens **Employees**, selects the AI employee and enters the key under **Agent API key**. An administrator can open **RBAC → Subjects → Relations → Identities** for an `agent` Subject, including one without a store. Select OpenAI or OpenRouter and enter a connection name, the provider account name or ID, and the API key. OpenRouter also requires the model ID, capability and rates. OpenAI can use its built-in model catalog. Until the agent has an active key its provider work is unavailable.

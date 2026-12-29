@@ -5,6 +5,7 @@ export interface IRecord {
   id: string;
   createdAt: string;
   updatedAt: string;
+  allowNegativeBalance: boolean;
   title: string | null;
   variant: string;
   deletedAt: string | null;

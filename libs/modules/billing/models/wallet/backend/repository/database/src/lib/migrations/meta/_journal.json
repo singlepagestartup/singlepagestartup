@@ -43,6 +43,13 @@
       "when": 1798555121566,
       "tag": "0005_petite_johnny_blaze",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798572662294,
+      "tag": "0006_breezy_wildside",
+      "breakpoints": true
     }
   ]
 }

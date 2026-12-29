@@ -6,7 +6,6 @@
  */
 import { expect, mock, test } from "bun:test";
 import { JSDOM } from "jsdom";
-import { AccountOperationPreview } from "./AccountOperationPreview";
 
 async function inBrowser(
   run: (testing: typeof import("@testing-library/react/pure")) => Promise<void>,
@@ -65,6 +64,9 @@ async function inBrowser(
 }
 test("quotes both currency fields at the demo rate and books an exchange only on confirmation", () =>
   inBrowser(async ({ render, fireEvent }) => {
+    // Radix detects the DOM when the select module first loads.
+    const { AccountOperationPreview } =
+      await import("./AccountOperationPreview");
     const onComplete = mock(() => {});
     const form = render(
       <AccountOperationPreview
@@ -149,4 +151,36 @@ test("removes a revoked balance and shows a denied transfer only after confirmat
     expect(
       limited.getByRole("region", { name: "Последние операции" }),
     ).toBeTruthy();
+  }));
+
+test("shows debt separately from holds and rejects an unfunded exchange", () =>
+  inBrowser(async ({ render, fireEvent }) => {
+    const { Component: Widget } = await import("../..");
+    const account = render(
+      <Widget
+        variant="subject-me-wallet-accounts"
+        scenario="negative-balance"
+      />,
+    );
+    const balance = account.getByRole("region", { name: "Остаток счёта" });
+    expect(balance.textContent).toContain("−30,00 $");
+    expect(balance.textContent).toContain(
+      "На счёте −10,00 $ · В резерве 20,00 $",
+    );
+    expect(account.getByText("−1,23")).toBeTruthy();
+    expect(account.getByText("−0,30")).toBeTruthy();
+    fireEvent.click(account.getByText("Учётная проводка"));
+    expect(account.getByText("0,00 $")).toBeTruthy();
+    fireEvent.click(account.getByRole("button", { name: "Обменять" }));
+    fireEvent.change(account.getByLabelText("Вы отдаёте, USD"), {
+      target: { value: "1" },
+    });
+    expect(account.getByRole("alert").textContent).toContain("недостаточно");
+    expect(
+      (
+        account.getByRole("button", {
+          name: "Подтвердить обмен",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   }));

@@ -49,6 +49,7 @@ function receiptLabel(receipt: IAccountReceipt, ru: boolean) {
   }
   return (
     {
+      accounting: ru ? "Учётная проводка" : "Accounting transfer",
       deposit: ru ? "Пополнение счёта" : "Deposit",
       checkout: ru ? "Оплата заказа" : "Order payment",
       transfer: ru ? "Перевод" : "Transfer",

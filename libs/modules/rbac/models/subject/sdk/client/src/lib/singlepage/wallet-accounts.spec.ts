@@ -9,6 +9,7 @@
 import { createElement, type PropsWithChildren } from "react";
 import { renderHook, waitFor, cleanup, act } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { api as billingModuleWalletApi } from "@sps/billing/models/wallet/sdk/client";
 import { api, queryClient } from "@sps/rbac/models/subject/sdk/client";
 import { clientHost, route } from "@sps/rbac/models/subject/sdk/model";
 
@@ -144,4 +145,80 @@ it("re-reads a purchase after renewal is stopped without changing another buyer'
     });
   });
   await waitFor(() => expect(states()).toEqual(["canceled", "purchase"]));
+});
+
+/**
+ * BDD Scenario: a bookkeeper keeps an administrative statement open.
+ * Given an account with 100 and no overdraft
+ * When the operator enables debt and records a debit of 130 in the client SDK
+ * Then the open statement shows both changes without a socket notification.
+ */
+it("refreshes the operator's statement after each private accounting action", async () => {
+  let allowNegativeBalance = false,
+    total = "100";
+  const receiptId = crypto.randomUUID();
+  const walletPath = route + "/" + id + "/billing-module/wallets/" + walletId;
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const target = new URL(String(input));
+    if (target.origin !== new URL(clientHost).origin)
+      throw new Error("Expected public origin");
+    if (target.pathname === "/api/billing/wallets/statement/" + walletId) {
+      return json({
+        wallet: { id: walletId, allowNegativeBalance },
+        balances: [{ total }],
+      });
+    }
+    expect(new Headers(init?.headers).get("Authorization")).toBe(
+      "Bearer current",
+    );
+    if (
+      target.pathname === walletPath + "/negative-balance-policy" &&
+      init?.method === "PATCH"
+    ) {
+      allowNegativeBalance = JSON.parse(String(init.body)).allowNegativeBalance;
+      return json({ id: walletId, allowNegativeBalance });
+    }
+    if (
+      target.pathname === walletPath + "/accounting-transfers" &&
+      init?.method === "POST"
+    ) {
+      total = "-30";
+      return json({ receiptId });
+    }
+    throw new Error("Unexpected accounting request");
+  });
+  const { result } = renderHook(
+    () => billingModuleWalletApi.findByIdStatement({ id: walletId }),
+    { wrapper },
+  );
+  await waitFor(() =>
+    expect(result.current.data?.balances[0].total).toBe("100"),
+  );
+  const actor = { id, billingModuleWalletId: walletId, options };
+  await act(async () => {
+    await api.billingModuleWalletFindByIdNegativeBalancePolicyUpdate({
+      ...actor,
+      data: { allowNegativeBalance: true },
+    });
+  });
+  await waitFor(() =>
+    expect(result.current.data?.wallet.allowNegativeBalance).toBe(true),
+  );
+  await act(async () => {
+    expect(
+      await api.billingModuleWalletFindByIdAccountingTransferCreate({
+        ...actor,
+        data: {
+          recipientWalletId: crypto.randomUUID(),
+          currencyId: crypto.randomUUID(),
+          amount: "130",
+          purpose: "Expense",
+          operationKey: crypto.randomUUID(),
+        },
+      }),
+    ).toEqual({ receiptId });
+  });
+  await waitFor(() =>
+    expect(result.current.data?.balances[0].total).toBe("-30"),
+  );
 });

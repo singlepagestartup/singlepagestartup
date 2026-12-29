@@ -350,6 +350,16 @@ import {
   type IResult as IBillingModuleWalletFindByIdTransferRecipientFindByIdResult,
 } from "./billing-module/wallet/id/transfer-recipient/find-by-id";
 import {
+  action as billingModuleWalletFindByIdNegativeBalancePolicyUpdate,
+  type IProps as IBillingModuleWalletFindByIdNegativeBalancePolicyUpdateProps,
+  type IResult as IBillingModuleWalletFindByIdNegativeBalancePolicyUpdateResult,
+} from "./billing-module/wallet/id/negative-balance-policy/update";
+import {
+  action as billingModuleWalletFindByIdAccountingTransferCreate,
+  type IProps as IBillingModuleWalletFindByIdAccountingTransferCreateProps,
+  type IResult as IBillingModuleWalletFindByIdAccountingTransferCreateResult,
+} from "./billing-module/wallet/id/accounting-transfer/create";
+import {
   action as billingModuleWalletFindByIdCurrencyPolicyUpdate,
   type IProps as IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps,
   type IResult as IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult,
@@ -1093,6 +1103,8 @@ export type IProps = {
   IBillingModuleWalletFindByIdProps: IBillingModuleWalletFindByIdProps;
   IBillingModuleWalletFindByIdHistoryProps: IBillingModuleWalletFindByIdHistoryProps;
   IBillingModuleWalletFindByIdTransferRecipientFindByIdProps: IBillingModuleWalletFindByIdTransferRecipientFindByIdProps;
+  IBillingModuleWalletFindByIdNegativeBalancePolicyUpdateProps: IBillingModuleWalletFindByIdNegativeBalancePolicyUpdateProps;
+  IBillingModuleWalletFindByIdAccountingTransferCreateProps: IBillingModuleWalletFindByIdAccountingTransferCreateProps;
   IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps: IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps;
   IBillingModuleWalletFindByIdTitleUpdateProps: IBillingModuleWalletFindByIdTitleUpdateProps;
   IBillingModuleWalletFindByIdServicingStartProps: IBillingModuleWalletFindByIdServicingStartProps;
@@ -1318,6 +1330,8 @@ export type IResult = {
   IBillingModuleWalletFindByIdResult: IBillingModuleWalletFindByIdResult;
   IBillingModuleWalletFindByIdHistoryResult: IBillingModuleWalletFindByIdHistoryResult;
   IBillingModuleWalletFindByIdTransferRecipientFindByIdResult: IBillingModuleWalletFindByIdTransferRecipientFindByIdResult;
+  IBillingModuleWalletFindByIdNegativeBalancePolicyUpdateResult: IBillingModuleWalletFindByIdNegativeBalancePolicyUpdateResult;
+  IBillingModuleWalletFindByIdAccountingTransferCreateResult: IBillingModuleWalletFindByIdAccountingTransferCreateResult;
   IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult: IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult;
   IBillingModuleWalletFindByIdTitleUpdateResult: IBillingModuleWalletFindByIdTitleUpdateResult;
   IBillingModuleWalletFindByIdServicingStartResult: IBillingModuleWalletFindByIdServicingStartResult;
@@ -1610,6 +1624,8 @@ export const api = {
   billingModuleWalletFindById,
   billingModuleWalletFindByIdHistory,
   billingModuleWalletFindByIdTransferRecipientFindById,
+  billingModuleWalletFindByIdNegativeBalancePolicyUpdate,
+  billingModuleWalletFindByIdAccountingTransferCreate,
   billingModuleWalletFindByIdCurrencyPolicyUpdate,
   billingModuleWalletFindByIdTitleUpdate,
   billingModuleWalletFindByIdServicingStart,

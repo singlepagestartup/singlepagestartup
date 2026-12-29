@@ -43,6 +43,8 @@ import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/
 import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
 import { Service as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Service as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
+import { Service as UpdateWalletNegativeBalancePolicy } from "../startup/billing-module/wallet/id/negative-balance-policy/update";
+import { Service as CreateWalletAccountingTransfer } from "../startup/billing-module/wallet/id/accounting-transfer/create";
 import { Service as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
 import { Service as UpdateWalletTitle } from "../startup/billing-module/wallet/id/title/update";
 import { Service as StartWalletServicing } from "../startup/billing-module/wallet/id/servicing/start";
@@ -1682,6 +1684,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new WalletTransferRecipientFindById(this);
   }
 
+  get billingModuleWalletIdNegativeBalancePolicyUpdate() {
+    return new UpdateWalletNegativeBalancePolicy(this);
+  }
+  get billingModuleWalletIdAccountingTransferCreate() {
+    return new CreateWalletAccountingTransfer(this);
+  }
   get billingModuleWalletIdCurrencyPolicyUpdate() {
     return new UpdateWalletCurrencyPolicy(this);
   }

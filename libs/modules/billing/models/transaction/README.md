@@ -22,6 +22,12 @@ Posting checks currency support and precision under the wallet locks. Changes to
 
 A confirmed external payment credits the recipient with `transaction.creditExternal`. The caller supplies the destination wallet, currency, amount, purpose and an operation key. The receipt has a positive total on the receiving wallet. Repeating the same credit returns that receipt. The card checkout calls this operation only after verifying the provider's paid invoice.
 
+## Accounting transfers
+
+`transaction.postAccountingTransfer` builds one positive movement from the sender to the recipient. An optional positive fee goes from the same sender to the fee recipient in the same currency. Only the sender's locked wallet policy can allow a net debit beyond the available balance. `postWalletOperation` rejects the `accounting` type and any caller-supplied policy.
+
+A transfer creates its own wallet payment documents. It cannot settle an order or authorize a payout. The sender, operation type and key identify the receipt. An identical retry after the policy is disabled returns the existing receipt. A change to the recipient, amount, fee, currency or purpose conflicts with the original terms.
+
 ## Work funding and order expenses
 
 For a usage-priced order, RBAC places one hold per request for the USD amount configured by the store. Each completed execution charges the customer using the current store formula. The store pays the executor in a separate transfer. When the request ends, RBAC releases the unused funds. Wallet history shows the original hold amount and its status. The details of a settled request show the total charged for its executions. Those charges can leave the customer’s USD balance negative. An ordinary wallet transfer still requires sufficient available funds.

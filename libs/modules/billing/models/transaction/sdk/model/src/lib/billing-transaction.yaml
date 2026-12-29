@@ -27,7 +27,7 @@ properties:
   updatedAt: { type: string, format: date-time }
   operationType:
     type: string
-    enum: [transfer, exchange, checkout, refund, payout, deposit]
+    enum: [transfer, exchange, checkout, refund, payout, deposit, accounting]
     nullable: true
   operationKey: { type: string, nullable: true }
   purpose: { type: string }

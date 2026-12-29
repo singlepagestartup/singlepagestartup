@@ -88,17 +88,39 @@ export function Component({
   variant = "subject-me-wallet-accounts",
   scenario,
 }: IComponentProps) {
+  const negative = scenario === "negative-balance";
   const store =
-    scenario && scenario !== "bid-only" && scenario !== "lost-response";
+    scenario &&
+    !negative &&
+    scenario !== "bid-only" &&
+    scenario !== "lost-response";
   const [unavailable, setUnavailable] = useState(scenario === "access-denied");
   const [account, setAccount] = useState(store ? "store" : "personal");
-  const [currency, setCurrency] = useState("RUB");
+  const [currency, setCurrency] = useState(negative ? "USD" : "RUB");
   const [detail, setDetail] = useState<string | null>(
     scenario === "access-revoked" ? "transfer" : null,
   );
   const served = account !== "reserve";
   const singleSide = scenario === "bid-only";
-  const [balances, setBalances] = useState(openingBalances);
+  const [balances, setBalances] = useState(() =>
+    negative
+      ? openingBalances.map((balance) => {
+          const total =
+            balance.code === "USD"
+              ? -1000n
+              : balance.code === "RUB"
+                ? -123n
+                : -30n;
+          const held = balance.code === "USD" ? 2000n : 0n;
+          return {
+            ...balance,
+            available: localizedMinor(total - held),
+            total: localizedMinor(total),
+            reserved: localizedMinor(held),
+          };
+        })
+      : openingBalances,
+  );
   const [history, setHistory] = useState<
     {
       id: string;
@@ -110,16 +132,34 @@ export function Component({
       fee: string;
       bank: string;
     }[]
-  >([...openingHistory]);
+  >(
+    negative
+      ? [
+          {
+            id: "0419",
+            name: "Учётная проводка",
+            detail: "Списание · сегодня, 13:15",
+            icon: "paper-plane-tilt",
+            debit: "−110,00 $",
+            credit: "110,00 $",
+            fee: "0,00 $",
+            bank: "Бухгалтерия",
+          },
+          ...openingHistory,
+        ]
+      : [...openingHistory],
+  );
   function localizedMinor(amount: bigint) {
+    const magnitude = amount < 0n ? -amount : amount;
     return (
-      (amount / 100n).toLocaleString("ru-RU") +
+      (amount < 0n ? "−" : "") +
+      (magnitude / 100n).toLocaleString("ru-RU") +
       "," +
-      String(amount % 100n).padStart(2, "0")
+      String(magnitude % 100n).padStart(2, "0")
     );
   }
   function parseBalance(s: string) {
-    return BigInt(s.replace(/\s/g, "").replace(",", ""));
+    return BigInt(s.replace("−", "-").replace(/\s/g, "").replace(",", ""));
   }
   const active = served
     ? balances.find((item) => item.code === currency)!

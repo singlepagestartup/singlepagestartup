@@ -12,6 +12,12 @@ The upgrade preserves historical balances and adds zero-balance links for previo
 
 Currency settings accept 0 through 18 decimal places. Unconfigured currencies use two, and Telegram Stars use zero. Internal quantities are decimal strings with up to 26 integer digits. Applied work and payment amounts use up to 18 fractional digits. Reducing a currency’s precision requires all balances and open obligations in that currency to fit the proposed precision.
 
+## Negative balances
+
+Every wallet starts with `allowNegativeBalance` disabled, including wallets created before the upgrade. Only the [Subject policy action](../../../rbac/README.md#accounting-transfers) changes it. With the policy enabled an accounting transfer can debit a connected currency beyond its available balance. Ordinary transfers, exchanges, checkout, renewals, reservations and payouts still require funds. Billing for work already performed keeps its existing settlement rules.
+
+With 100 USD on the wallet and 20 USD held, an accounting debit of 110 USD leaves a total of −10 USD and an available balance of −30 USD. Releasing the hold makes −10 USD available. Turning the policy off preserves the debt and blocks further uncovered accounting debits. Incoming payments reduce the debt. The statement exposes signed decimal strings for each currency.
+
 ## Billing administration
 
 Use **Billing → Wallet** to inspect connected currencies and open a wallet by

@@ -300,6 +300,8 @@ import { Handler as OfferPriceHistory } from "../startup/ecommerce-module/store/
 import { Handler as Wallet } from "../startup/billing-module/wallet/find-by-id";
 import { Handler as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Handler as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
+import { Handler as UpdateWalletNegativeBalancePolicy } from "../startup/billing-module/wallet/id/negative-balance-policy/update";
+import { Handler as CreateWalletAccountingTransfer } from "../startup/billing-module/wallet/id/accounting-transfer/create";
 import { Handler as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
 import { Handler as UpdateWalletTitle } from "../startup/billing-module/wallet/id/title/update";
 import { Handler as StartWalletServicing } from "../startup/billing-module/wallet/id/servicing/start";
@@ -1090,6 +1092,24 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: (c: Context) =>
           new WalletTransferRecipientFindById(
             this.service.billingModuleWalletIdTransferRecipientFindById,
+          ).execute(c),
+      },
+      {
+        method: "PATCH",
+        path: "/:id/billing-module/wallets/:walletId/negative-balance-policy",
+        middlewares: [signedInSubject, privatePermission],
+        handler: (c: Context) =>
+          new UpdateWalletNegativeBalancePolicy(
+            this.service.billingModuleWalletIdNegativeBalancePolicyUpdate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/wallets/:walletId/accounting-transfers",
+        middlewares: [signedInSubject, privatePermission],
+        handler: (c: Context) =>
+          new CreateWalletAccountingTransfer(
+            this.service.billingModuleWalletIdAccountingTransferCreate,
           ).execute(c),
       },
       {

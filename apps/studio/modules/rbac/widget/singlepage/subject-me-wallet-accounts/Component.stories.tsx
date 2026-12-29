@@ -50,3 +50,8 @@ export const HistoryOnly: StoryObj<typeof meta> = {
   name: "История без подтверждения переводов",
   args: { scenario: "history-only" },
 };
+
+export const NegativeBalance: StoryObj<typeof meta> = {
+  name: "Отрицательный остаток и удержание",
+  args: { scenario: "negative-balance" },
+};

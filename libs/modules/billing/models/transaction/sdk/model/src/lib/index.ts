@@ -34,6 +34,16 @@ export interface IWalletCharge {
   providerConfirmation?: string;
 }
 
+export interface IAccountingTransfer {
+  senderWalletId: string;
+  recipientWalletId: string;
+  currencyId: string;
+  amount: string;
+  purpose: string;
+  operationKey: string;
+  fee?: { recipientWalletId: string; amount: string };
+}
+
 export interface IWalletPosting {
   operationType: IWalletOperationType;
   operationKey: string;

@@ -79,7 +79,7 @@ properties:
     properties:
       operationType:
         type: string
-        enum: [transfer, exchange, checkout, refund, payout, deposit]
+        enum: [transfer, exchange, checkout, refund, payout, deposit, accounting]
       operationKey: { type: string }
       purpose: { type: string }
       senderWalletId: { type: string, format: uuid }

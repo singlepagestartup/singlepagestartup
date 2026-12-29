@@ -5521,6 +5521,81 @@ paths:
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/negative-balance-policy:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags:
+        - rbac-subject
+      operationId: updateWalletNegativeBalancePolicy
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allowNegativeBalance: { type: boolean }
+              required: [allowNegativeBalance]
+              additionalProperties: false
+      responses:
+        "200": { description: Wallet ID and saved negative balance policy }
+        "400": { description: Invalid request fields or path identifiers. }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or resource access denied }
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/accounting-transfers:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags:
+        - rbac-subject
+      operationId: createWalletAccountingTransfer
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientWalletId: { type: string, format: uuid }
+                currencyId: { type: string, format: uuid }
+                amount: { type: string, description: Positive decimal amount }
+                purpose: { type: string, minLength: 1, maxLength: 180 }
+                operationKey: { type: string, minLength: 1, maxLength: 160 }
+                fee:
+                  type: object
+                  properties:
+                    recipientWalletId: { type: string, format: uuid }
+                    amount: { type: string, description: Positive decimal amount }
+                  required: [recipientWalletId, amount]
+                  additionalProperties: false
+              required: [recipientWalletId, currencyId, amount, purpose, operationKey]
+              additionalProperties: false
+      responses:
+        "200": { description: Accounting receipt ID }
+        "400": { description: Invalid request fields or path identifiers. }
+        "401": { description: Sign in as the subject specified in the path. }
+        "403": { description: Permission or resource access denied }
+        "402": { description: Insufficient available funds }
+        "409": { description: Accounting transfer key already used with other terms }
   /rbac/subjects/{id}/billing-module/wallets/{walletId}/currency-policy:
     parameters:
       - name: id

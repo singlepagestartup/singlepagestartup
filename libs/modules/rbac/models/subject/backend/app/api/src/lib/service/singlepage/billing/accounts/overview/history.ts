@@ -232,7 +232,10 @@ export class AccountHistory {
           purpose: post.purpose,
           status: row.state,
           historicalTerms:
-            bank || checkout || post.operationType === "deposit"
+            bank ||
+            checkout ||
+            post.operationType === "deposit" ||
+            post.operationType === "accounting"
               ? "recorded"
               : "unknown",
           versionId: bank?.versionId,
