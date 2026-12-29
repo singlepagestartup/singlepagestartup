@@ -39,6 +39,7 @@ export const Table = pg.pgTable(
       "sps_bg_transaction_kind_state",
       sql`(${t.kind} = 'entry'
         AND ${t.state} IN ('planned','done','cancelled','recorded')
+        AND ${t.eventAt} IS NOT NULL AND isfinite(${t.eventAt})
         AND ${t.eventDate} IS NOT NULL AND isfinite(${t.eventDate})
         AND ${t.direction} IS NOT NULL AND ${t.direction} IN ('income','expense')
         AND ${t.purpose} ~ '[^[:space:]]'
@@ -48,7 +49,7 @@ export const Table = pg.pgTable(
         AND ${t.chargeLabel} IS NULL AND ${t.provider} IS NULL
         AND ${t.providerInvoicePaymentId} IS NULL AND ${t.providerChargeId} IS NULL
         AND ${t.providerBalanceTransactionId} IS NULL AND ${t.providerConfirmation} IS NULL)
-        OR (${t.eventDate} IS NULL AND ${t.direction} IS NULL AND ((${t.kind} = 'reserve' AND ${t.state} IN ('held','released','settled')) OR (${t.kind} IN ('transfer', 'allocation', 'movement', 'charge', 'payment', 'payment-application') AND ${t.state} = 'posted')))`,
+        OR (${t.eventAt} IS NULL AND ${t.eventDate} IS NULL AND ${t.direction} IS NULL AND ((${t.kind} = 'reserve' AND ${t.state} IN ('held','released','settled')) OR (${t.kind} IN ('transfer', 'allocation', 'movement', 'charge', 'payment', 'payment-application') AND ${t.state} = 'posted')))`,
     ),
   ],
 );

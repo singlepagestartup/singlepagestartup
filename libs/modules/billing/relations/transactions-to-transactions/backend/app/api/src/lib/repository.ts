@@ -11,14 +11,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return notInArray(Table.variant, ["origin", "fulfilment"]);
   }
 
-  insertJournalLink(data: typeof Table.$inferInsert) {
+  insertEntryLink(data: typeof Table.$inferInsert) {
     return this.insertLinked(data, [
       Table.sourceTransactionId,
       Table.targetTransactionId,
     ]);
   }
 
-  async journalLinks(ids: string[]) {
+  async entryLinks(ids: string[]) {
     if (!ids.length) return [];
     await this.trackRead({
       and: [{ column: "targetTransactionId", method: "inArray", value: ids }],

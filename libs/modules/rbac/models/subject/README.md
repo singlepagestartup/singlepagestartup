@@ -4,9 +4,15 @@
 
 Subjects represent visitors, registered accounts and actors, and connect identities, roles and application-specific flows.
 
-## Personal journal
+## Personal transactions
 
-The client and server Subject SDKs expose the same actions under `/api/rbac/subjects/:id/billing-module/journal`. Each requires its own HTTP permission and the signed-in Subject's ID. Use a fresh key for a distinct instruction, including two statement lines with identical amounts. Retry with the original key and fields. A changed request under the same key returns 409.
+The client and server Subject SDKs expose the same actions under `/api/rbac/subjects/:id/billing-module/transactions`. Each requires its own HTTP permission and the signed-in Subject's ID. The standard seed links one GET and eight separate POST Permissions to the `user` role. A project can grant these operations independently.
+
+`billingModuleTransactionFind` checks the GET Permission and the signed-in Subject. It includes plans and facts linked to that Subject by an active `entry` relation. A linked posted transfer or movement also requires participation through an accessible personal wallet. The result excludes unrelated payments. Use the wallet history to list movements on an account. Counts and currency totals use the same access checks as the rows, before pagination.
+
+Creating a plan or recording a fact adds an ownership link. It creates no role or per-record Permission. The link alone cannot authorize a GET. A reader still needs a separate POST Permission and the relevant relationships to change a plan or apply a payment. See [Management by relationship, reading by audience](../../../../../.agents/contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience).
+
+Use a fresh key for a distinct instruction, including two statement lines with identical amounts. Retry with the original key and fields. A changed request under the same key returns 409.
 
 ```ts
 const options = { headers: { Authorization: `Bearer ${accessToken}` } };
@@ -14,35 +20,49 @@ const data = {
   key: "december-budget",
   direction: "expense" as const,
   purpose: "Travel",
-  eventDate: "2026-12-10",
+  eventAt: "2026-12-10T09:30:00+03:00",
   amount: "100",
   currencyId: usdId,
 };
-const { transactionId: planId } = await api.billingModuleJournalPlanCreate({ id, options, data });
-const { transactionId: factId } = await api.billingModuleJournalFactCreate({
+const { transactionId: planId } = await api.billingModuleTransactionPlanCreate({ id, options, data });
+const { transactionId: factId } = await api.billingModuleTransactionFactCreate({
   id,
   options,
   data: {
     ...data,
     key: "statement-line-18",
     amount: "60",
-    eventDate: "2026-12-12",
+    eventAt: "2026-12-12T14:15:00+03:00",
     allocations: [{ planId, amount: "60", complete: true }],
   },
 });
-const journal = await api.billingModuleJournalFind({ id, options, params: { limit: 20 } });
+const transactions = await api.billingModuleTransactionFind({ id, options, params: { limit: 20 } });
 ```
 
-This server example closes the plan with a variance of +40 USD, two days late. The only debit is −60 USD. In the client SDK, call the reader as a query hook. Its `data` contains the same page. The count and totals cover all accessible rows before pagination.
+This server example closes the plan with a variance of +40 USD, two days late. The only debit is −60 USD. In the client SDK, call the reader as a query hook. Its `data` contains the same page.
 
-For partial execution, start with a fresh plan and use `complete: false`. To finish at the planned amount, apply an existing 40 USD debit with `api.billingModuleJournalPlanFulfil({ id, options, data: { key, planId, transactionId, amount: "40", complete: true } })`. RBAC checks the active personal wallet on the relevant side. If the second debit never occurs, cancel the remaining 40 USD with `api.billingModuleJournalPlanCancel({ id, options, data: { key, planId } })`. The debit remains −60 USD.
+For partial execution, start with a fresh plan and use `complete: false`. Apply a second debit of 40 USD to finish at the planned amount. RBAC checks the active personal wallet on the relevant side of that transaction.
 
-| SDK method                         | Fields in `data` besides `key`                                             |
-| ---------------------------------- | -------------------------------------------------------------------------- |
-| `billingModuleJournalPlanCopy`     | `planId`, new `eventDate`                                                  |
-| `billingModuleJournalPlanComplete` | `planId` with an existing fulfilment                                       |
-| `billingModuleJournalFactCorrect`  | `factId`, revised terms and optional `allocations` of `{ planId, amount }` |
-| `billingModuleJournalFactMatch`    | `factId`, unused `postedId`                                                |
+```ts
+await api.billingModuleTransactionFindByIdPlanFulfil({
+  id,
+  options,
+  billingModuleTransactionId: planId,
+  billingModuleSourceTransactionId: transactionId,
+  data: { key: "second-debit", amount: "40", complete: true },
+});
+```
+
+If the second debit never occurs, cancel the remaining 40 USD with `api.billingModuleTransactionFindByIdPlanCancel({ id, options, billingModuleTransactionId: planId, data: { key: "cancel-remainder" } })`. The debit remains −60 USD.
+
+Each operation below takes the plan or fact ID in `billingModuleTransactionId` and an independent `data.key`.
+
+| SDK method                                     | Other arguments                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------ |
+| `billingModuleTransactionFindByIdPlanCopy`     | `data.eventAt` for the new plan                                                |
+| `billingModuleTransactionFindByIdPlanComplete` | None. The plan needs an existing fulfilment.                                   |
+| `billingModuleTransactionFindByIdFactCorrect`  | Revised terms and optional `allocations` of `{ planId, amount }` inside `data` |
+| `billingModuleTransactionFindByIdFactMatch`    | `billingModulePostedTransactionId` for an unused posted movement               |
 
 See [Billing calculations and migrations](../../../billing/models/transaction/README.md#plans-and-statement-entries).
 

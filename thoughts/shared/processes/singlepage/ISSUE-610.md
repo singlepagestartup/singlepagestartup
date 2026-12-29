@@ -3,7 +3,7 @@ issue_number: 610
 issue_title: "Billing. Поддержать плановые транзакции и учёт внешних фактов без движения средств"
 repository: singlepagestartup
 created_at: 2026-12-26T22:01:40Z
-last_updated: 2026-12-29T22:46:06Z
+last_updated: 2026-12-29T23:17:52Z
 status: complete
 current_phase: complete
 ---
@@ -51,6 +51,8 @@ current_phase: complete
 - Все пять сценариев задачи прошли. После повторных проверок исходные суммы, удержания, история и квитанции совпали. В общем наборе есть ошибки. [Результаты сравнения с исходным кодом](../../handoffs/singlepage/ISSUE-610-progress.md#verification) приложены для ревью.
 - Подготовлен к ручному ревью [PR №623](https://github.com/singlepagestartup/singlepagestartup/pull/623). В [описании](../../prs/singlepage/623_description.md) указаны результаты и порядок обновления базы. После программного ревью повторно прошли все 20 проверок журнала. Ограничения общего прогона и сборки OpenAPI сохраняются.
 
+- По замечаниям к PR №623 исправлены имена операций, параметры SDK и время события. [Результаты повторной проверки](../../handoffs/singlepage/ISSUE-610-progress.md#исправления-по-ревью-pr-623) включают выдачу и отзыв независимых прав чтения и записи.
+
 ## Incident Log
 
 <!-- incident-count: 4 -->
@@ -73,7 +75,7 @@ current_phase: complete
 - **Root Cause**: В подключённой базе у USD восемь знаков после запятой. В тесте ожидалось два.
 - **Fix**: Проверена сумма с девятью знаками. В интеграционном тесте отдельная валюта с двумя знаками.
 - **Preventive Action**: При проверке денежных сумм сверять точность со снимком деноминации и настройкой валюты.
-- **References**: `apps/api/specs/scenario/singlepagestartup/issue-610/journal/scenario.spec.ts`.
+- **References**: `apps/api/specs/scenario/singlepagestartup/issue-610/transactions/scenario.spec.ts`.
 
 ### Incident 3 — Повторная регистрация таблиц
 
@@ -93,6 +95,6 @@ current_phase: complete
 - **Root Cause**: Для снимка точности валюты журнал запрашивал FOR UPDATE. При наличии ссылок на валюту два соединения могли ждать друг друга.
 - **Fix**: Сервис Currency читает валюту с FOR SHARE. Изменение точности по-прежнему требует FOR UPDATE.
 - **Preventive Action**: В интеграционном тесте параллельный платёж запрашивает KEY SHARE NOWAIT до завершения записи факта. Тест воспроизвёл конфликт до исправления и прошёл после него.
-- **References**: `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/journal.integration.spec.ts`.
+- **References**: `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/transaction.integration.spec.ts`.
 
 ## Reusable Learnings

@@ -5089,7 +5089,7 @@ paths:
             application/json:
               schema:
                 $ref: "../../../../../../../../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/billing-payment-intent.yaml"
-  /rbac/subjects/{id}/billing-module/journal:
+  /rbac/subjects/{id}/billing-module/transactions:
     parameters:
       - name: id
         in: path
@@ -5099,7 +5099,7 @@ paths:
       - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
     get:
       tags: [rbac-subject]
-      operationId: billingModuleJournalFind
+      operationId: billingModuleTransactionFind
       security:
         - { bearerAuth: [] }
       responses:
@@ -5107,7 +5107,7 @@ paths:
         "400": { description: Invalid terms or amount }
         "401": { description: Sign in as the subject specified in the path }
         "403": { description: Permission or resource access denied }
-  /rbac/subjects/{id}/billing-module/journal/plans:
+  /rbac/subjects/{id}/billing-module/transactions/plans:
     parameters:
       - name: id
         in: path
@@ -5115,7 +5115,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [rbac-subject]
-      operationId: billingModuleJournalPlanCreate
+      operationId: billingModuleTransactionPlanCreate
       security:
         - { bearerAuth: [] }
       requestBody:
@@ -5125,10 +5125,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [key, eventDate, currencyId, direction, amount, purpose]
+              required: [key, eventAt, currencyId, direction, amount, purpose]
               properties:
                 key: { type: string, minLength: 1, maxLength: 160 }
-                eventDate: { type: string, format: date }
+                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
                 currencyId: { type: string, format: uuid }
                 direction: { type: string, enum: [income, expense] }
                 amount: { type: string, description: Positive decimal in the currency precision }
@@ -5139,7 +5139,7 @@ paths:
         "401": { description: Sign in as the subject specified in the path }
         "403": { description: Permission or resource access denied }
         "409": { description: Incompatible retry or unavailable amount or plan }
-  /rbac/subjects/{id}/billing-module/journal/facts:
+  /rbac/subjects/{id}/billing-module/transactions/facts:
     parameters:
       - name: id
         in: path
@@ -5147,7 +5147,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [rbac-subject]
-      operationId: billingModuleJournalFactCreate
+      operationId: billingModuleTransactionFactCreate
       security:
         - { bearerAuth: [] }
       requestBody:
@@ -5157,10 +5157,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [key, eventDate, currencyId, direction, amount, purpose]
+              required: [key, eventAt, currencyId, direction, amount, purpose]
               properties:
                 key: { type: string, minLength: 1, maxLength: 160 }
-                eventDate: { type: string, format: date }
+                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
                 currencyId: { type: string, format: uuid }
                 direction: { type: string, enum: [income, expense] }
                 amount: { type: string, description: Positive decimal in the currency precision }
@@ -5182,7 +5182,7 @@ paths:
         "401": { description: Sign in as the subject specified in the path }
         "403": { description: Permission or resource access denied }
         "409": { description: Incompatible retry or unavailable amount or plan }
-  /rbac/subjects/{id}/billing-module/journal/plans/{planId}/copies:
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/copies:
     parameters:
       - name: id
         in: path
@@ -5194,7 +5194,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [rbac-subject]
-      operationId: billingModuleJournalPlanCopy
+      operationId: billingModuleTransactionFindByIdPlanCopy
       security:
         - { bearerAuth: [] }
       requestBody:
@@ -5204,17 +5204,17 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [key, eventDate]
+              required: [key, eventAt]
               properties:
                 key: { type: string, minLength: 1, maxLength: 160 }
-                eventDate: { type: string, format: date }
+                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
       responses:
         "200": { description: Transaction ID for this command and its retries }
         "400": { description: Invalid terms or amount }
         "401": { description: Sign in as the subject specified in the path }
         "403": { description: Permission or resource access denied }
         "409": { description: Incompatible retry or unavailable amount or plan }
-  /rbac/subjects/{id}/billing-module/journal/plans/{planId}/complete:
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/complete:
     parameters:
       - name: id
         in: path
@@ -5226,38 +5226,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [rbac-subject]
-      operationId: billingModuleJournalPlanComplete
-      security:
-        - { bearerAuth: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [key]
-              properties:
-                key: { type: string, minLength: 1, maxLength: 160 }
-      responses:
-        "200": { description: Transaction ID for this command and its retries }
-        "400": { description: Invalid terms or amount }
-        "401": { description: Sign in as the subject specified in the path }
-        "403": { description: Permission or resource access denied }
-        "409": { description: Incompatible retry or unavailable amount or plan }
-  /rbac/subjects/{id}/billing-module/journal/plans/{planId}/cancel:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-      - name: planId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags: [rbac-subject]
-      operationId: billingModuleJournalPlanCancel
+      operationId: billingModuleTransactionFindByIdPlanComplete
       security:
         - { bearerAuth: [] }
       requestBody:
@@ -5276,7 +5245,38 @@ paths:
         "401": { description: Sign in as the subject specified in the path }
         "403": { description: Permission or resource access denied }
         "409": { description: Incompatible retry or unavailable amount or plan }
-  /rbac/subjects/{id}/billing-module/journal/plans/{planId}/fulfilments/{transactionId}:
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFindByIdPlanCancel
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/fulfilments/{transactionId}:
     parameters:
       - name: id
         in: path
@@ -5292,7 +5292,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [rbac-subject]
-      operationId: billingModuleJournalPlanFulfil
+      operationId: billingModuleTransactionFindByIdPlanFulfil
       security:
         - { bearerAuth: [] }
       requestBody:
@@ -5313,7 +5313,7 @@ paths:
         "401": { description: Sign in as the subject specified in the path }
         "403": { description: Permission or resource access denied }
         "409": { description: Incompatible retry or unavailable amount or plan }
-  /rbac/subjects/{id}/billing-module/journal/facts/{factId}/corrections:
+  /rbac/subjects/{id}/billing-module/transactions/facts/{factId}/corrections:
     parameters:
       - name: id
         in: path
@@ -5325,7 +5325,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [rbac-subject]
-      operationId: billingModuleJournalFactCorrect
+      operationId: billingModuleTransactionFindByIdFactCorrect
       security:
         - { bearerAuth: [] }
       requestBody:
@@ -5335,10 +5335,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [key, eventDate, currencyId, direction, amount, purpose]
+              required: [key, eventAt, currencyId, direction, amount, purpose]
               properties:
                 key: { type: string, minLength: 1, maxLength: 160 }
-                eventDate: { type: string, format: date }
+                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
                 currencyId: { type: string, format: uuid }
                 direction: { type: string, enum: [income, expense] }
                 amount: { type: string, description: Positive decimal in the currency precision }
@@ -5359,7 +5359,7 @@ paths:
         "401": { description: Sign in as the subject specified in the path }
         "403": { description: Permission or resource access denied }
         "409": { description: Incompatible retry or unavailable amount or plan }
-  /rbac/subjects/{id}/billing-module/journal/facts/{factId}/matches/{postedId}:
+  /rbac/subjects/{id}/billing-module/transactions/facts/{factId}/matches/{postedId}:
     parameters:
       - name: id
         in: path
@@ -5375,7 +5375,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [rbac-subject]
-      operationId: billingModuleJournalFactMatch
+      operationId: billingModuleTransactionFindByIdFactMatch
       security:
         - { bearerAuth: [] }
       requestBody:

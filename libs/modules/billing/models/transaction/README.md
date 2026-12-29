@@ -1,10 +1,10 @@
 # Transaction
 
-A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations when constructing a financial receipt. Standard transaction reads, populated neighbours and receipts cover payment records. Read personal entries through the [Subject journal](../../../rbac/models/subject/README.md#personal-journal).
+A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations when constructing a financial receipt. Standard transaction reads, populated neighbours and receipts cover payment records. Read personal entries through the [Subject transaction API](../../../rbac/models/subject/README.md#personal-transactions).
 
 ## Plans and statement entries
 
-An `entry` has a positive decimal amount, one denomination, a purpose and a direction (`expense` or `income`). Its `eventDate` is a calendar date. `createdAt` records when the user entered it. Neither entering nor confirming a fact posts money, changes an invoice or contacts a provider.
+An `entry` has a positive decimal amount, one denomination, a purpose and a direction (`expense` or `income`). Supply `eventAt` as an ISO timestamp with an explicit UTC offset or `Z` and up to three fractional digits. The service stores the instant in PostgreSQL and preserves the submitted calendar day as `eventDate`. For example, `2026-12-10T00:15:00+03:00` returns `2026-12-09T21:15:00.000Z` with `eventDate` equal to `2026-12-10`. Delay uses calendar days. Within one day the list orders entries by event time, newest first. `createdAt` records when the user entered the transaction. Neither entering nor confirming a fact posts money, changes an invoice or contacts a provider.
 
 A plan starts as `planned`. An allocation with `complete: false` keeps it open. With `complete: true`, the allocation closes the plan as `done`, even when the final amount differs. A user can also close a plan after at least one fulfilment or cancel its remainder. Both closed states have zero remaining. Copies start open with their own day. Cancellation preserves every recorded fact.
 
@@ -12,7 +12,7 @@ A `recorded` fact counts once across all allocations. A correction preserves the
 
 `variance` subtracts the signed plan from the signed fulfilled amount. A 60 USD debit against a 100 USD expense gives +40 USD. `delayDays` compares the latest fulfilment day with the plan. Totals group by currency. Allocation across currencies is rejected.
 
-The migrations leave prior rows unchanged. Old transfers and movements use the UTC date of creation in the journal. A legacy denomination without a stored precision uses the currency's configured precision. Existing receipts retain their original fields. Apply the migrations before serving the new routes and seed the corresponding user permissions. Before reversing the schema, preserve any entries and their links.
+The migrations leave prior rows unchanged. For existing posted transfers and movements, the statement uses the creation timestamp and its UTC day. A legacy denomination without a stored precision uses the currency's configured precision. Existing receipts retain their original fields. Apply the migrations before serving the new routes and seed the corresponding user permissions. Before reversing the schema, preserve any entries and their links.
 
 ## Invoice payments
 

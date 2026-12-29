@@ -10,7 +10,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   declare repository: Repository;
   private assertOrdinaryWrite(data: Record<string, unknown>) {
     if (data.variant === "origin" || data.variant === "fulfilment")
-      throw new Error("Permission error. Use a journal operation");
+      throw new Error("Permission error. Use a transaction entry operation");
   }
   protected override async insert(data: Record<string, unknown>) {
     this.assertOrdinaryWrite(data);
@@ -24,11 +24,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return super.update(props);
   }
 
-  journalLinks(ids: string[]) {
-    return this.repository.journalLinks(ids);
+  entryLinks(ids: string[]) {
+    return this.repository.entryLinks(ids);
   }
-  journalOrigin(sourceTransactionId: string, targetTransactionId: string) {
-    return this.repository.insertJournalLink({
+  recordOrigin(sourceTransactionId: string, targetTransactionId: string) {
+    return this.repository.insertEntryLink({
       sourceTransactionId,
       targetTransactionId,
       variant: "origin",
@@ -39,7 +39,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     targetTransactionId: string,
     allocatedAmount: string,
   ) {
-    return this.repository.insertJournalLink({
+    return this.repository.insertEntryLink({
       sourceTransactionId,
       targetTransactionId,
       allocatedAmount,

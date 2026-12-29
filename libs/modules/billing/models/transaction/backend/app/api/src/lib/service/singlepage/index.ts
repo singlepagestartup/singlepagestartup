@@ -1,4 +1,4 @@
-import { Journal } from "../startup/journal";
+import { TransactionStatement } from "../startup/statement";
 import { WalletReads, type IWalletOperationPage } from "./wallet-reads";
 import Decimal from "decimal.js";
 import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
@@ -112,7 +112,7 @@ interface IFinancialRecord {
 export class Service extends CRUDService<IModel> {
   private assertOrdinaryWrite(data: Record<string, unknown>) {
     if (data.kind === "entry")
-      throw new Error("Permission error. Use a journal operation");
+      throw new Error("Permission error. Use a transaction entry operation");
   }
   protected override async insert(data: Record<string, unknown>) {
     this.assertOrdinaryWrite(data);
@@ -151,13 +151,17 @@ export class Service extends CRUDService<IModel> {
     super(repository);
   }
 
-  async journal(ownedIds: string[], walletIds: string[], candidateId?: string) {
+  async statement(
+    ownedIds: string[],
+    walletIds: string[],
+    candidateId?: string,
+  ) {
     const links = createLinks(this.appAssembly);
     const currencies = createCurrency(this.appAssembly);
     const denominations = createDenominations(this.appAssembly);
     const [entries, edges] = await Promise.all([
       this.repository.entries(ownedIds),
-      links.journalLinks(ownedIds),
+      links.entryLinks(ownedIds),
     ]);
     const owned = new Set(entries.map((row) => row.id));
     const requested = [
@@ -203,7 +207,7 @@ export class Service extends CRUDService<IModel> {
         )
       : [];
     const rows = [...entries, ...posted];
-    const units = await denominations.journalLinks(rows.map((row) => row.id));
+    const units = await denominations.entryLinks(rows.map((row) => row.id));
     const legacy = [
       ...new Set(
         units
@@ -237,7 +241,7 @@ export class Service extends CRUDService<IModel> {
         row.state === "released" ||
         row.state === "settled"
       )
-        throw new Error("Configuration error. Invalid journal record");
+        throw new Error("Configuration error. Invalid transaction entry");
       return {
         id: row.id,
         state: row.state,
@@ -247,23 +251,28 @@ export class Service extends CRUDService<IModel> {
         direction,
         purpose: row.purpose,
         createdAt: row.createdAt.toISOString(),
+        eventAt: (row.eventAt ?? row.createdAt).toISOString(),
         eventDate: row.eventDate ?? row.createdAt.toISOString().slice(0, 10),
       };
     });
-    return new Journal(records, edges, links, this);
+    return new TransactionStatement(records, edges, links, this);
   }
 
   async insertEntry(terms: IEntryTerms, state: "planned" | "recorded") {
-    const { currencyId, eventDate, direction, purpose, amount } = terms;
+    const { currencyId, eventAt, direction, purpose, amount } = terms;
+    const eventTime = new Date(eventAt);
+    // PostgreSQL normalizes timestamptz. Keep the day in the original offset for plan variances.
+    const eventDate = eventAt.slice(0, 10);
     const currencies = createCurrency(this.appAssembly);
     return this.repository.atomic(async () => {
       const currency = await currencies.readForPosting(currencyId);
       if (!currency) throw new Error("Validation error. Unknown currency");
       const precision = currencyPrecision(currency);
-      Journal.amount(amount, precision);
+      TransactionStatement.amount(amount, precision);
       const row = await this.repository.insert({
         kind: "entry",
         state,
+        eventAt: eventTime,
         eventDate,
         direction,
         purpose,
@@ -279,6 +288,7 @@ export class Service extends CRUDService<IModel> {
         state,
         amount,
         currencyId,
+        eventAt: eventTime.toISOString(),
         eventDate,
         direction,
         purpose,

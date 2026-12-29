@@ -298,15 +298,15 @@ import { Handler as EndStoreWalletAssignment } from "../startup/ecommerce-module
 import { Handler as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
 import { Handler as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Handler as Wallet } from "../startup/billing-module/wallet/find-by-id";
-import { Handler as JournalFind } from "../startup/billing-module/journal/find";
-import { Handler as JournalPlanCreate } from "../startup/billing-module/journal/plan/create";
-import { Handler as JournalFactCreate } from "../startup/billing-module/journal/fact/create";
-import { Handler as JournalPlanCopy } from "../startup/billing-module/journal/plan/id/copy";
-import { Handler as JournalPlanComplete } from "../startup/billing-module/journal/plan/id/complete";
-import { Handler as JournalPlanCancel } from "../startup/billing-module/journal/plan/id/cancel";
-import { Handler as JournalPlanFulfil } from "../startup/billing-module/journal/plan/id/fulfil";
-import { Handler as JournalFactCorrect } from "../startup/billing-module/journal/fact/id/correct";
-import { Handler as JournalFactMatch } from "../startup/billing-module/journal/fact/id/match";
+import { Handler as TransactionFind } from "../startup/billing-module/transaction/find";
+import { Handler as TransactionPlanCreate } from "../startup/billing-module/transaction/plan/create";
+import { Handler as TransactionFactCreate } from "../startup/billing-module/transaction/fact/create";
+import { Handler as TransactionFindByIdPlanCopy } from "../startup/billing-module/transaction/plan/id/copy";
+import { Handler as TransactionFindByIdPlanComplete } from "../startup/billing-module/transaction/plan/id/complete";
+import { Handler as TransactionFindByIdPlanCancel } from "../startup/billing-module/transaction/plan/id/cancel";
+import { Handler as TransactionFindByIdPlanFulfil } from "../startup/billing-module/transaction/plan/id/fulfil";
+import { Handler as TransactionFindByIdFactCorrect } from "../startup/billing-module/transaction/fact/id/correct";
+import { Handler as TransactionFindByIdFactMatch } from "../startup/billing-module/transaction/fact/id/match";
 import { Handler as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Handler as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Handler as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
@@ -337,7 +337,7 @@ import { Handler as OrderPayments } from "../startup/ecommerce-module/order/id/p
 import { Handler as StoreOrderPayments } from "../startup/ecommerce-module/store/id/order/id/payment/find";
 import { Handler as AllocateOrderPayout } from "../startup/ecommerce-module/store/id/order/id/payout-allocation/create";
 import { Handler as RecordOrderWorkExpense } from "../startup/ecommerce-module/store/id/order/id/work-expense/create";
-import { JournalAccess } from "../../service/startup/billing/journal";
+import { TransactionAccess } from "../../service/startup/billing/transaction";
 import { PersonalWallet } from "../../service/startup/billing/accounts/access/personal-wallet";
 import { StoreOwner } from "../../service/startup/billing/accounts/access/store-owner";
 import { StoreWallet as StoreWalletAccess } from "../../service/startup/billing/accounts/access/store-wallet";
@@ -414,21 +414,21 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ),
     });
     const access = new RequestWalletResource();
-    const journal = new JournalAccess(this.service);
+    const transactions = new TransactionAccess(this.service);
     const plan = access.init(
-      (actor, id) => journal.check(actor, id, "plan"),
+      (actor, id) => transactions.check(actor, id, "plan"),
       "planId",
     );
     const recorded = access.init(
-      (actor, id) => journal.check(actor, id, "recorded"),
+      (actor, id) => transactions.check(actor, id, "recorded"),
       "factId",
     );
     const source = access.init(
-      (actor, id) => journal.check(actor, id, "fact"),
+      (actor, id) => transactions.check(actor, id, "fact"),
       "transactionId",
     );
     const posted = access.init(
-      (actor, id) => journal.check(actor, id, "posted"),
+      (actor, id) => transactions.check(actor, id, "posted"),
       "postedId",
     );
     const personal = access.init(
@@ -1006,81 +1006,83 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/:id/billing-module/journal",
+        path: "/:id/billing-module/transactions",
         middlewares: [signedInSubject],
         handler: (c: Context) =>
-          new JournalFind(this.service.billingModuleJournalFind).execute(c),
+          new TransactionFind(
+            this.service.billingModuleTransactionFind,
+          ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/plans",
+        path: "/:id/billing-module/transactions/plans",
         middlewares: [signedInSubject],
         handler: (c: Context) =>
-          new JournalPlanCreate(
-            this.service.billingModuleJournalPlanCreate,
+          new TransactionPlanCreate(
+            this.service.billingModuleTransactionPlanCreate,
           ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/facts",
+        path: "/:id/billing-module/transactions/facts",
         middlewares: [signedInSubject],
         handler: (c: Context) =>
-          new JournalFactCreate(
-            this.service.billingModuleJournalFactCreate,
+          new TransactionFactCreate(
+            this.service.billingModuleTransactionFactCreate,
           ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/plans/:planId/copies",
+        path: "/:id/billing-module/transactions/plans/:planId/copies",
         middlewares: [signedInSubject, plan],
         handler: (c: Context) =>
-          new JournalPlanCopy(
-            this.service.billingModuleJournalPlanCopy,
+          new TransactionFindByIdPlanCopy(
+            this.service.billingModuleTransactionFindByIdPlanCopy,
           ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/plans/:planId/complete",
+        path: "/:id/billing-module/transactions/plans/:planId/complete",
         middlewares: [signedInSubject, plan],
         handler: (c: Context) =>
-          new JournalPlanComplete(
-            this.service.billingModuleJournalPlanComplete,
+          new TransactionFindByIdPlanComplete(
+            this.service.billingModuleTransactionFindByIdPlanComplete,
           ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/plans/:planId/cancel",
+        path: "/:id/billing-module/transactions/plans/:planId/cancel",
         middlewares: [signedInSubject, plan],
         handler: (c: Context) =>
-          new JournalPlanCancel(
-            this.service.billingModuleJournalPlanCancel,
+          new TransactionFindByIdPlanCancel(
+            this.service.billingModuleTransactionFindByIdPlanCancel,
           ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/plans/:planId/fulfilments/:transactionId",
+        path: "/:id/billing-module/transactions/plans/:planId/fulfilments/:transactionId",
         middlewares: [signedInSubject, plan, source],
         handler: (c: Context) =>
-          new JournalPlanFulfil(
-            this.service.billingModuleJournalPlanFulfil,
+          new TransactionFindByIdPlanFulfil(
+            this.service.billingModuleTransactionFindByIdPlanFulfil,
           ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/facts/:factId/corrections",
+        path: "/:id/billing-module/transactions/facts/:factId/corrections",
         middlewares: [signedInSubject, recorded],
         handler: (c: Context) =>
-          new JournalFactCorrect(
-            this.service.billingModuleJournalFactCorrect,
+          new TransactionFindByIdFactCorrect(
+            this.service.billingModuleTransactionFindByIdFactCorrect,
           ).execute(c),
       },
       {
         method: "POST",
-        path: "/:id/billing-module/journal/facts/:factId/matches/:postedId",
+        path: "/:id/billing-module/transactions/facts/:factId/matches/:postedId",
         middlewares: [signedInSubject, recorded, posted],
         handler: (c: Context) =>
-          new JournalFactMatch(
-            this.service.billingModuleJournalFactMatch,
+          new TransactionFindByIdFactMatch(
+            this.service.billingModuleTransactionFindByIdFactMatch,
           ).execute(c),
       },
       {

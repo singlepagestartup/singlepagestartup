@@ -48,8 +48,8 @@ export class Service extends CRUDService<IModel> {
   }
 
   private assertOrdinaryWrite(data: Record<string, unknown>) {
-    if (data.variant === "journal" || data.variant === "journal-command")
-      throw new Error("Permission error. Use a journal operation");
+    if (data.variant === "entry" || data.variant === "entry-command")
+      throw new Error("Permission error. Use a transaction entry operation");
   }
   protected override async insert(data: Record<string, unknown>) {
     this.assertOrdinaryWrite(data);
@@ -60,20 +60,20 @@ export class Service extends CRUDService<IModel> {
     return super.update(props);
   }
 
-  journalLinks(subjectId: string) {
-    return this.repository.journalLinks([subjectId]);
+  entryLinks(subjectId: string) {
+    return this.repository.entryLinks([subjectId]);
   }
-  recordJournalCommand(
+  recordEntryCommand(
     subjectId: string,
     transactionId: string,
     operationKey: string,
     owner: boolean,
   ) {
-    return this.repository.insertJournalLink({
+    return this.repository.insertEntryLink({
       subjectId,
       transactionId,
       operationKey,
-      variant: owner ? "journal" : "journal-command",
+      variant: owner ? "entry" : "entry-command",
     });
   }
 

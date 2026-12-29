@@ -10,14 +10,14 @@ import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactio
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   protected override get readScope() {
-    return notInArray(Table.variant, ["journal", "journal-command"]);
+    return notInArray(Table.variant, ["entry", "entry-command"]);
   }
 
-  insertJournalLink(data: typeof Table.$inferInsert) {
+  insertEntryLink(data: typeof Table.$inferInsert) {
     return this.insertLinked(data, [Table.transactionId]);
   }
 
-  async journalLinks(ids: string[]) {
+  async entryLinks(ids: string[]) {
     if (!ids.length) return [];
     await this.trackRead({
       and: [{ column: "subjectId", method: "inArray", value: ids }],
@@ -33,7 +33,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           isNull(Table.deletedAt),
           inArray(Table.subjectId, ids),
-          inArray(Table.variant, ["journal", "journal-command"]),
+          inArray(Table.variant, ["entry", "entry-command"]),
         ),
       );
   }

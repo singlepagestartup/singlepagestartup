@@ -41,15 +41,15 @@ import { Service as EndStoreWalletAssignment } from "../startup/ecommerce-module
 import { Service as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
 import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
-import { Service as JournalFind } from "../startup/billing-module/journal/find";
-import { Service as JournalPlanCreate } from "../startup/billing-module/journal/plan/create";
-import { Service as JournalFactCreate } from "../startup/billing-module/journal/fact/create";
-import { Service as JournalPlanCopy } from "../startup/billing-module/journal/plan/id/copy";
-import { Service as JournalPlanComplete } from "../startup/billing-module/journal/plan/id/complete";
-import { Service as JournalPlanCancel } from "../startup/billing-module/journal/plan/id/cancel";
-import { Service as JournalPlanFulfil } from "../startup/billing-module/journal/plan/id/fulfil";
-import { Service as JournalFactCorrect } from "../startup/billing-module/journal/fact/id/correct";
-import { Service as JournalFactMatch } from "../startup/billing-module/journal/fact/id/match";
+import { Service as TransactionFind } from "../startup/billing-module/transaction/find";
+import { Service as TransactionPlanCreate } from "../startup/billing-module/transaction/plan/create";
+import { Service as TransactionFactCreate } from "../startup/billing-module/transaction/fact/create";
+import { Service as TransactionFindByIdPlanCopy } from "../startup/billing-module/transaction/plan/id/copy";
+import { Service as TransactionFindByIdPlanComplete } from "../startup/billing-module/transaction/plan/id/complete";
+import { Service as TransactionFindByIdPlanCancel } from "../startup/billing-module/transaction/plan/id/cancel";
+import { Service as TransactionFindByIdPlanFulfil } from "../startup/billing-module/transaction/plan/id/fulfil";
+import { Service as TransactionFindByIdFactCorrect } from "../startup/billing-module/transaction/fact/id/correct";
+import { Service as TransactionFindByIdFactMatch } from "../startup/billing-module/transaction/fact/id/match";
 import { Service as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Service as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Service as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
@@ -1684,32 +1684,32 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new Wallet(this);
   }
 
-  get billingModuleJournalFind() {
-    return new JournalFind(this);
+  get billingModuleTransactionFind() {
+    return new TransactionFind(this);
   }
-  get billingModuleJournalPlanCreate() {
-    return new JournalPlanCreate(this);
+  get billingModuleTransactionPlanCreate() {
+    return new TransactionPlanCreate(this);
   }
-  get billingModuleJournalFactCreate() {
-    return new JournalFactCreate(this);
+  get billingModuleTransactionFactCreate() {
+    return new TransactionFactCreate(this);
   }
-  get billingModuleJournalPlanCopy() {
-    return new JournalPlanCopy(this);
+  get billingModuleTransactionFindByIdPlanCopy() {
+    return new TransactionFindByIdPlanCopy(this);
   }
-  get billingModuleJournalPlanComplete() {
-    return new JournalPlanComplete(this);
+  get billingModuleTransactionFindByIdPlanComplete() {
+    return new TransactionFindByIdPlanComplete(this);
   }
-  get billingModuleJournalPlanCancel() {
-    return new JournalPlanCancel(this);
+  get billingModuleTransactionFindByIdPlanCancel() {
+    return new TransactionFindByIdPlanCancel(this);
   }
-  get billingModuleJournalPlanFulfil() {
-    return new JournalPlanFulfil(this);
+  get billingModuleTransactionFindByIdPlanFulfil() {
+    return new TransactionFindByIdPlanFulfil(this);
   }
-  get billingModuleJournalFactCorrect() {
-    return new JournalFactCorrect(this);
+  get billingModuleTransactionFindByIdFactCorrect() {
+    return new TransactionFindByIdFactCorrect(this);
   }
-  get billingModuleJournalFactMatch() {
-    return new JournalFactMatch(this);
+  get billingModuleTransactionFindByIdFactMatch() {
+    return new TransactionFindByIdFactMatch(this);
   }
   get billingModuleWalletIdHistory() {
     return new WalletHistory(this);

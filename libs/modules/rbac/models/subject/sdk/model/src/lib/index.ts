@@ -55,7 +55,7 @@ export const options = {
   },
 } as NextRequestOptions;
 export * from "./ai-reaction-request";
-export * from "./journal";
+export * from "./transaction";
 export * from "./wallet-accounts";
 export * from "./wallet-paths";
 export * from "./ai-execution-action";

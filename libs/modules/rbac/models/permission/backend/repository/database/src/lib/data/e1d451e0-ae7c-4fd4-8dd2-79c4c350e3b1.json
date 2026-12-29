@@ -1,10 +1,10 @@
 {
   "id": "e1d451e0-ae7c-4fd4-8dd2-79c4c350e3b1",
   "createdAt": "2026-12-29T19:25:42.708Z",
-  "updatedAt": "2026-12-29T19:25:42.708Z",
+  "updatedAt": "2026-12-29T23:13:02.395Z",
   "variant": "default",
   "type": "HTTP",
   "method": "POST",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/billing-module/journal/plans/[billing.transactions.id]/complete",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/billing-module/transactions/plans/[billing.transactions.id]/complete",
   "deletedAt": null
 }

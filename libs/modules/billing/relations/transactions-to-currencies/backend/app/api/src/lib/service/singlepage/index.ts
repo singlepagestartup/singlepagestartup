@@ -8,15 +8,15 @@ import { Table } from "@sps/billing/relations/transactions-to-currencies/backend
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
   declare repository: Repository;
-  journalLinks(ids: string[]) {
-    return this.repository.journalLinks(ids);
+  entryLinks(ids: string[]) {
+    return this.repository.entryLinks(ids);
   }
   denominateEntry(
     transactionId: string,
     currencyId: string,
     precision: number,
   ) {
-    return this.repository.insertJournalLink({
+    return this.repository.insertEntryLink({
       transactionId,
       currencyId,
       precision,
