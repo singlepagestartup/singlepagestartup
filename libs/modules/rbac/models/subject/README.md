@@ -44,9 +44,7 @@ funnels and the store's task discussions. Employee training conversations
 remain private to each trainer. A customer's purchase can grant separate
 reading rights through a role.
 
-If an experimental revision of PR #614 provisioned wallet roles, compare its
-generated permissions, links and roles with the installation's own records.
-Retire only the generated entries. Archived exact permissions still mask the
+Archived exact permissions still mask the
 template, and archived role links still restrict it. Verify the effective
 routes before rollout. Keep custom restrictions and unrelated personal grants.
 
