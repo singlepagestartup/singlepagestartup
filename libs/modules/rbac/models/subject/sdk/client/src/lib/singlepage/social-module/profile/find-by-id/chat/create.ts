@@ -14,10 +14,15 @@ import {
   type IProps as IParentProps,
   type IResult as IParentResult,
 } from "@sps/rbac/models/subject/sdk/server";
+import { queryClient } from "@sps/shared-frontend-client-api";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 
+type ICreateProps = IParentProps["ISocialModuleProfileFindByIdChatCreateProps"];
 export type IProps = {
-  reactQueryOptions?: Partial<UseMutationOptions<any, DefaultError, any>>;
+  reactQueryOptions?: Partial<
+    UseMutationOptions<IResult, DefaultError, ICreateProps>
+  >;
+  mute?: boolean;
   id: string;
   socialModuleProfileId: string;
 };
@@ -26,46 +31,39 @@ export type IResult =
   IParentResult["ISocialModuleProfileFindByIdChatCreateResult"];
 
 export function action(props: IProps) {
-  return useMutation<
-    IResult,
-    DefaultError,
-    IParentProps["ISocialModuleProfileFindByIdChatCreateProps"]
-  >({
-    mutationKey: [
-      `${route}/:id/social-module/profiles/${props.socialModuleProfileId}/chats`,
-    ],
-    mutationFn: async (
-      mutationFunctionProps: IParentProps["ISocialModuleProfileFindByIdChatCreateProps"],
-    ) => {
+  const chatsRoute = `${route}/${props.id}/social-module/profiles/${props.socialModuleProfileId}/chats`;
+  const { onSuccess, ...options } = props.reactQueryOptions ?? {};
+  return useMutation<IResult, DefaultError, ICreateProps>({
+    ...options,
+    mutationKey: [chatsRoute],
+    mutationFn: async (input) => {
       try {
-        const result = await api.socialModuleProfileFindByIdChatCreate({
-          ...mutationFunctionProps,
+        return await api.socialModuleProfileFindByIdChatCreate({
+          ...input,
+          id: props.id,
+          socialModuleProfileId: props.socialModuleProfileId,
           options: {
-            ...mutationFunctionProps.options,
-            headers: saturateHeaders(mutationFunctionProps.options?.headers),
+            ...input.options,
+            headers: saturateHeaders(input.options?.headers),
           },
           host: clientHost,
         });
-
-        return result;
-      } catch (error: any) {
-        toast.error(error.message);
-
+      } catch (error) {
+        if (!props.mute && error instanceof Error) toast.error(error.message);
         throw error;
       }
     },
-    onSuccess(data) {
+    async onSuccess(data, variables, result, context) {
       globalActionsStore.getState().addAction({
         type: "mutation",
-        name: `${route}/:id/social-module/profiles/${props.socialModuleProfileId}/chats`,
+        name: chatsRoute,
         props: this,
         result: data,
         timestamp: Date.now(),
         requestId: createId(),
       });
-
-      return data;
+      await queryClient.invalidateQueries({ queryKey: [chatsRoute] });
+      return onSuccess?.(data, variables, result, context);
     },
-    ...props?.reactQueryOptions,
   });
 }

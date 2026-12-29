@@ -28,12 +28,7 @@ export async function action(
   const productionBuild = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
 
   const noCache = productionBuild || (!read && privateCollectionQuery(props));
-  const { res } = await readCollection(
-    props,
-    `${props.route}/count`,
-    noCache,
-    read,
-  );
+  const { res } = await readCollection(props, "/count", noCache, read);
   const json = await responsePipe<{ data: IResult }>({
     res,
     catchErrors: props.catchErrors || productionBuild,

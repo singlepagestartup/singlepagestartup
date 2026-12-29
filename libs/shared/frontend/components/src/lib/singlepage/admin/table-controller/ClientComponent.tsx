@@ -9,7 +9,6 @@ import {
   SelectContent,
   SelectItem,
   SelectValue,
-  Dialog,
   DialogTrigger,
   DialogContent,
   DialogTitle,
@@ -18,6 +17,7 @@ import {
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { TableContext } from "./Context";
 import { type IComponentProps } from "./interface";
+import { FormDialog } from "../form/FormDialog";
 export type { IComponentProps };
 
 export function Component<M extends { id?: string }>(
@@ -91,7 +91,7 @@ export function Component<M extends { id?: string }>(
           </Button>
           <div className="flex items-center gap-3">
             {props.adminForm ? (
-              <Dialog open={open} onOpenChange={setOpen}>
+              <FormDialog open={open} onOpenChange={setOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline" size="sm" className="gap-2">
                     <Plus className="h-3 w-3" /> Add new
@@ -107,7 +107,7 @@ export function Component<M extends { id?: string }>(
                     isServer: false,
                   })}
                 </DialogContent>
-              </Dialog>
+              </FormDialog>
             ) : null}
           </div>
         </div>

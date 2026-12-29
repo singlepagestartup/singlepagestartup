@@ -5,7 +5,7 @@ import { storefrontConsultationPrefix } from "@sps/rbac/models/subject/sdk/model
 import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
 import { Table as Thread } from "@sps/social/models/thread/backend/repository/database";
-import { Table as ChatTask } from "@sps/social/relations/chats-to-crm-module-tasks/backend/repository/database";
+import { Table as ThreadTask } from "@sps/social/relations/threads-to-crm-module-tasks/backend/repository/database";
 import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { consistencyContext } from "@sps/shared-backend-api";
@@ -27,14 +27,23 @@ export async function cleanConsultations(customerId: string, started: Date) {
     );
   for (const { id } of tasks) {
     const chats = await db
-      .select({ id: Chat.id })
-      .from(ChatTask)
-      .innerJoin(Chat, eq(Chat.id, ChatTask.chatId))
+      .selectDistinct({ id: Chat.id })
+      .from(ThreadTask)
+      .innerJoin(ChatThread, eq(ChatThread.threadId, ThreadTask.threadId))
+      .innerJoin(Chat, eq(Chat.id, ChatThread.chatId))
       .where(
-        and(eq(ChatTask.crmModuleTaskId, id), gte(Chat.createdAt, started)),
+        and(eq(ThreadTask.crmModuleTaskId, id), gte(Chat.createdAt, started)),
       );
     for (const chat of chats) {
-      if ((await db.$count(ChatTask, eq(ChatTask.chatId, chat.id))) !== 1)
+      if (
+        (
+          await db
+            .selectDistinct({ id: ThreadTask.crmModuleTaskId })
+            .from(ThreadTask)
+            .innerJoin(ChatThread, eq(ChatThread.threadId, ThreadTask.threadId))
+            .where(eq(ChatThread.chatId, chat.id))
+        ).length !== 1
+      )
         throw new Error("Cannot remove a shared consultation");
       const threads = await db
         .select({ id: Thread.id })

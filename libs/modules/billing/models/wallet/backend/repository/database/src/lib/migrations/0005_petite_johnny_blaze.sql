@@ -1,0 +1,1 @@
+ALTER TABLE "sps_bg_wallet" ADD COLUMN "title" text;

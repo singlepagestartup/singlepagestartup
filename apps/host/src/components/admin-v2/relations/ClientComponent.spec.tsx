@@ -182,7 +182,7 @@ it("retains the configured panel and defers the Store read until selected", asyn
   expect(mockStoreRead).toHaveBeenCalled();
 });
 
-it("qualifies external Widget IDs by their module and distinguishes wallet policy from balances", () => {
+it("qualifies external Widget IDs by their module and links wallet currencies through balances", () => {
   const [external] = relationViews(relationCatalog, {
     module: "social",
     name: "widget",
@@ -203,19 +203,12 @@ it("qualifies external Widget IDs by their module and distinguishes wallet polic
     module: "billing",
     name: "currency",
   });
-  const policy = currencyViews.find((view) =>
-    view.fields.some((field) => field.column === "allowedCurrencyIds"),
-  )!;
+  expect(currencyViews.some((view) => view.source.name === "wallet")).toBe(
+    false,
+  );
   const balance = currencyViews.find(
     (view) => view.source.name === "wallets-to-currencies",
   )!;
-  expect(relationFilters(policy, "currency").and).toEqual([
-    {
-      column: "allowedCurrencyIds",
-      method: "arrayContains",
-      value: ["currency"],
-    },
-  ]);
   expect(relationFilters(balance, "currency").and).toEqual([
     { column: "currencyId", method: "eq", value: "currency" },
   ]);

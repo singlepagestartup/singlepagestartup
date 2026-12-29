@@ -22,6 +22,20 @@
       "when": 1796814520875,
       "tag": "0002_fearless_miracleman",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798151249691,
+      "tag": "0003_amazing_norrin_radd",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798155212459,
+      "tag": "0004_short_sersi",
+      "breakpoints": true
     }
   ]
 }

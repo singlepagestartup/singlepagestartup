@@ -10,7 +10,8 @@ export function Component<M>(
   },
 ) {
   const { api, id, children, set, skeleton } = props;
-  const { data, isFetching, isLoading } = api.findById({ id });
+  const { data: record, isFetching, isLoading, isError } = api.findById({ id });
+  const data = isError ? undefined : record;
 
   useEffect(() => {
     set?.(data);

@@ -14,6 +14,7 @@ jest.mock("@sps/shared-frontend-client-store", () => ({
   globalActionsStore: { getState: () => ({ addAction }) },
 }));
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
+  ...jest.requireActual("@sps/rbac/models/subject/sdk/model"),
   route: "/api/rbac/subjects",
   clientHost: "http://localhost:4000",
 }));

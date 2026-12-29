@@ -16,7 +16,7 @@ export const Table = pgTable(
     pgCore
       .uniqueIndex("sl_profile_message_read_unique")
       .on(row.profileId, row.messageId)
-      .where(sql`${row.variant} = 'read'`),
+      .where(sql`${row.variant} = 'read' AND ${row.deletedAt} IS NULL`),
     pgCore.check(
       "sl_profile_message_read_variant",
       sql`${row.isRead} = (${row.variant} = 'read')`,

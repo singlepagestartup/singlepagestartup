@@ -1,9 +1,9 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import { api as subjectsToBillingModuleWalletsApi } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import { Wallets } from "./Wallets";
 
+const mockWalletLinks = jest.fn();
 let mockActorId = "owner";
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   Component: ({
@@ -17,13 +17,17 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { walletAccounts: jest.fn(), walletCommand: jest.fn() },
+  api: {
+    billingModuleWalletFind: jest.fn(),
+    billingModuleWalletCreate: jest.fn(),
+    billingModuleWalletFindByIdCurrencyPolicyUpdate: jest.fn(),
+  },
 }));
 
 jest.mock(
   "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
   () => ({
-    api: { find: jest.fn() },
+    api: { find: () => mockWalletLinks() },
   }),
 );
 
@@ -46,15 +50,14 @@ const overview = {
   wallets: [
     {
       id: "wallet",
-      ownerId: "owner",
-      mode: "single",
-      allowedCurrencyIds: ["usd"],
+      currencyIds: ["usd"],
       bank: null,
     },
   ],
 };
 
 beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
   globalThis.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -65,11 +68,18 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockActorId = "owner";
-  (subjectApi.walletAccounts as jest.Mock).mockReturnValue({ data: overview });
-  (subjectApi.walletCommand as jest.Mock).mockResolvedValue({
+  (subjectApi.billingModuleWalletFind as jest.Mock).mockReturnValue({
+    data: overview,
+  });
+  (
+    subjectApi.billingModuleWalletFindByIdCurrencyPolicyUpdate as jest.Mock
+  ).mockResolvedValue({
+    id: "wallet",
+  });
+  (subjectApi.billingModuleWalletCreate as jest.Mock).mockResolvedValue({
     id: "new-wallet",
   });
-  (subjectsToBillingModuleWalletsApi.find as jest.Mock).mockReturnValue({
+  mockWalletLinks.mockReturnValue({
     status: "success",
     data: [
       {
@@ -82,21 +92,19 @@ beforeEach(() => {
   });
 });
 
-it("opens a wallet for the signed-in Subject using its account command", async () => {
+it("opens a wallet for the signed-in Subject", async () => {
   render(<Wallets subjectId="owner" language="en" />);
   fireEvent.click(screen.getByRole("button", { name: "Add new" }));
   fireEvent.change(screen.getByLabelText("Account name"), {
     target: { value: "Checking" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Open account" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
   await waitFor(() =>
-    expect(subjectApi.walletCommand).toHaveBeenCalledWith({
+    expect(subjectApi.billingModuleWalletCreate).toHaveBeenCalledWith({
       id: "owner",
       data: {
-        operation: "create",
         title: "Checking",
-        mode: "multi",
         currencyIds: ["usd", "rub"],
       },
     }),
@@ -111,30 +119,44 @@ it("opens wallet details for a different Subject without offering account comman
   fireEvent.click(screen.getByRole("button", { name: "Wallet" }));
 
   expect(screen.getByText("Wallet details wallet")).toBeTruthy();
-  expect(screen.queryByText("Account settings")).toBeNull();
-  expect(subjectApi.walletAccounts).not.toHaveBeenCalled();
-  expect(subjectApi.walletCommand).not.toHaveBeenCalled();
+  expect(screen.queryByText("Account currencies")).toBeNull();
+  expect(subjectApi.billingModuleWalletFind).not.toHaveBeenCalled();
+  expect(subjectApi.billingModuleWalletCreate).not.toHaveBeenCalled();
 });
 
-it("saves allowed currencies on the selected wallet for its owner", async () => {
+it("adds a currency on the selected wallet for its owner", async () => {
   render(<Wallets subjectId="owner" language="en" />);
   fireEvent.click(screen.getByRole("button", { name: "Wallet" }));
-  fireEvent.click(screen.getByText("Account settings"));
-  expect(screen.getByRole("radio", { name: "USD", checked: true })).toBeTruthy();
-  fireEvent.click(screen.getByRole("radio", { name: "RUB" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save currencies" }));
+  expect(
+    await screen.findByRole("button", { name: /Remove «USD/ }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Choose currencies" }));
+  const search = await screen.findByRole("combobox", {
+    name: "Search by code or name",
+  });
+  fireEvent.change(search, { target: { value: "ruble" } });
+  await waitFor(() =>
+    expect(screen.queryByRole("option", { name: /USD/ })).toBeNull(),
+  );
+  fireEvent.click(await screen.findByRole("option", { name: /RUB/ }));
+  fireEvent.keyDown(search, { key: "Escape" });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Save currencies" }),
+  );
 
   expect(await screen.findByText("Saved.")).toBeTruthy();
-  expect(screen.getByRole("radio", { name: "RUB", checked: true })).toBeTruthy();
-  expect(screen.getByRole("radio", { name: "USD", checked: false })).toBeTruthy();
-  expect(subjectApi.walletCommand).toHaveBeenCalledTimes(1);
-  expect(subjectApi.walletCommand).toHaveBeenCalledWith({
+  expect(screen.getByRole("button", { name: /Remove «RUB/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Remove «USD/ })).toBeTruthy();
+  expect(
+    subjectApi.billingModuleWalletFindByIdCurrencyPolicyUpdate,
+  ).toHaveBeenCalledTimes(1);
+  expect(
+    subjectApi.billingModuleWalletFindByIdCurrencyPolicyUpdate,
+  ).toHaveBeenCalledWith({
     id: "owner",
+    billingModuleWalletId: "wallet",
     data: {
-      operation: "policy",
-      walletId: "wallet",
-      mode: "single",
-      currencyIds: ["rub"],
+      currencyIds: ["usd", "rub"],
     },
   });
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();

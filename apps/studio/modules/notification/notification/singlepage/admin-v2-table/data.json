@@ -74,6 +74,12 @@
         "label": "Source System Id",
         "kind": "text",
         "nullable": true
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -89,7 +95,8 @@
       "reciever": "Reciever example 1",
       "attachments": [],
       "sendAfter": "2026-01-01T00:00:00.000Z",
-      "sourceSystemId": null
+      "sourceSystemId": null,
+      "deletedAt": null
     },
     {
       "id": "72e69a99-72c2-43ae-af1c-eff54a191639",
@@ -102,7 +109,8 @@
       "reciever": "Reciever example 2",
       "attachments": [],
       "sendAfter": "2026-01-01T00:00:00.000Z",
-      "sourceSystemId": null
+      "sourceSystemId": null,
+      "deletedAt": null
     },
     {
       "id": "75f3e362-05a9-450a-ac38-b52d29e33a97",
@@ -115,7 +123,8 @@
       "reciever": "Reciever example 3",
       "attachments": [],
       "sendAfter": "2026-01-01T00:00:00.000Z",
-      "sourceSystemId": null
+      "sourceSystemId": null,
+      "deletedAt": null
     }
   ]
 }

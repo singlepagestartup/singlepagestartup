@@ -7,6 +7,7 @@ export interface IRecord {
   key: string;
   name: string;
   configuration: JsonValue;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

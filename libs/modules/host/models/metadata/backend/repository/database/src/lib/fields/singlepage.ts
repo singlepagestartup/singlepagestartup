@@ -26,4 +26,8 @@ export const fields = {
   twitterUrl: pgCore.text("twitter_url"),
   twitterDomain: pgCore.text("twitter_domain"),
   twitterAppCountry: pgCore.text("twitter_app_country"),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

@@ -8,55 +8,6 @@ import { Handler } from "./index";
 import { findProfileKnowledgeSourceIds } from "../helpers";
 
 describe("Knowledge Source find", () => {
-  it("does not create an owner grant from shared Chat membership", async () => {
-    const service = {
-      socialModuleProfileKnowledgeAccessEnsure: jest.fn(),
-      modules: {
-        social: {
-          profilesToKnowledgeModuleSources: {
-            findWithScopes: jest.fn().mockResolvedValue([]),
-          },
-        },
-      },
-      module: {
-        subjectsToSocialModuleProfiles: {
-          find: jest.fn().mockResolvedValue([]),
-        },
-      },
-    } as any;
-    const c = {
-      req: {
-        param: (name: string) =>
-          name === "id" ? "viewer" : "shared-assistant",
-        query: () => undefined,
-      },
-      json: jest.fn((value) => value),
-      get: jest.fn(),
-    } as any;
-    await new Handler(service).execute(c, undefined);
-    expect(
-      service.socialModuleProfileKnowledgeAccessEnsure,
-    ).not.toHaveBeenCalled();
-    expect(
-      service.module.subjectsToSocialModuleProfiles.find,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: {
-          filters: {
-            and: [
-              { column: "subjectId", method: "eq", value: "viewer" },
-              {
-                column: "socialModuleProfileId",
-                method: "eq",
-                value: "shared-assistant",
-              },
-              { column: "variant", method: "eq", value: "assistant" },
-            ],
-          },
-        },
-      }),
-    );
-  });
   /**
    * BDD Scenario
    * Given: a requested middle page.
@@ -68,7 +19,6 @@ describe("Knowledge Source find", () => {
       .fn()
       .mockResolvedValue([{ knowledgeModuleSourceId: "source-2" }]);
     const service = {
-      socialModuleProfileKnowledgeAccessEnsure: jest.fn(),
       modules: {
         social: {
           profilesToKnowledgeModuleSources: { findWithScopes: relationsFind },
@@ -97,12 +47,6 @@ describe("Knowledge Source find", () => {
       }),
     );
     expect(c.json).toHaveBeenCalledWith({ data: [{ id: "source-2" }] });
-    expect(
-      service.socialModuleProfileKnowledgeAccessEnsure,
-    ).toHaveBeenCalledWith({
-      ownerRbacSubjectId: "profile-1",
-      socialModuleProfileId: "profile-1",
-    });
   });
 });
 

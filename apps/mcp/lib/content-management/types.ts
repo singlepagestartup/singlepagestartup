@@ -5,7 +5,14 @@ export type IContentEntityKey = string;
 export type IContentEntityKind = "model" | "relation";
 
 export type IContentOperation =
-  "find" | "count" | "get" | "create" | "update" | "delete";
+  | "find"
+  | "count"
+  | "get"
+  | "create"
+  | "update"
+  | "delete"
+  | "restore"
+  | "destroy";
 
 export interface IContentFilter {
   column: string;
@@ -19,6 +26,7 @@ export interface IContentOrderBy {
 }
 
 export interface IContentQueryParams {
+  deleted?: "only";
   filters?: {
     and?: IContentFilter[];
   };
@@ -41,10 +49,11 @@ export interface IContentSdkAdapter<
     options?: IContentSdkOptions;
   }) => Promise<TEntity[] | undefined>;
   count: (props?: {
-    params?: Pick<IContentQueryParams, "filters">;
+    params?: Pick<IContentQueryParams, "filters" | "deleted">;
     options?: IContentSdkOptions;
   }) => Promise<number | undefined>;
   findById: (props: {
+    params?: Pick<IContentQueryParams, "deleted">;
     id: string;
     options?: IContentSdkOptions;
   }) => Promise<TEntity | undefined>;
@@ -65,6 +74,17 @@ export interface IContentSdkAdapter<
     id: string;
     options?: IContentSdkOptions;
   }) => Promise<TEntity | undefined>;
+  restore: (props: {
+    id: string;
+    deletedAt: string;
+    options?: IContentSdkOptions;
+  }) => Promise<TEntity | undefined>;
+  destroy: (props: {
+    id: string;
+    deletedAt: string;
+    confirm: true;
+    options?: IContentSdkOptions;
+  }) => Promise<{ id: string; destroyed: true } | undefined>;
   findByUrl?: (props: {
     url: string;
     catchErrors?: boolean;

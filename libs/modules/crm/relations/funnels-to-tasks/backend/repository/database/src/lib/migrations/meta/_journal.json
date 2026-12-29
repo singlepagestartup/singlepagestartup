@@ -15,6 +15,13 @@
       "when": 1795526499369,
       "tag": "0001_optimal_preak",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798239186541,
+      "tag": "0002_elite_shinobi_shaw",
+      "breakpoints": true
     }
   ]
 }

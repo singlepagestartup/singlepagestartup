@@ -1,4 +1,6 @@
-export const variants = ["default", "hidden", "private"] as const;
-
-export const privateArticleWidgetPlacementVariant =
-  "private" satisfies (typeof variants)[number];
+export const variants = [
+  "default",
+  "hidden",
+  "private",
+  "inline-slider",
+] as const;

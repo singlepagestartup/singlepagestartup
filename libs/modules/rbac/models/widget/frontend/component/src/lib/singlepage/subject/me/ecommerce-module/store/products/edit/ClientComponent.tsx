@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
@@ -243,7 +244,6 @@ function ProductTariff(
       item.storeId === props.storeId &&
       item.productId === props.productId,
   );
-  const canEditWorkPayment = offer && !offer.settings.walletDeposit;
   return (
     <div
       data-module="ecommerce"
@@ -253,8 +253,7 @@ function ProductTariff(
       className={`${settingsFormStyles.panel} grid gap-5`}
     >
       {props.priceFormula &&
-        (!canEditWorkPayment ||
-          (!props.metered && !offer.settings.workPaymentMode)) && (
+        (!offer || (!props.metered && !offer.settings.workPaymentMode)) && (
           <ProductPriceFormula
             subjectId={props.subjectId}
             storeId={props.storeId}
@@ -281,7 +280,7 @@ function ProductTariff(
           }))}
         />
       )}
-      {canEditWorkPayment && context && (
+      {offer && context && (
         <ProductOfferPayment
           key={offer.id}
           subjectId={props.subjectId}
@@ -324,7 +323,7 @@ function ProductEditForm({
   reload,
 }: IProductEditFormProps) {
   const ru = language === "ru";
-  const update = subjectApi.storeProducts.useUpdate();
+  const update = subjectApi.ecommerceModuleStoreFindByIdProductFindByIdUpdate();
   const [tab, setTab] = useState("details");
   const [tariffVisited, setTariffVisited] = useState(false);
   const [formulaDirty, setFormulaDirty] = useState(false);
@@ -533,7 +532,12 @@ function ProductEditForm({
       };
     }
     update.mutate(
-      { id: subjectId, storeId, productId: product.id, data: changes },
+      {
+        id: subjectId,
+        ecommerceModuleStoreId: storeId,
+        ecommerceModuleProductId: product.id,
+        data: changes,
+      },
       {
         onSuccess() {
           if (changes.workflow) setWorkflowDraft(undefined);
@@ -714,13 +718,9 @@ function ProductEditForm({
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {data.sharedProduct
-                    ? ru
-                      ? "Этот товар используется в нескольких магазинах. Здесь доступны настройки предложений вашего магазина."
-                      : "Several stores use this product. You can edit your store's offers here."
-                    : ru
-                      ? "Название и описание доступны владельцу товара."
-                      : "The product owner can edit its name and description."}
+                  {ru
+                    ? "Владельцы магазина могут редактировать название и описание товара."
+                    : "Store owners can edit the product name and description."}
                 </p>
               )}
               {offer && (
@@ -972,11 +972,11 @@ function ProductEdit({
   language: string;
   canManageBank?: boolean;
 }) {
-  const reading = subjectApi.storeProducts.useDetail(
-    subjectId,
-    storeId,
-    productId,
-  );
+  const reading = subjectApi.ecommerceModuleStoreFindByIdProductFindById({
+    id: subjectId,
+    ecommerceModuleStoreId: storeId,
+    ecommerceModuleProductId: productId,
+  });
   if (!reading.data || hasStatus(reading.error, 401, 403, 404)) {
     return (
       <ProductStatus
@@ -1029,9 +1029,9 @@ export function ClientComponent({
       section="products"
     >
       {(session) =>
-        session.access?.store.canManageCatalog ? (
+        session.access && storeMembership(session.access.store).owner ? (
           <ProductEdit
-            canManageBank={session.access.store.canManageProviderSettings}
+            canManageBank={storeMembership(session.access.store).owner}
             key={`${session.access.subjectId}:${ecommerceModuleStore.id}:${ecommerceModuleProductId}:${language}`}
             subjectId={session.access.subjectId}
             storeId={ecommerceModuleStore.id}

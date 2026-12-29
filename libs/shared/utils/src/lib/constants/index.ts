@@ -3,8 +3,8 @@ export const AUTHORIZATION_REJECTED_EVENT = "sps-authorization-rejected";
 export const TIPTAP_EMPTY_DOC =
   '{"type":"doc","content":[{"type":"paragraph"}]}';
 
-export const publicationImageDirectory =
-  "file-storage/dynamic/publication-images";
+export const editorImageDirectory = "file-storage/dynamic/publication-images";
+export const editorVideoDirectory = "file-storage/dynamic/publication-videos";
 
 /** Browser policy for uploaded bytes served as documents from the API origin. */
 export const FILE_CONTENT_SECURITY_HEADERS = {
@@ -41,6 +41,10 @@ export const RBAC_PRIVILEGED_CONTEXT_KEY = "rbac.privileged";
 /** Whether RBAC explicitly authorized public access to the request. */
 export const RBAC_PUBLIC_CONTEXT_KEY = "rbac.public";
 
+/** Current Consistency revision for anonymous public asset reads, when caught up. */
+export const PUBLIC_ASSET_REVISION_CONTEXT_KEY =
+  "consistency.public-asset-revision";
+
 /** A route acknowledged a duplicate without executing its mutation. */
 export const MUTATION_SKIPPED_CONTEXT_KEY = "mutation.skipped";
 
@@ -49,6 +53,10 @@ export const READ_ONLY_OPERATION_CONTEXT_KEY = "operation.read-only";
 
 /** Suppress response copying to action logs and observer pipelines without suppressing invalidation. */
 export const PRIVATE_RESPONSE_CONTEXT_KEY = "response.private";
+
+/** Exclude private log responses from HTTP caching and consistency snapshots. */
+export const RBAC_DIAGNOSTICS_READ_PATH =
+  /^\/api\/rbac\/subjects\/diagnostics\/(?:events(?:\/[^/]+)?|summary)\/?$/i;
 
 export * from "./knowledge";
 export * from "./open-router";
@@ -76,6 +84,3 @@ export {
   securityNotificationTopicSlug,
   securityNotificationTemplateSlugs,
 } from "./security";
-
-/** Reserved for publication-owned Website Builder records and their links. */
-export const publicationPrivateMaterialVariant = "publication-private" as const;

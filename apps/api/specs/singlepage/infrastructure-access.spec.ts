@@ -1,8 +1,8 @@
 /**
  * BDD Suite: API infrastructure routes.
- * Given a route grant in the mounted API
- * When a guest uses a public asset or the Consistency transport
- * Then the route checks RBAC before serving the request, including after revocation.
+ * Given a mounted API with a three-write budget and an unavailable KV store
+ * When a guest reads an asset, checks consistency or exhausts the write budget
+ * Then RBAC gates access, excess writes get 429 and reads stay independent.
  */
 import { Hono, type Context, type Next } from "hono";
 import { Handler as PublicAsset } from "@sps/file-storage/models/file/backend/app/api/src/lib/controller/startup/public-asset";
@@ -32,19 +32,25 @@ const mockCheck = jest.fn(async () => ({ refs: [], renewedRefs: [] }));
 const mockDiagnostics = jest.fn(async () => ({ epoch: "fixture" }));
 const mockClearCache = jest.fn(async () => {});
 const mockCacheRead = jest.fn();
+const mockIncrement = jest.fn(async () => {
+  throw new Error("Counter unavailable");
+});
 const mockEmptyApi = () => ({ app: { hono: new Hono() } });
 
 jest.mock("@hono/bun", () => ({
   upgradeWebSocket: () => (c: Context) => c.text("Upgrade required", 426),
 }));
 jest.mock("nanoid", () => ({ nanoid: () => "infrastructure-request" }));
-jest.mock("@sps/providers-kv", () => ({ Provider: jest.fn() }));
+jest.mock("@sps/providers-kv", () => ({
+  Provider: jest.fn(() => ({ incr: mockIncrement, get: async () => null })),
+}));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   API_CORS_ALLOWED_ORIGINS: "https://host.example",
   BUG_SERVICE_TELEGRAM_BOT_TOKEN: undefined,
   RBAC_SECRET_KEY: "infrastructure-test-secret",
-  RBAC_RATE_LIMIT_ENABLED: false,
+  RBAC_RATE_LIMIT_ENABLED: true,
+  API_RATE_LIMIT_BURST_PER_ADDRESS: 3,
   MIDDLEWARE_HTTP_CACHE: "true",
 }));
 jest.mock("@sps/shared-backend-api", () => ({
@@ -124,6 +130,7 @@ it.each(["/public/site.txt", "/public/file-storage/static/site.txt"])(
     expect((await app.request(path)).status).toBe(403);
     expect((await app.request(path, { method: "HEAD" })).status).toBe(403);
     expect(mockAsset).not.toHaveBeenCalled();
+    expect(mockIncrement).not.toHaveBeenCalled();
     expect(mockCacheRead).not.toHaveBeenCalled();
   },
 );
@@ -199,4 +206,22 @@ it("answers CORS preflight without a route grant or controller execution", async
   );
   expect(mockDispatch).not.toHaveBeenCalled();
   expect(mockCheck).not.toHaveBeenCalled();
+});
+
+it("limits new write routes in memory before RBAC and keeps reads independent", async () => {
+  jest.spyOn(Date, "now").mockReturnValue(120_000);
+  const request = (method: string) =>
+    app.request(
+      "/api/future",
+      { method },
+      { requestIP: () => ({ address: "203.0.113.73" }) },
+    );
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
+    expect((await request(method)).status).toBe(403);
+  }
+  const denied = await request("POST");
+  expect(denied.status).toBe(429);
+  expect(Number(denied.headers.get("Retry-After"))).toBeGreaterThan(0);
+  expect((await request("GET")).status).toBe(403);
+  expect(mockIncrement).not.toHaveBeenCalled();
 });

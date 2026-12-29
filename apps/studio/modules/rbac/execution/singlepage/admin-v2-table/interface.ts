@@ -10,7 +10,7 @@ export interface IRecord {
   requestDigest: string | null;
   decisionInput: JsonValue | null;
   publicationId: string | null;
-  assignmentRevision: number;
+  assignmentRevision: number | null;
   capability: string;
   currencyId: string;
   providerConnectionId: string | null;
@@ -26,6 +26,7 @@ export interface IRecord {
   state: string;
   result: JsonValue | null;
   providerRequestId: string | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

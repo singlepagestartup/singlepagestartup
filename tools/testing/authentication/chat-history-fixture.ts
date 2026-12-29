@@ -7,35 +7,35 @@ import { Table as Notification } from "@sps/notification/models/notification/bac
 import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
+  consistencyContext,
   createAppAssembly,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
-import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
-import { Table as Message } from "@sps/social/models/message/backend/repository/database";
-import { Table as Thread } from "@sps/social/models/thread/backend/repository/database";
+import { Table as Action } from "@sps/social/models/action/backend/repository/database";
+import { Table as ChatAction } from "@sps/social/relations/chats-to-actions/backend/repository/database";
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
-import { and, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, like, or, sql } from "drizzle-orm";
+import { cleanPrivateFiles } from "./cleanup";
+import { purgeFixtureRecord } from "../browser-cleanup";
 
-export async function prepareHistoryChat(
-  api: string,
-  ownerId: string,
-  memberId: string,
-) {
+export async function prepareHistoryChat(ownerId: string, memberId: string) {
   const subject = configureSubjectRecordAccess(createAppAssembly());
-  const db = getDrizzle({});
+  const db: ReturnType<typeof getDrizzle> =
+    consistencyContext.getStore()?.database ?? getDrizzle({});
   const slug = "history-" + randomUUID();
   const title = "Переписка " + slug.slice(-12);
   const filename = slug + ".txt";
+  const uploaded = and(
+    eq(Attachment.adminTitle, filename),
+    eq(Attachment.variant, "chat-attachment"),
+  );
   const { profile } = await subject.socialModuleProfileOwnershipEnsure({
     subjectId: memberId,
   });
   const {
     socialModuleChat: chat,
-    socialModuleProfileId,
     socialModuleDefaultThread: thread,
     permissionIds,
   } = await withConsistencyTransaction(db, async () => {
@@ -45,7 +45,7 @@ export async function prepareHistoryChat(
         data: { slug, title, variant: "default" },
         autoBootstrapProfile: false,
       });
-    // The test owner can manage participants in this chat only. Neither
+    // Only this chat can be managed and deleted by the test owner. Neither
     // account receives a grant for history, messages or private files here.
     const { permission, rolesToPermissions } = subject.module.role.module;
     const permissionIds: string[] = [];
@@ -55,14 +55,16 @@ export async function prepareHistoryChat(
       ownerId +
       "/social-module/chats/" +
       created.socialModuleChat.id;
-    for (const [method, suffix] of [
-      ["GET", "/profiles/search"],
-      ["GET", "/agent-subjects/search"],
-      ["POST", "/profiles"],
-      ["DELETE", "/profiles/" + profile.id],
+    const chatPath = `/api/rbac/subjects/${ownerId}/social-module/profiles/${created.socialModuleProfileId}/chats/${created.socialModuleChat.id}`;
+    for (const [method, path] of [
+      ["GET", base + "/profiles/search"],
+      ["GET", base + "/agent-subjects/search"],
+      ["POST", base + "/profiles"],
+      ["DELETE", base + "/profiles/" + profile.id],
+      ["DELETE", chatPath],
     ] as const) {
       const row = await permission.create({
-        data: { method, path: base + suffix, type: "HTTP" },
+        data: { method, path, type: "HTTP" },
       });
       permissionIds.push(row.id);
       await rolesToPermissions.create({
@@ -72,24 +74,39 @@ export async function prepareHistoryChat(
     return { ...created, permissionIds };
   });
 
-  async function cleanup() {
-    for (const id of permissionIds) {
-      await subject.module.role.module.permission.delete({ id });
-    }
-    const messages = await db
+  function chatMessages() {
+    return db
       .select({ id: ChatMessage.messageId })
       .from(ChatMessage)
       .where(eq(ChatMessage.chatId, chat.id));
-    const messageIds = messages.map(({ id }) => id);
-    await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdDelete({
-      host: api,
-      id: ownerId,
-      socialModuleProfileId,
-      socialModuleChatId: chat.id,
-      options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY! } },
+  }
+
+  async function cleanup() {
+    const messageIds = (await chatMessages()).map(({ id }) => id);
+    // Teardown must also work if the browser stopped before confirmation.
+    await withConsistencyTransaction(db, async () => {
+      for (const id of permissionIds)
+        await purgeFixtureRecord(subject.module.role.module.permission, id);
+      const social = subject.modules.social;
+      // Include expired typing indicators already in the trash.
+      const typing = await db
+        .select({ id: Action.id })
+        .from(ChatAction)
+        .innerJoin(Action, eq(Action.id, ChatAction.actionId))
+        .where(
+          and(
+            eq(ChatAction.chatId, chat.id),
+            eq(Action.variant, "typing"),
+            gte(Action.createdAt, chat.createdAt),
+          ),
+        );
+      for (const { id } of typing) await purgeFixtureRecord(social.action, id);
+      for (const id of messageIds) await purgeFixtureRecord(social.message, id);
+      await purgeFixtureRecord(social.thread, thread.id);
+      await purgeFixtureRecord(social.chat, chat.id);
     });
 
-    // Deleting a conversation retains notification history and stored files.
+    // The test also owns notification history and the bytes of its archived file.
     const notices = await db
       .delete(Notification)
       .where(
@@ -122,16 +139,11 @@ export async function prepareHistoryChat(
         ),
       );
     await db.delete(Delivery).where(inArray(Delivery.id, deliveries));
-    const uploaded = and(
-      eq(Attachment.adminTitle, filename),
-      eq(Attachment.variant, "chat-attachment"),
-    );
     const files = await db
       .select({ id: Attachment.id, variant: Attachment.variant })
       .from(Attachment)
       .where(uploaded);
-    for (const file of files)
-      await subject.modules.fileStorage.file.privateContent.delete(file);
+    await cleanPrivateFiles(subject, files);
 
     const counts = await Promise.all([
       db.$count(Permission, inArray(Permission.id, permissionIds)),
@@ -139,14 +151,29 @@ export async function prepareHistoryChat(
         RolePermission,
         inArray(RolePermission.permissionId, permissionIds),
       ),
-      db.$count(Chat, eq(Chat.id, chat.id)),
-      db.$count(Thread, eq(Thread.id, thread.id)),
-      db.$count(Message, inArray(Message.id, messageIds)),
       db.$count(Attachment, uploaded),
     ]);
     if (counts.some(Boolean))
       throw new Error("Chat cleanup left records from this browser run");
   }
 
-  return { title, filename, recipient: profile.slug, cleanup };
+  async function archived() {
+    const params = { deleted: "only" as const };
+    const social = subject.modules.social;
+    const links = await chatMessages();
+    const [conversation, discussion, attachments, ...entries] =
+      await Promise.all([
+        social.chat.findById({ id: chat.id, params }),
+        social.thread.findById({ id: thread.id, params }),
+        db.$count(Attachment, and(uploaded, isNotNull(Attachment.deletedAt))),
+        ...links.map(({ id }) => social.message.findById({ id, params })),
+      ]);
+    return {
+      chat: !!conversation,
+      thread: !!discussion,
+      messages: entries.filter(Boolean).length,
+      attachments,
+    };
+  }
+  return { title, filename, recipient: profile.slug, archived, cleanup };
 }

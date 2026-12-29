@@ -18,8 +18,6 @@ function services() {
   const assembly = createAppAssembly();
   configureRecordAccess(
     {
-      create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,
@@ -48,26 +46,34 @@ it("queues one private file per recipient and publishes the keyboard after the t
     fileIds: [fileId, fileId],
   };
   const filters = {
-    and: [{ column: "notificationId", method: "eq" as const, value: messageId }],
+    and: [
+      { column: "notificationId", method: "eq" as const, value: messageId },
+    ],
   };
   const readDelivery = async () => ({
     notification: await reader.notification.findById({ id: messageId }),
     topics: await reader.topicsToNotifications.find({ params: { filters } }),
-    templates: await reader.notificationsToTemplates.find({ params: { filters } }),
+    templates: await reader.notificationsToTemplates.find({
+      params: { filters },
+    }),
   });
   const dispatched: Awaited<ReturnType<typeof readDelivery>>[] = [];
-  const send = jest.spyOn(writer.notification, "send").mockImplementation(async ({ id }) => {
-    if (id === messageId) {
-      dispatched.push(await readDelivery());
-    }
-    return null;
-  });
+  const send = jest
+    .spyOn(writer.notification, "send")
+    .mockImplementation(async ({ id }) => {
+      if (id === messageId) {
+        dispatched.push(await readDelivery());
+      }
+      return null;
+    });
   const rollback = new Error("fixture rollback");
   try {
     await expect(
       withConsistencyTransaction(getDrizzle({}), async () => {
         expect(await writer.topic.queueConversationReply(input)).toBe(true);
-        expect(await writer.notification.findById({ id: messageId })).toMatchObject({
+        expect(
+          await writer.notification.findById({ id: messageId }),
+        ).toMatchObject({
           id: messageId,
           reciever: "27",
         });
@@ -94,7 +100,9 @@ it("queues one private file per recipient and publishes the keyboard after the t
     expect(delivery.notification).toMatchObject({
       id: messageId,
       reciever: "27",
-      attachments: [{ type: "telegram-document", url: `${fileId}.${signature}` }],
+      attachments: [
+        { type: "telegram-document", url: `${fileId}.${signature}` },
+      ],
       data: {
         socialModule: {
           message: {
@@ -106,10 +114,14 @@ it("queues one private file per recipient and publishes the keyboard after the t
     });
     expect(delivery.topics).toHaveLength(1);
     expect(delivery.templates).toHaveLength(1);
-    expect(await reader.topic.findById({ id: delivery.topics[0].topicId })).toMatchObject({
+    expect(
+      await reader.topic.findById({ id: delivery.topics[0].topicId }),
+    ).toMatchObject({
       slug: "information",
     });
-    expect(await reader.template.findById({ id: delivery.templates[0].templateId })).toMatchObject({
+    expect(
+      await reader.template.findById({ id: delivery.templates[0].templateId }),
+    ).toMatchObject({
       variant: "generate-telegram-social-module-message-created",
     });
   } finally {

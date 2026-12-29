@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Transfer",
+        "ru": "Перевод"
+      }
+    }
+  },
+  "id": "d8fee828-db0e-4140-860c-2074f6f91e6e",
+  "title": "Personal | Transfer",
+  "url": "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/transfer",
+  "slug": "rbac-billing-transfer",
+  "description": "Transfer",
+  "createdAt": "2026-12-29T08:54:54.386Z",
+  "updatedAt": "2026-12-29T08:54:54.386Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Personal | Transfer"
+}

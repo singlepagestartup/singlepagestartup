@@ -14,8 +14,14 @@ use the same helper. Keep user query options and topic metadata when composing
 hooks.
 
 Set `silent: true` on a `find` call when the caller displays its own error
-message. The query still fails and reports the error to the caller. Other
-reads keep their default notifications.
+message. The query still fails and reports the error to the caller.
+
+For `find`, `findById` and `count`, a 401 reaches the caller and
+`responsePipe` asks the session owner to check the current login. Concurrent
+reads share that check. Each read stays silent so signing out does not
+produce a separate notification for every open list and record. A session
+reset cancels queued and running reads. A 403 still shows a permission
+error unless the reader handles it.
 
 `responsePipe` publishes the successful response's consistency metadata beside
 its normal typed result. `queryConsistency(queryClient)` associates the opaque
@@ -34,6 +40,14 @@ cannot swallow a pending refresh. Unchanged JSON keeps structural sharing;
 memoized rows can retain their props. A 401/403 reconciliation clears loaded
 private data. A changed principal resets subscriptions, cursor and private query data. JWT
 refresh for the same principal retains mounted data while reconciling queries.
+
+On logout or an account switch, use `resetSessionQueries(client)` to clear
+previous results before refreshing active readers. It skips reads whose
+principal or tenant differs from the current cookie. This prevents a second
+tab from replaying the previous account's role lists and the corresponding
+per-record requests. Readers with a custom Subject key can use
+`isCurrentSubject(id)` in their React Query `enabled` callback to check
+ownership before a refetch. The API still authorizes each request.
 
 The [transport contract](../../../../middlewares/src/lib/revalidation/README.md)
 describes reconnect, lease renewal, retention and the shared 15-second fallback

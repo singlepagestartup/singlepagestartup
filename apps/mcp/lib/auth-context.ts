@@ -42,7 +42,15 @@ function mergeHeaders(
     headers.set("x-rbac-secret-key", context.rbacSecretKey);
   }
 
-  if (!context && process.env["RBAC_SECRET_KEY"]) {
+  // A stdio client may supply its own credentials in request metadata.
+  // Never upgrade its SDK call to the process operator.
+  if (
+    !context &&
+    !headers.has("authorization") &&
+    !headers.has("cookie") &&
+    !headers.has("x-rbac-secret-key") &&
+    process.env["RBAC_SECRET_KEY"]
+  ) {
     headers.set("x-rbac-secret-key", process.env["RBAC_SECRET_KEY"]);
   }
 

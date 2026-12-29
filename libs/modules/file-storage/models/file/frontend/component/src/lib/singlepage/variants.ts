@@ -6,6 +6,7 @@ import { Component as AdminV2SelectInput } from "./admin-v2/select-input";
 import { Component as AdminV2Table } from "./admin-v2/table";
 import { Component as AdminV2TableRow } from "./admin-v2/table-row";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminTable } from "./admin/table";
 import { Component as AdminSelectInput } from "./admin/select-input";
@@ -15,9 +16,13 @@ import { Component as ChatAttachment } from "./chat-attachment";
 
 import { Component as AuthenticatedContent } from "./authenticated-content";
 
+import { Component as PublicationInlineImage } from "./publication-inline-image";
+
 export const variants = {
+  "publication-inline-image": PublicationInlineImage,
   hidden: Hidden,
   find: Find,
+  "find-by-id": FindById,
   "admin-table-row": AdminTableRow,
   "admin-table": AdminTable,
   "admin-select-input": AdminSelectInput,

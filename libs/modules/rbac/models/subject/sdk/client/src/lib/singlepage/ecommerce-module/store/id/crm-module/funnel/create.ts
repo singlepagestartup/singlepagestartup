@@ -1,0 +1,20 @@
+"use client";
+import {
+  api,
+  type IResult as IServerResult,
+} from "@sps/rbac/models/subject/sdk/server";
+import { storeCreateFunnelPath } from "@sps/rbac/models/subject/sdk/model";
+import { useStoreMutation } from "../../../utils";
+import { saveFunnel } from "./utils";
+
+export type IProps = Record<string, never>;
+export type IResult =
+  IServerResult["IEcommerceModuleStoreFindByIdCrmModuleFunnelCreateResult"];
+
+export function action(_props: IProps) {
+  return useStoreMutation(
+    api.ecommerceModuleStoreFindByIdCrmModuleFunnelCreate,
+    storeCreateFunnelPath,
+    saveFunnel,
+  );
+}

@@ -10,7 +10,10 @@ const mockMutate = jest.fn();
 const attachment = new File(["brief"], "brief.txt", { type: "text/plain" });
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { changeStorefrontConversation: () => ({ mutateAsync: mockMutate }) },
+  api: {
+    storefrontDialog: () => ({ mutateAsync: mockMutate }),
+    storefrontDialogOrder: () => ({ mutateAsync: mockMutate }),
+  },
 }));
 
 jest.mock("./Thread", () => ({
@@ -55,7 +58,7 @@ it("starts once for a guest and selects the returned support discussion in place
     const { turn } = data;
     if (
       id !== "guest" ||
-      data.operation !== "dialog" ||
+      "operation" in data ||
       turn.language !== "en" ||
       typeof turn.operationKey !== "string"
     ) {

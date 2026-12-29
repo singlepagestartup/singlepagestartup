@@ -26,6 +26,8 @@ export interface IOrderExchangeTerms {
   credit: string;
 }
 export interface IWalletPurchaseQuote {
+  payerAssignmentId?: string;
+  payerStoreId?: string;
   id: string;
   payerWalletId: string;
   orderId: string;

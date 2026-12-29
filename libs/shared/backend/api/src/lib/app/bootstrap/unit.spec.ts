@@ -169,7 +169,6 @@ it("inherits record access until a child replaces it on its own repository copy"
   const child = createChildAppAssembly(parent, () => {});
   const provider = {
     create: jest.fn(),
-    remove: jest.fn(),
     visibility: jest.fn(),
   };
   const override = { ...provider, create: jest.fn() };

@@ -47,12 +47,11 @@ export class Handler {
 
       const taskChat = c.get("taskChatScope");
       if (taskChat) {
-        const removed =
-          await this.service.crmWorkspace.chatSettings.removeParticipant(
-            taskChat,
-            id,
-            socialModuleProfileId,
-          );
+        const removed = await this.service.taskChatSettings.removeParticipant(
+          taskChat,
+          id,
+          socialModuleProfileId,
+        );
         return c.json({ data: removed });
       }
 

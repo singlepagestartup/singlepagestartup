@@ -21,7 +21,7 @@ Articles are the primary content entries in the blog, storing localized text and
 
 - `card`: module/guide card with exact saved media. `layout="guide"` selects the `guide-cover` association and falls back to the default cover. Links retain the current language.
 - `default`: article card with localized rich subtitle, ordered media, linked categories, creation date and an optional author JSX slot. One stretched link covers the card; category and rich-text links keep their own destinations.
-- `overview-default`: light article introduction with actual category links, creation date and optional author JSX; all ordered media sit with the rich body. A client view builds its contents from the rendered public-body headings and moves keyboard focus to the chosen heading. The public section reads only `default` Article→Widget associations and includes their headings in the contents. A supplied scoped stream stays outside that public heading observer.
+- `overview-default` shows linked categories, the title and the subtitle. Cover images span the article column below the subtitle. The optional author byline and creation date follow the article content and precede comments. The table of contents stays visible beside the article on desktop and appears above the text on small screens. Its links move keyboard focus to public H2–H5 headings. It includes headings from `default` Article→Widget associations and excludes protected content.
 - `overview-with-private-content-default`: a public introduction followed by private files and text. Manage the continuation in My publications. Administrators can edit individual placements, Widgets, Files and role grants in their ordinary tables. Categories group Articles for discovery. They confer no access.
 - `private-content-default`: presentation for guest, locked, expired, checking, error and granted states; children mount only for granted access.
 - `loading`: one article skeleton; collection Widgets compose the grid.
@@ -78,7 +78,7 @@ The overview keeps SDK selection and relation readers in its server-compatible
 `Component.tsx`. Its `ClientComponent.tsx` receives explicit display strings and
 rendered nodes for media, body, author and ordered content. `authorCard`,
 `navigation` and `commentsContent` are JSX slots for higher consumers. The contents observer
-only watches the public description; protected child widgets retain their
+watches the public description and public widgets. Protected child widgets retain their
 existing access and cache owner. No reading-time value is invented: Article
 has no reading-time field.
 
@@ -92,3 +92,31 @@ uses the current session to read remaining placements and widgets by ID.
 A denied read shows the article’s access prompt. Files follow the same
 placement and metadata checks, with a separate authorized stream for bytes. Manage this article through its
 author profile to preserve the audience and file links.
+
+### Author access to private blocks
+
+The My publications editor checks the registered Subject, the active profile
+and both article links. The Subject owns the article through a `publication` link.
+The profile is the sole author. A private block also needs a
+`publication-owner` link from that profile to the Website Builder Widget in
+`profiles-to-website-builder-module-widgets`. The placement must point to the
+article being edited. Authors can edit the Widget itself while it has a single placement.
+Files use the Subject’s `publication-owner` file link. The direct reader routes
+use exact GET Permissions and the assigned personal and product roles.
+
+Run the [record permission migration](../../../rbac/models/permission/README.md)
+before opening the editor on an upgraded installation. In `apps/api`, run
+`bun src/db/record-permissions.ts` to preview the changes. The report lists
+`widgetOwners.assigned` and the placement IDs and reasons in
+`widgetOwners.details`. The migration verifies the original article links,
+a single private placement, and matching creation times for the Widget,
+placement and the author's two exact GET grants. It keeps existing assignments
+and skips archived links.
+
+Review each unresolved placement against its article, Widget and author
+profile in Admin. Grants issued in a later access migration require this
+review too. Once you have confirmed ownership, assign the profile to the
+Widget with variant `publication-owner`. Resolve conflicting assignments
+and check shared placements before editing the Widget. Run
+`bun src/db/record-permissions.ts --apply` to save the verified links,
+then run the preview again to check the remaining cases.

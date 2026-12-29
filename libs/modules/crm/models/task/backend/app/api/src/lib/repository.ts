@@ -1,7 +1,9 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -41,6 +43,16 @@ interface ITaskQuery extends IPageInput {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  // Conversation classification must survive archival and narrowed visibility.
+  openingHistory(alias: string) {
+    return this.scopedProjection(alias, undefined, true, null, {
+      id: Table.id,
+      openingKey: Table.openingKey,
+    }) as unknown as IReadProjection<
+      Pick<typeof Table.$inferSelect, "id" | "openingKey">
+    >;
+  }
+
   transaction<T>(operation: () => Promise<T>) {
     return withConsistencyTransaction(this.db, operation);
   }
@@ -56,7 +68,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: taskId }],
     });
-    const query = this.db.select().from(Table).where(eq(Table.id, taskId));
+    const query = this.db
+      .select()
+      .from(Table)
+      .where(and(activeRecord(Table), eq(Table.id, taskId)));
     if (lock) {
       const [row] = await query.for("update");
       return row;
@@ -121,7 +136,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .select()
       .from(Table)
-      .where(and(...predicates))
+      .where(and(activeRecord(Table), ...predicates))
       .orderBy(desc(Table.updatedAt), desc(Table.id))
       .limit(limit + 1);
     return updatedPage(rows, limit);
@@ -134,6 +149,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           inArray(Table.id, ids),
           eq(Table.status, "waiting"),
           lte(Table.nextActionAt, now),
@@ -148,7 +164,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(and(eq(Table.status, "waiting"), lte(Table.nextActionAt, now)))
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.status, "waiting"),
+          lte(Table.nextActionAt, now),
+        ),
+      )
       .orderBy(asc(Table.nextActionAt), asc(Table.id))
       .limit(limit);
   }
@@ -162,7 +184,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [task] = await this.db
       .update(Table)
       .set(data)
-      .where(eq(Table.id, id))
+      .where(and(activeRecord(Table), eq(Table.id, id)))
       .returning();
     return task;
   }

@@ -56,9 +56,9 @@ export class Handler {
         profileId: socialModuleProfileId,
         chatId: socialModuleChatId,
       };
-      await new Membership(this.service).assertProfileCanAccessChat(scope);
+      await new Membership(this.service).assertProfileCanReadChat(scope);
       const history = new History(this.service);
-      const after = await history.start(scope, "read");
+      const after = await history.start(scope);
       const boundary = after
         ? [{ column: "createdAt", method: "gt" as const, value: after }]
         : [];

@@ -13,10 +13,42 @@ under the File lock before publishing the new version. A failed replacement
 leaves the previous version available. The cleanup job removes the staged
 object after the attempt releases its lease or the lease expires.
 
-Deleting a public File removes its database record and schedules cleanup in the
-same transaction. The worker checks for remaining File references before
-deleting the object. If a provider rejects deletion, the worker can retry after
-the lease expires. The Agent's Broadcast expiration run drains pending cleanup.
+## Delete, restore and destroy
+
+For both public and private files, `DELETE /api/file-storage/files/:id` sets
+`deletedAt` and keeps the bytes, links and permissions. Normal lists, counts, detail requests and content delivery exclude the
+record. A previously valid ETag or byte range grants no access. Knowledge
+invalidates derived text, and inline images need a visible publication placement.
+
+Use `GET /api/file-storage/files/trash`, `/trash/count` and `/trash/:id`
+under the File collection with the corresponding role grants. Private storage and
+receipt restrictions still apply. Use the original ISO value of `deletedAt` in
+the request body for either operation below. A stale value causes a conflict.
+
+- `POST /api/file-storage/files/trash/:id/restore` checks the stored object before
+  restoring access. The existing grants still determine who can read the File.
+- `DELETE /api/file-storage/files/trash/:id` also requires `confirm: true`.
+  PostgreSQL removes the record's HTTP grants, including private download
+  and order artifact paths. The file service removes private bytes within the
+  transaction and restores them on rollback. Other installations require
+  their own explicit removal.
+
+The worker checks for remaining references, including deleted aliases, before
+removing an uploaded object. If the provider rejects deletion, the worker
+retries after the lease expires. The Agent's Broadcast expiration run drains
+pending cleanup. Public article photos, videos and downloadable attachments
+live under `file-storage/dynamic` in `publication-images`, `publication-videos`
+and `publication-downloads` respectively. Removing a
+block detaches the file. A soft delete preserves the bytes. Destroy removes
+them transactionally when the file has no remaining references.
+
+## File transfer
+
+When enabled, the repository exports JSON metadata for every File, including
+deleted and private records. Keep the JSON and API image private. Deliver
+the matching private directory and uploaded objects through the configured
+storage. Seed checks identity for objects whose path encodes the File UUID.
+Moving JSON alone does not copy the bytes.
 
 Internal callers can pass an optional `requestId` to `createUpload` or
 `storePublicImage` after checking access to the owning operation. Include that
@@ -35,6 +67,7 @@ multipart uploads derive their staging keys on the API.
 - `className`: optional CSS class name for media.
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
+- `deletedAt` is the deletion timestamp or `null` for an active File.
 - `variant`: display variant.
 - `adminTitle`: title used in admin UI.
 - `width`: media width.
@@ -51,9 +84,9 @@ for text whose language is unspecified. An explicit `""` marks an image as
 decorative for that entry and stops fallback. `null`, an empty object, or a
 missing key leave the corresponding text unspecified.
 
-Existing database text and plain strings submitted through the API or loaded
-from older snapshots are stored under `und`. A metadata update that omits `alt`
-keeps the existing values.
+The API and seed importer store plain strings under `und`. When a previous
+import left a string in the database, the API returns it under `und` without
+rewriting the record. A metadata update that omits `alt` keeps the existing values.
 
 In legacy Admin, the SEO block follows the file fields and precedes relations.
 Admin V2 puts the same fields in the SEO tab between Details and Relations.
@@ -168,10 +201,21 @@ attachment, revoke the placement, metadata, GET and HEAD grants together.
 
 The local `/public/...` route checks guest access to every File record that
 points to the requested object. A missing record, a restricted alias or a
-protected receipt returns 404. Metadata and bytes use
+protected receipt returns 404. Metadata and private bytes use
 `Cache-Control: private, no-store`. Both byte routes sandbox directly opened
 documents and serve HTML as an attachment. The storage provider controls
 access and caching for its own object URLs.
+
+With HTTP caching enabled, anonymous GET and HEAD requests can reuse a
+public route decision in the API process. For WebP, JPEG, PNG, GIF and AVIF
+directly under `file-storage/static` or the configured `FILE_STORAGE_FOLDER`,
+the API can also reuse the guest file check. It still checks the canonical
+path and file metadata on each read.
+The decisions expire after `PUBLIC_READ_CACHE_TTL_MS` (default 30 seconds).
+Any change delivered by Consistency invalidates them. A delivery delay,
+credentials or a request with `Cache-Control: no-store` bypasses reuse.
+The browser must revalidate a public image before reuse. An unchanged
+image can return 304 only after access has been confirmed.
 
 ## Public Markdown
 
@@ -310,7 +354,7 @@ docker run --rm --read-only --tmpfs /tmp \
   --env SPS_TEST_PUBLIC_IP=93.184.215.2 \
   --env SPS_TEST_CERTIFICATES=/certificates \
   --env NODE_EXTRA_CA_CERTS=/certificates/cert.pem \
-  oven/bun:1.4.4 bun test --no-env-file tools/dev/outbound-url.test.ts
+  oven/bun:1.5.0 bun test --no-env-file tools/dev/outbound-url.test.ts
 ```
 
 The fixture adds its generated CA to the trust store for this container run.

@@ -9,7 +9,6 @@ import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/sr
 import { labels } from "./labels";
 
 type TPrivateFile = IArticlePrivateFiles["files"][number];
-type TAccessAction = "grant" | "revoke";
 
 interface IPrivateFileRowProps {
   file: TPrivateFile;
@@ -17,7 +16,8 @@ interface IPrivateFileRowProps {
   text: ReturnType<typeof labels>;
   pending: boolean;
   failed: boolean;
-  changeAccess: (action: TAccessAction, fileId: string, roleId: string) => void;
+  grant: (fileId: string, roleId: string) => void;
+  revoke: (fileId: string, roleId: string) => void;
 }
 
 const PrivateFileRow = memo(function PrivateFileRow(
@@ -38,7 +38,7 @@ const PrivateFileRow = memo(function PrivateFileRow(
           size="sm"
           variant="outline"
           disabled={!props.roleId || hasAccess || props.pending}
-          onClick={() => props.changeAccess("grant", file.id, props.roleId)}
+          onClick={() => props.grant(file.id, props.roleId)}
         >
           {text.grant}
         </Button>
@@ -64,7 +64,7 @@ const PrivateFileRow = memo(function PrivateFileRow(
                 variant="ghost"
                 disabled={props.pending}
                 aria-label={`${text.revoke} — ${role.title}`}
-                onClick={() => props.changeAccess("revoke", file.id, role.id)}
+                onClick={() => props.revoke(file.id, role.id)}
               >
                 {text.revoke}
               </Button>
@@ -91,7 +91,12 @@ export function ClientComponent(props: IClientComponentProps) {
   const fileInputId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
-  const [uploading, setUploading] = useState(false);
+  const { mutateAsync: uploadFile, isPending: uploading } =
+    api.blogModuleArticleFindByIdPrivateFileCreate();
+  const { mutateAsync: grant } =
+    api.blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate();
+  const { mutateAsync: revoke } =
+    api.blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete();
   const [uploadError, setUploadError] = useState<string>();
   const [accessStatus, setAccessStatus] = useState<
     Partial<Record<string, "pending" | "error" | "saved">>
@@ -101,14 +106,15 @@ export function ClientComponent(props: IClientComponentProps) {
 
   async function upload() {
     if (!file || !roleId) return;
-    setUploading(true);
+
     setUploadError(undefined);
     const orderIndex =
       Math.max(-1, ...props.files.map((entry) => entry.orderIndex)) + 1;
     try {
-      await api.blogArticlePrivateFileChange({
+      await uploadFile({
         articleId: props.blogModuleArticleId,
-        data: { action: "upload", roleId, file, orderIndex },
+        file,
+        data: { roleId, orderIndex },
       });
       setFile(undefined);
       if (fileInput.current) fileInput.current.value = "";
@@ -118,18 +124,17 @@ export function ClientComponent(props: IClientComponentProps) {
           ? text.uploadTooLarge
           : text.uploadError,
       );
-    } finally {
-      setUploading(false);
     }
   }
 
-  const changeAccess = useCallback(
-    async (action: TAccessAction, fileId: string, roleId: string) => {
+  const saveAccess = useCallback(
+    async (update: typeof grant, fileId: string, roleId: string) => {
       setAccessStatus((current) => ({ ...current, [fileId]: "pending" }));
       try {
-        await api.blogArticlePrivateFileChange({
+        await update({
           articleId: props.blogModuleArticleId,
-          data: { action, fileId, roleId },
+          fileId,
+          roleId,
         });
         setAccessStatus((current) => ({ ...current, [fileId]: "saved" }));
       } catch {
@@ -139,6 +144,14 @@ export function ClientComponent(props: IClientComponentProps) {
     [props.blogModuleArticleId],
   );
 
+  const grantAccess = useCallback(
+    (fileId: string, roleId: string) => saveAccess(grant, fileId, roleId),
+    [grant, saveAccess],
+  );
+  const revokeAccess = useCallback(
+    (fileId: string, roleId: string) => saveAccess(revoke, fileId, roleId),
+    [revoke, saveAccess],
+  );
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{text.publicFiles}</p>
@@ -188,7 +201,8 @@ export function ClientComponent(props: IClientComponentProps) {
               text={text}
               pending={accessStatus[entry.id] === "pending"}
               failed={accessStatus[entry.id] === "error"}
-              changeAccess={changeAccess}
+              grant={grantAccess}
+              revoke={revokeAccess}
             />
           ))}
         </ul>

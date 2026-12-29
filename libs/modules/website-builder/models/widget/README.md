@@ -26,6 +26,12 @@ Subsequent reads use the exact [Permission](../../../rbac/models/permission/READ
 for the Widget ID. Administrators use the regular Widget list and editor.
 Removing the last placement revokes its managed grants.
 
+Deleting a Widget retains its original variant and hides it at every
+placement. Deleting a placement hides only that occurrence. The
+[repository JSON](../../../../tools/runtime/README.md#transferring-deletions)
+includes all Widgets when export is enabled, regardless of variant or
+deletion time. Restrict access to Git and the API image accordingly.
+
 ### Nested publication materials
 
 An author can add one composition to a protected section in **My publications**.
@@ -45,8 +51,9 @@ Only matching targets contribute to the section. A reader who can open the
 Widget can still be denied a particular Slide, Button or link.
 
 File references must belong to this publication. File metadata and streaming
-are authorized independently. A file removed from a block remains an attachment
-at the end of the article. Removing or replacing a block does not delete bytes.
+are authorized independently. Removing or replacing a block keeps its files
+in storage. The reader shows a section file only where the material uses it.
+Standalone attachments appear at the end of the article.
 
 When updating a deployment, upgrade all API readers before enabling material
 writes. Earlier releases cannot filter the reserved rows. Before rolling back,

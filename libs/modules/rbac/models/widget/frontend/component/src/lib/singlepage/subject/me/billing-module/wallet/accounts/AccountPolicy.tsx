@@ -1,12 +1,15 @@
 "use client";
+import { formatCurrencyLabel } from "@sps/shared-frontend-client-utils";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
-import { RadioGroup, RadioGroupItem } from "@sps/shared-ui-shadcn/radio-group";
-import { useId, useState } from "react";
+import {
+  SearchMultiSelect,
+  type ISearchSelectOption,
+  type ISearchSelectQuery,
+} from "@sps/shared-ui-shadcn/select";
+import { useCallback, useMemo, useState } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountWallet,
-  IWalletCommand,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Select } from "@sps/ui-adapter";
@@ -19,7 +22,7 @@ export function AccountPolicy({
   servicingBanks,
   language,
   onSuccess,
-  allowAdditionalAccount = true,
+  onDenied,
 }: {
   variant: string;
   wallet?: IAccountWallet;
@@ -28,54 +31,50 @@ export function AccountPolicy({
   servicingBanks: { id: string; title: string }[];
   language: string;
   onSuccess: (createdWalletId?: string) => void;
-  allowAdditionalAccount?: boolean;
+  onDenied?: (message: string) => void;
 }) {
   const ru = language === "ru";
-  const currencyGroupId = useId();
-  const [creating, setCreating] = useState(!wallet);
-  const own = wallet?.ownerId === subjectId;
-  const policyCurrencies = (
-    wallet?.allowedCurrencyIds ??
-    wallet?.balances.map((b) => b.currencyId) ??
-    []
-  ).filter((id) => currencies.some((c) => c.id === id));
-  const initialCurrencies = currencies
-    .filter((c) => ["RUB", "USD"].includes(c.code))
-    .map((c) => c.id);
-  const initialMode = initialCurrencies.length > 1 ? "multi" : "single";
-  const [title, setTitle] = useState("");
-  const [mode, setMode] = useState<"single" | "multi">(
-    wallet?.mode ?? initialMode,
-  );
-  const [ids, setIds] = useState<string[]>(
-    wallet ? policyCurrencies : initialCurrencies,
+  const creating = !wallet;
+  const storeId = wallet?.storeId;
+  const [title, setTitle] = useState(wallet?.title ?? "");
+  const [ids, setIds] = useState<string[]>(() =>
+    currencies
+      .filter((currency) =>
+        wallet
+          ? wallet.currencyIds.includes(currency.id)
+          : ["RUB", "USD"].includes(currency.code),
+      )
+      .map((currency) => currency.id),
   );
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const [bank, setBank] = useState(
-    wallet?.bank?.id ??
-      (servicingBanks.length === 1 ? servicingBanks[0].id : ""),
-  );
+  const banks =
+    wallet?.bank && !servicingBanks.some(({ id }) => id === wallet.bank?.id)
+      ? [wallet.bank, ...servicingBanks]
+      : servicingBanks;
+  const [bank, setBank] = useState(wallet?.bank?.id ?? "");
   async function submit(
-    command: Extract<
-      IWalletCommand,
-      {
-        operation: "create" | "policy" | "assign" | "endAssignment";
-      }
-    >,
+    save: () => Promise<{ id: string }>,
+    newAccount = false,
   ) {
     if (busy) return;
     setBusy(true);
     setMessage("");
     try {
-      const result = await subjectApi.walletCommand({
-        id: subjectId,
-        data: command,
-      });
+      const result = await save();
       setMessage(ru ? "Сохранено." : "Saved.");
-      if (command.operation === "create") setCreating(false);
-      onSuccess(command.operation === "create" ? result.id : undefined);
+
+      onSuccess(newAccount ? result.id : undefined);
     } catch (e) {
+      const status = (e as { status?: number } | null)?.status;
+      if (status === 401 || status === 403) {
+        const error = ru
+          ? "Сервер отклонил изменение настроек счёта. Доступ запрещён."
+          : "Access denied when changing these account settings.";
+        if (onDenied) onDenied(error);
+        else setMessage(error);
+        return;
+      }
       setMessage(
         e instanceof Error
           ? e.message
@@ -87,242 +86,234 @@ export function AccountPolicy({
       setBusy(false);
     }
   }
-  const currencyChoices = currencies.map(({ id, code }) => {
-    const controlId = currencyGroupId + "-" + id;
-    const selected = ids.includes(id);
-    return (
-      <label
-        key={id}
-        data-module="billing"
-        data-model="currency"
-        data-id={id}
-        data-variant={variant}
-        htmlFor={controlId}
-        data-selected={selected}
-        className="inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-md border border-[#a6b0a7] px-3 py-2 has-focus-visible:ring-2 has-focus-visible:ring-[#476341] data-[selected=true]:border-[#476341] data-[selected=true]:bg-[#eef4e8]"
-      >
-        {mode === "single" ? (
-          <RadioGroupItem id={controlId} value={id} className="shrink-0" />
-        ) : (
-          <Checkbox
-            id={controlId}
-            checked={selected}
-            onCheckedChange={(checked) =>
-              setIds((previous) =>
-                checked === true
-                  ? [...previous, id]
-                  : previous.filter((value) => value !== id),
-              )
-            }
-          />
-        )}
-        <span className="min-w-0 break-all">{code}</span>
-      </label>
-    );
-  });
+  const options = useMemo(
+    () =>
+      currencies.map(({ id, code, title }) => {
+        const display = formatCurrencyLabel(code, title);
+        const label =
+          display === code &&
+          title &&
+          title.toLowerCase() !== code.toLowerCase()
+            ? code + " · " + title
+            : display;
+        return {
+          id,
+          label,
+          keywords: [code, title, display].join(" ").toLowerCase(),
+        };
+      }),
+    [currencies],
+  );
+  function getPage({ search, offset, limit }: ISearchSelectQuery) {
+    const query = search.toLowerCase();
+    const matches = options.filter(({ keywords }) => keywords.includes(query));
+    return {
+      items: matches.slice(offset, offset + limit),
+      total: matches.length,
+      loading: false,
+      error: false,
+      retry: () => {},
+    };
+  }
+  const selectCurrencies = useCallback((items: ISearchSelectOption[]) => {
+    setIds(items.map(({ id }) => id));
+  }, []);
   return (
-    <details
-      className="rounded-xl border border-[#dce2d8] bg-white p-4"
-      open={!wallet || undefined}
-    >
-      <summary className="cursor-pointer font-semibold">
-        {wallet
-          ? ru
-            ? "Настройки счёта"
-            : "Account settings"
-          : ru
-            ? "Открыть счёт"
-            : "Open an account"}
-      </summary>
+    <section className="grid min-w-0 max-w-2xl gap-5">
       {wallet && (
-        <dl
-          data-module="billing"
-          data-model="wallet"
-          data-id={wallet.id}
-          data-variant={variant}
-          className="my-4 space-y-1 break-all text-sm"
-        >
-          <div>
-            {ru ? "Владелец" : "Owner"} · {wallet.ownerId}
-          </div>
-          <div>
-            {ru ? "Номер счёта" : "Account ID"} · {wallet.id}
-          </div>
-          <div>
-            {ru ? "Банк" : "Bank"} ·{" "}
-            {wallet.bank?.title ?? (ru ? "Без банка" : "No bank")}
-          </div>
-        </dl>
-      )}
-      {wallet && allowAdditionalAccount && (
-        <Button
-          variant="ghost"
-          type="button"
-          className="w-fit rounded-md border px-3 py-2 text-sm"
-          onClick={() => {
-            setCreating(!creating);
-            setTitle("");
-            setIds(creating ? policyCurrencies : initialCurrencies);
-            setMode(creating ? (wallet.mode ?? "single") : initialMode);
-            setMessage("");
-          }}
-        >
-          {creating
-            ? ru
-              ? "Настроить выбранный счёт"
-              : "Edit selected account"
-            : ru
-              ? "Открыть другой счёт"
-              : "Open another account"}
-        </Button>
-      )}
-      {(creating || own) && (
         <form
-          className="my-4 grid max-w-xl gap-3 text-sm"
+          className="grid min-w-0 gap-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
           onSubmit={(e) => {
             e.preventDefault();
-            void submit(
-              creating || !wallet
-                ? {
-                    operation: "create",
-                    title: title.trim(),
-                    mode,
-                    currencyIds: ids,
-                  }
-                : {
-                    operation: "policy",
-                    walletId: wallet.id,
-                    mode,
-                    currencyIds: ids,
-                  },
+            const data = { title: title.trim() };
+            if (!data.title || data.title === wallet.title) return;
+            void submit(() =>
+              storeId
+                ? subjectApi.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdate(
+                    {
+                      id: subjectId,
+                      ecommerceModuleStoreId: storeId,
+                      billingModuleWalletId: wallet.id,
+                      data,
+                    },
+                  )
+                : subjectApi.billingModuleWalletFindByIdTitleUpdate({
+                    id: subjectId,
+                    billingModuleWalletId: wallet.id,
+                    data,
+                  }),
             );
           }}
         >
-          {creating && (
-            <label>
-              {ru ? "Название счёта" : "Account name"}
-              <input
-                required
-                maxLength={120}
-                className="mt-1 h-11 w-full rounded-md border px-3"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
-          )}
-          <Select
-            ui="shadcn"
-            aria-label={ru ? "Режим счёта" : "Account mode"}
-            value={mode}
-            onValueChange={(v) => {
-              setMode(v === "multi" ? "multi" : "single");
-              if (v === "single") setIds(ids.slice(0, 1));
-            }}
-            options={[
-              {
-                value: "single",
-                label: ru ? "Одна валюта" : "Single currency",
-              },
-              {
-                value: "multi",
-                label: ru ? "Несколько валют" : "Multiple currencies",
-              },
-            ]}
-          />
-          <fieldset>
-            <legend id={currencyGroupId}>
-              {ru ? "Разрешённые валюты" : "Allowed currencies"}
-            </legend>
-            {mode === "single" ? (
-              <RadioGroup
-                aria-labelledby={currencyGroupId}
-                value={ids[0] ?? ""}
-                onValueChange={(id) => setIds([id])}
-                className="mt-2 flex flex-wrap gap-2"
-              >
-                {currencyChoices}
-              </RadioGroup>
-            ) : (
-              <div className="mt-2 flex flex-wrap gap-2">{currencyChoices}</div>
-            )}
-          </fieldset>
+          <label className="grid min-w-0 gap-2 font-medium">
+            {ru ? "Название счёта" : "Account name"}
+            <input
+              required
+              maxLength={120}
+              className="h-11 w-full min-w-0 rounded-lg border bg-background px-3 font-normal"
+              placeholder={ru ? "Введите название" : "Enter an account name"}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
           <Button
-            variant="ghost"
             type="submit"
-            className="w-fit rounded-md bg-[#173b26] px-4 py-2 text-white disabled:opacity-45"
-            disabled={busy || !ids.length}
+            className="min-h-11 w-fit"
+            disabled={busy || !title.trim() || title.trim() === wallet.title}
           >
-            {creating
-              ? ru
-                ? "Открыть счёт"
-                : "Open account"
-              : ru
-                ? "Сохранить валюты"
-                : "Save currencies"}
+            {ru ? "Сохранить название" : "Save name"}
           </Button>
         </form>
       )}
-      {wallet && own && !creating && (
-        <>
-          <form
-            className="grid max-w-xl gap-2 text-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit({
-                operation: "assign",
-                role: "servicing",
-                storeId: bank.trim(),
-                walletId: wallet.id,
-              });
-            }}
+      {wallet && banks.length > 0 && (
+        <form
+          className="grid min-w-0 gap-3 border-t pt-5 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const data = { bankId: bank.trim() };
+            void submit(() =>
+              storeId
+                ? subjectApi.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdServicingStart(
+                    {
+                      id: subjectId,
+                      ecommerceModuleStoreId: storeId,
+                      billingModuleWalletId: wallet.id,
+                      data,
+                    },
+                  )
+                : subjectApi.billingModuleWalletFindByIdServicingStart({
+                    id: subjectId,
+                    billingModuleWalletId: wallet.id,
+                    data,
+                  }),
+            );
+          }}
+        >
+          <label className="grid min-w-0 gap-2 font-medium">
+            {ru ? "Обслуживающий банк" : "Servicing bank"}
+            <Select
+              ui="shadcn"
+              aria-label={ru ? "Обслуживающий банк" : "Servicing bank"}
+              placeholder={ru ? "Выберите банк" : "Choose a bank"}
+              value={bank}
+              onValueChange={setBank}
+              options={banks.map((b) => ({
+                value: b.id,
+                label: b.title,
+              }))}
+            />
+          </label>
+          <Button
+            type="submit"
+            className="min-h-11 w-fit"
+            disabled={busy || !bank.trim() || bank.trim() === wallet.bank?.id}
           >
-            <label>
-              {ru ? "Обслуживающий банк" : "Servicing bank"}
-              <Select
-                ui="shadcn"
-                aria-label={ru ? "Обслуживающий банк" : "Servicing bank"}
-                value={bank}
-                onValueChange={setBank}
-                options={servicingBanks.map((b) => ({
-                  value: b.id,
-                  label: b.title,
-                }))}
-              />
-            </label>
-            <Button
-              variant="ghost"
-              className="w-fit rounded-md border px-3 py-2"
-              disabled={busy || !bank.trim() || bank.trim() === wallet.bank?.id}
-            >
-              {ru ? "Подключить банк" : "Connect bank"}
-            </Button>
-          </form>
-          {wallet.bank?.assignmentId && (
-            <Button
-              type="button"
-              className="mt-2 w-fit rounded-md"
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                if (wallet.bank?.assignmentId)
-                  void submit({
-                    operation: "endAssignment",
-                    walletId: wallet.id,
-                    storeId: wallet.bank.id,
-                    id: wallet.bank.assignmentId,
-                  });
-              }}
-            >
-              {ru ? "Отключить обслуживание" : "Disconnect servicing bank"}
-            </Button>
-          )}
-        </>
+            {wallet.bank
+              ? ru
+                ? "Сменить банк"
+                : "Change bank"
+              : ru
+                ? "Подключить банк"
+                : "Connect bank"}
+          </Button>
+        </form>
       )}
+      <form
+        className={
+          creating
+            ? "grid min-w-0 max-w-xl gap-3 text-sm"
+            : "grid min-w-0 gap-3 border-t pt-5 text-sm"
+        }
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = { currencyIds: ids };
+          if (creating || !wallet) {
+            void submit(
+              () =>
+                subjectApi.billingModuleWalletCreate({
+                  id: subjectId,
+                  data: { title: title.trim(), ...data },
+                }),
+              true,
+            );
+          } else {
+            void submit(() =>
+              storeId
+                ? subjectApi.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdCurrencyPolicyUpdate(
+                    {
+                      id: subjectId,
+                      ecommerceModuleStoreId: storeId,
+                      billingModuleWalletId: wallet.id,
+                      data,
+                    },
+                  )
+                : subjectApi.billingModuleWalletFindByIdCurrencyPolicyUpdate({
+                    id: subjectId,
+                    billingModuleWalletId: wallet.id,
+                    data,
+                  }),
+            );
+          }
+        }}
+      >
+        {creating && (
+          <label>
+            {ru ? "Название счёта" : "Account name"}
+            <input
+              required
+              maxLength={120}
+              className="mt-1 h-11 w-full rounded-md border px-3"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+        )}
+        <fieldset className="min-w-0">
+          <legend className="font-medium">
+            {ru ? "Валюты счёта" : "Account currencies"}
+          </legend>
+          <div className="mt-2">
+            <SearchMultiSelect
+              language={language}
+              label={ru ? "Выбрать валюты" : "Choose currencies"}
+              searchLabel={
+                ru ? "Поиск по коду или названию" : "Search by code or name"
+              }
+              disabled={busy}
+              maxSelected={256}
+              selected={options.filter(({ id }) => ids.includes(id))}
+              onChange={selectCurrencies}
+              usePage={getPage}
+              renderSelected={({ id, label }) => (
+                <span
+                  data-module="billing"
+                  data-model="currency"
+                  data-id={id}
+                  data-variant={variant}
+                  className="min-w-0 truncate"
+                  title={label}
+                >
+                  {label}
+                </span>
+              )}
+            />
+          </div>
+        </fieldset>
+        <Button type="submit" className="w-fit" disabled={busy || !ids.length}>
+          {creating
+            ? ru
+              ? "Создать счёт"
+              : "Create account"
+            : ru
+              ? "Сохранить валюты"
+              : "Save currencies"}
+        </Button>
+      </form>
       {message && (
         <p role="status" className="mt-3 break-words text-sm">
           {message}
         </p>
       )}
-    </details>
+    </section>
   );
 }

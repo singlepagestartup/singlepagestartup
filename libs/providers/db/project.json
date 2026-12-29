@@ -6,6 +6,7 @@
   "tags": [],
   "targets": {
     "jest:test": {},
+    "jest:integration": {},
     "tsc:build": {},
     "db:studio": {
       "executor": "nx:run-commands",

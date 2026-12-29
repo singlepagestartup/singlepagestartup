@@ -14,9 +14,6 @@ allOf:
           closedForNewOrders:
             type: boolean
             description: Preserve the offer for existing orders after closing it to new purchases.
-          walletDeposit:
-            type: boolean
-            description: Credit the confirmed external card payment to a bank wallet selected by its owner. Only administrators can configure a deposit offer.
       sku:
         type: string
         description: Sku

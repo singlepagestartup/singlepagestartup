@@ -15,6 +15,13 @@
       "when": 1796339187408,
       "tag": "0001_lame_killraven",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151224895,
+      "tag": "0002_clean_ares",
+      "breakpoints": true
     }
   ]
 }

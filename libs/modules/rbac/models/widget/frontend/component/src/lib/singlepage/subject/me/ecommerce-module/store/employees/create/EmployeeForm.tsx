@@ -22,7 +22,7 @@ export function EmployeeForm({
 }: IEmployeeFormProps) {
   const ru = language === "ru";
   const router = useRouter();
-  const create = subjectApi.crmWorkspace.useCommand(subjectId);
+  const create = subjectApi.ecommerceModuleStoreFindByIdEmployeeCreate({});
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const operation = useRef<{ name: string; key: string } | null>(null);
@@ -37,8 +37,8 @@ export function EmployeeForm({
     setError("");
     try {
       const result = await create.mutateAsync({
-        kind: "create-employee",
-        employee: {
+        id: subjectId,
+        data: {
           storeId,
           name: employeeName,
           operationKey: operation.current.key,

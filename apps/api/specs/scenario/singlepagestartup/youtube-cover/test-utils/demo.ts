@@ -145,7 +145,7 @@ async function run() {
         subjectId,
         credential,
       );
-      assert("version" in created);
+      assert("version" in created && typeof created.version === "string");
       const pin = {
         connectionId: created.id,
         expectedVersion: created.version,
@@ -153,8 +153,7 @@ async function run() {
       try {
         await writeFile(file, JSON.stringify(pin), { mode: 0o600 });
       } catch (error) {
-        await subject.providerConnections.change(owner.id, {
-          operation: "revoke",
+        await subject.providerConnections.revoke(owner.id, {
           storeId,
           subjectId,
           ...pin,
@@ -168,8 +167,7 @@ async function run() {
         current.id === pin.connectionId &&
         current.version === pin.expectedVersion
       ) {
-        await subject.providerConnections.change(owner.id, {
-          operation: "revoke",
+        await subject.providerConnections.revoke(owner.id, {
           storeId,
           subjectId,
           connectionId: current.id,

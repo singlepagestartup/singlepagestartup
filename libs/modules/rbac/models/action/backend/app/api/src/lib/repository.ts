@@ -13,15 +13,11 @@ import {
 } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
   DatabaseRepository,
-  recordAccess,
-  recordRouteFor,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import {
-  operationVariant,
-  Table,
-} from "@sps/rbac/models/action/backend/repository/database";
+import { Table } from "@sps/rbac/models/action/backend/repository/database";
 
 interface IFindOperations {
   id?: string;
@@ -35,8 +31,17 @@ interface IFindOperations {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  operationProjection(alias: string) {
+    return this.scopedProjection(
+      alias,
+      eq(this.Table.variant, "operation"),
+      false,
+      null,
+    );
+  }
+
   protected override get readScope() {
-    return ne(this.Table.variant, operationVariant);
+    return ne(this.Table.variant, "operation");
   }
 
   async createOperation(input: { id: string; payload: { type: string } }) {
@@ -44,7 +49,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .insert(this.Table)
       .values({
         id: input.id,
-        variant: operationVariant,
+        variant: "operation",
         payload: input.payload,
         expiresAt: null,
       })
@@ -66,7 +71,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { id, type, payload, activeOnly, limit, offset } = input;
     const filters = {
       and: [
-        { column: "variant", method: "eq", value: operationVariant },
+        { column: "variant", method: "eq", value: "operation" },
         ...(id !== undefined
           ? [{ column: "id", method: "eq", value: id }]
           : []),
@@ -78,6 +83,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(this.Table)
       .where(
         and(
+          activeRecord(this.Table),
           this.operationScope({ ...payload, type }),
           id !== undefined ? eq(this.Table.id, id) : undefined,
           activeOnly
@@ -115,6 +121,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .where(
         and(
+          activeRecord(this.Table),
           eq(this.Table.id, input.id),
           this.operationScope({ type: input.type }),
           isNull(this.Table.expiresAt),
@@ -139,23 +146,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       const expired = await this.db
         .delete(this.Table)
         .where(inArray(this.Table.id, due))
-        .returning({ id: this.Table.id, variant: this.Table.variant });
-
-      const route = recordRouteFor(this.configuration.repository);
-      if (route) {
-        for (const { id, variant } of expired) {
-          if (variant !== operationVariant) {
-            await recordAccess(this.appAssembly).remove(`${route}/${id}`);
-          }
-        }
-      }
+        .returning({ id: this.Table.id });
       return expired.length;
     });
   }
 
   private operationScope(payload: { type: string }) {
     return and(
-      eq(this.Table.variant, operationVariant),
+      eq(this.Table.variant, "operation"),
       sql`${this.Table.payload} @> ${JSON.stringify(payload)}::jsonb`,
     );
   }

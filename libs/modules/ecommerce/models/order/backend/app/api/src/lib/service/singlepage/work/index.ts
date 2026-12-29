@@ -900,9 +900,7 @@ export class Service {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
       throw new Error("Validation error. Invalid order payment outbox limit");
     }
-    for (const { orderId } of await this.order.repository.missingPayments(
-      limit,
-    )) {
+    for (const { orderId } of await this.order.missingPayments(limit)) {
       try {
         await this.order.repository.withLifecycleLock(orderId, () =>
           this.confirmPayment(orderId),

@@ -31,6 +31,7 @@ import { Component as AdminV2SelectInput } from "./admin-v2/select-input";
 import { Component as AdminV2Table } from "./admin-v2/table";
 import { Component as AdminV2TableRow } from "./admin-v2/table-row";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminSelectInput } from "./admin/select-input";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminForm } from "./admin/form";
@@ -71,6 +72,7 @@ export const variants = {
   "content-authentication-default": ContentAuthenticationDefault,
   "content-help-default": ContentHelpDefault,
   find: Find,
+  "find-by-id": FindById,
   "admin-select-input": AdminSelectInput,
   "admin-table-row": AdminTableRow,
   "admin-form": AdminForm,

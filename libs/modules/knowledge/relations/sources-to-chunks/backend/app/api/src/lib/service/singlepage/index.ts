@@ -17,8 +17,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
-  forChunkIds(ids: string[]) {
-    return (this.repository as Repository).forChunkIds(ids);
+  async removeUnlinkedChunks(ids: string[]) {
+    const repository = this.repository as Repository;
+    await this.module.chunk.removeUnreferenced(ids, (id) =>
+      repository.linked(id),
+    );
   }
   async forSources(sourceIds: string[]) {
     if (!sourceIds.length) return [];
@@ -31,8 +34,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
   async unlinkSources(sourceIds: string[]) {
-    const links = await this.forSources(sourceIds);
-    for (const link of links) await this.delete({ id: link.id });
-    return links.map((link) => link.chunkId);
+    return (this.repository as Repository).removeDerivedLinks(sourceIds);
   }
 }

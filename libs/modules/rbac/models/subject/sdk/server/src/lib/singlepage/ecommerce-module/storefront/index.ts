@@ -3,7 +3,10 @@ import {
   serverHost,
   type IStorefrontConversations,
   type IStorefrontResult,
-  type TStorefrontCommand,
+  type IStorefrontDialogInput,
+  type IStorefrontOpenConsultationInput,
+  type IStorefrontOrderProductInput,
+  type IStorefrontDialogOrderInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   prepareFormDataToSend,
@@ -21,11 +24,6 @@ export interface IStorefrontCustomerRequest extends IStorefrontRequest {
   storeId?: string;
 }
 
-export interface IStorefrontCommandProps extends IStorefrontCustomerRequest {
-  data: TStorefrontCommand;
-  files?: File[];
-}
-
 export function storefrontConversationsPath(id: string, storeId = "primary") {
   return `${route}/${encodeURIComponent(id)}/ecommerce-module/stores/${encodeURIComponent(storeId)}/conversations`;
 }
@@ -33,8 +31,9 @@ export function storefrontConversationsPath(id: string, storeId = "primary") {
 async function request<T>(
   path: string,
   { host = serverHost, options }: IStorefrontRequest,
-  data?: TStorefrontCommand,
+  data?: object,
   files?: File[],
+  method: "POST" | "PATCH" | "DELETE" | "GET" = "POST",
 ): Promise<T> {
   const headers = new Headers(options?.headers);
   let body: FormData | string | undefined;
@@ -50,7 +49,7 @@ async function request<T>(
     ...options,
     headers,
     cache: "no-store",
-    method: data ? "POST" : "GET",
+    method,
     body,
   });
   const json = await responsePipe<{ data: T }>({ res });
@@ -64,14 +63,110 @@ export function storefrontConversations(props: IStorefrontCustomerRequest) {
   return request<IStorefrontConversations>(
     storefrontConversationsPath(props.id, props.storeId),
     props,
+    undefined,
+    undefined,
+    "GET",
   );
 }
 
-export function changeStorefrontConversation(props: IStorefrontCommandProps) {
+export interface IStorefrontDialogProps extends IStorefrontCustomerRequest {
+  data: IStorefrontDialogInput;
+  files?: File[];
+}
+export function storefrontDialog(props: IStorefrontDialogProps) {
   return request<IStorefrontResult>(
-    storefrontConversationsPath(props.id, props.storeId),
+    storefrontConversationsPath(props.id, props.storeId) + `/dialog`,
     props,
     props.data,
     props.files,
+    "POST",
+  );
+}
+
+export interface IStorefrontOpenConsultationProps extends IStorefrontCustomerRequest {
+  data: IStorefrontOpenConsultationInput;
+}
+export function storefrontOpenConsultation(
+  props: IStorefrontOpenConsultationProps,
+) {
+  return request<IStorefrontResult>(
+    storefrontConversationsPath(props.id, props.storeId) + `/consultations`,
+    props,
+    props.data,
+    undefined,
+    "POST",
+  );
+}
+
+export interface IStorefrontOrderProductProps extends IStorefrontCustomerRequest {
+  productId: string;
+  data: Omit<IStorefrontOrderProductInput, "productId">;
+}
+export function storefrontOrderProduct(props: IStorefrontOrderProductProps) {
+  return request<IStorefrontResult>(
+    storefrontConversationsPath(props.id, props.storeId) +
+      `/products/${encodeURIComponent(props.productId)}/orders`,
+    props,
+    props.data,
+    undefined,
+    "POST",
+  );
+}
+
+export interface IStorefrontOrderRecommendationProps extends IStorefrontCustomerRequest {
+  messageId: string;
+  productId: string;
+}
+export function storefrontOrderRecommendation(
+  props: IStorefrontOrderRecommendationProps,
+) {
+  return request<IStorefrontResult>(
+    storefrontConversationsPath(props.id, props.storeId) +
+      `/messages/${encodeURIComponent(props.messageId)}/products/${encodeURIComponent(props.productId)}/orders`,
+    props,
+    undefined,
+    undefined,
+    "POST",
+  );
+}
+
+export interface IStorefrontDialogOrderProps extends IStorefrontCustomerRequest {
+  messageId: string;
+  productId: string;
+  data: Omit<IStorefrontDialogOrderInput, "productId" | "messageId">;
+}
+export function storefrontDialogOrder(props: IStorefrontDialogOrderProps) {
+  return request<IStorefrontResult>(
+    storefrontConversationsPath(props.id, props.storeId) +
+      `/messages/${encodeURIComponent(props.messageId)}/products/${encodeURIComponent(props.productId)}/order-replies`,
+    props,
+    props.data,
+    undefined,
+    "POST",
+  );
+}
+
+export interface IStorefrontResumeProps extends IStorefrontCustomerRequest {
+  taskId: string;
+}
+export function storefrontResume(props: IStorefrontResumeProps) {
+  return request<IStorefrontResult>(
+    storefrontConversationsPath(props.id, props.storeId) +
+      `/${encodeURIComponent(props.taskId)}/selection`,
+    props,
+    undefined,
+    undefined,
+    "PATCH",
+  );
+}
+
+export type IStorefrontExitProps = IStorefrontCustomerRequest;
+export function storefrontExit(props: IStorefrontExitProps) {
+  return request<IStorefrontResult>(
+    storefrontConversationsPath(props.id, props.storeId) + `/selection`,
+    props,
+    undefined,
+    undefined,
+    "DELETE",
   );
 }

@@ -2,14 +2,32 @@
 
 import type { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
-import { Badge, Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
+import {
+  Badge,
+  Button,
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+  settingsFormStyles,
+} from "@sps/shared-ui-shadcn";
 import {
   SearchMultiSelect,
   type ISearchSelectOption,
   type ISearchSelectQuery,
 } from "@sps/shared-ui-shadcn/select";
-import { useCallback, useId } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
+import { variant } from "./interface";
+
+interface IProductOption {
+  id: string;
+  name: string;
+  type: string;
+  keywords: string;
+  stores: Map<string, string>;
+}
 
 interface IProductChoiceProps {
   language: string;
@@ -33,22 +51,44 @@ export function ProductChoice({
     typeof query.error === "object" &&
     "status" in query.error &&
     [401, 403, 404].includes(Number(query.error.status));
-  const products = denied ? undefined : query.data?.products;
-  const options = (products ?? []).map((product) => {
-    const name = localizedTitle(product.title, language) || product.slug;
-    const type =
-      product.type === "subscription" ? text.subscription : text.oneOff;
-
-    return {
-      id: product.productId,
-      name,
-      label: `${name} · ${type}`,
-      keywords: [name, product.slug, type, ...Object.values(product.title)]
-        .join(" ")
-        .toLowerCase(),
-    };
-  });
-  const optionsById = new Map(options.map((option) => [option.id, option]));
+  const context = denied ? undefined : query.data;
+  const products = context?.products;
+  const stores = context?.stores ?? [];
+  const [filter, setFilter] = useState("all");
+  const store =
+    stores.find(({ id }) => id === filter) ??
+    (stores.length === 1 ? stores[0] : undefined);
+  const optionsById = useMemo(() => {
+    const storeNames = new Map(
+      context?.stores?.map(({ id, title, slug }) => [
+        id,
+        localizedTitle(title, language) || slug,
+      ]),
+    );
+    const options = new Map<string, IProductOption>();
+    for (const product of products ?? []) {
+      const id = product.productId;
+      const name = localizedTitle(product.title, language) || product.slug;
+      const type =
+        product.type === "subscription" ? text.subscription : text.oneOff;
+      const option = options.get(id) ?? {
+        id,
+        name,
+        type,
+        keywords: [name, product.slug, type, ...Object.values(product.title)]
+          .join(" ")
+          .toLowerCase(),
+        stores: new Map<string, string>(),
+      };
+      const storeName = storeNames.get(product.storeId);
+      if (storeName) option.stores.set(product.storeId, storeName);
+      options.set(id, option);
+    }
+    return options;
+  }, [context?.stores, products, language, text.subscription, text.oneOff]);
+  const options = [...optionsById.values()].filter(
+    (item) => !store || item.stores.has(store.id),
+  );
   const selectedOptions = products
     ? selected.map((id) => ({
         id,
@@ -73,12 +113,21 @@ export function ProductChoice({
 
   function getPage({ offset, limit, search }: ISearchSelectQuery) {
     const searchTerm = search.toLowerCase();
-    const matches = options.filter(({ keywords }) =>
-      keywords.includes(searchTerm),
+    const matches = options.filter(
+      ({ keywords, stores }) =>
+        keywords.includes(searchTerm) ||
+        [...stores.values()].some((name) =>
+          name.toLowerCase().includes(searchTerm),
+        ),
     );
 
     return {
-      items: matches.slice(offset, offset + limit),
+      items: matches
+        .slice(offset, offset + limit)
+        .map(({ id, name, type, stores }) => ({
+          id,
+          label: [name, type, ...(store ? [] : stores.values())].join(" · "),
+        })),
       total: matches.length,
       loading: false,
       error: false,
@@ -119,10 +168,42 @@ export function ProductChoice({
           </Button>
         </div>
       )}
-      {products && !products.length && (
-        <div className="grid gap-1 text-sm text-muted-foreground">
-          <p>{text.noProducts}</p>
-          <p>{text.manageProducts}</p>
+      {stores.length > 0 && (
+        <div className="grid min-w-0 gap-1.5">
+          <label htmlFor={titleId + "-store"} className="text-sm font-medium">
+            {text.storeFilter}
+          </label>
+          <Select
+            value={store?.id ?? "all"}
+            onValueChange={setFilter}
+            disabled={locked || stores.length === 1}
+          >
+            <SelectTrigger
+              id={titleId + "-store"}
+              className={
+                settingsFormStyles.field + " min-w-0 [&>span]:truncate"
+              }
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {stores.length > 1 && (
+                <SelectItem value="all">{text.allStores}</SelectItem>
+              )}
+              {stores.map((entry) => (
+                <SelectItem
+                  key={entry.id}
+                  value={entry.id}
+                  data-module="ecommerce"
+                  data-model="store"
+                  data-id={entry.id}
+                  data-variant={variant}
+                >
+                  {localizedTitle(entry.title, language) || entry.slug}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
       {hasUnavailable && (
@@ -130,7 +211,7 @@ export function ProductChoice({
           {text.unavailableProducts}
         </p>
       )}
-      {!!(options.length || selectedOptions.length) && (
+      {products && (
         <SearchMultiSelect
           label={text.chooseProducts}
           searchLabel={text.searchProducts}
@@ -139,8 +220,15 @@ export function ProductChoice({
           disabled={locked}
           maxSelected={publicationProductLimit}
           onChange={changeSelection}
-          renderSelected={({ label }) => (
-            <span className="truncate" title={label}>
+          renderSelected={({ id, label }) => (
+            <span
+              className="truncate"
+              title={label}
+              data-module="ecommerce"
+              data-model="product"
+              data-id={id}
+              data-variant={variant}
+            >
               {label}
             </span>
           )}

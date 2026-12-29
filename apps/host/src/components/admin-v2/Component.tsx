@@ -221,8 +221,12 @@ export function Component(props: IComponentPropsExtended) {
               </Button>
             </div>
           </header>
-          {props.url === "/admin/settings" ? (
-            <SettingsPageComponent language={props.language} />
+          {props.url === "/admin/settings" ||
+          props.url === "/admin/settings/logs" ? (
+            <SettingsPageComponent
+              language={props.language}
+              logs={props.url === "/admin/settings/logs"}
+            />
           ) : (
             <>
               <EcommerceAdminV2Overview

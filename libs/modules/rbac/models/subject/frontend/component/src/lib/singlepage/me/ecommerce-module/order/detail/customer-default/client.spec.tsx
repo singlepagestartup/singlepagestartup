@@ -15,13 +15,13 @@ const mockOrderList = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     ecommerceModuleOrderList: (...args: unknown[]) => mockOrderList(...args),
-    walletRead: (request: unknown) => ({
+    ecommerceModuleStoreFindByIdBillingModuleWalletFind: () => ({ data: [] }),
+    ecommerceModuleOrderFindByIdWalletOptions: (request: unknown) => ({
       data: expect
         .objectContaining({
           id: "buyer",
-          data: expect.objectContaining({
-            operation: "checkoutOptions",
-            orderId: "next-period",
+          ecommerceModuleOrderId: "next-period",
+          params: expect.objectContaining({
             currencyId: "USD",
           }),
         })
@@ -42,7 +42,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
           }
         : undefined,
     }),
-    walletAccounts: () => ({
+    billingModuleWalletFind: () => ({
       data: {
         wallets: [
           {
@@ -107,7 +107,10 @@ it("offers wallet checkout for the exact renewal cart when new terms require con
             id: "paid-period",
             purchaseDetails: {
               canCancelWalletRenewal: true,
-              nextPeriod: { orderId: "next-period", requiresConfirmation: true },
+              nextPeriod: {
+                orderId: "next-period",
+                requiresConfirmation: true,
+              },
             },
           },
         ],
@@ -121,11 +124,15 @@ it("offers wallet checkout for the exact renewal cart when new terms require con
       renderDiscussion={() => null}
     />,
   );
-  expect(screen.getByText("Confirm payment for the next period.")).toBeVisible();
+  expect(
+    screen.getByText("Confirm payment for the next period."),
+  ).toBeVisible();
   fireEvent.click(screen.getByText("Pay from wallet · Merchant"));
   expect(screen.getByText("Order № next-period")).toBeVisible();
   expect(screen.getByText("Available · 200 USD")).toBeVisible();
   expect(screen.getByText("Order total · 125 USD")).toBeVisible();
   expect(screen.getByText("Total debit · 125 USD")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Review payment terms" })).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "Review payment terms" }),
+  ).toBeEnabled();
 });

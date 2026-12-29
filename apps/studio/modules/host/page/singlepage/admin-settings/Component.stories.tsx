@@ -32,3 +32,8 @@ export const FailedRussian: Story = {
 export const Baseline: Story = {
   args: { scanState: "baseline" },
 };
+
+export const Logs: Story = { args: { logState: "events" } };
+export const LogsEmpty: Story = { args: { logState: "empty" } };
+export const LogsUnavailable: Story = { args: { logState: "unavailable" } };
+export const ExpiredEvent: Story = { args: { logState: "expired" } };

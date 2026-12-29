@@ -11,8 +11,8 @@ export function Component(props: IComponentPropsExtended) {
     >
       {({ data: profiles }) => {
         const profile =
-          profiles.find((profile) => profile.variant === "default") ||
-          profiles[0];
+          profiles.find((profile) => profile.variant === "default") ??
+          profiles.find((profile) => profile.variant === "telegram");
         return profile ? (
           <Subject
             isServer={props.isServer}

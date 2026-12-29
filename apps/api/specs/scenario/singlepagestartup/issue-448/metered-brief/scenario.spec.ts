@@ -163,9 +163,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
             buyer.id,
           );
-        await billing.wallet.updateCurrencyPolicy(selectedWallet, "single", [
-          usd.id,
-        ]);
+        await billing.wallet.updateCurrencyPolicy(selectedWallet, [usd.id]);
         const alternateWallet =
           balance === "primary" ? await open(buyer.id) : undefined;
         if (balance !== "missing") {
@@ -191,10 +189,15 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           );
         }
         const createEmployee = async (name: string) => {
-          const result = await subject.crmWorkspace.execute(owner.id, {
-            kind: "create-employee",
-            employee: { storeId: store.id, name, operationKey: randomUUID() },
-          });
+          const result =
+            await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId: store.id,
+                name,
+                operationKey: randomUUID(),
+              },
+            );
           if (result.kind !== "create-employee")
             throw new Error("Expected a store employee");
           await connectAgentProvider(
@@ -321,16 +324,23 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         const walletBalance = (id: string) =>
           billing.walletsToCurrencies.total(id, usd.id);
         const orderIds = async () =>
-          (await ecommerce.storesToOrders.find({
-            params: {
-              filters: {
-                and: [{ column: "storeId", method: "eq", value: store.id }],
+          (
+            await ecommerce.storesToOrders.find({
+              params: {
+                filters: {
+                  and: [{ column: "storeId", method: "eq", value: store.id }],
+                },
               },
-            },
-          })).map(({ orderId }) => orderId).sort();
+            })
+          )
+            .map(({ orderId }) => orderId)
+            .sort();
         const briefReplies = async () =>
-          (await work.viewForOrder(buyer.id, store.id, orderScope.orderId))
-            ?.messages.filter(({ kind, body }) => kind === "operator" && body === pdfReply);
+          (
+            await work.viewForOrder(buyer.id, store.id, orderScope.orderId)
+          )?.messages.filter(
+            ({ kind, body }) => kind === "operator" && body === pdfReply,
+          );
         const originalOrders = await orderIds();
         const purchases = () =>
           ecommerce.ordersToBillingModuleTransactions.findAllocations({

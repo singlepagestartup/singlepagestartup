@@ -10,17 +10,17 @@ import {
 import { factory, queryClient } from "@sps/shared-frontend-client-api";
 export { Provider, queryClient } from "@sps/shared-frontend-client-api";
 import {
-  action as messageFind,
-  type IProps as IMessageFindProps,
-  type IResult as IMessageFindResult,
-} from "./message-find";
+  action as findByIdMessageFind,
+  type IProps as IFindByIdMessageFindProps,
+  type IResult as IFindByIdMessageFindResult,
+} from "./find-by-id/message/find";
 
 export type IProps = {
-  IMessageFindProps: IMessageFindProps;
+  IFindByIdMessageFindProps: IFindByIdMessageFindProps;
 };
 
 export type IResult = {
-  IMessageFindResult: IMessageFindResult;
+  IFindByIdMessageFindResult: IFindByIdMessageFindResult;
 };
 
 export const api = {
@@ -31,5 +31,5 @@ export const api = {
     params: query,
     options,
   }),
-  messageFind,
+  findByIdMessageFind,
 };

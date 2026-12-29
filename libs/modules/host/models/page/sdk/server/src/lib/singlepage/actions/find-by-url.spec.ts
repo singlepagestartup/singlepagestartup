@@ -6,6 +6,94 @@
  */
 import { api } from "@sps/host/models/page/sdk/server";
 
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  get HOST_SERVICE_REVALIDATION_SECRET() {
+    return process.env.HOST_SERVICE_REVALIDATION_SECRET;
+  },
+}));
+
+describe("guest redirect cache", () => {
+  beforeEach(() => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      HOST_SERVICE_REVALIDATION_SECRET: "fixture",
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("refreshes both absence and destination on query invalidation", async () => {
+    const next = { status: 301, destination: "/new" };
+    const request = jest.mocked(global.fetch);
+    let rule: typeof next | null = null;
+    request.mockImplementation(async () =>
+      Response.json(
+        { data: rule },
+        {
+          headers: {
+            "X-SPS-Public-Cache": "1",
+            "X-SPS-Consistency": "registered",
+          },
+        },
+      ),
+    );
+    for (const value of [null, next, null]) {
+      rule = value;
+      request.mockClear();
+      expect(await api.redirectByUrl("/en/test-cache")).toEqual(
+        value ?? undefined,
+      );
+      expect(await api.redirectByUrl("/en/test-cache")).toEqual(
+        value ?? undefined,
+      );
+      expect(request).toHaveBeenCalledTimes(1);
+      const tag = new Headers(request.mock.calls[0][1]?.headers).get(
+        "X-SPS-Query-Tag",
+      );
+      expect(tag).toMatch(/^sps:q:/);
+      await api.invalidateRedirects({ tags: [tag!] });
+    }
+  });
+
+  it("invalidates only the selected path and ignores older in-flight results", async () => {
+    const request = jest.mocked(global.fetch);
+    const response = () =>
+      Response.json(
+        { data: null },
+        {
+          headers: {
+            "X-SPS-Public-Cache": "1",
+            "X-SPS-Consistency": "registered",
+          },
+        },
+      );
+    request.mockImplementation(async () => response());
+    await api.redirectByUrl("/ru/kept");
+    await api.redirectByUrl("/ru/expired");
+    await api.invalidateRedirects({ tags: [], path: "/ru/expired" });
+    await api.redirectByUrl("/ru/kept");
+    expect(request).toHaveBeenCalledTimes(2);
+    request.mockImplementationOnce(async () => {
+      await api.invalidateRedirects({ tags: [], path: "/ru/expired" });
+      return response();
+    });
+    await api.redirectByUrl("/ru/expired");
+    await api.redirectByUrl("/ru/expired");
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it("retries after failures and never publishes unregistered responses", async () => {
+    const request = jest.mocked(global.fetch);
+    request
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementation(async () => Response.json({ data: null }));
+    await expect(api.redirectByUrl("/ru/error")).rejects.toThrow("offline");
+    await api.redirectByUrl("/ru/error");
+    await api.redirectByUrl("/ru/error");
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+});
+
 const originalFetch = global.fetch;
 const originalPhase = process.env.NEXT_PHASE;
 

@@ -188,6 +188,7 @@ function mockQuote(
     charges.reduce((sum, charge) => sum + Number(charge.amount), 0),
   );
   return {
+    productKind: "physical",
     offerId: selection?.offerId ?? `offer-${seller}`,
     productId: "product",
     currencyId: selection?.currencyId ?? "rub",

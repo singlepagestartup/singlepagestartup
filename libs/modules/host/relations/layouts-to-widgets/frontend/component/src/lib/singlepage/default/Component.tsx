@@ -20,37 +20,23 @@ export function Component(props: IComponentPropsExtended | IAdditionalProps) {
         <Widget
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data.widgetId,
-                  },
-                ],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.data.widgetId}
         >
-          {({ data }) => {
-            return data?.map((entity) => {
-              return (
-                <Widget
-                  key={entity.id}
-                  isServer={props.isServer}
-                  variant={entity.variant as any}
-                  {...(entity.variant === "default" && {
-                    dataSource: "props" as const,
-                  })}
-                  data={entity}
-                  language={props.language}
-                />
-              );
-            });
-          }}
+          {({ data: entity }) =>
+            entity ? (
+              <Widget
+                key={entity.id}
+                isServer={props.isServer}
+                variant={entity.variant as any}
+                {...(entity.variant === "default" && {
+                  dataSource: "props" as const,
+                })}
+                data={entity}
+                language={props.language}
+              />
+            ) : null
+          }
         </Widget>
       )}
     </div>

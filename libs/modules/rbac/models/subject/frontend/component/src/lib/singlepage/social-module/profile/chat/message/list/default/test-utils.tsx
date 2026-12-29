@@ -430,8 +430,22 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
         content: (...args: unknown[]) => mockOrderWorkContent(...args),
         decision: jest.fn(() => ({})),
       },
-      changeCustomerWork: () => ({ mutateAsync: mockChangeCustomerWork }),
-      changeStorefrontConversation: () => ({
+      beginCustomerCheckout: () => ({ mutateAsync: mockChangeCustomerWork }),
+      answerCustomerCheckout: () => ({ mutateAsync: mockChangeCustomerWork }),
+      requestCustomerHandoff: () => ({ mutateAsync: mockChangeCustomerWork }),
+      confirmCustomerCart: () => ({ mutateAsync: mockChangeCustomerWork }),
+      rememberCustomerWork: () => ({ mutateAsync: mockChangeCustomerWork }),
+      forgetCustomerWork: () => ({ mutateAsync: mockChangeCustomerWork }),
+      updateCustomerWorkNote: () => ({ mutateAsync: mockChangeCustomerWork }),
+      sendCustomerWorkMessage: () => ({ mutateAsync: mockChangeCustomerWork }),
+      approveCustomerBudget: () => ({ mutateAsync: mockChangeCustomerWork }),
+      storefrontDialog: () => ({
+        mutateAsync: mockChangeAgentServices,
+      }),
+      storefrontDialogOrder: () => ({
+        mutateAsync: mockChangeAgentServices,
+      }),
+      storefrontOrderRecommendation: () => ({
         mutateAsync: mockChangeAgentServices,
       }),
       socialModuleChatFindByIdThreadTyping: jest
@@ -743,7 +757,6 @@ jest.mock("@uiw/react-md-editor", () => {
 });
 
 interface RenderComponentOptions {
-  canManageChat?: boolean;
   language?: string;
   artificialIntelligenceOpponentProfile?: any | null;
   knowledgeAssistantProfile?: any | null;
@@ -753,7 +766,12 @@ interface RenderComponentOptions {
   onOrderThreadOpen?: IOrderThreadOpen;
   dialog?: IChatDialog;
   staffView?: boolean;
-  canSendServiceChat?: boolean;
+  serviceTask?: {
+    status: string;
+    assigneeKind: string;
+    assigneeId?: string;
+    storeMembership?: { variant: string };
+  };
 }
 
 export function renderComponent(
@@ -815,9 +833,9 @@ export function renderComponent(
         {
           id: "chat-1",
           variant: chatVariant,
-          canManageChat: options.canManageChat ?? true,
+          chatMembership: { variant: "owner" },
           taskChatStaff: options.staffView,
-          canSendServiceChat: options.canSendServiceChat,
+          serviceTask: options.serviceTask,
           participants: mockChatComponentState.profiles,
         } as any
       }

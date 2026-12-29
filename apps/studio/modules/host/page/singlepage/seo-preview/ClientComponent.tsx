@@ -80,10 +80,8 @@ export function Component({
         <p role="status">Hidden · HTTP 404 · excluded from sitemap</p>
       ) : (
         <>
-          <h4 className="text-xl font-semibold">
-            {preview.title || "Title is not available"}
-          </h4>
-          <p>{preview.description || "Description is not available"}</p>
+          <h4 className="text-xl font-semibold">{preview.title}</h4>
+          <p>{preview.description}</p>
           <p className="text-sm text-muted-foreground">
             Keywords: {preview.keywords || "Not specified"}
           </p>

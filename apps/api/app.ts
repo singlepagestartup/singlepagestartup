@@ -135,8 +135,7 @@ consistencyMiddleware.registerRoutes(app);
 app.use(new ObserverMiddleware().init());
 app.use(revalidationMiddleware.init());
 app.use(new ActionLoggerMiddleware().init());
-const recordCreation = rbacApp.configureRecordAccess();
-app.use(recordCreation);
+rbacApp.configureRecordAccess();
 app.use(new ParseQueryMiddleware().init());
 
 if (MIDDLEWARE_HTTP_CACHE === "true") {

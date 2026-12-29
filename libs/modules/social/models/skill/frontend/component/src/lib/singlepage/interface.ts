@@ -15,6 +15,7 @@ import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interf
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 export type IComponentProps =
   | IHiddenComponentProps
   | IChatCreateDialogComponentProps
@@ -33,4 +34,5 @@ export type IComponentProps =
   | IAdminTableRowComponentProps
   | IDefaultComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | never;

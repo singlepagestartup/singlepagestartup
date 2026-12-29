@@ -32,15 +32,23 @@ you want all three, because together they are the point.
 
 ## Install and run
 
-Use Node.js 24.15 or later in the 24.x line, npm 11 or 12, Bun 1.4.4,
-Docker and Docker Compose. From the repository root, run
+Use Node.js 24.15 or later in the 24.x line, npm 11 or 12, Bun 1.5.0,
+Docker and the Compose plugin with support for `docker compose up --wait`.
+From the repository root, run
 
 ```bash
-npm install
+npm ci
 ./create_env.sh
 ```
 
-Set `RBAC_SUBJECT_IDENTITY_EMAIL` and `RBAC_SUBJECT_IDENTITY_PASSWORD`
+For a first run in Codex Cloud with no administrator, leave both administrator
+fields blank and run `RUN_SEED=true ./up.sh`. This imports the example pages and
+their public read permissions. On subsequent starts use `./up.sh`. To check the
+result, open `/en/framework/services` in a guest window and look for the
+service catalogue. See [storage and readiness](README.md#3-start-postgresql-and-redis-and-run-migrations)
+before reusing an existing database.
+
+To create an administrator, set `RBAC_SUBJECT_IDENTITY_EMAIL` and `RBAC_SUBJECT_IDENTITY_PASSWORD`
 in `apps/api/.env`. Choose an address you control, save the password in a
 password manager and keep this file private. Then run
 
@@ -54,7 +62,7 @@ The command sends no email. A matching verified password account keeps its
 current password. Each run restores missing administrator access for that
 address. Clear both fields before revoking access permanently.
 
-With both fields blank, setup stops after migrations. You can load the roles
+With both fields blank and `RUN_SEED` unset, setup stops after migrations. You can load the roles
 with `npx nx run api:db:seed` and run `./apps/api/create_rbac_subject.sh`
 after filling in both fields.
 

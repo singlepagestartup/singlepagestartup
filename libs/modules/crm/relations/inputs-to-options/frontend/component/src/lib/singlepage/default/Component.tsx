@@ -27,23 +27,11 @@ export function Component(props: IComponentPropsExtended) {
       ) : (
         <Option
           language={props.language}
-          variant="find"
+          variant="find-by-id"
           isServer={props.isServer}
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data.optionId,
-                  },
-                ],
-              },
-            },
-          }}
+          id={props.data.optionId}
         >
-          {({ data }) => data?.map(renderOption)}
+          {({ data }) => (data ? renderOption(data) : null)}
         </Option>
       )}
     </span>

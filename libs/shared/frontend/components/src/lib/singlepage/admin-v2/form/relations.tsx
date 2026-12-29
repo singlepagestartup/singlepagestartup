@@ -32,6 +32,15 @@ export const AdminRelationsContext = createContext(standaloneRelations);
 export const AdminRelationTabTitle = createContext<string | undefined>(
   undefined,
 );
+/** Only the explicitly opened endpoint starts at its relations. */
+export const AdminInitialRelations = createContext<Pick<
+  IRelationScope,
+  "module" | "name" | "id"
+> | null>(null);
+export const AdminRecordPath = createContext<{
+  parents: { id?: string; label: string; select: () => void }[];
+  current: string;
+} | null>(null);
 export const AdminFormTabActive = createContext(true);
 
 function RelationTabs({ sections }: { sections: readonly IRelationSection[] }) {
@@ -111,7 +120,14 @@ export function FormRelations({
       ? [...sections, ...standaloneSections]
       : sections;
   const available = scope.id ? resolve(scope, configured) : [];
-  const [selected, setSelected] = useState("details");
+  const initial = useContext(AdminInitialRelations);
+  const [selected, setSelected] = useState(
+    initial?.module === scope.module &&
+      initial.name === scope.name &&
+      initial.id === scope.id
+      ? "relations"
+      : "details",
+  );
   const [visited, setVisited] = useState<string[]>([]);
   if (!available.length && !formSections.length) return children;
   const hasFormSections = formSections.length > 0;
@@ -192,7 +208,9 @@ export function FormRelations({
       ))}
       {available.length ? (
         <TabsContent value="relations" className="mt-0 pt-6">
-          <RelationTabs sections={available} />
+          <AdminInitialRelations.Provider value={null}>
+            <RelationTabs sections={available} />
+          </AdminInitialRelations.Provider>
         </TabsContent>
       ) : null}
     </Tabs>

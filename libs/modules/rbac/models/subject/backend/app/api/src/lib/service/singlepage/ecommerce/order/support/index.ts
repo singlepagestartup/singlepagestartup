@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
-import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
+
 import type { Service as Subject } from "../../../index";
 import { Service as Grants } from "../../../../startup/social-module/chat/grants";
 import { criteria, inIds } from "../../customer-work/utils";
@@ -41,7 +39,7 @@ export class Service {
   }
 
   protected supportsProduct({ kind, type }: Pick<IProduct, "kind" | "type">) {
-    return kind === "digital" || type === "subscription";
+    return kind === "digital" || kind === "deposit" || type === "subscription";
   }
 
   protected async parties(orderId: string) {
@@ -75,7 +73,7 @@ export class Service {
     const sellers = [...new Set(grants.map(({ subjectId }) => subjectId))];
     return {
       buyerId: buyers[0],
-      sellerId: sellers.length === 1 ? sellers[0] : undefined,
+      sellerIds: sellers.filter((id) => id !== buyers[0]),
     };
   }
 
@@ -131,8 +129,7 @@ export class Service {
     if (
       !parties ||
       parties.buyerId !== input.subjectId ||
-      !parties.sellerId ||
-      parties.sellerId === parties.buyerId
+      !parties.sellerIds.length
     ) {
       return;
     }
@@ -141,7 +138,7 @@ export class Service {
     if (
       !order ||
       order.type !== "history" ||
-      ["hidden", STORE_TEST_ORDER_VARIANT].includes(order.variant)
+      ["hidden", "store-test"].includes(order.variant)
     ) {
       return;
     }
@@ -166,14 +163,20 @@ export class Service {
         return;
       }
     }
-    const [[buyer], [seller]] = await Promise.all([
-      this.humanProfiles(parties.buyerId),
-      this.humanProfiles(parties.sellerId),
-    ]);
-    if (!buyer || !seller || buyer.id === seller.id) {
-      return;
-    }
-    return { buyerProfileId: buyer.id, sellerProfileId: seller.id };
+    const [buyer] = await this.humanProfiles(parties.buyerId);
+    if (!buyer) return;
+    const sellers = (
+      await Promise.all(
+        parties.sellerIds.map(async (subjectId) => {
+          const [profile] = await this.humanProfiles(subjectId);
+          return profile && profile.id !== buyer.id
+            ? [{ subjectId, profileId: profile.id }]
+            : [];
+        }),
+      )
+    ).flat();
+    if (!sellers.length) return;
+    return { buyerProfileId: buyer.id, sellers };
   }
 
   private async thread(chatId: string) {
@@ -183,7 +186,7 @@ export class Service {
       social.chatsToThreads.find(criteria({ chatId })),
     ]);
     if (
-      chat?.variant !== PLACED_ORDER_SUPPORT_CHAT_VARIANT ||
+      chat?.variant !== "order-support" ||
       threads.length !== 1 ||
       threads[0].variant !== "default"
     ) {
@@ -226,7 +229,7 @@ export class Service {
     if (
       !parties ||
       (input.subjectId !== parties.buyerId &&
-        input.subjectId !== parties.sellerId)
+        !parties.sellerIds.includes(input.subjectId))
     ) {
       return;
     }
@@ -255,7 +258,7 @@ export class Service {
     if (!parties) {
       return;
     }
-    for (const subjectId of [parties.buyerId, parties.sellerId]) {
+    for (const subjectId of [parties.buyerId, ...parties.sellerIds]) {
       if (subjectId && (await this.canRead({ subjectId, chatId }))) {
         await new Grants(this.subject).grantScopedFile(
           subjectId,
@@ -274,24 +277,22 @@ export class Service {
       links.length === 1
         ? await this.parties(links[0].ecommerceModuleOrderId)
         : undefined;
-    if (
-      !parties?.sellerId ||
-      parties.sellerId === parties.buyerId ||
-      !(await this.canRead(input))
-    ) {
-      throw unavailable();
+    if (!parties || !(await this.canRead(input))) throw unavailable();
+    const others =
+      input.subjectId === parties.buyerId
+        ? parties.sellerIds
+        : [parties.buyerId];
+    for (const subjectId of others) {
+      if (
+        await this.canRead({
+          subjectId,
+          chatId: input.chatId,
+          threadId: input.threadId,
+        })
+      )
+        return;
     }
-    const otherSubjectId =
-      input.subjectId === parties.buyerId ? parties.sellerId : parties.buyerId;
-    if (
-      !(await this.canRead({
-        subjectId: otherSubjectId,
-        chatId: input.chatId,
-        threadId: input.threadId,
-      }))
-    ) {
-      throw unavailable();
-    }
+    throw unavailable();
   }
 
   async send(input: IMessageInput) {
@@ -318,7 +319,7 @@ export class Service {
       data: {
         description,
         sourceSystemId,
-        variant: PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+        variant: "order-support",
       },
       ...(sourceSystemId && {
         findExisting: () =>
@@ -336,7 +337,7 @@ export class Service {
     const [message] = await social.message.find(
       criteria({
         sourceSystemId,
-        variant: PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+        variant: "order-support",
       }),
     );
     if (!message) {
@@ -397,7 +398,7 @@ export class Service {
       if (!participants) {
         throw unavailable();
       }
-      const { buyerProfileId, sellerProfileId } = participants;
+      const { buyerProfileId, sellers } = participants;
       const existing = await this.links.find(
         criteria({ ecommerceModuleOrderId: orderId, variant: "support" }),
       );
@@ -416,7 +417,7 @@ export class Service {
 
       const chat = await social.chat.create({
         data: {
-          variant: PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+          variant: "order-support",
           title: `Поддержка по заказу ${orderId.slice(-8)}`,
         },
       });
@@ -424,7 +425,10 @@ export class Service {
         await this.subject.socialModuleChatLifecycleEnsureDefaultThreadForChat({
           socialModuleChatId: chat.id,
         });
-      for (const profileId of [buyerProfileId, sellerProfileId]) {
+      for (const profileId of [
+        buyerProfileId,
+        ...sellers.map((seller) => seller.profileId),
+      ]) {
         await social.profilesToChats.create({
           data: { chatId: chat.id, profileId, variant: "default" },
         });
@@ -437,12 +441,16 @@ export class Service {
         },
       });
       const parties = await this.parties(orderId);
-      if (!parties?.sellerId) {
+      if (
+        parties?.buyerId !== subjectId ||
+        sellers.some((seller) => !parties.sellerIds.includes(seller.subjectId))
+      ) {
         throw unavailable();
       }
       const grants = new Grants(this.subject);
       await grants.grantScoped(parties.buyerId, chat.id);
-      await grants.grantScoped(parties.sellerId, chat.id);
+      for (const seller of sellers)
+        await grants.grantScoped(seller.subjectId, chat.id);
 
       return { chatId: chat.id, threadId: thread.id };
     });

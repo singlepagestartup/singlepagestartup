@@ -21,7 +21,9 @@ jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/client", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    changeProviderConnection: jest.fn(),
+    connectAdminProvider: jest.fn(),
+    rotateAdminProvider: jest.fn(),
+    revokeAdminProvider: jest.fn(),
   },
 }));
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
@@ -105,10 +107,10 @@ const provider: IModel = {
   subjectId: scopeId,
   identityId: "provider-identity",
 };
-const records = api.find as jest.Mock;
+const records = api.find as unknown as jest.Mock;
 const detail = api.findById as jest.Mock;
 const mutateAsync = jest.fn().mockResolvedValue(undefined);
-const changeProvider = subjectApi.changeProviderConnection as jest.Mock;
+const changeProvider = subjectApi.connectAdminProvider as jest.Mock;
 
 function renderTable(props: { subjectId?: string; identityId?: string } = {}) {
   return render(

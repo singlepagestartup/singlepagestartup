@@ -2,8 +2,8 @@ import { expect } from "bun:test";
 import { choose } from "../browser-chromium.mjs";
 import { button, link, visit } from "../authentication/session.mjs";
 
-const walletPath = "/ru/rbac/subjects/wallets";
-const depositProduct = "Пополнение счёта в рублях";
+const walletPath = "/ru/rbac/subjects/billing-module/wallets";
+const depositProduct = /^Пополнение счёта в рублях(?: и долларах)?$/;
 
 // RUB ledger amounts use kopecks, while USD work accounting has eight decimals.
 const precision = { RUB: 2, USD: 8 };
@@ -64,37 +64,21 @@ async function movementAmount(movement, currency = "RUB") {
   );
 }
 
-function storePath(storeSlug) {
-  return `/ru/ecommerce/stores/${encodeURIComponent(storeSlug)}/wallets`;
-}
-
 function walletUrl(walletId) {
-  return `${walletPath}?${new URLSearchParams({ walletId })}`;
-}
-
-function accountSettings(page) {
-  return page.getByText("Настройки счёта", { exact: true });
-}
-
-function storeAccount(page, storeTitle, currency = "RUB") {
-  return page.getByRole("listitem").filter({
-    has: page.getByRole("heading", {
-      name: `${storeTitle} · ${currency}`,
-      exact: true,
-    }),
-  });
+  return `${walletPath}/${walletId}`;
 }
 
 async function selectWallet(page, title) {
-  const selector = page.getByRole("combobox", { name: "Счёт", exact: true });
-  await selector.getByText(title, { exact: true }).waitFor();
+  await page.getByRole("heading", { name: title, exact: true }).waitFor();
   return page.getByRole("region", { name: "Остаток счёта" });
 }
 
 async function selectCurrency(page, currency) {
   const balance = page.getByRole("region", { name: "Остаток счёта" });
   await balance.waitFor();
-  const caption = balance.getByText(`Доступно · ${currency}`, { exact: true });
+  const caption = balance.getByText(
+    new RegExp("^На счёте .+ " + currency + " · В резерве"),
+  );
   if (!(await caption.isVisible())) {
     await page
       .getByRole("button", { name: new RegExp(`^${currency} `) })
@@ -117,10 +101,10 @@ async function readBalance(scope, currency = "RUB") {
 }
 
 async function connectBank(page, title, bank) {
-  const balance = await selectWallet(page, title);
-  const settings = accountSettings(page);
-  const details = settings.locator("..");
-  if ((await details.getAttribute("open")) === null) await settings.click();
+  await page.getByRole("heading", { name: title, exact: true }).waitFor();
+  if (!new URL(page.url()).pathname.endsWith("/settings")) {
+    await link(page, "Настройки счёта").click();
+  }
   const servicing = page.getByRole("combobox", {
     name: "Обслуживающий банк",
     exact: true,
@@ -128,8 +112,8 @@ async function connectBank(page, title, bank) {
   await servicing.waitFor();
   await choose(page, page, "Обслуживающий банк", bank);
   await button(page, "Подключить банк").click();
-  await button(page, "Отключить обслуживание").waitFor();
-  await balance.getByText(bank, { exact: true }).waitFor();
+  await button(page, "Сменить банк").waitFor();
+  expect(await servicing.innerText()).toContain(bank);
 }
 
 export async function openStoreCashDesk(
@@ -139,48 +123,51 @@ export async function openStoreCashDesk(
   await visit(page, "/ru/crm/workspace");
   await link(page, storeTitle).click();
   const nav = page.getByRole("navigation", { name: "Разделы магазина" });
-  await link(nav, "Счета").click();
-  await page.waitForURL(storePath(storeSlug));
+  const accounts = link(nav, "Счета");
+  const listUrl = await accounts.getAttribute("href");
+  expect(listUrl).toMatch(
+    /^\/ru\/rbac\/subjects\/ecommerce-module\/stores\/[^/]+\/billing-module\/wallets$/,
+  );
+  await accounts.click();
+  await page.waitForURL(listUrl);
   await button(page, "Создать счёт").click();
   const dialog = page.getByRole("dialog", { name: "Создать счёт" });
-  await choose(page, dialog, "Валюта выручки", currency);
+  await choose(page, dialog, "Валюта платежей", currency);
   await button(dialog, "Создать счёт").click();
   await dialog.waitFor({ state: "hidden" });
-  await page
-    .getByRole("status")
-    .filter({ hasText: "Счёт для выручки подключён." })
-    .waitFor();
+  await page.getByRole("status").filter({ hasText: "Счёт создан." }).waitFor();
 
-  const account = storeAccount(page, storeTitle, currency);
-  await account
-    .getByText(`Выручка магазина · ${currency}`, { exact: true })
-    .waitFor();
-  expect(await readBalance(account, currency)).toBe(0);
-  const servicing = link(account, "Обслуживание счёта");
-  const href = await servicing.getAttribute("href");
-  const walletId = new URL(href, page.url()).searchParams.get("walletId");
+  const account = page
+    .getByRole("link", { name: "Счёт компании" })
+    .filter({ hasText: currency });
+  const accountUrl = await account.getAttribute("href");
+  const walletId = accountUrl.split("/").at(-1);
   expect(walletId).toBeTruthy();
-  await servicing.click();
-  await page.waitForURL(walletUrl(walletId));
-  await connectBank(page, `${storeTitle} · ${currency}`, bank);
-
-  await visit(page, storePath(storeSlug));
-  await account.getByText(bank, { exact: true }).waitFor();
-  await link(account, `Пополнить в ${currency}`).waitFor();
-  expect(await readBalance(account, currency)).toBe(0);
-  return { storeSlug, storeTitle, walletId, bank, currency };
+  expect(accountUrl).toBe(listUrl + "/" + walletId);
+  await account.click();
+  await page.waitForURL(accountUrl);
+  const title = "Счёт компании";
+  expect(
+    await readBalance(await selectCurrency(page, currency), currency),
+  ).toBe(0);
+  await connectBank(page, title, bank);
+  await link(page, "Баланс").click();
+  await link(page, "Перевести").waitFor();
+  expect(
+    await readBalance(await selectCurrency(page, currency), currency),
+  ).toBe(0);
+  return { storeSlug, storeTitle, walletId, accountUrl, bank, currency };
 }
 
 export async function readStoreCashDeskBalance(
   page,
-  { storeSlug, storeTitle, currency = "RUB" },
+  { accountUrl, storeTitle, currency = "RUB" },
 ) {
-  await visit(page, storePath(storeSlug));
-  const account = storeAccount(page, storeTitle, currency);
-  await account
-    .getByText(`Выручка магазина · ${currency}`, { exact: true })
+  await visit(page, accountUrl);
+  await page
+    .getByRole("heading", { level: 1, name: storeTitle, exact: true })
     .waitFor();
-  return readBalance(account, currency);
+  return readBalance(await selectCurrency(page, currency), currency);
 }
 
 export async function readPersonalWalletBalance(
@@ -194,36 +181,54 @@ export async function readPersonalWalletBalance(
 }
 
 export async function readOrderDebits(page) {
-  const payments = page.getByRole("button", { name: /^Оплата заказа / });
+  await link(page, "Транзакции").click();
+  const payments = page.getByRole("link", { name: /^Оплата заказа / });
   await payments.first().waitFor();
   return Promise.all((await payments.all()).map((row) => movementAmount(row)));
 }
 
-async function openPersonalWallet(page, title, bank, multi) {
+async function openPersonalWallet(page, title, bank, currencies) {
   await visit(page, walletPath);
-  const name = page.getByRole("textbox", { name: "Название счёта" });
-  const settings = accountSettings(page);
-  await name.or(settings).waitFor();
-  if (await settings.isVisible()) {
-    await settings.click();
-    await button(page, "Открыть другой счёт").click();
+  await button(page, "Создать счёт").click();
+  const dialog = page.getByRole("dialog", { name: "Создать счёт" });
+  await dialog.getByRole("textbox", { name: "Название счёта" }).fill(title);
+  await button(dialog, "Выбрать валюты").click();
+  const search = page.getByRole("combobox", {
+    name: "Поиск по коду или названию",
+  });
+  for (const currency of ["RUB", "USD"]) {
+    await search.fill(currency);
+    const option = page.getByRole("option", {
+      name: new RegExp("^" + currency + "(?: · |$)"),
+    });
+    await option.waitFor();
+    if (
+      ((await option.getAttribute("aria-checked")) === "true") !==
+      currencies.includes(currency)
+    )
+      await option.click();
   }
-  await name.fill(title);
-  if (multi) {
-    await choose(page, page, "Режим счёта", "Несколько валют");
-    for (const currency of ["RUB", "USD"]) {
-      await page.getByRole("checkbox", { name: currency, exact: true }).check();
-    }
-  } else {
-    await choose(page, page, "Режим счёта", "Одна валюта");
-    await page.getByRole("radio", { name: "RUB", exact: true }).check();
-  }
-  await button(page, "Открыть счёт").click();
-  await selectWallet(page, title);
+  await search.press("Escape");
+  await search.waitFor({ state: "hidden" });
+  const [created] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        /^\/api\/rbac\/subjects\/[^/]+\/billing-module\/wallets$/.test(
+          new URL(response.url()).pathname,
+        ),
+    ),
+    button(dialog, "Создать счёт").click(),
+  ]);
+  expect(created.ok()).toBe(true);
+  const { data } = await created.json();
+  expect(data.id).toMatch(/^[a-f0-9-]{36}$/i);
+  await page.waitForURL(walletUrl(data.id) + "/settings");
   await connectBank(page, title, bank);
-  const accountId = await page.getByText(/^Номер счёта · /).innerText();
-  const walletId = accountId.split(" · ")[1];
-  expect(walletId).toMatch(/^[a-f0-9-]{36}$/i);
+  const walletId = data.id;
+  await page.getByText(walletId, { exact: true }).waitFor();
+  await link(page, "Баланс").click();
+  await selectWallet(page, title);
   return { title, bank, walletId };
 }
 
@@ -233,15 +238,15 @@ export async function submitDeposit(
   email,
   cents,
 ) {
-  await link(page, "Пополнить в RUB").click();
+  await visit(page, "/ru/ecommerce");
   await page.waitForURL("**/ru/ecommerce");
   const card = page
     .getByRole("article")
     .filter({ has: link(page, depositProduct) });
+  await choose(page, card, "Валюта", "RUB");
   const input = card.getByRole("textbox", { name: "Сумма, ₽" });
   await input.fill(money(cents));
   await input.blur();
-  await choose(page, card, "Валюта", "RUB");
   await choose(page, card, "Магазин", bank);
   const quote = card
     .getByRole("region", { name: "Расчёт" })
@@ -263,8 +268,13 @@ export async function submitDeposit(
     .last();
   await cartQuote.filter({ hasText: pricePattern(cents) }).waitFor();
   expect(priceInMinorUnits(await cartQuote.innerText())).toBe(cents);
-  await choose(page, cart, "Способ оплаты", "dummy");
-  await choose(page, cart, "Кошелёк для зачисления RUB", title);
+  await choose(
+    page,
+    cart,
+    "Счёт для зачисления",
+    title + " ·· " + walletId.slice(-4),
+  );
+  await choose(page, cart, "Способ оплаты", "Тестовая оплата (dummy)");
   await cart.getByLabel("Email для чека").fill(email);
   await button(cart, "Перейти к оплате").click();
   await cart
@@ -279,17 +289,18 @@ export async function submitDeposit(
 
 export async function fundPersonalWallet(
   page,
-  { title, bank, email, cents, multi = false },
+  { title, bank, email, cents, currencies = ["RUB"] },
 ) {
   expect(cents).toBeGreaterThan(0);
-  const wallet = await openPersonalWallet(page, title, bank, multi);
+  const wallet = await openPersonalWallet(page, title, bank, currencies);
   const before = await readBalance(await selectCurrency(page, "RUB"));
   expect(before).toBe(0);
   await submitDeposit(page, wallet, email, cents);
   await selectWallet(page, title);
   const after = await readBalance(await selectCurrency(page, "RUB"));
   expect(after).toBe(before + cents);
-  const movement = page.getByRole("button", { name: /^Пополнение счёта / });
+  await link(page, "Транзакции").click();
+  const movement = page.getByRole("link", { name: /^Пополнение счёта / });
   await movement.waitFor();
   expect(await movementAmount(movement)).toBe(cents);
   expect(await movement.count()).toBe(1);
@@ -311,47 +322,38 @@ export async function fundStoreCashDesk(page, cashDesk, personalWallet, units) {
     currency,
   );
   const storeBefore = await readStoreCashDeskBalance(page, cashDesk);
-  const funding = link(
-    storeAccount(page, cashDesk.storeTitle, currency),
-    `Пополнить в ${currency}`,
-  );
-  const href = new URL(await funding.getAttribute("href"), page.url());
-  expect(href.searchParams.get("recipientWalletId")).toBe(cashDesk.walletId);
-  await funding.click();
+  await visit(page, walletUrl(personalWallet.walletId));
+  await selectCurrency(page, currency);
+  await link(page, "Перевести").click();
   await page
-    .getByRole("heading", { name: "Пополнить счёт магазина", exact: true })
-    .waitFor();
-  // The destination is preselected and cannot be changed in the funding form.
-  const target = page.getByRole("textbox", {
-    name: "Счёт магазина",
-    exact: true,
-  });
-  expect(await target.inputValue()).toBe(
-    `${cashDesk.storeTitle} · ${currency}`,
-  );
-  const sourceAmount = new Intl.NumberFormat("ru-RU", {
-    maximumFractionDigits: precision[currency],
-  }).format(sourceBefore / 10 ** precision[currency]);
-  const source = `${personalWallet.title} · ${sourceAmount} ${currency}`;
-  await choose(page, page, "Списать со счёта", source);
-  await choose(page, page, "Сумма операции", "Получить ровно");
+    .getByRole("textbox", { name: "ID счёта получателя" })
+    .fill(cashDesk.walletId);
   await page
-    .getByRole("textbox", { name: `Сумма · ${currency}`, exact: true })
+    .getByRole("textbox", { name: /^(Сумма перевода|Получатель получит) · / })
     .fill(money(units, currency));
-  await button(page, "Получить котировку").click();
-  await button(page, "Подтвердить").waitFor();
-  const debit = await quoteAmount(page, "Спишется", currency);
-  const credit = await quoteAmount(page, "Поступит", currency);
+  await button(page, "Продолжить").click();
+  await button(page, "Подтвердить перевод").waitFor();
+  await page.getByText(cashDesk.walletId, { exact: true }).waitFor();
+  const debit = await quoteAmount(page, "Итого к списанию", currency);
+  const credit = await quoteAmount(page, "Получатель получит", currency);
   expect(credit).toBe(units);
   expect(debit).toBeGreaterThanOrEqual(credit);
   expect(debit).toBeLessThanOrEqual(sourceBefore);
-  await button(page, "Подтвердить").click();
-  const receipt = page.getByRole("heading", { name: /^Квитанция № / });
-  await receipt.waitFor();
-  const receiptId = (await receipt.innerText()).split("№ ")[1];
-  expect(receiptId).toBeTruthy();
+  await button(page, "Подтвердить перевод").click();
+  const result = page.getByRole("article", { name: "Перевод выполнен" });
+  await result.getByRole("table", { name: "Детали операции" }).waitFor();
+  const receiptId = await result.getAttribute("data-id");
+  expect(receiptId).toMatch(/^[a-f0-9-]{36}$/i);
+  await result.getByText(receiptId, { exact: true }).waitFor();
+  await button(page, "Открыть транзакцию").click();
+  await page.waitForURL(
+    walletUrl(personalWallet.walletId) + "/transactions/" + receiptId,
+  );
+  await page.getByText(receiptId, { exact: true }).waitFor();
+  await page.getByRole("table", { name: "Реквизиты операции" }).waitFor();
+  await link(page, "Транзакции").click();
   const movement = page
-    .getByRole("button", { name: /^Перевод / })
+    .getByRole("link", { name: /^Перевод / })
     .filter({ hasText: new RegExp(` ${currency}(?:\\s|$)`) });
   await movement.waitFor();
   expect(await movement.count()).toBe(1);
@@ -369,22 +371,13 @@ export async function fundStoreCashDesk(page, cashDesk, personalWallet, units) {
 
 export async function assignStoreWorkFunding(page, cashDesk) {
   expect(cashDesk.currency).toBe("USD");
-  await visit(page, storePath(cashDesk.storeSlug));
-  const settings = page.getByText("Счета для работы и банковских услуг", {
-    exact: true,
-  });
-  await settings.click();
-  const form = settings.locator("..").locator("form");
-  await choose(page, form, "Назначение", "Оплата работ");
-  await choose(page, form, "Счёт", `${cashDesk.storeTitle} · USD`);
-  await choose(page, form, "Валюта", "USD");
-  await button(form, "Назначить счёт").click();
+  await visit(page, cashDesk.accountUrl + "/settings");
+  await button(page, "Назначить для оплаты работ").click();
   await page
     .getByRole("status")
     .filter({ hasText: "Назначение сохранено." })
     .waitFor();
-  const account = storeAccount(page, cashDesk.storeTitle, "USD");
-  await account.getByText("Оплата работ · USD", { exact: true }).waitFor();
+  await page.getByText("Оплата работ · USD", { exact: true }).waitFor();
 }
 
 export async function exchangeRubleToUSD(page, wallet, debitCents) {
@@ -392,7 +385,7 @@ export async function exchangeRubleToUSD(page, wallet, debitCents) {
   const usdBefore = await readPersonalWalletBalance(page, wallet, "USD");
   const rubBefore = await readBalance(await selectCurrency(page, "RUB"));
   expect(rubBefore).toBeGreaterThanOrEqual(debitCents);
-  await button(page, "Обменять").click();
+  await link(page, "Обмен").click();
   await page
     .getByRole("heading", { name: "Обменять валюту", exact: true })
     .waitFor();
@@ -418,11 +411,12 @@ export async function exchangeRubleToUSD(page, wallet, debitCents) {
   const credit = minorUnits(await received.inputValue(), "USD");
   expect(credit).toBeGreaterThan(0);
   await confirm.click();
-  const receipt = page.getByRole("heading", { name: /^Квитанция № / });
-  await receipt.waitFor();
-  const receiptId = (await receipt.innerText()).split("№ ")[1];
-  expect(receiptId).toBeTruthy();
-  const movement = page.getByRole("button", { name: /^Обмен / });
+  const result = page.getByRole("article", { name: "Обмен выполнен" });
+  await result.getByRole("table", { name: "Детали операции" }).waitFor();
+  const receiptId = await result.getAttribute("data-id");
+  expect(receiptId).toMatch(/^[a-f0-9-]{36}$/i);
+  await result.getByText(receiptId, { exact: true }).waitFor();
+  const movement = page.getByRole("link", { name: /^Обмен / });
   await movement.waitFor();
   expect(await movementAmount(movement, "RUB")).toBe(-debitCents);
   expect(await movementAmount(movement, "USD")).toBe(credit);

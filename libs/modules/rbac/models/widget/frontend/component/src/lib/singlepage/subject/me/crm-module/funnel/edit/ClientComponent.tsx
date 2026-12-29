@@ -25,15 +25,17 @@ function EditFunnelReader({
   crmModuleFunnelSlug,
   language,
 }: IEditFunnelProps) {
-  const funnel = subjectApi.crmWorkspace.useFunnel({
+  const funnel =
+    subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug({
+      id: subjectId,
+      ecommerceModuleStoreId: store.id,
+      params: { funnelSlug: crmModuleFunnelSlug },
+    });
+  const options = subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions({
     id: subjectId,
-    params: { storeId: store.id, funnelSlug: crmModuleFunnelSlug },
+    ecommerceModuleStoreId: store.id,
+    params: { view: "editor" },
   });
-  const options = subjectApi.crmWorkspace.useOptions(
-    subjectId,
-    store.id,
-    "editor",
-  );
   return (
     <EditFunnelView
       subjectId={subjectId}
@@ -47,8 +49,12 @@ function EditFunnelReader({
 }
 
 interface IEditFunnelViewProps extends IEditFunnelProps {
-  funnel: ReturnType<typeof subjectApi.crmWorkspace.useFunnel>;
-  options: ReturnType<typeof subjectApi.crmWorkspace.useOptions>;
+  funnel: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFindBySlug
+  >;
+  options: ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >;
 }
 
 function EditFunnelView({
@@ -60,7 +66,6 @@ function EditFunnelView({
   options,
 }: IEditFunnelViewProps) {
   const ru = language === "ru";
-  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const denied =
     hasStatus(funnel.error, 401, 403) || hasStatus(options.error, 401, 403);
   const missing = hasStatus(funnel.error, 404);
@@ -118,7 +123,6 @@ function EditFunnelView({
                 language={language}
                 initial={funnel.data}
                 options={options.data}
-                execute={command.mutateAsync}
                 readFunnel={async () => {
                   const { data } = await funnel.refetch({ throwOnError: true });
                   if (!data) throw new Error("Не удалось загрузить воронку.");

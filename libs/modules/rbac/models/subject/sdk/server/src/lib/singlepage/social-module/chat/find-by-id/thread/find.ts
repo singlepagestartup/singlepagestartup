@@ -9,7 +9,6 @@ import {
   transformResponseItem,
 } from "@sps/shared-utils";
 import QueryString from "qs";
-import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
 
 export interface IProps {
   id: string;
@@ -20,7 +19,7 @@ export interface IProps {
   params?: {
     threadId?: string;
     profileId?: string;
-    variant?: typeof SUPPORT_THREAD_VARIANT;
+    variant?: "support";
     [key: string]: any;
   };
   options?: Partial<NextRequestOptions>;

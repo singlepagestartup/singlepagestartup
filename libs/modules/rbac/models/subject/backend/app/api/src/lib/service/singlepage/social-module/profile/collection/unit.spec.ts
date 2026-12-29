@@ -161,12 +161,12 @@ it("returns no profile for a chat none of the subject's profiles joined", async 
   ).toEqual([]);
   expect(deps.modules.social.profile.find).not.toHaveBeenCalled();
 });
-it("preserves the existing administrator fallback using only their own profiles", async () => {
+it("keeps profiles out of unjoined conversations for administrators", async () => {
   const deps = dependencies();
   deps.socialModuleChatLifecycleIsSubjectAdmin.mockResolvedValue(true);
   const result = await new Service(deps as any).find({
     subjectId: "owner",
     socialModuleChatId: "unjoined-chat",
   });
-  expect(result.map((p) => p.id)).toEqual(["human", "AI-one", "AI-two"]);
+  expect(result).toEqual([]);
 });

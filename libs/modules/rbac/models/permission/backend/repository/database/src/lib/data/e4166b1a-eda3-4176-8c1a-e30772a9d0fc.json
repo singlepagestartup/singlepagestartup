@@ -1,0 +1,10 @@
+{
+  "id": "e4166b1a-eda3-4176-8c1a-e30772a9d0fc",
+  "createdAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]",
+  "deletedAt": null
+}

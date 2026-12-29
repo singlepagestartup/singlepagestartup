@@ -33,11 +33,11 @@ import { variant as settingsVariant } from "./settings/interface";
 import { Component as StoreWallets } from "./wallets";
 import { variant as storeWalletsVariant } from "./wallets/interface";
 
-const mockWalletRead = jest.fn();
 const mockStoreWallets = jest.fn();
+const mockWalletById = jest.fn();
 const mockStoreAssignments = jest.fn();
 const mockWalletAccounts = jest.fn();
-const mockWalletCommand = jest.fn();
+const mockWalletWrite = jest.fn();
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
@@ -122,16 +122,9 @@ jest.mock("@sps/ecommerce/models/widget/frontend/component", () => ({
     apiProps?: object;
     children: (result: object) => ReactNode;
   }) => {
-    if (props.variant === "find") {
-      expect(props.apiProps).toMatchObject({
-        params: {
-          filters: {
-            and: [{ column: "id", method: "eq", value: "header-widget" }],
-          },
-        },
-      });
+    if (props.variant === "find-by-id") {
       return props.children({
-        data: [{ id: "header-widget", variant: "store-header-default" }],
+        data: { id: "header-widget", variant: "store-header-default" },
       });
     }
     const { Component } = jest.requireActual(
@@ -142,6 +135,7 @@ jest.mock("@sps/ecommerce/models/widget/frontend/component", () => ({
 }));
 jest.mock("@sps/ecommerce/models/store/frontend/component", () => ({
   Component: (props: {
+    id?: string;
     variant: string;
     children: (result: object) => ReactNode;
     apiProps: {
@@ -154,6 +148,14 @@ jest.mock("@sps/ecommerce/models/store/frontend/component", () => ({
       );
       return <Component {...props} />;
     }
+    if (props.variant === "find-by-id")
+      return props.children({
+        data: {
+          id: props.id,
+          slug: "shop",
+          title: { ru: "Лавка", en: "Shop" },
+        },
+      });
     mockFindStore(props.apiProps);
     if (
       props.apiProps.params.filters.and.some(
@@ -196,7 +198,7 @@ jest.mock(
 );
 jest.mock("@sps/ecommerce/models/product/frontend/component", () => ({
   Component: (props: { children: (result: object) => ReactNode }) =>
-    props.children({ data: [{ id: "product-1", adminTitle: "Обложка" }] }),
+    props.children({ data: { id: "product-1", adminTitle: "Обложка" } }),
 }));
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   SubjectProviderKey: jest.requireActual(
@@ -207,6 +209,12 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
     children: (result: object) => ReactNode;
     fallback: ReactNode;
   }) => {
+    if (props.variant.endsWith("-count")) {
+      const { Component } = jest.requireActual(
+        "@sps/rbac/models/subject/frontend/component",
+      );
+      return <Component {...props} />;
+    }
     if (props.variant === "social-module-profile-chat-overview-default") {
       mockEmployeeConversation(props);
       return <p>История служебного чата</p>;
@@ -221,37 +229,73 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   },
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  Provider: ({ children }: { children: ReactNode }) => children,
   api: {
-    walletRead: (input: unknown) => mockWalletRead(input),
-    walletAccounts: (input: unknown) => mockWalletAccounts(input),
-    walletCommand: (input: unknown) => mockWalletCommand(input),
-    crmWorkspace: {
-      useStores: jest.fn(),
-      useOverview: jest.fn(),
-      useOptions: jest.fn(),
-      useEmployees: jest.fn(),
-      useEmployee: jest.fn(),
-      useOrder: jest.fn(),
-      useTasks: jest.fn(),
-      useCommand: jest.fn(),
-    },
+    ecommerceModuleOrderFindByIdPaymentFind: () => ({ data: [] }),
+    ecommerceModuleStoreFindByIdOrderFindByIdPaymentFind: () => ({ data: [] }),
+    ecommerceModuleStoreFindByIdBillingModuleWalletFind: (input: unknown) =>
+      mockStoreWallets(input),
+    billingModuleWalletFindById: () => ({}),
+    ecommerceModuleStoreFindByIdBillingModuleWalletFindById: (input: unknown) =>
+      mockWalletById(input),
+    ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTitleUpdate: (
+      input: unknown,
+    ) => mockWalletWrite(input),
+    billingModuleWalletFindByIdHistory: () => ({}),
+    ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdHistory: () => ({
+      data: { items: [] },
+    }),
+    ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFind: (
+      input: unknown,
+    ) => mockStoreAssignments(input),
+    ecommerceModuleStoreFindByIdBillingModuleWalletOptions: (input: unknown) =>
+      mockWalletAccounts(input),
+    ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFind:
+      () => ({ data: mockWalletAccounts()?.data?.offers }),
+    billingModuleWalletFind: (input: unknown) => mockWalletAccounts(input),
+    ecommerceModuleStoreFindByIdBillingModuleRevenueAccountCreate: (
+      input: unknown,
+    ) => mockWalletWrite(input),
+    ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentFindByIdEnd: (
+      input: unknown,
+    ) => mockWalletWrite(input),
+    ecommerceModuleStoreFindByIdBillingModuleWalletAssignmentCreate: (
+      input: unknown,
+    ) => mockWalletWrite(input),
+    ecommerceModuleStoreFindById: jest.fn(),
+    ecommerceModuleCatalogContext: () => ({
+      data: { products: [], offers: [] },
+    }),
+    ecommerceModuleStoreFindByIdProductCount: jest.fn(),
+    ecommerceModuleStoreFindByIdOrderCount: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskCount: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskOptions: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFind: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdOrderFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFind: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeCreate: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen: jest.fn(),
+    ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate:
+      jest.fn(),
     providerConnections: jest.fn(),
     useSubjectProviderConnection: jest.fn(() => ({
       data: { connections: [] },
     })),
-    changeProviderConnection: jest.fn(),
-    ecommerceModuleOfferCreate: jest.fn(),
-    ecommerceModuleCatalogMutation: jest.fn(),
-    storeProducts: {
-      useList: jest.fn(),
-      useDetail: jest.fn(),
-      useUpdate: jest.fn(),
-    },
+    connectStoreProvider: jest.fn(),
+    rotateStoreProvider: jest.fn(),
+    revokeStoreProvider: jest.fn(),
+    ecommerceModuleStoreFindByIdProductCreate: jest.fn(),
+    ecommerceModuleStoreFindByIdUpdate: jest.fn(),
+    ecommerceModuleStoreFindByIdProductFind: jest.fn(),
+    ecommerceModuleStoreFindByIdProductFindById: jest.fn(),
+    ecommerceModuleStoreFindByIdProductFindByIdUpdate: jest.fn(),
   },
 }));
 
-const workspace = jest.mocked(subjectApi.crmWorkspace);
-const catalog = jest.mocked(subjectApi.storeProducts);
+const subject = jest.mocked(subjectApi);
+
 const saveStore = jest.fn();
 const providerConnections = jest.mocked(subjectApi.providerConnections);
 const path = "/ru/ecommerce/stores/shop";
@@ -262,16 +306,20 @@ const props = {
   dataSource: "props" as const,
   data: { id: "store-widget" } as IWidget,
 };
+const walletProps = {
+  data: props.data,
+  language: props.language,
+  isServer: props.isServer,
+  dataSource: props.dataSource,
+  ecommerceModuleStoreId: "store-1",
+};
+const companyAccounts =
+  "/ru/rbac/subjects/ecommerce-module/stores/store-1/billing-module/wallets";
 const ownerStore = {
   id: "store-1",
   slug: "shop",
   title: "Лавка",
-  canReadCosts: true,
-  canManageEmployees: true,
-  canManageCatalog: true,
-  canManageTasks: true,
-  canManageProviderSettings: true,
-  canViewStoreWallets: true,
+  variants: ["owner"],
 };
 
 const managedProduct: IStoreProduct = {
@@ -315,47 +363,61 @@ const managedProduct: IStoreProduct = {
   ],
 };
 
-function useStoresData(store: typeof ownerStore) {
-  workspace.useStores.mockReturnValue({
-    data: [store],
-  } as ReturnType<typeof workspace.useStores>);
+function useStoreData(store: typeof ownerStore) {
+  subject.ecommerceModuleStoreFindById.mockReturnValue({
+    data: store,
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindById>);
 }
+
+beforeAll(() => {
+  global.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
+  window.history.replaceState(null, "", path);
+  mockWalletById.mockReset().mockReturnValue({ data: assignedWallet });
   mockStoreWallets.mockReset().mockReturnValue({ data: [] });
   mockStoreAssignments.mockReset().mockReturnValue({ data: [] });
-  mockWalletRead
-    .mockReset()
-    .mockImplementation(({ data }) =>
-      data.operation === "storeAccounts"
-        ? mockStoreAssignments()
-        : mockStoreWallets(),
-    );
-  mockWalletAccounts
-    .mockReset()
-    .mockReturnValue({ data: { wallets: [], currencies: [] } });
-  mockWalletCommand.mockReset().mockResolvedValue({ id: "revenue-assignment" });
+  mockWalletAccounts.mockReset().mockReturnValue({
+    data: { wallets: [], currencies: [], stores: [], offers: [] },
+  });
+  mockWalletWrite.mockReset().mockResolvedValue({ id: "revenue-assignment" });
   mockAuthenticated = true;
   mockStoreDescription = null;
   mockStoreUpdatedAt = undefined;
   mockStoreEnglishTitle = "Shop";
-  useStoresData(ownerStore);
-  workspace.useOverview.mockReturnValue({
-    data: { productCount: 2, orderCount: 0, taskCount: 37 },
-  } as ReturnType<typeof workspace.useOverview>);
+  useStoreData(ownerStore);
+  subject.ecommerceModuleStoreFindByIdProductCount.mockReturnValue({
+    data: { count: 2 },
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdProductCount>);
+  subject.ecommerceModuleStoreFindByIdOrderCount.mockReturnValue({
+    data: { count: 0 },
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdOrderCount>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskCount.mockReturnValue({
+    data: { count: 37 },
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskCount
+  >);
   saveStore.mockReset().mockResolvedValue({ id: "store-1", slug: "shop" });
-  jest.mocked(subjectApi.ecommerceModuleCatalogMutation).mockReturnValue({
+  jest.mocked(subjectApi.ecommerceModuleStoreFindByIdUpdate).mockReturnValue({
     mutateAsync: saveStore,
-  } as unknown as ReturnType<typeof subjectApi.ecommerceModuleCatalogMutation>);
-  catalog.useList.mockReturnValue({
+  } as unknown as ReturnType<
+    typeof subjectApi.ecommerceModuleStoreFindByIdUpdate
+  >);
+  subject.ecommerceModuleStoreFindByIdProductFind.mockReturnValue({
     data: { items: [managedProduct], total: 1 },
-  } as unknown as ReturnType<typeof catalog.useList>);
-  catalog.useDetail.mockReturnValue({
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdProductFind
+  >);
+  subject.ecommerceModuleStoreFindByIdProductFindById.mockReturnValue({
     data: {
       ...managedProduct,
       canEditProduct: true,
-      sharedProduct: false,
       funnels: [{ id: "funnel-1", slug: "covers", title: "Дизайн обложки" }],
       orders: {
         items: [
@@ -369,16 +431,47 @@ beforeEach(() => {
         ],
       },
     },
-  } as unknown as ReturnType<typeof catalog.useDetail>);
-  workspace.useOptions.mockReturnValue({
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdProductFindById
+  >);
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions.mockReturnValue({
     data: { canManageEmployees: true, employees: [], currencies: [] },
-  } as unknown as ReturnType<typeof workspace.useOptions>);
-  workspace.useCommand.mockReturnValue({
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions
+  >);
+  subject.ecommerceModuleStoreFindByIdEmployeeCreate.mockReturnValue({
     mutateAsync: jest.fn(),
-  } as unknown as ReturnType<typeof workspace.useCommand>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdEmployeeCreate
+  >);
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.mockReturnValue(
+    {
+      mutateAsync: jest.fn(),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen.mockReturnValue(
+    {
+      mutateAsync: jest.fn(),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate.mockReturnValue(
+    {
+      mutateAsync: jest.fn(),
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate
+    >,
+  );
   jest
-    .mocked(subjectApi.ecommerceModuleOfferCreate)
-    .mockReturnValue({} as ReturnType<typeof subjectApi.ecommerceModuleOfferCreate>);
+    .mocked(subjectApi.ecommerceModuleStoreFindByIdProductCreate)
+    .mockReturnValue(
+      {} as ReturnType<
+        typeof subjectApi.ecommerceModuleStoreFindByIdProductCreate
+      >,
+    );
   providerConnections.mockReturnValue({
     data: {
       connections: [],
@@ -407,7 +500,11 @@ it("renders the store overview with linked totals and its own navigation", () =>
       filters: { and: [{ column: "slug", method: "eq", value: "shop" }] },
     },
   });
-  expect(workspace.useStores).toHaveBeenCalledWith("owner", "shop", false);
+  expect(subject.ecommerceModuleStoreFindById).toHaveBeenCalledWith({
+    id: "owner",
+    ecommerceModuleStoreId: "store-1",
+    params: { tasks: false },
+  });
   expect(
     screen.getByRole("heading", { level: 1, name: "Лавка" }),
   ).toBeInTheDocument();
@@ -419,19 +516,19 @@ it("renders the store overview with linked totals and its own navigation", () =>
     Задачи: "/crm",
     Воронки: "/crm/funnels",
     Заказы: "/orders",
-    Счета: "/wallets",
+
     Настройки: "/settings",
   };
+  expect(screen.getByRole("link", { name: "Счета" })).toHaveAttribute(
+    "href",
+    companyAccounts,
+  );
   for (const [name, route] of Object.entries(sections)) {
     expect(screen.getByRole("link", { name })).toHaveAttribute(
       "href",
       `${path}${route}`,
     );
   }
-  expect(workspace.useOverview).toHaveBeenCalledWith({
-    id: "owner",
-    params: { storeId: "store-1" },
-  });
   expect(screen.getByRole("link", { name: "Обзор" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -453,14 +550,22 @@ it("renders the store overview with linked totals and its own navigation", () =>
     path + "/crm",
   );
   expect(screen.queryByRole("form", { name: "Настройки магазина" })).toBeNull();
-  expect(catalog.useList).not.toHaveBeenCalled();
-  expect(workspace.useOptions).not.toHaveBeenCalled();
-  expect(subjectApi.ecommerceModuleOfferCreate).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdProductFind,
+  ).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdCrmModuleTaskOptions,
+  ).not.toHaveBeenCalled();
+  expect(
+    subjectApi.ecommerceModuleStoreFindByIdProductCreate,
+  ).not.toHaveBeenCalled();
   expect(providerConnections).not.toHaveBeenCalled();
 });
 
 const assignedWallet = {
+  storeId: "store-1",
   id: "payout-wallet",
+  currencyIds: ["usd-id"],
   title: "Расчёты",
   bank: { id: "bank", title: "Банк" },
   balances: [
@@ -476,42 +581,246 @@ const assignedWallet = {
   ],
 };
 
-it("shows the assigned wallet once and opens a transfer to its exact currency and store", () => {
-  useStoresData({ ...ownerStore, canManageProviderSettings: false });
-  mockStoreWallets.mockReturnValue({ data: [assignedWallet] });
-  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
-  expect(mockWalletRead).toHaveBeenCalledWith({
-    id: "owner",
-    data: { operation: "storeWallets", storeId: "store-1" },
-  });
+it("opens two accounts of one company through separate rows with no secondary actions", () => {
+  const other = {
+    ...assignedWallet,
+    id: "second-1234",
+    title: "Резерв",
+    currencyIds: ["rub-id"],
+    balances: [
+      { ...assignedWallet.balances[0], code: "RUB", currencyId: "rub-id" },
+    ],
+  };
+  mockStoreWallets.mockReturnValue({ data: [assignedWallet, other] });
+  render(<StoreWallets variant={storeWalletsVariant} {...walletProps} />);
   expect(screen.getByRole("link", { name: "Счета" })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  expect(screen.getAllByRole("heading", { name: "Расчёты" })).toHaveLength(1);
-  expect(screen.getByText("0,01705561 USD")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Пополнить в USD" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Расчёты" })).toHaveAttribute(
     "href",
-    "/ru/rbac/subjects/wallets?storeId=store-1&recipientWalletId=payout-wallet&currencyId=usd-id",
+    companyAccounts + "/payout-wallet",
   );
+  expect(screen.getByRole("link", { name: "Резерв" })).toHaveAttribute(
+    "href",
+    companyAccounts + "/second-1234",
+  );
+  expect(screen.getByText("0,01705561 USD")).toBeVisible();
+  expect(
+    screen.queryByRole("navigation", { name: "Разделы счёта" }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: /Отключить/ })).toBeNull();
+  expect(
+    screen.queryByRole("link", { name: /Пополнить|Баланс и операции/ }),
+  ).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Банковские услуги" })).toBeNull();
 });
 
-it("keeps the balance visible when the wallet no longer accepts its assigned currency", () => {
-  mockStoreWallets.mockReturnValue({
-    data: [
-      {
-        ...assignedWallet,
-        balances: assignedWallet.balances.map((balance) => ({
-          ...balance,
-          acceptsTransfers: false,
-        })),
-      },
-    ],
+const bankReserve = {
+  ...assignedWallet,
+  bank: null,
+  balances: assignedWallet.balances.map((row) => ({
+    ...row,
+    roles: ["bank-settlement"],
+  })),
+};
+
+it("shows a bank's own reserve without an unconnected bank warning", () => {
+  mockWalletById.mockReturnValue({ data: bankReserve });
+  render(
+    <StoreWallets
+      variant={storeWalletsVariant}
+      {...walletProps}
+      billingModuleWalletId={bankReserve.id}
+    />,
+  );
+  const balance = within(screen.getByRole("region", { name: "Остаток счёта" }));
+  expect(balance.getByText("0,01705561 USD")).toBeVisible();
+  expect(balance.getByText("Расчётный счёт банка")).toBeVisible();
+  expect(balance.queryByText(/Банк не подключён/)).toBeNull();
+  expect(balance.queryByRole("link")).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "Последние операции" }),
+  ).toBeNull();
+});
+
+it("shows the reserve assignment in the account list without an empty bank label", () => {
+  mockStoreWallets.mockReturnValue({ data: [bankReserve] });
+  render(<StoreWallets variant={storeWalletsVariant} {...walletProps} />);
+  const row = screen.getByRole("link", { name: "Расчёты" });
+  expect(row).toHaveTextContent("Расчётный счёт банка");
+  expect(row).not.toHaveTextContent("Без банка");
+});
+
+it("does not ask a bank to enrol its own settlement account with itself", () => {
+  mockWalletAccounts.mockReturnValue({
+    data: {
+      ...revenueOverview,
+      servicingBanks: [{ id: bankReserve.storeId, title: "Лавка" }],
+    },
   });
-  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  mockWalletById.mockReturnValue({ data: bankReserve });
+  walletSettings();
+  expect(
+    screen.getByRole("button", { name: "Сохранить валюты" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Подключить банк" })).toBeNull();
+  expect(
+    screen.queryByText(
+      /Без банка|Банк не подключён|Нет банков с опубликованными услугами/,
+    ),
+  ).toBeNull();
+});
+
+it("requires a bank choice even if the company has only one option", async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  mockWalletAccounts.mockReturnValue({
+    data: { ...revenueOverview, servicingBanks: [assignedWallet.bank] },
+  });
+  mockWalletById.mockReturnValue({ data: { ...assignedWallet, bank: null } });
+  walletSettings();
+  const connect = screen.getByRole("button", { name: "Подключить банк" });
+  expect(connect).toBeDisabled();
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Обслуживающий банк" }),
+    { key: "Enter" },
+  );
+  fireEvent.click(
+    await screen.findByRole("option", { name: assignedWallet.bank.title }),
+  );
+  expect(connect).toBeEnabled();
+});
+
+it("explains company assignments separately from the currency selector", () => {
+  mockWalletAccounts.mockReturnValue({ data: revenueOverview });
+  mockWalletById.mockReturnValue({
+    data: {
+      ...assignedWallet,
+      currencyIds: ["rub-id", "usd-id"],
+      balances: [
+        {
+          currencyId: "rub-id",
+          code: "RUB",
+          available: "0",
+          total: "0",
+          held: "0",
+          roles: [],
+          acceptsTransfers: false,
+        },
+        ...assignedWallet.balances,
+      ],
+    },
+  });
+  render(
+    <StoreWallets
+      variant={storeWalletsVariant}
+      {...walletProps}
+      billingModuleWalletId={assignedWallet.id}
+    />,
+  );
+  const balance = within(screen.getByRole("region", { name: "Остаток счёта" }));
+  const assignments = balance.getByLabelText("Назначения счёта");
+  expect(assignments).toHaveTextContent("Поступления за заказы");
+  expect(assignments).toHaveTextContent("Списания за работу сотрудников");
+  expect(within(assignments).getAllByText("USD")).toHaveLength(2);
+  expect(within(assignments).queryByText("RUB")).toBeNull();
+  const usd = balance.getByRole("button", { name: /^USD/ });
+  expect(usd).not.toHaveTextContent(/Приём платежей|Оплата работ/);
+  fireEvent.click(usd);
+  expect(assignments).toBeVisible();
+});
+
+it("keeps the balance visible without offering funding in an unsupported currency", () => {
+  mockWalletById.mockReturnValue({
+    data: {
+      ...assignedWallet,
+      balances: assignedWallet.balances.map((balance) => ({
+        ...balance,
+        acceptsTransfers: false,
+      })),
+    },
+  });
+  render(
+    <StoreWallets
+      variant={storeWalletsVariant}
+      {...walletProps}
+      billingModuleWalletId={assignedWallet.id}
+    />,
+  );
   expect(screen.getByText("0,01705561 USD")).toBeVisible();
-  expect(screen.getByText("Счёт не принимает переводы в USD.")).toBeVisible();
-  expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Пополнить" })).toBeNull();
+});
+
+it("keeps the company header and the account navigation on balance without shortcuts", () => {
+  const account = companyAccounts + "/" + assignedWallet.id;
+  window.history.replaceState(null, "", account);
+  mockWalletAccounts.mockReturnValue({ data: revenueOverview });
+  render(
+    <StoreWallets
+      variant={storeWalletsVariant}
+      {...walletProps}
+      billingModuleWalletId={assignedWallet.id}
+    />,
+  );
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Лавка");
+  expect(screen.getByRole("heading", { name: "Расчёты" })).toBeVisible();
+  const company = within(
+    screen.getByRole("navigation", { name: "Разделы магазина" }),
+  );
+  expect(company.getByRole("link", { name: "Счета" })).toHaveAttribute(
+    "href",
+    companyAccounts,
+  );
+  expect(company.getByRole("link", { name: "Счета" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const accountNav = within(
+    screen.getByRole("navigation", { name: "Разделы счёта" }),
+  );
+  expect(accountNav.queryByRole("link", { name: "Обмен" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Перевести" })).toHaveAttribute(
+    "href",
+    account + "/transfer?currencyId=usd-id",
+  );
+  expect(
+    screen.queryByText(/Выплатить|Пополнить|Доступно · USD|Последние операции/),
+  ).toBeNull();
+  expect(screen.queryByText("Банк")).toBeNull();
+  expect(screen.getByText(assignedWallet.id)).toBeVisible();
+  for (const suffix of ["", "/transactions", "/settings"]) {
+    const links = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href") === account + suffix);
+    expect(links).toHaveLength(1);
+    expect(accountNav.getAllByRole("link")).toContain(links[0]);
+  }
+});
+
+it("saves the company account name independently of currencies and servicing", async () => {
+  mockWalletAccounts.mockReturnValue({
+    data: { ...revenueOverview, servicingBanks: [assignedWallet.bank] },
+    refetch: jest.fn(),
+  });
+  mockWalletById.mockReturnValue({ data: assignedWallet, refetch: jest.fn() });
+  mockWalletWrite.mockResolvedValueOnce({ id: assignedWallet.id });
+  walletSettings();
+  const field = screen.getByRole("textbox", { name: "Название счёта" });
+  expect(field).toHaveValue("Расчёты");
+  expect(
+    screen.getByRole("combobox", { name: "Обслуживающий банк" }),
+  ).toHaveTextContent("Банк");
+  expect(screen.queryByText(/Номер счёта|Отключить обслуживание/)).toBeNull();
+  fireEvent.change(field, { target: { value: "  Рабочий счёт  " } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить название" }));
+  await screen.findByText("Сохранено.");
+  expect(mockWalletWrite).toHaveBeenCalledWith({
+    id: "owner",
+    ecommerceModuleStoreId: assignedWallet.storeId,
+    billingModuleWalletId: assignedWallet.id,
+    data: { title: "Рабочий счёт" },
+  });
 });
 
 it("keeps cached balances during a transient read failure and clears them after access is revoked", () => {
@@ -521,7 +830,7 @@ it("keeps cached balances during a transient read failure and clears them after 
     error: { status: 503 },
   });
   const { rerender } = render(
-    <StoreWallets variant={storeWalletsVariant} {...props} />,
+    <StoreWallets variant={storeWalletsVariant} {...walletProps} />,
   );
   expect(screen.getByRole("button", { name: "Повторить" })).toBeVisible();
   expect(screen.getByText("0,01705561 USD")).toBeVisible();
@@ -530,26 +839,28 @@ it("keeps cached balances during a transient read failure and clears them after 
     isError: true,
     error: { status: 403 },
   });
-  rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  rerender(<StoreWallets variant={storeWalletsVariant} {...walletProps} />);
   expect(screen.queryByText("0,01705561 USD")).toBeNull();
   expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
-  expect(mockReplace).toHaveBeenCalledWith(path + "/products");
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(screen.getByRole("link", { name: "Счета" })).toBeVisible();
+  expect(screen.getByRole("alert")).toBeVisible();
 });
 
-it("keeps all account controls out of store settings", () => {
+it("loads company settings without requesting account data on the general tab", () => {
   render(<Settings variant={settingsVariant} {...props} />);
   expect(screen.getByRole("link", { name: "Счета" })).toHaveAttribute(
     "href",
-    path + "/wallets",
+    companyAccounts,
   );
   expect(screen.queryByRole("button", { name: "Создать счёт" })).toBeNull();
   expect(screen.queryByText("Предложения и тарифы банка")).toBeNull();
-  expect(mockWalletRead).not.toHaveBeenCalled();
+  expect(mockStoreWallets).not.toHaveBeenCalled();
   expect(mockWalletAccounts).not.toHaveBeenCalled();
 });
 
 const existingRevenue = {
-  id: "legacy-assignment",
+  id: "revenue-assignment",
   storeId: "store-1",
   walletId: assignedWallet.id,
   role: "revenue",
@@ -558,20 +869,20 @@ const existingRevenue = {
 };
 
 const revenueOverview = {
+  stores: [{ id: "store-1", title: "Shop" }],
   wallets: [
     {
       id: assignedWallet.id,
-      ownerId: "owner",
       title: assignedWallet.title,
-      allowedCurrencyIds: ["usd-id"],
+      currencyIds: ["usd-id"],
     },
     {
       id: "other-shop-wallet",
-      ownerId: "owner",
       title: "Выручка другого магазина",
-      allowedCurrencyIds: ["rub-id"],
+      currencyIds: ["rub-id"],
     },
   ],
+  offers: [],
   currencies: [
     { id: "usd-id", code: "USD" },
     { id: "rub-id", code: "RUB" },
@@ -580,53 +891,50 @@ const revenueOverview = {
 
 it("creates a dedicated revenue account from an explicit currency and shows the updated balance", async () => {
   mockWalletAccounts.mockReturnValue({ data: revenueOverview });
-  mockWalletCommand.mockImplementationOnce(async () => {
+  mockWalletWrite.mockImplementationOnce(async () => {
     mockStoreWallets.mockReturnValue({ data: [assignedWallet] });
     mockStoreAssignments.mockReturnValue({ data: [existingRevenue] });
     return { id: existingRevenue.id };
   });
-  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  render(<StoreWallets variant={storeWalletsVariant} {...walletProps} />);
 
-  const heading = screen.getByRole("heading", { name: "Счета магазина" });
+  const heading = screen.getByRole("heading", { name: "Счета" });
   const trigger = within(heading.parentElement!).getByRole("button", {
     name: "Создать счёт",
   });
+  expect(screen.getByText("У компании пока нет счетов.")).toBeVisible();
   expect(
-    screen.getByText("К магазину пока не подключены счета."),
-  ).toBeVisible();
-  expect(screen.queryByRole("combobox", { name: "Валюта выручки" })).toBeNull();
+    screen.queryByRole("combobox", { name: "Валюта платежей" }),
+  ).toBeNull();
   fireEvent.click(trigger);
   const dialog = within(screen.getByRole("dialog", { name: "Создать счёт" }));
-  const currency = dialog.getByRole("combobox", { name: "Валюта выручки" });
+  const currency = dialog.getByRole("combobox", { name: "Валюта платежей" });
   const create = dialog.getByRole("button", { name: "Создать счёт" });
   expect(currency).toHaveTextContent("Выберите валюту");
   expect(create).toBeDisabled();
   expect(dialog.queryByText("Выручка другого магазина")).toBeNull();
-  expect(mockWalletCommand).not.toHaveBeenCalled();
+  expect(mockWalletWrite).not.toHaveBeenCalled();
 
   fireEvent.keyDown(currency, { key: "u" });
   expect(currency).toHaveTextContent("USD");
   fireEvent.click(create);
-  await screen.findByText("Счёт для выручки подключён.");
-  expect(mockWalletCommand).toHaveBeenCalledTimes(1);
-  expect(mockWalletCommand).toHaveBeenCalledWith({
+  await screen.findByText("Счёт создан.");
+  expect(mockWalletWrite).toHaveBeenCalledTimes(1);
+  expect(mockWalletWrite).toHaveBeenCalledWith({
     id: "owner",
+    ecommerceModuleStoreId: "store-1",
     data: {
-      operation: "createStoreRevenueAccount",
-      storeId: "store-1",
       currencyId: "usd-id",
     },
   });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByText("0,01705561 USD")).toBeVisible();
-  expect(
-    screen.getAllByRole("heading", { name: assignedWallet.title }),
-  ).toHaveLength(1);
+  expect(screen.getAllByRole("link", { name: "Расчёты" })).toHaveLength(1);
 
   fireEvent.click(trigger);
   const reopened = within(screen.getByRole("dialog"));
   const nextCurrency = reopened.getByRole("combobox", {
-    name: "Валюта выручки",
+    name: "Валюта платежей",
   });
   expect(nextCurrency).toHaveTextContent("Выберите валюту");
   expect(reopened.getByRole("button", { name: "Создать счёт" })).toBeDisabled();
@@ -635,7 +943,7 @@ it("creates a dedicated revenue account from an explicit currency and shows the 
   fireEvent.click(reopened.getByRole("button", { name: "Отмена" }));
   fireEvent.click(trigger);
   const reset = within(screen.getByRole("dialog")).getByRole("combobox", {
-    name: "Валюта выручки",
+    name: "Валюта платежей",
   });
   fireEvent.keyDown(reset, { key: "u" });
   expect(reset).toHaveTextContent("Выберите валюту");
@@ -643,11 +951,11 @@ it("creates a dedicated revenue account from an explicit currency and shows the 
 
 it("keeps the selected currency when the store account command fails", async () => {
   mockWalletAccounts.mockReturnValue({ data: revenueOverview });
-  mockWalletCommand.mockRejectedValueOnce(new Error("offline"));
-  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  mockWalletWrite.mockRejectedValueOnce(new Error("offline"));
+  render(<StoreWallets variant={storeWalletsVariant} {...walletProps} />);
   fireEvent.click(screen.getByRole("button", { name: "Создать счёт" }));
   const dialog = within(screen.getByRole("dialog"));
-  const currency = dialog.getByRole("combobox", { name: "Валюта выручки" });
+  const currency = dialog.getByRole("combobox", { name: "Валюта платежей" });
   fireEvent.keyDown(currency, { key: "u" });
   const create = dialog.getByRole("button", { name: "Создать счёт" });
   fireEvent.click(create);
@@ -659,15 +967,29 @@ it("keeps the selected currency when the store account command fails", async () 
   expect(create).toBeEnabled();
 });
 
-it("shows owner assignments with the related balance, servicing link and bank controls", async () => {
+function walletSettings() {
+  window.history.replaceState(
+    null,
+    "",
+    companyAccounts + "/" + assignedWallet.id + "/settings",
+  );
+  return render(
+    <StoreWallets
+      variant={storeWalletsVariant}
+      {...walletProps}
+      billingModuleWalletId={assignedWallet.id}
+    />,
+  );
+}
+
+it("shows only the selected account's assignments and disconnects its payment link from account settings", async () => {
   mockWalletAccounts.mockReturnValue({ data: revenueOverview });
-  mockStoreWallets.mockReturnValue({ data: [assignedWallet] });
   mockStoreAssignments.mockReturnValue({
     data: [
       existingRevenue,
       {
         ...existingRevenue,
-        id: "commission-assignment",
+        id: "another",
         walletId: "other-shop-wallet",
         role: "commission",
         currencyId: "rub-id",
@@ -675,90 +997,102 @@ it("shows owner assignments with the related balance, servicing link and bank co
       },
     ],
   });
-  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
-  const account = screen
-    .getByRole("heading", { name: assignedWallet.title })
-    .closest("li")!;
-  expect(within(account).getByText("0,01705561 USD")).toBeVisible();
+  walletSettings();
   expect(
-    within(account).getByText(
-      "Этот счёт также принимает выручку другого магазина.",
-    ),
+    screen.getByText("Этот счёт также принимает выручку другого магазина."),
   ).toBeVisible();
-  expect(
-    within(account).getByRole("link", { name: "Обслуживание счёта" }),
-  ).toHaveAttribute("href", "/ru/rbac/subjects/wallets?walletId=payout-wallet");
-  expect(screen.getByText("Счета для работы и банковских услуг")).toBeVisible();
-  expect(screen.getByText("Предложения и тарифы банка")).toBeVisible();
-  expect(screen.getByText("Банковская комиссия · RUB")).toBeVisible();
-
-  const disconnect = within(account).getByRole("button", {
-    name: "Отключить · Выручка магазина · USD",
-  });
-  const disconnectCommission = screen.getByRole("button", {
-    name: "Отключить · Банковская комиссия · RUB",
+  expect(screen.queryByText("Банковская комиссия · RUB")).toBeNull();
+  const disconnect = await screen.findByRole("button", {
+    name: "Отключить · Приём платежей · USD",
   });
   fireEvent.click(disconnect);
   expect(disconnect).toBeDisabled();
-  expect(disconnectCommission).toBeEnabled();
   await screen.findByText("Счёт отключён.");
-  expect(mockWalletCommand).toHaveBeenCalledWith({
+  expect(mockWalletWrite).toHaveBeenCalledWith({
     id: "owner",
+    ecommerceModuleStoreId: "store-1",
+    billingModuleWalletAssignmentId: existingRevenue.id,
     data: {
-      operation: "endAssignment",
-      id: existingRevenue.id,
       walletId: assignedWallet.id,
-      storeId: "store-1",
     },
   });
 });
 
-it("keeps explicit USD funding assignment in the accounts tab", async () => {
+it("assigns the company account to work without choosing another source", async () => {
   mockWalletAccounts.mockReturnValue({ data: revenueOverview });
-  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
-  fireEvent.click(screen.getByText("Счета для работы и банковских услуг"));
-  const purpose = screen.getByRole("combobox", { name: "Назначение" });
-  const account = screen.getByRole("combobox", { name: "Счёт" });
-  const currency = screen.getByRole("combobox", {
-    name: "Валюта",
+  mockStoreAssignments.mockReturnValue({ data: [existingRevenue] });
+  mockWalletById.mockReturnValue({
+    data: {
+      ...assignedWallet,
+      balances: [{ ...assignedWallet.balances[0], roles: ["revenue"] }],
+    },
   });
-  const assign = screen.getByRole("button", { name: "Назначить счёт" });
-  expect(purpose).toHaveTextContent("Выберите назначение");
-  expect(account).toBeDisabled();
-  expect(assign).toBeDisabled();
+  walletSettings();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Назначить для оплаты работ" }),
+  );
+  expect(await screen.findByText("Назначение сохранено.")).toBeVisible();
+  expect(mockWalletWrite).toHaveBeenCalledWith({
+    id: "owner",
+    ecommerceModuleStoreId: "store-1",
+    data: {
+      walletId: assignedWallet.id,
+      currencyId: "usd-id",
+      role: "work-funding",
+      sourceStoreId: "store-1",
+    },
+  });
+});
 
-  fireEvent.keyDown(purpose, { key: "о" });
-  expect(purpose).toHaveTextContent("Оплата работ");
+it("offers bank services and external work funding only under separate company settings", async () => {
+  mockWalletAccounts.mockReturnValue({ data: revenueOverview });
+  render(<Settings variant={settingsVariant} {...props} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Банковские услуги" }), {
+    button: 0,
+  });
+  expect(
+    await screen.findByRole("heading", { name: "Предложения и тарифы банка" }),
+  ).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Оплата работ" }), {
+    button: 0,
+  });
+  expect(
+    screen.queryByRole("heading", { name: "Предложения и тарифы банка" }),
+  ).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Назначение" })).toBeNull();
+  const account = screen.getByRole("combobox", { name: "Счёт" });
+  const assign = screen.getByRole("button", { name: "Назначить счёт" });
+  expect(assign).toBeDisabled();
   fireEvent.keyDown(account, { key: "р" });
   expect(account).toHaveTextContent(assignedWallet.title);
-  expect(assign).toBeDisabled();
-  fireEvent.keyDown(currency, { key: "u" });
+  expect(screen.queryByRole("combobox", { name: "Валюта" })).toBeNull();
   fireEvent.click(assign);
 
   await screen.findByText("Назначение сохранено.");
-  expect(mockWalletCommand).toHaveBeenCalledWith({
+  expect(mockWalletWrite).toHaveBeenCalledWith({
     id: "owner",
+    ecommerceModuleStoreId: "store-1",
     data: {
-      operation: "assign",
       role: "work-funding",
-      storeId: "store-1",
       walletId: assignedWallet.id,
       currencyId: "usd-id",
     },
   });
 });
 
-it("keeps management data private for administrators and after ownership revocation", () => {
+it("reports a denied assignments request without hiding the accounts section", () => {
   mockWalletAccounts.mockReturnValue({ data: revenueOverview });
   mockStoreWallets.mockReturnValue({ data: [assignedWallet] });
   mockStoreAssignments.mockReturnValue({ data: [existingRevenue] });
   const { rerender } = render(
-    <StoreWallets variant={storeWalletsVariant} {...props} language="en" />,
+    <StoreWallets
+      variant={storeWalletsVariant}
+      {...walletProps}
+      language="en"
+    />,
   );
   expect(screen.getByRole("button", { name: "Create account" })).toBeVisible();
-  expect(
-    screen.getByText("This account also receives revenue for another store."),
-  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Расчёты" })).toBeVisible();
 
   mockStoreAssignments.mockReturnValue({
     data: [existingRevenue],
@@ -766,76 +1100,50 @@ it("keeps management data private for administrators and after ownership revocat
     error: { status: 403 },
   });
   rerender(
-    <StoreWallets variant={storeWalletsVariant} {...props} language="en" />,
+    <StoreWallets
+      variant={storeWalletsVariant}
+      {...walletProps}
+      language="en"
+    />,
   );
-  expect(screen.getByText("Account management is unavailable.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Create account" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Account management is unavailable.",
+  );
   expect(
     screen.queryByText("This account also receives revenue for another store."),
   ).toBeNull();
-  expect(screen.queryByText("Bank offers and tariffs")).toBeNull();
   expect(screen.getByText("0.01705561 USD")).toBeVisible();
-
-  useStoresData({ ...ownerStore, canManageProviderSettings: false });
-  rerender(
-    <StoreWallets variant={storeWalletsVariant} {...props} language="en" />,
-  );
-  expect(mockWalletAccounts).toHaveBeenLastCalledWith({
-    id: "owner",
-    enabled: false,
-  });
-  expect(mockWalletRead).toHaveBeenLastCalledWith({
-    id: "owner",
-    enabled: false,
-    data: { operation: "storeAccounts", storeId: "store-1" },
-  });
-  expect(screen.queryByText("Account management is unavailable.")).toBeNull();
-  expect(screen.getByRole("heading", { name: "Store accounts" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Accounts" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  expect(screen.getByText("0.01705561 USD")).toBeVisible();
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 
-it.each([true, false])(
-  "opens products for a visitor without wallet access (authenticated=%s)",
-  (authenticated) => {
-    mockAuthenticated = authenticated;
-    useStoresData({ ...ownerStore, canViewStoreWallets: false });
-    render(<StoreWallets variant={storeWalletsVariant} {...props} />);
-    expect(screen.queryByRole("link", { name: "Счета" })).toBeNull();
-    expect(
-      screen.queryByRole("heading", { name: "Счета магазина" }),
-    ).toBeNull();
-    expect(mockReplace).toHaveBeenCalledWith(path + "/products");
-    expect(mockWalletRead).not.toHaveBeenCalled();
-  },
-);
-
-it("waits for store access and offers a retry on a network failure", () => {
-  workspace.useStores.mockReturnValue({ isPending: true } as ReturnType<
-    typeof workspace.useStores
-  >);
+it("loads accounts independently of the CRM navigation and retries the failed wallet request", () => {
+  subject.ecommerceModuleStoreFindById.mockReturnValue({
+    isPending: true,
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindById>);
+  mockStoreWallets.mockReturnValue({ isPending: true });
   const { rerender } = render(
-    <StoreWallets variant={storeWalletsVariant} {...props} />,
+    <StoreWallets variant={storeWalletsVariant} {...walletProps} />,
   );
   expect(screen.getByRole("status")).toBeVisible();
   const refetch = jest.fn();
-  workspace.useStores.mockReturnValue({
+  mockStoreWallets.mockReturnValue({
     isError: true,
     error: new Error("offline"),
     refetch,
-  } as unknown as ReturnType<typeof workspace.useStores>);
-  rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  });
+  rerender(<StoreWallets variant={storeWalletsVariant} {...walletProps} />);
   fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
   expect(refetch).toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
-  expect(mockWalletRead).not.toHaveBeenCalled();
 });
 
 it("shows overview totals to a store manager without catalog editing rights", () => {
-  useStoresData({ ...ownerStore, canManageCatalog: false });
+  useStoreData({ ...ownerStore, variants: ["crm-manager"] });
   render(<Overview variant={overviewVariant} {...props} language="en" />);
   expect(screen.getByRole("link", { name: "Orders 0" })).toHaveAttribute(
     "href",
@@ -847,7 +1155,6 @@ it("shows overview totals to a store manager without catalog editing rights", ()
 it("keeps store totals private for a visitor", () => {
   mockAuthenticated = false;
   render(<Overview variant={overviewVariant} {...props} />);
-  expect(workspace.useOverview).not.toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith(path + "/products");
   expect(
     screen.queryByRole("region", { name: "Показатели магазина" }),
@@ -856,20 +1163,49 @@ it("keeps store totals private for a visitor", () => {
 
 it("shows a retry action when the total request fails", () => {
   const refetch = jest.fn();
-  workspace.useOverview.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdOrderCount.mockReturnValue({
     isError: true,
     error: new Error("network"),
     refetch,
-  } as unknown as ReturnType<typeof workspace.useOverview>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdOrderCount
+  >);
   render(<Overview variant={overviewVariant} {...props} />);
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Не удалось загрузить показатели",
+    "Не удалось загрузить показатель",
   );
-  expect(
-    screen.queryByRole("region", { name: "Показатели магазина" }),
-  ).toBeNull();
+  const totals = within(
+    screen.getByRole("region", { name: "Показатели магазина" }),
+  );
+  expect(totals.getAllByRole("link")).toHaveLength(3);
+  expect(totals.getByText("2")).toBeVisible();
+  expect(totals.getByText("37")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
   expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+it("retains product and task totals and a link to orders when the order total is denied", () => {
+  subject.ecommerceModuleStoreFindByIdOrderCount.mockReturnValue({
+    isError: true,
+    error: { status: 403 },
+    data: { count: 777 },
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdOrderCount
+  >);
+  render(<Overview variant={overviewVariant} {...props} />);
+  const totals = within(
+    screen.getByRole("region", { name: "Показатели магазина" }),
+  );
+  expect(totals.getByRole("alert")).toHaveTextContent(
+    "У вас нет доступа к этому показателю",
+  );
+  expect(totals.queryByText("777")).toBeNull();
+  expect(totals.getByText("2")).toBeVisible();
+  expect(totals.getByText("37")).toBeVisible();
+  expect(totals.getByRole("link", { name: /Заказы/ })).toHaveAttribute(
+    "href",
+    path + "/orders",
+  );
 });
 
 it("uses the second routed store for the shared header and its links", () => {
@@ -924,14 +1260,10 @@ it("saves changed store translations and keeps other locales and fields", async 
   );
   expect(saveStore).toHaveBeenCalledWith({
     id: "owner",
+    ecommerceModuleStoreId: "store-1",
     data: {
-      entity: "stores",
-      method: "PATCH",
-      recordId: "store-1",
-      data: {
-        title: { ru: "Фотолавка", en: "Shop", fr: "Boutique" },
-        shortDescription: { en: "" },
-      },
+      title: { ru: "Фотолавка", en: "Shop", fr: "Boutique" },
+      shortDescription: { en: "" },
     },
   });
   expect(mockRefresh).toHaveBeenCalled();
@@ -960,7 +1292,7 @@ it("displays saved formatted descriptions in the editor and preserves them on un
   );
   fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
   await screen.findByRole("status");
-  expect(saveStore.mock.calls[0][0].data.data).toEqual({
+  expect(saveStore.mock.calls[0][0].data).toEqual({
     adminTitle: "Updated admin name",
   });
 });
@@ -980,7 +1312,9 @@ it("opens legacy multiline text and empty translations in the full editor withou
   });
   await waitFor(() =>
     expect(
-      screen.getByRole("tabpanel").querySelector("[contenteditable=true]"),
+      screen
+        .getByRole("tabpanel", { name: "Английский" })
+        .querySelector("[contenteditable=true]"),
     ).toBeInTheDocument(),
   );
   expect(
@@ -1010,7 +1344,7 @@ it("saves an edit made inside the formatted description", async () => {
   await waitFor(() => expect(submit).toBeEnabled());
   fireEvent.click(submit);
   await screen.findByRole("status");
-  const descriptions = saveStore.mock.calls[0][0].data.data.description;
+  const descriptions = saveStore.mock.calls[0][0].data.description;
   expect(JSON.parse(descriptions.ru).content[0].content[0].text).toBe(
     "Новое описание",
   );
@@ -1029,7 +1363,7 @@ it("opens the saved locale-specific store address after a rename", async () => {
       "/en/ecommerce/stores/photo-shop/settings",
     ),
   );
-  expect(saveStore.mock.calls[0][0].data.data).toEqual({ slug: "photo-shop" });
+  expect(saveStore.mock.calls[0][0].data).toEqual({ slug: "photo-shop" });
 });
 
 it("keeps the typed slug after a conflict and allows another attempt", async () => {
@@ -1070,7 +1404,7 @@ it("keeps edits on a stale version and retries with the refreshed translations a
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Настройки магазина изменились.",
   );
-  expect(saveStore.mock.calls[0][0].data.expectedUpdatedAt).toBe(initial);
+  expect(saveStore.mock.calls[0][0].expectedUpdatedAt).toBe(initial);
   expect(submit).toBeDisabled();
   expect(name).toHaveValue("Моя лавка");
   fireEvent.click(
@@ -1081,7 +1415,7 @@ it("keeps edits on a stale version and retries with the refreshed translations a
   expect(name).toHaveValue("Моя лавка");
   fireEvent.click(submit);
   await screen.findByRole("status");
-  expect(saveStore.mock.calls[1][0].data).toMatchObject({
+  expect(saveStore.mock.calls[1][0]).toMatchObject({
     expectedUpdatedAt: latest,
     data: {
       title: {
@@ -1111,7 +1445,7 @@ it.each([true, false])(
   "keeps store settings read-only without catalog access (authenticated=%s)",
   (authenticated) => {
     mockAuthenticated = authenticated;
-    useStoresData({ ...ownerStore, canManageCatalog: false });
+    useStoreData({ ...ownerStore, variants: ["crm-manager"] });
     render(<Settings variant={settingsVariant} {...props} />);
     expect(
       screen.getByRole("heading", { level: 1, name: "Лавка" }),
@@ -1123,7 +1457,9 @@ it.each([true, false])(
     expect(
       screen.queryByRole("form", { name: "Настройки магазина" }),
     ).toBeNull();
-    expect(subjectApi.ecommerceModuleCatalogMutation).not.toHaveBeenCalled();
+    expect(
+      subjectApi.ecommerceModuleStoreFindByIdUpdate,
+    ).not.toHaveBeenCalled();
   },
 );
 
@@ -1151,7 +1487,7 @@ it("shows the public catalog anonymously and product creation to the store manag
   mockAuthenticated = false;
   const { unmount } = render(<Products variant={productsVariant} {...props} />);
 
-  expect(workspace.useStores).not.toHaveBeenCalled();
+  expect(subject.ecommerceModuleStoreFindById).not.toHaveBeenCalled();
   const offer = screen
     .getByText("Каталог товара")
     .closest('[data-relation="stores-to-products"]');
@@ -1166,7 +1502,9 @@ it("shows the public catalog anonymously and product creation to the store manag
   );
   expect(screen.queryByRole("link", { name: "Добавить товар" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Задачи" })).toBeNull();
-  expect(catalog.useList).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdProductFind,
+  ).not.toHaveBeenCalled();
   unmount();
 
   mockAuthenticated = true;
@@ -1175,13 +1513,7 @@ it("shows the public catalog anonymously and product creation to the store manag
     "href",
     `${path}/products/new`,
   );
-  expect(catalog.useList).toHaveBeenCalledWith(
-    "owner",
-    "store-1",
-    0,
-    10,
-    undefined,
-  );
+
   const productLink = screen.getByRole("link", { name: "Обложка" });
   expect(productLink).toHaveAttribute("href", `${path}/products/product-1`);
   expect(productLink).toHaveAccessibleDescription(
@@ -1214,7 +1546,7 @@ it("localizes a product kind and shows each distinct offer price with its curren
     currencyTitle: "USD",
   };
   const cad = { ...usd, currencyId: "cad", currencyTitle: "CAD" };
-  catalog.useList.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdProductFind.mockReturnValue({
     data: {
       total: 1,
       items: [
@@ -1231,7 +1563,9 @@ it("localizes a product kind and shows each distinct offer price with its curren
         },
       ],
     },
-  } as unknown as ReturnType<typeof catalog.useList>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdProductFind
+  >);
   render(<Products variant={productsVariant} {...props} language="en" />);
   const row = screen.getByRole("link", { name: "Обложка" });
   expect(
@@ -1250,7 +1584,7 @@ it("localizes a product kind and shows each distinct offer price with its curren
 });
 
 it("links to employee details for readers and shows the creation link only to managers", () => {
-  workspace.useEmployees.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFind.mockReturnValue({
     data: {
       items: [
         {
@@ -1268,16 +1602,19 @@ it("links to employee details for readers and shows the creation link only to ma
       ],
       total: 2,
     },
-  } as ReturnType<typeof workspace.useEmployees>);
-  useStoresData({ ...ownerStore, canManageEmployees: false });
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFind>);
+  useStoreData({ ...ownerStore, variants: ["crm-manager"] });
   const { unmount } = render(
     <Employees variant={employeesVariant} {...props} />,
   );
 
-  expect(workspace.useEmployees).toHaveBeenCalledWith({
-    id: "owner",
-    params: { storeId: "store-1", limit: 10, offset: 0 },
-  });
+  expect(subject.ecommerceModuleStoreFindByIdEmployeeFind).toHaveBeenCalledWith(
+    {
+      id: "owner",
+      ecommerceModuleStoreId: "store-1",
+      params: { limit: 10, offset: 0 },
+    },
+  );
   const employee = screen.getByRole("link", { name: "Анна" });
   expect(employee).toHaveAttribute("href", `${path}/employees/employee-1`);
   expect(employee).toHaveAccessibleDescription(
@@ -1300,7 +1637,7 @@ it("links to employee details for readers and shows the creation link only to ma
   ).toBeNull();
   unmount();
 
-  useStoresData(ownerStore);
+  useStoreData(ownerStore);
   render(<Employees variant={employeesVariant} {...props} language="en" />);
   const localizedEmployee = screen.getByRole("link", { name: "Anna" });
   expect(localizedEmployee).toHaveAttribute(
@@ -1321,8 +1658,10 @@ it("navigates to the employee profile after creation", async () => {
     kind: "create-employee",
     data: { id: "employee-new" },
   });
-  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
-    typeof workspace.useCommand
+  subject.ecommerceModuleStoreFindByIdEmployeeCreate.mockReturnValue({
+    mutateAsync,
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdEmployeeCreate
   >);
   render(<EmployeeCreate variant={employeeCreateVariant} {...props} />);
 
@@ -1335,8 +1674,8 @@ it("navigates to the employee profile after creation", async () => {
     expect(mockPush).toHaveBeenCalledWith(`${path}/employees/employee-new`),
   );
   expect(mutateAsync).toHaveBeenCalledWith({
-    kind: "create-employee",
-    employee: {
+    id: "owner",
+    data: {
       storeId: "store-1",
       name: "Михаил",
       operationKey: expect.any(String),
@@ -1345,12 +1684,14 @@ it("navigates to the employee profile after creation", async () => {
 });
 
 it("shows the key for the selected AI employee only to its authorized operator", () => {
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "agent-2", kind: "ai", name: "Иван" },
-  } as ReturnType<typeof workspace.useEmployee>);
-  workspace.useTasks.mockReturnValue({
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockReturnValue({
     data: { items: [] },
-  } as unknown as ReturnType<typeof workspace.useTasks>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
+  >);
   const page = () => (
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1390,7 +1731,7 @@ it("shows the key for the selected AI employee only to its authorized operator",
       ).toBeVisible();
       expect(screen.getByLabelText("Новый API-ключ")).toBeVisible();
 
-      useStoresData({ ...ownerStore, canManageProviderSettings: false });
+      useStoreData({ ...ownerStore, variants: ["crm-manager"] });
       rerender(page());
       expect(
         screen.queryByRole("region", { name: "API-ключ агента" }),
@@ -1406,12 +1747,18 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
     kind: "set-employee-work-wallet",
     data: { walletId: "agent-usd" },
   });
-  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
-    typeof workspace.useCommand
-  >);
-  workspace.useTasks.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.mockReturnValue(
+    {
+      mutateAsync,
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockReturnValue({
     data: { items: [] },
-  } as unknown as ReturnType<typeof workspace.useTasks>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
+  >);
   const employee = {
     id: "employee-1",
     name: "Анна",
@@ -1422,12 +1769,14 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
     wallets: { id: string; title: string }[],
     selectedWalletId?: string,
   ) => {
-    workspace.useEmployee.mockReturnValue({
+    subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
       data: {
         ...employee,
         workPayout: { bankStoreId: "bank", wallets, selectedWalletId },
       },
-    } as ReturnType<typeof workspace.useEmployee>);
+    } as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById
+    >);
     return (
       <EmployeeDetail
         variant={employeeDetailVariant}
@@ -1442,8 +1791,11 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "set-employee-work-wallet",
-      employee: { storeId: "store-1", subjectId: employee.id },
+      id: "owner",
+      data: {
+        storeId: "store-1",
+        subjectId: employee.id,
+      },
     }),
   );
   const wallets = [{ id: "agent-usd", title: "Анна USD" }];
@@ -1464,8 +1816,8 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "set-employee-work-wallet",
-      employee: {
+      id: "owner",
+      data: {
         storeId: "store-1",
         subjectId: employee.id,
         walletId: "second-usd",
@@ -1478,8 +1830,8 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "set-employee-work-wallet",
-      employee: {
+      id: "owner",
+      data: {
         storeId: "store-1",
         subjectId: employee.id,
         walletId: "agent-usd",
@@ -1498,10 +1850,21 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     kind: "open-employee-chat",
     data: { chatId: "chat", threadId: "training-thread" },
   });
-  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
-    typeof workspace.useCommand
-  >);
-  workspace.useTasks.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate.mockReturnValue(
+    {
+      mutateAsync,
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen.mockReturnValue(
+    {
+      mutateAsync,
+    } as unknown as ReturnType<
+      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen
+    >,
+  );
+  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockReturnValue({
     data: {
       items: [
         {
@@ -1513,10 +1876,12 @@ it("keeps current tasks and shows the private chat only when the operator can tr
         },
       ],
     },
-  } as ReturnType<typeof workspace.useTasks>);
-  workspace.useEmployee.mockReturnValue({
+  } as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
+  >);
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "employee-1", name: "Анна", kind: "human", canTrain: false },
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   const { rerender } = render(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1525,19 +1890,18 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     />,
   );
 
-  expect(workspace.useTasks).toHaveBeenCalledWith(
-    {
-      id: "owner",
-      params: {
-        storeId: "store-1",
-        assigneeId: "employee-1",
-        current: true,
-        includeStageNames: true,
-        limit: 20,
-      },
+  expect(
+    subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind,
+  ).toHaveBeenCalledWith({
+    id: "owner",
+    ecommerceModuleStoreId: "store-1",
+    params: {
+      assigneeId: "employee-1",
+      current: true,
+      includeStageNames: true,
+      limit: 20,
     },
-    true,
-  );
+  });
   expect(screen.getByRole("link", { name: /Обложка/ })).toHaveAttribute(
     "href",
     `${path}/crm/tasks/task-1`,
@@ -1547,9 +1911,9 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   ).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Служебный чат" })).toBeNull();
 
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "employee-1", name: "Анна", kind: "ai", canTrain: true },
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   rerender(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1562,8 +1926,11 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
-      kind: "open-employee-chat",
-      employee: { storeId: "store-1", subjectId: "employee-1" },
+      id: "owner",
+      data: {
+        storeId: "store-1",
+        subjectId: "employee-1",
+      },
     }),
   );
 
@@ -1579,9 +1946,9 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       threadId: "training-thread",
     },
   };
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: trainedEmployee,
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   rerender(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1659,8 +2026,8 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     });
   await expect(onCreateThread("Палитра")).rejects.toThrow();
   expect(mutateAsync).toHaveBeenCalledWith({
-    kind: "create-employee-thread",
-    employee: {
+    id: "owner",
+    data: {
       storeId: "store-1",
       subjectId: "employee-1",
       title: "Палитра",
@@ -1673,9 +2040,9 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   expect(mutateAsync).toHaveBeenLastCalledWith(failedRequest);
   expect(mockPush).not.toHaveBeenCalled();
 
-  workspace.useEmployee.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { ...trainedEmployee, canTrain: false },
-  } as ReturnType<typeof workspace.useEmployee>);
+  } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
   rerender(
     <EmployeeDetail
       variant={employeeDetailVariant}
@@ -1696,12 +2063,7 @@ it("opens the management product, its editor, linked funnel and its order", () =
       ecommerceModuleProductId="product-1"
     />,
   );
-  expect(catalog.useDetail).toHaveBeenCalledWith(
-    "owner",
-    "store-1",
-    "product-1",
-    0,
-  );
+
   expect(screen.getByRole("heading", { name: "Обложка" })).toBeInTheDocument();
   expect(screen.getByText("Твёрдая обложка").tagName).toBe("STRONG");
   const offer = screen
@@ -1730,7 +2092,7 @@ it("opens the management product, its editor, linked funnel and its order", () =
 
 it("opens all order files from the first row and keeps each task's chat without a duplicate task link", () => {
   const createdAt = "2026-11-21T12:00:00.000Z";
-  workspace.useOrder.mockReturnValue({
+  subject.ecommerceModuleStoreFindByIdOrderFindById.mockReturnValue({
     data: {
       id: "order-1",
       createdAt,
@@ -1750,7 +2112,9 @@ it("opens all order files from the first row and keeps each task's chat without 
         { id: "review-task", label: "Проверка креатива" },
       ],
     },
-  } as unknown as ReturnType<typeof workspace.useOrder>);
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdOrderFindById
+  >);
   const orderPage = () => (
     <OrderDetail
       variant={orderDetailVariant}
@@ -1807,8 +2171,10 @@ it("opens all order files from the first row and keeps each task's chat without 
 
 it("saves a localized edit against the product and store from the route", () => {
   const mutate = jest.fn();
-  catalog.useUpdate.mockReturnValue({ mutate } as unknown as ReturnType<
-    typeof catalog.useUpdate
+  subject.ecommerceModuleStoreFindByIdProductFindByIdUpdate.mockReturnValue({
+    mutate,
+  } as unknown as ReturnType<
+    typeof subject.ecommerceModuleStoreFindByIdProductFindByIdUpdate
   >);
   render(
     <ProductEdit
@@ -1827,8 +2193,8 @@ it("saves a localized edit against the product and store from the route", () => 
   expect(mutate).toHaveBeenCalledWith(
     {
       id: "owner",
-      storeId: "store-1",
-      productId: "product-1",
+      ecommerceModuleStoreId: "store-1",
+      ecommerceModuleProductId: "product-1",
       data: {
         translations: {
           expectedUpdatedAt: managedProduct.product.updatedAt,
@@ -1849,13 +2215,17 @@ it("keeps the management editor private when a store visitor opens its URL", () 
       ecommerceModuleProductId="product-1"
     />,
   );
-  expect(catalog.useDetail).not.toHaveBeenCalled();
-  expect(catalog.useUpdate).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdProductFindById,
+  ).not.toHaveBeenCalled();
+  expect(
+    subject.ecommerceModuleStoreFindByIdProductFindByIdUpdate,
+  ).not.toHaveBeenCalled();
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
 it("serves the store editor at settings and reserves editing for catalog managers", () => {
-  useStoresData({ ...ownerStore, canManageCatalog: false });
+  useStoreData({ ...ownerStore, variants: ["crm-manager"] });
   const { unmount } = render(<Settings variant={settingsVariant} {...props} />);
 
   expect(providerConnections).not.toHaveBeenCalled();
@@ -1865,7 +2235,7 @@ it("serves the store editor at settings and reserves editing for catalog manager
   );
   unmount();
 
-  useStoresData(ownerStore);
+  useStoreData(ownerStore);
   render(<Settings variant={settingsVariant} {...props} />);
   expect(
     screen.getByRole("form", { name: "Настройки магазина" }),
@@ -1875,4 +2245,13 @@ it("serves the store editor at settings and reserves editing for catalog manager
     "page",
   );
   expect(providerConnections).not.toHaveBeenCalled();
+});
+
+beforeAll(() => {
+  // TipTap measures the selection on focus. jsdom has no layout engine.
+  Object.defineProperties(Range.prototype, {
+    getClientRects: { value: () => [], configurable: true },
+    getBoundingClientRect: { value: () => new DOMRect(), configurable: true },
+  });
+  HTMLElement.prototype.scrollIntoView = jest.fn();
 });

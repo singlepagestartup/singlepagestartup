@@ -1,0 +1,1 @@
+ALTER TABLE "sp_widget" ADD COLUMN "deleted_at" timestamp (3) with time zone;

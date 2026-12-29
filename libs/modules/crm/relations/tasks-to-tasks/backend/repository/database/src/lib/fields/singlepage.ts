@@ -20,4 +20,5 @@ export const fields = {
     .uuid("related_task_id")
     .notNull()
     .references(() => Task.id, { onDelete: "cascade" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

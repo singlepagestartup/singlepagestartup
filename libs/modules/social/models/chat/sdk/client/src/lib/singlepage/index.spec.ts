@@ -36,12 +36,12 @@ describe("Given: a signed-in browser reads chat messages", () => {
    * BDD Scenario: the message read sends the session header.
    *
    * Given: the session cookie holds a JWT and the caller adds its own header.
-   * When: messageFind sends its request.
+   * When: findByIdMessageFind sends its request.
    * Then: the request carries Authorization: Bearer <jwt> and the caller
    *       header.
    */
-  it("sends the session header with messageFind", async () => {
-    await api.messageFind({
+  it("sends the session header with findByIdMessageFind", async () => {
+    await api.findByIdMessageFind({
       id: "chat-id",
       options: { headers: { "X-Request-Id": "request-1" } },
     });

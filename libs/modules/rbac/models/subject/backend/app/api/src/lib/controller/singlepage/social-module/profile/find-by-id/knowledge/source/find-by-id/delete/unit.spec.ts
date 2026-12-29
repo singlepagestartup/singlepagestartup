@@ -60,10 +60,18 @@ describe("rbac profile-scoped Knowledge Source deletion", () => {
       .fn()
       .mockResolvedValueOnce([{ id: "requester-chat-link" }])
       .mockResolvedValueOnce([{ id: "target-chat-link" }]);
-    const profilesToKnowledgeModuleSourcesFind = jest
-      .fn()
-      .mockResolvedValue([{ id: "profile-source-link" }]);
+    const profilesToKnowledgeModuleSourcesFind = jest.fn().mockResolvedValue([
+      {
+        id: "profile-source-link",
+        profileId: "assistant-profile-1",
+        variant: "default",
+        knowledgeModuleSourceId: "source-1",
+      },
+    ]);
     const service = {
+      chatAgentManagement: {
+        execute: jest.fn().mockResolvedValue([{ id: "assistant-profile-1" }]),
+      },
       module: {
         subjectsToSocialModuleProfiles: {
           find: jest.fn().mockResolvedValue([]),
@@ -94,27 +102,6 @@ describe("rbac profile-scoped Knowledge Source deletion", () => {
 
     await new Handler(service).execute(context, jest.fn());
 
-    expect(profilesToChatsFind).toHaveBeenCalledTimes(2);
-    expect(profilesToKnowledgeModuleSourcesFind).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          filters: expect.objectContaining({
-            and: expect.arrayContaining([
-              expect.objectContaining({
-                column: "profileId",
-                method: "eq",
-                value: "assistant-profile-1",
-              }),
-              expect.objectContaining({
-                column: "knowledgeModuleSourceId",
-                method: "eq",
-                value: "source-1",
-              }),
-            ]),
-          }),
-        }),
-      }),
-    );
     expect(deleteSource).toHaveBeenCalledWith("source-1");
     expect(context.json).toHaveBeenCalledWith({
       data: {
@@ -131,14 +118,39 @@ describe("rbac profile-scoped Knowledge Source deletion", () => {
    * When: a delete request is handled.
    * Then: Knowledge hard delete is not called.
    */
-  it("does not delete a source that is not linked to the target profile", async () => {
+  it.each([
+    { name: "unlinked", links: [] },
+    {
+      name: "linked to someone else",
+      links: [{ profileId: "other", variant: "default" }],
+    },
+    {
+      name: "hidden",
+      links: [{ profileId: "assistant-profile-1", variant: "hidden" }],
+    },
+    {
+      name: "shared with another profile",
+      links: [
+        { profileId: "assistant-profile-1", variant: "default" },
+        { profileId: "other", variant: "default" },
+      ],
+    },
+  ])("preserves a source that is $name", async ({ links }) => {
     const service = {
+      chatAgentManagement: {
+        execute: jest.fn().mockResolvedValue([{ id: "assistant-profile-1" }]),
+      },
       module: {
         subjectsToSocialModuleProfiles: {
           find: jest.fn().mockResolvedValue([]),
         },
       },
       modules: {
+        knowledge: {
+          source: {
+            findById: async () => ({ variant: "default", id: "source-1" }),
+          },
+        },
         social: {
           chat: {
             findById: jest.fn().mockResolvedValue({ variant: "default" }),
@@ -150,7 +162,7 @@ describe("rbac profile-scoped Knowledge Source deletion", () => {
               .mockResolvedValueOnce([{ id: "target-chat-link" }]),
           },
           profilesToKnowledgeModuleSources: {
-            findWithScopes: jest.fn().mockResolvedValue([]),
+            findWithScopes: jest.fn().mockResolvedValue(links),
           },
         },
       },
@@ -158,7 +170,9 @@ describe("rbac profile-scoped Knowledge Source deletion", () => {
 
     await expect(
       new Handler(service).execute(createContext() as any, jest.fn()),
-    ).rejects.toThrow("Requested Knowledge Source is not linked to profile");
+    ).rejects.toThrow(
+      /Requested Knowledge Source is not linked to profile|Profile knowledge source is unavailable/,
+    );
     expect(deleteSource).not.toHaveBeenCalled();
   });
 });

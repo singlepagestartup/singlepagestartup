@@ -11,7 +11,8 @@ export const modelRecordCountTool = defineTool(
   "model-record-count",
   {
     title: "Count SinglePageStartup model records",
-    description: "Count records for one model with optional filters.",
+    description:
+      "Count records for one model with optional filters. Set deleted to only for deleted records.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

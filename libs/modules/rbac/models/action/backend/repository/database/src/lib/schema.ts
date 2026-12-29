@@ -4,7 +4,6 @@ import { fields } from "./fields";
 
 export const moduleName = "rc";
 export const table = "action";
-export const operationVariant = "operation";
 
 const pgTable = pgCore.pgTableCreator((name) => `${moduleName}_${name}`);
 

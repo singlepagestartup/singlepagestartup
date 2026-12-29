@@ -1,0 +1,10 @@
+{
+  "id": "fa4ec75b-1ceb-436c-afa3-b6ce29ede3e7",
+  "createdAt": "2026-12-15T11:53:34.389Z",
+  "updatedAt": "2026-12-15T11:53:34.389Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/website-builder/widgets-to-logotypes/028e2f99-bb6f-4c5e-8e4d-43be4377c340",
+  "deletedAt": null
+}

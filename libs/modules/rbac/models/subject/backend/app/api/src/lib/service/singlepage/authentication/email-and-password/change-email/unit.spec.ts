@@ -118,8 +118,21 @@ function example(email = "old@example.com") {
       action: actions,
       subjectsToIdentities: {
         find: jest.fn(async ({ params }: any) =>
-          params.filters.and[0].value === "owner"
-            ? [{ identityId: "identity" }]
+          params.filters.and.every(
+            ({ column, value }: { column: string; value: string }) =>
+              ({
+                subjectId: "owner",
+                identityId: "identity",
+                variant: "default",
+              })[column] === value,
+          )
+            ? [
+                {
+                  subjectId: "owner",
+                  identityId: "identity",
+                  variant: "default",
+                },
+              ]
             : [],
         ),
       },

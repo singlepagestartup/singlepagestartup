@@ -65,49 +65,36 @@ export function Component(props: IContentProps) {
                             language={props.language}
                             key={articleToEcommerceModuleProduct.id}
                             isServer={props.isServer}
-                            variant="find"
-                            apiProps={{
-                              params: {
-                                filters: {
-                                  and: [
-                                    {
-                                      column: "id",
-                                      method: "eq",
-                                      value:
-                                        articleToEcommerceModuleProduct.ecommerceModuleProductId,
-                                    },
-                                  ],
-                                },
-                              },
-                            }}
+                            variant="find-by-id"
+                            id={
+                              articleToEcommerceModuleProduct.ecommerceModuleProductId
+                            }
                           >
-                            {({ data: products }) => {
-                              return products?.map((product, index) => {
-                                return (
-                                  <div
-                                    key={product.id}
-                                    data-module="blog"
-                                    data-relation="articles-to-ecommerce-module-products"
-                                    data-id={articleToEcommerceModuleProduct.id}
-                                    data-variant={
-                                      articleToEcommerceModuleProduct.variant
-                                    }
-                                  >
-                                    {props.renderProduct ? (
-                                      props.renderProduct({ data: product })
-                                    ) : (
-                                      <EcommerceModuleProduct
-                                        isServer={props.isServer}
-                                        variant="default"
-                                        dataSource="props"
-                                        data={product}
-                                        language={props.language}
-                                      />
-                                    )}
-                                  </div>
-                                );
-                              });
-                            }}
+                            {({ data: product }) =>
+                              product ? (
+                                <div
+                                  key={product.id}
+                                  data-module="blog"
+                                  data-relation="articles-to-ecommerce-module-products"
+                                  data-id={articleToEcommerceModuleProduct.id}
+                                  data-variant={
+                                    articleToEcommerceModuleProduct.variant
+                                  }
+                                >
+                                  {props.renderProduct ? (
+                                    props.renderProduct({ data: product })
+                                  ) : (
+                                    <EcommerceModuleProduct
+                                      isServer={props.isServer}
+                                      variant="default"
+                                      dataSource="props"
+                                      data={product}
+                                      language={props.language}
+                                    />
+                                  )}
+                                </div>
+                              ) : null
+                            }
                           </EcommerceModuleProduct>
                         );
                       },

@@ -1,102 +1,60 @@
-import { type IComponentProps, type IRecord } from "./interface";
-import { memo } from "react";
+import { RecordTable } from "../../../../shared/record-table";
+import { Component as Card } from "../admin-v2-card";
+import type { IComponentProps } from "./interface";
 import fixture from "./data.json";
 
-function FieldValue({
-  field,
-  value,
-}: {
-  field: { key: string; target?: { module: string; entity: string } };
-  value: unknown;
-}) {
-  if (!field.target || !value) return <>{valueLabel(value)}</>;
-  const story = `modules-${field.target.module}-models-${field.target.entity}-singlepage-admin-v2-card--default`;
-  return (
-    <a
-      href={`/?path=/story/${story}&args=id:${encodeURIComponent(String(value))}`}
-      target="_top"
-      className="underline underline-offset-4"
-    >
-      {field.target.module}.{field.target.entity} · {valueLabel(value)}
-    </a>
-  );
-}
-function valueLabel(value: unknown): string {
-  return value == null
-    ? "—"
-    : typeof value === "object"
-      ? JSON.stringify(value)
-      : String(value);
-}
+const rows = fixture.records.map((record) => ({
+  id: record.id,
+  adminTitle: record.adminTitle,
+  updatedAt: record.updatedAt,
+  slug: record.slug,
+  details: <Card data={record} />,
+}));
+
+const article = fixture.records[0];
+const placementRows = [
+  {
+    id: "009d6269-eed0-40bd-99b5-fb2e77274d73",
+    adminTitle: "Блок с примерами",
+    slug: "content-protected-rich",
+    updatedAt: article.updatedAt,
+    details: (
+      <p className="mt-4 text-sm">
+        Виджет снят со статьи «{article.adminTitle}». Он остаётся в других
+        статьях.
+      </p>
+    ),
+  },
+];
 
 export function Component({
   variant = "admin-v2-table",
-  empty = false,
+  placements = false,
+  ...controls
 }: IComponentProps) {
-  const records = empty ? [] : fixture.records;
   return (
     <section
-      className="min-w-0 p-5 sm:p-6"
+      className="mx-auto min-w-0 max-w-6xl px-3 py-6 sm:px-6"
       data-module="blog"
       data-model="article"
       data-variant={variant}
+      data-id={placements ? article.id : undefined}
     >
-      <p className="text-xs text-muted-foreground">
-        {fixture.schema.module} / {fixture.schema.entityType} /{" "}
-        {fixture.schema.entity}
+      <p className="mb-2 text-xs text-muted-foreground">
+        {fixture.schema.module} / {fixture.schema.entity}
+        {placements && <> / {article.adminTitle}</>}
       </p>
-      <h2 className="mt-2 text-xl font-semibold">{fixture.schema.entity}</h2>
-      <div className="mt-5 max-w-full overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full text-left">
-          <thead className="bg-muted">
-            <tr>
-              {fields.map((field) => (
-                <th
-                  scope="col"
-                  key={field.key}
-                  className="px-4 py-3 text-xs font-semibold text-muted-foreground"
-                >
-                  {field.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {records.map((record) => (
-              <Row key={record.id} record={record} />
-            ))}
-          </tbody>
-        </table>
-        {!records.length && (
-          <p role="status" className="p-5">
-            No records to display.
-          </p>
-        )}
-      </div>
+      <RecordTable
+        key={JSON.stringify([placements, controls])}
+        module="blog"
+        model="article"
+        records={placements ? placementRows : rows}
+        relation={
+          placements ? "articles-to-website-builder-module-widgets" : undefined
+        }
+        title={placements ? "Размещения в статье" : "Статьи"}
+        {...controls}
+      />
     </section>
   );
 }
-const fields = fixture.schema.fields;
-const Row = memo(function Row({ record }: { record: IRecord }) {
-  return (
-    <tr
-      className="border-t border-border"
-      data-module="blog"
-      data-model="article"
-      data-id={record.id}
-      data-variant="admin-v2-table"
-    >
-      {fields.map((field) => (
-        <td
-          key={field.key}
-          className="max-w-xs px-4 py-3 align-top text-sm [overflow-wrap:anywhere]"
-        >
-          <FieldValue
-            field={field}
-            value={record[field.key as keyof IRecord]}
-          />
-        </td>
-      ))}
-    </tr>
-  );
-});

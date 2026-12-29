@@ -81,23 +81,11 @@ export function Component(props: IContentProps) {
                           <EcommerceModuleProduct
                             language={props.language}
                             isServer={props.isServer}
-                            variant="find"
-                            apiProps={{
-                              params: {
-                                filters: {
-                                  and: [
-                                    {
-                                      column: "id",
-                                      method: "eq",
-                                      value: link.productId,
-                                    },
-                                  ],
-                                },
-                              },
-                            }}
+                            variant="find-by-id"
+                            id={link.productId}
                           >
-                            {({ data: products }) =>
-                              products?.map((product) => (
+                            {({ data: product }) =>
+                              product ? (
                                 <StoresToProducts
                                   language={props.language}
                                   key={product.id}
@@ -131,23 +119,11 @@ export function Component(props: IContentProps) {
                                           <EcommerceModuleStore
                                             language={props.language}
                                             isServer={props.isServer}
-                                            variant="find"
-                                            apiProps={{
-                                              params: {
-                                                filters: {
-                                                  and: [
-                                                    {
-                                                      column: "id",
-                                                      method: "eq",
-                                                      value: storeLink.storeId,
-                                                    },
-                                                  ],
-                                                },
-                                              },
-                                            }}
+                                            variant="find-by-id"
+                                            id={storeLink.storeId}
                                           >
-                                            {({ data: stores }) =>
-                                              stores?.map((store) => (
+                                            {({ data: store }) =>
+                                              store ? (
                                                 <Subject
                                                   key={store.id}
                                                   isServer={false}
@@ -158,7 +134,7 @@ export function Component(props: IContentProps) {
                                                   ecommerceModuleStore={store}
                                                   language={props.language}
                                                 />
-                                              ))
+                                              ) : null
                                             }
                                           </EcommerceModuleStore>
                                         </div>
@@ -173,7 +149,7 @@ export function Component(props: IContentProps) {
                                     )
                                   }
                                 </StoresToProducts>
-                              ))
+                              ) : null
                             }
                           </EcommerceModuleProduct>
                         </div>

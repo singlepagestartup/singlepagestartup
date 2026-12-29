@@ -1,7 +1,4 @@
-import {
-  BylineSkeleton as SocialModuleProfileBylineSkeleton,
-  Component as SocialModuleProfile,
-} from "@sps/social/models/profile/frontend/component";
+import { BylineSkeleton as SocialModuleProfileBylineSkeleton } from "@sps/social/models/profile/frontend/component";
 import { Component as SocialModuleProfilesToBlogModuleArticles } from "@sps/social/relations/profiles-to-blog-module-articles/frontend/component";
 import { Component as Page } from "@sps/host/models/page/frontend/component";
 import type { IExternalWidgetProps } from "../interface";
@@ -20,23 +17,11 @@ export function Component(props: IExternalWidgetProps) {
         <BlogModuleWidget
           language={props.language}
           isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "eq",
-                    value: props.data.externalWidgetId,
-                  },
-                ],
-              },
-            },
-          }}
+          variant="find-by-id"
+          id={props.data.externalWidgetId}
         >
-          {({ data }) =>
-            data?.map((entity) => (
+          {({ data: entity }) =>
+            entity ? (
               <ClientComposition key={entity.id} language={props.language}>
                 <BlogModuleWidget
                   isServer={props.isServer}
@@ -94,59 +79,13 @@ export function Component(props: IExternalWidgetProps) {
                       }
                     </SocialModuleProfilesToBlogModuleArticles>
                   )}
-                  renderAuthorCard={({ data }) => (
-                    <SocialModuleProfilesToBlogModuleArticles
-                      language={props.language}
-                      isServer={props.isServer}
-                      variant="find"
-                      skeleton={<SocialModuleProfileBylineSkeleton size="sm" />}
-                      apiProps={{
-                        params: {
-                          filters: {
-                            and: [
-                              {
-                                column: "blogModuleArticleId",
-                                method: "eq",
-                                value: data.id,
-                              },
-                            ],
-                          },
-                          orderBy: {
-                            and: [{ column: "orderIndex", method: "asc" }],
-                          },
-                        },
-                      }}
-                    >
-                      {({ data: links }) =>
-                        links?.length ? (
-                          <div className="space-y-4">
-                            {links.map((link) => (
-                              <SocialModuleProfilesToBlogModuleArticles
-                                key={link.id}
-                                isServer={props.isServer}
-                                variant="author-default"
-                                dataSource="props"
-                                data={link}
-                                language={props.language}
-                              >
-                                <SocialModuleProfile
-                                  isServer={props.isServer}
-                                  variant="author-card-default"
-                                  profileId={link.profileId}
-                                  language={props.language}
-                                />
-                              </SocialModuleProfilesToBlogModuleArticles>
-                            ))}
-                          </div>
-                        ) : null
-                      }
-                    </SocialModuleProfilesToBlogModuleArticles>
-                  )}
-                  renderContent={({ data }) => (
+                  renderContent={({ data, orderIndex, inlineIndices }) => (
                     <RbacModuleSubject
                       isServer={props.isServer}
                       variant="me-blog-module-article-private-content-default"
                       blogModuleArticle={data}
+                      orderIndex={orderIndex}
+                      inlineIndices={inlineIndices}
                       language={props.language}
                     />
                   )}
@@ -160,7 +99,7 @@ export function Component(props: IExternalWidgetProps) {
                   )}
                 />
               </ClientComposition>
-            ))
+            ) : null
           }
         </BlogModuleWidget>
       )}

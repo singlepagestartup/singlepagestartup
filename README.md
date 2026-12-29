@@ -43,7 +43,7 @@ in `*.example` files. `up.sh` and ENV creation leave client connections alone.
 
 Configure your project's `MCP_SERVICE_NAME` and `DOMAIN` in
 `tools/deployer/.env`; `MCP_SERVICE_SUBDOMAIN` defaults to `mcp`. Then generate
-a local connection explicitly for the chosen client with Bun 1.4.4:
+a local connection explicitly for the chosen client with Bun 1.5.0:
 
 ```bash
 npm run mcp:clients:generate -- --client codex
@@ -306,6 +306,30 @@ keep `@injectFromBase()` when the subclass inherits its injected constructor.
 - Implements `IController` from `@sps/shared-backend-api`
 - Located under `backend/app/api/src/lib/controller/`
 
+#### Management by relationship, reading by audience
+
+**Управление по принадлежности, чтение по аудитории.** Keep published records
+on the owning model and relation SDKs so guests can reuse cached responses.
+Global RBAC Permissions govern each read. A subscription can unlock specific
+records. A Subject action follows stored relationships to determine who can
+edit a record or participate in a private conversation. See the
+[decision table](.agents/contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience),
+[paid service example](libs/modules/rbac/README.md#paid-service-example) and
+[review checklist](.agents/workflows/engineering/review_pr.md#management-by-relationship-reading-by-audience).
+
+#### One action, one route, one Permission
+
+For user actions with separate access rules, expose each action through
+RBAC Subject with its own method and path, Permission and SDK method.
+Put the parent and child in the URL. The global permission check cannot
+distinguish two commands sent in the body of the same POST. Compose small
+middleware checks for the session, access to the parent and the child's
+membership in it. A project must be able to override one check or operation
+in Startup and keep inheriting the rest.
+
+See the [backend rule and migration checks](.agents/contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+and the [Subject chat example](libs/modules/rbac/models/subject/README.md#authorization-layering).
+
 #### App Layer
 
 - Extends `DefaultApp` from `@sps/shared-backend-api`
@@ -467,24 +491,59 @@ WebSocket path reconciles other subscribed clients and derived changes.
 
 ### Standard Operations
 
-| Operation                  | Description                                                                 |
-| -------------------------- | --------------------------------------------------------------------------- |
-| GET /model                 | Fetch a list of entities (FindHandler)                                      |
-| GET /model/count           | Count entities (CountHandler)                                               |
-| GET /model/:id             | Fetch an entity by ID (FindByIdHandler)                                     |
-| POST /model                | Create a new entity (CreateHandler)                                         |
-| PATCH /model/:id           | Update an entity by ID (UpdateHandler)                                      |
-| DELETE /model/:id          | Delete an entity by ID (DeleteHandler)                                      |
-| GET /model/dump            | Dump data of the model (DumpHandler); requires the X-RBAC-SECRET-KEY header |
-| POST /model/find-or-create | Find or create an entity (FindOrCreateHandler)                              |
-| POST /model/bulk           | Bulk create entities (BulkCreateHandler)                                    |
-| PATCH /model/bulk          | Bulk update entities (BulkUpdateHandler)                                    |
+| Operation                     | Description                                                               |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| GET /model                    | Fetch a list of entities (FindHandler)                                    |
+| GET /model/count              | Count entities (CountHandler)                                             |
+| GET /model/:id                | Fetch an entity by ID (FindByIdHandler)                                   |
+| POST /model                   | Create a new entity (CreateHandler)                                       |
+| PATCH /model/:id              | Update an entity by ID (UpdateHandler)                                    |
+| DELETE /model/:id             | Hide a record and keep its ID, variant and deletion time                  |
+| DELETE /model/cascade/:id     | Hide the record and its configured descendants with a separate grant      |
+| GET /model/trash              | List deleted records visible to the caller                                |
+| GET /model/trash/count        | Count the same records before pagination                                  |
+| GET /model/trash/:id          | Inspect one deleted record                                                |
+| POST /model/trash/:id/restore | Restore the deleted version identified by `deletedAt`                     |
+| DELETE /model/trash/:id       | Permanently remove that version on this installation with `confirm: true` |
+| POST /model/find-or-create    | Find or create an entity (FindOrCreateHandler)                            |
+| POST /model/bulk              | Bulk create entities (BulkCreateHandler)                                  |
+| PATCH /model/bulk             | Bulk update entities (BulkUpdateHandler)                                  |
+
+### Deleted records
+
+The shared `DatabaseRepository` excludes deleted rows before filtering,
+ordering, pagination and counting. A link drops out of normal queries while
+either endpoint is hidden. Restoring an endpoint makes its active links
+visible again. A link deleted separately needs its own restore.
+
+Both admin versions delete a single record. For a configured resource,
+`api.delete({ id, cascade: true })` selects the separate cascade route.
+The article editor requests a cascade through Subject after confirming the
+author's choice. Every configured relation includes all variants and the right
+endpoint, even if another parent uses it. Restoring the article restores the
+records archived in that operation.
+See [cascade configuration](libs/shared/backend/api/README.md#cascade-deletion).
+
+In Admin V2, open **Deleted** to restore a row or confirm permanent removal.
+The SDK accepts `params: { deleted: "only" }` on `find`, `count` and `findById`.
+The SDK sends those calls to the corresponding `/trash` routes. Ordinary HTTP
+reads reject `?deleted=only`. Assign the [trash permissions](libs/modules/rbac/models/permission/README.md)
+to the roles that need them. Restore and permanent removal each require
+a separate grant and read access to the archived record.
+
+Send the row's exact ISO timestamp in the JSON body of both operations.
+For example, use `{"deletedAt":"2026-01-10T12:15:00.000Z","confirm":true}` for
+destroy. Omit `confirm` for restore. On conflict, refresh the list and review
+the current version before trying again. An ordinary PATCH cannot change
+`deletedAt`. See [transferring deletions](tools/runtime/README.md#transferring-deletions)
+before removing data permanently.
 
 ### Middlewares
 
 | Middleware             | Purpose                                              |
 | ---------------------- | ---------------------------------------------------- |
 | RequestIdMiddleware    | Generates unique ID for each request                 |
+| IsAuthorizedMiddleware | Resolves HTTP permissions by method and path         |
 | ObserverMiddleware     | Runs configured pipelines after successful mutations |
 | ParseQueryMiddleware   | Parses complex query parameters                      |
 | ActionLoggerMiddleware | Records selected successful Subject actions          |
@@ -550,8 +609,8 @@ If no specific pattern is matched, the error will be classified as a generic Int
 ### Prerequisites
 
 - Node.js 24.15 or later in the 24.x line, with npm 11 or 12
-- Bun 1.4.4
-- Docker and Docker Compose
+- Bun 1.5.0
+- Docker with the Compose plugin and support for `docker compose up --wait`
 - Bash for the installation scripts
 
 ### 1. Installing Dependencies
@@ -583,10 +642,25 @@ before the first run. Existing files take precedence.
 ./up.sh
 ```
 
-With a configured pair, this command also runs `api:db:seed` and
-[ensures administrator access](apps/api/README.md#creating-an-administrator).
-With both fields empty it stops after migrations. To load initial data
-without an administrator, run `npx nx run api:db:seed` separately.
+Setup waits for PostgreSQL and Redis and verifies the PostgreSQL application
+login before migration. With both administrator fields empty, use
+`RUN_SEED=true ./up.sh` for the first start in Codex Cloud or locally. This
+imports the repository data without creating an account. For later starts
+use `./up.sh` to run migrations only. With a configured pair, either command
+runs the seed once and [ensures administrator access](apps/api/README.md#creating-an-administrator).
+
+Fresh configurations use Docker volumes `pgdata` and `redisdata`, including
+on rootless Docker. Existing environments without a storage setting still use
+`apps/db/db_data` and `apps/redis/redis_data`. The generator preserves those
+directories if it finds them. To reuse existing volumes set
+`POSTGRES_DATA_SOURCE` in `apps/db/.env` and `REDIS_DATA_SOURCE` in
+`apps/redis/.env` to the corresponding source. Keep the Compose project name.
+Back up and transfer existing data before changing storage. A new volume
+starts empty. The PostgreSQL initialization script stays mounted read-only.
+
+Adminer is optional. Run `(cd apps/db && docker compose --profile adminer up -d)`
+only when its configured port is available. The default start leaves port
+8080 free for the Cloud environment.
 
 ### 4. Check the configured account
 
@@ -701,7 +775,7 @@ scenarios and report the results, including any that could not run.
 
 ### First administrator on a fresh installation
 
-With both administrator fields empty, run `./up.sh` and `npx nx run api:db:seed`. Run
+With both administrator fields empty, run `RUN_SEED=true ./up.sh`. Run
 `npm run test:framework:first-admin` **before** creating any accounts or
 opening Host. The [BDD scenario](tools/testing/first-administrator.test.ts)
 requires the local PostgreSQL and Redis configuration in `apps/api/.env`.
@@ -738,7 +812,10 @@ test. Set `SPS_HEADED=1` to watch Chromium.
 - `npm run test:browser:administration` checks guest and member restrictions,
   administrator sign-in and logout, links from the original dashboard to
   billing records, mobile and desktop navigation, and model and widget
-  selection in Admin V2. It also checks Store grants, Order attachments,
+  selection in Admin V2. An administrator discards a draft, creates a Product
+  without a short description, edits it, deletes it, restores it and finally
+  removes it permanently. A guest checks access to the same Product by ID.
+  The suite also checks Store grants, Order attachments,
   protected receipts and navigation between related records. Each case
   uses its own temporary administrator. See the [required data and Startup
   steps](tools/testing/authentication/README.md#администрирование).
@@ -752,6 +829,14 @@ test. Set `SPS_HEADED=1` to watch Chromium.
   `npm run test:browser:consultant:live` sends two billable text questions through
   the test provider, checks the price and the follow-up answer, and keeps the
   conversation and settlement records.
+- `npm run test:browser:store-currency` checks how a merchant's RUB and EUR
+  prices appear to a buyer on the product page. It covers a currency change
+  in an open tab, a reload, a two-item total and removal of the buyer's
+  selected currency. The test removes its temporary store and product.
+- `npm run test:browser:employee-dialogue:live` checks a store owner's direct
+  conversations with an employee and a second user's metered order with that
+  employee. It uses billable model calls and keeps the test store and receipts.
+  See [the two-profile scenario](tools/testing/authentication/README.md#личная-переписка-и-бессрочная-услуга).
 - `npm run test:browser:store-service:live` follows an administrator publishing
   a service and funding its store, then a different buyer ordering an answer
   for 5 RUB. The employee reads the public SPS module directory via a local
@@ -796,6 +881,11 @@ temporary buyer with two RUB wallets and an administrator with a test email
 address. Chromium adds a random amount to the cart, pays with Dummy and
 checks the order, the credit, the transaction history and the untouched wallet.
 The test removes its accounts and purchase records during teardown.
+
+If the same offer also has a public price of 0.01 USD, run
+`DEPOSIT_TEST_CURRENCY=USD bash tools/testing/wallet-deposit.sh`. The shopper
+switches from RUB to USD in the cart. The test checks the first USD credit
+and verifies that the RUB balance stays unchanged.
 
 A local SES endpoint captures the outgoing messages with test credentials.
 The test checks both recipients and opens the administrator's HTML in Chromium

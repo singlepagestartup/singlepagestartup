@@ -59,6 +59,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -74,7 +80,8 @@
         "en": "logotype example 1"
       },
       "adminTitle": "logotype example 1",
-      "slug": "logotype-example-1"
+      "slug": "logotype-example-1",
+      "deletedAt": null
     },
     {
       "className": null,
@@ -87,7 +94,8 @@
         "en": "logotype example 2"
       },
       "adminTitle": "logotype example 2",
-      "slug": "logotype-example-2"
+      "slug": "logotype-example-2",
+      "deletedAt": null
     },
     {
       "className": null,
@@ -100,7 +108,8 @@
         "en": "logotype example 3"
       },
       "adminTitle": "logotype example 3",
-      "slug": "logotype-example-3"
+      "slug": "logotype-example-3",
+      "deletedAt": null
     }
   ]
 }

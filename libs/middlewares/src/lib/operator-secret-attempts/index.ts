@@ -25,7 +25,7 @@ export type IMiddlewareGeneric = unknown;
 
 /**
  * Project extension seam: each setting defaults to its `RBAC_RATE_LIMIT_*`
- * environment value, and the store to the KV provider.
+ * environment value. A project may supply a shared counter store.
  */
 export interface IMiddlewareOptions {
   storeProvider?: IRateLimitStoreProvider;
@@ -56,11 +56,11 @@ export class Middleware {
   private readonly failuresPerAddress: number;
 
   constructor(options: IMiddlewareOptions = {}) {
-    const storeProvider =
-      options.storeProvider ?? new StoreProvider({ type: KV_PROVIDER });
-    this.events = SecurityEvents.fromStore(storeProvider);
+    this.events = SecurityEvents.fromStore(
+      options.storeProvider ?? new StoreProvider({ type: KV_PROVIDER }),
+    );
     this.rateLimiter = createRateLimiter({
-      storeProvider,
+      storeProvider: options.storeProvider,
     });
     this.enabled = options.enabled ?? RBAC_RATE_LIMIT_ENABLED;
     this.windowInSeconds =
@@ -102,7 +102,7 @@ export class Middleware {
       }
 
       if (!matches && attempts?.attempts === 1) {
-        await this.events?.record("operator-mismatch");
+        void this.events?.record("operator-mismatch");
         const counted = attempts
           ? `, attempt ${attempts.attempts} of ${this.failuresPerAddress} in this window`
           : "";
@@ -113,7 +113,7 @@ export class Middleware {
       }
 
       if (attempts?.firstExceeded) {
-        await this.events?.record("operator-limited");
+        void this.events?.record("operator-limited");
       }
       assertWithinRateLimit(c, attempts, { scope: "operator-secret", address });
 

@@ -29,9 +29,6 @@ export const catalog = [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
     { column: "walletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
   ] },
-  { module: "billing", name: "wallet", kind: "model", title: "Wallet", fields: [
-    { column: "allowedCurrencyIds", module: "billing", name: "currency", kind: "model", label: "Allowed currencies", many: true },
-  ] },
   { module: "billing", name: "wallets-to-currencies", kind: "relation", left: "walletId", right: "currencyId", title: "Wallets to Currencies", roleColumn: "variant", fields: [
     { column: "walletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },

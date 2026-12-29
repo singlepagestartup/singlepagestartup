@@ -17,4 +17,8 @@ export const fields = {
     .uuid("crm_task_id")
     .notNull()
     .references(() => CrmModuleTask.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

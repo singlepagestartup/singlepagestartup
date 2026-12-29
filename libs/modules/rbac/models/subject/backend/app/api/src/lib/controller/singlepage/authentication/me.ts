@@ -2,7 +2,6 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { authorization, getHttpErrorType } from "@sps/backend-utils";
 import { Service } from "../../../service";
-import { selectSchema } from "@sps/rbac/models/subject/sdk/model";
 
 export class Handler {
   service: Service;
@@ -33,15 +32,7 @@ export class Handler {
         return c.json({ data: null });
       }
 
-      const authenticatedSubject = await this.service.authenticationMe({
-        subjectId: subject.id,
-      });
-      const data = authenticatedSubject
-        ? {
-            ...selectSchema.parse(authenticatedSubject),
-            authenticated: authenticatedSubject.authenticated,
-          }
-        : null;
+      const data = await this.service.authenticationProfile(subject.id);
 
       return c.json({
         data,

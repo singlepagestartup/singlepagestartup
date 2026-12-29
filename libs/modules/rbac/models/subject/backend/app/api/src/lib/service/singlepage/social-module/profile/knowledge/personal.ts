@@ -1,3 +1,4 @@
+import { Service as ProfileOwnership } from "../../../../startup/social-module/profile/ownership";
 import { replaceKnowledgeUserContext } from "@sps/shared-utils";
 import type { Service as Subject } from "../../../index";
 import { criteria } from "../../../ecommerce/customer-work/utils";
@@ -25,29 +26,13 @@ export class Service {
       return undefined;
     }
     const profileId = links[0].socialModuleProfileId;
-    return (await this.owns(actorId, profileId)) ? profileId : undefined;
+    return (await this.ownership.owns(actorId, profileId))
+      ? profileId
+      : undefined;
   }
 
-  private async assertOwner(actorId: string, profileId: string) {
-    if (!(await this.owns(actorId, profileId))) {
-      throw new Error("Not Found error. The personal profile is unavailable");
-    }
-  }
-
-  private async owns(actorId: string, profileId: string) {
-    const [profile, owners] = await Promise.all([
-      this.subject.modules.social.profile.findById({ id: profileId }),
-      this.subject.module.subjectsToSocialModuleProfiles.find(
-        criteria({ socialModuleProfileId: profileId }),
-      ),
-    ]);
-    return (
-      profile &&
-      ["default", "telegram"].includes(profile.variant) &&
-      owners.length === 1 &&
-      owners[0].variant === "default" &&
-      owners[0].subjectId === actorId
-    );
+  private get ownership() {
+    return new ProfileOwnership(this.subject);
   }
 
   private artifactSlug(profileId: string, origin: IOrderArtifactOrigin) {
@@ -85,7 +70,7 @@ export class Service {
     origin: IOrderArtifactOrigin,
     file: File,
   ) {
-    await this.assertOwner(actorId, profileId);
+    await this.ownership.assertOwner(actorId, profileId);
     const { knowledge, social } = this.subject.modules;
     const profileSources = new ProfileSources(this.subject);
     const existing = await this.orderArtifact(profileId, origin);
@@ -128,7 +113,7 @@ export class Service {
     profileId: string,
     origin: IOrderArtifactOrigin,
   ) {
-    await this.assertOwner(actorId, profileId);
+    await this.ownership.assertOwner(actorId, profileId);
     const source = await this.orderArtifact(profileId, origin);
     if (source) {
       await this.subject.modules.knowledge.source.deleteSourceWithDerivedData(
@@ -210,7 +195,7 @@ export class Service {
 
   private async indexed(actorId: string, profileId: string, sourceId: string) {
     const saved = await new ProfileSources(this.subject).index(sourceId);
-    await this.assertOwner(actorId, profileId);
+    await this.ownership.assertOwner(actorId, profileId);
     const editable = await this.editable(profileId, [saved.source]);
     if (!editable.has(sourceId)) {
       throw new Error("Not Found error. The personal note is unavailable");
@@ -232,7 +217,7 @@ export class Service {
     return this.subject.repository.withSubjectLock(
       { subjectId: actorId, savepoint: true },
       async () => {
-        await this.assertOwner(actorId, profileId);
+        await this.ownership.assertOwner(actorId, profileId);
         const source = await knowledge.source.upsertSourceBySlug(
           {
             slug: `personal-profile-${profileId}-${data.operationKey}`,
@@ -299,7 +284,7 @@ export class Service {
     return this.subject.repository.withSubjectLock(
       { subjectId: actorId, savepoint: true },
       async () => {
-        await this.assertOwner(actorId, profileId);
+        await this.ownership.assertOwner(actorId, profileId);
         const [source] = await sources.lock([id]);
         if (!source || !(await this.editable(profileId, [source])).has(id)) {
           throw new Error(unavailable);

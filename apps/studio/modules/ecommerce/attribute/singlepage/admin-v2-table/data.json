@@ -84,6 +84,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -101,7 +107,8 @@
       "formula": null,
       "string": {},
       "adminTitle": "attribute example 1",
-      "slug": "attribute-example-1"
+      "slug": "attribute-example-1",
+      "deletedAt": null
     },
     {
       "id": "f9caad87-19c5-4dab-ab8f-a3942b77b31b",
@@ -116,7 +123,8 @@
       "formula": null,
       "string": {},
       "adminTitle": "attribute example 2",
-      "slug": "attribute-example-2"
+      "slug": "attribute-example-2",
+      "deletedAt": null
     },
     {
       "id": "0b9f48ef-9704-4521-ae36-b7122b96f3d5",
@@ -131,7 +139,8 @@
       "formula": "unit_price * quantity",
       "string": {},
       "adminTitle": "attribute example 3",
-      "slug": "attribute-example-3"
+      "slug": "attribute-example-3",
+      "deletedAt": null
     }
   ]
 }

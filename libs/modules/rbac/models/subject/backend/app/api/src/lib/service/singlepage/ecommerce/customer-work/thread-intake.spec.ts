@@ -63,7 +63,7 @@ it("refuses new messages in the completed order thread without invoking work", a
           },
         },
         social: {
-          chatsToCrmModuleTasks: {
+          threadsToCrmModuleTasks: {
             forThread: jest
               .fn()
               .mockResolvedValue({ crmModuleTaskId: task.id }),
@@ -184,7 +184,7 @@ function resumptionFixture(wake?: (taskId: string) => void) {
   });
   const subject = {
     messageDelivery: { scope },
-    repository: { activeAtPublication: atPublication },
+    workspaceRead: { activeAtPublication: atPublication },
     executionStages: {
       pendingStageEntries,
       hasTerminalMessageWork: jest.fn().mockResolvedValue(false),
@@ -197,7 +197,7 @@ function resumptionFixture(wake?: (taskId: string) => void) {
         threadsToMessages: {
           find: jest.fn().mockResolvedValue([{ threadId: "thread" }]),
         },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           forThread: jest.fn().mockResolvedValue({ crmModuleTaskId: task.id }),
         },
       },
@@ -350,7 +350,7 @@ it("rejects an explicit model override before writing to a fixed stage", async (
         },
       },
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           forThread: async () => ({ crmModuleTaskId: task.id }),
           channels: async () => [
             { chatId: input.chatId, threadId: input.threadId },
@@ -424,6 +424,27 @@ it("selects only the eligible unread Social input using its thread, author and a
   await expect(f.service.pendingForMessage(wake)).resolves.toBeNull();
   f.scope.mockResolvedValueOnce({ ...(await f.scope()), authors: ["other"] });
   await expect(f.service.pendingForMessage(wake)).resolves.toBeNull();
+});
+
+it("waits for the buyer's message when opening or handing back metered ongoing chat", async () => {
+  const wake = jest.fn();
+  const f = resumptionFixture(wake);
+  const task = { ...f.task, orderId: randomUUID() };
+  f.funnel.mockResolvedValue({
+    definition: {
+      stages: [
+        { id: task.stageId, ongoingChat: true, output: "chat", actions: [] },
+      ],
+    },
+  });
+  f.messages.mockResolvedValue([]);
+  await expect(f.service.queueStageEntry(task)).resolves.toBeUndefined();
+  await expect(
+    f.service.resumeAssignedReply(task, randomUUID()),
+  ).resolves.toBeUndefined();
+  expect(wake).not.toHaveBeenCalled();
+  expect(f.queueStageEntry).not.toHaveBeenCalled();
+  expect(f.resumeCustomerWork).not.toHaveBeenCalled();
 });
 
 it("starts an assigned order stage without a buyer message", async () => {
@@ -767,7 +788,7 @@ it("uses the configured skill stage's agent after the automatic assistant assign
     modules: {
       ...subject.modules,
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
         profile: {
@@ -835,7 +856,7 @@ it("uses the configured stage agent when the stage has no selected skills", asyn
     modules: {
       ...subject.modules,
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
         profile: { findById: async () => profile },
@@ -941,7 +962,7 @@ it("assigns the selected destination's employee during an administrative migrati
     modules: {
       ...subject.modules,
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
         profile: { findById: async () => profile },
@@ -1018,7 +1039,7 @@ it("keeps a requested handoff unassigned when a buyer sends another message", as
     modules: {
       ...subject.modules,
       social: {
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
         profile: { findById: async () => profile },
@@ -1130,7 +1151,9 @@ it("resolves the buyer and offer from the existing order when opening a conversa
         order: {
           findById: async () => ({ id: orderId, type: "cart", status: "new" }),
           lockForLifecycle: jest.fn(),
-          ordersToBillingModulePaymentIntents: { findSelection: async () => [] },
+          ordersToBillingModulePaymentIntents: {
+            findSelection: async () => [],
+          },
           work: {
             findByOrder: async () => undefined,
             register: jest.fn(),
@@ -1190,7 +1213,7 @@ it("resolves the buyer and offer from the existing order when opening a conversa
         profilesToChats: { create: jest.fn() },
         thread: { create: async () => ({ id: "thread" }) },
         chatsToThreads: { create: jest.fn() },
-        chatsToCrmModuleTasks: { create: jest.fn() },
+        threadsToCrmModuleTasks: { create: jest.fn() },
       },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
@@ -1387,7 +1410,7 @@ it("accepts buyer handoffs only while a store manager can take an AI-owned task"
   let managerAvailable = false;
   const service = new Service({
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
-    crmWorkspace: {
+    taskChat: {
       hasHandoffManager: async (storeId: string, customerId: string) =>
         managerAvailable &&
         storeId === task.storeId &&
@@ -1423,7 +1446,7 @@ it("accepts buyer handoffs only while a store manager can take an AI-owned task"
       },
       social: {
         threadsToMessages: { find: async () => [] },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: jest
             .fn()
             .mockResolvedValue([
@@ -1590,7 +1613,7 @@ it("compares product references on message replay without rechecking today's pri
       },
       social: {
         threadsToMessages: { find: async () => [{ messageId }] },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           forThread: async () => ({ crmModuleTaskId: taskId }),
           channels: async () => [channel],
         },
@@ -1772,6 +1795,7 @@ it("resolves the exact product on each question independently of other cards, re
         ]
       : [],
   );
+  const staffAccess = jest.fn().mockResolvedValue(false);
   const service = new Service({
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     authenticationMe: jest.fn().mockResolvedValue({ authenticated: true }),
@@ -1794,15 +1818,15 @@ it("resolves the exact product on each question independently of other cards, re
             : [],
       },
     },
-    crmWorkspace: {
-      canParticipateInChat: jest.fn().mockResolvedValue(false),
+    taskChat: {
+      canParticipateInChat: staffAccess,
       hasHandoffManager: async () => false,
-      employees: {
-        employee: async () => ({ id: assigneeId, profileId: consultantId }),
-      },
     },
-    repository: {
-      withSubjectLock: jest.fn(async (_, callback) => callback()),
+    storeEmployees: {
+      employee: async () => ({ id: assigneeId, profileId: consultantId }),
+    },
+    repository: { withSubjectLock: jest.fn(async (_, callback) => callback()) },
+    workspaceRead: {
       recentConsultationMessages: async () => [],
       activeAtPublication: async () => true,
       workConversationHistory: async ({ threadId }) =>
@@ -1827,6 +1851,7 @@ it("resolves the exact product on each question independently of other cards, re
         if (!placement || !taskId) return;
         return {
           task: readTask(taskId),
+          chatId: channels.get(taskId)!.chatId,
           message: structuredClone(
             savedMessages.find(({ id }) => id === messageId),
           ),
@@ -1905,7 +1930,7 @@ it("resolves the exact product on each question independently of other cards, re
       },
       social: {
         chat: { findById: jest.fn(async ({ id }) => ({ ...chat, id })) },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: async ({ taskId }) => [channels.get(taskId)],
           forThread: async (threadId) => ({
             crmModuleTaskId: [...channels].find(
@@ -2236,6 +2261,13 @@ it("resolves the exact product on each question independently of other cards, re
     threadId: channels.get(first.id)!.threadId,
     createdAt: new Date(),
   });
+  await expect(
+    contextFor(first, staffMessageId, stage, undefined, "staff-message"),
+  ).rejects.toThrow("triggering event does not match");
+  staffAccess.mockImplementation(
+    async (actor, task, chatId) =>
+      actor === assigneeId && task.id === first.id && chatId === chat.id,
+  );
   expect(
     (await contextFor(first, staffMessageId, stage, undefined, "staff-message"))
       .knowledgeSourceIds,
@@ -2369,7 +2401,7 @@ it("reuses a cart with the delivery in the approved quote and rejects changed te
   const service = new Service({
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     repository: { withSubjectLock: jest.fn(async (_, run) => run()) },
-    crmWorkspace: { hasHandoffManager: async () => false },
+    taskChat: { hasHandoffManager: async () => false },
     module: {
       subjectsToEcommerceModuleStores: {
         get findWithCustomers() {
@@ -2430,7 +2462,7 @@ it("reuses a cart with the delivery in the approved quote and rejects changed te
         tasksToTasks: { find: async () => [] },
       },
       social: {
-        chatsToCrmModuleTasks: { channels: async () => [channel] },
+        threadsToCrmModuleTasks: { channels: async () => [channel] },
         message: {
           findById: async ({ id }: { id: string }) =>
             id === message.id ? message : null,
@@ -2564,7 +2596,9 @@ it.each([true, false])(
               type: "cart",
               status: "new",
             }),
-            ordersToBillingModulePaymentIntents: { findSelection: async () => [] },
+            ordersToBillingModulePaymentIntents: {
+              findSelection: async () => [],
+            },
             work: {
               findByOrder: async () => undefined,
               register,
@@ -2727,8 +2761,8 @@ it("acknowledges a repeated wake for a message the assigned profile already hand
     },
   });
   Object.assign(f.subject.modules.social, {
-    chatsToCrmModuleTasks: {
-      ...f.subject.modules.social.chatsToCrmModuleTasks,
+    threadsToCrmModuleTasks: {
+      ...f.subject.modules.social.threadsToCrmModuleTasks,
       channels: async () => [{ chatId: "chat", threadId: "thread" }],
     },
     profilesToChats: { find: async () => [{ profileId }] },

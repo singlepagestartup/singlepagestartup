@@ -106,7 +106,7 @@ async function createHarness(props: IHarnessProps = {}) {
   });
 
   app.post("/messages/:chatId", async (c) => {
-    const input = await c.req.json();
+    const input = await c.req.json<{ message: string }>();
     throw new Error("Internal error. " + input.message, {
       cause: Object.assign(new Error("driver echoed " + input.message), {
         code: "23503",

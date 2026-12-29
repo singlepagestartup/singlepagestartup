@@ -16,12 +16,12 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-  Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
 } from "@sps/shared-ui-shadcn";
 import {
+  ChevronRight,
   ArrowLeftFromLine,
   ArrowRightFromLine,
   Eye,
@@ -29,10 +29,53 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { ReactNode, useState } from "react";
+import { ReactNode, useState, useContext, useId } from "react";
+import { AdminRecordPath } from "../form/relations";
+
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { useTableContext } from "../table-controller/Context";
 import { RowFields } from "./Fields";
+import { DeletedRow } from "./DeletedRow";
+import { FormDialog } from "../../admin/form/FormDialog";
+
+function LinkedRecord({
+  children,
+  label,
+  back,
+}: {
+  children: ReactNode;
+  label: string;
+  back: () => void;
+}) {
+  const id = useId();
+  const path = useContext(AdminRecordPath);
+  if (!path) return children;
+  const parents = [...path.parents, { id, label: path.current, select: back }];
+  return (
+    <AdminRecordPath.Provider value={{ parents, current: label }}>
+      <nav
+        aria-label="Record path"
+        className="flex min-h-[52px] flex-wrap items-center gap-1 border-b border-border py-2 pr-12 pl-4 text-xs"
+      >
+        {parents.map(({ id, label, select }) => (
+          <span key={id ?? label} className="flex items-center gap-1">
+            <Button
+              type="button"
+              className="h-7 w-auto px-1 text-xs text-muted-foreground"
+              variant="ghost"
+              onClick={select}
+            >
+              {label}
+            </Button>
+            <ChevronRight className="size-3" />
+          </span>
+        ))}
+        {label}
+      </nav>
+      {children}
+    </AdminRecordPath.Provider>
+  );
+}
 
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>> & {
@@ -85,6 +128,26 @@ export function Component<M extends { id: string }, V>(
     variant?: string;
   };
   const rowId = payload.id;
+  if (ctx?.deleted) {
+    return (
+      <div
+        data-module={props.module}
+        data-id={rowId}
+        data-variant={props.variant}
+        className={cn("@container w-full min-w-0", props.className)}
+        {...(isRelation
+          ? { "data-relation": props.name }
+          : { "data-model": props.name })}
+      >
+        <DeletedRow
+          data={props.data}
+          language={props.language}
+          readOnly={props.readOnly}
+        />
+      </div>
+    );
+  }
+  if ("deletedAt" in props.data && props.data.deletedAt) return null;
   const isSelected =
     typeof rowId === "string" && ctx?.selectedRowIds.includes(rowId) === true;
 
@@ -207,7 +270,11 @@ export function Component<M extends { id: string }, V>(
               ) : null}
 
               {recordForm ? (
-                <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
+                <FormDialog
+                  sheet
+                  open={isEditOpen}
+                  onOpenChange={setIsEditOpen}
+                >
                   <Button
                     type="button"
                     variant="outline"
@@ -238,11 +305,12 @@ export function Component<M extends { id: string }, V>(
                         isServer: false,
                       })}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {props.leftModelAdminForm ? (
-                <Sheet
+                <FormDialog
+                  sheet
                   open={isLeftModelAdminFormOpen}
                   onOpenChange={setIsLeftModelAdminFormOpen}
                 >
@@ -273,17 +341,25 @@ export function Component<M extends { id: string }, V>(
                     <SheetDescription className="sr-only">
                       Open the left model
                     </SheetDescription>
-                    {props.leftModelAdminForm({
-                      language: props.language,
-                      data: props.data,
-                      isServer: false,
-                    })}
+                    {isLeftModelAdminFormOpen && (
+                      <LinkedRecord
+                        label={props.leftModelAdminFormLabel ?? "Record"}
+                        back={() => setIsLeftModelAdminFormOpen(false)}
+                      >
+                        {props.leftModelAdminForm({
+                          language: props.language,
+                          data: props.data,
+                          isServer: false,
+                        })}
+                      </LinkedRecord>
+                    )}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {props.rightModelAdminForm ? (
-                <Sheet
+                <FormDialog
+                  sheet
                   open={isRightModelAdminFormOpen}
                   onOpenChange={setIsRightModelAdminFormOpen}
                 >
@@ -314,13 +390,20 @@ export function Component<M extends { id: string }, V>(
                     <SheetDescription className="sr-only">
                       Open the right model
                     </SheetDescription>
-                    {props.rightModelAdminForm({
-                      language: props.language,
-                      data: props.data,
-                      isServer: false,
-                    })}
+                    {isRightModelAdminFormOpen && (
+                      <LinkedRecord
+                        label={props.rightModelAdminFormLabel ?? "Record"}
+                        back={() => setIsRightModelAdminFormOpen(false)}
+                      >
+                        {props.rightModelAdminForm({
+                          language: props.language,
+                          data: props.data,
+                          isServer: false,
+                        })}
+                      </LinkedRecord>
+                    )}
                   </SheetContent>
-                </Sheet>
+                </FormDialog>
               ) : null}
 
               {canDelete && (

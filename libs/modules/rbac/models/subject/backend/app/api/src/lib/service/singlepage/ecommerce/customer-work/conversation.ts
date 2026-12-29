@@ -65,7 +65,7 @@ export class Service {
     channel: IWorkChannel,
     boundary: { messageId?: string; through?: Date },
   ) {
-    const rows = await this.subject.repository.workConversationHistory({
+    const rows = await this.subject.workspaceRead.workConversationHistory({
       ...channel,
       ...boundary,
     });

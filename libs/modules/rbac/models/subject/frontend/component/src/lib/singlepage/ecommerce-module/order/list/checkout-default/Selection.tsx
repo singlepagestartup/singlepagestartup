@@ -938,12 +938,17 @@ export function Selection(props: ISelectionProps) {
         ) : (
           <QuantityInput
             id={`${controlId}-quantity`}
-            walletDeposit={available?.walletDeposit}
+            isDeposit={available?.productKind === "deposit"}
             label={
-              available?.walletDeposit
+              available?.productKind === "deposit"
                 ? ru
-                  ? "Сумма, ₽"
-                  : "Deposit amount, RUB"
+                  ? ["Сумма", selectedCurrencySymbol].filter(Boolean).join(", ")
+                  : [
+                      "Deposit amount",
+                      currencyRecord(draft.currencyId)?.slug?.toUpperCase(),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")
                 : ru
                   ? "Количество"
                   : "Quantity"
@@ -983,7 +988,7 @@ export function Selection(props: ISelectionProps) {
             }))}
           />
         </div>
-        {!available?.walletDeposit && (
+        {available?.productKind !== "deposit" && (
           <div className="col-span-2 flex min-w-0 flex-col items-end justify-center gap-0.5 text-right leading-tight @[420px]:col-span-1 @[420px]:min-h-12">
             <output
               aria-label={ru ? "Цена за 1 шт." : "Unit price"}
@@ -1332,7 +1337,8 @@ export function Selection(props: ISelectionProps) {
                 <dt className="min-w-0">
                   {title}{" "}
                   {!(
-                    currentReceipt?.walletDeposit && charge.role === "product"
+                    currentReceipt?.productKind === "deposit" &&
+                    charge.role === "product"
                   ) && <>× {charge.quantity}</>}
                 </dt>
                 <dd className="shrink-0 tabular-nums">

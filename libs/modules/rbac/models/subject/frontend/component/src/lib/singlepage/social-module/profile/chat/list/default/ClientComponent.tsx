@@ -24,7 +24,7 @@ export function Component(props: IComponentPropsExtended) {
   const createPermission = {
     permission: {
       method: "POST",
-      route: `${route}/${props.data.id}/social-module/chats`,
+      route: `${route}/${props.data.id}/social-module/profiles/${props.socialModuleProfile.id}/chats`,
     },
   };
   const [createOpen, setCreateOpen] = useState(false);

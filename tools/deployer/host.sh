@@ -3,10 +3,12 @@
 
 get_environment_type $2
 
-./create_inventory.sh
-
 . ./get_env.sh
-if [ "$1" != "down" ]; then load_indexnow_key "$BASH_SOURCE" || exit 1; fi
+if [ "$1" != "down" ]; then
+    load_indexnow_key "$BASH_SOURCE" || exit 1
+    load_host_revalidation_secret "$BASH_SOURCE" || exit 1
+fi
+./create_inventory.sh || exit 1
 . ./ansible_vars.sh
 
 DOMAIN=$(get_env "$BASH_SOURCE" "DOMAIN")
@@ -16,7 +18,6 @@ API_SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "API_SERVICE_SUBDOMAIN")
 SERVICE_NAME=$(get_env "$BASH_SOURCE" "HOST_SERVICE_NAME")
 SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "HOST_SERVICE_SUBDOMAIN")
 NEXT_STATIC_RETENTION_DAYS=$(get_env_or_default "$BASH_SOURCE" "NEXT_STATIC_RETENTION_DAYS" "30")
-HOST_SERVICE_REVALIDATION_SECRET=$(get_env "$BASH_SOURCE" "HOST_SERVICE_REVALIDATION_SECRET")
 HOST_PUBLIC_MCP_URL=$(get_env "$BASH_SOURCE" "HOST_PUBLIC_MCP_URL")
 RBAC_SECRET_KEY=$(get_env "$BASH_SOURCE" "RBAC_SECRET_KEY")
 

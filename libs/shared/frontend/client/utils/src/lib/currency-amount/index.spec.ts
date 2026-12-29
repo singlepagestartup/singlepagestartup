@@ -1,4 +1,4 @@
-import { formatCurrencyAmount } from "./index";
+import { formatCurrencyAmount, formatCurrencyLabel } from "./index";
 
 describe("quoted currency amounts", () => {
   it.each([
@@ -22,4 +22,15 @@ describe("quoted currency amounts", () => {
     expect(formatCurrencyAmount(1234.5, "ru")).toBe("1\u00a0234,5");
     expect(formatCurrencyAmount(1e-8, "ru")).toBe("0,00000001");
   });
+});
+
+it("keeps quoted codes and distinguishes generated codes with the same title", () => {
+  expect(formatCurrencyLabel("USD", "US Dollar")).toBe("USD");
+  expect(formatCurrencyLabel("TELEGRAM-STAR", "Star")).toBe("TELEGRAM-STAR");
+  expect(
+    formatCurrencyLabel("1C8A0941-EB40-41F0-AD39-EDB6845312CB", "Bonus"),
+  ).toBe("Bonus · 1C8A0941");
+  expect(
+    formatCurrencyLabel("E86B482D-80BE-4669-93BC-091B5A159120", "Bonus"),
+  ).toBe("Bonus · E86B482D");
 });

@@ -137,3 +137,86 @@ it("shows active and historical wallet purposes with their currencies and endpoi
     fetch.mockRestore();
   }
 });
+
+it.each([
+  "/api/ecommerce/stores-to-billing-module-wallets-to-billing-module-currencies",
+  "/api/billing/currencies",
+])("keeps the assignment visible while recovering %s", async (unavailable) => {
+  const route = "/api/ecommerce/stores-to-billing-module-wallets";
+  const relations = route + "-to-billing-module-currencies";
+  const data: Record<string, unknown[]> = {
+    [route]: [
+      {
+        id: "work-link",
+        storeId: "shop",
+        walletId: "work",
+        variant: "work-funding",
+        startsAt: "2026-01-01",
+        endsAt: null,
+      },
+    ],
+    [relations]: [
+      {
+        id: "settlement",
+        variant: "settlement",
+        storesToBillingModuleWalletsId: "work-link",
+        billingModuleCurrencyId: "usd",
+      },
+    ],
+    "/api/billing/currencies": [{ id: "usd", title: "USD" }],
+  };
+  const user = userEvent.setup();
+  const requests: string[] = [];
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let failed = true;
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (request) => {
+      const path = new URL(String(request)).pathname;
+      requests.push(path);
+      const denied = failed && path === unavailable;
+      return new Response(
+        JSON.stringify(
+          denied ? { error: "Unavailable" } : { data: data[path] ?? [] },
+        ),
+        {
+          status: denied ? 403 : 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    });
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <StoreWallets
+          language="en"
+          storeId="shop"
+          billingModuleWalletHref={(id) => "/finance/" + id}
+        />
+      </QueryClientProvider>,
+    );
+    const retry = await screen.findByRole("button", {
+      name: /retry|try again/i,
+    });
+    expect(screen.getByText("Work funding")).toBeTruthy();
+    expect(screen.getByText(/Could not load the currency/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "work" }).getAttribute("href"),
+    ).toBe("/finance/work");
+    expect(screen.queryByText("USD")).toBeNull();
+    const before = requests.length;
+    failed = false;
+    await user.click(retry);
+    await screen.findByText("USD");
+    const retried = requests.slice(before);
+    expect(retried).toContain(unavailable);
+    expect(retried).not.toContain(route);
+    if (unavailable !== relations) expect(retried).not.toContain(relations);
+  } finally {
+    cleanup();
+    client.clear();
+    fetch.mockRestore();
+  }
+});

@@ -1,9 +1,10 @@
 {
   "id": "0435e598-2205-4bbc-83e6-5821b8383f98",
   "createdAt": "2026-12-21T08:42:40.218Z",
-  "updatedAt": "2026-12-21T08:42:40.218Z",
+  "updatedAt": "2026-12-28T17:42:36.408Z",
   "variant": "default",
   "type": "HTTP",
   "method": "GET",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/funnel"
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/crm-module/funnels/by-slug",
+  "deletedAt": null
 }

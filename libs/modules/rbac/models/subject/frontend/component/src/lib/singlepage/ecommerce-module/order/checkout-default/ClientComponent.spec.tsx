@@ -18,6 +18,7 @@ const mockReplace = jest.fn();
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const submitPayload = {
@@ -202,6 +203,7 @@ describe("Given: order checkout-default action component", () => {
               id: "order-1",
               cartDetails: {
                 billingModuleCurrencyId: "rub",
+                totals: [{ billingModuleCurrency: { id: "rub", slug: "rub" } }],
                 depositPaymentProviders: ["stripe"],
                 depositWallets: (ids as string[]).map((id) => ({
                   id,
@@ -216,13 +218,11 @@ describe("Given: order checkout-default action component", () => {
       const button = screen.getByRole("button", {
         name: "Continue to payment",
       });
-      if (ids.length > 1) {
-        expect(button.hasAttribute("disabled")).toBe(true);
-        fireEvent.change(
-          screen.getByRole("combobox", { name: "Wallet to receive RUB" }),
-          { target: { value: chosen } },
-        );
-      }
+      expect(button.hasAttribute("disabled")).toBe(true);
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Receiving account" }),
+        { target: { value: chosen } },
+      );
       expect(
         screen.getByText("RUB will be credited after payment confirmation."),
       ).toBeTruthy();
@@ -263,7 +263,11 @@ describe("Given: order checkout-default action component", () => {
           language="en"
         />,
       );
-      expect(screen.getByText("dummy")).toBeTruthy();
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Receiving account" }),
+        { target: { value: "receiving-account" } },
+      );
+      expect(screen.getByText("Test payment (dummy)")).toBeTruthy();
       if (allowedProviders.includes("stripe")) {
         const select = screen.getByRole("combobox", {
           name: "Payment method",
@@ -279,7 +283,7 @@ describe("Given: order checkout-default action component", () => {
         screen
           .getByRole("link", { name: "Check balance" })
           .getAttribute("href"),
-      ).toBe("/en/rbac/subjects/wallets?walletId=receiving-account");
+      ).toBe("/en/rbac/subjects/billing-module/wallets/receiving-account");
       expect(
         screen.getByRole("link", { name: "Check order" }).getAttribute("href"),
       ).toBe("/en/rbac/subjects/orders/order-1");

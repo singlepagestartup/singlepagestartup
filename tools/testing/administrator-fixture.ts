@@ -1,3 +1,9 @@
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { signJwt } from "@sps/backend-utils";
+import {
+  RBAC_JWT_SECRET,
+  RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
+} from "@sps/shared-utils";
 import { randomUUID } from "node:crypto";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import {
@@ -55,6 +61,21 @@ export async function createAdministrator() {
     roleId: account.roleId,
     assignmentId: account.assignmentId,
     credentials: { email, password },
+    async createPublicReadPermission(route: string, id: string) {
+      if (!RBAC_JWT_SECRET) throw new Error("Missing local JWT secret");
+      const token = await signJwt(
+        {
+          subjectId: account.id,
+          type: "access",
+          lifetimeInSeconds: Math.min(1800, RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS),
+        },
+        RBAC_JWT_SECRET,
+      );
+      await rbacModuleSubjectApi.createPublicReadPermission({
+        data: { route, id },
+        options: { headers: { Authorization: "Bearer " + token } },
+      });
+    },
     async cleanup() {
       await withConsistencyTransaction(database, () =>
         cleanAccount(subjects, account),

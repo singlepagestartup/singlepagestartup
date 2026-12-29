@@ -17,4 +17,5 @@ export const fields = {
     .uuid("<%= right_model_id_column_name %>")
     .notNull()
     .references(() => <%= right_model_name_pascal_cased %>.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

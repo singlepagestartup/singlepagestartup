@@ -6,7 +6,7 @@ import { api } from "@sps/rbac/models/subject/sdk/server";
 import type {
   IAvailabilityProps,
   IAttachmentProps,
-  ICommandProps,
+  ICustomerWorkProps,
   IOrderProps,
   IReadProps,
   IThreadProps,
@@ -15,6 +15,8 @@ import {
   clientHost,
   route,
   type ICustomerWorkView,
+  customerWorkPaths,
+  type ICustomerWorkInputs,
 } from "@sps/rbac/models/subject/sdk/model";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import {
@@ -29,7 +31,11 @@ function path(id: string, storeId: string) {
 }
 
 const queryKey = (id: string, storeId: string, taskId: string) =>
-  [path(id, storeId), taskId] as const;
+  [
+    path(id, storeId) +
+      "/" +
+      customerWorkPaths.customerWork({ storeId, taskId }),
+  ] as const;
 
 export function customerWork(props: IReadProps & { enabled?: boolean }) {
   return useQuery({
@@ -50,7 +56,10 @@ export function customerWork(props: IReadProps & { enabled?: boolean }) {
 }
 
 export function customerWorkAvailability(props: IAvailabilityProps) {
-  const availabilityPath = path(props.id, props.storeId);
+  const availabilityPath =
+    path(props.id, props.storeId) +
+    "/" +
+    customerWorkPaths.customerWorkAvailability(props);
   const host = props.host ?? clientHost;
   const { offerId, productId } = props;
   const enabled = Boolean(props.id && props.storeId && offerId && productId);
@@ -59,11 +68,7 @@ export function customerWorkAvailability(props: IAvailabilityProps) {
     [availabilityPath, enabled],
   );
   return useQuery({
-    queryKey: consistencyQueryKey(
-      availabilityPath,
-      { offerId, productId },
-      host,
-    ),
+    queryKey: consistencyQueryKey(availabilityPath, {}, host),
     enabled,
     meta: {
       topics: [
@@ -96,7 +101,11 @@ export function customerWorkAvailability(props: IAvailabilityProps) {
 
 export function customerWorkForOrder(props: IOrderProps) {
   return useQuery({
-    queryKey: [path(props.id, props.storeId), "order", props.orderId],
+    queryKey: [
+      path(props.id, props.storeId) +
+        "/" +
+        customerWorkPaths.customerWorkForOrder(props),
+    ],
     enabled: Boolean(props.id && props.storeId && props.orderId),
     retry: false,
     queryFn: () =>
@@ -136,7 +145,8 @@ export function customerWorkForThread(props: IThreadProps) {
         "social.messages",
         "social.threads-to-messages",
         "ecommerce.orders",
-        "social.chats-to-crm-module-tasks",
+        "social.chats-to-threads",
+        "social.threads-to-crm-module-tasks",
         "social.profiles-to-chats",
         "social.profiles",
         "social.skills",
@@ -170,11 +180,15 @@ export function customerWorkAttachment(props: IAttachmentProps) {
   });
 }
 
-export function changeCustomerWork() {
+function useCustomerWorkMutation<K extends keyof ICustomerWorkInputs>(
+  name: K,
+  write: (props: ICustomerWorkProps<K>) => Promise<ICustomerWorkView>,
+  affectsOrder = false,
+) {
   return useMutation({
-    mutationKey: [`${route}/:id/stores/:storeId/customer-work`],
-    mutationFn: (props: ICommandProps) =>
-      api.changeCustomerWork({
+    mutationKey: [`${route}/:id/stores/:storeId/customer-work`, name],
+    mutationFn: (props: ICustomerWorkProps<K>) =>
+      write({
         ...props,
         host: props.host ?? clientHost,
         options: {
@@ -200,13 +214,7 @@ export function changeCustomerWork() {
               : undefined),
         }),
       );
-      if (
-        props.data.operation === "add" ||
-        props.data.operation === "open-cart-discussion" ||
-        props.data.operation === "enter-order-discussion" ||
-        props.data.operation === "confirm-cart" ||
-        result.cartProposal?.orderId
-      ) {
+      if (affectsOrder || result.cartProposal?.orderId) {
         await invalidateRouteQueries(
           queryClient,
           `${route}/${props.id}/ecommerce-module/orders`,
@@ -214,4 +222,86 @@ export function changeCustomerWork() {
       }
     },
   });
+}
+export function askCustomerWork() {
+  return useCustomerWorkMutation<"askCustomerWork">(
+    "askCustomerWork",
+    api.askCustomerWork,
+  );
+}
+export function addCustomerWork() {
+  return useCustomerWorkMutation<"addCustomerWork">(
+    "addCustomerWork",
+    api.addCustomerWork,
+    true,
+  );
+}
+export function openCustomerCartDiscussion() {
+  return useCustomerWorkMutation<"openCustomerCartDiscussion">(
+    "openCustomerCartDiscussion",
+    api.openCustomerCartDiscussion,
+    true,
+  );
+}
+export function enterCustomerOrderDiscussion() {
+  return useCustomerWorkMutation<"enterCustomerOrderDiscussion">(
+    "enterCustomerOrderDiscussion",
+    api.enterCustomerOrderDiscussion,
+    true,
+  );
+}
+export function beginCustomerCheckout() {
+  return useCustomerWorkMutation<"beginCustomerCheckout">(
+    "beginCustomerCheckout",
+    api.beginCustomerCheckout,
+  );
+}
+export function answerCustomerCheckout() {
+  return useCustomerWorkMutation<"answerCustomerCheckout">(
+    "answerCustomerCheckout",
+    api.answerCustomerCheckout,
+  );
+}
+export function confirmCustomerCart() {
+  return useCustomerWorkMutation<"confirmCustomerCart">(
+    "confirmCustomerCart",
+    api.confirmCustomerCart,
+    true,
+  );
+}
+export function sendCustomerWorkMessage() {
+  return useCustomerWorkMutation<"sendCustomerWorkMessage">(
+    "sendCustomerWorkMessage",
+    api.sendCustomerWorkMessage,
+  );
+}
+export function requestCustomerHandoff() {
+  return useCustomerWorkMutation<"requestCustomerHandoff">(
+    "requestCustomerHandoff",
+    api.requestCustomerHandoff,
+  );
+}
+export function approveCustomerBudget() {
+  return useCustomerWorkMutation<"approveCustomerBudget">(
+    "approveCustomerBudget",
+    api.approveCustomerBudget,
+  );
+}
+export function rememberCustomerWork() {
+  return useCustomerWorkMutation<"rememberCustomerWork">(
+    "rememberCustomerWork",
+    api.rememberCustomerWork,
+  );
+}
+export function forgetCustomerWork() {
+  return useCustomerWorkMutation<"forgetCustomerWork">(
+    "forgetCustomerWork",
+    api.forgetCustomerWork,
+  );
+}
+export function updateCustomerWorkNote() {
+  return useCustomerWorkMutation<"updateCustomerWorkNote">(
+    "updateCustomerWorkNote",
+    api.updateCustomerWorkNote,
+  );
 }

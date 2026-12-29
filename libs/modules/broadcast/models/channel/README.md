@@ -35,9 +35,14 @@ Channels define broadcast streams used to group and deliver messages.
 These routes are available in channel SDKs as:
 
 - `api.pushMessage(...)`
-- `api.messageFind(...)`
+- `api.findByIdMessageFind(...)`
 - `api.messageCreate(...)`
 - `api.messageDelete(...)`
+
+Deleting a message checks its active link to the channel. A missing link
+returns HTTP 404. Removing the last active link also removes the ordinary
+message. A message shared with another channel stays available there.
+Durable messages require the queue.
 
 ### Observer registrations
 
@@ -71,6 +76,10 @@ channel and key and records the worker's receipt and lease. Set
 access to its channel. Leave the option off for internal work.
 
 Backend services can inject the Channel service and call `channel.queue`.
+All seven commands require the same operator credential. Queue workers use
+one reservation receipt to start, renew, acknowledge or release a job. These
+four commands check the channel, key, receipt and live lease together.
+
 Remote services can call the Channel server SDK's `api.delivery({data, options})` or
 send JSON to `POST /api/broadcast/channels/delivery` with the existing
 `X-RBAC-SECRET-KEY` server credential. The available commands are listed

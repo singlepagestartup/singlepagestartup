@@ -21,7 +21,7 @@ export function RecommendedServiceOrderButtons({
   rows,
   onOrderThreadOpen,
 }: IProps) {
-  const { mutateAsync } = api.changeStorefrontConversation();
+  const { mutateAsync } = api.storefrontOrderRecommendation();
   const activeOrder = useRef<string | null>(null);
   const [orderingId, setOrderingId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -39,11 +39,8 @@ export function RecommendedServiceOrderButtons({
       try {
         const { view } = await mutateAsync({
           id: subjectId,
-          data: {
-            operation: "order-recommendation",
-            messageId,
-            productId: button.productId,
-          },
+          messageId,
+          productId: button.productId,
         });
         if (!view?.orderId)
           throw new Error("The order conversation was missing");

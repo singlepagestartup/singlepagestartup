@@ -15,6 +15,13 @@ Top-level table controller for admin-v2:
 - Server wrapper delegates to the same UI implementation.
 - State is exposed to table content through `TableContext`.
 
+The controller reads `deleted=only` when the operator can view deleted
+records. A permission response or a browser history change that keeps the
+same list leaves open forms untouched. Before switching to deleted records,
+the controller checks the creation form and open row editors for unsaved
+changes. **Keep editing** removes the deleted filter from the URL and
+preserves the draft. **Discard changes** opens the read-only list.
+
 ## Key props
 
 - `searchField` — default search field.

@@ -14,34 +14,21 @@ export function Component(props: IComponentPropsExtended) {
       <FileStorageModuleFile
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.fileStorageModuleFileId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data.fileStorageModuleFileId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <FileStorageModuleFile
-                key={entity.id}
-                isServer={props.isServer}
-                data={entity}
-                variant={entity.variant as any}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <FileStorageModuleFile
+              key={entity.id}
+              isServer={props.isServer}
+              dataSource="props"
+              data={entity}
+              variant={entity.variant as any}
+              language={props.language}
+            />
+          ) : null
+        }
       </FileStorageModuleFile>
     </div>
   );

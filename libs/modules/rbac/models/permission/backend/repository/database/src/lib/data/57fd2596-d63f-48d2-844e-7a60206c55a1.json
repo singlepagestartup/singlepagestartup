@@ -1,0 +1,10 @@
+{
+  "id": "57fd2596-d63f-48d2-844e-7a60206c55a1",
+  "createdAt": "2026-12-28T00:22:12.751Z",
+  "updatedAt": "2026-12-28T00:22:12.751Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/agents/[agentSubjectId]/provider-connections/[rbac.subjects-to-identities.id]",
+  "deletedAt": null
+}

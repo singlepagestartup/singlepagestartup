@@ -1,6 +1,7 @@
+import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model/src/lib/route";
+import { Service as ProfileGrants } from "../../../../startup/social-module/profile/grants";
 import type { Service as SubjectService } from "../../../index";
 import type { Repository } from "../../../../../repository";
-import type { IModel as IProfile } from "@sps/social/models/profile/sdk/model";
 
 export interface IEnsureProps {
   subjectId: string;
@@ -36,56 +37,61 @@ export class Service {
     }
   }
 
+  async owns(subjectId: string, profileId: string) {
+    const [profile, links] = await Promise.all([
+      this.service.modules.social.profile.findById({ id: profileId }),
+      this.service.module.subjectsToSocialModuleProfiles.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "socialModuleProfileId",
+                method: "eq",
+                value: profileId,
+              },
+            ],
+          },
+          limit: 2,
+        },
+      }),
+    ]);
+    return (
+      !!profile &&
+      ["default", "telegram"].includes(profile.variant) &&
+      links.length === 1 &&
+      links[0].variant === "default" &&
+      links[0].subjectId === subjectId
+    );
+  }
+
+  async assertOwner(subjectId: string, profileId: string) {
+    if (!(await this.owns(subjectId, profileId)))
+      throw new Error("Not Found error. The personal profile is unavailable");
+  }
+
+  async update(subjectId: string, id: string, data: Record<string, unknown>) {
+    return (this.service.repository as Repository).withSubjectLock(
+      { subjectId, savepoint: true },
+      async () => {
+        await this.assertOwner(subjectId, id);
+        const profile = await this.service.modules.social.profile.update({
+          id,
+          data,
+        });
+        if (!profile)
+          throw new Error(
+            "Not Found error. The personal profile is unavailable",
+          );
+        return profile;
+      },
+    );
+  }
+
   async ensure({ subjectId }: IEnsureProps) {
     return (this.service.repository as Repository).withSubjectLock(
       { subjectId },
       () => this.ensureLocked({ subjectId }),
     );
-  }
-
-  private async existingPersonalProfile(
-    subjectId: string,
-    roleId: string,
-    candidates: IProfile[],
-  ) {
-    const { permission, rolesToPermissions } = this.service.module.role.module;
-    const prefix = `/api/rbac/subjects/${subjectId}/social-module/profiles/`;
-    const permissions = await permission.find({
-      params: {
-        filters: {
-          and: [
-            { column: "type", method: "eq", value: "HTTP" },
-            { column: "method", method: "eq", value: "PATCH" },
-            {
-              column: "path",
-              method: "inArray",
-              value: candidates.map(({ id }) => prefix + id),
-            },
-          ],
-        },
-      },
-    });
-    if (!permissions.length) return undefined;
-    const grants = await rolesToPermissions.find({
-      params: {
-        filters: {
-          and: [
-            { column: "roleId", method: "eq", value: roleId },
-            {
-              column: "permissionId",
-              method: "inArray",
-              value: permissions.map(({ id }) => id),
-            },
-          ],
-        },
-      },
-    });
-    const granted = new Set(grants.map(({ permissionId }) => permissionId));
-    const paths = new Set(
-      permissions.filter(({ id }) => granted.has(id)).map(({ path }) => path),
-    );
-    const existing = candidates.filter(({ id }) => paths.has(prefix + id));
-    return existing.length === 1 ? existing[0] : undefined;
   }
 
   private async ensureLocked({ subjectId }: IEnsureProps) {
@@ -106,92 +112,16 @@ export class Service {
     if (!identities.length)
       throw new Error("Authorization error. Sign in to manage profiles");
 
-    // Existing assistant grants identify the owner independently of shared Chat membership.
-    const assignments = await this.service.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [{ column: "subjectId", method: "eq", value: subjectId }],
-        },
-      },
+    const { role: roleService, subjectsToRoles } = this.service.module;
+    const { permission, rolesToPermissions } = roleService.module;
+    const grants = new ProfileGrants({
+      role: roleService,
+      subjectsToRoles,
+      permission,
+      rolesToPermissions,
     });
-    let ownedRoles;
-    if (assignments.length) {
-      ownedRoles = await this.service.module.role.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: assignments.map((link) => link.roleId),
-              },
-            ],
-          },
-        },
-      });
-    } else {
-      ownedRoles = [];
-    }
-    for (const ownedRole of ownedRoles) {
-      const profileId =
-        /^social-profile-([0-9a-f-]{36})-knowledge-owner$/i.exec(
-          ownedRole.slug,
-        )?.[1];
-      if (!profileId) continue;
-      const descriptors = await this.service.module.role.module.permission.find(
-        {
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "path",
-                  method: "eq",
-                  value: `/api/rbac/subjects/${subjectId}/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/profiles/${profileId}/knowledge/sources`,
-                },
-                { column: "method", method: "eq", value: "GET" },
-                { column: "type", method: "eq", value: "HTTP" },
-              ],
-            },
-            limit: 2,
-          },
-        },
-      );
-      if (descriptors.length !== 1) continue;
-      const grants =
-        await this.service.module.role.module.rolesToPermissions.find({
-          params: {
-            filters: {
-              and: [
-                { column: "roleId", method: "eq", value: ownedRole.id },
-                {
-                  column: "permissionId",
-                  method: "eq",
-                  value: descriptors[0].id,
-                },
-              ],
-            },
-            limit: 1,
-          },
-        });
-      if (!grants.length) continue;
-      const assistant = await this.service.modules.social.profile.findById({
-        id: profileId,
-      });
-      if (assistant?.variant !== "artificial-intelligence") continue;
-      await this.ensureEntity({
-        service: this.service.module.subjectsToSocialModuleProfiles,
-        filters: [
-          { column: "subjectId", method: "eq", value: subjectId },
-          { column: "socialModuleProfileId", method: "eq", value: profileId },
-        ],
-        data: {
-          subjectId,
-          socialModuleProfileId: profileId,
-          variant: "assistant",
-        },
-      });
-    }
-
+    const assigned = await grants.assigned(subjectId);
+    const path = `${subjectRoute}/${subjectId}/social-module/profiles`;
     const links = await this.service.module.subjectsToSocialModuleProfiles.find(
       {
         params: {
@@ -244,137 +174,73 @@ export class Service {
     const defaultProfiles = ownedProfiles.filter(
       (profile) => profile.variant === "default",
     );
-    const registered = defaultProfiles.find(
-      (profile) => profile.slug === `subject-${subjectId}`,
-    );
     const candidates = defaultProfiles.length
       ? defaultProfiles
       : ownedProfiles.filter((profile) => profile.variant === "telegram");
-    const roleSlug = `subject-${subjectId}-profiles-owner`;
-    const existingRole = ownedRoles.find(
-      ({ slug }: { slug: string }) => slug === roleSlug,
+    const existingRole = await grants.exclusive(
+      subjectId,
+      assigned
+        .filter((item) => item.method === "GET" && item.path === path)
+        .map((item) => item.roleId),
     );
-    const personal =
-      registered ??
-      (candidates.length > 1 && existingRole
-        ? await this.existingPersonalProfile(
-            subjectId,
-            existingRole.id,
-            candidates,
-          )
-        : candidates.length === 1
-          ? candidates[0]
-          : undefined);
-    if (!personal && candidates.length > 1) {
-      throw new Error(
-        "Data integrity error. A Subject must have one personal profile",
-      );
-    }
-    const profile =
-      personal ??
-      (await this.ensureEntity({
-        service: {
-          find: (props) => this.service.modules.social.profile.find(props),
-          create: (props) => this.service.modules.social.profile.create(props),
+    let profile = candidates.length === 1 ? candidates[0] : undefined;
+    if (!candidates.length) {
+      const slug = `subject-${subjectId}`;
+      const reserved = await this.service.modules.social.profile.find({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+          limit: 1,
         },
-        filters: [
-          { column: "slug", method: "eq", value: `subject-${subjectId}` },
-        ],
+      });
+      if (reserved.length)
+        throw new Error(
+          "Data integrity error. The reserved profile is unlinked or belongs to another Subject",
+        );
+      profile = await this.service.modules.social.profile.create({
         data: {
-          slug: `subject-${subjectId}`,
+          slug,
           variant: "default",
           title: { en: subject.slug || "My account" },
         },
-      }));
-    const profileOwners =
-      await this.service.module.subjectsToSocialModuleProfiles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "socialModuleProfileId",
-                method: "eq",
-                value: profile.id,
-              },
-            ],
-          },
+      });
+      await this.service.module.subjectsToSocialModuleProfiles.create({
+        data: {
+          subjectId,
+          socialModuleProfileId: profile.id,
+          variant: "default",
         },
       });
-    if (
-      !["default", "telegram"].includes(profile.variant) ||
-      profileOwners.some((link) => link.subjectId !== subjectId)
-    )
-      throw new Error(
-        "Data integrity error. The personal profile belongs to another Subject",
-      );
-    await this.ensureEntity({
-      service: this.service.module.subjectsToSocialModuleProfiles,
-      filters: [
-        { column: "subjectId", method: "eq", value: subjectId },
-        { column: "socialModuleProfileId", method: "eq", value: profile.id },
-      ],
-      data: {
-        subjectId,
-        socialModuleProfileId: profile.id,
-        variant: "default",
-      },
-    });
+    }
+    if (profile) await this.assertOwner(subjectId, profile.id);
 
-    const role = await this.ensureEntity({
-      service: this.service.module.role,
-      filters: [
-        {
-          column: "slug",
-          method: "eq",
-          value: roleSlug,
+    const role =
+      existingRole ??
+      (await roleService.create({
+        data: {
+          slug: `subject-${subjectId}-profiles-owner`,
+          title: `Own social profiles for Subject ${subjectId}`,
+          variant: "default",
+          availableOnRegistration: false,
         },
-      ],
-      data: {
-        slug: roleSlug,
-        title: `Own social profiles for Subject ${subjectId}`,
-        variant: "default",
-        availableOnRegistration: false,
-      },
-    });
-    const path = `/api/rbac/subjects/${subjectId}/social-module/profiles`;
+      }));
     const permissions: Record<string, unknown>[] = [];
     const descriptors = [
-      { method: "GET", path: `/api/rbac/subjects/${subjectId}` },
+      { method: "GET", path: `${subjectRoute}/${subjectId}` },
       {
         method: "GET",
-        path: `/api/rbac/subjects/${subjectId}/billing-module/balance`,
+        path: `${subjectRoute}/${subjectId}/billing-module/balance`,
       },
       { method: "GET", path },
-      { method: "GET", path: `/api/rbac/subjects/${subjectId}/identities` },
-      { method: "PATCH", path: `${path}/${profile.id}` },
-      { method: "POST", path: `${path}/${profile.id}/avatar` },
-      { method: "GET", path: `${path}/${profile.id}/avatar` },
-      {
-        method: "GET",
-        path: `${path}/${profile.id}/knowledge/sources/personal`,
-      },
-      {
-        method: "POST",
-        path: `${path}/${profile.id}/knowledge/sources/personal`,
-      },
-      {
-        method: "PATCH",
-        path: `${path}/${profile.id}/knowledge/sources/personal/[knowledge.sources.id]`,
-      },
-      ...identities.flatMap((identity) => [
-        {
-          method: "PATCH",
-          path: `/api/rbac/subjects/${subjectId}/identities/${identity.identityId}`,
-        },
-        {
-          method: "POST",
-          path: `/api/rbac/subjects/${subjectId}/identities/${identity.identityId}/email-change/code`,
-        },
-        {
-          method: "POST",
-          path: `/api/rbac/subjects/${subjectId}/identities/${identity.identityId}/email-change/verify`,
-        },
-      ]),
+      { method: "GET", path: `${subjectRoute}/${subjectId}/identities` },
+      ...(profile
+        ? [
+            { method: "GET", path: `${path}/${profile.id}/avatar` },
+            {
+              method: "GET",
+              path: `${path}/${profile.id}/knowledge/sources/personal`,
+            },
+          ]
+        : []),
     ];
     for (const { method, path: permissionPath } of descriptors) {
       const permission = await this.ensureEntity({

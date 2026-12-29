@@ -1,4 +1,22 @@
-import { publicationImageDirectory, UUID_VALUE_REGEX } from "../constants";
+import {
+  editorImageDirectory,
+  editorVideoDirectory,
+  UUID_VALUE_REGEX,
+} from "../constants";
+import {
+  editorPhotoExtensions,
+  editorPhotoMimeTypes,
+} from "../constants/editor-media";
+
+export function isExternalArticleLink(href: string, site: string) {
+  const base = URL.canParse(site) ? site : "https://relative.invalid";
+  if (!URL.canParse(href, base)) return false;
+  const url = new URL(href, base);
+  return (
+    ["http:", "https:"].includes(url.protocol) &&
+    url.origin !== new URL(base).origin
+  );
+}
 
 interface IEditorNode {
   type?: string;
@@ -36,19 +54,45 @@ export function richTextToPlainText(value?: string | null): string {
   return value;
 }
 
-export function publicPublicationImagePath(fileId: string) {
-  return `/public/${publicationImageDirectory}/${fileId}.webp`;
+export function isEditorPhotoFile(file: { name: string; type: string }) {
+  if (file.type && file.type !== "application/octet-stream") {
+    return editorPhotoMimeTypes.includes(file.type);
+  }
+  const name = file.name.toLowerCase();
+  return editorPhotoExtensions.some((ext) => name.endsWith(ext));
 }
 
-export function publicPublicationImageId(src: string) {
-  const prefix = `/public/${publicationImageDirectory}/`;
+export function publicEditorImagePath(fileId: string) {
+  return `/public/${editorImageDirectory}/${fileId}.webp`;
+}
+
+export function publicEditorImageId(src: string) {
+  const prefix = `/public/${editorImageDirectory}/`;
   if (!src.startsWith(prefix) || !src.endsWith(".webp")) {
     return undefined;
   }
   const id = src.slice(prefix.length, -5);
   return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
 }
-export function publicationDraftImageId(src: string) {
+export function publicEditorVideoPath(
+  fileId: string,
+  extension: "mp4" | "webm",
+) {
+  return `/public/${editorVideoDirectory}/${fileId}.${extension}`;
+}
+
+export function publicEditorVideoId(src: string) {
+  const prefix = `/public/${editorVideoDirectory}/`;
+  if (
+    !src.startsWith(prefix) ||
+    !(src.endsWith(".mp4") || src.endsWith(".webm"))
+  )
+    return undefined;
+  const id = src.slice(prefix.length, src.lastIndexOf("."));
+  return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
+}
+
+export function editorDraftImageId(src: string) {
   if (!src.startsWith("draft:")) {
     return undefined;
   }

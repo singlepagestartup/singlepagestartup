@@ -6,7 +6,12 @@ import {
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../../../service";
-import { findProfileSkillIds, parsePagination, requireParam } from "./helpers";
+import {
+  visibleSkillIds,
+  findProfileSkillIds,
+  parsePagination,
+  requireParam,
+} from "./helpers";
 
 export class Handler {
   constructor(readonly service: Service) {}
@@ -36,9 +41,16 @@ export class Handler {
           },
         },
       });
+      const readable = await visibleSkillIds(
+        this.service,
+        c.req.param("id"),
+        skills.map((skill) => skill.id),
+      );
       const available = (skills || []).filter((skill) => {
         const owner = getPrivateAIChatSkillProfileId(skill.slug);
         if (
+          (skill.variant && skill.variant !== "default") ||
+          !readable.has(skill.id) ||
           linkedIds.has(skill.id) ||
           (owner && !(employee && owner === targetSocialModuleProfileId))
         ) {

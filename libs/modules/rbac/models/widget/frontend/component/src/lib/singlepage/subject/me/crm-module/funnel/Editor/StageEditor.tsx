@@ -8,7 +8,7 @@ import type {
   IFunnelStage,
   TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
-import type { ICrmWorkspaceOptions } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreTaskOptions } from "@sps/rbac/models/subject/sdk/model";
 import { assigneeOptionGroups } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import {
   Field,
@@ -25,11 +25,12 @@ export interface IStageEdit extends Partial<
 }
 interface IStageEditorProps {
   stage: IFunnelStage;
-  options: ICrmWorkspaceOptions;
+  options: IStoreTaskOptions;
   employeesUrl: string;
   kind: TFunnelKind;
   language: string;
   canSave: boolean;
+  singleStage?: boolean;
   canInvoiceOnApproval?: boolean;
   canRemove: boolean;
   onSave?: () => void;
@@ -44,6 +45,7 @@ export function StageEditor({
   kind,
   language,
   canSave,
+  singleStage,
   canInvoiceOnApproval,
   canRemove,
   onSave,
@@ -117,7 +119,7 @@ export function StageEditor({
           </Button>
         )}
       </div>
-      {!canRemove && onSave && (
+      {!canRemove && onSave && !stage.ongoingChat && (
         <p className="text-sm text-muted-foreground">
           {russian
             ? "Чтобы удалить последний действующий этап, сначала добавьте и сохраните другой."
@@ -213,7 +215,7 @@ export function StageEditor({
                     }),
                   });
                 }}
-                disabled={stage.archived}
+                disabled={stage.archived || stage.ongoingChat}
                 options={[
                   { value: "chat", label: "Ответ в чате" },
                   {
@@ -231,7 +233,42 @@ export function StageEditor({
             </Field>
           )}
           {kind === "individual-service" &&
+            singleStage &&
             !stage.behavior &&
+            !fileOutput && (
+              <div className="grid gap-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={stage.ongoingChat === true}
+                    disabled={stage.archived}
+                    onCheckedChange={(checked) =>
+                      onChange(
+                        checked === true
+                          ? {
+                              ongoingChat: true,
+                              output: "chat",
+                              evidenceInstruction: undefined,
+                              missingDataInstruction: undefined,
+                              decisionModelId: undefined,
+                              invoiceAfterResult: undefined,
+                              waiting: undefined,
+                            }
+                          : { ongoingChat: undefined },
+                      )
+                    }
+                  />
+                  {russian ? "Бессрочный диалог" : "Ongoing chat"}
+                </label>
+                <p className="text-sm text-muted-foreground">
+                  {russian
+                    ? "В предложении магазина выберите «За каждое выполненное действие». Клиент оплачивает расход токенов и может вернуться в чат после любой паузы."
+                    : "Select “Per action” on the store offer. Customers pay for usage and can return after any break."}
+                </p>
+              </div>
+            )}
+          {kind === "individual-service" &&
+            !stage.behavior &&
+            !stage.ongoingChat &&
             (fileOutput ||
               canInvoiceOnApproval ||
               stage.invoiceAfterResult) && (
@@ -280,7 +317,7 @@ export function StageEditor({
             multiline
             onChange={(instruction) => onChange({ instruction })}
           />
-          {!stage.behavior && (
+          {!stage.behavior && !stage.ongoingChat && (
             <div className="grid gap-4">
               {kind === "individual-service" && (
                 <Field label={decisionModelLabel}>
@@ -324,7 +361,7 @@ export function StageEditor({
             </div>
           )}
         </section>
-        {!stage.behavior && (
+        {!stage.behavior && !stage.ongoingChat && (
           <section className="grid gap-4 border-t border-border pt-5">
             <h2 className={settingsFormStyles.title}>Напоминания клиенту</h2>
             <div className="flex items-center gap-2">

@@ -17,4 +17,8 @@ export const fields = {
     .uuid("bg_me_cy_id")
     .notNull()
     .references(() => BillingModuleCurrency.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

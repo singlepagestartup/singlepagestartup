@@ -8,6 +8,13 @@
       "when": 1737754234587,
       "tag": "0000_slimy_agent_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151187789,
+      "tag": "0001_bored_christian_walker",
+      "breakpoints": true
     }
   ]
 }

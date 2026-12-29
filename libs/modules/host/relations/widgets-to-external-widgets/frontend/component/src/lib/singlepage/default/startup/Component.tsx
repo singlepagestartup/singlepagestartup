@@ -8,40 +8,26 @@ export function Component(props: IExternalWidgetProps) {
     <StartupModuleWidget
       language={props.language}
       isServer={props.isServer}
-      variant="find"
-      apiProps={{
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "eq",
-                value: props.data.externalWidgetId,
-              },
-            ],
-          },
-        },
-      }}
+      variant="find-by-id"
+      id={props.data.externalWidgetId}
     >
-      {({ data }) => {
-        return data?.map((entity) => {
-          return (
-            <StartupModuleWidget
-              key={entity.id}
-              isServer={props.isServer}
+      {({ data: entity }) =>
+        entity ? (
+          <StartupModuleWidget
+            key={entity.id}
+            isServer={props.isServer}
+            data={entity}
+            language={props.language}
+            variant={entity.variant as any}
+          >
+            <Widget
+              {...props}
               data={entity}
-              language={props.language}
-              variant={entity.variant as any}
-            >
-              <Widget
-                {...props}
-                data={entity}
-                variant={entity.variant as IWidgetProps["variant"]}
-              />
-            </StartupModuleWidget>
-          );
-        });
-      }}
+              variant={entity.variant as IWidgetProps["variant"]}
+            />
+          </StartupModuleWidget>
+        ) : null
+      }
     </StartupModuleWidget>
   );
 }

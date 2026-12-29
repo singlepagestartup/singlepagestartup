@@ -7,7 +7,6 @@
 import { randomUUID } from "node:crypto";
 import type { ITaskHistoryEvent as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import {
-  AI_EXECUTION_ACTION_VARIANT,
   AI_EXECUTION_ACTION_VERSION,
   parseAiExecutionActionPayload,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/ai-execution-action";
@@ -68,7 +67,7 @@ it.each(["fixed", "metered"])(
           const initialStartedAt = "2024-01-01T00:00:00.000Z";
           const action = await social.action.create({
             data: {
-              variant: AI_EXECUTION_ACTION_VARIANT,
+              variant: "ai-execution",
               payload: {
                 version: AI_EXECUTION_ACTION_VERSION,
                 runId: "reply:" + scope.eventId,
@@ -126,12 +125,10 @@ it.each(["fixed", "metered"])(
               },
             },
           } as never);
-          jest
-            .spyOn(service, "workspaceChannel")
-            .mockResolvedValue({
-              chatId: chat.id,
-              threadId: thread.id,
-            } as never);
+          jest.spyOn(service, "workspaceChannel").mockResolvedValue({
+            chatId: chat.id,
+            threadId: thread.id,
+          } as never);
           const readAction = async () =>
             parseAiExecutionActionPayload(
               (await social.action.findById({ id: action.id }))!,

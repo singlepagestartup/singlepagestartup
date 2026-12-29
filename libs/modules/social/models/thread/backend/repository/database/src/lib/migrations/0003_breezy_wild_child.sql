@@ -1,0 +1,1 @@
+ALTER TABLE "sl_thread" ADD COLUMN "deleted_at" timestamp (3) with time zone;

@@ -9,6 +9,7 @@ export interface IRecord {
   expiresAt: string | null;
   payload: JsonValue | null;
   consumedAt: string | null;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

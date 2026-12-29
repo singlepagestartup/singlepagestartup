@@ -11,7 +11,6 @@ import {
 import { api } from "@sps/social/models/profile/sdk/server";
 
 export const authorSource = "social/models/profile";
-export const authorVariant = "author";
 
 export function authorRecord({
   id,
@@ -19,7 +18,7 @@ export function authorRecord({
   subtitle,
   description,
 }: IAuthorSummary) {
-  return { id, title, subtitle, description, variant: authorVariant };
+  return { id, title, subtitle, description, variant: "author" };
 }
 
 export const authorApi = {
@@ -44,7 +43,7 @@ export async function authors(
   const rows: IContentRecord[] = await context.find(authorApi.find, {
     module: "social",
     params: { offset: 0 },
-    variants: [authorVariant],
+    variants: ["author"],
     limit: authorDirectoryPageSize,
   });
   return rows.map(({ id }) => ({ source: authorSource, id, view: "card" }));
@@ -65,7 +64,7 @@ export async function productAuthors(
       });
       return entries.map(authorRecord);
     },
-    { module: "social", variants: [authorVariant], limit: 20 },
+    { module: "social", variants: ["author"], limit: 20 },
   );
   return rows.map(({ id }) => ({ source: authorSource, id, view: "link" }));
 }

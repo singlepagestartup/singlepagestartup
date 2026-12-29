@@ -214,7 +214,7 @@ paths:
       tags:
         - "agent-agent"
       summary: Host module page cache
-      description: Revalidate and warm host module pages
+      description: Direct runs revalidate each Host page before warming it. Scheduled runs visit the same URLs and reuse fresh pages.
       requestBody:
         required: false
         content:
@@ -243,6 +243,32 @@ paths:
                       - ok
                 required:
                   - data
+
+  /agent/agents/diagnostics-purge-expired:
+    post:
+      tags:
+        - "agent-agent"
+      summary: Purge expired diagnostic events
+      description: Requires a private RBAC grant for this POST route. Retention and installation come from the server.
+      responses:
+        "200":
+          description: The batch completed or diagnostic collection is disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [ok, skipped]
+                    properties:
+                      ok:
+                        type: boolean
+                      skipped:
+                        type: boolean
+        "403":
+          description: No private permission for this operation
 
   /agent/agents/host-module-page-indexnow:
     post:

@@ -100,6 +100,7 @@ export function Component(props: IComponentPropsExtended) {
         <div className="pointer-events-none absolute inset-x-4 top-1/2 flex -translate-y-1/2 justify-between opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
           <button
             type="button"
+            disabled={!carousel}
             onClick={previous}
             className={cn(controlClass, "pointer-events-auto")}
             aria-label={russian ? "Предыдущий слайд" : "Previous slide"}
@@ -108,6 +109,7 @@ export function Component(props: IComponentPropsExtended) {
           </button>
           <button
             type="button"
+            disabled={!carousel}
             onClick={next}
             className={cn(controlClass, "pointer-events-auto")}
             aria-label={russian ? "Следующий слайд" : "Next slide"}
@@ -126,6 +128,7 @@ export function Component(props: IComponentPropsExtended) {
             <button
               key={slide.id}
               type="button"
+              disabled={!carousel}
               onClick={() => carousel?.scrollTo(index)}
               aria-label={`${russian ? "Слайд" : "Slide"} ${index + 1}`}
               aria-current={selected === index ? "true" : undefined}

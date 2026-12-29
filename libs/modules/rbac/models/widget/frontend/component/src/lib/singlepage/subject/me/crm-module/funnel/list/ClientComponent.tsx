@@ -86,9 +86,10 @@ const FunnelRow = memo(function FunnelRow({
 function FunnelList({ subjectId, store, language }: IFunnelListProps) {
   const ru = language === "ru";
   function useFunnelsPage({ offset, limit, search }: IStoreTableParams) {
-    const result = subjectApi.crmWorkspace.useFunnels({
+    const result = subjectApi.ecommerceModuleStoreFindByIdCrmModuleFunnelFind({
       id: subjectId,
-      params: { storeId: store.id, offset, limit, ...(search && { search }) },
+      ecommerceModuleStoreId: store.id,
+      params: { offset, limit, ...(search && { search }) },
     });
     return { ...result, denied: hasStatus(result.error, 401, 403) };
   }

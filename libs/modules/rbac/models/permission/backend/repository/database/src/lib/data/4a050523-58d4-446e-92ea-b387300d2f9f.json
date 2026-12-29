@@ -1,0 +1,10 @@
+{
+  "id": "4a050523-58d4-446e-92ea-b387300d2f9f",
+  "createdAt": "2026-12-28T19:59:54.434Z",
+  "updatedAt": "2026-12-28T19:59:54.434Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/host/pages/indexing/scan",
+  "deletedAt": null
+}

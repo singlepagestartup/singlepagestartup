@@ -21,4 +21,5 @@ export const fields = {
     .uuid("crm_module_task_stage_id")
     .notNull()
     .references(() => TasksToStagesLink.id, { onDelete: "cascade" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

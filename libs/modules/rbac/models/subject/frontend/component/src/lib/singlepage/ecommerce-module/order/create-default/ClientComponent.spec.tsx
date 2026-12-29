@@ -66,7 +66,11 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       },
       isPending: false,
     }),
-    changeCustomerWork: () => ({
+    askCustomerWork: () => ({
+      isPending: false,
+      mutateAsync: mockChangeWork,
+    }),
+    addCustomerWork: () => ({
       isPending: false,
       mutateAsync: mockChangeWork,
     }),
@@ -97,7 +101,7 @@ jest.mock("@sps/ecommerce/relations/stores-to-products/sdk/client", () => ({
               currencyId: mockQuotedCurrency ?? data.currencyId,
               amount,
               currencyIds: mockCurrencyIds,
-              walletDeposit: mockWalletDeposit,
+              productKind: mockWalletDeposit ? "deposit" : "physical",
               availableQuantity: mockWalletDeposit ? null : 5,
               serviceOptions: mockServices,
               selectedServices: mockSelectedServices?.(data),
@@ -270,7 +274,6 @@ it("opens a new thread for the exact offer while the saved cart hides configurat
   expect(mockChangeWork).toHaveBeenCalledWith({
     id: "subject",
     data: {
-      operation: "ask",
       operationKey: expect.any(String),
       storeId: "store-a",
       productId: "product",
@@ -417,7 +420,6 @@ it("books the pinned service offer and opens its order discussion", async () => 
   expect(mockChangeWork).toHaveBeenCalledWith({
     id: "subject",
     data: expect.objectContaining({
-      operation: "add",
       offerId: "offer-b",
       storeId: "store-a",
     }),
@@ -495,7 +497,6 @@ it("shows a localized wallet tariff and books a USD-metered service in chat", as
   expect(mockChangeWork).toHaveBeenCalledWith({
     id: "subject",
     data: expect.objectContaining({
-      operation: "add",
       offerId: "offer-a",
       selection: expect.objectContaining({ billingModuleCurrencyId: "usd" }),
     }),
@@ -1110,6 +1111,28 @@ it("uses only a quantity-one total for old quotes and never divides an old batch
   mockUnitInput = undefined;
   view.rerender(<Component {...props} />);
   expect(screen.getByLabelText("Цена за 1 шт.").textContent).toBe("—");
+});
+
+it("explains an offer with no priced currency and keeps ordering disabled", () => {
+  mockCurrencyIds = [];
+  mockUnitAmount = null;
+  mockIssues = [
+    {
+      code: "unavailable",
+      offerId: "offer-a",
+      message: "Offer cannot be priced in the selected currency",
+    },
+  ];
+  render(<Component {...props} />);
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Для выбранных условий заказа нет доступной цены.",
+  );
+  expect(screen.getByLabelText("Валюта").hasAttribute("disabled")).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Добавить в корзину" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
 });
 
 it("hides an explicitly unavailable unit quote and any amount belonging to an old currency", () => {
@@ -1918,7 +1941,7 @@ it("quotes RUB amounts with kopecks and rejects fractions smaller than one kopec
   fireEvent.change(amount, { target: { value: "100.255" } });
   expect(
     await screen.findByText(
-      "Введите положительную сумму с точностью до копеек.",
+      "Введите сумму больше нуля. После запятой можно указать до двух цифр.",
     ),
   ).toBeTruthy();
   expect(

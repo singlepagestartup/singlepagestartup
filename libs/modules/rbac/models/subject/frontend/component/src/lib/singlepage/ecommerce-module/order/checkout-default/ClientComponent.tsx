@@ -10,6 +10,7 @@ import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
   DepositWallet,
   selectedDepositWallet,
+  useDepositWalletSelection,
   type IDepositWallet,
 } from "./DepositWallet";
 import { WalletCheckout } from "./WalletCheckout";
@@ -62,6 +63,13 @@ export function Component(props: IComponentPropsExtended) {
     <OrderCheckout
       key={props.data.id + ":" + order.id}
       currencyId={order.cartDetails?.billingModuleCurrencyId}
+      currencyCode={order.cartDetails?.totals
+        ?.find(
+          (row) =>
+            row.billingModuleCurrency.id ===
+            order.cartDetails?.billingModuleCurrencyId,
+        )
+        ?.billingModuleCurrency.slug?.toUpperCase()}
       checkoutVersion={walletCheckoutVersion(order)}
       depositWallets={order.cartDetails?.depositWallets}
       allowedProviders={order.cartDetails?.depositPaymentProviders}
@@ -79,6 +87,7 @@ interface IOrderCheckoutProps {
   subject: { id: string; authenticated?: boolean };
   orderId: string;
   currencyId?: string;
+  currencyCode?: string;
   checkoutVersion: string;
   depositWallets?: IDepositWallet[];
   allowedProviders?: string[];
@@ -91,7 +100,7 @@ interface IOrderCheckoutProps {
 export function OrderCheckout(props: IOrderCheckoutProps) {
   const router = useRouter();
   const ecommerceModuleOrderCheckout = api.ecommerceModuleOrderCheckout({});
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useDepositWalletSelection();
   const deposit = selectedDepositWallet(props.depositWallets, selectedId);
   const availableProviders = props.depositWallets
     ? depositPaymentProviders(props.allowedProviders)
@@ -196,6 +205,15 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
       onSubmit={form.handleSubmit(onSubmit)}
       className="space-y-3 border-t border-border p-4"
     >
+      {props.depositWallets && (
+        <DepositWallet
+          wallets={props.depositWallets}
+          currencyCode={props.currencyCode}
+          selectedId={selectedId}
+          onChange={setSelectedId}
+          language={props.language}
+        />
+      )}
       <CheckoutProvider
         deposit={Boolean(props.depositWallets)}
         providers={availableProviders}
@@ -208,14 +226,6 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
         label={props.language === "ru" ? "Email для чека" : "Receipt email"}
         placeholder="name@example.com"
       />
-      {props.depositWallets && (
-        <DepositWallet
-          wallets={props.depositWallets}
-          selectedId={selectedId}
-          onChange={setSelectedId}
-          language={props.language}
-        />
-      )}
       <OrderComment form={form} language={props.language} />
       {error && (
         <p role="alert" className="text-sm text-destructive">

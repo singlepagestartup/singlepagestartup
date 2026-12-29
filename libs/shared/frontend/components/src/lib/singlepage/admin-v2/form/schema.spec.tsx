@@ -116,7 +116,7 @@ it("creates a related record with typed UUID, text, integer, date, boolean, JSON
   await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   const [request, options] = mutation("POST")!;
   expect(new URL(String(request)).pathname).toBe(route);
-  expect(new URL(String(request)).searchParams.get("publicRead")).toBe("false");
+  expect(new URL(String(request)).searchParams.get("publicRead")).toBeNull();
   expect(JSON.parse((options?.body as FormData).get("data") as string)).toEqual(
     {
       relatedId: firstId,

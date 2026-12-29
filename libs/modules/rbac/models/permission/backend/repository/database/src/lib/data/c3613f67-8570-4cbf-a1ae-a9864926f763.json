@@ -1,0 +1,10 @@
+{
+  "id": "c3613f67-8570-4cbf-a1ae-a9864926f763",
+  "createdAt": "2026-12-16T02:42:51.018Z",
+  "updatedAt": "2026-12-16T02:42:51.018Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/ecommerce/attribute-keys-to-attributes/d82201cb-8672-4c6c-a597-742e92ebcbee",
+  "deletedAt": null
+}

@@ -2,7 +2,7 @@
 
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoreMembership } from "@sps/rbac/models/subject/sdk/model";
 import type { ReactNode } from "react";
 import { secondaryClass } from "../../../../subject-me-crm-module-store-workspace/primitives";
 import { hasStatus } from "../../../../subject-me-crm-module-store-workspace/view-model";
@@ -11,7 +11,7 @@ import { StoreHeader } from "../../ecommerce-module/store/StoreHeader";
 
 export interface IFunnelStoreScope {
   subjectId: string;
-  store: ICrmWorkspaceStore;
+  store: IStoreMembership;
 }
 
 interface IStoreScopeProps {
@@ -58,10 +58,10 @@ function StoreForSubject({
   language,
   children,
 }: IStoreForSubjectProps) {
-  const stores = subjectApi.crmWorkspace.useStores(
-    subjectId,
-    ecommerceModuleStoreSlug,
-  );
+  const stores = subjectApi.ecommerceModuleStoreFind({
+    id: subjectId,
+    params: { storeSlug: ecommerceModuleStoreSlug },
+  });
   const ru = language === "ru";
   const store = stores.data?.find(
     ({ slug }) => slug === ecommerceModuleStoreSlug,

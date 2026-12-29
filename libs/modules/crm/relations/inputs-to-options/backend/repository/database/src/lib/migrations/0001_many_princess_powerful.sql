@@ -1,0 +1,1 @@
+ALTER TABLE "cm_is_to_os_q4g" ADD COLUMN "deleted_at" timestamp (3) with time zone;

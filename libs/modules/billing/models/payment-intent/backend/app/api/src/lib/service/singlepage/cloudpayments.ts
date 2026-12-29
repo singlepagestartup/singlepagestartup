@@ -60,7 +60,7 @@ export type IServiceProceedProps =
 
 interface IConstructorProps {
   checkout: Pick<ProviderCheckout, "run">;
-  invoices: Pick<Payments["module"]["invoice"], "find">;
+  invoices: Pick<Payments["module"]["invoice"], "findById">;
   settle: (props: ISettlementProps) => Promise<IInvoice>;
 }
 
@@ -297,29 +297,13 @@ export class Service {
         throw new Error("Not Found error. Data in transaction not found");
       }
 
-      const invoices = await this.dependencies.invoices.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "eq",
-                value: parsedData.invoiceId,
-              },
-            ],
-          },
-        },
+      const invoice = await this.dependencies.invoices.findById({
+        id: parsedData.invoiceId,
       });
 
-      if (!invoices?.length) {
+      if (!invoice) {
         throw new Error("Not Found error. Invoice not found");
       }
-
-      if (invoices.length > 1) {
-        throw new Error("Validation error. Multiple invoices found");
-      }
-
-      const invoice = invoices[0];
 
       if (props.data.Status === "Completed") {
         if (props.data.OperationType !== "Payment") {

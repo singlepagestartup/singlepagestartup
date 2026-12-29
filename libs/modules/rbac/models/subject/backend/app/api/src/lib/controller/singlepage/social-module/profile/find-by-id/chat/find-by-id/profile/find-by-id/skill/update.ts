@@ -25,15 +25,49 @@ export class Handler {
       const socialModuleSkillId = requireParam(c, "socialModuleSkillId");
       const body = await parseRequestBody(c);
       const payload = normalizeSkillPayload(body);
-      const currentSkill = await this.service.modules.social.skill.findById({
-        id: socialModuleSkillId,
-      });
-
-      if (!currentSkill?.id) {
+      const profileId = requireParam(c, "targetSocialModuleProfileId");
+      const { skill, profilesToSkills } = this.service.modules.social;
+      await skill.lockRecord(socialModuleSkillId);
+      const currentSkill = await skill.findById({ id: socialModuleSkillId });
+      if (!currentSkill?.id || currentSkill.variant === "hidden") {
         throw new Error("Not found error. Requested skill not found");
       }
       const employee = Boolean(c.get("storeEmployeeTrainingStoreId"));
-      const profileId = c.req.param("targetSocialModuleProfileId");
+      const filter = {
+        params: {
+          filters: {
+            and: [
+              {
+                column: "skillId",
+                method: "eq" as const,
+                value: socialModuleSkillId,
+              },
+            ],
+          },
+          limit: 2,
+        },
+      };
+      const links = await profilesToSkills.find(filter);
+      if (
+        links.length !== 1 ||
+        !(await profilesToSkills.lockRecord(links[0].id))
+      ) {
+        throw new Error(
+          "Permission error. Shared skills cannot be edited from this profile",
+        );
+      }
+      const current = await profilesToSkills.find(filter);
+      if (
+        current.length !== 1 ||
+        current[0].id !== links[0].id ||
+        current[0].variant !== "owner" ||
+        current[0].profileId !== profileId ||
+        current[0].skillId !== socialModuleSkillId
+      ) {
+        throw new Error(
+          "Permission error. Only this profile's own skills can be edited",
+        );
+      }
       const owner = getPrivateAIChatSkillProfileId(currentSkill.slug);
       let slug = payload.slug;
       if (employee) {
@@ -65,7 +99,7 @@ export class Handler {
       const updatedSkill = await this.service.modules.social.skill.update({
         id: socialModuleSkillId,
         data: {
-          variant: currentSkill.variant || "default",
+          variant: "private",
           className: currentSkill.className || "",
           title: payload.title,
           slug,

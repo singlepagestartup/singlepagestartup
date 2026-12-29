@@ -1,5 +1,6 @@
 "use client";
 
+import { storeMembership } from "../../store-membership";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import {
   StoreSection,
@@ -26,12 +27,12 @@ export function ClientComponent({
           <h1 className={settingsFormStyles.title}>
             {ru ? "Новый товар" : "New product"}
           </h1>
-          {session.access?.store.canManageCatalog ? (
+          {session.access && storeMembership(session.access.store).owner ? (
             <ProductForm
               key={`${ecommerceModuleStore.id}:${session.access.subjectId}`}
               ecommerceModuleStore={ecommerceModuleStore}
               language={language}
-              subjectId={session.access.subjectId}
+              subject={session.access.subject}
             />
           ) : (
             <StoreSectionStatus

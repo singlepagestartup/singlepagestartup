@@ -14,35 +14,21 @@ export function Component(props: IComponentPropsExtended) {
       <Logotype
         language={props.language}
         isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.logotypeId,
-                },
-              ],
-            },
-          },
-        }}
+        variant="find-by-id"
+        id={props.data.logotypeId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Logotype
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Logotype
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Logotype>
     </div>
   );

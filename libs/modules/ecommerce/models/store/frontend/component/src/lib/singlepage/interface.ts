@@ -3,6 +3,7 @@ import type { IComponentProps as IDeliveryProps } from "./delivery/interface";
 import type { IComponentProps as IProductPriceDefaultProps } from "./product-price-default/interface";
 import { IComponentProps as IHiddenComponentProps } from "@sps/shared-frontend-components/singlepage/hidden/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IAdminTableComponentProps } from "./admin/table/interface";
 import { IComponentProps as IAdminSelectInputComponentProps } from "./admin/select-input/interface";
@@ -26,6 +27,7 @@ export type IComponentProps =
   | IDeliveryProps
   | IHiddenComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | IAdminTableRowComponentProps
   | IAdminTableComponentProps
   | IAdminSelectInputComponentProps

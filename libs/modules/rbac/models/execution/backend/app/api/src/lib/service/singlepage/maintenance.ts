@@ -83,7 +83,7 @@ export class Maintenance {
         "Permission error. Use a separate store-owner-funded maintenance task",
       );
     }
-    const employee = await rbac.subject.crmWorkspace.employees.employee(
+    const employee = await rbac.subject.storeEmployees.employee(
       task.storeId,
       task.assigneeId,
     );

@@ -29,10 +29,17 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     orderWork: {
       read: () => mockOrderWorkRead(),
     },
-    changeCustomerWork: () => ({ mutateAsync: mockChatCheckout }),
+    beginCustomerCheckout: () => ({ mutateAsync: mockChatCheckout }),
+    answerCustomerCheckout: () => ({ mutateAsync: mockChatCheckout }),
+    requestCustomerHandoff: () => ({ mutateAsync: mockChatCheckout }),
+    confirmCustomerCart: () => ({ mutateAsync: mockChatCheckout }),
+    rememberCustomerWork: () => ({ mutateAsync: mockChatCheckout }),
+    forgetCustomerWork: () => ({ mutateAsync: mockChatCheckout }),
+    updateCustomerWorkNote: () => ({ mutateAsync: mockChatCheckout }),
     identityFind: () => ({}),
     ecommerceModuleOrderCheckout: () => ({ mutateAsync: jest.fn() }),
-    walletRead: () => ({
+    ecommerceModuleStoreFindByIdBillingModuleWalletFind: () => ({ data: [] }),
+    ecommerceModuleOrderFindByIdWalletOptions: () => ({
       data: {
         storeId: "store",
         storeTitle: "Cover studio",
@@ -43,7 +50,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
         ],
       },
     }),
-    walletAccounts: () => ({
+    billingModuleWalletFind: () => ({
       data: {
         wallets: [
           {
@@ -364,10 +371,8 @@ it("starts conversational checkout and leaves paid documents in their own messag
     expect.objectContaining({
       id: "buyer",
       data: expect.objectContaining({
-        operation: "chat-checkout",
         taskId: work.taskId,
         storeId: work.storeId,
-        input: { kind: "begin" },
       }),
     }),
   );
@@ -524,7 +529,7 @@ it("offers the wallet only on the active fixed-result invoice", () => {
   expect(screen.queryByText(/С кошелька/)).toBeNull();
 });
 
-it("sends the clicked message and callback through the same chat command, and renders a provider URL as a link", async () => {
+it("answers the checkout prompt with its message and selected callback, and renders a provider URL as a link", async () => {
   mockChatCheckout.mockResolvedValue({});
   render(
     <OrderPaymentButtons
@@ -544,11 +549,8 @@ it("sends the clicked message and callback through the same chat command, and re
       expect.objectContaining({
         id: "buyer",
         data: expect.objectContaining({
-          input: {
-            kind: "button",
-            messageId: "active-prompt",
-            value: "method:stripe",
-          },
+          messageId: "active-prompt",
+          value: "method:stripe",
         }),
       }),
     ),

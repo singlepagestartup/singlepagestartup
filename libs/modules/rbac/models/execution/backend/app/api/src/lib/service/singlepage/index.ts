@@ -1,3 +1,4 @@
+import { and, eq, inArray, like, ne, or } from "drizzle-orm";
 import {
   FILE_STORAGE_MAX_UPLOAD_BYTES,
   OPEN_ROUTER_JEV_REQUEST_MAX_BYTES,
@@ -31,7 +32,7 @@ import {
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { stageWorkModelSelection } from "@sps/crm/models/funnel/sdk/model";
 import { SkillSelectionUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/skill-selection";
-import { EmployeeTrainingUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
+import { EmployeeTrainingUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/store/training";
 import { AgentCredentialUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/provider-connections";
 import Decimal from "decimal.js";
 import { inject, injectable } from "inversify";
@@ -40,7 +41,10 @@ import { consistencyContext, CRUDService, DI } from "@sps/shared-backend-api";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { createService as createStageLinks } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { type IModel } from "@sps/rbac/models/execution/sdk/model";
+import {
+  type IModel,
+  isTerminalExecution,
+} from "@sps/rbac/models/execution/sdk/model";
 import {
   estimateImageWork,
   estimateWorkWithFiles,
@@ -65,12 +69,14 @@ import {
   type IImageWorkSource,
   type IWorkInputFile,
 } from "@sps/shared-third-parties";
-import {
-  Repository,
-  type IProviderOperationsForTaskScope,
-} from "../../repository";
+import { Repository } from "../../repository";
+import type { IProviderOperationsForTaskScope } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/task/reads";
 import { Maintenance } from "../startup/maintenance";
 import { Records } from "../startup/records";
+import {
+  DirectMessages,
+  type IDirectDispatch,
+} from "../startup/direct-messages";
 import { StageDecisions } from "../startup/stage-decisions";
 import {
   SkillSelection,
@@ -122,14 +128,29 @@ const requestSchema = z
       (input.stageEntry && input.purpose === "stage-check"),
   );
 export type IDispatch = z.infer<typeof requestSchema>;
-export interface IExecution extends IModel {
+interface IExecutionContext extends IModel {
   storeId: string;
-  taskId: string;
-  stageId: string;
   eventId: string;
-  messageId?: string;
   requesterId: string;
   executorId: string;
+}
+export interface IDirectExecution extends IExecutionContext {
+  taskId: null;
+  messageId: string;
+  assignmentRevision: null;
+}
+export type TFundedExecution = IExecution | IDirectExecution;
+export interface IDirectMessage {
+  storeId: string;
+  requesterId: string;
+  executorId: string;
+  messageId: string;
+}
+export interface IExecution extends IExecutionContext {
+  assignmentRevision: number;
+  taskId: string;
+  stageId: string;
+  messageId?: string;
   stageEntry?: ICustomerWorkStageEntry;
   stageOutputMessageId?: string;
 }
@@ -144,11 +165,87 @@ class StaleWorkAssignment extends ProviderRejected {}
 
 const preparationRetryDelays = [1_000, 5_000, 30_000];
 const Money = Decimal.clone({ precision: 56 });
-const reservationKey = (id: string) => `work:${id}`;
+
 const now = () => new Date();
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  async deletionDependency(id: string): Promise<string | undefined> {
+    if (await this.transactionLinks.hasExecutionHistory(id))
+      return "a billing transaction";
+    if (await this.stageLinks.hasExecutionHistory(id))
+      return "a workflow stage";
+    if (await this.messageLinks.hasExecutionHistory(id))
+      return "a chat message";
+    return undefined;
+  }
+
+  async hasUnfinishedOrReplyExecution(eventId: string, messageId?: string) {
+    const TableSource = this.readProjection("unfinished_execution");
+    const Table = TableSource.records;
+    const TaskStageLinkSource = this.stageLinks.readProjection(
+      "unfinished_stage_links",
+    );
+    const TaskStageLink = TaskStageLinkSource.records;
+    const source = messageId
+      ? await this.messageLinks.executionsForMessage(messageId)
+      : undefined;
+    // Completed intermediate steps are reused by their step key on the next preparation.
+    // Message attribution excludes executions linked to any event.
+    const eventLink = {
+      column: "variant",
+      method: "eq",
+      value: "event",
+    } as const;
+    await TaskStageLinkSource.track({
+      and: messageId
+        ? [eventLink]
+        : [
+            eventLink,
+            { column: "crmModuleTaskStageId", method: "eq", value: eventId },
+          ],
+    });
+    await TableSource.track();
+
+    const [execution] = await this.readQueries
+      .select({ id: Table.id })
+      .from(Table)
+      .leftJoin(
+        TaskStageLink,
+        and(
+          eq(Table.id, TaskStageLink.executionId),
+          eq(TaskStageLink.variant, "event"),
+        ),
+      )
+      .where(
+        and(
+          source
+            ? inArray(Table.id, source.query)
+            : eq(TaskStageLink.crmModuleTaskStageId, eventId),
+          or(
+            ne(Table.state, "delivered"),
+            eq(Table.stepKey, "reply"),
+            like(Table.stepKey, "stage-entry:%:reply"),
+          ),
+        ),
+      )
+      .limit(1);
+    return Boolean(execution);
+  }
+
+  async hasConnectionExecution(id: string): Promise<boolean> {
+    const history = this.selectProjection("provider_history", undefined, true);
+    await history.track({
+      and: [{ column: "providerConnectionId", method: "eq", value: id }],
+    });
+    const [execution] = await this.readQueries
+      .select({ id: history.records.id })
+      .from(history.records)
+      .where(eq(history.records.providerConnectionId, id))
+      .limit(1);
+    return Boolean(execution);
+  }
+
   private readonly taskWakeups = new Map<string, { requested: boolean }>();
   declare repository: Repository;
   constructor(@inject(DI.IRepository) repository: Repository) {
@@ -168,6 +265,10 @@ export class Service extends CRUDService<IModel> {
     }) as typeof lowerModules & {
       rbac: Subject["module"] & { subject: Subject };
     };
+  }
+
+  reservationKey(id: string) {
+    return `work:${id}`;
   }
 
   get messageLinks() {
@@ -190,14 +291,24 @@ export class Service extends CRUDService<IModel> {
     return this.withContext(execution);
   }
 
+  private async findTaskExecution(id: string) {
+    const execution = await this.findExecution(id);
+    if (execution?.taskId === null) {
+      throw new Error("Conflict error. Direct work has no task assignment");
+    }
+    return execution;
+  }
+
   async withReservationExecution<T>(
     id: string,
     reserve: (
-      execution: IExecution,
+      execution: TFundedExecution,
       checkNewReservation: () => Promise<void>,
     ) => Promise<T>,
+    fundingStoreId?: string,
   ) {
-    const execution = await this.findExecution(id);
+    const row = await this.findById({ id });
+    const execution = row && (await this.withContext(row, fundingStoreId));
     if (!execution) {
       throw new Error("Not found. Provider execution");
     }
@@ -229,6 +340,10 @@ export class Service extends CRUDService<IModel> {
               "Conflict error. The execution's provider credential changed before reservation",
             );
           }
+          if (execution.taskId === null) {
+            await this.assertDirectMessage(execution);
+            return;
+          }
           const tasks = this.modules.crm.task;
           const task = await tasks.assignmentForWork(
             await tasks.get(execution),
@@ -250,8 +365,22 @@ export class Service extends CRUDService<IModel> {
     );
   }
 
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (!isTerminalExecution(record))
+      throw new Error("Conflict error. The execution is still in progress");
+    if (action === "restore") return;
+    const dependency = await this.deletionDependency(record.id);
+    if (dependency)
+      throw new Error(
+        "Conflict error. The execution is linked to " + dependency,
+      );
+  }
+
   latestProviderOperationsForTask(input: IProviderOperationsForTaskScope) {
-    return this.repository.latestProviderOperationsForTask(input);
+    return this.modules.rbac.subject.latestProviderOperationsForTask(input);
   }
 
   async findForTask({
@@ -329,11 +458,70 @@ export class Service extends CRUDService<IModel> {
       },
     });
     return Promise.all(
-      executions.map((execution) => this.withContext(execution)),
+      executions.map((execution) => this.taskContext(execution)),
     );
   }
 
-  private async withContext(execution: IModel): Promise<IExecution> {
+  private async withContext(
+    execution: IModel,
+    fundingStoreId?: string,
+  ): Promise<TFundedExecution> {
+    if (execution.assignmentRevision !== null) {
+      return this.taskContext(execution);
+    }
+    const subject = this.modules.rbac.subject;
+    const storeId =
+      fundingStoreId ??
+      (await subject.module.subjectsToBillingModuleTransactions.workStore(
+        await this.reservationTransactionId(execution.id),
+      ));
+    const filters = {
+      and: [
+        { column: "executionId", method: "eq" as const, value: execution.id },
+      ],
+    };
+    const [messages, people] = await Promise.all([
+      this.messageLinks.find({ params: { filters } }),
+      subject.workParticipants.find({ params: { filters } }),
+    ]);
+    const input = messages.filter((link) => link.variant === "input");
+    const requester = people.filter(
+      (link) => link.origin && link.variant === "requester",
+    );
+    const executor = people.filter(
+      (link) => link.origin && link.variant === "executor",
+    );
+    if (
+      !storeId ||
+      input.length !== 1 ||
+      requester.length !== 1 ||
+      executor.length !== 1 ||
+      execution.budget?.scope !== "message" ||
+      requester[0].subjectId === executor[0].subjectId
+    ) {
+      throw new Error(
+        "Consistency error. Direct execution origin is incomplete",
+      );
+    }
+    const messageId = input[0].socialModuleMessageId;
+    return {
+      ...execution,
+      assignmentRevision: null,
+      storeId,
+      taskId: null,
+      eventId: messageId,
+      messageId,
+      requesterId: requester[0].subjectId,
+      executorId: executor[0].subjectId,
+    };
+  }
+
+  private async taskContext(execution: IModel): Promise<IExecution> {
+    if (execution.assignmentRevision === null) {
+      throw new Error(
+        "Consistency error. Task execution requires its assignment revision",
+      );
+    }
     const links = await this.stageLinks.find({
       params: {
         filters: {
@@ -447,6 +635,7 @@ export class Service extends CRUDService<IModel> {
     }
     return {
       ...execution,
+      assignmentRevision: execution.assignmentRevision,
       storeId: scope.storeId,
       taskId: stage.taskId,
       stageId: stage.detail.stageId,
@@ -459,7 +648,7 @@ export class Service extends CRUDService<IModel> {
     };
   }
 
-  private async providerExecutor(execution: IExecution) {
+  private async providerExecutor(execution: TFundedExecution) {
     if (execution.providerMode !== "identity") {
       return undefined;
     }
@@ -530,7 +719,7 @@ export class Service extends CRUDService<IModel> {
     );
     const linked = new Map<
       string,
-      IExecution & { billingModuleTransactionId: string }
+      TFundedExecution & { billingModuleTransactionId: string }
     >();
     for (const { executionId, billingModuleTransactionId } of links) {
       const execution = byId.get(executionId);
@@ -582,7 +771,15 @@ export class Service extends CRUDService<IModel> {
     return id;
   }
 
-  private async change(props: { id: string; data: Partial<IModel> }) {
+  private async changeTask(props: { id: string; data: Partial<IModel> }) {
+    const row = await this.change(props);
+    if (row.taskId === null) {
+      throw new Error("Conflict error. No task is linked to this execution");
+    }
+    return row;
+  }
+
+  async change(props: { id: string; data: Partial<IModel> }) {
     const updated = await this.update(props);
     if (!updated) {
       throw new Error("Not found. Provider execution");
@@ -592,7 +789,7 @@ export class Service extends CRUDService<IModel> {
     return execution;
   }
 
-  private async projectExpense(execution: IExecution) {
+  async projectExpense(execution: TFundedExecution) {
     if (new Money(execution.maximum).isZero()) {
       return;
     }
@@ -634,8 +831,7 @@ export class Service extends CRUDService<IModel> {
   }
 
   private sourceExecutions(input: { eventId: string; messageId?: string }) {
-    if (input.messageId)
-      return this.messageLinks.repository.forSource(input.messageId);
+    if (input.messageId) return this.messageLinks.forSource(input.messageId);
     return this.stageLinks.find({
       params: {
         filters: {
@@ -712,7 +908,7 @@ export class Service extends CRUDService<IModel> {
     if (!row) {
       return undefined;
     }
-    const execution = await this.withContext(row);
+    const execution = await this.taskContext(row);
     if (
       execution.storeId !== input.storeId ||
       execution.taskId !== input.taskId ||
@@ -766,7 +962,7 @@ export class Service extends CRUDService<IModel> {
     return sources;
   }
 
-  private async readInputFiles(attachments: ICustomerWorkRunAttachment[]) {
+  async readInputFiles(attachments: ICustomerWorkRunAttachment[]) {
     const files: IWorkInputFile[] = [];
     for (const attachment of attachments) {
       const file = await this.modules.fileStorage.file.privateContent.findById({
@@ -802,7 +998,7 @@ export class Service extends CRUDService<IModel> {
     const options = readImageOptions(selection.result?.text ?? "");
     if (!options) {
       return {
-        execution: await this.change({
+        execution: await this.changeTask({
           id: selection.id,
           data: { state: "failed", updatedAt: now() },
         }),
@@ -816,6 +1012,73 @@ export class Service extends CRUDService<IModel> {
         options,
       },
     });
+  }
+
+  workRequestProps(
+    binding: Awaited<
+      ReturnType<
+        Service["modules"]["rbac"]["subject"]["providerConnections"]["resolveWork"]
+      >
+    >,
+    messages: IWorkRequest["messages"],
+  ) {
+    const { terms } = binding;
+    return {
+      provider: binding.provider,
+      model: binding.model,
+      maxOutputTokens: terms.maxOutputTokens,
+      maxInputTokens: terms.maxInputTokens,
+      maxCostUsd: terms.maxCostUsd,
+      inputAudioUsdPerMillion: terms.inputAudioUsdPerMillion,
+      inputUsdPerMillion: terms.inputUsdPerMillion,
+      cachedInputUsdPerMillion: terms.cachedInputUsdPerMillion,
+      cacheWriteUsdPerMillion: terms.cacheWriteUsdPerMillion,
+      outputUsdPerMillion: terms.outputUsdPerMillion,
+      audioUsdPerMinute: terms.audioUsdPerMinute,
+      messages,
+    };
+  }
+
+  async linkParticipants(
+    executionId: string,
+    requesterId: string,
+    executorId: string,
+  ) {
+    const rbac = this.modules.rbac.subject;
+    await rbac.workParticipants.create({
+      data: {
+        executionId,
+        variant: "requester",
+        origin: true,
+        subjectId: requesterId,
+      },
+    });
+    await rbac.workParticipants.create({
+      data: {
+        executionId,
+        variant: "executor",
+        origin: true,
+        subjectId: executorId,
+      },
+    });
+  }
+
+  async assertDirectMessage(input: IDirectMessage) {
+    const { storeId, requesterId, executorId, messageId } = input;
+    return this.modules.rbac.subject.storeEmployees.requireDirectMessage({
+      storeId,
+      requesterId,
+      executorId,
+      messageId,
+    });
+  }
+
+  dispatchDirectMessage(input: IDirectDispatch) {
+    return new DirectMessages(this).dispatch(input);
+  }
+
+  linkDirectReply(input: { executionId: string; messageId: string }) {
+    return new DirectMessages(this).linkReply(input);
   }
 
   async countProviderInput(request: IWorkRequest, secret: string) {
@@ -1545,20 +1808,7 @@ export class Service extends CRUDService<IModel> {
               { role: "user", content: publicSearchInput.question },
             ];
           }
-          const requestProps = {
-            provider: binding.provider,
-            model: binding.model,
-            maxOutputTokens: terms.maxOutputTokens,
-            maxInputTokens: terms.maxInputTokens,
-            maxCostUsd: terms.maxCostUsd,
-            inputAudioUsdPerMillion: terms.inputAudioUsdPerMillion,
-            inputUsdPerMillion: terms.inputUsdPerMillion,
-            cachedInputUsdPerMillion: terms.cachedInputUsdPerMillion,
-            cacheWriteUsdPerMillion: terms.cacheWriteUsdPerMillion,
-            outputUsdPerMillion: terms.outputUsdPerMillion,
-            audioUsdPerMinute: terms.audioUsdPerMinute,
-            messages,
-          };
+          const requestProps = this.workRequestProps(binding, messages);
           let request: IWorkRequest | IImageWorkRequest | TNestedWorkRequest;
           if (step) {
             const operation =
@@ -1707,7 +1957,7 @@ export class Service extends CRUDService<IModel> {
             funding.payer === "store-owner" && funding.reserveUsd
               ? Money.max(estimatedCharge, funding.reserveUsd)
               : estimatedCharge;
-          let payerId = binding.ownerId;
+          let payerId: string | null = binding.ownerId;
           let recipientId = assigneeId;
           let workFunding: IWorkFundingSnapshot | undefined;
           let originalRequesterId: string | undefined;
@@ -1742,14 +1992,17 @@ export class Service extends CRUDService<IModel> {
             payerId = selected.payerId;
             workFunding = selected.workFunding;
           }
-          if (isStoreTest(task.openingKey) && payerId !== task.customerId) {
+          if (
+            isStoreTest(task.openingKey) &&
+            binding.ownerId !== task.customerId
+          ) {
             throw new Error(
               "Permission error. A store test must use the initiating owner's balance",
             );
           }
           if (
             isStoreEmployeeTraining(task.openingKey) &&
-            payerId !== task.customerId
+            binding.ownerId !== task.customerId
           ) {
             throw new Error(
               "Permission error. Employee training must use the initiating owner's balance",
@@ -1848,24 +2101,10 @@ export class Service extends CRUDService<IModel> {
               variant: "origin-input",
             });
           }
-          await rbac.workParticipants.create({
-            data: {
-              executionId: row.id,
-              variant: "requester",
-              origin: true,
-              subjectId: requesterId,
-            },
-          });
-          await rbac.workParticipants.create({
-            data: {
-              executionId: row.id,
-              variant: "executor",
-              origin: true,
-              subjectId: assigneeId,
-            },
-          });
+          await this.linkParticipants(row.id, requesterId, assigneeId);
           const execution: IExecution = {
             ...row,
+            assignmentRevision,
             storeId,
             taskId,
             stageId: stage.id,
@@ -1896,7 +2135,7 @@ export class Service extends CRUDService<IModel> {
               senderId: payerId,
               recipientId,
               workFunding,
-              operationKey: reservationKey(execution.id),
+              operationKey: this.reservationKey(execution.id),
               purpose: "agent-work",
               currencyId: funding.currencyId,
               amount: maximum.toFixed(),
@@ -1925,8 +2164,8 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  private recordReply(
-    execution: IExecution,
+  recordReply(
+    execution: TFundedExecution,
     result: NonNullable<IModel["result"]>,
   ) {
     return this.repository.atomic(execution.id, async () => {
@@ -1949,7 +2188,7 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  private settle(execution: IExecution) {
+  private settle(execution: TFundedExecution) {
     return this.repository.atomic(execution.id, async () => {
       const current = await this.findExecution(execution.id);
       if (!current || !current.result)
@@ -1958,6 +2197,12 @@ export class Service extends CRUDService<IModel> {
       const funded = new Money(current.maximum).gt(0)
         ? await this.settleProvider(current, current.result.usage.usd)
         : undefined;
+      if (current.taskId === null) {
+        return this.change({
+          id: current.id,
+          data: { state: "settled", updatedAt: now() },
+        });
+      }
       // Earlier direct-funded reservations already posted the buyer's transfer.
       const paymentId =
         funded?.customerPaymentId ??
@@ -1976,7 +2221,7 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  private async settleProvider(current: IExecution, usageUsd: string) {
+  private async settleProvider(current: TFundedExecution, usageUsd: string) {
     const compute = WorkRate.providerCost(usageUsd);
     const actualCost = current.terms.settlementPolicy === "actual-usd";
     const work = (
@@ -2093,17 +2338,30 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  private async finish(
-    execution: IExecution,
+  async finish(
+    execution: TFundedExecution,
   ): Promise<{ id: string; state: IModel["state"] }> {
     let current =
       execution.state === "received" ? await this.settle(execution) : execution;
+    if (current.taskId === null) {
+      if (
+        current.state === "settled" &&
+        !current.result?.text.trim() &&
+        current.stepKey === "employee-reply"
+      ) {
+        current = await this.change({
+          id: current.id,
+          data: { state: "failed", updatedAt: now() },
+        });
+      }
+      return { id: current.id, state: current.state };
+    }
     const reply =
       current.stepKey === "reply" ||
       /^stage-entry:\d+:reply$/.test(current.stepKey);
     if (current.state === "settled" && !reply) {
       current = await this.repository.atomic(current.id, async () => {
-        const latest = await this.findExecution(current.id);
+        const latest = await this.findTaskExecution(current.id);
         if (!latest || latest.state !== "settled") {
           return latest ?? current;
         }
@@ -2150,7 +2408,11 @@ export class Service extends CRUDService<IModel> {
       });
       return { id: current.id, state: current.state };
     }
-    if (current.state === "settled" && current.result) {
+    if (
+      current.state === "settled" &&
+      current.result &&
+      current.taskId !== null
+    ) {
       const {
         storeId,
         taskId,
@@ -2160,6 +2422,7 @@ export class Service extends CRUDService<IModel> {
         assignmentRevision,
         id,
         result,
+        stageEntry,
         stageId,
       } = current;
       let queuedWork = false;
@@ -2172,7 +2435,7 @@ export class Service extends CRUDService<IModel> {
             ...(messageId
               ? { messageId, acceptedMessageId: messageId }
               : {
-                  eventId: current.stageEntry ? undefined : eventId,
+                  eventId: stageEntry ? undefined : eventId,
                   acceptedEventId: eventId,
                 }),
             expectedAssignmentRevision: assignmentRevision,
@@ -2187,7 +2450,7 @@ export class Service extends CRUDService<IModel> {
             ) {
               throw new Error("Conflict error. Stage changed before delivery");
             }
-            const latestExecution = await this.findExecution(id);
+            const latestExecution = await this.findTaskExecution(id);
             if (latestExecution && latestExecution.state !== "settled") {
               return latestExecution;
             }
@@ -2217,7 +2480,7 @@ export class Service extends CRUDService<IModel> {
               eventId,
               ...(messageId && { messageId }),
               assignmentRevision,
-              stageEntry: current.stageEntry,
+              stageEntry,
             };
             let resultFileId: string | undefined;
             if (result.artifact?.previewFileId) {
@@ -2346,7 +2609,7 @@ export class Service extends CRUDService<IModel> {
         current = await this.modules.crm.task.withTask(
           { storeId, taskId },
           async (task) => {
-            const latest = await this.findExecution(id);
+            const latest = await this.findTaskExecution(id);
             if (!latest || latest.state !== "settled") return latest ?? current;
             const delivered =
               task.stageId !== latest.stageId &&
@@ -2625,7 +2888,7 @@ export class Service extends CRUDService<IModel> {
       }
       return undefined;
     }
-    const execution = await this.withContext(latest);
+    const execution = await this.taskContext(latest);
     if (
       execution.taskId !== input.taskId ||
       execution.storeId !== input.storeId ||
@@ -2731,7 +2994,7 @@ export class Service extends CRUDService<IModel> {
         mcpAdvice,
         ...(stageResponse && { stageResponse }),
       });
-      const execution = await this.findExecution(id);
+      const execution = await this.findTaskExecution(id);
       if (!execution) {
         throw new Error("Not Found error. MCP execution is unavailable");
       }
@@ -2777,15 +3040,15 @@ export class Service extends CRUDService<IModel> {
     plan?: IWorkPlan,
   ) {
     const { id } = await this.execute(input, step, plan);
-    const execution = await this.findExecution(id);
+    const execution = await this.findTaskExecution(id);
     if (!execution) {
       throw new Error("Not Found error. Paid operation was not recorded");
     }
     return execution;
   }
 
-  private async authorizeProviderRequest(
-    execution: IExecution,
+  async authorizeProviderRequest(
+    execution: TFundedExecution,
     start: (secret: string) => Promise<Response>,
     requireActiveAssignment = false,
   ) {
@@ -2807,6 +3070,21 @@ export class Service extends CRUDService<IModel> {
       provider: execution.provider,
     };
     if (!requireActiveAssignment) {
+      return providers.sendRequest(
+        execution.storeId,
+        execution.executorId,
+        pin,
+        start,
+      );
+    }
+    if (execution.taskId === null) {
+      try {
+        await this.assertDirectMessage(execution);
+      } catch {
+        throw new ProviderRejected(
+          "Employee conversation changed before dispatch",
+        );
+      }
       return providers.sendRequest(
         execution.storeId,
         execution.executorId,
@@ -2846,6 +3124,37 @@ export class Service extends CRUDService<IModel> {
       },
     );
     return response;
+  }
+
+  async recordProviderFailure(execution: TFundedExecution, error: unknown) {
+    const rejected = error instanceof ProviderRejected;
+    let state: IModel["state"] = "unknown";
+    if (error instanceof StaleWorkAssignment) {
+      state = "stale";
+    } else if (rejected) {
+      state = "failed";
+    }
+    await this.repository.atomic(execution.id, async () => {
+      if (rejected && new Money(execution.maximum).gt(0)) {
+        await this.modules.rbac.subject.workLedger.releaseByReservationId(
+          execution.storeId,
+          await this.reservationTransactionId(execution.id),
+        );
+      }
+      return this.change({
+        id: execution.id,
+        data: {
+          state,
+          providerRequestId:
+            error instanceof ProviderOutcomeUnknown ||
+            error instanceof ImageWorkProviderRejected
+              ? error.requestId
+              : undefined,
+          updatedAt: now(),
+        },
+      });
+    });
+    return state;
   }
 
   private async execute(
@@ -2889,36 +3198,10 @@ export class Service extends CRUDService<IModel> {
         };
       }
     } catch (error) {
-      const rejected = error instanceof ProviderRejected;
-      let state: IModel["state"] = "unknown";
-      if (error instanceof StaleWorkAssignment) {
-        state = "stale";
-      } else if (rejected) {
-        state = "failed";
-      }
-      await this.repository.atomic(execution.id, async () => {
-        if (rejected && new Money(execution.maximum).gt(0)) {
-          await this.modules.rbac.subject.workLedger.releaseByReservationId(
-            execution.storeId,
-            await this.reservationTransactionId(execution.id),
-          );
-        }
-        return this.change({
-          id: execution.id,
-          data: {
-            state,
-            providerRequestId:
-              error instanceof ProviderOutcomeUnknown ||
-              error instanceof ImageWorkProviderRejected
-                ? error.requestId
-                : undefined,
-            updatedAt: now(),
-          },
-        });
-      });
+      const state = await this.recordProviderFailure(execution, error);
       if (error instanceof WorkInputFileRejected) {
         await this.rejectInputFile(input, error);
-      } else if (rejected) {
+      } else if (error instanceof ProviderRejected) {
         const replyFailure =
           error.status === 401
             ? "agent-key"
@@ -3453,10 +3736,7 @@ export class Service extends CRUDService<IModel> {
     const key = [item.storeId, item.taskId, item.eventId].join(":");
     await this.repository.atomic(key, async () => {
       if (
-        await this.repository.hasUnfinishedOrReplyExecution(
-          item.eventId,
-          item.messageId,
-        )
+        await this.hasUnfinishedOrReplyExecution(item.eventId, item.messageId)
       ) {
         await intake.defer({
           eventId: item.eventId,
@@ -3513,10 +3793,7 @@ export class Service extends CRUDService<IModel> {
       // Leave its execution and any uncertain provider outcome to normal reconciliation.
       if (
         retrying &&
-        (await this.repository.hasUnfinishedOrReplyExecution(
-          item.eventId,
-          item.messageId,
-        ))
+        (await this.hasUnfinishedOrReplyExecution(item.eventId, item.messageId))
       ) {
         continue;
       }

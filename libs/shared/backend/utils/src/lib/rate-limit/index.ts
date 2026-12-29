@@ -2,6 +2,7 @@ import type { IAtomicStore } from "../kv-operation";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
+import { createHash } from "node:crypto";
 import { KV_COMMAND_TIMEOUT_MS } from "@sps/shared-utils";
 import { util as logger } from "../logger";
 import { requestDiagnostics } from "../request-diagnostics";
@@ -29,7 +30,9 @@ export interface IRateLimiterLogger {
 }
 
 export interface IRateLimiterOptions {
-  storeProvider: IRateLimitStoreProvider;
+  /** An explicit shared store overrides the default process-local counters. */
+  storeProvider?: IRateLimitStoreProvider;
+  maxKeysPerWindow?: number;
   timeoutMs?: number;
   logIntervalMs?: number;
   logger?: IRateLimiterLogger;
@@ -38,7 +41,7 @@ export interface IRateLimiterOptions {
 }
 
 export interface IRateLimitWindow {
-  /** Namespace of the counter in the KV store, such as `rate-limit:operator-secret`. */
+  /** Namespace of the counter, such as `rate-limit:operator-secret`. */
   prefix: string;
   /** What is counted inside the namespace: a client address or an account. */
   key: string;
@@ -78,21 +81,76 @@ export class RateLimitError extends HTTPException {
   }
 }
 
-/**
- * Fixed-window attempt counters in the KV store (issue #310).
- *
- * A window is `windowInSeconds` long and every counter lives under its own key
- * per window, written with `incr` and a TTL of one window, the same primitive
- * as the HTTP cache version counters. Every API process therefore spends one
- * shared budget. Expiry is refreshed on writes; an old window's key disappears
- * within one window after its last request.
- *
- * Store calls have a deadline. Callers choose whether an outage admits requests
- * (standalone route guards) or returns 503 (global API admission). Closed mode
- * pauses store attempts for one second after a failure. Failure logs are
- * throttled; the first successful response reports recovery.
+/** Account identifiers can come from form data. Keep only a fixed-size digest. */
+export function rateLimitKey(key: string) {
+  return createHash("sha256").update(key).digest("base64url");
+}
+
+interface ICounterWindow {
+  end: number;
+  counts: Map<string, number>;
+  overflow: number;
+}
+
+function localLimiter(options: IRateLimiterOptions): IRateLimiter {
+  const capacity = options.maxKeysPerWindow ?? 10_000;
+  if (!Number.isSafeInteger(capacity) || capacity < 1) {
+    throw new Error("Invalid rate limit capacity");
+  }
+  const now = options.now ?? (() => Date.now());
+  // Prefix and duration come from the configured rules, never from request data.
+  const windows = new Map<string, ICounterWindow>();
+
+  async function check(rule: IRateLimitWindow, spend: boolean) {
+    const at = now();
+    const duration = Math.max(1, Math.floor(rule.windowInSeconds)) * 1000;
+    const end = (Math.floor(at / duration) + 1) * duration;
+    const scope = rule.prefix + ":" + duration;
+    let window = windows.get(scope);
+    if (window?.end !== end) {
+      window = { end, counts: new Map(), overflow: 0 };
+      windows.set(scope, window);
+      // One timer per active rule, including when traffic stops.
+      setTimeout(
+        () => {
+          if (windows.get(scope)?.end === end && now() >= end) {
+            windows.delete(scope);
+          }
+        },
+        end - at + 1,
+      ).unref();
+    }
+    const key = rateLimitKey(rule.key);
+    const previous = window.counts.get(key);
+    // New identities share the remaining overflow budget. Never evict a block.
+    const overflow = previous === undefined && window.counts.size >= capacity;
+    const attempts =
+      (overflow ? window.overflow : (previous ?? 0)) + Number(spend);
+    if (spend) {
+      if (overflow) window.overflow = attempts;
+      else window.counts.set(key, attempts);
+    }
+    return {
+      attempts,
+      limited: attempts > rule.limit,
+      firstExceeded: spend && attempts === rule.limit + 1,
+      retryAfterInSeconds: Math.max(1, Math.ceil((end - at) / 1000)),
+    };
+  }
+  return {
+    count: (rule) => check(rule, true),
+    read: (rule) => check(rule, false),
+  };
+}
+
+/** Local updates complete synchronously before another request can spend a slot.
+ * Projects injecting a shared store retain its deadline and outage policy.
  */
-export function createRateLimiter(options: IRateLimiterOptions): IRateLimiter {
+export function createRateLimiter(
+  options: IRateLimiterOptions = {},
+): IRateLimiter {
+  const { storeProvider } = options;
+  if (!storeProvider) return localLimiter(options);
   const timeoutMs = options.timeoutMs ?? KV_COMMAND_TIMEOUT_MS;
   const logIntervalMs =
     options.logIntervalMs ?? DEFAULT_RATE_LIMITER_LOG_INTERVAL_MS;
@@ -203,7 +261,7 @@ export function createRateLimiter(options: IRateLimiterOptions): IRateLimiter {
 
       try {
         const attempts = await withinDeadline(() =>
-          options.storeProvider.incr({
+          storeProvider.incr({
             prefix: window.prefix,
             key: located.key,
             options: { ttl: located.windowInSeconds },
@@ -229,7 +287,7 @@ export function createRateLimiter(options: IRateLimiterOptions): IRateLimiter {
 
       try {
         const value = await withinDeadline(() =>
-          options.storeProvider.get({
+          storeProvider.get({
             prefix: window.prefix,
             key: located.key,
           }),

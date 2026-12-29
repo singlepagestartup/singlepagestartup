@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Accounts",
+        "ru": "Счета"
+      }
+    }
+  },
+  "id": "1ec31614-5888-4cd0-aef2-42a672cccc05",
+  "title": "Store | Accounts",
+  "url": "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets",
+  "slug": "rbac-store-billing-wallets",
+  "description": "Accounts",
+  "createdAt": "2026-12-29T08:54:54.437Z",
+  "updatedAt": "2026-12-29T08:54:54.437Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store | Accounts"
+}

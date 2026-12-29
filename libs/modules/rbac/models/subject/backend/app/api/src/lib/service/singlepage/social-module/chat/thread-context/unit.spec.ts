@@ -41,7 +41,7 @@ it("projects only visible linked products and work for each authorized thread", 
   const reader = new Service({
     modules: {
       social: {
-        chatsToCrmModuleTasks: { channels: findWorkLinks },
+        threadsToCrmModuleTasks: { channelBindings: findWorkLinks },
         threadsToEcommerceModuleProducts: { find: findProductLinks },
       },
       ecommerce: { product: { find: findProducts } },

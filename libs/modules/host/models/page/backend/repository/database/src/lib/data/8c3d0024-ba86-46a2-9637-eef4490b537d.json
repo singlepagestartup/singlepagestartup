@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Account settings",
+        "ru": "Настройки счёта"
+      }
+    }
+  },
+  "id": "8c3d0024-ba86-46a2-9637-eef4490b537d",
+  "title": "Personal | Account settings",
+  "url": "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/settings",
+  "slug": "rbac-billing-settings",
+  "description": "Account settings",
+  "createdAt": "2026-12-29T08:54:54.320Z",
+  "updatedAt": "2026-12-29T08:54:54.320Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Personal | Account settings"
+}

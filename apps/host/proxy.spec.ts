@@ -92,16 +92,20 @@ describe("Locale redirects preserve the browser origin", () => {
     );
   });
 
-  it.each(["/ru", "/ru/framework", "/en/framework/", "/en/framework/modules"])(
-    "serves %s directly",
-    async (path) => {
-      const response = await proxy(
-        new NextRequest(`http://localhost:3000${path}?from=menu`),
-      );
-      expect(response.headers.get("location")).toBeNull();
-      expect(response.headers.get("x-middleware-next")).toBe("1");
-    },
-  );
+  it.each([
+    "/ru",
+    "/ru/framework",
+    "/en/framework/",
+    "/en/framework/modules",
+    "/ru/admin",
+  ])("serves %s directly", async (path) => {
+    const response = await proxy(
+      new NextRequest(`http://localhost:3000${path}?from=menu`),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
 
   it("does not redirect an already localized route", async () => {
     const response = await proxy(

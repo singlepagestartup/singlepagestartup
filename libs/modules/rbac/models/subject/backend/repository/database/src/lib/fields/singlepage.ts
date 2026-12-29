@@ -31,4 +31,8 @@ export const fields = {
     .$type<Record<string, { createdAt: string; messageId: string }>>()
     .notNull()
     .default({}),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

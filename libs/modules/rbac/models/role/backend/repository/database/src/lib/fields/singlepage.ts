@@ -11,4 +11,8 @@ export const fields = {
     .boolean("available_on_registration")
     .notNull()
     .default(false),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

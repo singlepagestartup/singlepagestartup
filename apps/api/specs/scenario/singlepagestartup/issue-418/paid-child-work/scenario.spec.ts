@@ -49,14 +49,15 @@ it("runs separate private steps through the employee Identity and publishes one 
             variant: "owner",
           },
         });
-        const created = await subject.crmWorkspace.execute(owner.id, {
-          kind: "create-employee",
-          employee: {
-            storeId: store.id,
-            name: "Phone support",
-            operationKey: randomUUID(),
-          },
-        });
+        const created =
+          await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+            owner.id,
+            {
+              storeId: store.id,
+              name: "Phone support",
+              operationKey: randomUUID(),
+            },
+          );
         if (created.kind !== "create-employee") {
           throw new Error("Expected a store employee");
         }
@@ -100,9 +101,7 @@ it("runs separate private steps through the employee Identity and publishes one 
           await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
             owner.id,
           );
-        await billing.wallet.updateCurrencyPolicy(ownerWalletId, "single", [
-          currency.id,
-        ]);
+        await billing.wallet.updateCurrencyPolicy(ownerWalletId, [currency.id]);
         await billing.walletsToCurrencies.applyDelta(
           ownerWalletId,
           currency.id,
@@ -336,7 +335,8 @@ it("runs separate private steps through the employee Identity and publishes one 
           expect(transfers).toEqual([
             expect.objectContaining({
               id: recovered.get("payout"),
-              senderId: owner.id,
+              senderId: null,
+              senderWalletId: storeWallet,
               recipientId: assigneeId,
               amount: "0.000125000000",
             }),
@@ -624,7 +624,10 @@ it("runs separate private steps through the employee Identity and publishes one 
           ).operations.find(
             (entry) => entry.providerWork?.stepKey === "knowledge-index",
           );
-          expect(indexJournal?.senderId).toBe(owner.id);
+          expect(indexJournal).toMatchObject({
+            senderId: null,
+            senderWalletId: storeWallet,
+          });
           expect(indexJournal?.providerWork).toMatchObject({
             eventId: queued.eventId,
             state: "delivered",
@@ -632,14 +635,15 @@ it("runs separate private steps through the employee Identity and publishes one 
             basis: "rate-card",
             usd: "0.00000195",
           });
-          const otherEmployee = await subject.crmWorkspace.execute(owner.id, {
-            kind: "create-employee",
-            employee: {
-              storeId: store.id,
-              name: "Other stage employee",
-              operationKey: randomUUID(),
-            },
-          });
+          const otherEmployee =
+            await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+              owner.id,
+              {
+                storeId: store.id,
+                name: "Other stage employee",
+                operationKey: randomUUID(),
+              },
+            );
           if (otherEmployee.kind !== "create-employee") {
             throw new Error("Expected another store employee");
           }
@@ -679,19 +683,19 @@ it("runs separate private steps through the employee Identity and publishes one 
           const scope = { storeId: store.id, taskId: followUp.taskId };
           const opening = await crm.task.get(scope);
           expect(opening.assigneeId).toBe(assigneeId);
-          await subject.crmWorkspace.execute(owner.id, {
-            kind: "assign",
-            assignment: {
+          await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+            owner.id,
+            {
               ...scope,
               expectedRevision: opening.revision,
               operationKey: randomUUID(),
               assigneeId: owner.id,
             },
-          });
+          );
           let latestMessageId: string | undefined;
           for (let index = 0; index < 9; index += 1) {
             if (index === 8) {
-              await subject.crmWorkspace.send(
+              await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate.execute(
                 owner.id,
                 {
                   ...scope,
@@ -704,15 +708,15 @@ it("runs separate private steps through the employee Identity and publishes one 
                 },
               );
               const managed = await crm.task.get(scope);
-              await subject.crmWorkspace.execute(owner.id, {
-                kind: "assign",
-                assignment: {
+              await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                owner.id,
+                {
                   ...scope,
                   expectedRevision: managed.revision,
                   operationKey: randomUUID(),
                   assigneeId,
                 },
-              });
+              );
             }
             const text =
               "Does the phone have a warranty? Question " + (index + 1);
@@ -817,7 +821,10 @@ it("runs separate private steps through the employee Identity and publishes one 
               expect(body).toContain("Store references");
               return resultWith("The battery warranty is included.");
             });
-          const beforeAnswer = await subject.customerWork.view(customer.id, scope);
+          const beforeAnswer = await subject.customerWork.view(
+            customer.id,
+            scope,
+          );
           const answered = await worker.dispatch({
             ...latest,
             capability: "text",
@@ -833,7 +840,10 @@ it("runs separate private steps through the employee Identity and publishes one 
               completionUrl,
             ].sort(),
           );
-          const answeredView = await subject.customerWork.view(customer.id, scope);
+          const answeredView = await subject.customerWork.view(
+            customer.id,
+            scope,
+          );
           expect(
             answeredView.messages
               .filter(
@@ -861,7 +871,8 @@ it("runs separate private steps through the employee Identity and publishes one 
           );
           expect(replyHold).toMatchObject({
             state: "settled",
-            senderId: owner.id,
+            senderId: null,
+            senderWalletId: storeWallet,
             providerWork: {
               eventId: latest.eventId,
               model: "gpt-6.2-astra",
@@ -877,7 +888,8 @@ it("runs separate private steps through the employee Identity and publishes one 
             expect.objectContaining({
               state: "posted",
               amount: "0.000720000000",
-              senderId: owner.id,
+              senderId: null,
+              senderWalletId: storeWallet,
             }),
           ]);
 
@@ -910,7 +922,9 @@ it("runs separate private steps through the employee Identity and publishes one 
           const uncertain = await worker.dispatch(uncertainRun);
           expect(uncertain.state).toBe("unknown");
           const uncertainRequests = providerRequests();
-          expect(uncertainRequests.slice(followUpRequests.length)).toHaveLength(1);
+          expect(uncertainRequests.slice(followUpRequests.length)).toHaveLength(
+            1,
+          );
           await expect(worker.dispatch(uncertainRun)).resolves.toEqual(
             uncertain,
           );

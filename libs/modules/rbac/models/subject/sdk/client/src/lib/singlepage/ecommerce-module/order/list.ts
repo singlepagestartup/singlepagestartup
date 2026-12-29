@@ -76,7 +76,7 @@ export function action(props: IProps) {
                 "billing.invoices",
                 "ecommerce.orders-to-billing-module-payment-intents",
                 "crm.tasks",
-                "social.chats-to-crm-module-tasks",
+                "social.threads-to-crm-module-tasks",
                 "social.chats-to-ecommerce-module-orders",
                 "ecommerce.stores-to-orders",
                 "rbac.subjects-to-ecommerce-module-stores",

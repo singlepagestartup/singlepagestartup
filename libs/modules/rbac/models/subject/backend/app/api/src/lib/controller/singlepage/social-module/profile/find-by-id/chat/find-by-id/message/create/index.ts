@@ -1,4 +1,3 @@
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { TelegramMessageDelivery } from "../../../../../../../../../service/startup/telegram/message-delivery";
 import { getAudioTranscriptionMetadata } from "../../../../../../../../../service/singlepage/social-module/chat/audio-transcription";
 import { Service as AudioTranscriptionService } from "../../../../../../../../../service/startup/social-module/chat/audio-transcription";
@@ -32,7 +31,6 @@ import {
   normalizeRbacAiReactionRequestMetadata,
   attachedProductReferenceSchema,
   type IAttachedProductReference,
-  STORE_EMPLOYEE_CHAT_VARIANT,
 } from "@sps/rbac/models/subject/sdk/model";
 import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
 import {
@@ -138,6 +136,28 @@ export class Handler {
         throw new Error("Validation error. Invalid JSON in body['data']");
       }
 
+      if (parsedBody.data) {
+        const {
+          description,
+          title,
+          subtitle,
+          metadata,
+          sourceSystemId,
+          threadId,
+          telegramReplyToMessageId,
+        } = parsedBody.data;
+        parsedBody.data = {
+          description,
+          title,
+          subtitle,
+          metadata,
+          sourceSystemId,
+          threadId,
+          ...(telegramReplyToMessageId !== undefined && {
+            telegramReplyToMessageId,
+          }),
+        };
+      }
       let requestMetadata: Record<string, unknown> | undefined;
       let attachedProduct: IAttachedProductReference | undefined;
       let providerSelection: IProviderModelSelection | undefined;
@@ -226,7 +246,7 @@ export class Handler {
       const chat = await this.service.modules.social.chat.findById({
         id: socialModuleChatId,
       });
-      if (chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT) {
+      if (chat?.variant === "store-employee") {
         if (attachedProduct) {
           throw new Error(
             "Validation error. A product question requires a consultation",
@@ -262,7 +282,7 @@ export class Handler {
         chatId: socialModuleChatId,
         threadId: socialModuleThreadId,
       };
-      if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+      if (chat?.variant === "order-support") {
         c.set(PRIVATE_RESPONSE_CONTEXT_KEY, true);
         const result = await this.service.placedOrderSupport.send({
           ...attachmentScope,
@@ -631,10 +651,7 @@ export class Handler {
     },
     chatVariant?: string,
   ) {
-    if (
-      chatVariant === "default" ||
-      chatVariant === PLACED_ORDER_SUPPORT_CHAT_VARIANT
-    ) {
+    if (chatVariant === "default" || chatVariant === "order-support") {
       const privateAttachments = await new ChatMessages(
         this.service,
       ).privateAttachmentDescriptions(scope, message);

@@ -13,35 +13,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Chunk
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.chunkId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.chunkId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Chunk
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Chunk
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Chunk>
     </div>
   );

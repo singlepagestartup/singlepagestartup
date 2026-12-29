@@ -19,6 +19,9 @@ import { modelRecordCreateTool } from "./models/model-record-create";
 import { modelRecordUpdateTool } from "./models/model-record-update";
 import { modelRecordDeletePreviewTool } from "./models/model-record-delete-preview";
 import { modelRecordDeleteApplyTool } from "./models/model-record-delete-apply";
+import { modelRecordRestoreTool } from "./models/model-record-restore";
+import { modelRecordDestroyPreviewTool } from "./models/model-record-destroy-preview";
+import { modelRecordDestroyApplyTool } from "./models/model-record-destroy-apply";
 import { relationRecordCountTool } from "./relations/relation-record-count";
 import { relationRecordFindTool } from "./relations/relation-record-find";
 import { relationRecordGetTool } from "./relations/relation-record-get";
@@ -26,6 +29,9 @@ import { relationRecordCreateTool } from "./relations/relation-record-create";
 import { relationRecordUpdateTool } from "./relations/relation-record-update";
 import { relationRecordDeletePreviewTool } from "./relations/relation-record-delete-preview";
 import { relationRecordDeleteApplyTool } from "./relations/relation-record-delete-apply";
+import { relationRecordRestoreTool } from "./relations/relation-record-restore";
+import { relationRecordDestroyPreviewTool } from "./relations/relation-record-destroy-preview";
+import { relationRecordDestroyApplyTool } from "./relations/relation-record-destroy-apply";
 import { pagePreviewTool } from "./host/page-preview";
 import { solveSinglePageStartupTaskPrompt } from "./guidance/solve-singlepagestartup-task";
 
@@ -48,6 +54,9 @@ export const singlepage = {
     modelRecordUpdateTool,
     modelRecordDeletePreviewTool,
     modelRecordDeleteApplyTool,
+    modelRecordRestoreTool,
+    modelRecordDestroyPreviewTool,
+    modelRecordDestroyApplyTool,
     relationRecordCountTool,
     relationRecordFindTool,
     relationRecordGetTool,
@@ -55,6 +64,9 @@ export const singlepage = {
     relationRecordUpdateTool,
     relationRecordDeletePreviewTool,
     relationRecordDeleteApplyTool,
+    relationRecordRestoreTool,
+    relationRecordDestroyPreviewTool,
+    relationRecordDestroyApplyTool,
     pagePreviewTool,
     solveSinglePageStartupTaskPrompt,
   ],

@@ -7,7 +7,7 @@ export interface IRecord {
   updatedAt: string;
   variant: string;
   bankPrice: JsonValue | null;
-  number: number | string | null;
+  number: string | null;
   boolean: boolean | null;
   date: string | null;
   datetime: string | null;
@@ -15,6 +15,7 @@ export interface IRecord {
   string: JsonValue | null;
   adminTitle: string;
   slug: string;
+  deletedAt: string | null;
 }
 
 export const variant = "admin-v2-table";

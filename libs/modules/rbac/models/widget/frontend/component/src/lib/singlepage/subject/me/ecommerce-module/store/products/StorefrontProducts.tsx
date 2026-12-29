@@ -60,19 +60,11 @@ export function StorefrontProducts({
                     language={language}
                     key={productId}
                     isServer={false}
-                    variant="find"
-                    apiProps={{
-                      params: {
-                        filters: {
-                          and: [
-                            { column: "id", method: "eq", value: productId },
-                          ],
-                        },
-                      },
-                    }}
+                    variant="find-by-id"
+                    id={productId}
                   >
-                    {({ data: products }) =>
-                      products?.map((product) => (
+                    {({ data: product }) =>
+                      product ? (
                         <Placements
                           key={product.id}
                           module="ecommerce"
@@ -90,7 +82,7 @@ export function StorefrontProducts({
                             language={language}
                           />
                         </Placements>
-                      ))
+                      ) : null
                     }
                   </EcommerceModuleProduct>
                 ))}

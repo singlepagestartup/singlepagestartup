@@ -1,0 +1,10 @@
+{
+  "id": "03b86a81-6eef-4b1c-adcb-b13914442cb1",
+  "createdAt": "2026-12-28T00:54:04.646Z",
+  "updatedAt": "2026-12-28T00:54:04.646Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/chats",
+  "deletedAt": null
+}

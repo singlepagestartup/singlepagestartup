@@ -2,7 +2,6 @@
 
 import { ReactNode, useState } from "react";
 import {
-  Dialog,
   DialogTrigger,
   DialogContent,
   DialogTitle,
@@ -20,6 +19,7 @@ import { Check, Copy, Pencil, Trash } from "lucide-react";
 import { cn, copyToClipboard } from "@sps/shared-frontend-client-utils";
 import { DialogDescription } from "@radix-ui/react-dialog";
 import { IComponentPropsExtended, IComponentProps } from "./interface";
+import { FormDialog } from "../form/FormDialog";
 
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>> & {
@@ -77,7 +77,7 @@ export function Component<M extends { id: string }, V>(
           </Button>
           <div className="flex items-center gap-3">
             {props.adminForm ? (
-              <Dialog open={open} onOpenChange={setOpen}>
+              <FormDialog open={open} onOpenChange={setOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline" size="sm" className="gap-2">
                     <Pencil className="h-3 w-3" />
@@ -96,7 +96,7 @@ export function Component<M extends { id: string }, V>(
                       })
                     : null}
                 </DialogContent>
-              </Dialog>
+              </FormDialog>
             ) : null}
 
             <AlertDialog>

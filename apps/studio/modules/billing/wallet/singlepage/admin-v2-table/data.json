@@ -23,6 +23,12 @@
         "nullable": false
       },
       {
+        "key": "title",
+        "label": "Title",
+        "kind": "text",
+        "nullable": true
+      },
+      {
         "key": "variant",
         "label": "Variant",
         "kind": "text",
@@ -30,15 +36,9 @@
         "default": "default"
       },
       {
-        "key": "currencyMode",
-        "label": "Currency Mode",
-        "kind": "text",
-        "nullable": true
-      },
-      {
-        "key": "allowedCurrencyIds",
-        "label": "Allowed Currency Ids",
-        "kind": "uuid[]",
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
         "nullable": true
       }
     ]
@@ -48,25 +48,25 @@
       "id": "8b134080-4ea3-4e57-a550-a6505073bf5f",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
+      "title": "wallet example 1",
       "variant": "default",
-      "currencyMode": null,
-      "allowedCurrencyIds": []
+      "deletedAt": null
     },
     {
       "id": "e3403de2-f612-41ec-add1-d67f1158154e",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
+      "title": "wallet example 2",
       "variant": "default",
-      "currencyMode": null,
-      "allowedCurrencyIds": []
+      "deletedAt": null
     },
     {
       "id": "838b03c0-6c5e-42d8-a792-2820299c5c90",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
+      "title": "wallet example 3",
       "variant": "default",
-      "currencyMode": null,
-      "allowedCurrencyIds": []
+      "deletedAt": null
     }
   ]
 }

@@ -86,6 +86,12 @@
         "label": "Checkout Dispatch Started At",
         "kind": "timestamp",
         "nullable": true
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -103,7 +109,8 @@
       "checkoutCurrencyId": null,
       "checkoutMetadata": {},
       "checkoutDispatchState": "legacy",
-      "checkoutDispatchStartedAt": null
+      "checkoutDispatchStartedAt": null,
+      "deletedAt": null
     },
     {
       "id": "bf8311ba-e9e1-4e7f-a9d7-b01ca2f42eb0",
@@ -118,7 +125,8 @@
       "checkoutCurrencyId": null,
       "checkoutMetadata": {},
       "checkoutDispatchState": "legacy",
-      "checkoutDispatchStartedAt": null
+      "checkoutDispatchStartedAt": null,
+      "deletedAt": null
     },
     {
       "id": "a28f4286-4966-4234-a49f-94578bbf4af0",
@@ -133,7 +141,8 @@
       "checkoutCurrencyId": null,
       "checkoutMetadata": {},
       "checkoutDispatchState": "legacy",
-      "checkoutDispatchStartedAt": null
+      "checkoutDispatchStartedAt": null,
+      "deletedAt": null
     }
   ]
 }

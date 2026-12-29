@@ -51,9 +51,14 @@ function createContext(data: Record<string, unknown>, chatId = "chat-1") {
 
 function createService(props: { agentVariant?: string } = {}) {
   return {
+    chatAgentInvitations: {
+      execute: jest.fn().mockResolvedValue(new Set(["agent-subject-1"])),
+    },
     repository: {
       withChatSettingsLock: (_id: string, task: () => Promise<unknown>) =>
         task(),
+    },
+    chatHistoryRead: {
       chatPlacementTime: async () => new Date("2026-03-01T10:00:00Z"),
     },
     protectedContent: {
@@ -75,7 +80,9 @@ function createService(props: { agentVariant?: string } = {}) {
         chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
         chatsToThreads: { find: jest.fn().mockResolvedValue([]) },
         chatsToMessages: { find: jest.fn().mockResolvedValue([]) },
-        chatsToCrmModuleTasks: { find: jest.fn().mockResolvedValue([]) },
+        threadsToCrmModuleTasks: {
+          channelBindings: jest.fn().mockResolvedValue([]),
+        },
         profile: {
           create: mockSocialModuleProfileCreate,
           findById: jest.fn(),
@@ -212,6 +219,13 @@ describe("Given: Chat-local agent profile creation", () => {
     expect(mockSubjectsToSocialModuleProfilesCreate).toHaveBeenCalledWith({
       data: {
         subjectId: "agent-subject-1",
+        socialModuleProfileId: "social-profile-1",
+      },
+    });
+    expect(mockSubjectsToSocialModuleProfilesCreate).toHaveBeenCalledWith({
+      data: {
+        subjectId: "subject-1",
+        variant: "assistant",
         socialModuleProfileId: "social-profile-1",
       },
     });

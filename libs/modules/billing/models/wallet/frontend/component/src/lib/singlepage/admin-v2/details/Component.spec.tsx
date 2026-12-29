@@ -22,11 +22,10 @@ const props: IComponentPropsExtended = {
   record: {
     wallet: {
       id: "own-wallet",
+      title: null,
       variant: "default",
       createdAt: new Date("2026-01-01"),
       updatedAt: new Date("2026-01-01"),
-      currencyMode: "single",
-      allowedCurrencyIds: ["usd"],
     },
     currencies: [
       {
@@ -116,11 +115,12 @@ it("displays the wallet history for the selected page in both directions", () =>
     nextCursor: null,
   };
   jest.mocked(api.findByIdStatement).mockImplementation(({ params }) => {
-    const data = params?.before === firstPage.nextCursor
-      ? secondPage
-      : params?.before === undefined
-        ? firstPage
-        : undefined;
+    const data =
+      params?.before === firstPage.nextCursor
+        ? secondPage
+        : params?.before === undefined
+          ? firstPage
+          : undefined;
     return {
       data,
       isSuccess: Boolean(data),

@@ -3,10 +3,8 @@ import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI, type ISeedResult } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/backend/repository/database";
-import type { Repository as OfferRepository } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/repository";
-import type { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
 import { Repository } from "../../repository";
-import { OfferLinksDI } from "../../di";
+import { asc, eq, inArray } from "drizzle-orm";
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
@@ -14,23 +12,46 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
-  constructor(
-    @inject(DI.IRepository) readonly repository: Repository,
-    @inject(OfferLinksDI.IOfferReader)
-    readonly offers: Pick<OfferRepository, "find">,
-    @inject(OfferLinksDI.IProductsService)
-    readonly products: Pick<CRUDService<typeof Product.$inferSelect>, "find">,
-  ) {
+  constructor(@inject(DI.IRepository) readonly repository: Repository) {
     super(repository);
   }
 
-  private async assertLink(data: typeof Table.$inferInsert) {
+  protected async readers() {
+    const { createServices } =
+      await import("@sps/ecommerce/backend/app/api/src/lib/services");
+    const services = this.appAssembly.getOrCreate(createServices);
+    return { offers: services.storesToProducts, products: services.product };
+  }
+
+  async lockOfferProducts(offerIds: string[]) {
+    const { offers, products } = await this.readers();
+    const offer = offers.readProjection("locked_offers");
+    const product = products.offerLockProjection("locked_products");
+    const Offer = offer.records;
+    const Product = product.records;
+    await offer.track({
+      and: [{ column: "id", method: "inArray", value: offerIds }],
+    });
+    await product.track();
+    // Lock both offers and their Products before the service reads validation data.
+    await this.readQueries
+      .select({ id: Offer.id })
+      .from(Offer)
+      .innerJoin(Product, eq(Product.id, Offer.productId))
+      .where(inArray(Offer.id, offerIds))
+      .orderBy(asc(Offer.id))
+      .for("share");
+  }
+
+  private async assertLink(data: typeof Table.$inferInsert, importing = false) {
     await this.repository.lockTargetService(data.targetStoresToProductsId);
-    await this.repository.lockOfferProducts([
+    await this.lockOfferProducts([
       data.sourceStoresToProductsId,
       data.targetStoresToProductsId,
     ]);
-    const offers = await this.offers.find({
+    const { offers: offerReader, products: productReader } =
+      await this.readers();
+    const offers = await offerReader.find({
       params: {
         filters: {
           and: [
@@ -52,7 +73,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const target = offers.find(
       (offer) => offer.id === data.targetStoresToProductsId,
     );
-    const products = await this.products.find({
+    // JSON also contains links with hidden offers. The seed has already
+    // resolved both endpoints and these links are not active definitions.
+    if (importing && (!source || !target)) return;
+    const products = await productReader.find({
       params: {
         filters: {
           and: [
@@ -94,7 +118,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       );
     }
     if (data.variant !== "fulfilled-by") {
-      const siblings = await this.offers.find({
+      const siblings = await offerReader.find({
         params: {
           filters: {
             and: [
@@ -167,12 +191,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   override async seed(props?: { seeds: ISeedResult[] }) {
-    return this.repository.seed(props, {
-      insert: (data) => this.insert(data),
-      update: (id, data) =>
-        this.updateLink(id, data, () =>
-          this.repository.updateFirstByField("id", id, data),
-        ),
-    });
+    return this.repository.withWriteLock(() =>
+      this.repository.seed(props, (row) => this.assertLink(row, true)),
+    );
   }
 }

@@ -1,44 +1,28 @@
 /**
  * BDD Suite: покупатель заказывает ответ о модулях SinglePageStartup.
- * Given: администратор публикует страницу товара, переводит деньги в магазин и подключает исполнителя.
+ * Given: администратор публикует страницу товара, переводит деньги в магазин и подключает исполнителя без воронки.
+ * When: он пишет сотруднику, проверяет ответ после перезагрузки и назначает его исполнителем услуги.
+ * Then: расход на личный ответ покрывает магазин, переписка остаётся приватной.
  * When: другой посетитель регистрируется, пополняет кошелёк и задаёт вопрос в чате заказа.
  * Then: исполнитель читает GitHub через MCP, показывает черновик и выдаёт ответ после оплаты 5 ₽.
  */
 import { test, expect } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse } from "dotenv";
-import { launchBrowser, newContext } from "../browser-chromium.mjs";
+import { launchBrowser } from "../browser-chromium.mjs";
 import { startBrowserServers } from "../browser-servers";
 import { credentials } from "../authentication/session.mjs";
 import { steps } from "./steps.mjs";
 import { frameworkEmployeeScenario } from "../store-employee/scenario.mjs";
-import { publishPage, prepareStore, offerExpert } from "./merchant.mjs";
+import {
+  testAccounts,
+  newPage,
+  publishPage,
+  prepareStore,
+  hireEmployee,
+  offerExpert,
+} from "./merchant.mjs";
 import { startRepositoryBrowser } from "./repository-browser.mjs";
-
-function testAccounts() {
-  const local = parse(readFileSync(".agents/.env"));
-  const email = local.API_RBAC_SUBJECT_IDENTITY_EMAIL;
-  const password = local.API_RBAC_SUBJECT_IDENTITY_PASSWORD;
-  const provider = parse(
-    readFileSync(process.env.SPS_TEST_OPENAI_CONFIG ?? "apps/api/.env"),
-  );
-  const key = provider.OPEN_AI_API_KEY;
-  if (!email || !password || !key)
-    throw new Error(
-      "Provide the local administrator and a test OpenAI connection before running the live service scenario",
-    );
-  return { admin: { email, password }, key };
-}
-
-async function newPage(browser, servers) {
-  const context = await newContext(browser, servers);
-  expect(await context.cookies()).toHaveLength(0);
-  const page = await context.newPage();
-  page.setDefaultTimeout(90000);
-  return page;
-}
 
 function verifyNamesAndSource(answer, read) {
   const names = new Set(answer.match(/[a-z0-9]+(?:-[a-z0-9]+)*/gi));
@@ -65,8 +49,10 @@ async function orderAnswer(
   expect(wallet.after).toBe(1000);
   await steps.openPublishedProduct(page, record, product);
   await steps.addServiceToCart(page, product, store.storeTitle);
+
   const start = mcp.reads.length;
   const summary = await steps.askForModules(page);
+  expect(await steps.readVisibleMessages(page)).not.toContain("ОК" + run);
   const read = mcp.reads.slice(start).find((event) => event.subject === guest);
   expect(read).toBeDefined();
   expect(read.modules.length).toBeGreaterThan(0);
@@ -133,8 +119,33 @@ if (process.env.SPS_LIVE_STORE_SERVICE === "1") {
         bank: "Демо-банк обложек",
         email: admin.email,
       });
-      console.info("Настройка сотрудника, воронки и товара", store.storeSlug);
-      const product = await offerExpert(owner, store, { run, key, price: 5 });
+      console.info("Прямое сообщение сотруднику без воронки", store.storeSlug);
+      const employee = await hireEmployee(owner, store, {
+        run,
+        key,
+        employee: frameworkEmployeeScenario.employee,
+      });
+      await steps.sendQuestion(
+        owner,
+        `Ответь одним словом без пробелов. Соедини «ОК» и «${run}».`,
+      );
+      const reply = "ОК" + run;
+      expect(await steps.readEmployeeReply(owner, reply)).toContain(reply);
+      await owner.reload({ waitUntil: "domcontentloaded" });
+      expect(await steps.readEmployeeReply(owner, reply)).toContain(reply);
+      const after = await steps.readStoreCashDeskBalance(owner, store.work);
+      expect(after).toBeLessThan(store.workBalance);
+      expect(after).toBeGreaterThan(0);
+      console.info(
+        "Прямой ответ оплачен магазином, расход USD",
+        (store.workBalance - after) / 1e8,
+      );
+      console.info("Настройка воронки и товара");
+      const product = await offerExpert(owner, store, {
+        run,
+        employee,
+        price: 5,
+      });
       // Share the public offer with repeat purchases without saving sessions,
       // provider settings, the administrator or any wallet identifiers.
       if (process.env.SPS_STORE_SERVICE_ARTIFACTS) {

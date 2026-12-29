@@ -10,7 +10,7 @@ export class Handler {
     this.service = service;
   }
 
-  async execute(c: Context, next: any): Promise<Response> {
+  async execute(c: Context): Promise<Response> {
     try {
       const id = c.req.param("id");
 
@@ -26,54 +26,9 @@ export class Handler {
         );
       }
 
-      await this.service.module.message.requireOrdinaryMessage(messageId);
-
-      const channelsToMessages =
-        await this.service.module.channelsToMessages.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "channelId",
-                  method: "eq",
-                  value: id,
-                },
-                {
-                  column: "messageId",
-                  method: "eq",
-                  value: messageId,
-                },
-              ],
-            },
-          },
-        });
-
-      if (channelsToMessages?.length) {
-        for (const channelToMessage of channelsToMessages) {
-          await this.service.module.channelsToMessages
-            .delete({
-              id: channelToMessage.id,
-            })
-            .catch((error) => {
-              //
-            });
-        }
-      }
-
-      await this.service.module.message
-        .delete({
-          id: messageId,
-        })
-        .catch((error) => {
-          //
-        });
-
-      return c.json({
-        data: {
-          ok: true,
-        },
-      });
-    } catch (error: any) {
+      const data = await this.service.messageDelete(id, messageId);
+      return c.json({ data });
+    } catch (error: unknown) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }

@@ -1,4 +1,3 @@
-import { INVITED_CHAT_MEMBER_VARIANT } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
 import { consistencyContext } from "@sps/shared-backend-api";
@@ -11,15 +10,15 @@ import {
   getAudioTranscriptionStatus,
   isEligibleAudioFile,
 } from "../audio-transcription";
-import {
-  isSocialMessageExcludedFromOpenRouter,
-  PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
-} from "@sps/social/models/message/sdk/model";
+import { isSocialMessageExcludedFromOpenRouter } from "@sps/social/models/message/sdk/model";
 import type { Service as Subject } from "../../../index";
 import { criteria, inIds } from "../../../ecommerce/customer-work/utils";
+import {
+  Service as EmployeeTraining,
+  employeeTrainingNote,
+} from "../../../../startup/ecommerce/store/training";
 import { TelegramMessageDelivery } from "../../../../startup/telegram/message-delivery";
 import { MessageNotification } from "../../../../startup/social-module/chat/message-notification";
-import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 const channelSlug = "rbac-social-message-delivery";
 const leaseSeconds = 120;
@@ -366,10 +365,7 @@ export class MessageDelivery {
         criteria({ messageId, variant: "default" }),
       ),
     ]);
-    if (
-      !message ||
-      ["hidden", PLACED_ORDER_SUPPORT_MESSAGE_VARIANT].includes(message.variant)
-    ) {
+    if (!message || ["hidden", "order-support"].includes(message.variant)) {
       return null;
     }
     if (
@@ -392,7 +388,7 @@ export class MessageDelivery {
       !chat ||
       !thread ||
       chat.variant === "hidden" ||
-      chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT ||
+      chat.variant === "order-support" ||
       thread.variant === "hidden"
     )
       return null;
@@ -448,9 +444,7 @@ export class MessageDelivery {
             (personal
               ? member.variant === "telegram-personal-ai-agent" &&
                 chat.variant === "telegram"
-              : ["default", "telegram", INVITED_CHAT_MEMBER_VARIANT].includes(
-                  member.variant,
-                ) ||
+              : ["default", "telegram", "invited"].includes(member.variant) ||
                 (chat.variant === "telegram" &&
                   variant === "agent" &&
                   member.variant === "telegram-system-agent")),
@@ -468,12 +462,13 @@ export class MessageDelivery {
     );
     const channel =
       !support &&
-      (await social.chatsToCrmModuleTasks.forThread(threadId, chatId));
+      (await social.threadsToCrmModuleTasks.forThread(threadId, chatId));
     const task =
       support?.task ??
       (channel
         ? await crm.task.findById({ id: channel.crmModuleTaskId })
         : undefined);
+    if (channel && !task) return null;
     return {
       message,
       chatId,
@@ -483,6 +478,7 @@ export class MessageDelivery {
       system,
       profiles,
       publishedAt: signal?.createdAtExact,
+      employeeChat: chat.variant === "store-employee",
       telegram: chat.variant === "telegram",
       audio:
         chat.variant === "telegram" &&
@@ -578,6 +574,30 @@ export class MessageDelivery {
       (task?.assigneeKind === "ai" && task.assigneeId === subjectId)
     ) {
       if (state.support || message.workReplyKey) return;
+      if (!task && state.employeeChat) {
+        const question = message.description?.trim();
+        if (
+          state.system ||
+          message.variant !== "customer-work" ||
+          !question ||
+          employeeTrainingNote(question) !== undefined ||
+          state.authors.length !== 1
+        ) {
+          return;
+        }
+        const owners = [...state.profiles].filter(([, profiles]) =>
+          profiles.includes(state.authors[0]),
+        );
+        if (owners.length !== 1) {
+          return;
+        }
+        await new EmployeeTraining(this.subject).deliver(
+          owners[0][0],
+          subjectId,
+          messageId,
+        );
+        return;
+      }
       if (!task) return this.handleTelegram(subjectId, ids, state);
       if (state.system) return;
       return this.subject.executeAssignedMessage(
@@ -643,7 +663,7 @@ export class MessageDelivery {
     const role = task?.customerId === subjectId ? "customer" : "active";
     // One statement verifies current membership, visibility, read receipts and
     // the assignment against the original revision, after the thread ACL check.
-    return this.subject.repository.canNotifyUnread(recipient, {
+    return this.subject.chatActivityRead.canNotifyUnread(recipient, {
       cutoff: state.publishedAt,
       profiles: ids,
       support: state.support,

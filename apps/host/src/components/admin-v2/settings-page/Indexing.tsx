@@ -240,9 +240,9 @@ function ScanPanel(props: IScanPanelProps) {
 
 export function Indexing({ language }: ISettingsPageProps) {
   const text = indexingCopy[language === "ru" ? "ru" : "en"];
-  const check = hostModulePageApi.checkIndexing();
-  const scan = hostModulePageApi.scanIndexing();
-  const submit = hostModulePageApi.submitIndexing();
+  const check = hostModulePageApi.indexingCheck();
+  const scan = hostModulePageApi.indexingScan();
+  const submit = hostModulePageApi.indexingSubmit();
   const [pollCount, setPollCount] = useState(0);
   const [submissionInProgress, setSubmissionInProgress] = useState(false);
   const [query, setQuery] = useState("");
@@ -331,7 +331,7 @@ export function Indexing({ language }: ISettingsPageProps) {
   async function submitSelected() {
     setSubmissionInProgress(true);
     try {
-      const result = await submit.mutateAsync(selected);
+      const result = await submit.mutateAsync({ data: { urls: selected } });
       if (result.status === 200 || result.status === 202) {
         setSelected(result.skipped.map((item) => item.url));
       }
@@ -548,7 +548,9 @@ interface IPageListProps extends ISettingsPageProps {
 }
 function PageList(props: IPageListProps) {
   const text = indexingCopy[props.language === "ru" ? "ru" : "en"];
-  const pages = hostModulePageApi.indexingPages(props.query, props.offset);
+  const pages = hostModulePageApi.indexingPageFind({
+    params: { query: props.query, offset: props.offset },
+  });
   if (pages.isError) return <p role="alert">{text.failed}</p>;
   if (!pages.data) return <p role="status">{text.loading}</p>;
   const { urls, total } = pages.data;

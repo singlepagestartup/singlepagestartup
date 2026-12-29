@@ -1,4 +1,3 @@
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import { verifyJwt } from "@sps/backend-utils";
 import { RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
@@ -197,7 +196,7 @@ export class Service {
             {
               column: "variant",
               method: "ne",
-              value: STORE_TEST_ORDER_VARIANT,
+              value: "store-test",
             },
           ],
         },

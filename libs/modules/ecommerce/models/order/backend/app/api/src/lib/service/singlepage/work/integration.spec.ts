@@ -1,3 +1,4 @@
+import { purgePrivateFileFixture } from "../../../../../../../../../../../../../tools/testing/purge-fixture";
 import type { IOrderWorkScope } from "@sps/ecommerce/models/order/sdk/model";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -24,8 +25,6 @@ function commerceFixture() {
   const assembly = createAppAssembly();
   configureRecordAccess(
     {
-      create: jest.fn(),
-      remove: jest.fn(),
       visibility: async () => () => undefined,
     },
     assembly,
@@ -265,9 +264,7 @@ it.each(["paid", "late-payment", "abandoned"])(
           ).resolves.toBeUndefined();
           expect(onPaymentSucceeded).not.toHaveBeenCalled();
           await expect(order.work.invoiceCheckout(request)).rejects.toThrow();
-          expect(
-            await order.repository.missingPayments(1000),
-          ).not.toContainEqual({
+          expect(await order.missingPayments(1000)).not.toContainEqual({
             orderId: entity.id,
           });
         }
@@ -292,7 +289,7 @@ it.each(["paid", "late-payment", "abandoned"])(
           billingModulePaymentIntentId: intent.id,
         });
         if (lost) {
-          expect(await order.repository.missingPayments(1000)).toContainEqual({
+          expect(await order.missingPayments(1000)).toContainEqual({
             orderId: entity.id,
           });
         }
@@ -316,14 +313,14 @@ it.each(["paid", "late-payment", "abandoned"])(
             resultFileId: null,
           });
           expect(canceled.files[0].releasedAt).toBeUndefined();
-          expect(
-            await order.repository.missingPayments(1000),
-          ).not.toContainEqual({
+          expect(await order.missingPayments(1000)).not.toContainEqual({
             orderId: entity.id,
           });
         } else {
           await order.work.releaseOrderFile(reference, grant);
-          expect(grantedFiles).toEqual(new Map([[draft.originalFileId, scope]]));
+          expect(grantedFiles).toEqual(
+            new Map([[draft.originalFileId, scope]]),
+          );
           await expect(order.work.read(scope)).resolves.toMatchObject({
             resultFileId: draft.originalFileId,
             files: [{ id: draft.id, releasedAt: expect.any(String) }],
@@ -354,7 +351,9 @@ it.each(["paid", "late-payment", "abandoned"])(
         }
         for (const file of files) {
           for (const id of [file.previewFileId, file.originalFileId]) {
-            await order.modules.fileStorage.file.privateContent.delete({ id });
+            await purgePrivateFileFixture(order.modules.fileStorage.file, {
+              id,
+            });
           }
         }
         throw rollback;

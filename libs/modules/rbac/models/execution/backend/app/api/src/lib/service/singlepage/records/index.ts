@@ -78,7 +78,7 @@ export class Records extends CRUDService<IModel> {
     }
     return this.execution.repository.atomic(id, async () => {
       await this.assertTerminalExecution(id);
-      const dependency = await this.execution.repository.deletionDependency(id);
+      const dependency = await this.execution.deletionDependency(id);
       if (dependency) {
         throw new Error(
           `Conflict error. The execution is linked to ${dependency}`,

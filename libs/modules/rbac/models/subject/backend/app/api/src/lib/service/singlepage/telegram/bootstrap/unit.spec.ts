@@ -90,6 +90,7 @@ it("issues a customer access JWT only for a personal sender with one Telegram id
     .fn()
     .mockResolvedValue({ id: "buyer", variant: "default" });
   const service = new Service({
+    createRegistrationWallet: jest.fn(),
     withThreadPlacementLock,
     identity: { find: findIdentity },
     subjectsToIdentities: { find: findOwner },
@@ -137,6 +138,7 @@ it("issues a customer access JWT only for a personal sender with one Telegram id
 it("keeps a completed Telegram discussion as the default thread when support exists", async () => {
   const discussion = { id: "work", variant: "closed" };
   const service = new Service({
+    createRegistrationWallet: jest.fn(),
     withThreadPlacementLock,
     social: {
       chatsToThreads: {
@@ -240,6 +242,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
     });
     it("Then: creates thread and applies generated title", async () => {
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -343,6 +346,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
         billing: null,
       });
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -404,6 +408,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
      */
     it("Then: derives a title source from an addressed /learn command", () => {
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -435,6 +440,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
         billing: null,
       });
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -465,6 +471,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
         billing: null,
       });
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -489,6 +496,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
      */
     it("Then: repairs an already persisted loose title field label", async () => {
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -564,6 +572,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
      */
     it("Then: does not regenerate non-fallback title", async () => {
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -632,6 +641,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
       });
 
       const service = new Service({
+        createRegistrationWallet: jest.fn(),
         withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
@@ -692,7 +702,6 @@ describe("Given: Telegram automatic chat participants", () => {
    * Then: the personal and system profiles are connected and existing profiles remain untouched.
    */
   it("Then: connects required profiles without deleting existing relations", async () => {
-    const ensureProfileManagementAccess = jest.fn().mockResolvedValue({});
     const profilesToChats = {
       find: jest.fn().mockResolvedValue([
         {
@@ -729,6 +738,7 @@ describe("Given: Telegram automatic chat participants", () => {
       }),
     };
     const service = new Service({
+      createRegistrationWallet: jest.fn(),
       withThreadPlacementLock,
       createOwnedChat: jest.fn(),
       findById: jest.fn(),
@@ -739,7 +749,6 @@ describe("Given: Telegram automatic chat participants", () => {
         profilesToChats,
         profile,
       } as any,
-      ensureProfileManagementAccess,
     });
 
     await (service as any).ensureTelegramAutomaticProfilesForChat({
@@ -780,10 +789,6 @@ describe("Given: Telegram automatic chat participants", () => {
         },
       },
     });
-    expect(ensureProfileManagementAccess).toHaveBeenCalledWith({
-      ownerRbacSubjectId: "owner-1",
-      socialModuleProfileId: "global-ai-profile",
-    });
   });
 });
 
@@ -797,6 +802,7 @@ describe("Given: Telegram automatic chat participants", () => {
 describe("Given: two Telegram updates race to bootstrap the same account", () => {
   function buildService() {
     return new Service({
+      createRegistrationWallet: jest.fn(),
       withThreadPlacementLock,
       createOwnedChat: jest.fn(),
       findById: jest.fn(),
@@ -927,6 +933,7 @@ describe("Given: a telegram identity is claimed by two requests at once", () => 
 
   function buildService() {
     return new Service({
+      createRegistrationWallet: jest.fn(),
       withThreadPlacementLock,
       createOwnedChat: jest.fn(),
       findById: jest.fn(),
@@ -1029,6 +1036,7 @@ it.each([
     const createOwnedChat = jest.fn().mockResolvedValue(chat);
     mockSocialModuleChatCreate.mockResolvedValue(chat);
     const service = new Service({
+      createRegistrationWallet: jest.fn(),
       withThreadPlacementLock,
       createOwnedChat,
       findById: jest.fn(),

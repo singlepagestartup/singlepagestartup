@@ -67,6 +67,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -87,7 +93,8 @@
       },
       "className": null,
       "adminTitle": "form example 1",
-      "slug": "form-example-1"
+      "slug": "form-example-1",
+      "deletedAt": null
     },
     {
       "id": "d96a2c25-3795-45fe-a5c5-cdc70f7e0798",
@@ -105,7 +112,8 @@
       },
       "className": null,
       "adminTitle": "form example 2",
-      "slug": "form-example-2"
+      "slug": "form-example-2",
+      "deletedAt": null
     },
     {
       "id": "fc7cd92f-7545-48c2-a88c-d31c2c64f203",
@@ -123,7 +131,8 @@
       },
       "className": null,
       "adminTitle": "form example 3",
-      "slug": "form-example-3"
+      "slug": "form-example-3",
+      "deletedAt": null
     }
   ]
 }

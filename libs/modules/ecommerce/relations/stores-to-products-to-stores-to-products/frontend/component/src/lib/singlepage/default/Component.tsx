@@ -17,35 +17,21 @@ export function Component(
     >
       <TargetOffer
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.targetStoresToProductsId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.targetStoresToProductsId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <TargetOffer
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <TargetOffer
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </TargetOffer>
     </div>
   );

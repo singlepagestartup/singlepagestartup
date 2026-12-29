@@ -37,13 +37,15 @@ function quoteIdentifier(identifier: string) {
   return `"${identifier}"`;
 }
 
-async function createTestContext(): Promise<ITestContext> {
+async function createTestContext(withDeletion = false): Promise<ITestContext> {
   const sql = getPostgresClient();
   const tables = createTableNames();
+  const marker = withDeletion ? "deleted_at timestamptz(3)," : "";
 
   await sql.unsafe(`
     CREATE TABLE ${quoteIdentifier(tables.permission)} (
       id uuid PRIMARY KEY,
+      ${marker}
       created_at timestamp NOT NULL,
       updated_at timestamp NOT NULL,
       type text NOT NULL,
@@ -54,6 +56,7 @@ async function createTestContext(): Promise<ITestContext> {
   await sql.unsafe(`
     CREATE TABLE ${quoteIdentifier(tables.rolesToPermissions)} (
       id uuid PRIMARY KEY,
+      ${marker}
       created_at timestamp NOT NULL,
       updated_at timestamp NOT NULL,
       re_id uuid NOT NULL,
@@ -64,6 +67,7 @@ async function createTestContext(): Promise<ITestContext> {
   await sql.unsafe(`
     CREATE TABLE ${quoteIdentifier(tables.subjectsToRoles)} (
       id uuid PRIMARY KEY,
+      ${marker}
       created_at timestamp NOT NULL,
       updated_at timestamp NOT NULL,
       st_id uuid NOT NULL,
@@ -237,6 +241,42 @@ describe("Given: duplicate RBAC natural keys with equivalent grant semantics", (
       await destroyTestContext(context);
     }
   });
+});
+
+it("preserves both revoked grants and their active replacements during repair", async () => {
+  const { tables, sql } = await createTestContext(true);
+  try {
+    await insertDuplicateGrant({ tables, sql });
+    await sql`UPDATE ${sql(tables.permission)} SET deleted_at = now()
+      WHERE id = '00000000-0000-0000-0000-000000000001'`;
+    await sql`UPDATE ${sql(tables.rolesToPermissions)} SET deleted_at = now(),
+      pn_id = '00000000-0000-0000-0000-000000000002'
+      WHERE id = '00000000-0000-0000-0000-000000000012'`;
+    await sql`UPDATE ${sql(tables.subjectsToRoles)} SET deleted_at = now()
+      WHERE id = '00000000-0000-0000-0000-000000000031'`;
+
+    for (const mode of ["check", "apply"] as const) {
+      const { before, changes } = await repairRbacNaturalKeys({
+        mode,
+        tables,
+        sql,
+      });
+      expect(Object.values(before).every((count) => count === 0)).toBe(true);
+      expect(Object.values(changes).every((count) => count === 0)).toBe(true);
+    }
+
+    for (const table of Object.values(tables)) {
+      const rows = await sql`SELECT deleted_at IS NULL AS active
+        FROM ${sql(table)} ORDER BY active`;
+      expect(rows).toEqual([{ active: false }, { active: true }]);
+    }
+    const [active] =
+      await sql`SELECT pn_id FROM ${sql(tables.rolesToPermissions)}
+      WHERE deleted_at IS NULL`;
+    expect(active.pn_id).toBe("00000000-0000-0000-0000-000000000002");
+  } finally {
+    await destroyTestContext({ tables, sql });
+  }
 });
 
 describe("Given: an installation with action grants predating permissions", () => {

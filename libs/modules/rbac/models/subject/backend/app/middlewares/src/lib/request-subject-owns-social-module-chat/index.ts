@@ -9,13 +9,14 @@ type IService = {
   socialModuleChatLifecycleAssertSubjectOwnsChat(props: {
     subjectId: string;
     socialModuleChatId: string;
+    socialModuleProfileId?: string;
   }): Promise<unknown>;
 };
 
 export class Middleware {
   constructor(private readonly service: IService) {}
 
-  init(): MiddlewareHandler<any, any, {}> {
+  init(options?: { requireProfile: boolean }): MiddlewareHandler<any, any, {}> {
     return createMiddleware(async (c, next) => {
       try {
         const id = c.req.param("id");
@@ -30,9 +31,16 @@ export class Middleware {
           throw new Error("Validation error. No socialModuleChatId provided");
         }
 
+        const socialModuleProfileId = c.req.param("socialModuleProfileId");
+        if (options?.requireProfile && !socialModuleProfileId) {
+          throw new Error(
+            "Validation error. No socialModuleProfileId provided",
+          );
+        }
         await this.service.socialModuleChatLifecycleAssertSubjectOwnsChat({
           subjectId: id,
           socialModuleChatId,
+          ...(options?.requireProfile ? { socialModuleProfileId } : {}),
         });
 
         return next();

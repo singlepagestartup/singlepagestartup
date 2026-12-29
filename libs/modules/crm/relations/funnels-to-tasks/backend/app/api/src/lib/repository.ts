@@ -1,9 +1,10 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, eq } from "drizzle-orm";
-import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import {
+  activeRecord,
   DatabaseRepository,
+  type IReadProjection,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -12,28 +13,36 @@ import { Table } from "@sps/crm/relations/funnels-to-tasks/backend/repository/da
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  transaction<T>(operation: () => Promise<T>) {
-    return withConsistencyTransaction(this.db, operation);
-  }
-
-  async lockTask(taskId: string) {
-    const [task] = await this.db
-      .select({ id: Task.id })
-      .from(Task)
-      .where(eq(Task.id, taskId))
-      .for("update");
-    if (!task) {
-      throw new Error("Not Found error. Task does not exist");
+  async replacePrimaryFunnel(taskId: string, fromId: string, toId: string) {
+    const [link] = await this.db
+      .update(Table)
+      .set({ funnelId: toId })
+      .where(
+        and(
+          activeRecord(Table),
+          this.writeScope,
+          eq(Table.taskId, taskId),
+          eq(Table.funnelId, fromId),
+          eq(Table.variant, "primary"),
+        ),
+      )
+      .returning({ id: Table.id });
+    if (!link) {
+      throw new Error("Conflict error. The executing funnel has changed");
     }
   }
 
-  async lockLink(id: string) {
-    const [link] = await this.db
-      .select({ variant: Table.variant })
-      .from(Table)
-      .where(eq(Table.id, id))
-      .for("update");
-    return link;
+  assignmentReferences(alias: string) {
+    return this.scopedProjection(
+      alias,
+      undefined,
+      true,
+      null,
+    ) as unknown as IReadProjection<typeof Table.$inferSelect>;
+  }
+
+  transaction<T>(operation: () => Promise<T>) {
+    return withConsistencyTransaction(this.db, operation);
   }
 
   async primary(taskId: string) {
@@ -43,7 +52,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ id: Table.funnelId })
       .from(Table)
-      .where(and(eq(Table.taskId, taskId), eq(Table.variant, "primary")));
+      .where(
+        and(
+          activeRecord(Table),
+          eq(Table.taskId, taskId),
+          eq(Table.variant, "primary"),
+        ),
+      );
     return row;
   }
 }

@@ -74,10 +74,11 @@ it("runs the effective collection and deletion hooks through the public Subjects
   expect(listUrl.origin).toBe("https://public.sps.test");
   expect(listUrl.pathname).toBe(route);
   expect(listUrl.searchParams.get("limit")).toBe("3");
-  expect(new URL(String(fetch.mock.calls[1][0])).pathname).toBe(
-    `${route}/${record.id}`,
+  const deletions = fetch.mock.calls.filter(
+    ([, options]) => options?.method === "DELETE",
   );
-  const [deleteRequest, options] = fetch.mock.calls.at(-1)!;
+  expect(deletions).toHaveLength(1);
+  const [deleteRequest, options] = deletions[0];
   const deleteUrl = new URL(String(deleteRequest));
   expect(deleteUrl.origin).toBe("https://public.sps.test");
   expect(deleteUrl.pathname).toBe(`${route}/${record.id}`);

@@ -1,3 +1,5 @@
+import { asc, inArray } from "drizzle-orm";
+import { createService as createFormRequest } from "@sps/crm/relations/forms-to-requests/backend/app/api/src/lib/bootstrap";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
@@ -7,13 +9,10 @@ import type {
   ITaskEventReferenceInput,
   ITaskEventReferenceValues,
 } from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
-import type { Repository } from "../../repository";
 
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
-  declare repository: Repository;
-
   prepare(input: ITaskEventReferenceInput) {
     const { formId, ...detail } = input.detail;
     if (input.causeType !== "request" || !input.causeId) {
@@ -29,7 +28,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       data: { ...input, causeId: null, detail },
       attach: async (taskToStageId: string) => {
         if (formId) {
-          const forms = await this.repository.submissionForms([requestId]);
+          const forms = await this.submissionForms([requestId]);
           if (forms.get(requestId) !== formId) {
             throw new Error(
               "Validation error. The request belongs to a different form",
@@ -58,7 +57,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         },
       },
     });
-    const forms = await this.repository.submissionForms(
+    const forms = await this.submissionForms(
       links.map(({ requestId }) => requestId),
     );
     for (const { taskToStageId, requestId } of links) {
@@ -69,5 +68,29 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       });
     }
     return values;
+  }
+  private async submissionForms(requestIds: string[]) {
+    const forms = new Map<string, string>();
+    if (!requestIds.length) {
+      return forms;
+    }
+    const formRequest = createFormRequest(this.appAssembly).readProjection(
+      "submission_forms",
+    );
+    await formRequest.track();
+    const submissions = await this.readQueries
+      .select({
+        requestId: formRequest.records.requestId,
+        formId: formRequest.records.formId,
+      })
+      .from(formRequest.records)
+      .where(inArray(formRequest.records.requestId, requestIds))
+      .orderBy(asc(formRequest.records.createdAt), asc(formRequest.records.id));
+    for (const { requestId, formId } of submissions) {
+      if (!forms.has(requestId)) {
+        forms.set(requestId, formId);
+      }
+    }
+    return forms;
   }
 }

@@ -17,4 +17,8 @@ export const fields = {
     .uuid("wt_br_me_wt_id")
     .notNull()
     .references(() => WebsiteBuilderModuleWidget.id, { onDelete: "cascade" }),
+  deletedAt: pgCore.timestamp("deleted_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 };

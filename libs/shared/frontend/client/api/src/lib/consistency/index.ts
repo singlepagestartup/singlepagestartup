@@ -50,22 +50,44 @@ export function consistencyPrincipal(token: string) {
   }
 }
 
+function currentPrincipal() {
+  if (typeof document === "undefined") return "";
+  const token = document.cookie
+    .split("; ")
+    .find((value) => value.startsWith("rbac.subject.jwt="))
+    ?.slice("rbac.subject.jwt=".length);
+  return consistencyPrincipal(token || "");
+}
+
+/** Recheck the cookie at refetch time, even before React unmounts the old session. */
+export function isCurrentSubject(id: string) {
+  const principal = currentPrincipal();
+  return !!id && (principal === id || principal.startsWith(id + ":"));
+}
+
+/** Clear old results immediately. Only active readers for the current visitor may refetch. */
+export function resetSessionQueries(client: QueryClient) {
+  const principal = currentPrincipal();
+  for (const query of client.getQueryCache().getAll()) query.reset();
+  return client.refetchQueries({
+    type: "active",
+    predicate: ({ queryKey }) => {
+      const partition = queryKey[2] as { principal?: unknown } | undefined;
+      return (
+        typeof partition?.principal !== "string" ||
+        partition.principal === principal
+      );
+    },
+  });
+}
+
 /** No credentials in cache keys; a new principal gets a different query. */
 export function consistencyQueryKey(
   path: string,
   params?: unknown,
   host?: string,
 ) {
-  let principal = "";
-  if (typeof document !== "undefined") {
-    const token = document.cookie
-      .split("; ")
-      .find((value) => value.startsWith("rbac.subject.jwt="))
-      ?.split("=")
-      .slice(1)
-      .join("=");
-    principal = consistencyPrincipal(token || "");
-  }
+  const principal = currentPrincipal();
   const search = params
     ? QueryString.stringify(params, {
         encodeValuesOnly: true,

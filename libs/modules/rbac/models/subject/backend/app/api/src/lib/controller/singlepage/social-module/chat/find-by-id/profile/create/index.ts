@@ -82,12 +82,11 @@ export class Handler {
       }
       const taskChat = c.get("taskChatScope");
       if (taskChat) {
-        const member =
-          await this.service.crmWorkspace.chatSettings.addParticipant(
-            taskChat,
-            id,
-            { profileId: socialModuleProfileId, agentSubjectId },
-          );
+        const member = await this.service.taskChatSettings.addParticipant(
+          taskChat,
+          id,
+          { profileId: socialModuleProfileId, agentSubjectId },
+        );
         return c.json({ data: member });
       }
 

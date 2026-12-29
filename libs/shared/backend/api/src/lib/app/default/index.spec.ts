@@ -140,4 +140,47 @@ describe("Given: the default app registers an entity's routes", () => {
     expect(response.status).toBe(200);
     expect(order).toEqual(["middleware", "handler"]);
   });
+  it.each([
+    ["GET", "POST"],
+    ["POST", "GET"],
+  ] as const)(
+    "isolates %s and %s permissions on the same path",
+    async (first, second) => {
+      const policy = (method: "GET" | "POST") =>
+        createMiddleware(async (c, next) => {
+          if (c.req.header("X-Allowed") !== method)
+            return c.text("Forbidden", 403);
+          return next();
+        });
+      const controller = new CustomController(
+        createService(),
+        [first, second].map((method) => ({
+          method,
+          path: "/stores/:id/products",
+          middlewares: [policy(method)],
+          handler: async (c) => c.json({ operation: method }),
+        })),
+      );
+      const app = await createApp(controller);
+      for (const method of [first, second]) {
+        const request = (allowed: string) =>
+          app.hono.request("/stores/a/products", {
+            method,
+            headers: { "X-Allowed": allowed },
+          });
+        expect((await request(method === first ? second : first)).status).toBe(
+          403,
+        );
+        const response = await request(method);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ operation: method });
+      }
+      const head = await app.hono.request("/stores/a/products", {
+        method: "HEAD",
+        headers: { "X-Allowed": "GET" },
+      });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+    },
+  );
 });

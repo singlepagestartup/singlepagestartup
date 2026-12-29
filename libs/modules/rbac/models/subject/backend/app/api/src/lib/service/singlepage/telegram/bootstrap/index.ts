@@ -10,14 +10,11 @@ import { api as identityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
-import {
-  CLOSED_THREAD_VARIANT,
-  type IModel as ISocialModuleThread,
-} from "@sps/social/models/thread/sdk/model";
+import { type IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { api as socialModuleProfilesToChatsApi } from "@sps/social/relations/profiles-to-chats/sdk/server";
 import { api as socialModuleChatApi } from "@sps/social/models/chat/sdk/server";
-import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+
 import { IModel as ISocialModuleAttributeKey } from "@sps/social/models/attribute-key/sdk/model";
 import { IModel as ISocialModuleAttribute } from "@sps/social/models/attribute/sdk/model";
 import { api as socialModuleAttributeKeyApi } from "@sps/social/models/attribute-key/sdk/server";
@@ -74,12 +71,9 @@ type IResolvePersonalAiAgent = (props: {
   rbacModuleSubject: IRbacSubject;
   socialModuleProfile: ISocialModuleProfile;
 }>;
-type IEnsureProfileManagementAccess = (props: {
-  ownerRbacSubjectId: string;
-  socialModuleProfileId: string;
-}) => Promise<unknown>;
 
 export interface IConstructorProps {
+  createRegistrationWallet: (subjectId: string) => Promise<void>;
   createOwnedChat: (
     subjectId: string,
     data: Partial<ISocialModuleChat>,
@@ -115,11 +109,11 @@ export interface IConstructorProps {
   subjectsToIdentities: SubjectsToIdentitiesService;
   subjectsToSocialModuleProfiles: SubjectsToSocialModuleProfilesService;
   resolvePersonalAiAgent?: IResolvePersonalAiAgent;
-  ensureProfileManagementAccess?: IEnsureProfileManagementAccess;
 }
 
 export class Service {
   private readonly createOwnedChat: IConstructorProps["createOwnedChat"];
+  protected createRegistrationWallet: IConstructorProps["createRegistrationWallet"];
   findById: IFindById;
   protected withThreadPlacementLock: IConstructorProps["withThreadPlacementLock"];
   protected grantMember: IConstructorProps["grantMember"];
@@ -140,9 +134,9 @@ export class Service {
   subjectsToIdentities: SubjectsToIdentitiesService;
   subjectsToSocialModuleProfiles: SubjectsToSocialModuleProfilesService;
   resolvePersonalAiAgent: IResolvePersonalAiAgent;
-  ensureProfileManagementAccess: IEnsureProfileManagementAccess;
 
   constructor(props: IConstructorProps) {
+    this.createRegistrationWallet = props.createRegistrationWallet;
     this.createOwnedChat = props.createOwnedChat;
     this.findById = props.findById;
     this.withThreadPlacementLock = props.withThreadPlacementLock;
@@ -159,8 +153,6 @@ export class Service {
           "Configuration error. Telegram personal AI agent resolver is not configured.",
         );
       });
-    this.ensureProfileManagementAccess =
-      props.ensureProfileManagementAccess || (async () => undefined);
   }
 
   protected getSdkHeaders() {
@@ -602,7 +594,7 @@ export class Service {
       });
 
       const threadIds = (chatToThreads ?? [])
-        .filter(({ variant }) => variant !== ORDER_SUPPORT_THREAD_VARIANT)
+        .filter(({ variant }) => variant !== "order-support")
         .map(({ threadId }) => threadId);
       const primaryThreadIds = new Set(
         (chatToThreads ?? [])
@@ -629,8 +621,7 @@ export class Service {
           threads?.filter((thread: ISocialModuleThread) => {
             return (
               thread.variant === "default" ||
-              (thread.variant === CLOSED_THREAD_VARIANT &&
-                primaryThreadIds.has(thread.id))
+              (thread.variant === "closed" && primaryThreadIds.has(thread.id))
             );
           }) || [];
 
@@ -775,7 +766,6 @@ export class Service {
   }
 
   protected async ensureTelegramAutomaticProfilesForChat(props: {
-    ownerRbacSubjectId?: string;
     socialModuleChatId: string;
     personalAiSocialModuleProfile: ISocialModuleProfile;
     personalAiSubjectId?: string;
@@ -903,50 +893,6 @@ export class Service {
         });
       }
     }
-
-    if (!props.ownerRbacSubjectId) {
-      return;
-    }
-
-    const connectedProfileIds = Array.from(
-      new Set(
-        existingRelations
-          ?.map((relation) => relation.profileId)
-          .filter((profileId): profileId is string => Boolean(profileId)) || [],
-      ),
-    );
-    let connectedProfiles;
-    if (connectedProfileIds.length) {
-      connectedProfiles = await this.social.profile.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: connectedProfileIds,
-              },
-            ],
-          },
-        },
-      });
-    } else {
-      connectedProfiles = [];
-    }
-
-    for (const profile of connectedProfiles || []) {
-      if (
-        profile.variant !== "artificial-intelligence" ||
-        profile.id === props.personalAiSocialModuleProfile.id
-      ) {
-        continue;
-      }
-
-      await this.ensureProfileManagementAccess({
-        ownerRbacSubjectId: props.ownerRbacSubjectId,
-        socialModuleProfileId: profile.id,
-      });
-    }
   }
 
   /**
@@ -993,6 +939,7 @@ export class Service {
       throw error;
     }
 
+    await this.createRegistrationWallet(subject.id);
     return subject;
   }
 
@@ -1411,7 +1358,6 @@ export class Service {
     });
 
     await this.ensureTelegramAutomaticProfilesForChat({
-      ownerRbacSubjectId: subject.id,
       socialModuleChatId: chat.id,
       personalAiSocialModuleProfile: personalAiAgent.socialModuleProfile,
       personalAiSubjectId: personalAiAgent.rbacModuleSubject.id,

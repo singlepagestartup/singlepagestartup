@@ -26,7 +26,9 @@ If no plan path provided, ask for one.
 
 ## Implementation Philosophy
 
-For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
+Apply the [backend implementation contract](../../contracts/engineering/backend-code-style.md).
+For Subject actions, implement the [separate routes and permissions](../../contracts/engineering/backend-code-style.md#one-action-one-route-one-permission)
+and verify [independent grants and overrides](../../contracts/engineering/testing.md#subject-action-permissions).
 
 When a plan changes MCP registrations or an API they call, use the [MCP development contract](../../contracts/engineering/mcp.md) to implement the operation in its owning layer and verify it through a client.
 

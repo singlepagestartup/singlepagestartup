@@ -113,7 +113,6 @@ export function SiteShell({
       href: "/framework/modules",
     },
     { id: "blog", text: labels["navigation-blog"], href: "/blog" },
-    { id: "tokens", text: labels["navigation-tokens"], href: "/ecommerce" },
   ];
   return (
     <div

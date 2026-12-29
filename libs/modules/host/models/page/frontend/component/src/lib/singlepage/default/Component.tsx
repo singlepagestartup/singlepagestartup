@@ -155,18 +155,12 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
             <Widget
               language={props.language}
               isServer={props.isServer}
-              variant="find"
+              variant="find-by-id"
               skeleton={index === 0 ? skeleton : undefined}
-              apiProps={{
-                params: {
-                  filters: {
-                    and: [{ column: "id", method: "eq", value: link.widgetId }],
-                  },
-                },
-              }}
+              id={link.widgetId}
             >
-              {({ data: widgets }) =>
-                widgets?.map((widget) => (
+              {({ data: widget }) =>
+                widget ? (
                   <Widget
                     key={widget.id}
                     isServer={props.isServer}
@@ -177,7 +171,7 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
                     language={props.language}
                     url={props.url}
                   />
-                ))
+                ) : null
               }
             </Widget>
           </LayoutsToWidgets>

@@ -7,17 +7,17 @@ import {
   options,
 } from "@sps/social/models/chat/sdk/model";
 import {
-  action as messageFind,
-  type IProps as IMessageFindProps,
-  type IResult as IMessageFindResult,
-} from "./message-find";
+  action as findByIdMessageFind,
+  type IProps as IFindByIdMessageFindProps,
+  type IResult as IFindByIdMessageFindResult,
+} from "./find-by-id/message/find";
 
 export type IProps = {
-  IMessageFindProps: IMessageFindProps;
+  IFindByIdMessageFindProps: IFindByIdMessageFindProps;
 };
 
 export type IResult = {
-  IMessageFindResult: IMessageFindResult;
+  IFindByIdMessageFindResult: IFindByIdMessageFindResult;
 };
 
 export const api = {
@@ -27,5 +27,5 @@ export const api = {
     options,
     params: query,
   }),
-  messageFind,
+  findByIdMessageFind,
 };

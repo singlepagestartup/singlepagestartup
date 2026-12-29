@@ -32,7 +32,7 @@ const labels = {
   sourceVersions: "Source versions",
   createdAt: "Created",
   updatedAt: "Updated",
-} satisfies Record<Exclude<keyof IModel, "id">, string>;
+} satisfies Record<Exclude<keyof IModel, "id" | "deletedAt">, string>;
 
 export function Component({
   execution,

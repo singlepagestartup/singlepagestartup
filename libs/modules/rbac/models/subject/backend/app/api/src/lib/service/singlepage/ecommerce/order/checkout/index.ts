@@ -1,5 +1,3 @@
-import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
 import { Service as CheckoutClaim } from "../../../../startup/ecommerce/order/checkout-claim";
 import type { Repository } from "../../../../../repository";
@@ -140,11 +138,7 @@ export class Service {
     if (!ecommerceModuleOrders?.length) {
       throw new Error("Not Found error. No ecommerce module orders found");
     }
-    if (
-      ecommerceModuleOrders.some(
-        (order) => order.variant === STORE_TEST_ORDER_VARIANT,
-      )
-    ) {
+    if (ecommerceModuleOrders.some((order) => order.variant === "store-test")) {
       throw new Error("Validation error. Store tests cannot be paid as orders");
     }
     if (
@@ -219,7 +213,7 @@ export class Service {
                 {
                   column: "variant",
                   method: "ne",
-                  value: walletCheckoutVariant,
+                  value: "wallet-checkout",
                 },
                 {
                   column: "orderId",
@@ -923,7 +917,7 @@ export class Service {
         ? new Date(Date.now() + 5 * 60_000).toISOString()
         : selected!.quote.expiresAt;
       let depositWalletId: string | undefined;
-      if (selected?.quote.walletDeposit) {
+      if (selected?.quote.productKind === "deposit") {
         if (
           !this.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
             props.provider,

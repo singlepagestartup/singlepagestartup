@@ -13,35 +13,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <CrmModuleWidget
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.crmModuleWidgetId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.crmModuleWidgetId}
       >
-        {({ data }) => {
-          return data?.map((entity, index) => {
-            return (
-              <CrmModuleWidget
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <CrmModuleWidget
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </CrmModuleWidget>
     </div>
   );

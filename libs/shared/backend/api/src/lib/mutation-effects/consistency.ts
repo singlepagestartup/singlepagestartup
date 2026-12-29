@@ -17,6 +17,7 @@ import {
   HOST_SERVICE_REVALIDATION_SECRET,
   HTTP_CACHE_MAX_ENTRY_BYTES,
   MIDDLEWARE_HTTP_CACHE,
+  PUBLIC_ASSET_REVISION_CONTEXT_KEY,
   PUBLIC_READ_CACHE_TTL_MS,
   PUBLIC_READ_CACHE_MAX_SIZE,
   RBAC_PUBLIC_CONTEXT_KEY,
@@ -91,6 +92,13 @@ function applyResponseCacheControl(c: Context) {
     // HTTP cache lifetime. Consistency can reuse the verified response body.
     c.header("Cache-Control", "no-cache");
   }
+}
+
+function preventReuse(c: Context) {
+  const isPrivate = /\bprivate\b/i.test(
+    c.res.headers.get("Cache-Control") ?? "",
+  );
+  c.header("Cache-Control", isPrivate ? "private, no-store" : "no-store");
 }
 
 function isPrivateResponse(c: Context) {
@@ -171,6 +179,8 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
   const metrics = {
     cacheHits: 0,
     cacheMisses: 0,
+    snapshotCacheHits: 0,
+    snapshotCacheMisses: 0,
     shadowMatches: 0,
     shadowMismatches: 0,
     shadowRaces: 0,
@@ -666,11 +676,25 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         });
       });
     },
-    middleware(options: { metadata?: boolean } = {}) {
+    middleware(
+      options: { metadata?: boolean; excludedRoutes?: IRouteRule[] } = {},
+    ) {
+      const excludedRoutes = new RouteMatcher(options.excludedRoutes ?? []);
+      const readRevision = () => (canReuse() ? revision : undefined);
       return createMiddleware(async (c, next) => {
         if (
+          c.req.path.startsWith("/public/") &&
+          (c.req.method === "GET" || c.req.method === "HEAD") &&
+          isGuestRequest(c) &&
+          c.req.header("Cache-Control") !== "no-store"
+        ) {
+          c.set(PUBLIC_ASSET_REVISION_CONTEXT_KEY, readRevision);
+          return next();
+        }
+        if (
           !c.req.path.startsWith("/api/") ||
-          c.req.path.startsWith("/api/consistency")
+          c.req.path.startsWith("/api/consistency") ||
+          excludedRoutes.matches(c.req.path, c.req.method)
         )
           return next();
         if (
@@ -688,6 +712,13 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         }
         const startedAtRevision = revision;
         const context: IConsistencyReadContext = {
+          onSnapshotRead(hit) {
+            if (hit) {
+              metrics.snapshotCacheHits++;
+            } else {
+              metrics.snapshotCacheMisses++;
+            }
+          },
           queryTag: c.req
             .header("X-SPS-Query-Tag")
             ?.match(/^sps:q:[a-f0-9]{64}$/)?.[0],
@@ -717,7 +748,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           await next();
           compactDependencies(context);
           applyResponseCacheControl(c);
-          if (!context.complete) c.header("Cache-Control", "no-store");
+          if (!context.complete) preventReuse(c);
           const tag = context.queryTag;
           const denied = c.res.status === 403;
           if (denied) {
@@ -759,6 +790,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
             if (
               publicReadAuthorized(c) &&
               tag &&
+              !/\bno-store\b/i.test(c.req.header("Cache-Control") ?? "") &&
               HOST_SERVICE_REVALIDATION_SECRET &&
               props.invalidateTags &&
               failures === 0 &&
@@ -801,7 +833,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
             }
           } catch {
             context.complete = false;
-            c.header("Cache-Control", "no-store");
+            preventReuse(c);
           }
         });
       });

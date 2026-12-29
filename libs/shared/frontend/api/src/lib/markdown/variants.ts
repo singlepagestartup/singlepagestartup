@@ -45,6 +45,7 @@ export function isPublicContentVariant(variant: string): boolean {
 
 function isVisible(row: IContentRecord): boolean {
   return (
+    (row.deletedAt === undefined || row.deletedAt === null) &&
     isPublicContentVariant(row.variant) &&
     row.hidden !== true &&
     row.draft !== true &&

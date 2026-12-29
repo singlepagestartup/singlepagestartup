@@ -18,7 +18,13 @@ const result = await apiModules.rbac.migrateRecordPermissions(
   collections,
   apply,
 );
-if (apply && (result.masks || result.retired || result.addedLists)) {
+if (
+  apply &&
+  (result.masks ||
+    result.retired ||
+    result.addedLists ||
+    result.widgetOwners.assigned > 0)
+) {
   await clearHttpResponseCache();
 }
 console.log(JSON.stringify(result));

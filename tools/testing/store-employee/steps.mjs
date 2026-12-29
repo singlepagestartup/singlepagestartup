@@ -1,26 +1,41 @@
 import { expect } from "bun:test";
-import { button, link } from "../authentication/session.mjs";
+import { button, link, visit } from "../authentication/session.mjs";
 import { choose } from "../browser-chromium.mjs";
 
 const storeSections = (page) =>
   page.getByRole("navigation", { name: "Разделы магазина" });
 
+export async function readVisibleMessages(page) {
+  const messages = page.getByRole("log", { name: "Сообщения", exact: true });
+  return messages.innerText();
+}
+
+export async function readEmployeeReply(page, expected) {
+  const log = page.getByRole("log", { name: "Сообщения", exact: true });
+  const reply = log.getByRole("article").filter({ hasText: expected });
+  const failure = log.getByText(
+    /настройте текстового провайдера|не удалось получить ответ/iu,
+  );
+  await reply.or(failure).first().waitFor({ timeout: 150000 });
+  return reply.or(failure).first().innerText();
+}
+
 export async function openStoreManagement(page) {
   await page.getByRole("button", { name: /меню аккаунта/ }).click();
   await Promise.all([
     page.waitForURL("**/ru/crm/workspace"),
-    page.getByRole("menuitem", { name: "Мои магазины" }).click(),
+    page.getByRole("menuitem", { name: "Компании" }).click(),
   ]);
-  await page.getByRole("heading", { name: "Мои магазины" }).waitFor();
+  await page.getByRole("heading", { name: "Компании" }).waitFor();
 }
 
 export async function createStore(page, storeName) {
   await openStoreManagement(page);
-  await link(page, "Создать магазин").click();
-  await page.getByLabel("Название магазина", { exact: true }).fill(storeName);
+  await link(page, "Создать компанию").click();
+  await page.getByLabel("Название компании", { exact: true }).fill(storeName);
   await Promise.all([
     page.waitForURL(/\/ecommerce\/stores\/[^/]+\/settings$/),
-    button(page, "Создать магазин").click(),
+    button(page, "Создать компанию").click(),
   ]);
   await storeSections(page).waitFor();
   return new URL(page.url()).pathname.replace(/\/settings$/, "");
@@ -166,6 +181,11 @@ async function fillStage(page, stage) {
   await choose(page, page, "Формат результата", stage.output ?? "Ответ в чате");
   await chooseSolHigh(page);
   await page.getByLabel("Инструкция", { exact: true }).fill(stage.instruction);
+  if (stage.ongoingChat) {
+    await page
+      .getByRole("checkbox", { name: "Бессрочный диалог", exact: true })
+      .check();
+  }
   if (stage.evidenceInstruction) {
     await page
       .getByLabel("Когда переходить к следующему этапу", { exact: true })
@@ -195,6 +215,19 @@ async function verifyStage(page, stage) {
   expect(
     await page.getByLabel("Инструкция", { exact: true }).inputValue(),
   ).toBe(stage.instruction);
+  if (stage.ongoingChat) {
+    expect(
+      await page
+        .getByRole("checkbox", { name: "Бессрочный диалог", exact: true })
+        .isChecked(),
+    ).toBe(true);
+    expect(
+      await page
+        .getByLabel("Когда переходить к следующему этапу", { exact: true })
+        .count(),
+    ).toBe(0);
+    return;
+  }
   expect(
     await page
       .getByLabel("Когда переходить к следующему этапу", { exact: true })
@@ -261,4 +294,34 @@ export async function createIndividualServiceFunnel(
     await verifyStage(page, stage);
   }
   return { funnelUrl, funnelSlug: funnelUrl.split("/").at(-1), name };
+}
+
+export async function openEmployeeInNewChat(page, name, title) {
+  await visit(page, "/ru/social/chats");
+  await button(page, "Новый чат").click();
+  const dialog = page.getByRole("dialog", { name: "Новый чат" });
+  await dialog.getByLabel("Название", { exact: true }).fill(title);
+  await button(dialog, "Создать чат").click();
+  await page.waitForURL(/\/social\/chats\/[^/]+\/threads\/[^/]+$/);
+  await button(page, "Настройки чата").click();
+  const settings = page.getByRole("dialog", { name: "Настройки чата" });
+  await settings.getByRole("button", { name: /^Участники/ }).click();
+  await settings.getByPlaceholder("Поиск участников").fill(name);
+  await settings.getByText(name, { exact: true }).waitFor();
+  await button(settings, "Добавить агента").click();
+  await page.getByText("Агент добавлен", { exact: true }).first().waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForURL(/\/social\/chats\/[^/]+\/threads\/[^/]+$/);
+  await page.getByRole("textbox", { name: "Сообщение", exact: true }).waitFor();
+}
+
+export async function orderServiceAsOwner(page, store, product) {
+  await visit(page, store.path + "/crm");
+  await link(page, "Новая задача").click();
+  await choose(page, page, "Основание задачи", "Заказ услуги от своего имени");
+  await choose(page, page, "Товар или услуга", product.title);
+  await button(page, "Сохранить задачу").click();
+  await page.waitForURL(/\/crm\/tasks\/[a-f0-9-]{36}$/);
+  await page.getByRole("log", { name: "Сообщения" }).waitFor();
+  return new URL(page.url()).pathname;
 }

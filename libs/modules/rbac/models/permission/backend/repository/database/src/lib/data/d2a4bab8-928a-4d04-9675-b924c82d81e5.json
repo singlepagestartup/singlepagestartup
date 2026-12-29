@@ -1,0 +1,10 @@
+{
+  "id": "d2a4bab8-928a-4d04-9675-b924c82d81e5",
+  "createdAt": "2026-12-29T14:50:56.691Z",
+  "updatedAt": "2026-12-29T14:50:56.691Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallet-options",
+  "deletedAt": null
+}

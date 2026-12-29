@@ -64,12 +64,16 @@ export function Editor(props: IEditorProps) {
 
 function OfferEditor(props: IEditorProps & { offer: IOffer }) {
   const { offer, context } = props;
-  const updateOffer = subjectApi.ecommerceModuleCatalogMutation();
-  const updateProduct = subjectApi.ecommerceModuleCatalogMutation();
+  const updateOffer =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdUpdate();
+  const updateProduct = subjectApi.ecommerceModuleCatalogProductUpdate();
   const setAttribute = subjectApi.ecommerceModuleCatalogAttributeSet();
-  const deleteAttribute = subjectApi.ecommerceModuleCatalogMutation();
-  const createLink = subjectApi.ecommerceModuleCatalogMutation();
-  const deleteLink = subjectApi.ecommerceModuleCatalogMutation();
+  const deleteAttribute =
+    subjectApi.ecommerceModuleStoreFindByIdAttributeFindByIdDelete();
+  const createLink =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdLinkCreate();
+  const deleteLink =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDelete();
   const attrs = context.attributes.filter(
     (attribute) =>
       attribute.owner.type === "offer" && attribute.owner.id === offer.id,
@@ -132,17 +136,15 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
     [],
   );
   const onLinkRemove = useCallback(
-    async (id: string) => {
-      setRemovingId(id);
+    async (link: ILink) => {
+      setRemovingId(link.id);
       setError("");
       try {
         await deleteLink.mutateAsync({
           id: props.subjectId,
-          data: {
-            entity: "stores-to-products-to-stores-to-products",
-            method: "DELETE",
-            recordId: id,
-          },
+          ecommerceModuleStoreId: offer.storeId,
+          ecommerceModuleOfferId: link.sourceStoresToProductsId,
+          linkId: link.id,
         });
         await props.onRefresh();
       } catch (failure) {
@@ -155,7 +157,7 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
         setRemovingId(null);
       }
     },
-    [deleteLink.mutateAsync, props.subjectId, props.onRefresh],
+    [deleteLink.mutateAsync, props.subjectId, props.onRefresh, offer.storeId],
   );
 
   async function archive() {
@@ -164,12 +166,9 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
     try {
       await updateOffer.mutateAsync({
         id: props.subjectId,
-        data: {
-          entity: "stores-to-products",
-          method: "PATCH",
-          recordId: offer.id,
-          data: { variant: "hidden" },
-        },
+        ecommerceModuleStoreId: offer.storeId,
+        ecommerceModuleOfferId: offer.id,
+        data: { variant: "hidden" },
       });
       await props.onRefresh();
       setFeedback(
@@ -192,12 +191,8 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
     try {
       await updateProduct.mutateAsync({
         id: props.subjectId,
-        data: {
-          entity: "products",
-          method: "PATCH",
-          recordId: offer.productId,
-          data: { singleUnitPerOrder: values.has("singleUnitPerOrder") },
-        },
+        productId: offer.productId,
+        data: { singleUnitPerOrder: values.has("singleUnitPerOrder") },
       });
       await props.onRefresh();
       setProductFeedback("Product quantity limit saved.");
@@ -249,15 +244,12 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
       }
       await updateOffer.mutateAsync({
         id: props.subjectId,
+        ecommerceModuleStoreId: offer.storeId,
+        ecommerceModuleOfferId: offer.id,
         data: {
-          entity: "stores-to-products",
-          method: "PATCH",
-          recordId: offer.id,
-          data: {
-            configurationKey: text("configurationKey"),
-            variant: text("offerVariant"),
-            settings,
-          },
+          configurationKey: text("configurationKey"),
+          variant: text("offerVariant"),
+          settings,
         },
       });
       for (const currency of context.currencies) {
@@ -281,18 +273,16 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
         } else if (previous) {
           await deleteAttribute.mutateAsync({
             id: props.subjectId,
-            data: {
-              entity: "attributes",
-              method: "DELETE",
-              recordId: previous.id,
-            },
+            ecommerceModuleStoreId: offer.storeId,
+            ecommerceModuleAttributeId: previous.id,
           });
         }
       }
       if (unlimited && stock) {
         await deleteAttribute.mutateAsync({
           id: props.subjectId,
-          data: { entity: "attributes", method: "DELETE", recordId: stock.id },
+          ecommerceModuleStoreId: offer.storeId,
+          ecommerceModuleAttributeId: stock.id,
         });
       } else if (!unlimited) {
         await setAttribute.mutateAsync({
@@ -323,15 +313,12 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
     try {
       await createLink.mutateAsync({
         id: props.subjectId,
+        ecommerceModuleStoreId: offer.storeId,
+        ecommerceModuleOfferId: offer.id,
         data: {
-          entity: "stores-to-products-to-stores-to-products",
-          method: "POST",
-          data: {
-            sourceStoresToProductsId: offer.id,
-            targetStoresToProductsId: String(values.get("target")),
-            variant: String(values.get("role")),
-            recurrence: String(values.get("recurrence")) as "first" | "each",
-          },
+          targetStoresToProductsId: String(values.get("target")),
+          variant: String(values.get("role")),
+          recurrence: String(values.get("recurrence")) as "first" | "each",
         },
       });
       await props.onRefresh();
@@ -374,7 +361,7 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
               Limit to one unit per order
             </label>
             <p className="text-xs text-muted-foreground">
-              This setting applies to every store that offers this product.
+              This limit applies to all SKUs of this product.
             </p>
             <button type="submit" className={button}>
               Save product quantity limit
@@ -660,7 +647,7 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
               {createLink.isPending ? "Saving…" : "Add service link"}
             </button>
             <p className="text-xs text-muted-foreground sm:col-span-2">
-              Delivery methods and add-ons apply to this product in every store.
+              Delivery methods and add-ons apply to all SKUs of this product.
               Choose the service offer from the contractor who supplies it.
             </p>
           </form>
@@ -739,7 +726,7 @@ const LinkRow = memo(function LinkRow({
   link: ILink;
   target: string;
   removing: boolean;
-  onRemove?: (id: string) => void;
+  onRemove?: (link: ILink) => void;
 }) {
   return (
     <li
@@ -757,7 +744,7 @@ const LinkRow = memo(function LinkRow({
           className={button}
           type="button"
           disabled={removing}
-          onClick={() => onRemove(link.id)}
+          onClick={() => onRemove(link)}
         >
           {removing ? "Removing…" : "Remove link"}
         </button>

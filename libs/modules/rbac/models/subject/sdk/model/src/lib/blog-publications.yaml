@@ -10,7 +10,7 @@ content:
   properties:
     title: { $ref: "#/localized" }
     description:
-      description: Localized serialized TipTap document. One language is sufficient. Include a title and body for each translation you submit.
+      description: Localized serialized TipTap document. One language is sufficient. Each translation needs a title and body for publication. A draft can have incomplete translations and needs at least one title. A protectedBlock stores only the orderIndex of a private widget placement. A download block stores src and name. The article body may interleave both with other top-level blocks.
       allOf: [{ $ref: "#/localized" }]
 article:
   allOf:
@@ -20,6 +20,25 @@ article:
       not: { required: [productId, productIds] }
       properties:
         subtitle: { $ref: "#/localized" }
+        slug:
+          {
+            type: string,
+            maxLength: 160,
+            pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$",
+          }
+        seo:
+          type: object
+          additionalProperties: false
+          properties:
+            title: { $ref: "#/localized" }
+            description: { $ref: "#/localized" }
+        coverUploadId:
+          type: [string, "null"]
+          format: uuid
+          description: ID of a new inlineImage multipart upload. Null removes the cover. Omit to keep the current cover.
+        hidden:
+          type: boolean
+          description: Save as an author-only draft. Omit on update to keep the current status. Set to false to publish.
         visibility: { type: string, enum: [public, private] }
         productIds:
           type: array
@@ -38,6 +57,11 @@ articleUpdate:
     - { $ref: "#/article" }
     - type: object
       properties:
+        orderedPlacementIds:
+          type: array
+          items: { type: string, format: uuid }
+          uniqueItems: true
+          description: Final order of all private sections remaining after removals. Omit to keep the current order.
         removedPlacementIds:
           type: array
           items: { type: string, format: uuid }
@@ -55,11 +79,11 @@ widget:
   additionalProperties: false
   required: [orderIndex]
   properties:
-    placementId: { type: string, format: uuid }
+    caption: { $ref: "#/localized" }
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
     title: { $ref: "#/localized" }
     description:
-      description: Localized serialized TipTap document. The widget needs a body or material.
+      description: Localized serialized TipTap document. Use a separate block for text, a horizontal rule or a material. Existing mixed blocks can retain their original text fields.
       allOf: [{ $ref: "#/localized" }]
     material:
       description: Omit to keep the current material, or send null to remove it. Attachments must belong to this publication.
@@ -70,6 +94,7 @@ widgetDetail:
   type: object
   required: [placementId, orderIndex, title, description]
   properties:
+    caption: { $ref: "#/localized" }
     placementId: { type: string, format: uuid }
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
     title: { $ref: "#/localized" }
@@ -193,6 +218,12 @@ upload:
   properties:
     file: { type: string, format: binary }
     orderIndex: { type: integer, minimum: 0 }
+    purpose:
+      {
+        type: string,
+        enum: [attachment, material, download],
+        default: attachment,
+      }
 newProduct:
   type: object
   additionalProperties: false
@@ -219,6 +250,11 @@ summary:
     title: { $ref: "#/localized" }
     subtitle: { $ref: "#/localized" }
     updatedAt: { type: string, format: date-time }
+    variant:
+      {
+        type: string,
+        enum: [default, publication-with-private-content, hidden],
+      }
     visibility: { type: string, enum: [public, private] }
     productIds:
       type: array
@@ -238,6 +274,14 @@ detail:
     - type: object
       properties:
         description: { $ref: "#/localized" }
+        cover:
+          type: string
+          description: Public path of the saved cover image.
+        seo:
+          type: object
+          properties:
+            title: { $ref: "#/localized" }
+            description: { $ref: "#/localized" }
         privateWidgets:
           type: array
           items: { $ref: "#/widgetDetail" }
@@ -250,6 +294,7 @@ detail:
               name: { type: string }
               mimeType: { type: string }
               orderIndex: { type: integer }
+              purpose: { type: string, enum: [attachment, material, download] }
 profile:
   type: object
   properties:

@@ -9,6 +9,36 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { hostEnvironment } from "./host.mjs";
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_BUILD,
+  PHASE_PRODUCTION_SERVER,
+} from "next/constants.js";
+import makeHostConfig from "../../apps/host/next.config.js";
+
+test("Host builds without credentials and requires a revalidation secret when serving pages", () => {
+  const name = "HOST_SERVICE_REVALIDATION_SECRET";
+  const original = process.env[name];
+  try {
+    delete process.env[name];
+    assert.ok(makeHostConfig(PHASE_PRODUCTION_BUILD).webpack);
+    for (const phase of [PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_SERVER]) {
+      for (const value of [undefined, "  ", "X".repeat(64)]) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+        assert.throws(
+          () => makeHostConfig(phase),
+          /HOST_SERVICE_REVALIDATION_SECRET/,
+        );
+      }
+      process.env[name] = "test-host-revalidation";
+      assert.ok(makeHostConfig(phase).webpack);
+    }
+  } finally {
+    if (original === undefined) delete process.env[name];
+    else process.env[name] = original;
+  }
+});
 
 test("Host opts out of Next.js usage telemetry before the CLI starts", () => {
   for (const mode of ["dev", "build", "start"]) {

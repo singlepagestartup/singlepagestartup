@@ -127,7 +127,10 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
     "resolves $name operator credentials through the normal permission check",
     async ({ name, configured, presented }) => {
       mockConfiguredSecret = configured;
-      mockAuthenticationIsAuthorized.mockResolvedValue({ ok: true });
+      mockAuthenticationIsAuthorized.mockResolvedValue({
+        ok: true,
+        public: false,
+      });
       const { handler, hono } = createProtectedRoute();
 
       const response = await hono.request(`/api/ecommerce/orders/${name}`, {
@@ -201,7 +204,10 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
    *       without operator privileges.
    */
   it("forwards a bearer JWT to the permission check", async () => {
-    mockAuthenticationIsAuthorized.mockResolvedValue({ ok: true });
+    mockAuthenticationIsAuthorized.mockResolvedValue({
+      ok: true,
+      public: false,
+    });
 
     const { handler, hono } = createProtectedRoute();
 

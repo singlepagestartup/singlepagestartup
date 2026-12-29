@@ -13,35 +13,21 @@ export function Component(props: IComponentPropsExtended) {
     >
       <Skill
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.skillId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.skillId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <Skill
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <Skill
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              data={entity}
+              language={props.language}
+            />
+          ) : null
+        }
       </Skill>
     </div>
   );

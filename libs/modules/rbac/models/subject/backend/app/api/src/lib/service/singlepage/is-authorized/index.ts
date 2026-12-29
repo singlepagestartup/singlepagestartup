@@ -1,12 +1,13 @@
 import {
   RBAC_JWT_SECRET,
+  RBAC_READ_CACHE_TTL_MS,
   UUID_VALUE_REGEX,
   normalizeRoutePath,
 } from "@sps/shared-utils";
-import type { IRepository } from "@sps/shared-backend-api";
+import { createSnapshotCache, type IRepository } from "@sps/shared-backend-api";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
-import type { Repository as SubjectRepository } from "../../../repository";
+import type { Service as Visibility } from "../record-visibility";
 import { verifyJwt } from "@sps/backend-utils";
 import type { Service as SubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
 import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
@@ -23,18 +24,33 @@ export type IExecuteProps = {
 };
 
 interface IAuthorizationServices {
+  readableRecordPaths?: Visibility["readableRecordPaths"];
   permission: Pick<
     PermissionService,
     "resolveByRoute" | "resolveRootPermission"
   >;
   rolesToPermissions: Pick<RolesToPermissionsService, "find">;
-  subjectsToRoles: Pick<SubjectsToRolesService, "find">;
+  subjectsToRoles: Pick<SubjectsToRolesService, "assignmentsForAccess">;
+}
+
+interface IRouteRoles {
+  permission?: { id: string };
+  rootPermission?: { id: string };
+  permissionRoles: string[];
 }
 
 export class Service {
+  private readonly routeRoles = createSnapshotCache<IRouteRoles>({
+    ttlMs: RBAC_READ_CACHE_TTL_MS,
+    maxSize: 1024,
+  });
+  private readonly memberships = createSnapshotCache<string[]>({
+    ttlMs: RBAC_READ_CACHE_TTL_MS,
+    maxSize: 1024,
+  });
+
   constructor(
-    readonly repository: IRepository &
-      Pick<SubjectRepository, "readableRecordPaths">,
+    readonly repository: Pick<IRepository, "findFirstByField">,
     private readonly services: IAuthorizationServices,
   ) {}
 
@@ -59,14 +75,12 @@ export class Service {
   }
 
   protected async getSubjectRoleIds(subjectId: string) {
-    const subjectsToRoles = await this.services.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [{ column: "subjectId", method: "eq", value: subjectId }],
-        },
-      },
+    const ids = await this.memberships(subjectId, async () => {
+      const subjectsToRoles =
+        await this.services.subjectsToRoles.assignmentsForAccess(subjectId);
+      return subjectsToRoles.map(({ roleId }) => roleId);
     });
-    return new Set(subjectsToRoles.map(({ roleId }) => roleId));
+    return new Set(ids);
   }
 
   protected async getRoleIdsByPermissionId(permissionId?: string) {
@@ -113,9 +127,24 @@ export class Service {
     if (props.authorization.value) {
       subjectId = await this.getSubjectId(props.authorization.value);
     }
-    const resolution = await this.services.permission.resolveByRoute({
-      permission: props.permission,
-    });
+    const { type, method, route } = props.permission;
+    const resolution = await this.routeRoles(
+      JSON.stringify([type, method, route]),
+      async () => {
+        const { permission, rootPermission } =
+          await this.services.permission.resolveByRoute({
+            permission: props.permission,
+          });
+        const permissionRoles = await this.getRoleIdsByPermissionId(
+          permission?.id,
+        );
+        return {
+          permission: permission && { id: permission.id },
+          rootPermission: rootPermission && { id: rootPermission.id },
+          permissionRoles,
+        };
+      },
+    );
     const decision = await this.decide(subjectId, resolution);
     if (!decision) {
       throw new Error(
@@ -173,16 +202,22 @@ export class Service {
     if (!paths.length) {
       return new Set<string>();
     }
-    return this.repository.readableRecordPaths(subjectId, paths);
+    if (!this.services.readableRecordPaths)
+      throw new Error("Missing Subject record visibility service");
+    return this.services.readableRecordPaths(subjectId, paths);
   }
 
   protected async decide(
     subjectId: string | undefined,
-    resolution: Awaited<ReturnType<PermissionService["resolveByRoute"]>>,
+    resolution: Pick<IRouteRoles, "permission" | "rootPermission"> & {
+      permissionRoles?: string[];
+    },
     requireRole = false,
   ) {
     const { permission, rootPermission } = resolution;
-    const permissionRoles = await this.getRoleIdsByPermissionId(permission?.id);
+    const permissionRoles =
+      resolution.permissionRoles ??
+      (await this.getRoleIdsByPermissionId(permission?.id));
     if (permission && !permissionRoles.length) {
       if (requireRole) {
         return;

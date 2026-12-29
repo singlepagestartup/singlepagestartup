@@ -1,49 +1,73 @@
-/** BDD: an authorized Subject can edit public Profile fields, without changing its identity or variant. */
-jest.mock("@sps/shared-utils", () => ({ RBAC_SECRET_KEY: "test-secret" }));
-jest.mock("@sps/social/models/profile/sdk/server", () => ({
-  api: { update: jest.fn() },
-}));
-import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
+/** A personal profile update requires current ownership when saved. */
 import { Handler } from "./index";
 
-function context(data: unknown) {
-  return {
-    req: { param: () => "owned-profile", json: async () => ({ data }) },
-    json: (body: unknown) => body,
-  } as any;
+function fixture() {
+  const profile = {
+    id: "owned-profile",
+    variant: "default",
+    slug: "before",
+    title: { en: "Initial" },
+  };
+  const owners = [
+    {
+      subjectId: "owner",
+      socialModuleProfileId: profile.id,
+      variant: "default",
+    },
+  ];
+  const service = {
+    repository: {
+      withSubjectLock: (_scope: unknown, run: () => Promise<unknown>) => run(),
+    },
+    module: { subjectsToSocialModuleProfiles: { find: async () => owners } },
+    modules: {
+      social: {
+        profile: {
+          findById: async () => profile,
+          update: async ({ data }: { data: object }) =>
+            Object.assign(profile, data),
+        },
+      },
+    },
+  };
+  const handler = new Handler(
+    service as unknown as ConstructorParameters<typeof Handler>[0],
+  );
+  const save = (data: unknown) =>
+    handler.execute({
+      req: {
+        param: (key: string) => (key === "id" ? "owner" : profile.id),
+        json: async () => ({ data }),
+      },
+      json: (body: unknown) => body,
+    } as never);
+  return { profile, owners, save };
 }
 
-describe("Given the owner middleware has authorized a Profile", () => {
-  beforeEach(() => jest.clearAllMocks());
-  it("When public text and a variant are submitted Then only public fields reach the SDK", async () => {
-    await new Handler().execute(
-      context({
-        title: { en: "Admin" },
-        slug: "admin",
-        variant: "artificial-intelligence",
-        id: "another-profile",
-      }),
-    );
-    expect(socialModuleProfileApi.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "owned-profile",
-        data: { title: { en: "Admin" }, slug: "admin" },
-      }),
-    );
+it("saves public fields while linked and denies the same request after unlinking", async () => {
+  const { profile, owners, save } = fixture();
+  await save({ title: { en: "Admin" }, slug: "admin" });
+  expect(profile).toMatchObject({
+    title: { en: "Admin" },
+    slug: "admin",
+    variant: "default",
   });
-  it.each([null, { en: 42 }, ["invalid"]])(
-    "When localized text is invalid Then nothing is written",
-    async (title) => {
-      await expect(new Handler().execute(context({ title }))).rejects.toThrow(
-        "Invalid Profile text",
-      );
-      expect(socialModuleProfileApi.update).not.toHaveBeenCalled();
-    },
-  );
-  it("When a slug contains a path separator Then nothing is written", async () => {
-    await expect(
-      new Handler().execute(context({ slug: "admin/other" })),
-    ).rejects.toThrow("Invalid Profile slug");
-    expect(socialModuleProfileApi.update).not.toHaveBeenCalled();
+  owners.length = 0;
+  await expect(save({ title: { en: "Changed" } })).rejects.toMatchObject({
+    status: 404,
   });
+  expect(profile.title).toEqual({ en: "Admin" });
+});
+it.each([
+  { title: null },
+  { title: { en: 42 } },
+  { title: ["invalid"] },
+  { slug: "admin/other" },
+  { id: "another-profile" },
+  { variant: "artificial-intelligence" },
+])("rejects a malformed or identity-changing edit %j", async (fields) => {
+  const { profile, save } = fixture();
+  const before = structuredClone(profile);
+  await expect(save(fields)).rejects.toThrow("Validation error");
+  expect(profile).toEqual(before);
 });

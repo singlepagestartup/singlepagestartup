@@ -23,6 +23,19 @@ interface IWalletPageProps {
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: IModel,
+  ) {
+    if (action === "restore") {
+      return;
+    }
+    await createTransactions(this.appAssembly).assertUnusedAccount(
+      "walletId",
+      record.id,
+    );
+  }
+
   declare repository: Repository;
 
   async findByIdPopulate({
@@ -104,10 +117,7 @@ export class Service extends CRUDService<IModel> {
         },
       },
     });
-    const currencyIds = new Set([
-      ...(wallet.allowedCurrencyIds ?? []),
-      ...entries.map(({ currencyId }) => currencyId),
-    ]);
+    const currencyIds = new Set(entries.map(({ currencyId }) => currencyId));
     return { wallet, entries, currencyIds };
   }
 
@@ -124,31 +134,34 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
-  async updateCurrencyPolicy(
-    walletId: string,
-    mode: "single" | "multi",
-    currencyIds: string[],
-  ) {
-    const ids = z.array(z.uuid()).min(1).max(256).parse(currencyIds);
-    if (
-      (mode !== "single" && mode !== "multi") ||
-      (mode === "single" && ids.length !== 1) ||
-      new Set(ids).size !== ids.length
-    ) {
-      throw new Error(
-        "Validation error. Choose distinct currencies for the wallet policy",
-      );
+  async createWithCurrencies(currencyIds: string[]) {
+    return withConsistencyTransaction(this.repository.db, async () => {
+      const wallet = await this.create({ data: { variant: "default" } });
+      await this.updateCurrencyPolicy(wallet.id, currencyIds);
+      return wallet;
+    });
+  }
+
+  async updateCurrencyPolicy(walletId: string, currencyIds: string[]) {
+    const ids = z
+      .array(z.uuid().toLowerCase())
+      .min(1)
+      .max(256)
+      .parse(currencyIds);
+    if (new Set(ids).size !== ids.length) {
+      throw new Error("Validation error. Choose distinct wallet currencies");
     }
     const balances = createBalances(this.appAssembly);
     const records = createTransactions(this.appAssembly);
     return withConsistencyTransaction(this.repository.db, async () => {
-      const { currencies } = await balances.lockAccounts([walletId], ids);
+      const { wallets, currencies } = await balances.lockAccounts(
+        [walletId],
+        ids,
+      );
       await balances.checkPolicyBalances(walletId, currencies);
       await records.checkPolicyHolds(walletId, currencies);
-      return this.update({
-        id: walletId,
-        data: { currencyMode: mode, allowedCurrencyIds: ids },
-      });
+      await balances.syncCurrencies(walletId, ids);
+      return wallets[0];
     });
   }
 

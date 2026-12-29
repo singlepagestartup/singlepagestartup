@@ -1,18 +1,45 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
+  activeRecord,
+  type IReadProjection,
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/knowledge/models/source/backend/repository/database";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 
 type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  // File replacement must also invalidate indexes that can reappear on restore.
+  indexOwners() {
+    return this.scopedProjection(
+      "index_owners",
+      undefined,
+      true,
+      null,
+    ) as unknown as IReadProjection<
+      Omit<typeof Table.$inferSelect, "indexAttempts">
+    >;
+  }
+
+  async clearHiddenIndex(id: string, content: string, contentHash: string) {
+    await this.db
+      .update(Table)
+      .set({
+        content,
+        contentHash,
+        description: null,
+        indexedContentHash: null,
+        lastIndexedAt: null,
+      })
+      .where(and(eq(Table.id, id), isNotNull(Table.deletedAt)));
+  }
+
   private checkIndexAttemptQuery(
     props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
   ) {
@@ -58,7 +85,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ attempts: Table.indexAttempts })
       .from(Table)
-      .where(eq(Table.id, sourceId));
+      .where(and(activeRecord(Table), eq(Table.id, sourceId)));
     return row?.attempts ?? {};
   }
 
@@ -66,7 +93,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.db
       .update(Table)
       .set({ indexAttempts: attempts })
-      .where(eq(Table.id, sourceId));
+      .where(and(activeRecord(Table), eq(Table.id, sourceId)));
   }
 
   transaction<T>(operation: (tx: typeof this.db) => Promise<T>) {
@@ -87,7 +114,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .select()
       .from(Table)
-      .where(inArray(Table.id, [...new Set(ids)]))
+      .where(and(activeRecord(Table), inArray(Table.id, [...new Set(ids)])))
       .orderBy(asc(Table.id))
       .for("update");
   }
@@ -110,22 +137,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(Table)
       .where(
         and(
+          activeRecord(Table),
           sql`${Table.id} = ANY(${sql.param(ids)}::uuid[]) AND ${Table.indexedContentHash} = ${Table.contentHash}`,
           includeCustomerMemory
             ? undefined
             : ne(Table.variant, "customer-memory"),
         ),
       );
-  }
-
-  async privateSourceIds() {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "variant", method: "eq", value: "customer-memory" }],
-    });
-    const rows = await this.db
-      .select({ id: Table.id })
-      .from(Table)
-      .where(sql`${Table.variant} = ${"customer-memory"}`);
-    return rows.map(({ id }) => id);
   }
 }

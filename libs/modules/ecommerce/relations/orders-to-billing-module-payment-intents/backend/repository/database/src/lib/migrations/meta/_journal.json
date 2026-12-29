@@ -43,6 +43,13 @@
       "when": 1796338384826,
       "tag": "0005_nervous_luckman",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798151227707,
+      "tag": "0006_blushing_ares",
+      "breakpoints": true
     }
   ]
 }

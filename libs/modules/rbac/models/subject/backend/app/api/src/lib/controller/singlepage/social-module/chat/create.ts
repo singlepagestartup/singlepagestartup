@@ -42,14 +42,10 @@ export class Handler {
         );
       }
 
-      const { socialModuleChat } =
-        await this.service.socialModuleChatLifecycleCreateChatWithDefaultThread(
-          {
-            subjectId: id,
-            data,
-            autoBootstrapProfile: true,
-          },
-        );
+      const { socialModuleChat } = await this.service.socialModuleChatCreate({
+        subjectId: id,
+        data,
+      });
 
       return c.json({
         data: {

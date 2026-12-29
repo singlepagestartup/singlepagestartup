@@ -72,6 +72,12 @@
         "label": "Slug",
         "kind": "text",
         "nullable": false
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -87,7 +93,8 @@
       "datetime": null,
       "string": {},
       "adminTitle": "attribute example 1",
-      "slug": "attribute-example-1"
+      "slug": "attribute-example-1",
+      "deletedAt": null
     },
     {
       "id": "9847a702-5e31-493c-a7c1-3aab99cccedf",
@@ -100,7 +107,8 @@
       "datetime": null,
       "string": {},
       "adminTitle": "attribute example 2",
-      "slug": "attribute-example-2"
+      "slug": "attribute-example-2",
+      "deletedAt": null
     },
     {
       "id": "104fc3f9-8ff9-42f0-a321-cb108591bc89",
@@ -113,7 +121,8 @@
       "datetime": null,
       "string": {},
       "adminTitle": "attribute example 3",
-      "slug": "attribute-example-3"
+      "slug": "attribute-example-3",
+      "deletedAt": null
     }
   ]
 }

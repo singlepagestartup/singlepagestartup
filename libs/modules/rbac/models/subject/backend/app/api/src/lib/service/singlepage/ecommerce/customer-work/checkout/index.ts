@@ -131,7 +131,7 @@ export class OrderChatCheckout {
       text,
       buttons.map((button) => [button]),
     );
-    await this.subject.modules.ecommerce.order.repository.patchFulfillment(
+    await this.subject.modules.ecommerce.order.patchFulfillment(
       ctx.work.orderId,
       {
         paymentConversation: {
@@ -437,7 +437,7 @@ export class OrderChatCheckout {
         }
         const request = await this.click(ctx, input);
         if (request && actionId && attemptId && state) {
-          await this.subject.modules.ecommerce.order.repository.patchFulfillment(
+          await this.subject.modules.ecommerce.order.patchFulfillment(
             ctx.work.orderId,
             {
               paymentConversation: {
@@ -512,7 +512,7 @@ export class OrderChatCheckout {
           )
             return;
           const { pendingButtonPayment, ...available } = state;
-          await this.subject.modules.ecommerce.order.repository.patchFulfillment(
+          await this.subject.modules.ecommerce.order.patchFulfillment(
             ctx.work.orderId,
             { paymentConversation: available },
           );

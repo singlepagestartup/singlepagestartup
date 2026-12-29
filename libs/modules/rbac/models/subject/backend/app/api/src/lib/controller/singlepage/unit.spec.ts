@@ -6,8 +6,11 @@
  * Then: each route checks ownership before invoking the service, and CRM form submission requires an active session.
  */
 
-import { OPEN_ROUTER_ASSISTANT_MODEL } from "@sps/shared-utils";
-import { Provider as StoreProvider } from "@sps/providers-kv";
+import { Hono } from "hono";
+import {
+  RBAC_PUBLIC_CONTEXT_KEY,
+  OPEN_ROUTER_ASSISTANT_MODEL,
+} from "@sps/shared-utils";
 import { HTTPException } from "hono/http-exception";
 
 const mockChatModels = jest.fn();
@@ -29,6 +32,7 @@ jest.mock("@sps/shared-utils", () => {
     RBAC_JWT_SECRET: "test-jwt-secret",
     RBAC_SECRET_KEY: "test-rbac-secret-key",
     RBAC_RATE_LIMIT_ENABLED: true,
+    RBAC_RATE_LIMIT_SESSION_ATTEMPTS_PER_ADDRESS: 2,
     RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS: 2,
     RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT: 2,
   };
@@ -50,7 +54,7 @@ jest.mock("@sps/social/models/profile/sdk/server", () => ({
   },
 }));
 
-import { signJwt } from "@sps/backend-utils";
+import { signJwt, verifyJwt } from "@sps/backend-utils";
 import { DefaultApp, recipientSockets } from "@sps/shared-backend-api";
 import { Controller } from ".";
 import { Handler as ModelFavorites } from "./social-module/profile/find-by-id/chat/find-by-id/openrouter/model-favorites";
@@ -61,7 +65,17 @@ const catalogPath =
 function createApp(service = {}) {
   const app = new DefaultApp(
     {} as any,
-    new Controller(service as any) as any,
+    new Controller({
+      isAuthorizedService: {
+        getSubjectId: async (token: string) =>
+          (await verifyJwt(token, "test-jwt-secret", { type: "access" }))
+            .subject?.["id"],
+      },
+      authenticationMe: async () => ({ authenticated: true }),
+      socialModuleChatLifecycleAssertSubjectOwnsChat: async () => {},
+      socialModuleChatLifecycleAssertThreadBelongsToChat: async () => {},
+      ...service,
+    } as any) as any,
     {} as any,
   );
 
@@ -94,20 +108,94 @@ async function requestCatalog(subjectId?: string) {
   });
 }
 
-it("keeps separate registration address and normalized account budgets for requesting and verifying a code", async () => {
-  const counters = new Map<string, number>();
-  const store = {
-    incr: async ({ prefix, key }: { prefix: string; key: string }) => {
-      const location = `${prefix}:${key}`;
-      const count = (counters.get(location) ?? 0) + 1;
-      counters.set(location, count);
-      return count;
-    },
-    get: async () => null,
-  };
-  const provider = jest.mocked(StoreProvider);
+it("limits session creation and OAuth callbacks independently while allowing profile and permission reads", async () => {
   const clock = jest.spyOn(Date, "now").mockReturnValue(120_000);
-  provider.mockImplementation(() => store as unknown as StoreProvider);
+  try {
+    const init = jest
+      .fn()
+      .mockResolvedValue({ jwt: "access", refresh: "refresh" });
+    const callback = jest
+      .fn()
+      .mockResolvedValue({ redirectUrl: "https://host.example/" });
+    const app = createApp({
+      init,
+      authenticationOAuthCallback: callback,
+      isAuthorized: jest.fn().mockResolvedValue({ ok: true, public: true }),
+    });
+    const get = (operation: string) =>
+      app.request(
+        "/authentication/" + operation,
+        {},
+        { requestIP: () => ({ address: "203.0.113.47" }) },
+      );
+    for (let i = 0; i < 2; i++) {
+      expect((await get("init")).status).toBe(201);
+      expect((await get("oauth/google/callback?code=" + i)).status).toBe(302);
+    }
+    expect((await get("init")).status).toBe(429);
+    expect((await get("oauth/github/callback")).status).toBe(429);
+    expect(init).toHaveBeenCalledTimes(2);
+    expect(callback).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 3; i++) {
+      expect((await get("me")).status).toBe(200);
+      expect(
+        (
+          await get(
+            "is-authorized?permission[route]=%2Fapi%2Ftest&permission[method]=GET",
+          )
+        ).status,
+      ).toBe(200);
+    }
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+/**
+ * BDD Scenario: the gateway has already authorized the requested HTTP route.
+ * A private role grant permits that operation without another admin lookup.
+ * A public grant or an absent authorization decision must not release logs.
+ */
+describe("diagnostic permissions", () => {
+  it.each([
+    ["events", "/diagnostics/events"],
+    ["summary", "/diagnostics/summary"],
+    ["detail", "/diagnostics/events/ca95b5fa-69a5-43af-99d7-d0ad3bb0277f"],
+  ])(
+    "returns private %s data only after a private grant",
+    async (operation, path) => {
+      const data = { serverTime: "2026-12-20T01:00:00.000Z" };
+      const read = jest.fn().mockResolvedValue(data);
+      const app = new Hono<{
+        Variables: Record<typeof RBAC_PUBLIC_CONTEXT_KEY, boolean>;
+      }>();
+      let isPublic: boolean | undefined;
+      app.use(async (c, next) => {
+        if (isPublic !== undefined) {
+          c.set(RBAC_PUBLIC_CONTEXT_KEY, isPublic);
+        }
+        await next();
+      });
+      app.route("/", createApp({ diagnostics: { [operation]: read } }));
+      const headers = await createHeaders("log-reader");
+      const request = () => app.request(path, { headers });
+      expect((await request()).status).toBe(403);
+      isPublic = true;
+      expect((await request()).status).toBe(403);
+      expect(read).not.toHaveBeenCalled();
+
+      isPublic = false;
+      const response = await request();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({ data });
+      expect(read).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
+it("keeps separate registration address and normalized account budgets for requesting and verifying a code", async () => {
+  const clock = jest.spyOn(Date, "now").mockReturnValue(120_000);
   try {
     const challengeId = "18fac5b2-a0db-49f7-98db-924d7482ab65";
     const issue = jest.fn().mockResolvedValue({
@@ -174,7 +262,6 @@ it("keeps separate registration address and normalized account budgets for reque
     expect(issue).toHaveBeenCalledTimes(3);
     expect(verify).toHaveBeenCalledTimes(3);
   } finally {
-    provider.mockReset();
     clock.mockRestore();
   }
 });
@@ -187,7 +274,11 @@ it("runs publication deletion only for the authenticated Subject in the path", a
   const app = createApp({
     isAuthorizedService: { getSubjectId: async () => subjectId },
     authenticationMe: async () => ({ authenticated: true }),
-    authorPublications: { delete: remove },
+    authorPublications: {
+      assertProfile: jest.fn(),
+      managedArticle: async () => ({ id: articleId }),
+      delete: remove,
+    },
   });
   const path = `/${subjectId}/social-module/profiles/${profileId}/publications/${articleId}`;
   const method = "DELETE";
@@ -199,11 +290,34 @@ it("runs publication deletion only for the authenticated Subject in the path", a
   });
   expect(mismatch.status).toBe(401);
   expect(remove).not.toHaveBeenCalled();
-  const result = await app.request(path, { method, headers });
-  expect(result.status).toBe(200);
-  expect(result.headers.get("cache-control")).toContain("no-store");
-  expect(await result.json()).toEqual({ data: { id: articleId } });
-  expect(remove).toHaveBeenCalledWith({ subjectId, profileId, articleId });
+  for (const query of [
+    "cascade",
+    "cascade=1",
+    "cascade=True",
+    "cascade=true&cascade=false",
+    "cascade=true&force=true",
+  ]) {
+    const invalid = await app.request(path + "?" + query, { method, headers });
+    expect({ query, status: invalid.status }).toEqual({ query, status: 422 });
+  }
+  const unexpectedBody = await app.request(path, {
+    method,
+    headers,
+    body: JSON.stringify({ cascade: true }),
+  });
+  expect(unexpectedBody.status).toBe(422);
+  expect(remove).not.toHaveBeenCalled();
+  for (const suffix of ["", "?cascade=false"]) {
+    const result = await app.request(path + suffix, { method, headers });
+    expect(result.status).toBe(200);
+    expect(result.headers.get("cache-control")).toContain("no-store");
+    expect(await result.json()).toEqual({ data: { id: articleId } });
+    expect(remove).toHaveBeenLastCalledWith({
+      subjectId,
+      profileId,
+      articleId,
+    });
+  }
 });
 
 describe("Given: the OpenRouter model catalog route of a chat", () => {
@@ -215,9 +329,17 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       ],
     });
     mockSubjectsToSocialModuleProfilesFind.mockResolvedValue([
-      { id: "subject-owner-profile", subjectId: "subject-owner" },
+      {
+        id: "subject-owner-profile",
+        subjectId: "subject-owner",
+        variant: "default",
+        socialModuleProfileId: "profile-owned",
+      },
     ]);
-    mockSocialModuleProfileFindById.mockResolvedValue({ id: "profile-owned" });
+    mockSocialModuleProfileFindById.mockResolvedValue({
+      id: "profile-owned",
+      variant: "default",
+    });
   });
 
   it("returns thread presence to the signed-in member using only profile identifiers", async () => {
@@ -232,7 +354,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       .mockResolvedValue(new Set(["member"]));
     try {
       const app = createApp({
-        repository: { threadPresenceMembers },
+        chatHistoryRead: { threadPresenceMembers },
         customerWork: { assertChatAccess },
         isAuthorizedService: { getSubjectId: async () => "subject-owner" },
       });
@@ -476,7 +598,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       "profile-owned",
       "chat-1",
     );
-    expect(body.data.groups[0].models).toEqual([
+    expect(body).toHaveProperty("data.groups[0].models", [
       expect.objectContaining({ id: OPEN_ROUTER_ASSISTANT_MODEL.id }),
     ]);
   });
@@ -525,33 +647,32 @@ describe.each([
 
 const storeId = "15a00e14-8fc7-4720-a368-d1f051130e35";
 const operationKey = "f008f910-9cfd-4995-9dbe-62169b8a19b5";
+const buyerId = "cd090230-1d1b-40cb-a15a-768289d25cf3";
+const productId = "cdcb7b47-a9bc-4ac7-a2d9-fa64f42f8160";
+const offerId = "f4b655f5-dbd6-4911-9104-5c0ffcde82f8";
 describe.each([
   {
-    path: "/buyer/ecommerce-module/stores/primary/conversations",
-    command: {
-      operation: "dialog",
-      turn: { kind: "start", language: "en", operationKey },
-    },
+    path: `/${buyerId}/ecommerce-module/stores/primary/conversations/dialog`,
+    command: { turn: { kind: "start", language: "en", operationKey } },
   },
   {
-    path: `/buyer/stores/${storeId}/customer-work`,
-    command: {
-      operation: "add",
-      operationKey,
-      storeId,
-      productId: "cdcb7b47-a9bc-4ac7-a2d9-fa64f42f8160",
-      offerId: "f4b655f5-dbd6-4911-9104-5c0ffcde82f8",
-      selection: { quantity: 1 },
-    },
+    path: `/${buyerId}/stores/${storeId}/customer-work/products/${productId}/offers/${offerId}/cart`,
+    command: { operationKey, selection: { quantity: 1 } },
   },
 ])("Buyer session $path", ({ path, command }) => {
   it("accepts a guest's own session and rejects missing, mismatched and revoked tokens", async () => {
     const execute = jest.fn().mockResolvedValue({});
-    const getSubjectId = jest.fn().mockResolvedValue("buyer");
+    const getSubjectId = jest.fn().mockResolvedValue(buyerId);
     const app = createApp({
       isAuthorizedService: { getSubjectId },
-      storefront: { execute },
-      customerWork: { execute },
+      storefront: {
+        ensureStorefrontAccess: jest.fn().mockResolvedValue(undefined),
+      },
+      storefrontDialog: { execute },
+      customerWork: {
+        execute,
+        assertOfferScope: jest.fn().mockResolvedValue(undefined),
+      },
     });
 
     async function request(subjectId?: string) {
@@ -570,15 +691,60 @@ describe.each([
     getSubjectId.mockRejectedValueOnce(
       new Error("Authentication error. Token revoked"),
     );
-    expect((await request("buyer")).status).toBe(401);
+    expect((await request(buyerId)).status).toBe(401);
     expect(execute).not.toHaveBeenCalled();
 
-    const response = await request("buyer");
+    const response = await request(buyerId);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(execute).toHaveBeenCalledWith("buyer", command, expect.anything());
+    expect(execute).toHaveBeenCalledTimes(1);
+    const swapped = await app.request(path, {
+      method: "POST",
+      headers: {
+        ...(await createHeaders(buyerId)),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ...command, operation: "approve-budget" }),
+    });
+    expect(swapped.status).toBeGreaterThanOrEqual(400);
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(["PATCH", "DELETE"])(
+  "protects the buyer note for %s on the same path",
+  async (method) => {
+    const taskId = crypto.randomUUID(),
+      sourceId = crypto.randomUUID();
+    const path = `/${buyerId}/stores/${storeId}/customer-work/tasks/${taskId}/notes/${sourceId}`;
+    const execute = jest.fn().mockResolvedValue({ taskId });
+    const taskForCustomer = jest.fn().mockResolvedValue({ id: taskId });
+    const app = createApp({ customerWork: { execute, taskForCustomer } });
+    const write = async (id: string) =>
+      app.request(
+        method === "DELETE" ? path + "?operationKey=" + operationKey : path,
+        {
+          method,
+          headers: {
+            ...(await createHeaders(id)),
+            "content-type": "application/json",
+          },
+          body:
+            method === "DELETE"
+              ? undefined
+              : JSON.stringify({ operationKey, text: "My note" }),
+        },
+      );
+    expect((await write(crypto.randomUUID())).status).toBe(401);
+    taskForCustomer.mockRejectedValueOnce(
+      new Error("Not Found error. This task is unavailable"),
+    );
+    expect((await write(buyerId)).status).toBe(404);
+    expect(execute).not.toHaveBeenCalled();
+    expect((await write(buyerId)).status).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("rejects a revoked CRM submitter's token alongside a valid operator credential", async () => {
   const crmModuleFormRequestCreate = jest.fn();
@@ -794,6 +960,8 @@ describe("Given: the order lines route of a subject", () => {
     expect(mockEcommerceOrdersToProductsList).toHaveBeenCalledWith(
       expect.objectContaining({ id: "subject-owner" }),
     );
-    expect(body.data).toEqual([expect.objectContaining({ id: "line-1" })]);
+    expect(body).toHaveProperty("data", [
+      expect.objectContaining({ id: "line-1" }),
+    ]);
   });
 });

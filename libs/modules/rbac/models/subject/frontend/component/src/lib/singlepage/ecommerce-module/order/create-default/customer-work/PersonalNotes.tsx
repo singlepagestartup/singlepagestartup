@@ -6,19 +6,12 @@ import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICustomerWorkMemory,
   ICustomerWorkScope,
-  TCustomerWorkCommand,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 
-type TMemoryCommand = Extract<
-  TCustomerWorkCommand,
-  { operation: "remember" | "forget" }
->;
-type TChange = TMemoryCommand extends infer Command
-  ? Command extends TMemoryCommand
-    ? Omit<Command, "storeId" | "taskId" | "operationKey">
-    : never
-  : never;
+type TChange =
+  | { operation: "remember"; sourceId?: string; text: string }
+  | { operation: "forget"; sourceId: string };
 
 interface IProps {
   subjectId: string;
@@ -29,7 +22,10 @@ interface IProps {
 
 export function PersonalNotes({ subjectId, work, memory, language }: IProps) {
   const ru = language === "ru";
-  const mutation = api.changeCustomerWork();
+  const remember = api.rememberCustomerWork();
+  const update = api.updateCustomerWorkNote();
+  const forget = api.forgetCustomerWork();
+  const isPending = remember.isPending || update.isPending || forget.isPending;
   const [editing, setEditing] = useState<string>();
   const [text, setText] = useState("");
   const [status, setStatus] = useState("");
@@ -37,7 +33,7 @@ export function PersonalNotes({ subjectId, work, memory, language }: IProps) {
   const previous = useRef<{ signature: string; key: string }>(undefined);
 
   async function change(data: TChange) {
-    if (mutation.isPending) {
+    if (isPending) {
       return;
     }
     const signature = JSON.stringify(data);
@@ -47,15 +43,27 @@ export function PersonalNotes({ subjectId, work, memory, language }: IProps) {
     setError("");
     setStatus("");
     try {
-      await mutation.mutateAsync({
-        id: subjectId,
-        data: {
-          ...data,
-          storeId: work.storeId,
-          taskId: work.taskId,
-          operationKey: previous.current.key,
-        },
-      });
+      const scope = {
+        storeId: work.storeId,
+        taskId: work.taskId,
+        operationKey: previous.current.key,
+      };
+      if (data.operation === "forget") {
+        await forget.mutateAsync({
+          id: subjectId,
+          data: { ...scope, sourceId: data.sourceId },
+        });
+      } else if (data.sourceId) {
+        await update.mutateAsync({
+          id: subjectId,
+          data: { ...scope, sourceId: data.sourceId, text: data.text },
+        });
+      } else {
+        await remember.mutateAsync({
+          id: subjectId,
+          data: { ...scope, text: data.text },
+        });
+      }
       previous.current = undefined;
       setEditing(undefined);
       setText("");
@@ -94,7 +102,7 @@ export function PersonalNotes({ subjectId, work, memory, language }: IProps) {
                   type="button"
                   variant="outline"
                   className="min-h-11"
-                  disabled={mutation.isPending}
+                  disabled={isPending}
                   onClick={() => {
                     setEditing(id);
                     setText(text);
@@ -106,7 +114,7 @@ export function PersonalNotes({ subjectId, work, memory, language }: IProps) {
                   type="button"
                   variant="outline"
                   className="min-h-11"
-                  disabled={mutation.isPending}
+                  disabled={isPending}
                   onClick={() =>
                     void change({ operation: "forget", sourceId: id })
                   }
@@ -139,7 +147,7 @@ export function PersonalNotes({ subjectId, work, memory, language }: IProps) {
             type="submit"
             variant="outline"
             className="min-h-11"
-            disabled={!text.trim() || mutation.isPending}
+            disabled={!text.trim() || isPending}
           >
             {ru ? "Сохранить заметку" : "Save note"}
           </Button>

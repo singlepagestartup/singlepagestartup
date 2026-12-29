@@ -76,6 +76,12 @@ content before enabling a redirect.
 For public document GET and HEAD requests, the Host proxy calls
 `Page.redirectByUrl` before choosing HTML or Markdown. The API uses the
 unique URL index to check for a redirect and verifies the chain on a match.
+When Host revalidation is configured, each Host process remembers a public
+redirect or its absence for up to `PUBLIC_READ_CACHE_TTL_MS` (30 seconds by
+default). Only successful guest responses with a registered Consistency tag
+qualify. Tag or path revalidation removes the matching entry. Layout
+revalidation clears the redirect cache. Each request still constructs its
+own localized destination and query string.
 The lookup has a 1.5-second timeout. If it fails, regular routing continues.
 The old URL can then return 404 until the lookup recovers.
 
@@ -90,8 +96,9 @@ schemas remain independent of presentation variants. Administrative reads use
 the same SDK contracts and the caller's credentials.
 
 The API response cache tracks the actual dependencies of Page operations,
-including dynamic URL sources. Host renders the public document on each request
-so the API can recheck permissions for nested records. Layouts read the locale
+including dynamic URL sources. Host renders eligible guest documents on
+first use and revalidates them after 86,400 seconds or an earlier dependency
+change. Layouts read the locale
 from the `[language]` route parameter. Admin has a separate route.
 
 The `document` Page variant is a server reader for `Page.resolvePageSeo`.
@@ -102,7 +109,7 @@ The root loading boundary is omitted so a missing Page returns HTTP 404.
 Global errors and unmatched routes have standalone fallback documents.
 
 Eligible anonymous Page/Metadata SDK reads use the Next data cache and
-consistency tags. The route sets a default revalidation interval of one hour.
+consistency tags.
 Nested API reads contribute their dependencies to the consistency context.
 Committed mutations invalidate those tags asynchronously before notification
 delivery, including captured direct database writes. Record detail requests,
@@ -167,8 +174,11 @@ from the linked template, the localized Page SEO field, the corresponding
 Page detail, the primary Metadata and the environment. The masks
 `[host.pages.metadata.seo.title]` and `[host.pages.metadata.seo.description]`
 explicitly read the current language's Page SEO fields. A valid mask such as
-`[blog.articles.title]` keeps precedence over the Page fields. Pagination
-adds a page number. Hidden and draft Pages return 404.
+`[blog.articles.title]` keeps precedence over the Page fields. If the selected
+language has no text or a linked record is absent, its token contributes an
+empty string. A description consisting only of that token stays empty in
+search and social metadata. Pagination adds a page number. Hidden and draft
+Pages return 404.
 
 Page SEO metadata is available on Host Page. File Storage File separately owns
 localized media titles and alternative text. Dynamic Metadata templates read
@@ -177,8 +187,7 @@ Profile. The mask resolver rejects SEO metadata paths from other models.
 
 An accessible noindex Page or a noindex route record emits noindex, omits
 language alternates and has no WebPage structured data. Source failures
-propagate. Invalid or missing mask values use fallback text and produce
-preview diagnostics.
+propagate. Invalid syntax and ambiguous references produce preview diagnostics.
 
 Public rendering uses `GET /api/host/pages/seo?url=...` on apps/api.
 A supported prefix such as `/en/about` selects the rendering language; `/about`
@@ -276,9 +285,22 @@ by Page API without applying another URL-prefix filter.
 
 ## IndexNow notifications
 
-The Admin V2 settings screen calls the Page client SDK. The Page controller
-requires an active administrator for each `POST /api/host/pages/indexing`.
-The Startup service inherits the Singlepage operations below.
+The Admin V2 settings screen calls four Page SDK operations. Each endpoint
+requires its own HTTP Permission and an active administrator. The routes use
+POST with strict JSON bodies and a 32 KiB limit. Responses are private and
+uncached.
+
+| Route under `/api/host/pages/indexing` | Page SDK           | Body                            |
+| -------------------------------------- | ------------------ | ------------------------------- |
+| `/check`                               | `indexingCheck`    | `{}`                            |
+| `/scan`                                | `indexingScan`     | `{}`                            |
+| `/pages`                               | `indexingPageFind` | `{query, offset}` from `params` |
+| `/submit`                              | `indexingSubmit`   | `{urls}` from `data`            |
+
+When upgrading a Startup override, move each former action to its own
+`indexing/<action>` handler and service. Replace the former shared POST
+Permission with one grant per allowed operation. Scheduled scans continue
+to call the indexing service directly.
 
 - `check` compares the configured Google and Yandex TXT and Bing CNAME
   challenges with public answers from Google Public DNS. It checks the

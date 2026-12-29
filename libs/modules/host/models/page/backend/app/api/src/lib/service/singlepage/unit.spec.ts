@@ -292,6 +292,11 @@ it.each(["hidden", "draft", "redirect"])(
     await expect(service.urls({ indexableOnly: true })).resolves.toEqual([]);
   },
 );
+it("includes static noindex shells for warming and excludes them from the sitemap", async () => {
+  const service = create([page({ variant: "noindex", url: "/account" })]);
+  expect(await paths(service)).toEqual([{ url: "/account" }]);
+  expect(await service.urls({ indexableOnly: true })).toEqual([]);
+});
 it("keeps noindex route shells available without reading authenticated data", async () => {
   const service = create([
     page({ variant: "noindex", url: "/private/[custom.items.id]" }),
@@ -764,8 +769,7 @@ it("uses the indexable Page masks for the IndexNow URL selection", async () => {
     .mocked(service.routing.enumerate)
     .mockRejectedValue(new Error("offline"));
 
-  const result = await service.indexing.execute({
-    action: "pages",
+  const result = await service.indexingPages.execute({
     query: "",
     offset: 0,
   });

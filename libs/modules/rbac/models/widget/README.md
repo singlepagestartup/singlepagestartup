@@ -20,10 +20,10 @@ RBAC widgets provide reusable content blocks for access and account flows.
 ## Ecommerce scenarios
 
 - `subject-me-ecommerce-module-product-list-default`: catalog with current-Subject purchase actions.
-- `subject-me-ecommerce-module-token-find` renders the RUB deposit offer linked through the widget’s Ecommerce Widget. The customer enters the amount in rubles, selects a bank wallet and pays through checkout. The wallet page provides the separate RUB-to-USD exchange.
+- `subject-me-ecommerce-module-token-find` renders the deposit offer linked through the widget’s Ecommerce Widget. The customer chooses a priced currency, enters the amount, selects a personal account at the selling bank and chooses a payment method. Currency exchange is a separate wallet operation.
 - `subject-me-ecommerce-module-product-overview-default`: one Product selected by `ecommerceModuleProductSlug`.
 - `subject-me-ecommerce-module-category-overview-default`: Category products and their Store-specific purchase actions, selected by `ecommerceModuleCategorySlug`.
-- `subject-me-ecommerce-module-store-overview-default` shows product, order and task totals on the store management home page. Each card links to its section. The task total includes all store funnels. Existing links to individual sections still work.
+- `subject-me-ecommerce-module-store-overview-default` shows product, order and task totals on the store management home page. Each card links to its section even if the request fails. Retry reloads only the failed total. The task total covers all store funnels and excludes employee training.
 - `subject-me-ecommerce-module-store-settings` lets a catalog manager edit the store and its translations at `/settings`.
 - `subject-me-ecommerce-module-store-orders` lists orders linked to the selected store through `stores-to-orders`. The signed-in subject must have management access to that store.
 
@@ -160,6 +160,9 @@ external RBAC Widget and Website Builder Widget.
 | `/rbac/subjects/publications/[social.profiles.id]/new`                     | `subject-me-blog-module-publication-editor`    |
 | `/rbac/subjects/publications/[social.profiles.id]/edit/[blog.articles.id]` | `subject-me-blog-module-publication-editor`    |
 | `/rbac/subjects/publications/[social.profiles.id]/products`                | `subject-me-blog-module-publication-products`  |
+
+The legacy `/products` page redirects to **My stores**. Authors manage products
+in the store catalog and select them in the article editor under **Paid blocks**.
 
 Follow **Page → Widgets → External Widgets**. Select the RBAC module and
 the functional Widget instance. Its default Website Builder relation must

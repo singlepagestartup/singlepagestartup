@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Transaction details",
+        "ru": "Данные операции"
+      }
+    }
+  },
+  "id": "70eb8093-df1c-481f-9819-575ea1ed8b6b",
+  "title": "Personal | Transaction details",
+  "url": "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/transactions/[billing.transactions.id]",
+  "slug": "rbac-billing-transaction",
+  "description": "Transaction details",
+  "createdAt": "2026-12-29T08:54:54.184Z",
+  "updatedAt": "2026-12-29T08:54:54.184Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Personal | Transaction details"
+}

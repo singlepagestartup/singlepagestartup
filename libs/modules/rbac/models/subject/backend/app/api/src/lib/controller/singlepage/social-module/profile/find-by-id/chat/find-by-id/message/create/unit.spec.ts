@@ -151,7 +151,9 @@ function createService() {
     repository: {
       withChatSettingsLock: (_id: string, operation: () => Promise<unknown>) =>
         operation(),
-      telegramMessageBySource: jest.fn(),
+    },
+    chatHistoryRead: { telegramMessageBySource: jest.fn() },
+    permissionVisibility: {
       readableChatMessageIds: jest.fn(async (_scope, ids) => new Set(ids)),
     },
     protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
@@ -319,7 +321,9 @@ describe("Given: rbac social message create author relation", () => {
       id: "chat-1",
       variant: "default",
     });
-    service.repository.chatHistory = async () => ({ after: new Date(1000) });
+    service.chatHistoryRead.chatHistory = async () => ({
+      after: new Date(1000),
+    });
     service.modules.social.message.find.mockResolvedValue([
       {
         id: "previous",
@@ -327,7 +331,7 @@ describe("Given: rbac social message create author relation", () => {
         description: "private",
       },
     ]);
-    service.repository.readableChatMessageIds = async () => new Set();
+    service.permissionVisibility.readableChatMessageIds = async () => new Set();
     service.modules.social.chatsToMessages.find.mockResolvedValue([
       { variant: "default", messageId: "previous", createdAt: new Date(100) },
     ]);
@@ -402,7 +406,7 @@ describe("Given: rbac social message create author relation", () => {
       saved = await mockSocialModuleMessageCreate.mock.results[0].value;
       return {};
     });
-    service.repository.telegramMessageBySource.mockImplementation(
+    service.chatHistoryRead.telegramMessageBySource.mockImplementation(
       async () => saved && { id: saved.id, inThread: true },
     );
     social.message.findById = jest.fn(async () => saved);
@@ -462,7 +466,7 @@ describe("Given: rbac social message create author relation", () => {
         },
       };
       const file = { id: "voice", file: "voice.ogg", mimeType: "audio/ogg" };
-      service.repository.telegramMessageBySource.mockResolvedValue({
+      service.chatHistoryRead.telegramMessageBySource.mockResolvedValue({
         id: saved.id,
         inThread: true,
       });

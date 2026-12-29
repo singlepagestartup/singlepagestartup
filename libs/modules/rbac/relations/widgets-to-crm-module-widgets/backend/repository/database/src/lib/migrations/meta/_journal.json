@@ -15,6 +15,13 @@
       "when": 1792070876404,
       "tag": "0001_sturdy_the_hand",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151277942,
+      "tag": "0002_bumpy_misty_knight",
+      "breakpoints": true
     }
   ]
 }

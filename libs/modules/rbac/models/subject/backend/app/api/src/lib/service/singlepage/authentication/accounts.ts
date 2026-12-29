@@ -1,3 +1,4 @@
+import { RegistrationWallet } from "../../startup/billing/accounts/registration";
 import type { Service as SubjectService } from "../index";
 
 /** All writes to a sign-in method run on the owning Subject's assembly. */
@@ -77,6 +78,11 @@ export class Service {
       throw new Error("Conflict error. Identity already exists");
     }
     return { id: google.id, account: google.account };
+  }
+
+  async register(subjectId: string, identityId: string) {
+    await this.link(subjectId, identityId);
+    await new RegistrationWallet(this.service).execute(subjectId);
   }
 
   async link(subjectId: string, identityId: string) {

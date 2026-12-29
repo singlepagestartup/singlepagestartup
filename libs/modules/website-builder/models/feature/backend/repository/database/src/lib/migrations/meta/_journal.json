@@ -15,6 +15,13 @@
       "when": 1738269942255,
       "tag": "0001_quiet_boomer",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151193800,
+      "tag": "0002_public_gamora",
+      "breakpoints": true
     }
   ]
 }

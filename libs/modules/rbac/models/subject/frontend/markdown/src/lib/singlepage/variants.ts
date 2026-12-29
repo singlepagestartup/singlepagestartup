@@ -2,6 +2,9 @@ import { nonPublicMarkdownModel } from "@sps/shared-frontend-api";
 import { render as renderDefault } from "./default";
 import { render as renderHidden } from "./hidden";
 import { render as renderMeAccount } from "./me-account";
+import { render as renderMeEcommerceModuleStoreProductCount } from "./me-ecommerce-module-store-product-count";
+import { render as renderMeEcommerceModuleStoreOrderCount } from "./me-ecommerce-module-store-order-count";
+import { render as renderMeEcommerceModuleStoreCrmModuleTaskCount } from "./me-ecommerce-module-store-crm-module-task-count";
 import { render as renderMeBlogModuleArticleCreateDefault } from "./me-blog-module-article-create-default";
 import { render as renderAuthenticationEmailAndPasswordResetPasswordFormDefault } from "./authentication-email-and-password-reset-password-form-default";
 import { render as renderAuthenticationEmailAndPasswordForgotPasswordFormDefault } from "./authentication-email-and-password-forgot-password-form-default";
@@ -24,6 +27,12 @@ export const content = {
     default: renderDefault,
     hidden: renderHidden,
     "me-account": renderMeAccount,
+    "me-ecommerce-module-store-product-count":
+      renderMeEcommerceModuleStoreProductCount,
+    "me-ecommerce-module-store-order-count":
+      renderMeEcommerceModuleStoreOrderCount,
+    "me-ecommerce-module-store-crm-module-task-count":
+      renderMeEcommerceModuleStoreCrmModuleTaskCount,
     "me-blog-module-article-create-default":
       renderMeBlogModuleArticleCreateDefault,
     "authentication-email-and-password-reset-password-form-default":

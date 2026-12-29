@@ -52,6 +52,12 @@
         "label": "Interval",
         "kind": "text",
         "nullable": true
+      },
+      {
+        "key": "deletedAt",
+        "label": "Deleted At",
+        "kind": "timestamp",
+        "nullable": true
       }
     ]
   },
@@ -64,7 +70,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "slug": "agent-example-1",
-      "interval": null
+      "interval": null,
+      "deletedAt": null
     },
     {
       "title": "agent example 2",
@@ -74,7 +81,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "slug": "agent-example-2",
-      "interval": null
+      "interval": null,
+      "deletedAt": null
     },
     {
       "title": "agent example 3",
@@ -84,7 +92,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "slug": "agent-example-3",
-      "interval": null
+      "interval": null,
+      "deletedAt": null
     }
   ]
 }

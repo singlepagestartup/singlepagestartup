@@ -1,0 +1,10 @@
+{
+  "id": "abdb2085-16ce-468c-9414-81fb04a9d992",
+  "createdAt": "2026-12-28T00:54:04.646Z",
+  "updatedAt": "2026-12-28T00:54:04.646Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/[ecommerce.orders.id]/work/artifacts/[file-storage.files.id]/knowledge",
+  "deletedAt": null
+}

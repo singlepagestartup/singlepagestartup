@@ -1,4 +1,8 @@
-import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
+import {
+  type IRouteRule,
+  UUID_PATH_SUFFIX_REGEX,
+  RBAC_DIAGNOSTICS_READ_PATH,
+} from "@sps/shared-utils";
 
 // These reads must reach their controllers even when a Permission allows
 // guests. Some validate ownership or session expiry, and others return private
@@ -6,6 +10,7 @@ import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   new RegExp(`^/api/rbac/subjects${UUID_PATH_SUFFIX_REGEX.source}`),
   /^\/api\/rbac\/subjects\/authentication\/me\/?$/i,
+  RBAC_DIAGNOSTICS_READ_PATH,
   /^\/api\/rbac\/subjects\/[^/]+\/blog-module\/publications\/?$/i,
   /^\/api\/rbac\/subjects\/blog-module\/articles\/[^/]+\/private-files\/?$/i,
   /^\/api\/rbac\/subjects\/[^/]+\/blog-module\/articles\/[^/]+\/content\/?$/i,
@@ -28,6 +33,8 @@ export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/conversations\/?$/i,
   /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/products(?:\/[^/]+)?\/?$/i,
   /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/directories\/(?:categories|attribute-keys|attributes)(?:\/[^/]+)?\/?$/i,
-  /^\/api\/rbac\/subjects\/[^/]+\/crm-module\/workspace\/(?:stores|overview|options|orders|order|customers|customer|employees|employee|funnels|funnel|tasks|detail|intake|thread|attachment|artifact)\/?$/,
+  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores(?:\/[^/]+(?:\/(?:product-count|order-count|(?:orders|customers|employees)(?:\/[^/]+)?))?)?\/?$/,
+  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/crm-module\/(?:task-count|task-options|task-offers|funnels(?:\/by-slug)?|tasks(?:\/[^/]+)?)\/?$/,
+  /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/stores\/[^/]+\/crm-module\/tasks\/[^/]+\/social-module\/chats\/[^/]+\/threads\/[^/]+(?:\/(?:messages\/[^/]+\/attachments|artifacts)\/[^/]+)?\/?$/,
   /^\/api\/rbac\/subjects\/[^/]+(?:\/stores\/[^/]+)?\/provider-connections\/?$/,
 ].map((regexPath) => ({ regexPath, methods: ["GET", "HEAD"] }));

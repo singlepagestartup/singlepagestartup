@@ -7,6 +7,7 @@ import { Component as CategoryOverviewDefault } from "./category/overview/defaul
 import { Component as CategoryListDefault } from "./category/list/default";
 import { Component as ArticleOverviewEcommerceModuleProductListDefault } from "./article/overview/ecommerce-module/product/list/default";
 import { Component as Find } from "./find";
+import { Component as FindById } from "./find-by-id";
 import { Component as AdminForm } from "./admin/form";
 import { Component as AdminTableRow } from "./admin/table-row";
 import { Component as AdminTable } from "./admin/table";
@@ -33,6 +34,7 @@ export const variants = {
   "article-overview-ecommerce-module-product-list-default":
     ArticleOverviewEcommerceModuleProductListDefault,
   find: Find,
+  "find-by-id": FindById,
   "admin-form": AdminForm,
   "admin-table-row": AdminTableRow,
   "admin-table": AdminTable,

@@ -194,10 +194,7 @@ export async function prepareFrameworkConsultantKnowledge(
   if (
     !["localhost", "127.0.0.1", "[::1]"].includes(apiUrl.hostname) ||
     !secret ||
-    !(await subject.crmWorkspace.employees.canManage(
-      input.managerId,
-      input.storeId,
-    ))
+    !(await subject.storeEmployees.canManage(input.managerId, input.storeId))
   ) {
     throw new Error(
       "Consultant training requires a local API and an authorized store employee manager.",
@@ -214,15 +211,20 @@ export async function prepareFrameworkConsultantKnowledge(
     };
   };
   const scope = { storeId: input.storeId, subjectId: input.employeeId };
-  const opened = await rbacModuleSubjectApi.crmWorkspace.command({
-    ...(await principal()),
-    params: undefined,
-    data: { kind: "open-employee-chat", employee: scope },
-  });
-  const { training } = await rbacModuleSubjectApi.crmWorkspace.employee({
-    ...(await principal()),
-    params: scope,
-  });
+  const opened =
+    await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen(
+      {
+        ...(await principal()),
+        params: undefined,
+        data: scope,
+      },
+    );
+  const { training } =
+    await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdEmployeeFindById({
+      ...(await principal()),
+      ecommerceModuleStoreId: scope.storeId,
+      employeeSubjectId: scope.subjectId,
+    });
   if (
     opened.kind !== "open-employee-chat" ||
     !training ||

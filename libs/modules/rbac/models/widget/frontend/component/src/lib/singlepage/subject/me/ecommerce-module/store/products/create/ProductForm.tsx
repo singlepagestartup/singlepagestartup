@@ -3,8 +3,15 @@
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type { IStoreCatalogDirectoryItem } from "@sps/rbac/models/subject/sdk/model";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+
+import type {
+  IModel as ISubject,
+  IStoreProductCreate,
+  ICatalogCreateOfferResult,
+  IStoreCurrency,
+  IStoreCatalogDirectoryItem,
+} from "@sps/rbac/models/subject/sdk/model";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { storeProductHref } from "../../paths";
@@ -29,35 +36,57 @@ interface IProductFormProps {
 const blankProduct = { title: null, shortDescription: null, description: null };
 
 export function ProductForm({
-  subjectId,
+  subject,
   ecommerceModuleStore,
   language,
-}: IProductFormProps) {
-  const options = subjectApi.ecommerceModuleCatalogContext({ id: subjectId });
+}: Omit<IProductFormProps, "subjectId"> & { subject: ISubject }) {
   return (
-    <ProductFormView
-      subjectId={subjectId}
-      ecommerceModuleStore={ecommerceModuleStore}
+    <Subject
+      variant="me-ecommerce-module-store-product-create"
+      isServer={false}
+      dataSource="props"
+      data={subject}
       language={language}
-      options={options}
-    />
+      ecommerceModuleStoreId={ecommerceModuleStore.id}
+    >
+      {(form) => (
+        <ProductFormView
+          subjectId={subject.id}
+          ecommerceModuleStore={ecommerceModuleStore}
+          language={language}
+          {...form}
+        />
+      )}
+    </Subject>
   );
 }
-
 interface IProductFormViewProps extends IProductFormProps {
-  options: ReturnType<typeof subjectApi.ecommerceModuleCatalogContext>;
+  currencies: IStoreCurrency[];
+  pending: boolean;
+  failed: boolean;
+  retry: () => void;
+  saving: boolean;
+  create: (input: {
+    data: IStoreProductCreate;
+    images: File[];
+  }) => Promise<ICatalogCreateOfferResult>;
 }
 
 function ProductFormView({
   subjectId,
   ecommerceModuleStore,
   language,
-  options,
+  currencies,
+  pending,
+  failed,
+  retry,
+  saving,
+  create,
 }: IProductFormViewProps) {
   const ru = language === "ru";
   const router = useRouter();
   const storeId = ecommerceModuleStore.id;
-  const create = subjectApi.ecommerceModuleOfferCreate();
+
   const [texts, setTexts] = useState<TProductTranslations>({});
   const [titleError, setTitleError] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -73,7 +102,7 @@ function ProductFormView({
   const [failure, setFailure] = useState("");
   const submitting = useRef(false);
   const [created, setCreated] = useState(false);
-  const currencies = options.data?.currencies ?? [];
+
   const firstCurrency = currencies[0];
   const drafts =
     priceDrafts ??
@@ -82,7 +111,7 @@ function ProductFormView({
       : []);
   const prices = newPriceChanges(drafts, []);
   const canSubmitPrices =
-    !options.isError &&
+    !failed &&
     prices.length > 0 &&
     drafts.every(({ currencyId }) =>
       currencies.some(({ id }) => id === currencyId),
@@ -110,11 +139,9 @@ function ProductFormView({
     submitting.current = true;
     setFailure("");
     try {
-      const { product } = await create.mutateAsync({
-        id: subjectId,
+      const { product } = await create({
         images,
         data: {
-          storeId,
           language,
           product: {
             title,
@@ -153,13 +180,10 @@ function ProductFormView({
 
   return (
     <form onSubmit={submit}>
-      <fieldset
-        className="grid min-w-0 gap-4"
-        disabled={create.isPending || created}
-      >
+      <fieldset className="grid min-w-0 gap-4" disabled={saving || created}>
         <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <ProductTranslations
-            disabled={create.isPending || created}
+            disabled={saving || created}
             product={blankProduct}
             language={language}
             drafts={texts}
@@ -208,22 +232,18 @@ function ProductFormView({
                     ? "Цены"
                     : "Prices"}
               </h2>
-              {options.isError ? (
+              {failed ? (
                 <div className="grid justify-items-start gap-2">
                   <p role="alert" className="text-sm text-destructive">
                     {ru
                       ? "Не удалось загрузить валюты."
                       : "Could not load currencies."}
                   </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void options.refetch()}
-                  >
+                  <Button type="button" variant="outline" onClick={retry}>
                     {ru ? "Повторить" : "Retry"}
                   </Button>
                 </div>
-              ) : options.isPending ? (
+              ) : pending ? (
                 <p role="status" className="text-sm text-muted-foreground">
                   {ru ? "Загрузка валют…" : "Loading currencies…"}
                 </p>
@@ -277,7 +297,7 @@ function ProductFormView({
             language={language}
             files={images}
             onChange={setImages}
-            disabled={create.isPending || created}
+            disabled={saving || created}
           />
         </section>
         {failure && (
@@ -288,9 +308,9 @@ function ProductFormView({
         <Button
           type="submit"
           className={`${settingsFormStyles.primary} justify-self-end`}
-          disabled={create.isPending || created || !canSubmitPrices}
+          disabled={saving || created || !canSubmitPrices}
         >
-          {create.isPending
+          {saving
             ? ru
               ? "Сохранение…"
               : "Saving…"

@@ -2,6 +2,7 @@ import { IComponentProps as IHiddenComponentProps } from "@sps/shared-frontend-c
 import type { IComponentProps as ILoading } from "./loading/interface";
 import { IComponentProps as IOverviewDefaultComponentProps } from "./overview-default/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IAdminTableComponentProps } from "./admin/table/interface";
@@ -18,6 +19,7 @@ export type IComponentProps =
   | ILoading
   | IOverviewDefaultComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | IAdminFormComponentProps
   | IAdminTableRowComponentProps
   | IAdminTableComponentProps

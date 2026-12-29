@@ -1,0 +1,10 @@
+{
+  "id": "b45e1191-fe2e-4d77-ae60-631e6a86e8ad",
+  "createdAt": "2026-12-28T00:24:02.290Z",
+  "updatedAt": "2026-12-28T00:24:02.290Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/knowledge/sources/personal",
+  "deletedAt": null
+}

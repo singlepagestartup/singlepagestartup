@@ -4,31 +4,30 @@
  * When: an author edits an audience or deletes an article, or an admin removes a link.
  * Then: each surviving record keeps its own grants and a failed change rolls back.
  */
+import { Service as CreateStore } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/catalog/store/create";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServices as createHostServices } from "@sps/host/backend/app/api/src/lib/services";
 import { Provider as KvProvider } from "@sps/providers-kv";
+import { Table as WidgetOwner } from "@sps/social/relations/profiles-to-website-builder-module-widgets/backend/repository/database";
+import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as FilePlacementTable } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
-import {
-  privateContentArticleVariant,
-  route as articleRoute,
-} from "@sps/blog/models/article/sdk/model";
-import {
-  publicationInlineImagePlacementVariant,
-  route as filePlacementRoute,
-} from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { route as articleRoute } from "@sps/blog/models/article/sdk/model";
+import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   publicPublicationImageId,
   route as fileRoute,
 } from "@sps/file-storage/models/file/sdk/model";
-import { Handler as PublicationHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/blog/article/publications";
+import { Handler as PublicationHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/blog/article/publications/create";
 import {
   route as placementRoute,
   type IModel as IPlacement,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { signJwt } from "@sps/backend-utils";
 import { App as RbacApp } from "@sps/rbac/backend/app/api/src/lib/app";
+import { App as BlogApp } from "@sps/blog/backend/app/api/src/lib/app";
 import { App as WebsiteBuilderApp } from "@sps/website-builder/backend/app/api/src/lib/app";
 import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import { route as slideRoute } from "@sps/website-builder/models/slide/sdk/model";
@@ -38,7 +37,7 @@ import {
   publicationInlineImageSources,
   type IPublicationCreateInput,
 } from "@sps/rbac/models/subject/sdk/model";
-import { createPublication as publish } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/blog-module/publications";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   consistencyContext,
   createAppAssembly,
@@ -57,9 +56,8 @@ import {
   KV_PROVIDER,
   RBAC_JWT_SECRET,
 } from "@sps/shared-utils";
-import { publicationProductVariant } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
+
 import {
-  protectedTextWidgetVariant,
   route as widgetRoute,
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
@@ -90,6 +88,40 @@ function fixtures(assembly = createAppAssembly()) {
   // The host normally instantiates each repository and registers its record route.
   Object.values(subject.modules.websiteBuilder);
   return subject;
+}
+
+async function publicationApi(assembly: ReturnType<typeof createAppAssembly>) {
+  const rbac = new RbacApp(new ExceptionFilter(), assembly);
+  const { app: subjectApp } = await bootstrap(assembly);
+  rbac.hono.route("/subjects", subjectApp.hono);
+  const blogApp = new BlogApp(new ExceptionFilter(), assembly);
+  await blogApp.init();
+  const websiteApp = new WebsiteBuilderApp(new ExceptionFilter(), assembly);
+  await websiteApp.init();
+  const api = new Hono();
+  api.use(
+    new IsAuthorizedMiddleware({
+      dispatchAuthorizationRequest: rbac.dispatchAuthorizationRequest,
+    }).init(),
+  );
+  api.route("/api/rbac", rbac.hono);
+  api.route("/api/blog", blogApp.hono);
+  api.route("/api/website-builder", websiteApp.hono);
+  return api;
+}
+
+async function publicationReader(
+  assembly: ReturnType<typeof createAppAssembly>,
+) {
+  const api = await publicationApi(assembly);
+  return async (path: string, subjectId?: string) => {
+    if (!subjectId) return api.request(path);
+    const jwt = await signJwt(
+      { subjectId, type: "access", lifetimeInSeconds: 300 },
+      RBAC_JWT_SECRET!,
+    );
+    return api.request(path, { headers: { Authorization: `Bearer ${jwt}` } });
+  };
 }
 
 async function authorize(
@@ -147,6 +179,166 @@ async function account(
   return { subjectId: actor.id, profileId: profile.id };
 }
 
+it("keeps a Website Builder carousel in place across replay, reorder, and removal without losing a reused photo", async () => {
+  const subject = fixtures();
+  const publications = subject.authorPublications;
+  const { blog, websiteBuilder } = subject.modules;
+  const { default: sharp } = await import("sharp");
+  const uploads = await Promise.all(
+    ["red", "blue"].map(async (background) => {
+      const bytes = await sharp({
+        create: { width: 4, height: 3, channels: 3, background },
+      })
+        .png()
+        .toBuffer();
+      return {
+        id: randomUUID(),
+        file: new File([new Uint8Array(bytes)], background + ".png", {
+          type: "image/png",
+        }),
+      };
+    }),
+  );
+  function description(photos: string[], id: string | null = null) {
+    return {
+      en: JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Before" }] },
+          { type: "slider", attrs: { id, photos } },
+          { type: "paragraph", content: [{ type: "text", text: "After" }] },
+        ],
+      }),
+    };
+  }
+  const input: IPublicationCreateInput = {
+    requestId: randomUUID(),
+    title: { en: "Carousel" },
+    visibility: "public",
+    description: description(uploads.map((item) => "draft:" + item.id)),
+  };
+  const rollback = new Error("Rollback carousel");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const author = await account(subject, "Gallery author");
+      const created = await publications.create(author, input, uploads);
+      const scope = { ...author, articleId: created.id };
+      const photos = publicationInlineImageSources(created.description);
+      expect(photos).toHaveLength(2);
+      expect(await publications.create(author, input, uploads)).toEqual(
+        created,
+      );
+      const sourceId: string = JSON.parse(created.description.en).content[1]
+        .attrs.id;
+      expect(created.description.en).toBe(description(photos, sourceId).en);
+      const placements = blog.articlesToWebsiteBuilderModuleWidgets;
+      const translated = await publications.update(scope, {
+        ...input,
+        title: { en: "Carousel", ru: "Карусель" },
+        description: {
+          en: created.description.en,
+          ru: created.description.en
+            .replace("Before", "До")
+            .replace("After", "После"),
+        },
+      });
+      expect(JSON.parse(translated.description.ru).content[1].attrs.id).toEqual(
+        sourceId,
+      );
+      expect((await placements.publicationSliders(created.id)).size).toBe(1);
+      const placement = await placements.findById({ id: sourceId });
+      expect(placement).toMatchObject({
+        articleId: created.id,
+        variant: "inline-slider",
+      });
+      const widgetId = placement!.websiteBuilderModuleWidgetId;
+      // The recipient already has this association under a different local ID.
+      await placements.delete({ id: sourceId });
+      const { id } = await placements.create({
+        data: {
+          articleId: created.id,
+          websiteBuilderModuleWidgetId: widgetId,
+          variant: placement!.variant,
+          orderIndex: placement!.orderIndex,
+        },
+      });
+      expect(id).not.toBe(sourceId);
+      const reopened = await publications.workspace(scope);
+      expect(reopened.article?.description.en).toBe(description(photos, id).en);
+      await expect(
+        publications.update(scope, {
+          ...input,
+          description: created.description,
+        }),
+      ).rejects.toThrow("carousel is unavailable");
+      const [link] = await websiteBuilder.widgetsToSliders.find({
+        params: {
+          filters: {
+            and: [{ column: "widgetId", method: "eq", value: widgetId }],
+          },
+        },
+      });
+      const slideIds = async () =>
+        (
+          await websiteBuilder.slidersToSlides.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "sliderId", method: "eq", value: link.sliderId },
+                ],
+              },
+              orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
+            },
+          })
+        ).map((row) => row.slideId);
+      const before = await slideIds();
+      expect(before).toHaveLength(2);
+      await expect(
+        publications.update(scope, {
+          ...input,
+          description: description(photos, randomUUID()),
+        }),
+      ).rejects.toThrow("carousel is unavailable");
+      const reordered = description([...photos].reverse(), id);
+      await publications.update(scope, { ...input, description: reordered });
+      expect(
+        (await publications.workspace(scope)).article?.description.en,
+      ).toBe(reordered.en);
+      expect(await slideIds()).toEqual([...before].reverse());
+      await expect(publications.create(author, input, uploads)).rejects.toThrow(
+        "carousel is unavailable",
+      );
+      await publications.update(scope, {
+        ...input,
+        description: description([photos[0]], id),
+      });
+      expect(await slideIds()).toEqual([before[0]]);
+      await publications.update(scope, {
+        ...input,
+        description: { en: photo(photos[0]) },
+      });
+      expect(await placements.findById({ id })).toBeUndefined();
+      expect(
+        await websiteBuilder.widget.findById({ id: widgetId }),
+      ).toBeUndefined();
+      expect(
+        await websiteBuilder.slider.findById({ id: link.sliderId }),
+      ).toBeUndefined();
+      for (const slideId of before) {
+        expect(
+          await websiteBuilder.slide.findById({ id: slideId }),
+        ).toBeUndefined();
+      }
+      expect(
+        await subject.modules.fileStorage.file.findById({
+          id: publicPublicationImageId(photos[0])!,
+        }),
+      ).toBeDefined();
+      throw rollback;
+    }),
+  ).rejects.toThrow(rollback);
+});
+
 it("publishes a validated photo in either article introduction, replays a save, and protects other file links", async () => {
   const subject = fixtures();
   const publications = subject.authorPublications;
@@ -185,16 +377,42 @@ it("publishes a validated photo in either article introduction, replays a save, 
         publications.create(author, input, [
           {
             id,
-            file: new File(["not a PNG"], "invalid.png", { type: "image/png" }),
+            file: new File(["not an AVIF"], "invalid.avif", {
+              type: "image/avif",
+            }),
           },
         ]),
-      ).rejects.toThrow("Upload a PNG, JPEG or WebP image");
+      ).rejects.toThrow("Upload a PNG, JPEG, WebP or AVIF image");
+      const videoInput: IPublicationCreateInput = {
+        ...input,
+        requestId: randomUUID(),
+        description: {
+          en: JSON.stringify({
+            type: "doc",
+            content: [{ type: "video", attrs: { src: `draft:${id}` } }],
+          }),
+        },
+      };
+      await expect(
+        publications.create(author, videoInput, [{ id, file }]),
+      ).rejects.toThrow("mismatched publication file");
+      await expect(
+        publications.create(author, videoInput, [
+          {
+            id,
+            kind: "video",
+            file: new File([new Uint8Array(png)], "spoof.mp4", {
+              type: "video/mp4",
+            }),
+          },
+        ]),
+      ).rejects.toThrow("Upload an MP4 or WebM video");
       const app = new Hono<{ Variables: { signedInSubjectId: string } }>();
       app.post(
         "/api/rbac/subjects/:id/social-module/profiles/:profileId/publications",
         (c) => {
           c.set("signedInSubjectId", author.subjectId);
-          return new PublicationHandler(publications).create(c);
+          return new PublicationHandler(publications.create).execute(c);
         },
       );
       const save = async () => {
@@ -204,7 +422,7 @@ it("publishes a validated photo in either article introduction, replays a save, 
             app.request(url as string, options),
           );
         try {
-          return await publish({
+          return await rbacModuleSubjectApi.createPublication({
             id: author.subjectId,
             socialModuleProfileId: author.profileId,
             host: "https://publication.test",
@@ -224,6 +442,12 @@ it("publishes a validated photo in either article introduction, replays a save, 
       expect((await readFile(filePaths[0])).subarray(8, 12).toString()).toBe(
         "WEBP",
       );
+      // After seed the placement may use a local Article ID and retain the source file slug.
+      await consistencyContext
+        .getStore()!
+        .database!.update(FileRecord)
+        .set({ slug: savedPhoto!.slug.replace(created.id, randomUUID()) })
+        .where(eq(FileRecord.id, fileId));
       expect(await save()).toEqual(created);
       await expect(
         publications.create(author, input, [
@@ -248,6 +472,49 @@ it("publishes a validated photo in either article introduction, replays a save, 
         }),
       ).rejects.toThrow("publication photo is unavailable");
 
+      const coverId = randomUUID();
+      const slug = "cover-" + randomUUID();
+      const settings = {
+        ...input,
+        description: created.description,
+        slug,
+        seo: {
+          title: { en: "Search title" },
+          description: { en: "Search summary" },
+        },
+      };
+      const withCover = await publications.update(
+        scope,
+        { ...settings, coverUploadId: coverId },
+        [{ id: coverId, file }],
+      );
+      expect(withCover).toMatchObject({
+        slug,
+        seo: settings.seo,
+        cover: expect.stringMatching(/^\/public\//),
+      });
+      expect(withCover.cover).not.toEqual(src);
+      filePaths.push(join(process.cwd(), "apps/api", withCover.cover!));
+      expect((await publications.workspace(scope)).article).toEqual(withCover);
+      expect(
+        (
+          await publications.update(scope, {
+            ...input,
+            description: created.description,
+          })
+        ).cover,
+      ).toEqual(withCover.cover);
+      const noCover = await publications.update(scope, {
+        ...settings,
+        coverUploadId: null,
+      });
+      expect(noCover.cover).toBeFalsy();
+      expect(
+        await storage.findById({
+          id: publicPublicationImageId(withCover.cover!)!,
+        }),
+      ).toBeUndefined();
+      expect(publicationInlineImageSources(noCover.description)).toEqual([src]);
       const secondId = randomUUID();
       const replaced = await publications.update(
         scope,
@@ -264,6 +531,9 @@ it("publishes a validated photo in either article introduction, replays a save, 
       expect(replaced.visibility).toBe("private");
       expect(replaced.privateFiles).toEqual([]);
       expect(await storage.findById({ id: fileId })).toBeUndefined();
+      expect((await readFile(filePaths[0])).subarray(8, 12).toString()).toBe(
+        "WEBP",
+      );
       const placements =
         await subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
           [secondFileId],
@@ -271,23 +541,37 @@ it("publishes a validated photo in either article introduction, replays a save, 
       expect(placements).toMatchObject([
         {
           articleId: created.id,
-          variant: publicationInlineImagePlacementVariant,
+          variant: "inline-image",
         },
       ]);
       const widget = await subject.modules.websiteBuilder.widget.create({
         data: { variant: "default" },
       });
-      await subject.modules.websiteBuilder.widgetsToFileStorageModuleFiles.create(
-        {
-          data: { widgetId: widget.id, fileStorageModuleFileId: secondFileId },
-        },
-      );
+      const widgetFiles =
+        subject.modules.websiteBuilder.widgetsToFileStorageModuleFiles;
+      const link = await widgetFiles.create({
+        data: { widgetId: widget.id, fileStorageModuleFileId: secondFileId },
+      });
       await publications.update(scope, {
         ...input,
         visibility: "private",
         description: { en: doc("Introduction") },
       });
-      expect(await storage.findById({ id: secondFileId })).toBeDefined();
+      // The unplaced inline image is hidden, but a surviving Widget still owns a reference.
+      expect(await storage.findById({ id: secondFileId })).toBeUndefined();
+      expect(
+        await storage.findById({
+          id: secondFileId,
+          params: { deleted: "only" },
+        }),
+      ).toBeUndefined();
+      expect(await widgetFiles.findById({ id: link.id })).toMatchObject({
+        widgetId: widget.id,
+        fileStorageModuleFileId: secondFileId,
+      });
+      expect((await readFile(filePaths[1])).subarray(8, 12).toString()).toBe(
+        "WEBP",
+      );
       expect(
         await subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
           [secondFileId],
@@ -296,14 +580,16 @@ it("publishes a validated photo in either article introduction, replays a save, 
       throw rollback;
     }),
   ).rejects.toThrow(rollback);
-  expect(filePaths).toHaveLength(2);
+  expect(filePaths).toHaveLength(3);
   for (const path of filePaths) {
     await expect(readFile(path)).rejects.toHaveProperty("code", "ENOENT");
   }
 }, 40_000);
 
 it("grants both audiences access to an article's body and files and revokes each grant on that article", async () => {
-  const subject = fixtures();
+  const assembly = createAppAssembly();
+  const subject = fixtures(assembly);
+  const get = await publicationReader(assembly);
   const blog = subject.modules.blog;
   const social = subject.modules.social;
   const ecommerce = subject.modules.ecommerce;
@@ -330,12 +616,19 @@ it("grants both audiences access to an article's body and files and revokes each
         title: { en: "Test publication access" },
       },
     });
+    const store = await new CreateStore(subject).execute({
+      subjectId: scope.subjectId,
+      data: {},
+    });
+    await ecommerce.storesToProducts.create({
+      data: { storeId: store.id, productId: item.id, sku: randomUUID() },
+    });
     const profileProduct =
       await social.profilesToEcommerceModuleProducts.create({
         data: {
           profileId: scope.profileId,
           ecommerceModuleProductId: item.id,
-          variant: publicationProductVariant,
+          variant: "publication",
         },
       });
     await subject.module.subjectsToEcommerceModuleProducts.create({
@@ -405,7 +698,7 @@ it("grants both audiences access to an article's body and files and revokes each
         const unrelated = await account(subject, "Unrelated role");
         const firstProduct = await product(author);
         const nextProduct = await product(author, "subscription");
-        const foreignProduct = await product(second);
+        const foreignProduct = await product(unrelated);
         await roles.update({
           id: firstProduct.roleId,
           data: { slug: randomUUID() },
@@ -447,7 +740,7 @@ it("grants both audiences access to an article's body and files and revokes each
         expect((await publications.create(author, peerInput)).id).toBe(peer.id);
         await expect(
           publications.create(second, { ...peerInput, productId: null }),
-        ).rejects.toThrow("cannot be replayed");
+        ).rejects.toThrow("Publication is unavailable");
         articleIds.push(first.id, peer.id);
         const edit = { ...author, articleId: first.id };
         const widget = {
@@ -455,7 +748,7 @@ it("grants both audiences access to an article's body and files and revokes each
           title: { en: "Continuation" },
           description: { en: doc("Protected text") },
         };
-        const afterText = await publications.widget(edit, widget);
+        const afterText = await publications.createWidget(edit, widget);
         expect(afterText.description.en).toContain("Open introduction");
         expect(afterText.description.en).not.toContain("Protected text");
         expect(afterText.privateWidgets).toHaveLength(1);
@@ -463,11 +756,14 @@ it("grants both audiences access to an article's body and files and revokes each
           "Protected text",
         );
         expect(
-          (await publications.widget(edit, widget)).privateWidgets,
+          (await publications.createWidget(edit, widget)).privateWidgets,
         ).toEqual(afterText.privateWidgets);
         const placements = blog.articlesToWebsiteBuilderModuleWidgets;
         let [firstPlacement] = await placements.privatePlacements(first.id);
-        await publications.widget({ ...author, articleId: peer.id }, widget);
+        await publications.createWidget(
+          { ...author, articleId: peer.id },
+          widget,
+        );
         const [peerPlacement] = await placements.privatePlacements(peer.id);
         const ownerRole = await subject.protectedContent.personalRoleId(
           author.subjectId,
@@ -561,22 +857,26 @@ it("grants both audiences access to an article's body and files and revokes each
           ],
         };
         await expect(
-          publications.widget(edit, {
-            ...widget,
-            orderIndex: 1,
-            placementId: peerPlacement.id,
-            material,
-          }),
+          publications.updateWidget(
+            { ...edit, placementId: peerPlacement.id },
+            {
+              ...widget,
+              orderIndex: 1,
+              material,
+            },
+          ),
         ).rejects.toThrow("Article Widget not found");
         await expect(
-          publications.widget(edit, {
-            ...widget,
-            placementId: firstPlacement.id,
-            material: {
-              kind: "media",
-              items: [{ fileStorageModuleFileId: peerFile.id }],
+          publications.updateWidget(
+            { ...edit, placementId: firstPlacement.id },
+            {
+              ...widget,
+              material: {
+                kind: "media",
+                items: [{ fileStorageModuleFileId: peerFile.id }],
+              },
             },
-          }),
+          ),
         ).rejects.toThrow("Publication material file is unavailable");
         const root = `${widgetRoute}/${firstPlacement.websiteBuilderModuleWidgetId}`;
         await subject.protectedContent.setRole(
@@ -585,11 +885,18 @@ it("grants both audiences access to an article's body and files and revokes each
           foreignProduct.roleId,
           true,
         );
-        const addedMaterial = await publications.widget(edit, {
-          ...widget,
-          placementId: firstPlacement.id,
-          material,
-        });
+        const mediaBlock = {
+          orderIndex: widget.orderIndex,
+          title: {},
+          description: {},
+        };
+        const addedMaterial = await publications.updateWidget(
+          { ...edit, placementId: firstPlacement.id },
+          {
+            ...mediaBlock,
+            material,
+          },
+        );
         expect(addedMaterial.privateWidgets[0].material).toEqual(material);
         const db = subject.repository.db;
         const [slider] = await db
@@ -629,9 +936,11 @@ it("grants both audiences access to an article's body and files and revokes each
           ownerRole,
           false,
         );
-        await expect(publications.workspace(edit)).rejects.toThrow(
-          "Publication is unavailable",
-        );
+        await deny(originalPaths[0], author.subjectId);
+        expect(
+          (await publications.workspace(edit)).article?.privateWidgets[0]
+            .material,
+        ).toEqual(material);
         await allow(originalPaths[0], buyerA.subjectId);
         await subject.protectedContent.setRole(
           originalPaths[0],
@@ -669,11 +978,13 @@ it("grants both audiences access to an article's body and files and revokes each
           ],
         };
         const replace = (material: IPublicationMaterial | null) =>
-          publications.widget(edit, {
-            ...widget,
-            placementId: firstPlacement.id,
-            material,
-          });
+          publications.updateWidget(
+            { ...edit, placementId: firstPlacement.id },
+            {
+              ...(material ? mediaBlock : widget),
+              material,
+            },
+          );
         expect((await replace(replacement)).privateWidgets[0]).toMatchObject({
           placementId: firstPlacement.id,
           material: replacement,
@@ -760,7 +1071,10 @@ it("grants both audiences access to an article's body and files and revokes each
           fileIds.push(outside.id);
           // An exact metadata grant returns only presentation fields, independent of the file variant.
           const path = `${fileRoute}/${outside.id}`;
-          await subject.repository.issueRecordPermissions([path], [ownerRole]);
+          await subject.protectedContent.issueRecordPermissions(
+            [path],
+            [ownerRole],
+          );
           await allow(path, author.subjectId);
           const jwt = await signJwt(
             {
@@ -851,7 +1165,7 @@ it("grants both audiences access to an article's body and files and revokes each
           secondFileId,
         ]);
 
-        async function expectText(placement: IPlacement, subjectId: string) {
+        async function expectSection(placement: IPlacement, subjectId: string) {
           await allow(`${placementRoute}/${placement.id}`, subjectId);
           expect(await placements.findById({ id: placement.id })).toEqual(
             placement,
@@ -866,8 +1180,16 @@ it("grants both audiences access to an article's body and files and revokes each
             }),
           ).toMatchObject({
             id: placement.websiteBuilderModuleWidgetId,
-            description: widget.description,
+            description:
+              placement.websiteBuilderModuleWidgetId === widgetId
+                ? mediaBlock.description
+                : widget.description,
           });
+          if (placement.websiteBuilderModuleWidgetId === widgetId) {
+            expect(
+              await websiteBuilder.widget.publicationMaterial(widgetId),
+            ).toEqual(material);
+          }
         }
         async function expectDenied(placement: IPlacement, subjectId?: string) {
           await deny(`${placementRoute}/${placement.id}`, subjectId);
@@ -879,7 +1201,7 @@ it("grants both audiences access to an article's body and files and revokes each
         await expectDenied(firstPlacement);
         await expectDenied(firstPlacement, unrelated.subjectId);
         for (const { subjectId } of [buyerA, buyerB]) {
-          await expectText(firstPlacement, subjectId);
+          await expectSection(firstPlacement, subjectId);
           expect(await (await range(subjectId, fileId)).text()).toBe("hidden");
           expect(await (await range(subjectId, secondFileId)).text()).toBe(
             "second",
@@ -896,7 +1218,7 @@ it("grants both audiences access to an article's body and files and revokes each
           expect(await head.text()).toBe("");
         }
         await expectDenied(peerPlacement, buyerB.subjectId);
-        await expectText(firstPlacement, author.subjectId);
+        await expectSection(firstPlacement, author.subjectId);
         await subject.protectedContent.setRole(
           paths[1],
           ["GET"],
@@ -905,7 +1227,7 @@ it("grants both audiences access to an article's body and files and revokes each
         );
         await allow(paths[0], buyerA.subjectId);
         await deny(paths[1], buyerA.subjectId);
-        await expectText(firstPlacement, buyerB.subjectId);
+        await expectSection(firstPlacement, buyerB.subjectId);
         await subject.protectedContent.setRole(
           paths[1],
           ["GET"],
@@ -1040,11 +1362,11 @@ it("grants both audiences access to an article's body and files and revokes each
             productIds: [],
           }),
         ).rejects.toThrow("Publication product role is ambiguous");
-        await expectText(firstPlacement, buyerB.subjectId);
+        await expectSection(firstPlacement, buyerB.subjectId);
         expect(await (await range(buyerB.subjectId, secondFileId)).text()).toBe(
           "second",
         );
-        await expectText(firstPlacement, buyerA.subjectId);
+        await expectSection(firstPlacement, buyerA.subjectId);
         expect(await (await range(buyerA.subjectId, secondFileId)).text()).toBe(
           "second",
         );
@@ -1075,7 +1397,7 @@ it("grants both audiences access to an article's body and files and revokes each
           "Publication role does not match the existing grants",
         );
         await expect(
-          publications.widget(edit, { ...widget, orderIndex: 2 }),
+          publications.createWidget(edit, { ...widget, orderIndex: 2 }),
         ).rejects.toThrow(
           "Publication role does not match the existing grants",
         );
@@ -1126,7 +1448,7 @@ it("grants both audiences access to an article's body and files and revokes each
         } finally {
           updateGetter.mockRestore();
         }
-        await expectText(firstPlacement, buyerA.subjectId);
+        await expectSection(firstPlacement, buyerA.subjectId);
         expect(await (await range(buyerA.subjectId, fileId)).text()).toBe(
           "hidden",
         );
@@ -1144,8 +1466,8 @@ it("grants both audiences access to an article's body and files and revokes each
           fileId,
           secondFileId,
         ]);
-        await expectText(peerPlacement, buyerA.subjectId);
-        await expectText(firstPlacement, buyerB.subjectId);
+        await expectSection(peerPlacement, buyerA.subjectId);
+        await expectSection(firstPlacement, buyerB.subjectId);
         const response = await range(buyerB.subjectId, fileId);
         expect(response.status).toBe(206);
         expect(await response.text()).toBe("hidden");
@@ -1185,19 +1507,35 @@ it("grants both audiences access to an article's body and files and revokes each
         } finally {
           failDelete.mockRestore();
         }
-        await expectText(peerPlacement, buyerA.subjectId);
-        await expectText(peerPlacement, author.subjectId);
+        await expectSection(peerPlacement, buyerA.subjectId);
+        await expectSection(peerPlacement, author.subjectId);
         expect(await (await range(buyerA.subjectId, peerFile.id)).text()).toBe(
           "anothe",
         );
         expect(await publications.delete(peerScope)).toEqual({ id: peer.id });
         expect(await blog.article.findById({ id: peer.id })).toBeFalsy();
-        await deny(`${articleRoute}/${peer.id}`);
+        const peerArticlePath = `${articleRoute}/${peer.id}`;
+        // Route grants survive soft deletion, but no reader can retrieve the record.
+        await expect(
+          subject.isAuthorizedService.canReadRecord(undefined, peerArticlePath),
+        ).resolves.toBe(false);
+        expect((await get(peerArticlePath)).status).toBe(404);
+        expect((await get(peerArticlePath, author.subjectId)).status).toBe(404);
+        const hiddenPeer = await blog.article.findById({
+          id: peer.id,
+          params: { deleted: "only" },
+        });
+        expect(hiddenPeer?.deletedAt).toBeInstanceOf(Date);
         await expect(publications.workspace(peerScope)).rejects.toThrow(
           "Publication is unavailable",
         );
         for (const { subjectId } of [author, buyerA]) {
-          await expectDenied(peerPlacement, subjectId);
+          await expect(
+            subject.isAuthorizedService.canReadRecord(subjectId, peerLink),
+          ).resolves.toBe(true);
+          expect((await get(peerLink, subjectId)).status).toBe(200);
+          await deny(peerPath, subjectId);
+          expect((await get(peerPath, subjectId)).status).toBe(403);
           await expect(range(subjectId, peerFile.id)).rejects.toThrow(
             "File not found",
           );
@@ -1216,8 +1554,77 @@ it("grants both audiences access to an article's body and files and revokes each
         expect(
           await (await range(unrelated.subjectId, peerFile.id)).text(),
         ).toBe("anothe");
-        await expectText(firstPlacement, buyerB.subjectId);
+        await expectSection(firstPlacement, buyerB.subjectId);
         await expectRoles([ownerRole, nextProduct.roleId]);
+
+        await blog.article.restore({
+          id: peer.id,
+          deletedAt: hiddenPeer!.deletedAt!.toISOString(),
+        });
+        expect((await get(peerArticlePath)).status).toBe(200);
+        for (const { subjectId } of [author, buyerA]) {
+          await expectSection(peerPlacement, subjectId);
+          expect((await get(peerLink, subjectId)).status).toBe(200);
+          expect(await (await range(subjectId, peerFile.id)).text()).toBe(
+            "anothe",
+          );
+        }
+        await expectDenied(peerPlacement, buyerB.subjectId);
+        const articleFiles = blog.articlesToFileStorageModuleFiles;
+        const [attachmentLink] = await articleFiles.privatePlacements(peer.id);
+        const otherAttachment = await articleFiles.create({
+          data: {
+            articleId: first.id,
+            fileStorageModuleFileId: peerFile.id,
+            variant: "default",
+          },
+        });
+        await publications.delete({ ...peerScope, cascade: true });
+        expect(
+          await articleFiles.findById({ id: otherAttachment.id }),
+        ).toMatchObject({ id: otherAttachment.id, deletedAt: null });
+        const attachmentInTrash = await articleFiles.findById({
+          id: attachmentLink.id,
+          params: { deleted: "only" },
+        });
+        expect(attachmentInTrash?.deletedAt).toBeInstanceOf(Date);
+        await expect(range(buyerA.subjectId, peerFile.id)).rejects.toThrow(
+          "File not found",
+        );
+        // A separate grant cannot expose a file while it is in the trash.
+        await expect(range(unrelated.subjectId, peerFile.id)).rejects.toThrow(
+          "File not found",
+        );
+        expect(
+          await privateFiles.findById({
+            id: peerFile.id,
+            params: { deleted: "only" },
+          }),
+        ).toMatchObject({ id: peerFile.id, deletedAt: expect.any(Date) });
+        const archived = await blog.article.findById({
+          id: peer.id,
+          params: { deleted: "only" },
+        });
+        await blog.article.restore({
+          id: peer.id,
+          deletedAt: archived!.deletedAt!.toISOString(),
+        });
+        expect(await (await range(buyerA.subjectId, peerFile.id)).text()).toBe(
+          "anothe",
+        );
+        expect(
+          await (await range(unrelated.subjectId, peerFile.id)).text(),
+        ).toBe("anothe");
+        expect(
+          await articleFiles.findById({ id: otherAttachment.id }),
+        ).toMatchObject({
+          articleId: first.id,
+          fileStorageModuleFileId: peerFile.id,
+        });
+        await expectSection(
+          { ...peerPlacement, updatedAt: expect.any(Date) },
+          buyerA.subjectId,
+        );
 
         const legacy = await privateFiles.createPrivateFile(
           new File(["legacy bytes"], "legacy.txt"),
@@ -1248,7 +1655,7 @@ it("grants both audiences access to an article's body and files and revokes each
           .where(eq(FilePlacementTable.id, placement.id));
 
         const legacyArticle = await blog.article.create({
-          data: { variant: privateContentArticleVariant },
+          data: { variant: "overview-with-private-content-default" },
         });
         const { placement: legacyWidgetPlacement } =
           await placements.createPrivateTextWidget({
@@ -1261,9 +1668,9 @@ it("grants both audiences access to an article's body and files and revokes each
           [foreignProduct.roleId],
           true,
         );
-        await expectText(legacyWidgetPlacement, unrelated.subjectId);
+        await expectSection(legacyWidgetPlacement, unrelated.subjectId);
         const secondLegacyArticle = await blog.article.create({
-          data: { variant: privateContentArticleVariant },
+          data: { variant: "overview-with-private-content-default" },
         });
         const secondLegacyPlacement =
           await placements.repository.createPrivatePlacement({
@@ -1286,7 +1693,7 @@ it("grants both audiences access to an article's body and files and revokes each
           `${placementRoute}/${legacyWidgetPlacement.id}`,
           unrelated.subjectId,
         );
-        await expectText(secondLegacyPlacement, unrelated.subjectId);
+        await expectSection(secondLegacyPlacement, unrelated.subjectId);
         await sharing.setPlacementRoles(
           [secondLegacyPlacement],
           [foreignProduct.roleId],
@@ -1303,6 +1710,7 @@ it("grants both audiences access to an article's body and files and revokes each
             },
           });
         await subject.blogArticlePrivateFiles.setRole(
+          legacyArticle.id,
           legacy.id,
           foreignProduct.roleId,
           true,
@@ -1349,13 +1757,13 @@ it("grants both audiences access to an article's body and files and revokes each
         expect(detached.productId).toBeNull();
         expect(detached.productIds).toEqual([]);
         await expectRoles([ownerRole]);
-        await expectText(firstPlacement, author.subjectId);
+        await expectSection(firstPlacement, author.subjectId);
         await expectDenied(firstPlacement, unrelated.subjectId);
         await social.profilesToEcommerceModuleProducts.create({
           data: {
             profileId: author.profileId,
             ecommerceModuleProductId: nextProduct.productId,
-            variant: publicationProductVariant,
+            variant: "publication",
           },
         });
         await expectDenied(firstPlacement, buyerB.subjectId);
@@ -1388,7 +1796,7 @@ it("grants both audiences access to an article's body and files and revokes each
         await grants.create({
           data: { subjectId: buyerB.subjectId, roleId: nextProduct.roleId },
         });
-        await expectText(firstPlacement, buyerB.subjectId);
+        await expectSection(firstPlacement, buyerB.subjectId);
         expect(await (await range(buyerB.subjectId, secondFileId)).text()).toBe(
           "second",
         );
@@ -1442,31 +1850,13 @@ it("grants both audiences access to an article's body and files and revokes each
   }
 }, 40_000);
 
-it("preserves shared material on author deletion and leaves surviving grants untouched by ordinary CRUD", async () => {
+it("preserves shared material and restores private access only for the remaining article audience", async () => {
   const assembly = createAppAssembly();
   const subject = fixtures(assembly);
   const { blog, websiteBuilder } = subject.modules;
   const placements = blog.articlesToWebsiteBuilderModuleWidgets;
   const publications = subject.authorPublications;
-  const rbac = new RbacApp(new ExceptionFilter(), assembly);
-  const { app: subjectApp } = await bootstrap(assembly);
-  rbac.hono.route("/subjects", subjectApp.hono);
-  const websiteApp = new WebsiteBuilderApp(new ExceptionFilter(), assembly);
-  await websiteApp.init();
-  const api = new Hono();
-  api.use(
-    new IsAuthorizedMiddleware({
-      dispatchAuthorizationRequest: rbac.dispatchAuthorizationRequest,
-    }).init(),
-  );
-  api.route("/api/website-builder", websiteApp.hono);
-  const get = async (path: string, subjectId: string) => {
-    const jwt = await signJwt(
-      { subjectId, type: "access", lifetimeInSeconds: 300 },
-      RBAC_JWT_SECRET!,
-    );
-    return api.request(path, { headers: { Authorization: `Bearer ${jwt}` } });
-  };
+  const get = await publicationReader(assembly);
   const rollback = new Error("Rollback shared publication fixtures");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
@@ -1490,15 +1880,15 @@ it("preserves shared material on author deletion and leaves surviving grants unt
       const scope = { ...author, articleId: first.id };
       const section = {
         orderIndex: 0,
-        title: { en: "Shared" },
-        description: { en: doc("Body") },
+        title: {},
+        description: {},
         material: {
           kind: "slider" as const,
           items: [{ title: { en: "Slide" } }],
         },
       };
       const access = subject.protectedContent;
-      await publications.widget(scope, section);
+      await publications.createWidget(scope, section);
       const [original] = await placements.privatePlacements(first.id);
       const widgetId = original.websiteBuilderModuleWidgetId;
       const children =
@@ -1622,7 +2012,7 @@ it("preserves shared material on author deletion and leaves surviving grants unt
       await expectMaterialAccess(peer.subjectId);
 
       const standalone = await publish();
-      await publications.widget(
+      await publications.createWidget(
         { ...author, articleId: standalone.id },
         section,
       );
@@ -1632,9 +2022,58 @@ it("preserves shared material on author deletion and leaves surviving grants unt
         `${widgetRoute}/${detachedId}`,
         ...(await websiteBuilder.widget.publicationRecordPaths(detachedId)),
       ];
-      const grants = await access.grants(untouched, ["GET"]);
-      await blog.article.delete({ id: standalone.id });
-      expect(await access.grants(untouched, ["GET"])).toEqual(grants);
+      const privatePlacementPath = `${placementRoute}/${detached.id}`;
+      const sourceGrants = await access.grants([privatePlacementPath], ["GET"]);
+      expect(sourceGrants.links.map((link) => link.roleId)).toEqual([
+        ownerRole,
+      ]);
+      const removed = await blog.article.delete({ id: standalone.id });
+      expect(await access.grants([privatePlacementPath], ["GET"])).toEqual(
+        sourceGrants,
+      );
+      expect((await get(privatePlacementPath, author.subjectId)).status).toBe(
+        200,
+      );
+      for (const path of untouched) {
+        expect((await get(path, author.subjectId)).status).toBe(403);
+        expect((await get(path, reader.subjectId)).status).toBe(403);
+      }
+      await blog.article.restore({
+        id: standalone.id,
+        deletedAt: removed.deletedAt!.toISOString(),
+      });
+      expect((await get(privatePlacementPath, author.subjectId)).status).toBe(
+        200,
+      );
+      for (const path of untouched) {
+        expect((await get(path, author.subjectId)).status).toBe(200);
+        expect((await get(path, reader.subjectId)).status).toBe(403);
+      }
+      const hidden = await blog.article.delete({ id: standalone.id });
+      await expect(
+        blog.article.destroy({
+          id: standalone.id,
+          deletedAt: hidden.deletedAt!.toISOString(),
+          confirm: true,
+        }),
+      ).resolves.toEqual({ id: standalone.id, destroyed: true });
+      expect(
+        await blog.article.findById({
+          id: standalone.id,
+          params: { deleted: "only" },
+        }),
+      ).toBeFalsy();
+      expect(await access.grants([privatePlacementPath], ["GET"])).toEqual({
+        permissions: [],
+        links: [],
+      });
+      expect(
+        await websiteBuilder.widget.publicationMaterial(detachedId),
+      ).toEqual(section.material);
+      for (const path of untouched) {
+        expect((await get(path, author.subjectId)).status).toBe(403);
+      }
+      await expectMaterialAccess(peer.subjectId);
       const ownerLink = await subject.module.subjectsToRoles.find({
         params: {
           filters: {
@@ -1654,7 +2093,7 @@ it("preserves shared material on author deletion and leaves surviving grants unt
   ).rejects.toBe(rollback);
 }, 40_000);
 
-it("removes only matching private placements and preserves protection after unlinking", async () => {
+it("moves only the selected sections and their own widgets to the trash", async () => {
   const subject = fixtures();
   const blog = subject.modules.blog;
   const placements = blog.articlesToWebsiteBuilderModuleWidgets;
@@ -1687,12 +2126,12 @@ it("removes only matching private placements and preserves protection after unli
         title: { en: "Continuation" },
         description: { en: doc("Protected body") },
       };
-      const first = await publications.widget(scope, section);
-      const second = await publications.widget(scope, {
+      const first = await publications.createWidget(scope, section);
+      const second = await publications.createWidget(scope, {
         ...section,
         orderIndex: 1,
       });
-      const foreign = await publications.widget(
+      const foreign = await publications.createWidget(
         { ...foreignAuthor, articleId: peer.id },
         section,
       );
@@ -1740,8 +2179,9 @@ it("removes only matching private placements and preserves protection after unli
       expect(placementIndex.data).toHaveLength(2);
       expect(JSON.stringify(placementIndex)).not.toContain(article.id);
       expect(JSON.stringify(placementIndex)).not.toContain(firstWidgetId);
+      // An ordinary placement can use this renderer with an explicit public grant.
       const ordinaryWidget = await widgets.create({
-        data: { variant: "default" },
+        data: { variant: "content-protected-rich" },
       });
       const ordinary = await placements.create({
         data: {
@@ -1750,6 +2190,9 @@ it("removes only matching private placements and preserves protection after unli
           variant: "default",
         },
       });
+      await subject.protectedContent.issueRecordPermissions([
+        widgetRoute + "/" + ordinaryWidget.id,
+      ]);
       const mixed = byIds([...privateIds, ordinaryWidget.id]);
       const visible = await withRecordReadScope(
         widgetRoute,
@@ -1768,9 +2211,35 @@ it("removes only matching private placements and preserves protection after unli
           widgets.repository.appAssembly,
         ),
       ).toBe(1);
+      const alias = await placements.create({
+        data: {
+          articleId: peer.id,
+          websiteBuilderModuleWidgetId: secondWidgetId,
+        },
+      });
+      const hiddenAlias = await placements.delete({ id: alias.id });
+      await expect(
+        publications.updateWidget(
+          { ...scope, placementId: secondPlacement.id },
+          {
+            ...section,
+            orderIndex: 1,
+            title: { en: "Must not change a shared widget" },
+          },
+        ),
+      ).rejects.toThrow("Article Widget is shared");
+      expect((await widgets.findById({ id: secondWidgetId }))?.title).toEqual(
+        section.title,
+      );
+      await placements.destroy({
+        id: alias.id,
+        deletedAt: hiddenAlias.deletedAt!.toISOString(),
+        confirm: true,
+      });
       const edit = {
         ...input,
         title: { en: "Updated publication" },
+        visibility: "public" as const,
         removedPlacementIds: [
           first.privateWidgets[0].placementId,
           second.privateWidgets[1].placementId,
@@ -1780,7 +2249,13 @@ it("removes only matching private placements and preserves protection after unli
         ],
       };
       await expect(
-        publications.update(scope, { ...edit, visibility: "public" }),
+        publications.update(scope, {
+          ...edit,
+          // A second private block still exists. Unrelated IDs cannot stand in for it.
+          removedPlacementIds: edit.removedPlacementIds.filter(
+            (id) => id !== secondPlacement.id,
+          ),
+        }),
       ).rejects.toThrow("must remain private");
 
       const failure = new Error("Cannot update the article");
@@ -1798,11 +2273,15 @@ it("removes only matching private placements and preserves protection after unli
       expect(
         (await publications.workspace(scope)).article?.privateWidgets,
       ).toEqual(second.privateWidgets);
-      const [afterRollback] = await widgets.findProtectedByIds([firstWidgetId]);
-      expect(afterRollback?.variant).toBe(protectedTextWidgetVariant);
+      const afterRollback = await widgets.findById({ id: firstWidgetId });
+      expect(afterRollback?.variant).toBe("content-protected-rich");
 
       const updated = await publications.update(scope, edit);
-      expect(updated).toMatchObject({ title: edit.title, privateWidgets: [] });
+      expect(updated).toMatchObject({
+        title: edit.title,
+        visibility: "public",
+        privateWidgets: [],
+      });
       expect(await publications.update(scope, edit)).toMatchObject({
         privateWidgets: [],
       });
@@ -1813,15 +2292,13 @@ it("removes only matching private placements and preserves protection after unli
       expect(
         (await placements.privatePlacements(peer.id)).map(({ id }) => id),
       ).toEqual([foreign.privateWidgets[0].placementId]);
-      const protectedWidgets = await widgets.findProtectedByIds([
-        firstWidgetId,
-        secondWidgetId,
-      ]);
-      expect(protectedWidgets).toHaveLength(2);
-      expect(protectedWidgets.map(({ variant }) => variant)).toEqual([
-        protectedTextWidgetVariant,
-        protectedTextWidgetVariant,
-      ]);
+      expect(await widgets.find(byIds(privateIds))).toEqual([]);
+      const deletedWidgets = await widgets.find({
+        params: { ...byIds(privateIds).params, deleted: "only" },
+      });
+      expect(deletedWidgets.map(({ id }) => id).sort()).toEqual(
+        [...privateIds].sort(),
+      );
       expect(
         await placements.findById({ id: firstPlacement.id }),
       ).toBeUndefined();
@@ -1844,3 +2321,335 @@ it("removes only matching private placements and preserves protection after unli
     await Promise.all(articleIds.map((id) => blog.article.findById({ id }))),
   ).toEqual([undefined, undefined]);
 }, 40_000);
+
+it("archives and restores all widget placements and their children only when the author requests a cascade", async () => {
+  const assembly = createAppAssembly();
+  const subject = fixtures(assembly);
+  const api = await publicationApi(assembly);
+  const { blog, websiteBuilder } = subject.modules;
+  const placements = blog.articlesToWebsiteBuilderModuleWidgets;
+  const widgets = websiteBuilder.widget;
+  const publications = subject.authorPublications;
+  const access = subject.protectedContent;
+  const rollback = new Error("Rollback publication deletion fixtures");
+  const trash = { deleted: "only" as const };
+  const host = "https://publication.test";
+
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const owner = await account(subject, "Author");
+      const peer = await account(subject, "Other author");
+      const input = {
+        visibility: "private" as const,
+        title: { en: "Title" },
+        description: { en: doc("Introduction") },
+      };
+      const article = await publications.create(owner, {
+        ...input,
+        requestId: randomUUID(),
+      });
+      const other = await publications.create(peer, {
+        ...input,
+        requestId: randomUUID(),
+      });
+      const scope = { ...owner, articleId: article.id };
+      const body = {
+        orderIndex: 0,
+        title: {},
+        description: {},
+        material: {
+          kind: "slider" as const,
+          items: [{ title: { en: "First slide" } }],
+        },
+      };
+      await publications.createWidget(scope, body);
+      const saved = await publications.createWidget(scope, {
+        orderIndex: 1,
+        title: { en: "Shared section" },
+        description: { en: doc("Shared content") },
+      });
+      const [exclusive, shared] = await placements.privatePlacements(
+        article.id,
+      );
+      const exclusiveId = exclusive.websiteBuilderModuleWidgetId;
+      const sharedId = shared.websiteBuilderModuleWidgetId;
+      const exclusivePath = widgetRoute + "/" + exclusiveId;
+      const sharedPath = widgetRoute + "/" + sharedId;
+      const materialPaths = await widgets.publicationRecordPaths(exclusiveId);
+      const slideId = materialPaths
+        .find((path) => path.startsWith(slideRoute + "/"))
+        ?.slice(slideRoute.length + 1);
+      const sliderLinkId = materialPaths
+        .find((path) => path.startsWith(widgetSliderRoute + "/"))
+        ?.slice(widgetSliderRoute.length + 1);
+      if (!slideId || !sliderLinkId)
+        throw new Error("Missing slide or slider link");
+      const ownerRole = await access.existingPersonalRoleId(owner.subjectId);
+      const peerRole = await access.personalRoleId(peer.subjectId);
+      const peerPlacement = await placements.repository.createPrivatePlacement({
+        articleId: other.id,
+        websiteBuilderModuleWidgetId: sharedId,
+        orderIndex: 0,
+      });
+      await subject.publicationGrants.setPlacementRoles(
+        [peerPlacement],
+        [peerRole],
+        true,
+      );
+      // Both variants lead to the same widget. The other article is outside the branch.
+      const ordinary = await placements.create({
+        data: {
+          articleId: article.id,
+          websiteBuilderModuleWidgetId: sharedId,
+          variant: "default",
+        },
+      });
+      await access.setRole(
+        placementRoute + "/" + ordinary.id,
+        ["GET"],
+        ownerRole,
+        true,
+      );
+
+      async function remove(author: typeof owner, cascade?: boolean) {
+        const jwt = await signJwt(
+          {
+            subjectId: author.subjectId,
+            type: "access",
+            lifetimeInSeconds: 300,
+          },
+          RBAC_JWT_SECRET!,
+        );
+        const transport = jest
+          .spyOn(globalThis, "fetch")
+          .mockImplementation(async (url, init) => {
+            expect(new URL(String(url)).origin).toBe(host);
+            return api.request(String(url), init);
+          });
+        try {
+          return await rbacModuleSubjectApi.deletePublication({
+            host,
+            id: author.subjectId,
+            socialModuleProfileId: author.profileId,
+            articleId: article.id,
+            cascade,
+            options: { headers: { Authorization: "Bearer " + jwt } },
+          });
+        } finally {
+          transport.mockRestore();
+        }
+      }
+      async function restoreArticle() {
+        const hidden = await blog.article.findById({
+          id: article.id,
+          params: trash,
+        });
+        expect(hidden?.deletedAt).toBeInstanceOf(Date);
+        await blog.article.restore({
+          id: article.id,
+          deletedAt: hidden!.deletedAt!.toISOString(),
+        });
+      }
+
+      await expect(remove(peer, true)).rejects.toMatchObject({ status: 404 });
+      await access.setRole(exclusivePath, ["GET"], ownerRole, false);
+      await expect(
+        authorize(subject, exclusivePath, owner.subjectId),
+      ).rejects.toThrow("Permission error");
+      // Losing a direct reading grant does not remove authorship.
+      await expect(remove(owner)).resolves.toEqual({ id: article.id });
+      await access.setRole(exclusivePath, ["GET"], ownerRole, true);
+      expect(
+        await widgets.findById({ id: exclusiveId, params: trash }),
+      ).toBeUndefined();
+      expect(
+        await placements.findById({ id: exclusive.id, params: trash }),
+      ).toBeUndefined();
+      await restoreArticle();
+      expect(
+        (await publications.workspace(scope)).article?.privateWidgets,
+      ).toEqual(saved.privateWidgets);
+
+      await expect(remove(owner, true)).resolves.toEqual({ id: article.id });
+      expect(await blog.article.findById({ id: article.id })).toBeUndefined();
+      for (const { id } of [exclusive, shared, ordinary]) {
+        expect(
+          (await placements.findById({ id, params: trash }))?.deletedAt,
+        ).toBeInstanceOf(Date);
+      }
+
+      const hiddenWidget = await widgets.findById({
+        id: exclusiveId,
+        params: trash,
+      });
+      expect(hiddenWidget?.deletedAt).toBeInstanceOf(Date);
+      await expect(
+        widgets.restore({
+          id: exclusiveId,
+          deletedAt: hiddenWidget!.deletedAt!.toISOString(),
+        }),
+      ).rejects.toThrow("Restore the owner");
+      expect(
+        await widgets.findById({ id: exclusiveId, params: trash }),
+      ).toEqual(hiddenWidget);
+      expect(
+        await websiteBuilder.slide.findById({ id: slideId, params: trash }),
+      ).toMatchObject({
+        deletedAt: expect.any(Date),
+      });
+      expect(
+        await websiteBuilder.widgetsToSliders.findById({
+          id: sliderLinkId,
+          params: trash,
+        }),
+      ).toMatchObject({
+        deletedAt: expect.any(Date),
+      });
+      expect(await widgets.findById({ id: sharedId })).toBeFalsy();
+      expect(
+        await widgets.findById({ id: sharedId, params: trash }),
+      ).toMatchObject({ id: sharedId });
+      expect(await placements.findById({ id: peerPlacement.id })).toMatchObject(
+        { id: peerPlacement.id, deletedAt: null },
+      );
+      expect(
+        await placements.findById({ id: peerPlacement.id, params: trash }),
+      ).toBeFalsy();
+      expect(await blog.article.findById({ id: other.id })).toMatchObject({
+        id: other.id,
+      });
+      await expect(
+        authorize(subject, sharedPath, peer.subjectId),
+      ).resolves.toEqual({ ok: true, public: false });
+      for (const path of [sharedPath, exclusivePath, ...materialPaths]) {
+        await expect(authorize(subject, path, owner.subjectId)).rejects.toThrow(
+          "Permission error",
+        );
+      }
+
+      await restoreArticle();
+      expect(
+        (await publications.workspace(scope)).article?.privateWidgets,
+      ).toEqual(saved.privateWidgets);
+      expect((await placements.findById({ id: ordinary.id }))?.id).toBe(
+        ordinary.id,
+      );
+      expect(await placements.findById({ id: peerPlacement.id })).toMatchObject(
+        { id: peerPlacement.id },
+      );
+      for (const path of [sharedPath, exclusivePath, ...materialPaths]) {
+        await expect(
+          authorize(subject, path, owner.subjectId),
+        ).resolves.toEqual({ ok: true, public: false });
+        await expect(authorize(subject, path)).rejects.toThrow(
+          "Permission error",
+        );
+      }
+      // A separately archived Host placement neither prevents deletion
+      // of the widget nor becomes part of the article's restore operation.
+      const pages = createHostServices(assembly);
+      const pageWidget = await pages.widget.create({
+        data: { variant: "default" },
+      });
+      const link = await pages.widgetsToExternalWidgets.create({
+        data: {
+          widgetId: pageWidget.id,
+          externalModule: "website-builder",
+          externalWidgetId: exclusiveId,
+        },
+      });
+      await pages.widgetsToExternalWidgets.delete({ id: link.id });
+      await expect(remove(owner, true)).resolves.toEqual({ id: article.id });
+      expect(await widgets.findById({ id: exclusiveId })).toBeFalsy();
+      await restoreArticle();
+      expect(
+        await pages.widgetsToExternalWidgets.findById({
+          id: link.id,
+          params: trash,
+        }),
+      ).toMatchObject({ id: link.id, deletedAt: expect.any(Date) });
+      await placements.removePrivatePlacements(article.id, [exclusive.id]);
+      expect((await widgets.findById({ id: exclusiveId }))?.id).toBe(
+        exclusiveId,
+      );
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 40_000);
+
+it("restores only proven legacy editor blocks and never recreates a revoked ownership link", async () => {
+  const subject = fixtures();
+  const publications = subject.authorPublications;
+  const access = subject.protectedContent;
+  const owners = subject.modules.social.profilesToWebsiteBuilderModuleWidgets;
+  const rollback = new Error("Discard legacy publication fixtures");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const owner = await account(subject, "Former editor");
+      const article = await publications.create(owner, {
+        title: { en: "Author control" },
+        description: { en: doc("Read this first") },
+        visibility: "private",
+        requestId: randomUUID(),
+      });
+      const scope = { ...owner, articleId: article.id };
+      const draft = {
+        orderIndex: 0,
+        title: { en: "Protected section" },
+        description: { en: doc("Subscriber text") },
+      };
+      await publications.createWidget(scope, draft);
+      await publications.createWidget(scope, { ...draft, orderIndex: 1 });
+      const [legacy, revoked] =
+        await subject.modules.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
+          article.id,
+        );
+      const getLinks = (placement: IPlacement) =>
+        owners.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "websiteBuilderModuleWidgetId",
+                  method: "eq",
+                  value: placement.websiteBuilderModuleWidgetId,
+                },
+              ],
+            },
+          },
+        });
+      const [original] = await getLinks(legacy),
+        [withdrawn] = await getLinks(revoked);
+      const paths = [
+        placementRoute + "/" + legacy.id,
+        widgetRoute + "/" + legacy.websiteBuilderModuleWidgetId,
+      ];
+      const before = await access.grants(paths, ["GET"]);
+      // Reproduce a database from before the editor began recording ownership.
+      await subject.repository.db
+        .delete(WidgetOwner)
+        .where(eq(WidgetOwner.id, original.id));
+      await owners.delete({ id: withdrawn.id });
+      const migrate = () => publications.migrateWidgetOwners();
+      const result = await migrate();
+      expect(result.unresolved).toContain(revoked.id);
+      expect(result.unresolved).not.toContain(legacy.id);
+      const restored = await getLinks(legacy);
+      expect(restored).toEqual([
+        expect.objectContaining({
+          profileId: owner.profileId,
+          variant: "publication-owner",
+        }),
+      ]);
+      expect(await getLinks(revoked)).toEqual([]);
+      await migrate();
+      expect(await getLinks(legacy)).toEqual(restored);
+      expect(await getLinks(revoked)).toEqual([]);
+      expect(await access.grants(paths, ["GET"])).toEqual(before);
+      await expect(
+        publications.updateWidget({ ...scope, placementId: revoked.id }, draft),
+      ).rejects.toThrow("Publication is unavailable");
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+}, 120000);

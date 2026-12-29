@@ -26,6 +26,7 @@ interface IQueryBuilderNullFilter {
 
 export interface FindServiceProps {
   params?: {
+    deleted?: "only";
     filters?: {
       and: (
         IQueryBuilderFilter | IQueryBuilderNullFilter | IArrayContainsFilter
@@ -46,6 +47,7 @@ export interface FindServiceProps {
 export interface FindByIdServiceProps {
   id: string;
   params?: {
-    populate: any;
+    deleted?: "only";
+    populate?: any;
   };
 }

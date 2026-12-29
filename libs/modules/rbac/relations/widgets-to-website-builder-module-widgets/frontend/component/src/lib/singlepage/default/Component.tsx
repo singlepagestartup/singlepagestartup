@@ -13,39 +13,25 @@ export function Component(props: IComponentPropsExtended) {
     >
       <WebsiteBuilderModuleWidget
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.websiteBuilderModuleWidgetId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.websiteBuilderModuleWidgetId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <WebsiteBuilderModuleWidget
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-                slots={props.slots}
-              >
-                {props.children}
-              </WebsiteBuilderModuleWidget>
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <WebsiteBuilderModuleWidget
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+              slots={props.slots}
+            >
+              {props.children}
+            </WebsiteBuilderModuleWidget>
+          ) : null
+        }
       </WebsiteBuilderModuleWidget>
     </div>
   );

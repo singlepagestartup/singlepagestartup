@@ -1,6 +1,6 @@
 import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
-import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
+
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../service";
 import {
@@ -88,7 +88,7 @@ export class Handler {
       }
 
       if (
-        socialModuleChat.variant === STORE_EMPLOYEE_CHAT_VARIANT &&
+        socialModuleChat.variant === "store-employee" &&
         data.variant &&
         !["default", "custom"].includes(data.variant)
       ) {

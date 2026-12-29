@@ -96,18 +96,30 @@ async function scenario(
             threadId: i === 105 ? other.id : thread.id,
           })),
         );
-        const chatMessages = await tx.insert(ChatMessage).values(
-          ids.slice(0, 105).map((messageId) => ({ chatId: chat.id, messageId })),
-        ).returning();
+        const chatMessages = await tx
+          .insert(ChatMessage)
+          .values(
+            ids
+              .slice(0, 105)
+              .map((messageId) => ({ chatId: chat.id, messageId })),
+          )
+          .returning();
         const role = await subject.protectedContent.personalRoleId(actor.id);
-        await subject.protectedContent.issueRecordPermissions([
-          `${chatRoute}/${chat.id}`,
-          `${threadRoute}/${thread.id}`,
-          `${chatThreadRoute}/${chatThread.id}`,
-          ...ids.slice(0, 105).map((messageId) => `${messageRoute}/${messageId}`),
-          ...placements.slice(0, 105).map((id) => `${threadMessageRoute}/${id}`),
-          ...chatMessages.map(({id}) => `${chatMessageRoute}/${id}`),
-        ], [role]);
+        await subject.protectedContent.issueRecordPermissions(
+          [
+            `${chatRoute}/${chat.id}`,
+            `${threadRoute}/${thread.id}`,
+            `${chatThreadRoute}/${chatThread.id}`,
+            ...ids
+              .slice(0, 105)
+              .map((messageId) => `${messageRoute}/${messageId}`),
+            ...placements
+              .slice(0, 105)
+              .map((id) => `${threadMessageRoute}/${id}`),
+            ...chatMessages.map(({ id }) => `${chatMessageRoute}/${id}`),
+          ],
+          [role],
+        );
         const files = new Map(
           [0, 101, 104, 105].map((i) => [
             ids[i],
@@ -202,20 +214,13 @@ it("refuses another thread and only resolves a file's message within this conver
     });
   }));
 
-it("requires root permission for an administrator outside an ordinary chat", () =>
+it("requires membership on the Subject route even with root permission", () =>
   scenario("admin", async ({ read, subject, ids }) => {
-    jest
-      .spyOn(subject, "socialModuleChatLifecycleIsSubjectAdmin")
-      .mockResolvedValue(true);
     const root = jest
       .spyOn(subject.isAuthorizedService, "hasRootPermission")
       .mockResolvedValue(false);
     const query = "attachmentMessageId=" + ids[101];
-    expect((await read(query)).status).toBe(404);
+    expect((await read(query)).status).toBe(403);
     root.mockResolvedValue(true);
-    const allowed = await read(query);
-    expect(allowed.status).toBe(200);
-    await expect(allowed.json()).resolves.toMatchObject({
-      data: [{ id: ids[101] }],
-    });
+    expect((await read(query)).status).toBe(403);
   }));

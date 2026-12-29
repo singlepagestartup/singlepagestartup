@@ -27,9 +27,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return super.update(props);
   }
 
-  override async delete(props: { id: string }) {
-    await this.assertMutable(props.id);
-    return super.delete(props);
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    row: typeof Table.$inferSelect,
+  ) {
+    this.assertOrdinary(row);
   }
 
   private assertOrdinary(data: { variant?: unknown; isRead?: unknown }) {

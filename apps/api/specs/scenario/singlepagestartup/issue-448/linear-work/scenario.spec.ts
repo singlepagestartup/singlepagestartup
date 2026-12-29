@@ -1,3 +1,5 @@
+import { purgePrivateFileFixture } from "../../../../../../../tools/testing/purge-fixture";
+import { walletSessions } from "../../../test-utils/wallet-session";
 import { connectAgentProvider } from "../../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { v5 as uuidV5 } from "uuid";
@@ -6,13 +8,15 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
-import { RequestSignedInSubject } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { Handler as WorkspaceHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/crm-module/workspace";
+import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
 import type {
-  TCrmWorkspaceCommand,
-  TCrmWorkspaceCommandResult,
+  IStoreAssignInput,
+  IStoreAssignResult,
+  IStoreTransitionInput,
+  IStoreTransitionResult,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
+  DefaultApp,
   recipientSockets,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
@@ -66,6 +70,96 @@ afterAll(async () => {
     kv.client.disconnect();
   }
 });
+
+it("lets the creator manage a personal chat while a second registered member cannot rename it", async () => {
+  const { subject, api, session } = await walletSessions();
+  const rollback = new Error("Discard conversation and membership");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const { social } = subject.modules;
+        const owner = await session(),
+          reader = await session();
+        const profileFor = async (subjectId: string) => {
+          const profile = await social.profile.create({
+            data: { variant: "default", slug: randomUUID() },
+          });
+          await subject.module.subjectsToSocialModuleProfiles.create({
+            data: {
+              subjectId,
+              socialModuleProfileId: profile.id,
+              variant: "default",
+            },
+          });
+          return profile;
+        };
+        await profileFor(owner.id);
+        const member = await profileFor(reader.id);
+        async function send(
+          actor: typeof owner,
+          method: string,
+          path: string,
+          data: object,
+        ) {
+          const jwt = await signJwt(
+            { subjectId: actor.id, type: "access", lifetimeInSeconds: 120 },
+            RBAC_JWT_SECRET!,
+          );
+          const body = new FormData();
+          body.set("data", JSON.stringify(data));
+          return api.request(actor.path + "/social-module/chats" + path, {
+            method,
+            headers: { Authorization: `Bearer ${jwt}` },
+            body,
+          });
+        }
+        const created = await send(owner, "POST", "", {
+          title: "Planning",
+        });
+        if (!created.ok)
+          throw new Error(
+            `Chat creation returned ${created.status} ${await created.text()}`,
+          );
+        const {
+          data: { socialModuleChat: chat },
+        } = (await created.json()) as {
+          data: { socialModuleChat: { id: string } };
+        };
+        const path = "/" + chat.id;
+        const invited = await send(owner, "POST", path + "/profiles", {
+          socialModuleProfileId: member.id,
+          history: "all",
+        });
+        if (!invited.ok)
+          throw new Error(
+            `Chat invitation returned ${invited.status} ${await invited.text()}`,
+          );
+        expect([403, 404]).toContain(
+          (await send(reader, "PATCH", path, { title: "Guest edit" })).status,
+        );
+        expect((await social.chat.findById({ id: chat.id }))?.title).toBe(
+          "Planning",
+        );
+        const changed = await send(owner, "PATCH", path, {
+          title: "Revised",
+        });
+        expect(changed.status).toBe(200);
+        expect(
+          JSON.parse((await social.chat.findById({ id: chat.id }))!.title!),
+        ).toEqual({ ru: "Revised" });
+        expect([400, 403, 422]).toContain(
+          (
+            await send(reader, "POST", "", {
+              variant: "customer-work",
+              sourceSystemId: randomUUID(),
+            })
+          ).status,
+        );
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+}, 60000);
 
 it("replays only the reader's still-unread messages when an offline participant reconnects without email", async () => {
   const subject = createService(createScenarioAssembly()).modules.rbac.subject;
@@ -122,14 +216,34 @@ it("replays only the reader's still-unread messages when an offline participant 
               autoBootstrapProfile: false,
             });
           const membership = new ChatMembership(subject);
-          for (const profile of [participant, automated]) {
-            await membership.invite({
+          await membership.invite({
+            subjectId: author.id,
+            chatId: chat.id,
+            profileId: participant.id,
+            history: "all",
+          });
+          await expect(
+            membership.invite({
               subjectId: author.id,
               chatId: chat.id,
-              profileId: profile.id,
+              profileId: automated.id,
               history: "all",
-            });
-          }
+            }),
+          ).rejects.toThrow("Permission error");
+          const agentMembership = await membership.invite({
+            subjectId: author.id,
+            chatId: chat.id,
+            agentSubjectId: personalAgent.id,
+            history: "all",
+          });
+          expect(agentMembership.profileId).not.toEqual(automated.id);
+          const managers = await subject.chatAgentManagement.execute({
+            subjectId: author.id,
+            chatId: chat.id,
+          });
+          expect(managers.map((profile) => profile.id)).toEqual([
+            agentMembership.profileId,
+          ]);
           const grants = new ChatGrants(subject);
           const post = async () => {
             const message = await social.message.create({
@@ -583,10 +697,15 @@ it.each([
             "10",
           );
           const createEmployee = async (name: string) => {
-            const result = await subject.crmWorkspace.execute(owner.id, {
-              kind: "create-employee",
-              employee: { storeId: store.id, name, operationKey: randomUUID() },
-            });
+            const result =
+              await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+                owner.id,
+                {
+                  storeId: store.id,
+                  name,
+                  operationKey: randomUUID(),
+                },
+              );
             if (result.kind !== "create-employee")
               throw new Error("Expected a store employee");
             await connectAgentProvider(
@@ -841,7 +960,6 @@ it.each([
               threadId: chat.threadId,
               chatId: chat.chatId,
             };
-            const workspace = subject.crmWorkspace;
             const stale = await chat.nextEntry();
             const original = await crm.task.get(scope);
             const second = await subject.create({ data: {} });
@@ -854,20 +972,13 @@ it.each([
                 },
               });
             }
-            const staffRoute = new Hono();
-            staffRoute.post(
-              "/subjects/:id/crm-module/workspace/command",
-              new RequestSignedInSubject().init({
-                getSubjectId: (token) =>
-                  subject.isAuthorizedService.getSubjectId(token),
-                isAuthenticated: async (subjectId) =>
-                  Boolean(
-                    (await subject.authenticationMe({ subjectId }))
-                      ?.authenticated,
-                  ),
-              }),
-              (c) => new WorkspaceHandler(workspace, "command").execute(c),
+            const staff = new DefaultApp(
+              {} as never,
+              new SubjectController(subject),
+              {} as never,
             );
+            staff.useRoutes();
+            const staffRoute = new Hono().route("/subjects", staff.hono);
             for (const id of [owner.id, second.id, chat.buyer.id]) {
               const identity = await rbac.identity.create({
                 data: {
@@ -879,41 +990,47 @@ it.each([
                 data: { subjectId: id, identityId: identity.id },
               });
             }
-            const postCommand = async (
+            const act = async <K extends "assign" | "transition">(
               actor: string,
-              command: TCrmWorkspaceCommand,
+              action: K,
+              input: Omit<
+                K extends "assign" ? IStoreAssignInput : IStoreTransitionInput,
+                "storeId" | "taskId"
+              >,
               pathActor = actor,
             ) => {
               const token = await signJwt(
                 { subjectId: actor, type: "access", lifetimeInSeconds: 600 },
                 RBAC_JWT_SECRET!,
               );
+              const taskPath = `/subjects/${pathActor}/ecommerce-module/stores/${scope.storeId}/crm-module/tasks/${scope.taskId}`;
               const response = await staffRoute.request(
-                `/subjects/${pathActor}/crm-module/workspace/command`,
+                action === "assign"
+                  ? `${taskPath}/assignee`
+                  : `${taskPath}/transitions`,
                 {
-                  method: "POST",
+                  method: action === "assign" ? "PATCH" : "POST",
                   headers: {
                     Authorization: `Bearer ${token}`,
                     "Content-Type": "application/json",
                   },
-                  body: JSON.stringify({ data: command }),
+                  body: JSON.stringify({ data: input }),
                 },
               );
               if (!response.ok)
                 throw new Error(`${response.status} ${await response.text()}`);
-              return (await response.json()).data as TCrmWorkspaceCommandResult;
+              return (await response.json()).data as K extends "assign"
+                ? IStoreAssignResult
+                : IStoreTransitionResult;
             };
             await expect(
-              postCommand(
+              act(
                 chat.buyer.id,
+                "assign",
                 {
-                  kind: "assign",
-                  assignment: {
-                    ...scope,
-                    assigneeId: owner.id,
-                    expectedRevision: original.revision,
-                    operationKey: randomUUID(),
-                  },
+                  assigneeId: owner.id,
+                  expectedRevision: original.revision,
+                  operationKey: randomUUID(),
                 },
                 owner.id,
               ),
@@ -923,29 +1040,21 @@ it.each([
               assigneeId: string,
               revision?: number,
             ) =>
-              postCommand(actor, {
-                kind: "assign",
-                assignment: {
-                  ...scope,
-                  assigneeId,
-                  expectedRevision:
-                    revision ?? (await crm.task.get(scope)).revision,
-                  operationKey: randomUUID(),
-                },
+              act(actor, "assign", {
+                assigneeId,
+                expectedRevision:
+                  revision ?? (await crm.task.get(scope)).revision,
+                operationKey: randomUUID(),
               });
             const move = async (actor: string, actionId: string) => {
               const current = await crm.task.get(scope);
-              return postCommand(actor, {
-                kind: "transition",
-                transition: {
-                  ...scope,
-                  actionId,
-                  reason: "Manager verified this stage with the buyer",
-                  evidence: "Approved scope",
-                  expectedRevision: current.revision,
-                  expectedAssignmentRevision: current.assignmentRevision,
-                  operationKey: randomUUID(),
-                },
+              return act(actor, "transition", {
+                actionId,
+                reason: "Manager verified this stage with the buyer",
+                evidence: "Approved scope",
+                expectedRevision: current.revision,
+                expectedAssignmentRevision: current.assignmentRevision,
+                operationKey: randomUUID(),
               });
             };
             await expect(
@@ -963,6 +1072,7 @@ it.each([
               usd.id,
             );
             const greeting = await worker.dispatch(stale);
+            if (providerFailure) throw providerFailure;
             expect(greeting.state).toBe("delivered");
             await verifyOutput(
               greeting.id,
@@ -1020,9 +1130,12 @@ it.each([
               ),
             ).toHaveLength(1);
             expect(
-              (await workspace.thread(owner.id, channel)).messages.map(
-                ({ id }) => id,
-              ),
+              (
+                await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindById.execute(
+                  owner.id,
+                  channel,
+                )
+              ).messages.map(({ id }) => id),
             ).toContain(input);
             expect(
               await subject.customerWork.pendingForMessage({
@@ -1035,9 +1148,18 @@ it.each([
               operationKey: randomUUID(),
             };
             await expect(
-              workspace.send(second.id, channel, reply),
+              subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate.execute(
+                second.id,
+                channel,
+                reply,
+              ),
             ).rejects.toThrow();
-            const staffReply = await workspace.send(owner.id, channel, reply);
+            const staffReply =
+              await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate.execute(
+                owner.id,
+                channel,
+                reply,
+              );
             expect(staffReply).toMatchObject({ description: reply.text });
             await expectSocialInput(staffReply.id);
             await delivery["consume"](staffReply.id);
@@ -1285,15 +1407,15 @@ it.each([
             const chat = await openDiscussion();
             const { scope } = chat;
             const assign = async (assigneeId: string) =>
-              subject.crmWorkspace.execute(owner.id, {
-                kind: "assign",
-                assignment: {
+              subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                owner.id,
+                {
                   ...scope,
                   assigneeId,
                   expectedRevision: (await crm.task.get(scope)).revision,
                   operationKey: randomUUID(),
                 },
-              });
+              );
             const participantRows = () =>
               rbac.subjectsToCrmModuleTasks.find({
                 params: {
@@ -1430,19 +1552,19 @@ it.each([
                 );
                 expect(pending).toHaveLength(1);
                 acceptedId = pending[0].id;
-                await subject.crmWorkspace.execute(owner.id, {
-                  kind: "assign",
-                  assignment: {
+                await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                  owner.id,
+                  {
                     ...scope,
                     expectedRevision: (await crm.task.get(scope)).revision,
                     assigneeId: owner.id,
                     operationKey: randomUUID(),
                   },
-                });
+                );
                 const manual = await crm.task.get(scope);
-                await subject.crmWorkspace.execute(owner.id, {
-                  kind: "transition",
-                  transition: {
+                await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate.execute(
+                  owner.id,
+                  {
                     ...scope,
                     actionId: "advance",
                     reason: "Manager confirmed the scope directly",
@@ -1451,21 +1573,21 @@ it.each([
                     expectedAssignmentRevision: manual.assignmentRevision,
                     operationKey: randomUUID(),
                   },
-                });
+                );
                 expect(await crm.task.get(scope)).toMatchObject({
                   stageId: "outline",
                   assigneeId: owner.id,
                 });
                 if (handBackBeforeArrival) {
-                  await subject.crmWorkspace.execute(owner.id, {
-                    kind: "assign",
-                    assignment: {
+                  await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate.execute(
+                    owner.id,
+                    {
                       ...scope,
                       assigneeId: workEmployee,
                       expectedRevision: (await crm.task.get(scope)).revision,
                       operationKey: randomUUID(),
                     },
-                  });
+                  );
                 }
               };
               const total = () =>
@@ -2224,9 +2346,12 @@ it.each([
               expect(await work.confirmPayment(orderId)).toEqual(payment);
             } finally {
               for (const id of [draft.originalFileId, draft.previewFileId]) {
-                await subject.modules.fileStorage.file.privateContent.delete({
-                  id,
-                });
+                await purgePrivateFileFixture(
+                  subject.modules.fileStorage.file,
+                  {
+                    id,
+                  },
+                );
               }
             }
 

@@ -1,3 +1,4 @@
+import { and, asc, eq, exists, isNotNull, or, sql } from "drizzle-orm";
 import { WalletSettlement } from "../startup/wallet-settlement";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
@@ -53,10 +54,49 @@ type TDeliverOrderWork = (event: {
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
-  private deliverOrderWork?: TDeliverOrderWork;
-  private deliverStatus?: TStatusDelivery;
+  withLifecycleLock<T>(
+    id: string,
+    operation: () => Promise<T>,
+    mode: "update" | "no key update" = "update",
+  ) {
+    return this.repository.withLifecycleLock(id, operation, mode);
+  }
+  patchFulfillment(...args: Parameters<Repository["patchFulfillment"]>) {
+    return this.repository.patchFulfillment(...args);
+  }
+
+  protected override async beforeLifecycleChange(
+    _action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (record.bankQuote) {
+      throw new Error("Conflict error. No editable Order matches this request");
+    }
+    if (await this.deletionBlocked?.(record.id)) {
+      throw new Error("Conflict error. Order has a recorded purchase attempt");
+    }
+    if (await this.hasFinancialHistory(record.id)) {
+      throw new Error("Conflict error. Order belongs to the payment history");
+    }
+  }
+
+  // Archived payments still reference the order. The retention job must
+  // preserve even unpaid attempts when it removes a canceled order for good.
+  protected async hasFinancialHistory(orderId: string, includeUnpaid = false) {
+    return (
+      (await this.module.ordersToBillingModuleTransactions.hasOrderTransactions(
+        orderId,
+      )) ||
+      (await this.ordersToBillingModulePaymentIntents.hasOrderPayments(
+        orderId,
+        includeUnpaid,
+      ))
+    );
+  }
 
   private deletionBlocked?: (orderId: string) => Promise<boolean>;
+  private deliverOrderWork?: TDeliverOrderWork;
+  private deliverStatus?: TStatusDelivery;
 
   configureDeletionGuard(blocked: (orderId: string) => Promise<boolean>) {
     this.deletionBlocked = blocked;
@@ -106,9 +146,98 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
+  async missingPayments(limit: number) {
+    const orders = this.readProjection("unpaid_orders");
+    const invoices =
+      this.modules.billing.invoice.readProjection("paid_invoices");
+    const Invoice = invoices.records;
+    const Table = orders.records;
+    await orders.track();
+    await invoices.track({
+      and: [{ column: "status", method: "eq", value: "paid" }],
+    });
+    const paidServiceInvoice = this.readQueries
+      .select({ id: Invoice.id })
+      .from(Invoice)
+      .where(
+        and(
+          eq(
+            Invoice.id,
+            sql`(${Table.fulfillmentWork}->'resultInvoice'->>'id')::uuid`,
+          ),
+          eq(Invoice.variant, "service-result"),
+          eq(Invoice.status, "paid"),
+        ),
+      );
+    return this.readQueries
+      .select({ orderId: Table.id })
+      .from(Table)
+      .where(
+        and(
+          or(
+            eq(Table.status, "paid"),
+            and(
+              eq(Table.status, "canceled"),
+              sql`${Table.fulfillmentWork}->>'state' = 'canceled'`,
+              exists(paidServiceInvoice),
+            ),
+          ),
+          isNotNull(Table.fulfillmentWork),
+          sql`${Table.fulfillmentWork}->>'paid' is null`,
+        ),
+      )
+      .orderBy(asc(Table.updatedAt), asc(Table.id))
+      .limit(limit);
+  }
+
+  workOriginProjection(alias: string) {
+    return this.repository.workOriginProjection(alias);
+  }
+
+  purchaseHistoryProjection(alias: string) {
+    return this.selectProjection(alias, undefined, true);
+  }
+
+  async lockBankQuote(id: string, senderWalletId: string) {
+    const terms = await this.repository.lockBankQuote(id, senderWalletId);
+    if (!terms) return undefined;
+    const confirmation =
+      await this.module.ordersToBillingModuleTransactions.bankConfirmation(id);
+    if (confirmation?.deletedAt)
+      throw new Error("Conflict error. The bank quote was already confirmed");
+    return { terms, receiptId: confirmation?.receiptId ?? null };
+  }
+
+  async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
+    await this.module.ordersToBillingModuleTransactions.confirmBankQuote(
+      id,
+      receiptId,
+    );
+    await this.repository.markBankQuoteAccepted(id, duplicate);
+  }
+
   async promoteBankExchange(id: string) {
     return this.withStatusDelivery(id, async () => {
-      await this.repository.promoteBankExchange(id);
+      const history =
+        this.module.ordersToBillingModuleTransactions.ledgerProjection(
+          "past_confirmations",
+        );
+      await history.track({
+        and: [{ column: "orderId", method: "eq", value: id }],
+      });
+      const confirmations = this.readQueries
+        .select({ id: history.records.id })
+        .from(history.records)
+        .where(
+          and(
+            eq(history.records.orderId, id),
+            eq(history.records.variant, "bank-quote-confirmation"),
+          ),
+        );
+      await this.repository.promoteBankExchange(
+        id,
+        sql`not exists (${confirmations})`,
+      );
       return this.findById({ id });
     });
   }
@@ -300,17 +429,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.lockForLifecycle(props);
   }
 
-  override async delete(props: { id: string }) {
-    return this.repository.withLifecycleLock(props.id, async () => {
-      if (await this.deletionBlocked?.(props.id)) {
-        throw new Error(
-          "Conflict error. Order has a recorded purchase attempt",
-        );
-      }
-      return super.delete(props);
-    });
-  }
-
   async transitionPaymentStatus(props: {
     id: string;
     expectedStatus: string;
@@ -473,18 +591,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       ) {
         return undefined;
       }
-      const paymentLinks =
-        await this.ordersToBillingModulePaymentIntents.findSelection({
-          params: {
-            filters: {
-              and: [{ column: "orderId", method: "eq", value: props.id }],
-            },
-          },
-        });
-      if (paymentLinks.length) {
+      if (
+        !(await this.repository.isEditable(order.id)) ||
+        (await this.hasFinancialHistory(order.id, true))
+      ) {
         return undefined;
       }
-      return this.delete({ id: props.id });
+      await this.purgeForMaintenance(order.id);
+      return order;
     });
   }
 
@@ -537,8 +651,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       walletPayment: (orderId) => this.walletSettlement.savedPayment(orderId),
       findById: ({ id }) => this.findById({ id }),
       findByIdCheckoutAttributes: this.findByIdCheckoutAttributesService,
-      findByIdExtendedProduct: ({ id }) =>
-        this.module.product.findByIdExtended({ id }),
+      findByIdPopulateProduct: ({ id }) =>
+        this.module.product.findByIdPopulate({ id }),
       ordersToProducts: this.module.ordersToProducts,
       ordersToBillingModuleCurrencies:
         this.module.ordersToBillingModuleCurrencies,

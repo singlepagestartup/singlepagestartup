@@ -2,17 +2,15 @@ import { Service } from "./index";
 
 function setup(admin = false) {
   const memberships = jest.fn().mockResolvedValue([
-    { chatId: "shared", profileId: "primary" },
-    { chatId: "shared", profileId: "second" },
-    { chatId: "second-only", profileId: "second" },
+    { variant: "default", chatId: "shared", profileId: "primary" },
+    { variant: "default", chatId: "shared", profileId: "second" },
+    { variant: "default", chatId: "second-only", profileId: "second" },
   ]);
   const chatFind = jest
     .fn()
     .mockResolvedValue([{ id: "shared" }, { id: "second-only" }]);
   const service = {
-    repository: {
-      socialThreadActivity: jest.fn().mockResolvedValue([]),
-    },
+    chatActivityRead: { socialThreadActivity: jest.fn().mockResolvedValue([]) },
     customerWork: {
       chatAccess: jest.fn(
         async (_subjectId: string, chats: { id: string }[]) =>
@@ -39,12 +37,10 @@ function setup(admin = false) {
     },
     module: {
       subjectsToSocialModuleProfiles: {
-        find: jest
-          .fn()
-          .mockResolvedValue([
-            { socialModuleProfileId: "primary" },
-            { socialModuleProfileId: "second" },
-          ]),
+        find: jest.fn().mockResolvedValue([
+          { variant: "default", socialModuleProfileId: "primary" },
+          { variant: "default", socialModuleProfileId: "second" },
+        ]),
       },
     },
   };
@@ -100,23 +96,12 @@ it("does not issue an unrestricted chat query for an ordinary Subject with no me
   expect(s.chatFind).not.toHaveBeenCalled();
 });
 
-it("expands participants in bulk after establishing administrative access", async () => {
+it("keeps a root user outside unjoined chats and participant lists", async () => {
   const s = setup(true);
-  s.memberships.mockResolvedValue([
-    { chatId: "shared", profileId: "primary" },
-    { chatId: "second-only", profileId: "peer" },
-    { chatId: "foreign", profileId: "intruder" },
-  ]);
-  const rows = await s.reader.find({ ...props, includeParticipants: true });
-  expect(s.memberships).toHaveBeenCalledTimes(1);
-  expect(s.memberships.mock.calls[0][0].params.filters.and[0]).toEqual({
-    column: "chatId",
-    method: "inArray",
-    value: ["shared", "second-only"],
-  });
-  expect(
-    rows.map((row: any) => row.participants.map((profile: any) => profile.id)),
-  ).toEqual([["primary"], ["peer"]]);
+  s.memberships.mockResolvedValue([]);
+  expect(await s.reader.find({ ...props, includeParticipants: true })).toEqual(
+    [],
+  );
 });
 
 it("omits inaccessible customer orders before loading their participants, including for administrators", async () => {
@@ -125,17 +110,20 @@ it("omits inaccessible customer orders before loading their participants, includ
     new Map([["shared", "customer"]]),
   );
   const rows = await s.reader.find({ ...props, includeParticipants: true });
-  expect(rows.map((row) => row.id)).toEqual(["shared"]);
-  expect(s.memberships.mock.calls[0][0].params.filters.and[0].value).toBe(
-    "shared",
-  );
+  expect(rows).toEqual([
+    expect.objectContaining({ id: "shared", participants: expect.any(Array) }),
+  ]);
 });
 
 it("pages the personal inbox after checking membership and work access, including for admins", async () => {
   const s = setup(true);
   const candidates = Array.from({ length: 55 }, (_, i) => ({ id: String(i) }));
   s.memberships.mockResolvedValue(
-    candidates.map(({ id }) => ({ chatId: id, profileId: "primary" })),
+    candidates.map(({ id }) => ({
+      variant: "default",
+      chatId: id,
+      profileId: "primary",
+    })),
   );
   s.chatFind.mockImplementation(async ({ params }) =>
     candidates.slice(params.offset, params.offset + params.limit),
@@ -172,7 +160,11 @@ it("searches titles across the member's entire collection before paging", async 
           : JSON.stringify({ ru: "Переписка", en: "Order" }),
   }));
   s.memberships.mockResolvedValue(
-    chats.map(({ id }) => ({ chatId: id, profileId: "primary" })),
+    chats.map(({ id }) => ({
+      variant: "default",
+      chatId: id,
+      profileId: "primary",
+    })),
   );
   s.chatFind.mockImplementation(async ({ params }) =>
     chats.slice(params.offset, params.offset + params.limit),

@@ -8,6 +8,7 @@ get_environment_type $1
 
 . ./get_env.sh
 load_indexnow_key "$BASH_SOURCE" || exit 1
+load_host_revalidation_secret "$BASH_SOURCE" || exit 1
 
 ./create_inventory.sh || exit 1
 

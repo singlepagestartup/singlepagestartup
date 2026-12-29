@@ -1,6 +1,9 @@
 export const variants = [
   "hidden",
   "me-account",
+  "me-ecommerce-module-store-product-count",
+  "me-ecommerce-module-store-order-count",
+  "me-ecommerce-module-store-crm-module-task-count",
   "me-blog-module-article-create-default",
 
   "authentication-email-and-password-reset-password-form-default",

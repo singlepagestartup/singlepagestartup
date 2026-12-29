@@ -1,13 +1,29 @@
+import { randomUUID } from "node:crypto";
+import { v5 as stageUuid } from "uuid";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  ne,
+  notLike,
+  or,
+  sql,
+} from "drizzle-orm";
+import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
 import "reflect-metadata";
 import { isDeepStrictEqual } from "node:util";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/models/funnel/backend/repository/database";
 import {
+  stageSchema,
   funnelDefinitionSchema,
   funnelBindingsSchema,
   funnelKindSchema,
   serviceFunnelAssignee,
+  hasOngoingChat,
   funnelEditCommandSchema,
   linearFunnelDefinition,
   saveFunnelSchema,
@@ -35,6 +51,354 @@ interface IStageRemoval {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  private async crmReaders() {
+    const { createServices } =
+      await import("@sps/crm/backend/app/api/src/lib/services");
+    return this.appAssembly.getOrCreate(createServices);
+  }
+
+  async hasStageAssignments(id: string) {
+    const crm = await this.crmReaders();
+    const funnelStageSource =
+      crm.funnelsToStages.assignmentReferences("funnel_funnelstage");
+    const FunnelStage = funnelStageSource.records;
+    const taskStageSource =
+      crm.tasksToStages.assignmentReferences("funnel_taskstage");
+    const TaskStage = taskStageSource.records;
+    const db = this.readQueries;
+    // Deleting a stage must preserve historical assignments as well.
+    await funnelStageSource.track({
+      and: [{ column: "stageId", method: "eq", value: id }],
+    });
+    await taskStageSource.track({
+      and: [{ column: "stageId", method: "eq", value: id }],
+    });
+    const [linked] = await db
+      .select({ id: FunnelStage.id })
+      .from(FunnelStage)
+      .where(eq(FunnelStage.stageId, id))
+      .limit(1);
+    const [used] = await db
+      .select({ id: TaskStage.id })
+      .from(TaskStage)
+      .where(eq(TaskStage.stageId, id))
+      .limit(1);
+    return Boolean(linked || used);
+  }
+
+  async hasPrimaryTask(id: string) {
+    const crm = await this.crmReaders();
+    const funnelTaskSource =
+      crm.funnelsToTasks.assignmentReferences("funnel_funneltask");
+    const FunnelTask = funnelTaskSource.records;
+    await funnelTaskSource.track({
+      and: [{ column: "funnelId", method: "eq", value: id }],
+    });
+    const [assigned] = await this.readQueries
+      .select({ id: FunnelTask.id })
+      .from(FunnelTask)
+      .where(
+        and(eq(FunnelTask.funnelId, id), eq(FunnelTask.variant, "primary")),
+      )
+      .limit(1);
+    return Boolean(assigned);
+  }
+
+  async funnelIds(stageId: string) {
+    const crm = await this.crmReaders();
+    const funnelStageSource =
+      crm.funnelsToStages.readProjection("funnel_funnelstage");
+    const FunnelStage = funnelStageSource.records;
+    await funnelStageSource.track({
+      and: [{ column: "stageId", method: "eq", value: stageId }],
+    });
+    const rows = await this.readQueries
+      .select({ id: FunnelStage.funnelId })
+      .from(FunnelStage)
+      .where(eq(FunnelStage.stageId, stageId));
+    return rows.map((row) => row.id);
+  }
+
+  async configurations(
+    rows: (typeof Table.$inferSelect)[],
+  ): Promise<IFunnel[]> {
+    if (!rows.length) {
+      return [];
+    }
+    const ids = rows.map(({ id }) => id);
+    const crm = await this.crmReaders();
+    const tableSource = this.readProjection("funnel_table");
+    const funnelRows = tableSource.records;
+    const funnelStageSource =
+      crm.funnelsToStages.readProjection("funnel_funnelstage");
+    const FunnelStage = funnelStageSource.records;
+    const stageSource = crm.stage.stageHistoryProjection("funnel_stage");
+    const Stage = stageSource.records;
+    await tableSource.track({
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
+    await Promise.all([
+      funnelStageSource.track({
+        and: [{ column: "funnelId", method: "inArray", value: ids }],
+      }),
+      stageSource.track(),
+    ]);
+    const orderedStages = this.readQueries
+      .select({
+        value: sql`coalesce(jsonb_agg(${Stage.configuration} || jsonb_build_object('id',${Stage.key},'name',${Stage.name}) order by ${FunnelStage.position}, ${FunnelStage.id}),'[]'::jsonb)`,
+      })
+      .from(FunnelStage)
+      .innerJoin(Stage, eq(Stage.id, FunnelStage.stageId))
+      .where(eq(FunnelStage.funnelId, funnelRows.id));
+    const records = await this.readQueries
+      .select({
+        row: funnelRows._.selectedFields,
+        stages: sql<IFunnelStage[]>`${orderedStages}`,
+      })
+      .from(funnelRows)
+      .where(inArray(funnelRows.id, ids));
+    const byId = new Map(records.map((record) => [record.row.id, record]));
+    return ids.flatMap((id) => {
+      const record = byId.get(id);
+      if (!record) {
+        return [];
+      }
+      const { row, stages } = record;
+      const definition = {
+        ...funnelDefinitionSchema.omit({ stages: true }).parse(row.definition),
+        stages: stages.map((stage) => stageSchema.parse(stage)),
+      };
+      return [
+        {
+          ...row,
+          // Linear actions and the entry point follow the current relation positions,
+          // including changes made through the relation SDK outside the editor.
+          definition:
+            row.kind === "individual-service"
+              ? linearFunnelDefinition(definition)
+              : definition,
+          bindings: {
+            formIds: row.bindings.formIds ?? [],
+          },
+        },
+      ];
+    });
+  }
+
+  async rebindOpenStageStates(funnelId: string, taskId?: string) {
+    const crm = await this.crmReaders();
+    const funnelTaskSource =
+      crm.funnelsToTasks.readProjection("funnel_funneltask");
+    const FunnelTask = funnelTaskSource.records;
+    const taskSource = crm.task.reconciliationProjection("funnel_task");
+    const Task = taskSource.records;
+    const funnelStageSource =
+      crm.funnelsToStages.readProjection("funnel_funnelstage");
+    const FunnelStage = funnelStageSource.records;
+    const stageSource = crm.stage.stageHistoryProjection("funnel_stage");
+    const Stage = stageSource.records;
+    await funnelTaskSource.track({
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await taskSource.track();
+    await funnelStageSource.track({
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await stageSource.track();
+    const linked = this.readQueries
+      .select({
+        taskId: FunnelTask.taskId,
+        stageId: FunnelStage.stageId,
+        key: Stage.key,
+      })
+      .from(FunnelTask)
+      .innerJoin(Task, eq(Task.id, FunnelTask.taskId))
+      .innerJoin(FunnelStage, eq(FunnelStage.funnelId, FunnelTask.funnelId))
+      .innerJoin(Stage, eq(Stage.id, FunnelStage.stageId))
+      .where(
+        and(
+          eq(FunnelTask.funnelId, funnelId),
+          eq(FunnelTask.variant, "primary"),
+          taskId ? eq(FunnelTask.taskId, taskId) : undefined,
+          ne(Task.status, "closed"),
+        ),
+      )
+      .as("linked");
+    await this.module.tasksToStages.rebindOpenStageStates(linked);
+  }
+
+  async replaceStageLinks(funnelId: string, definition: IFunnelDefinition) {
+    const crm = await this.crmReaders();
+    const funnelStageSource =
+      crm.funnelsToStages.readProjection("funnel_funnelstage");
+    const FunnelStage = funnelStageSource.records;
+    const stageSource = crm.stage.stageHistoryProjection("funnel_stage");
+    const Stage = stageSource.records;
+    await funnelStageSource.track({
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await stageSource.track();
+    const linked = await this.readQueries
+      .select({
+        linkId: FunnelStage.id,
+        position: FunnelStage.position,
+        key: Stage.key,
+        id: Stage.id,
+        name: Stage.name,
+        configuration: Stage.configuration,
+      })
+      .from(FunnelStage)
+      .innerJoin(Stage, eq(Stage.id, FunnelStage.stageId))
+      .where(eq(FunnelStage.funnelId, funnelId));
+    const existingByKey = new Map(linked.map((stage) => [stage.key, stage]));
+    const retainedKeys = new Set(definition.stages.map((stage) => stage.id));
+    const removedLinks = linked
+      .filter((link) => !retainedKeys.has(link.key))
+      .map((link) => link.linkId);
+    await crm.funnelsToStages.unlinkStages(removedLinks);
+    const stageRows = definition.stages.map(
+      ({ id: key, name, ...configuration }) => ({
+        id: existingByKey.get(key)?.id ?? stageUuid(key, funnelId),
+        key,
+        name,
+        configuration,
+      }),
+    );
+    const allLinks = crm.funnelsToStages.assignmentReferences(
+      "shared_stage_references",
+    );
+    // An archived link can still be restored to this shared stage.
+    await allLinks.track({
+      and: [
+        {
+          column: "stageId",
+          method: "inArray",
+          value: stageRows.map(({ id }) => id),
+        },
+      ],
+    });
+    const elsewhere = await this.readQueries
+      .select({ id: allLinks.records.stageId })
+      .from(allLinks.records)
+      .where(
+        and(
+          or(
+            ne(allLinks.records.funnelId, funnelId),
+            isNotNull(allLinks.records.deletedAt),
+          ),
+          inArray(
+            allLinks.records.stageId,
+            stageRows.map((stage) => stage.id),
+          ),
+        ),
+      );
+    const shared = new Set(elsewhere.map(({ id }) => id));
+    for (const stage of stageRows) {
+      const previous = existingByKey.get(stage.key);
+      if (
+        previous?.name === stage.name &&
+        isDeepStrictEqual(previous.configuration, stage.configuration)
+      ) {
+        continue;
+      }
+      // A store editor owns its funnel. Direct edits to the shared stage use the stage service.
+      if (shared.has(stage.id)) {
+        stage.id = randomUUID();
+      }
+      await crm.stage.saveFunnelStage(stage);
+    }
+    const newLinks: { funnelId: string; stageId: string; position: number }[] =
+      [];
+    for (const [position, stage] of stageRows.entries()) {
+      const link = existingByKey.get(stage.key);
+      if (!link) {
+        newLinks.push({ funnelId, stageId: stage.id, position });
+      } else if (link.position !== position || link.id !== stage.id) {
+        await crm.funnelsToStages.repositionStage(
+          link.linkId,
+          stage.id,
+          position,
+        );
+      }
+    }
+    if (newLinks.length) {
+      await crm.funnelsToStages.linkStages(newLinks);
+    }
+  }
+
+  async occupiedStages(funnelId: string) {
+    const crm = await this.crmReaders();
+    const taskSource = crm.task.reconciliationProjection("funnel_task");
+    const Task = taskSource.records;
+    const funnelTaskSource =
+      crm.funnelsToTasks.readProjection("funnel_funneltask");
+    const FunnelTask = funnelTaskSource.records;
+    await taskSource.track();
+    await funnelTaskSource.track({
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    return this.readQueries
+      .selectDistinct({ stageId: Task.stageId })
+      .from(Task)
+      .innerJoin(FunnelTask, eq(FunnelTask.taskId, Task.id))
+      .where(
+        and(
+          eq(FunnelTask.funnelId, funnelId),
+          eq(FunnelTask.variant, "primary"),
+          ne(Task.status, "closed"),
+          notLike(Task.openingKey, `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}%`),
+        ),
+      );
+  }
+
+  async stagesForTaskReconciliation(funnelId: string, stageIds: string[]) {
+    const crm = await this.crmReaders();
+    const funnelTaskSource =
+      crm.funnelsToTasks.readProjection("funnel_funneltask");
+    const FunnelTask = funnelTaskSource.records;
+    const taskSource = crm.task.reconciliationProjection("funnel_task");
+    const Task = taskSource.records;
+    await funnelTaskSource.track({
+      and: [{ column: "funnelId", method: "eq", value: funnelId }],
+    });
+    await taskSource.track();
+    const assigned = this.readQueries
+      .select({ id: FunnelTask.taskId })
+      .from(FunnelTask)
+      .where(
+        and(
+          eq(FunnelTask.funnelId, funnelId),
+          eq(FunnelTask.variant, "primary"),
+        ),
+      );
+    // Only the tasks are locked. Their relation is a filter, in the same statement.
+    const rows = await this.readQueries
+      .select()
+      .from(Task)
+      .where(
+        and(
+          inArray(Task.id, assigned),
+          ne(Task.status, "closed"),
+          notLike(Task.openingKey, `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}%`),
+          inArray(Task.stageId, stageIds),
+        ),
+      )
+      .orderBy(asc(Task.id))
+      .for("update");
+    return rows.map((task) => ({ task }));
+  }
+
+  protected override async beforeLifecycleChange(
+    action: "delete" | "restore" | "destroy",
+    record: typeof Table.$inferSelect,
+  ) {
+    if (action === "delete" && (await this.hasPrimaryTask(record.id))) {
+      throw new Error(
+        "Conflict error. The executing funnel must remain attached",
+      );
+    }
+  }
+
   get module() {
     return this.appAssembly.getOrCreate(createModule);
   }
@@ -45,7 +409,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
 
   async findByIdConfiguration(input: { id: string }) {
     const row = await super.findById(input);
-    const [funnel] = await this.owner().configurations(row ? [row] : []);
+    const [funnel] = await this.configurations(row ? [row] : []);
     return funnel ?? null;
   }
 
@@ -73,7 +437,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     stageId: string,
     edit: (linked: boolean) => Promise<T>,
   ) {
-    const ids = await this.owner().funnelIds(stageId);
+    const ids = await this.funnelIds(stageId);
     return this.editStages(ids, () => edit(ids.length > 0));
   }
 
@@ -91,7 +455,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       const result = await edit();
       for (const before of configurations) {
         const after = await this.get(before.id);
-        await owner.rebindOpenStageStates(before.id);
+        await this.rebindOpenStageStates(before.id);
         if (
           isDeepStrictEqual(before.definition.stages, after.definition.stages)
         ) {
@@ -119,9 +483,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
   }
 
-  configurations(rows: (typeof Table.$inferSelect)[]) {
-    return this.owner().configurations(rows);
-  }
   lockTask(taskId: string) {
     return this.module.funnelsToTasks.lockTask(taskId);
   }
@@ -141,10 +502,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     assignmentRevision: number;
   }) {
     const { taskId, fromId, toId, revision, assignmentRevision } = input;
-    const owner = this.owner();
-    await owner.replacePrimaryFunnel(taskId, fromId, toId);
-    await owner.rebindOpenStageStates(toId, taskId);
-    await owner.reviseTask(taskId, {
+    await this.module.funnelsToTasks.replacePrimaryFunnel(taskId, fromId, toId);
+    await this.rebindOpenStageStates(toId, taskId);
+    const crm = await this.crmReaders();
+    await crm.task.reviseTask(taskId, {
       revision,
       assignmentRevision,
       updatedAt: new Date(),
@@ -156,6 +517,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (!stored) throw new Error("Not Found error. Funnel does not exist");
     return stored;
   }
+
   async current(id: string) {
     const funnel = this.runtime(await this.get(id));
     if (!funnel)
@@ -164,6 +526,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       );
     return funnel;
   }
+
   assertApplicable(bindings: IFunnelBindings, input: { formId?: string }) {
     if (
       bindings.formIds.length &&
@@ -199,7 +562,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     now: Date,
     removal?: IStageRemoval,
   ) {
-    const owner = this.owner();
     const previousStages = new Map(
       current.definition.stages.map((stage) => [stage.id, stage]),
     );
@@ -208,7 +570,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         .filter((stage) => !stage.archived)
         .map((stage) => [stage.id, stage]),
     );
-    const occupied = await owner.occupiedStages(current.id);
+    const occupied = await this.occupiedStages(current.id);
     if (
       occupied.length &&
       current.kind === "individual-service" &&
@@ -217,6 +579,14 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     ) {
       throw new Error(
         "Conflict error. Close open service orders before changing the funnel employee",
+      );
+    }
+    if (
+      occupied.length &&
+      hasOngoingChat(current.definition) !== hasOngoingChat(definition)
+    ) {
+      throw new Error(
+        "Conflict error. Close open service orders before changing the ongoing chat setting",
       );
     }
     for (const { stageId } of occupied) {
@@ -274,10 +644,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       return;
     }
 
-    const tasks = await owner.stagesForTaskReconciliation(
+    const tasks = await this.stagesForTaskReconciliation(
       current.id,
       affected.map(({ stageId }) => stageId),
     );
+    const taskService = (await this.crmReaders()).task;
     for (const { task } of tasks) {
       if (removal?.stageId === task.stageId && removal.targetStageId) {
         const progress = this.module.tasksToStages;
@@ -301,7 +672,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           assignmentRevision,
           now,
         );
-        await owner.reviseTask(task.id, {
+        await taskService.reviseTask(task.id, {
           ...patch,
           revision,
           assignmentRevision,
@@ -361,7 +732,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
             assignmentRevision,
             now,
           );
-          await owner.reviseTask(task.id, {
+          await taskService.reviseTask(task.id, {
             ...entered,
             assignmentRevision,
             revision,
@@ -420,7 +791,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       } else if (waitingChanged) {
         waiting = enterStage(task.id, stage, revision, assignmentRevision, now);
       }
-      await owner.reviseTask(task.id, {
+      await taskService.reviseTask(task.id, {
         ...waiting,
         revision,
         assignmentRevision,
@@ -607,7 +978,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           bindings: configuration.bindings,
           id,
         });
-        await owner.replaceStageLinks(row.id, configuration.definition);
+        await this.replaceStageLinks(row.id, configuration.definition);
         return this.get(row.id);
       }
 
@@ -648,8 +1019,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           configuration.definition.stages,
         )
       ) {
-        await owner.replaceStageLinks(row.id, configuration.definition);
-        await owner.rebindOpenStageStates(row.id);
+        await this.replaceStageLinks(row.id, configuration.definition);
+        await this.rebindOpenStageStates(row.id);
       }
 
       await this.reconcileTasks(
@@ -767,15 +1138,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         await this.reconcileTasks(previous, next, new Date());
       }
       return row;
-    });
-  }
-
-  override async delete({ id }: { id: string }) {
-    const owner = this.owner();
-    return owner.transaction(async () => {
-      await this.lock(id, "update");
-      await owner.deleteStageLinks(id);
-      return super.delete({ id });
     });
   }
 }

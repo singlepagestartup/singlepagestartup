@@ -11,11 +11,7 @@ import {
   getHttpErrorType,
   rbacSecretMatches,
 } from "@sps/backend-utils";
-import {
-  route,
-  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
-} from "@sps/social/models/chat/sdk/model";
-import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
+import { route } from "@sps/social/models/chat/sdk/model";
 
 export class Handler {
   service: Service;
@@ -41,13 +37,14 @@ export class Handler {
       const operator = rbacSecretMatches(authorization(c));
       const readMessages = async () => {
         if (!operator) {
+          // Apply the caller’s record scope before reading this chat’s messages.
           const [chat] = await this.service.find({
             params: {
               filters: { and: [{ column: "id", method: "eq", value: id }] },
               limit: 1,
             },
           });
-          if (!chat || chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+          if (!chat || chat.variant === "order-support") {
             throw new Error("Not Found error. This chat is unavailable");
           }
         }
@@ -104,7 +101,7 @@ export class Handler {
                     {
                       column: "variant",
                       method: "ne",
-                      value: PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+                      value: "order-support",
                     },
                   ],
                 },

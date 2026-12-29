@@ -21,4 +21,5 @@ export const fields = {
     .uuid("billing_module_currency_id")
     .notNull()
     .references(() => Currency.id, { onDelete: "restrict" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

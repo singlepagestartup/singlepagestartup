@@ -3,7 +3,7 @@
  * BDD Suite: Record visibility in the admin form.
  * Given: an administrator creating a record with a project visibility default.
  * When: the administrator selects public access or opens an existing nested record.
- * Then: only the new record receives the selected publicRead value.
+ * Then: the form requests a public GET permission only for the selected new record.
  */
 import { TextEncoder } from "node:util";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -14,6 +14,7 @@ import {
   Provider,
   queryClient,
   RecordCreationProvider,
+  PublicReadPermissionProvider,
   useRecordCreation,
 } from "@sps/shared-frontend-client-api";
 import { factory as serverFactory } from "@sps/shared-frontend-server-api";
@@ -89,13 +90,16 @@ afterEach(() => {
 });
 
 it.each([true, false])(
-  "sends publicRead=%s through the legacy form's own SDK",
+  "requests a public GET permission after saving when checked=%s",
   async (publicRead) => {
     jest.mocked(actions.create).mockResolvedValue({ id: "created" });
+    const grantPublicRead = jest.fn();
     render(
-      <RecordCreationProvider route={route} defaultPublicRead={false}>
-        <AdminForm />
-      </RecordCreationProvider>,
+      <PublicReadPermissionProvider value={grantPublicRead}>
+        <RecordCreationProvider route={route} defaultPublicRead={false}>
+          <AdminForm />
+        </RecordCreationProvider>
+      </PublicReadPermissionProvider>,
     );
     expect(screen.getByText(route)).toBeTruthy();
     const checkbox = screen.getByRole("checkbox", { name: label });
@@ -107,10 +111,14 @@ it.each([true, false])(
       expect(actions.create).toHaveBeenCalledWith(
         expect.objectContaining({
           route,
-          params: { publicRead },
+          params: undefined,
           data: { title: "Test" },
         }),
       ),
+    );
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(grantPublicRead.mock.calls).toEqual(
+      publicRead ? [[{ route, id: "created" }]] : [],
     );
   },
 );

@@ -1,1 +1,1 @@
-export const variants = ["default", "hidden"];
+export const variants = ["default", "hidden", "publication-owner"];

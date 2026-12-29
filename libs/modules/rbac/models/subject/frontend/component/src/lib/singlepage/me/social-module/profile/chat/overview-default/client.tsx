@@ -3,7 +3,7 @@ import "client-only";
 import { ChatNotice } from "../Notice";
 import AuthenticationMe from "../../../../../authentication/me-default/client";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
+
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps, IComponentPropsExtended } from "./interface";
 
@@ -18,7 +18,7 @@ function GuestChat(props: IComponentPropsExtended) {
     !threads.error &&
     threads.data?.some(
       ({ hasCustomerWork, variant }) =>
-        hasCustomerWork || variant === SUPPORT_THREAD_VARIANT,
+        hasCustomerWork || variant === "support",
     )
   ) {
     return <ChildComponent {...props} />;

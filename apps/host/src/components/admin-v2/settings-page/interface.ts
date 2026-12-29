@@ -1,5 +1,6 @@
 export interface ISettingsPageProps {
   language: string;
+  logs?: boolean;
 }
 
 export interface ITemplateExampleProps extends ISettingsPageProps {

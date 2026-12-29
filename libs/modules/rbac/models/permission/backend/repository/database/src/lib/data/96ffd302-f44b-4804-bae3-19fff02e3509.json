@@ -1,0 +1,10 @@
+{
+  "id": "96ffd302-f44b-4804-bae3-19fff02e3509",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/widgets-to-external-widgets/4bfa877f-11e7-45ff-901e-e7bcfc58be0a",
+  "deletedAt": null
+}

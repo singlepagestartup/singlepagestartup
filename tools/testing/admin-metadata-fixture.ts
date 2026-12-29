@@ -1,12 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { signJwt } from "@sps/backend-utils";
 import { api as blogModuleArticleApi } from "@sps/blog/models/article/sdk/server";
+import { route as blogModuleArticleRoute } from "@sps/blog/models/article/sdk/model";
 import { api as ecommerceModuleProductApi } from "@sps/ecommerce/models/product/sdk/server";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
+import { route as fileStorageModuleFileRoute } from "@sps/file-storage/models/file/sdk/model";
 import { internationalization } from "@sps/shared-configuration";
 import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
+import { route as hostModulePageRoute } from "@sps/host/models/page/sdk/model";
 import { api as hostModuleMetadataApi } from "@sps/host/models/metadata/sdk/server";
+import { route as hostModuleMetadataRoute } from "@sps/host/models/metadata/sdk/model";
 import { api as hostModulePagesToMetadataApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
+import { route as hostModulePagesToMetadataRoute } from "@sps/host/relations/pages-to-metadata/sdk/model";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { api as socialModuleSkillApi } from "@sps/social/models/skill/sdk/server";
 import { api as socialModuleProfilesToSkillsApi } from "@sps/social/relations/profiles-to-skills/sdk/server";
@@ -170,10 +175,13 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
           subtitle,
           metadata: genericMetadata,
         },
-        params: { publicRead: true },
         options,
       })
     ).id;
+    await account.createPublicReadPermission(
+      blogModuleArticleRoute,
+      ids.article,
+    );
     ids.product = (
       await ecommerceModuleProductApi.create({
         data: {
@@ -182,7 +190,6 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
           title: { ru: "Тестовый товар", en: "BDD product" },
           metadata: genericMetadata,
         },
-        params: { publicRead: false },
         options,
       })
     ).id;
@@ -194,7 +201,6 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
           title: { ru: profileTitle, en: profileTitle },
           metadata: genericMetadata,
         },
-        params: { publicRead: false },
         options,
       })
     ).id;
@@ -205,7 +211,6 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
           title: skillTitle,
           adminTitle: skillTitle,
         },
-        params: { publicRead: false },
         options,
       });
       ids.skills.push(skill.id);
@@ -218,10 +223,10 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
           title: pageTitle.en,
           metadata: { seo: { title: pageTitle, description: subtitle } },
         },
-        params: { publicRead: true },
         options,
       })
     ).id;
+    await account.createPublicReadPermission(hostModulePageRoute, ids.page);
     ids.dynamicPage = (
       await hostModulePageApi.create({
         data: {
@@ -229,17 +234,19 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
           url: `/${slug}-blog/[blog.articles.slug]`,
           title: "BDD dynamic page",
         },
-        params: { publicRead: true },
         options,
       })
     ).id;
+    await account.createPublicReadPermission(
+      hostModulePageRoute,
+      ids.dynamicPage,
+    );
     const metadata = await hostModuleMetadataApi.create({
       data: {
         author: `${slug}-static`,
         title: "[host.pages.metadata.seo.title]",
         description: "[host.pages.metadata.seo.description]",
       },
-      params: { publicRead: true },
       options,
     });
     const dynamicMetadata = await hostModuleMetadataApi.create({
@@ -250,22 +257,35 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
         opengraphTitle: "[blog.articles.title] — BDD",
         twitterTitle: "[blog.articles.title] — BDD",
       },
-      params: { publicRead: true },
       options,
     });
-    await hostModulePagesToMetadataApi.create({
+    await account.createPublicReadPermission(
+      hostModuleMetadataRoute,
+      metadata.id,
+    );
+    const metadataLink = await hostModulePagesToMetadataApi.create({
       data: { pageId: ids.page, metadataId: metadata.id },
-      params: { publicRead: true },
       options,
     });
-    await hostModulePagesToMetadataApi.create({
+    await account.createPublicReadPermission(
+      hostModulePagesToMetadataRoute,
+      metadataLink.id,
+    );
+    await account.createPublicReadPermission(
+      hostModuleMetadataRoute,
+      dynamicMetadata.id,
+    );
+    const dynamicMetadataLink = await hostModulePagesToMetadataApi.create({
       data: {
         pageId: ids.dynamicPage,
         metadataId: dynamicMetadata.id,
       },
-      params: { publicRead: true },
       options,
     });
+    await account.createPublicReadPermission(
+      hostModulePagesToMetadataRoute,
+      dynamicMetadataLink.id,
+    );
     return {
       ids,
       adminJwt,
@@ -284,16 +304,20 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
           "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=",
           "base64",
         );
-        return fileStorageModuleFileApi.create({
+        const file = await fileStorageModuleFileApi.create({
           data: {
             slug: `${slug}-file`,
             adminTitle: `${slug}-file`,
             file: new File([png], `${slug}.png`, { type: "image/png" }),
             alt: { en: "Original image text", ru: "Исходное описание" },
           },
-          params: { publicRead: true },
           options,
         });
+        await account.createPublicReadPermission(
+          fileStorageModuleFileRoute,
+          file.id,
+        );
+        return file;
       },
       async readSeoFile(id: string) {
         return fileStorageModuleFileApi.findById({ id, options });

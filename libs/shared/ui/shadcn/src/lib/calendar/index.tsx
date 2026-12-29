@@ -1,10 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { DayPicker } from "react-day-picker";
+import type { DayPickerProps } from "react-day-picker";
 
 import { buttonVariants } from "../button";
 import { cn } from "@sps/shared-frontend-client-utils/cn";
+
+const DayPicker = React.lazy(() =>
+  import(/* webpackChunkName: "calendar" */ "react-day-picker").then(
+    ({ DayPicker }) => ({ default: DayPicker }),
+  ),
+);
 
 const navigationButtonClassName = cn(
   buttonVariants({ variant: "outline" }),
@@ -18,8 +24,8 @@ function Calendar({
   navLayout,
   showOutsideDays = true,
   ...props
-}: React.ComponentProps<typeof DayPicker>) {
-  return (
+}: DayPickerProps) {
+  const grid = (
     <DayPicker
       hideNavigation={hideNavigation}
       navLayout={navLayout}
@@ -68,6 +74,14 @@ function Calendar({
       }}
       {...props}
     />
+  );
+
+  return (
+    <React.Suspense
+      fallback={<div aria-busy="true" className={cn("min-h-72", className)} />}
+    >
+      {grid}
+    </React.Suspense>
   );
 }
 

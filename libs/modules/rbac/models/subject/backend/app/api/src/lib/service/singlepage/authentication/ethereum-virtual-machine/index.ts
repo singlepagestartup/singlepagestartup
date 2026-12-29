@@ -1,4 +1,5 @@
 import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import { RegistrationWallet } from "../../../startup/billing/accounts/registration";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
 import {
@@ -194,6 +195,7 @@ export class Service {
           },
         });
       }
+      await new RegistrationWallet(this.service).execute(subject.id);
     }
 
     const finalIdentities = await identityApi.find({

@@ -40,6 +40,21 @@ export function validateFunnelDefinition(
   }
   for (const [index, stage] of stages.entries()) {
     if (
+      stage.ongoingChat &&
+      (kind !== "individual-service" ||
+        stages.length !== 1 ||
+        (stage.output ?? "chat") !== "chat" ||
+        stage.behavior ||
+        stage.invoiceAfterResult ||
+        stage.evidenceInstruction?.trim() ||
+        stage.waiting ||
+        stage.actions.length)
+    ) {
+      throw new Error(
+        "Validation error. Ongoing chat requires a single service chat stage without transitions, deadlines or invoicing",
+      );
+    }
+    if (
       stage.invoiceAfterResult &&
       stage.output === "chat" &&
       (kind !== "individual-service" ||

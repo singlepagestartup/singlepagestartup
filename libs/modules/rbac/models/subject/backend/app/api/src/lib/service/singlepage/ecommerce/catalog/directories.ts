@@ -1,3 +1,9 @@
+import { catalogAccess } from "../../ecommerce/store/access";
+import { route as attributeKeysRoute } from "@sps/ecommerce/models/attribute-key/sdk/model";
+import { route as attributesRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { route as categoriesRoute } from "@sps/ecommerce/models/category/sdk/model";
+import { route as attributeKeysToAttributesRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import { route as storesToAttributesRoute } from "@sps/ecommerce/relations/stores-to-attributes/sdk/model";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   storeCatalogDirectoryCreateSchema,
@@ -20,12 +26,15 @@ export class Service {
       id: storeId,
     });
     const [access] = store
-      ? await this.subject.crmWorkspace.stores(subjectId, store.slug)
+      ? await this.subject.ecommerceModuleStoreFind.execute(
+          subjectId,
+          store.slug,
+        )
       : [];
     if (access?.id !== storeId) {
       throw new Error("Permission error. Store catalog access is required");
     }
-    return access;
+    return catalogAccess(access.variants);
   }
 
   private async canCreate(
@@ -41,6 +50,7 @@ export class Service {
         subjectId,
         "store",
         storeId,
+        false,
       );
       return true;
     } catch (error) {
@@ -59,7 +69,7 @@ export class Service {
   ): Promise<IStoreCatalogDirectoryPage> {
     const access = await this.access(subjectId, storeId);
     const [{ items, total }, canCreate] = await Promise.all([
-      this.subject.repository.storeCatalogDirectory({
+      this.subject.catalogRead.storeCatalogDirectory({
         ...params,
         kind,
         storeId,
@@ -94,56 +104,51 @@ export class Service {
     const offerIds = [
       ...new Set(offers.map((link) => link.storesToProductsId)),
     ];
-    const offerFilter = (column: string, ids: string[]) =>
-      ecommerce.storesToProducts.find({
-        params: {
-          filters: { and: [{ column, method: "inArray", value: ids }] },
-        },
-      });
-    const [productOffers, directOffers] = await Promise.all([
-      productIds.length ? offerFilter("productId", productIds) : [],
-      offerIds.length ? offerFilter("id", offerIds) : [],
-    ]);
-    if (productIds.length && !(await this.subject.isAdmin(subjectId))) {
-      const owners =
-        await this.subject.module.subjectsToEcommerceModuleProducts.find({
+    if (!stores.length && !productIds.length && !offerIds.length) {
+      return false;
+    }
+    const directOffers = offerIds.length
+      ? await ecommerce.storesToProducts.find({
           params: {
             filters: {
-              and: [
-                { column: "variant", method: "eq", value: "owner" },
-                {
-                  column: "ecommerceModuleProductId",
-                  method: "inArray",
-                  value: productIds,
-                },
-              ],
+              and: [{ column: "id", method: "inArray", value: offerIds }],
             },
           },
-        });
-      if (owners.some((owner) => owner.subjectId !== subjectId)) {
-        return false;
+        })
+      : [];
+    if (
+      directOffers.length !== offerIds.length ||
+      directOffers.some((offer) => offer.storeId !== storeId)
+    ) {
+      return false;
+    }
+    for (const productId of new Set([
+      ...productIds,
+      ...directOffers.map((offer) => offer.productId),
+    ])) {
+      try {
+        await this.subject.ecommerceCatalog.assertOwner(
+          subjectId,
+          "product",
+          productId,
+          false,
+          storeId,
+        );
+      } catch (error) {
+        if (getHttpErrorType(error).status === 403) {
+          return false;
+        }
+        throw error;
       }
     }
-    return (
-      stores.length + productIds.length + offerIds.length > 0 &&
-      productIds.length ===
-        new Set(productOffers.map((offer) => offer.productId)).size &&
-      offerIds.length === directOffers.length &&
-      [...productOffers, ...directOffers].every(
-        (offer) => offer.storeId === storeId && !offer.settings.walletDeposit,
-      )
-    );
+    return true;
   }
 
   private async canEditShared(
-    subjectId: string,
     kind: "categories" | "attribute-keys",
     id: string,
     token?: string,
   ) {
-    if (await this.subject.isAdmin(subjectId)) {
-      return true;
-    }
     if (!token) {
       return false;
     }
@@ -175,7 +180,7 @@ export class Service {
     const access = await this.access(subjectId, storeId);
     const {
       items: [item],
-    } = await this.subject.repository.storeCatalogDirectory({
+    } = await this.subject.catalogRead.storeCatalogDirectory({
       storeId,
       kind,
       ids: [id],
@@ -196,14 +201,11 @@ export class Service {
     if (!record) {
       throw new Error("Not Found error. Directory record is unavailable");
     }
-    let canEdit = false;
-    if (kind === "attributes") {
-      canEdit =
-        (await this.canCreate(subjectId, storeId, access.canManageCatalog)) &&
-        (await this.localAttribute(subjectId, storeId, id));
-    } else {
-      canEdit = await this.canEditShared(subjectId, kind, id, token);
-    }
+    const canEdit =
+      (await this.canCreate(subjectId, storeId, access.canManageCatalog)) &&
+      (kind === "attributes"
+        ? await this.localAttribute(subjectId, storeId, id)
+        : await this.canEditShared(kind, id, token));
     let canChangeField = false;
     if (canEdit && kind === "attribute-keys") {
       const links = await ecommerce.attributeKeysToAttributes.find({
@@ -243,7 +245,7 @@ export class Service {
           );
         }
         const version =
-          await this.subject.repository.lockCatalogDirectoryVersion(
+          await this.subject.catalogRead.lockCatalogDirectoryVersion(
             input.kind,
             id,
           );
@@ -322,7 +324,7 @@ export class Service {
   }
 
   async findAttributes(storeId: string, ids: string[], canReadCosts: boolean) {
-    const { items } = await this.subject.repository.storeCatalogDirectory({
+    const { items } = await this.subject.catalogRead.storeCatalogDirectory({
       kind: "attributes",
       ids,
       storeId,
@@ -355,11 +357,17 @@ export class Service {
         await ecommerce.attributeKey.create({
           data: { ...data, field: input.field, type: "feature" },
         });
+      await this.subject.protectedContent.issueRecordPermissions([
+        attributeKeysRoute + "/" + id,
+      ]);
       return { id, slug, title, adminTitle, field };
     }
     const { id, slug, title, adminTitle } = await ecommerce.category.create({
       data,
     });
+    await this.subject.protectedContent.issueRecordPermissions([
+      categoriesRoute + "/" + id,
+    ]);
     return { id, slug, title, adminTitle };
   }
 
@@ -387,16 +395,15 @@ export class Service {
         if (input.newKey) {
           key = await this.createNamed(input.language, input.newKey);
         } else if (input.keyId) {
-          const { items } = await this.subject.repository.storeCatalogDirectory(
-            {
+          const { items } =
+            await this.subject.catalogRead.storeCatalogDirectory({
               storeId,
               kind: "attribute-keys",
               ids: [input.keyId],
               offset: 0,
               limit: 1,
               canReadCosts: access.canReadCosts,
-            },
-          );
+            });
           [key] = items;
         }
         if (!key || (key.field !== "number" && key.field !== "string")) {
@@ -425,12 +432,17 @@ export class Service {
               : { string: value }),
           },
         });
-        await ecommerce.attributeKeysToAttributes.create({
+        const keyLink = await ecommerce.attributeKeysToAttributes.create({
           data: { attributeKeyId: key.id, attributeId: attribute.id },
         });
-        await ecommerce.storesToAttributes.create({
+        const storeLink = await ecommerce.storesToAttributes.create({
           data: { storeId, attributeId: attribute.id },
         });
+        await this.subject.protectedContent.issueRecordPermissions([
+          attributesRoute + "/" + attribute.id,
+          attributeKeysToAttributesRoute + "/" + keyLink.id,
+          storesToAttributesRoute + "/" + storeLink.id,
+        ]);
         return {
           id: attribute.id,
           slug: attribute.slug,

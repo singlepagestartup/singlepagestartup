@@ -4,6 +4,7 @@ import {
   withConsistencyDatabase,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
+import { walletSessions } from "../../../test-utils/wallet-session";
 import { createScenarioAssembly } from "../../../test-utils/assembly";
 import {
   getDrizzle,
@@ -17,7 +18,10 @@ import { KV_PROVIDER } from "@sps/shared-utils";
 import { useFixtureEmbeddings } from "../../../test-utils/knowledge-embeddings";
 import { Service as CustomerKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/customer-work/knowledge";
 import { Service as PersonalKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
-import { orderArtifactPath } from "@sps/rbac/models/subject/sdk/model";
+import {
+  orderArtifactPath,
+  orderArtifactKnowledgePath,
+} from "@sps/rbac/models/subject/sdk/model";
 import type { ITaskWorkflow as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { jsPDF } from "jspdf";
 
@@ -62,14 +66,15 @@ it("commits an order note, its profile link and its current vectors together on 
           variant: "owner",
         },
       });
-      const employee = await subject.crmWorkspace.execute(storeOwner.id, {
-        kind: "create-employee",
-        employee: {
-          storeId: store.id,
-          name: "Clock support",
-          operationKey: randomUUID(),
-        },
-      });
+      const employee =
+        await subject.ecommerceModuleStoreFindByIdEmployeeCreate.execute(
+          storeOwner.id,
+          {
+            storeId: store.id,
+            name: "Clock support",
+            operationKey: randomUUID(),
+          },
+        );
       if (employee.kind !== "create-employee") {
         throw new Error("Missing test employee");
       }
@@ -232,11 +237,11 @@ it("commits an order note, its profile link and its current vectors together on 
 
 it("copies the paid delivered original privately and exposes its facts to the next expert through the buyer's profile", async () => {
   const rollback = new Error("Roll back order result fixtures");
+  const { subject, session } = await walletSessions();
   const scenario = withConsistencyTransaction(getDrizzle({}), async () => {
-    const subject = createService(createScenarioAssembly());
     const { ecommerce, billing, knowledge, social } = subject.modules;
-    const buyer = await subject.create({ data: {} });
-    const stranger = await subject.create({ data: {} });
+    const buyer = await session();
+    const stranger = await session();
     const profile = await social.profile.create({
       data: { variant: "default" },
     });
@@ -323,12 +328,13 @@ it("copies the paid delivered original privately and exposes its facts to the ne
         bytes: Buffer.from("Preview"),
       },
     });
+    const knowledgePath = (actor = buyer) =>
+      orderArtifactKnowledgePath(actor.id, order.id, revision.originalFileId);
     const save = (actorId = buyer.id, artifactId = revision.originalFileId) =>
-      subject.orderWork.setArtifactKnowledge(
+      subject.orderWorkArtifactKnowledgeCreate.execute(
         actorId,
         order.id,
         artifactId,
-        "POST",
       );
     await expect(save()).rejects.toThrow(
       "Delivered order result is unavailable",
@@ -402,7 +408,13 @@ it("copies the paid delivered original privately and exposes its facts to the ne
         ),
       ).toEqual([]);
 
-      const saved = await save();
+      expect([403, 404]).toContain(
+        (await stranger.request(knowledgePath(stranger), "POST")).status,
+      );
+      const saved = await buyer.read<{ profileId: string; sourceId: string }>(
+        knowledgePath(),
+        "POST",
+      );
       expect(saved).toEqual({
         profileId: profile.id,
         sourceId: expect.any(String),
@@ -485,14 +497,16 @@ it("copies the paid delivered original privately and exposes its facts to the ne
       expect((await references(secondProfile.id)).knowledgeSourceIds).toEqual(
         [],
       );
-      await expect(
-        subject.orderWork.setArtifactKnowledge(
-          buyer.id,
-          order.id,
-          revision.originalFileId,
-          "DELETE",
-        ),
-      ).resolves.toEqual({ profileId: profile.id, sourceId: null });
+      expect([403, 404]).toContain(
+        (await stranger.request(knowledgePath(stranger), "DELETE")).status,
+      );
+      expect((await sources()).map((item) => item.id)).toEqual([
+        saved.sourceId,
+      ]);
+      await expect(buyer.read(knowledgePath(), "DELETE")).resolves.toEqual({
+        profileId: profile.id,
+        sourceId: null,
+      });
       expect((await references(profile.id)).knowledgeSourceIds).toEqual([]);
       expect(await sources()).toEqual([]);
       expect(

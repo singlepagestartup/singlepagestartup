@@ -5,6 +5,7 @@
  * When: independent service instances add the same Product concurrently or a graph write fails.
  * Then: one open cart survives, failures roll back, and history and other Subjects remain independent.
  */
+import { purgeFixture } from "../../../../../../../../../../../../../../../tools/testing/purge-fixture";
 import { randomUUID } from "node:crypto";
 import { createAppAssembly, CRUDService } from "@sps/shared-backend-api";
 import {
@@ -69,7 +70,7 @@ async function fixture() {
   const subjects = new SubjectRepository(new SubjectConfiguration(), assembly);
   const subject = await subjects.insert({ slug: `pr264-${suffix}` });
   if (!subject.id) throw new Error("Fixture Subject has no ID");
-  cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
+  cleanup.push(() => purgeFixture(subjects, subject.id));
   const services: Record<string, any> = {};
   for (const [key, path] of Object.entries(paths)) {
     let service: any;
@@ -93,8 +94,7 @@ async function fixture() {
     service.create = async (props: any) => {
       const entity = await create(props);
       cleanup.push(async () => {
-        if (await repository.findFirstByField("id", entity.id))
-          await repository.deleteFirstByField("id", entity.id);
+        await purgeFixture(repository, entity.id);
       });
       return entity;
     };
@@ -350,21 +350,25 @@ it("keeps bank quotes and fulfillment work private in ordinary Order requests", 
   ).rejects.toThrow("Unknown public Order column");
 });
 
-it("accepts independent offers for the same product at two stores", async () => {
+it("creates independent carts for separate products at two stores", async () => {
   const f = await fixture();
   const first = await f.create.execute(f.props);
   const store = await f.services.store.create({
     data: { slug: `second-store-${randomUUID()}` },
   });
+  const product = await f.services.product.create({
+    data: { slug: randomUUID() },
+  });
   const offer = await f.services.offers.create({
     data: {
       storeId: store.id,
-      productId: f.props.productId,
+      productId: product.id,
       sku: randomUUID(),
     },
   });
   const second = await f.create.execute({
     ...f.props,
+    productId: product.id,
     storeId: store.id,
     offerId: offer.id,
   });
@@ -373,7 +377,7 @@ it("accepts independent offers for the same product at two stores", async () => 
     await f.services.lines.findByIdSelection({ id: second.lineId }),
   ).toMatchObject({
     offerId: offer.id,
-    productId: f.props.productId,
+    productId: product.id,
     parentLineId: null,
   });
   const stores = await f.services.stores.find({
@@ -567,6 +571,6 @@ it("allows a repeat purchase after history transition and an independent Subject
     slug: `pr264-other-${randomUUID()}`,
   });
   if (!other.id) throw new Error("Fixture Subject has no ID");
-  cleanup.push(() => f.subjects.deleteFirstByField("id", other.id));
+  cleanup.push(() => purgeFixture(f.subjects, other.id));
   await f.otherInstance.execute({ ...f.props, subjectId: other.id });
 });

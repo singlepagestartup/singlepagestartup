@@ -1,6 +1,5 @@
 /// <reference types="jest" />
 
-import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
 import { Service as Delivery } from "../../ecommerce/customer-work/delivery";
 import { Service } from "./index";
 
@@ -74,7 +73,7 @@ function fixture() {
         chat: {
           findById: jest.fn().mockResolvedValue({ variant: "customer-work" }),
         },
-        chatsToCrmModuleTasks: {
+        threadsToCrmModuleTasks: {
           channels: jest.fn(),
           forThread: jest.fn().mockResolvedValue({ crmModuleTaskId: task.id }),
         },
@@ -97,7 +96,7 @@ function fixture() {
 it("binds a selected support thread to the buyer before the shared response is published", async () => {
   const { service, dependencies, conversation, thread } = fixture();
   const update = dependencies.modules.social.thread.update;
-  thread.variant = SUPPORT_THREAD_VARIANT;
+  thread.variant = "support";
   thread.metadata.telegramStorefrontChatId = "";
   dependencies.storefront.dialog.mockImplementationOnce(
     async (_, _turn, options) => {
@@ -115,7 +114,7 @@ it("binds a selected support thread to the buyer before the shared response is p
     dependencies.customerWork.orderSupport.taskForThread,
   ).toHaveBeenCalledWith(conversation.threadId, conversation.chatId);
   expect(
-    dependencies.modules.social.chatsToCrmModuleTasks.forThread,
+    dependencies.modules.social.threadsToCrmModuleTasks.forThread,
   ).not.toHaveBeenCalled();
 });
 
@@ -253,7 +252,7 @@ it("rejects a stale Telegram reply under the shared dialog thread check", async 
 
 it("allows a buyer to reply to their earlier support message", async () => {
   const { service, conversation, dependencies, thread } = fixture();
-  thread.variant = SUPPORT_THREAD_VARIANT;
+  thread.variant = "support";
   const support = { ...conversation, threadVariant: "support" as const };
   dependencies.storefront.dialog.mockImplementationOnce(
     async (_, _turn, options) => {

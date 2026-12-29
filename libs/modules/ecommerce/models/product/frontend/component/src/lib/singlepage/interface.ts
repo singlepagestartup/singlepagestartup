@@ -5,6 +5,7 @@ import type { IComponentProps as ILoading } from "./loading/interface";
 import type { IComponentProps as IGallery } from "./gallery/interface";
 import { IComponentProps as ICartDefaultComponentProps } from "./cart/default/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
+import type { IComponentProps as IFindByIdComponentProps } from "./find-by-id/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
 import { IComponentProps as IAdminTableComponentProps } from "./admin/table/interface";
 import { IComponentProps as IAdminSelectInputComponentProps } from "./admin/select-input/interface";
@@ -28,6 +29,7 @@ export type IComponentProps =
   | IGallery
   | ICartDefaultComponentProps
   | IFindComponentProps
+  | IFindByIdComponentProps
   | IAdminTableRowComponentProps
   | IAdminTableComponentProps
   | IAdminSelectInputComponentProps

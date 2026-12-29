@@ -31,3 +31,10 @@ export function formatCurrencyAmount(
     .join("");
   return `${whole}${decimal ?? "."}${digits}`;
 }
+
+/** A generated slug needs a readable name while equally named currencies must remain distinct. */
+export function formatCurrencyLabel(code: string, title: string) {
+  return title && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(code)
+    ? title + " · " + code.slice(0, 8)
+    : code;
+}

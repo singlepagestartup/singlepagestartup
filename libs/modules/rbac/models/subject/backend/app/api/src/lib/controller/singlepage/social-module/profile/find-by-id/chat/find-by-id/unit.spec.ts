@@ -24,7 +24,7 @@ function setup(include: boolean) {
   const chat = { id: "chat", title: "QA" };
   const service: any = {
     socialModuleChatLifecycleIsSubjectAdmin: jest.fn().mockResolvedValue(false),
-    chatOwnership: { isOwner: jest.fn().mockResolvedValue(false) },
+    chatOwnership: { ownerMembership: jest.fn().mockResolvedValue(undefined) },
     socialModuleChatParticipants: participants,
     modules: {
       social: {
@@ -79,7 +79,6 @@ it("preserves the existing response and does not read members without the projec
   expect((await r.json()).data).toEqual({
     ...s.chat,
     coverFileId: null,
-    canManageChat: false,
   });
   expect(s.participants).not.toHaveBeenCalled();
 });

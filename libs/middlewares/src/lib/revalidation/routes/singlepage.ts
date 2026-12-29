@@ -18,8 +18,8 @@ export const notRevalidatingRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/(?:stores\/[^/]+\/customer-work|ecommerce-module\/stores\/[^/]+\/conversations|crm-module\/workspace\/(?:command|thread))\/?$/,
-    methods: ["POST"],
+      /^\/api\/rbac\/subjects\/[^/]+\/(?:stores\/[^/]+\/customer-work|ecommerce-module\/stores\/[^/]+\/(?:conversations|employees|crm-module\/(?:tasks|funnels)|orders\/[^/]+\/(?:work|crm-module\/tasks\/[^/]+\/fulfillment)|offers\/[^/]+\/(?:cart|questions)))(?:\/|$)/,
+    methods: ["POST", "PATCH", "DELETE"],
   },
   {
     regexPath:
@@ -35,7 +35,8 @@ export const notRevalidatingRoutes: IRouteRule[] = [
     methods: ["POST"],
   },
   {
-    regexPath: /^\/api\/host\/pages\/(?:seo-preview(?:\/page)?|indexing)\/?$/,
+    regexPath:
+      /^\/api\/host\/pages\/(?:seo-preview(?:\/page)?|indexing\/(?:check|scan|pages|submit))\/?$/,
     methods: ["POST"],
   },
   {

@@ -19,7 +19,7 @@ export class PurchaseRetention {
   constructor(
     private readonly subject: Pick<
       Subject,
-      "module" | "modules" | "repository"
+      "module" | "modules" | "repository" | "storeOrdersRead"
     >,
   ) {}
 
@@ -32,7 +32,8 @@ export class PurchaseRetention {
       inactiveBefore: new Date(now.getTime() - purchaseRetentionMs),
       limit: 100,
     };
-    const candidates = await repository.purchaseRetentionCandidates(scope);
+    const candidates =
+      await this.subject.storeOrdersRead.purchaseRetentionCandidates(scope);
     for (const candidate of candidates) {
       await repository.inTransaction(async () => {
         if (candidate.orderId) {
@@ -41,10 +42,11 @@ export class PurchaseRetention {
           });
         }
         // Checkout may have attached a payment while cleanup waited for the order.
-        const [current] = await repository.purchaseRetentionCandidates({
-          ...scope,
-          id: candidate.id,
-        });
+        const [current] =
+          await this.subject.storeOrdersRead.purchaseRetentionCandidates({
+            ...scope,
+            id: candidate.id,
+          });
         if (!current) {
           return;
         }

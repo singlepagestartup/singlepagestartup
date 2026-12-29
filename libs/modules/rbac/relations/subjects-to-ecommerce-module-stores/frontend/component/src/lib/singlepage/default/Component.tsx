@@ -13,38 +13,24 @@ export function Component(props: IComponentPropsExtended) {
     >
       <EcommerceModuleStore
         language={props.language}
-        variant="find"
+        variant="find-by-id"
         isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.ecommerceModuleStoreId,
-                },
-              ],
-            },
-          },
-        }}
+        id={props.data.ecommerceModuleStoreId}
       >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <EcommerceModuleStore
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-              >
-                {props.children}
-              </EcommerceModuleStore>
-            );
-          });
-        }}
+        {({ data: entity }) =>
+          entity ? (
+            <EcommerceModuleStore
+              key={entity.id}
+              isServer={props.isServer}
+              variant={entity.variant as any}
+              dataSource="props"
+              data={entity}
+              language={props.language}
+            >
+              {props.children}
+            </EcommerceModuleStore>
+          ) : null
+        }
       </EcommerceModuleStore>
     </div>
   );

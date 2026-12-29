@@ -11,12 +11,14 @@ export function Component(props: IComponentPropsExtended) {
       language={language}
       variant={props.variant}
       widgetId={props.data.id}
-      ecommerceModuleStoreSlug={props.ecommerceModuleStoreSlug}
+      ecommerceModuleStoreId={props.ecommerceModuleStoreId}
     >
       {(ecommerceModuleStore) => (
         <ClientComponent
           widgetId={props.data.id}
           ecommerceModuleStore={ecommerceModuleStore}
+          billingModuleWalletId={props.billingModuleWalletId}
+          billingModuleTransactionId={props.billingModuleTransactionId}
           language={language}
         />
       )}

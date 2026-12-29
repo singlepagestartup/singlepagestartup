@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Currency exchange",
+        "ru": "Обмен валюты"
+      }
+    }
+  },
+  "id": "90c05be2-0a3c-4998-bf29-c740e8d6cec4",
+  "title": "Store | Currency exchange",
+  "url": "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/exchange",
+  "slug": "rbac-store-billing-exchange",
+  "description": "Currency exchange",
+  "createdAt": "2026-12-29T08:54:54.759Z",
+  "updatedAt": "2026-12-29T14:43:52.655Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store | Currency exchange",
+  "deletedAt": "2026-12-29T14:43:52.655Z"
+}

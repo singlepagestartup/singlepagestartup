@@ -34,10 +34,18 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    crmWorkspace: {
-      useDetail: (input: unknown) => mockUseDetail(input),
-      useCommand: () => ({ mutateAsync: mockCommand }),
-    },
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindById: (input: unknown) =>
+      mockUseDetail(input),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin:
+      () => ({ mutate: jest.fn() }),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdAssigneeUpdate: () => ({
+      mutateAsync: ({ data }: { data: unknown }) => mockCommand(data),
+    }),
+    ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdTransitionCreate: () => ({
+      mutateAsync: jest.fn(),
+    }),
+    ecommerceModuleStoreFindByIdOrderFindByIdCrmModuleTaskFindByIdFulfillmentCreate:
+      () => ({ mutateAsync: jest.fn() }),
   },
 }));
 jest.mock("../../../ecommerce-module/store/StoreSection", () => ({
@@ -60,9 +68,7 @@ jest.mock("../../../ecommerce-module/store/StoreSection", () => ({
           id: "store-1",
           slug: "shop",
           title: "Лавка",
-          canReadCosts: true,
-          canManageEmployees: true,
-          canManageTasks: true,
+          variants: ["owner"],
         },
       },
     }),
@@ -235,7 +241,9 @@ it("keeps the conversation visible when task management actions are unavailable"
   expect(
     screen.queryByRole("radiogroup", { name: "Исполнитель задачи" }),
   ).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Назначить" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Назначить" }),
+  ).not.toBeInTheDocument();
 });
 
 it("disables the selection and submit controls while an assignment is pending", async () => {
@@ -501,15 +509,19 @@ it("assigns only on submit and selects the current participant after the task is
   expect(
     screen.getByRole("heading", { name: detail.task.label, level: 1 }),
   ).toBeVisible();
-  expect(screen.queryByRole("link", { name: "order-1" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: "order-1" }),
+  ).not.toBeInTheDocument();
   expect(assignee().queryByRole("combobox")).toBeNull();
   expect(screen.queryByRole("button", { name: "Взять в работу" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Вернуть исполнителю этапа" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Вернуть исполнителю этапа" }),
+  ).toBeNull();
   expect(assignee().getByRole("radio", { name: "Алиса" })).toBeChecked();
   expect(assignee().getAllByRole("radio")).toHaveLength(2);
-  expect(assignee().getByRole("radio", { name: "Алиса" })).toHaveAccessibleDescription(
-    "ИИ-сотрудник · Текущий",
-  );
+  expect(
+    assignee().getByRole("radio", { name: "Алиса" }),
+  ).toHaveAccessibleDescription("ИИ-сотрудник · Текущий");
   expect(assignee().getByRole("button", { name: "Назначить" })).toBeDisabled();
 
   const user = userEvent.setup();
@@ -519,22 +531,19 @@ it("assigns only on submit and selects the current participant after the task is
     expect(assignee().getByRole("radio", { name: "Мария" })).toBeChecked(),
   );
   await user.keyboard("{/ArrowDown}");
-  expect(assignee().getByRole("radio", { name: "Алиса" })).toHaveAccessibleDescription(
-    "ИИ-сотрудник · Текущий",
-  );
+  expect(
+    assignee().getByRole("radio", { name: "Алиса" }),
+  ).toHaveAccessibleDescription("ИИ-сотрудник · Текущий");
   expect(assignee().getByRole("button", { name: "Назначить" })).toBeEnabled();
   expect(mockCommand).not.toHaveBeenCalled();
   await user.click(assignee().getByRole("button", { name: "Назначить" }));
   expect(mockCommand).toHaveBeenCalledTimes(1);
   expect(mockCommand).toHaveBeenCalledWith({
-    kind: "assign",
-    assignment: {
-      assigneeId: "manager-1",
-      storeId: "store-1",
-      taskId: detail.task.id,
-      expectedRevision: 7,
-      operationKey: expect.any(String),
-    },
+    assigneeId: "manager-1",
+    storeId: "store-1",
+    taskId: detail.task.id,
+    expectedRevision: 7,
+    operationKey: expect.any(String),
   });
 
   mockUseDetail.mockReturnValue({
@@ -566,25 +575,22 @@ it("assigns only on submit and selects the current participant after the task is
   expect(screen.getByRole("region", { name: "Переписка" })).toBeVisible();
   expect(assignee().getByRole("radio", { name: "Мария" })).toBeChecked();
   expect(assignee().getAllByRole("radio")).toHaveLength(2);
-  expect(assignee().getByRole("radio", { name: "Мария" })).toHaveAccessibleDescription(
-    "Сотрудник магазина · Текущий",
-  );
-  expect(assignee().getByRole("radio", { name: "Алиса" })).toHaveAccessibleDescription(
-    "ИИ-сотрудник",
-  );
+  expect(
+    assignee().getByRole("radio", { name: "Мария" }),
+  ).toHaveAccessibleDescription("Сотрудник магазина · Текущий");
+  expect(
+    assignee().getByRole("radio", { name: "Алиса" }),
+  ).toHaveAccessibleDescription("ИИ-сотрудник");
   expect(assignee().getByRole("button", { name: "Назначить" })).toBeDisabled();
   await user.click(assignee().getByRole("radio", { name: "Алиса" }));
   expect(mockCommand).toHaveBeenCalledTimes(1);
   await user.click(assignee().getByRole("button", { name: "Назначить" }));
   expect(mockCommand).toHaveBeenLastCalledWith({
-    kind: "assign",
-    assignment: {
-      assigneeId: employee.id,
-      storeId: "store-1",
-      taskId: detail.task.id,
-      expectedRevision: 8,
-      operationKey: expect.any(String),
-    },
+    assigneeId: employee.id,
+    storeId: "store-1",
+    taskId: detail.task.id,
+    expectedRevision: 8,
+    operationKey: expect.any(String),
   });
 });
 
@@ -691,10 +697,9 @@ it("lets the store manager take over a service chat and return it to its origina
   expect(mockCommand).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() =>
-    expect(mockCommand).toHaveBeenCalledWith({
-      kind: "assign",
-      assignment: expect.objectContaining({ assigneeId: "manager-1" }),
-    }),
+    expect(mockCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeId: "manager-1" }),
+    ),
   );
   mockUseDetail.mockReturnValue({
     data: {
@@ -715,13 +720,12 @@ it("lets the store manager take over a service chat and return it to its origina
   await userEvent.click(screen.getByRole("radio", { name: employee.name }));
   await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() =>
-    expect(mockCommand).toHaveBeenLastCalledWith({
-      kind: "assign",
-      assignment: expect.objectContaining({
+    expect(mockCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({
         assigneeId: employee.id,
         expectedRevision: 8,
       }),
-    }),
+    ),
   );
   mockUseDetail.mockReturnValue({
     data: {

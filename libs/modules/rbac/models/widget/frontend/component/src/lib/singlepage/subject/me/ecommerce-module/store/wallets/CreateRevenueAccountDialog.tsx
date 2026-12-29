@@ -1,4 +1,5 @@
 "use client";
+import { formatCurrencyLabel } from "@sps/shared-frontend-client-utils";
 
 import type { IWalletOverview } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn/button";
@@ -71,25 +72,25 @@ export function CreateRevenueAccountDialog({
           title={title}
           description={
             ru
-              ? "Магазин будет получать выручку на новый счёт в выбранной валюте."
-              : "The store will receive sales revenue in the selected currency in this account."
+              ? "Платежи покупателей в выбранной валюте будут поступать на этот счёт."
+              : "Customer payments in the selected currency will go to this account."
           }
         />
         {currencies.length ? (
           <form className="grid gap-4" onSubmit={submit}>
             <label className={settingsFormStyles.label}>
-              {ru ? "Валюта выручки" : "Revenue currency"}
+              {ru ? "Валюта платежей" : "Payment currency"}
               <Select
                 ui="shadcn"
-                aria-label={ru ? "Валюта выручки" : "Revenue currency"}
+                aria-label={ru ? "Валюта платежей" : "Payment currency"}
                 placeholder={ru ? "Выберите валюту" : "Select a currency"}
                 value={currency?.id ?? ""}
                 onValueChange={setCurrencyId}
                 contentClassName="z-[80]"
                 className={settingsFormStyles.field}
                 disabled={pending}
-                options={currencies.map(({ id, code }) => ({
-                  label: code,
+                options={currencies.map(({ id, code, title }) => ({
+                  label: formatCurrencyLabel(code, title),
                   value: id,
                 }))}
               />

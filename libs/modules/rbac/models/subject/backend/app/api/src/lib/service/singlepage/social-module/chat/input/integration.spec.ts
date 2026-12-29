@@ -22,6 +22,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { criteria } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
+import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { Table as Action } from "@sps/social/models/action/backend/repository/database";
 
 async function createStorefront(
@@ -177,9 +178,9 @@ it.each(["execution", "attempt"])(
           assert(product);
           const buyer = await subject.create({ data: {} });
           customerId = buyer.id;
-          const conversation = await subject.storefront.execute(
+          const conversation = await subject.storefront.openConsultation(
             buyer.id,
-            { operation: "open-consultation", operationKey: randomUUID() },
+            { operationKey: randomUUID() },
             { channel: "web", storeId: store.id },
           );
           const thread = conversation.view;
@@ -209,12 +210,7 @@ it.each(["execution", "attempt"])(
           });
           const options = { channel: "web" as const, storeId: store.id };
           const selected = () => subject.storefront.selected(buyer.id, options);
-          const exit = () =>
-            subject.storefront.execute(
-              buyer.id,
-              { operation: "exit" },
-              options,
-            );
+          const exit = () => subject.storefront.exit(buyer.id, options);
           const assertSingleOrder = async () => {
             const orders =
               await subject.module.subjectsToEcommerceModuleOrders.find(
@@ -233,10 +229,9 @@ it.each(["execution", "attempt"])(
             ]);
           };
           const click = () =>
-            subject.storefront.execute(
+            subject.storefront.orderRecommendation(
               buyer.id,
               {
-                operation: "order-recommendation",
                 productId: product.productId,
                 messageId: message.id,
               },
@@ -522,7 +517,7 @@ it("opens a task from an ordinary chat using the current consultation and its au
         };
         const send = () => subject.customerWork.messageFromThread(input);
         const current = () =>
-          social.chatsToCrmModuleTasks.forThread(thread.id, chat.id);
+          social.threadsToCrmModuleTasks.forThread(thread.id, chat.id);
         await social.profilesToChats.create({
           data: { chatId: chat.id, profileId: profile.id },
         });
@@ -553,13 +548,25 @@ it("opens a task from an ordinary chat using the current consultation and its au
         ).resolves.toMatchObject({ description: input.text });
         await expect(send()).resolves.toMatchObject({ id: saved.id });
         await expect(
-          social.chatsToCrmModuleTasks.channels({ chatId: chat.id }),
+          social.threadsToCrmModuleTasks.channels({ chatId: chat.id }),
         ).resolves.toMatchObject([{ crmModuleTaskId: scope.taskId }]);
         await expect(
           social.message.find(
             criteria({ sourceSystemId: input.sourceSystemId }),
           ),
         ).resolves.toHaveLength(1);
+        await tx
+          .update(Task)
+          .set({ deletedAt: new Date() })
+          .where(eq(Task.id, scope.taskId));
+        await expect(
+          social.threadsToCrmModuleTasks.channels({ chatId: chat.id }),
+        ).resolves.toEqual([]);
+        // An archived consultation still owns its thread. Treating it as ordinary
+        // would expose the public chat path for work attachments.
+        await expect(current()).resolves.toMatchObject({
+          crmModuleTaskId: scope.taskId,
+        });
         throw rollback;
       }),
     );

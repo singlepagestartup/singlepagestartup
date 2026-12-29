@@ -22,7 +22,6 @@ import type {
 import type { IModel as ISocialModuleMessage } from "@sps/social/models/message/sdk/model";
 import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
 import {
-  AI_EXECUTION_ACTION_VARIANT,
   readCustomerWorkRatePrompt,
   attachedProductSchema,
   readStorefrontDialogButtons,
@@ -211,7 +210,7 @@ const MemoizedActionRow = memo(function MemoizedActionRow(
             <TypingIndicator language={props.language} name={profile.slug} />
           );
         }
-        if (props.action.variant === AI_EXECUTION_ACTION_VARIANT) {
+        if (props.action.variant === "ai-execution") {
           return (
             <AiExecutionActionRow
               action={props.action}

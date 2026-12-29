@@ -20,4 +20,5 @@ export const fields = {
     .uuid("child_line_id")
     .notNull()
     .references(() => OrderLine.id, { onDelete: "cascade" }),
+  deletedAt: pg.timestamp("deleted_at", { withTimezone: true, precision: 3 }),
 };

@@ -8,6 +8,13 @@
       "when": 1747951274274,
       "tag": "0000_ambitious_ares",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798151256048,
+      "tag": "0001_sudden_wild_pack",
+      "breakpoints": true
     }
   ]
 }

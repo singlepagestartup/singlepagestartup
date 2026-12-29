@@ -71,18 +71,19 @@ it.each([50_000, 50_001, 10_025])(
     const line = Object.freeze(
       selectedLine({
         offerId: "deposit",
+        productId: "top-up",
         quantity,
         parentLineId: null,
       }),
     );
     const service = new Service({
       findSelection: jest.fn().mockResolvedValue([line]),
-      offers: {
-        find: jest
-          .fn()
-          .mockResolvedValue([
-            { id: "deposit", settings: { walletDeposit: true } },
-          ]),
+      module: {
+        product: {
+          find: jest
+            .fn()
+            .mockResolvedValue([{ id: "top-up", kind: "deposit" }]),
+        },
       },
     } as any);
     expect(await service.execute({ id: "order" })).toBe(1);
@@ -92,9 +93,19 @@ it.each([50_000, 50_001, 10_025])(
 
 it("counts each deposit separately from ordinary units in a mixed cart", async () => {
   const lines = [
-    selectedLine({ id: "deposit-a", offerId: "deposit", quantity: 50_000 }),
+    selectedLine({
+      id: "deposit-a",
+      offerId: "deposit",
+      productId: "top-up",
+      quantity: 50_000,
+    }),
     selectedLine({ id: "main", offerId: "ordinary", quantity: 2 }),
-    selectedLine({ id: "deposit-b", offerId: "deposit", quantity: 10_025 }),
+    selectedLine({
+      id: "deposit-b",
+      offerId: "deposit",
+      productId: "top-up",
+      quantity: 10_025,
+    }),
     selectedLine({
       id: "delivery",
       offerId: "delivery",
@@ -104,18 +115,17 @@ it("counts each deposit separately from ordinary units in a mixed cart", async (
     selectedLine({ id: "legacy", offerId: null, quantity: 3 }),
   ];
   const find = jest.fn().mockResolvedValue([
-    { id: "ordinary", settings: {} },
-    { id: "deposit", settings: { walletDeposit: true } },
+    { id: "product", kind: "physical" },
+    { id: "top-up", kind: "deposit" },
   ]);
   const service = new Service({
     findSelection: jest.fn().mockResolvedValue(lines),
-    offers: { find },
+    module: { product: { find } },
   } as any);
   expect(await service.execute({ id: "order" })).toBe(7);
 });
 
-it("skips the offer lookup for single units, older lines and attached services", async () => {
-  const offers = { find: jest.fn() };
+it("counts single units, older lines and attached services", async () => {
   const service = new Service({
     findSelection: jest.fn().mockResolvedValue([
       selectedLine({ id: "main", offerId: "single", quantity: 1 }),
@@ -127,8 +137,6 @@ it("skips the offer lookup for single units, older lines and attached services",
         parentLineId: "main",
       }),
     ]),
-    offers,
   } as any);
   expect(await service.execute({ id: "order" })).toBe(5);
-  expect(offers.find).not.toHaveBeenCalled();
 });

@@ -36,13 +36,16 @@ export async function warmHost(env, request = fetch, wait = sleep) {
   const host = env.HOST_SERVICE_URL || "http://host:3000";
   const health = new URL("/api/rbac/subjects/authentication/me", api);
   const target = new URL("/api/agent/agents/host-module-page-cache", api);
-  for (let attempt = 0; attempt < 60; attempt++) {
+  // The replacement API can spend an hour applying and seeding repositories.
+  // Only this background job polls. Host serves requests throughout startup.
+  for (let attempt = 0; attempt < 390; attempt++) {
     if (
       (await ready(request, "http://127.0.0.1:3000/robots.txt", deployment)) &&
       (await ready(request, new URL("/robots.txt", host), deployment)) &&
       (await ready(request, health, deployment))
     ) {
-      // A lost response does not imply the Agent stopped. Never replay a POST.
+      // A lost response does not imply the Agent stopped. Never replay an
+      // ambiguous POST.
       // Agent sends headers only after the crawl. The default HTTP client
       // would close the connection after five minutes despite the longer signal.
       const dispatcher = new Agent({
@@ -58,6 +61,14 @@ export async function warmHost(env, request = fetch, wait = sleep) {
           dispatcher,
           signal,
         });
+        // A scheduled visit can own the agent during a rollout. Only retry
+        // when the API confirms that this deployment's crawl never started.
+        if (response.status === 409) {
+          const result = await response.json().catch(() => undefined);
+          if (result?.data?.stopped !== "running") return "agent-http-409";
+          await wait(10000);
+          continue;
+        }
         if (!response.ok) {
           await response.body?.cancel();
           return `agent-http-${response.status}`;

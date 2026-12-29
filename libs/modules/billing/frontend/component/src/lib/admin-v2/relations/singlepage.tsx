@@ -15,7 +15,6 @@ import { Component as TransactionForm } from "@sps/billing/models/transaction/fr
 import { Component as TransactionsToCurrencies } from "@sps/billing/relations/transactions-to-currencies/frontend/component";
 import { Component as TransactionsToTransactions } from "@sps/billing/relations/transactions-to-transactions/frontend/component";
 import { Component as TransactionsToWallets } from "@sps/billing/relations/transactions-to-wallets/frontend/component";
-import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
 import { Component as WalletForm } from "@sps/billing/models/wallet/frontend/component";
 import { Component as WalletsToCurrencies } from "@sps/billing/relations/wallets-to-currencies/frontend/component";
 import { Component as WidgetForm } from "@sps/billing/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
@@ -59,7 +58,6 @@ export const relationBindings = {
     renderForm: relationForm(TransactionsToWallets),
     ...relationOptions["transactions-to-wallets"],
   }),
-  wallet: relationTable(Wallet, relationOptions["wallet"]),
   "wallets-to-currencies": relationTable(WalletsToCurrencies, {
     renderForm: relationForm(WalletsToCurrencies),
     ...relationOptions["wallets-to-currencies"],

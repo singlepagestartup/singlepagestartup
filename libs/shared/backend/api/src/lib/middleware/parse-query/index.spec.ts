@@ -32,7 +32,7 @@ it("preserves nested SDK filters, sorting, population and pagination", async () 
         { column: "title", method: "eq", value: "Москва + café & x=y [draft]" },
         { column: "id", method: "inArray", value: ["first", "second"] },
         {
-          column: "allowedCurrencyIds",
+          column: "tagIds",
           method: "arrayContains",
           value: ["00000000-0000-4000-8000-000000000448"],
         },

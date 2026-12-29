@@ -37,8 +37,12 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     ecommerceModuleOrderList: (input: unknown) => mockRead(input),
     ecommerceModuleOrderSupport: () => mockSupport(),
-    walletRead: () => ({ data: [], isPending: false }),
-    walletAccounts: () => ({ data: undefined, isPending: false }),
+    ecommerceModuleStoreFindByIdOrderFindByIdPaymentFind: () => ({ data: [] }),
+    ecommerceModuleOrderFindByIdPaymentFind: () => ({
+      data: [],
+      isPending: false,
+    }),
+    billingModuleWalletFind: () => ({ data: undefined, isPending: false }),
   },
 }));
 jest.mock("@sps/shared-ui-shadcn", () => ({

@@ -32,7 +32,10 @@ const record = {
   state: "posted",
 };
 
+const defaults = queryClient.getDefaultOptions();
+
 afterEach(() => {
+  queryClient.setDefaultOptions(defaults);
   cleanup();
   queryClient.clear();
   jest.restoreAllMocks();
@@ -134,3 +137,60 @@ it("reads the selected receipt and denomination through the public SDK when open
     `/api/billing/currencies/${currencyId}`,
   ]);
 });
+
+it.each(["/api/billing/transactions-to-currencies", "/api/billing/currencies"])(
+  "keeps the transaction visible when %s fails and retries only the missing currency data",
+  async (unavailable) => {
+    const currencyId = "00000000-0000-4000-8000-000000000002";
+    const rows: Record<string, unknown[]> = {
+      [route]: [record],
+      "/api/billing/transactions-to-currencies": [
+        {
+          id: "denomination",
+          transactionId: id,
+          currencyId,
+          variant: "denomination",
+        },
+      ],
+      "/api/billing/currencies": [{ id: currencyId, slug: "usd" }],
+    };
+    let failed = true;
+    const requests: string[] = [];
+    jest.spyOn(globalThis, "fetch").mockImplementation(async (request) => {
+      const path = new URL(String(request)).pathname;
+      requests.push(path);
+      const denied = failed && path === unavailable;
+      return new Response(
+        JSON.stringify(
+          denied ? { error: "Unavailable" } : { data: rows[path] ?? [] },
+        ),
+        {
+          status: denied ? 403 : 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    });
+    queryClient.setDefaultOptions({
+      queries: { ...defaults.queries, retry: false },
+    });
+    render(
+      <Transaction variant="admin-v2-table" isServer={false} language="en" />,
+    );
+    await screen.findByText(record.purpose);
+    const retry = await screen.findByRole("button", {
+      name: /retry|try again/i,
+    });
+    expect(screen.getByText(record.purpose)).toBeTruthy();
+    expect(screen.getByText(/Currency unavailable/)).toBeTruthy();
+    expect(screen.queryByText(/USD/)).toBeNull();
+    const before = requests.length;
+    failed = false;
+    fireEvent.click(retry);
+    await screen.findByText(/USD/);
+    const retried = requests.slice(before);
+    expect(retried).toContain(unavailable);
+    expect(retried).not.toContain(route);
+    if (unavailable === "/api/billing/currencies")
+      expect(retried).not.toContain("/api/billing/transactions-to-currencies");
+  },
+);

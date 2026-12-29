@@ -202,11 +202,12 @@ export class Service {
     requireSameThread?: boolean;
   }): Promise<ISocialModuleMessage | undefined> {
     if (props.requireSameThread) {
-      const placement = await this.service.repository.telegramMessageBySource(
-        props.socialModuleChatId,
-        props.socialModuleThreadId,
-        props.sourceSystemId,
-      );
+      const placement =
+        await this.service.chatHistoryRead.telegramMessageBySource(
+          props.socialModuleChatId,
+          props.socialModuleThreadId,
+          props.sourceSystemId,
+        );
       if (!placement) {
         return;
       }

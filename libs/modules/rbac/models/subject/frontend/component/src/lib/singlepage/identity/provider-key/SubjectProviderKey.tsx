@@ -3,10 +3,10 @@
 import { type FormEvent, useRef, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
-  connectionCommand,
+  providerConnectBody,
+  providerRotateBody,
   type IProviderConnection,
   type IProviderType,
-  type IConnectionCommand,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { Button, Input } from "@sps/shared-ui-shadcn";
 import { ModelFields, readModels } from "./ModelFields";
@@ -146,21 +146,17 @@ export function SubjectProviderKey({
   const [confirmingVersion, setConfirmingVersion] = useState<string>();
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
-  const target = { ...(storeId && { storeId }), subjectId };
-  async function change(command: IConnectionCommand) {
+  const target = { id: actorId, agentSubjectId: subjectId };
+  async function save(request: () => Promise<unknown>, feedback: string) {
     if (submitting.current) return;
     submitting.current = true;
     setPending(true);
     setFeedback("");
     setError("");
     try {
-      await api.changeProviderConnection({
-        id: actorId,
-        storeId,
-        data: command,
-      });
+      await request();
       setConfirmingVersion(undefined);
-      setFeedback(command.operation === "revoke" ? t.revoked : t.saved);
+      setFeedback(feedback);
     } catch (reason) {
       const status = (reason as { status?: number } | null)?.status;
       setError(
@@ -176,28 +172,58 @@ export function SubjectProviderKey({
     setFeedback("");
     const secret = form.get("secret");
     const models = form.has("editModels") ? { models: readModels(form) } : {};
-    const parsed = connectionCommand.safeParse(
-      connection
-        ? {
-            ...target,
-            ...models,
-            operation: "rotate",
-            connectionId: connection.id,
-            expectedVersion: connection.version,
-            secret,
-          }
-        : {
-            ...target,
-            ...models,
-            operation: "connect",
-            label: form.get("label"),
-            externalAccount: form.get("externalAccount"),
-            provider,
-            secret,
-          },
+    if (connection) {
+      const parsed = providerRotateBody.safeParse({
+        ...models,
+        secret,
+        expectedVersion: connection.version,
+      });
+      if (!parsed.success) return setError(t.invalid);
+      const input = {
+        ...target,
+        connectionId: connection.id,
+        data: parsed.data,
+      };
+      void save(
+        () =>
+          storeId
+            ? api.rotateStoreProvider({ ...input, storeId })
+            : api.rotateAdminProvider(input),
+        t.saved,
+      );
+      return;
+    }
+    const parsed = providerConnectBody.safeParse({
+      ...models,
+      secret,
+      label: form.get("label"),
+      externalAccount: form.get("externalAccount"),
+      provider,
+    });
+    if (!parsed.success) return setError(t.invalid);
+    const input = { ...target, data: parsed.data };
+    void save(
+      () =>
+        storeId
+          ? api.connectStoreProvider({ ...input, storeId })
+          : api.connectAdminProvider(input),
+      t.saved,
     );
-    if (parsed.success) void change(parsed.data);
-    else setError(t.invalid);
+  }
+  function revoke() {
+    if (!connection || confirmingVersion !== connection.version) return;
+    const input = {
+      ...target,
+      connectionId: connection.id,
+      expectedVersion: connection.version,
+    };
+    void save(
+      () =>
+        storeId
+          ? api.revokeStoreProvider({ ...input, storeId })
+          : api.revokeAdminProvider(input),
+      t.revoked,
+    );
   }
   return (
     <section
@@ -254,14 +280,7 @@ export function SubjectProviderKey({
                     type="button"
                     variant="destructive"
                     disabled={pending}
-                    onClick={() =>
-                      void change({
-                        ...target,
-                        operation: "revoke",
-                        connectionId: connection.id,
-                        expectedVersion: connection.version,
-                      })
-                    }
+                    onClick={revoke}
                   >
                     {t.confirm}
                   </Button>

@@ -33,6 +33,7 @@ interface IConstructorProps {
     "fulfillPaidOrderInTransaction" | "dispatchPaidEffects"
   >;
   service: SubjectServiceDependencies<
+    | "findById"
     | "ecommerceModuleOrderStripePayment"
     | "ecommerceModuleOrderAssertAccess"
     | "ecommerceModuleOrderRepeat"
@@ -645,7 +646,7 @@ export class Service {
               this.cancelUnpaidSuccessor(current, intentIds, locallyRenewed);
             const canceled =
               locallyRenewed && intentIds.length
-                ? await order.paymentIntent.repository.withPaymentIntentLocks(
+                ? await order.paymentIntent.withPaymentIntentLocks(
                     intentIds,
                     cancel,
                   )

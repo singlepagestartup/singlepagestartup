@@ -49,7 +49,10 @@ jest.mock("@sps/shared-backend-database-config", () => ({
 }));
 import { createConsistencyRuntime, consistencyAuth } from "./consistency";
 import { consistencyContext } from "../repository/database/context";
-import { registerRecordRoute } from "../repository/database/record-access";
+import {
+  approveGuestMetadata,
+  registerRecordRoute,
+} from "../repository/database/record-access";
 
 const queryTag = "sps:q:" + "a".repeat(64);
 interface IAuthorizationEnv {
@@ -108,6 +111,59 @@ it("tracks a tagged record denial for Next without disclosing a ref or caching i
   expect(register).toHaveBeenCalledTimes(3);
 });
 
+it("omits a private diagnostic read from consistency registration even when the caller supplies a query tag", async () => {
+  const register = jest.fn();
+  const runtime = createConsistencyRuntime({
+    store: { register } as any,
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono();
+  const path = "/api/rbac/subjects/diagnostics/events";
+  app.use(
+    runtime.middleware({
+      excludedRoutes: [
+        {
+          regexPath: /^\/api\/rbac\/subjects\/diagnostics\/events$/,
+          methods: ["GET"],
+        },
+      ],
+    }),
+  );
+  app.get(path, (c) => {
+    expect(consistencyContext.getStore()).toBeUndefined();
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ data: [] });
+  });
+  const result = await app.request(path, {
+    headers: { Authorization: "Bearer synthetic", "X-SPS-Query-Tag": queryTag },
+  });
+  expect(result.status).toBe(200);
+  expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(result.headers.has("X-SPS-Consistency")).toBe(false);
+  expect(register).not.toHaveBeenCalled();
+});
+
+it("keeps authenticated reads private when dependency tracking is incomplete", async () => {
+  const register = jest.fn();
+  const runtime = createConsistencyRuntime({
+    store: { register } as any,
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono<IAuthorizationEnv>();
+  app.use(runtime.middleware());
+  app.get("/api/test/private", (c) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, false);
+    consistencyContext.getStore()!.complete = false;
+    return c.json({ data: [] });
+  });
+  const response = await app.request("/api/test/private", {
+    headers: { Authorization: "Bearer synthetic" },
+  });
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(response.headers.has("X-SPS-Consistency")).toBe(false);
+  expect(register).not.toHaveBeenCalled();
+});
+
 it("allows only registered anonymous metadata to be reused by Next", async () => {
   const register = jest.fn(async () => ({ ref: "list" }));
   const runtime = createConsistencyRuntime({
@@ -121,7 +177,7 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
     const read = consistencyContext.getStore()!;
     read.dependencies.set("list|fk|lookup", "0");
     c.set(RBAC_PUBLIC_CONTEXT_KEY, !c.req.query("not-authorized"));
-    read.publicMetadata = !c.req.query("hidden");
+    if (!c.req.query("hidden")) approveGuestMetadata(c);
     if (c.req.query("session")) c.header("Set-Cookie", "locale=en");
     c.header("Cache-Control", "private, no-store");
     return c.json({ metadataOnly: true, data: [] });
@@ -133,6 +189,11 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
   const guest = await get();
   expect(guest.headers.get("X-SPS-Public-Cache")).toBe("1");
   expect(guest.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(
+    (await get("", { "Cache-Control": "no-store" })).headers.has(
+      "X-SPS-Public-Cache",
+    ),
+  ).toBe(false);
   for (const header of ["Authorization", "Cookie", "X-RBAC-SECRET-KEY"]) {
     const response = await get("", { [header]: "test" });
     expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
@@ -149,7 +210,7 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
   register.mockRejectedValueOnce(new Error("offline"));
   const failure = await get();
   expect(failure.headers.has("X-SPS-Public-Cache")).toBe(false);
-  expect(failure.headers.get("Cache-Control")).toBe("no-store");
+  expect(failure.headers.get("Cache-Control")).toBe("private, no-store");
 });
 
 it("keeps personalized responses and session creation out of public caches after public authorization", async () => {
@@ -541,7 +602,10 @@ it.each(["Authorization", "Cookie", "X-RBAC-SECRET-KEY"])(
     await request("actor-a");
     expect((await request("actor-a")).headers.get("X-SPS-Cache")).toBe("hit");
     const other = await request("actor-b");
-    expect((await other.json()).data.owner).toBe(credential("actor-b"));
+    expect(await other.json()).toHaveProperty(
+      "data.owner",
+      credential("actor-b"),
+    );
     const anonymous = await app.request("/api/fixture");
     expect(anonymous.status).toBe(403);
     expect(await anonymous.json()).toEqual({ error: "Forbidden" });
@@ -878,7 +942,8 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
   expect((await request()).status).toBe(200);
   expect((await request()).headers.get("X-SPS-Cache")).toBe("hit");
   expect(reads).toBe(1);
-  expect((await (await request("actor-b")).json()).data.owner).toBe("actor-b");
+  const other = await request("actor-b");
+  expect(await other.json()).toHaveProperty("data.owner", "actor-b");
   expect(reads).toBe(2);
   denied = true;
   expect((await request()).status).toBe(403);
@@ -893,7 +958,7 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
   release();
   await stale;
   const reconciled = await request();
-  expect((await reconciled.json()).data.version).toBe("1");
+  expect(await reconciled.json()).toHaveProperty("data.version", "1");
   expect(reconciled.headers.get("X-SPS-Cache")).not.toBe("hit");
 });
 

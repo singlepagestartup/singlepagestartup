@@ -30,6 +30,3 @@ export const variants = [
   "content-showcase",
   "content-steps",
 ] as const;
-
-export const protectedTextWidgetVariant =
-  "content-protected-rich" satisfies (typeof variants)[number];
