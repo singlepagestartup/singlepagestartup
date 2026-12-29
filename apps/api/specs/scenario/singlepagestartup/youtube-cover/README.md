@@ -4,7 +4,7 @@
 
 ## Проверить существующий заказ
 
-Нужны Node.js 24, Bun, установленный Chrome, Host на порту 3000 и API на порту 4000. Из корня репозитория один раз установите Playwright в каталог локальных артефактов.
+Нужны Node.js 26, Bun, установленный Chrome, Host на порту 3000 и API на порту 4000. Из корня репозитория один раз установите Playwright в каталог локальных артефактов.
 
 ```sh
 npm install --prefix .artifacts/cover-browser --ignore-scripts --no-save playwright@1.58.2

@@ -608,7 +608,7 @@ If no specific pattern is matched, the error will be classified as a generic Int
 
 ### Prerequisites
 
-- Node.js 24.15 or later in the 24.x line, with npm 11 or 12
+- Node.js 26.15.1 or later in the 26.x line, with npm 11 or 12
 - Bun 1.5.0
 - Docker with the Compose plugin and support for `docker compose up --wait`
 - Bash for the installation scripts

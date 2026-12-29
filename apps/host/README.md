@@ -2,13 +2,19 @@
 
 ## Runtime versions and bundlers
 
-Install from the repository root with `npm ci`. Next.js 16.4.3 and React/React
+Install from the repository root with `npm ci`. Next.js 16.5.3 and React/React
 DOM 19.3.1 use stable React types; the former `types-react@rc` overrides are
 removed. The root manifest and lockfile own installation. Nx regenerates the
 Host deployment manifest during its production build.
 
+Run `npm run host:typecheck` for the native TypeScript 7 compiler (`tsc`).
+The root package installs it under the npm alias `@typescript/native`.
+Jest (`ts-jest`), Nx and Next.js load the TypeScript 6 compiler API through
+`require("typescript")`. Use `npx tsc6` for its CLI. The Host type check writes a
+separate incremental cache so the two compilers can run independently.
+
 `npm run host:dev` uses Turbopack. `npm run host:build` keeps Webpack through the
-Host target's explicit `webpack: true` option, supported by Nx 22.7.12.
+Host target's explicit `webpack: true` option, supported by Nx 24.2.1.
 `npm run host:start` serves the production build. Keep cold dev compilation and
 production builds sequential on machines with limited RAM; see
 [runtime memory guidance](../../tools/runtime/README.md#local-host-memory-budget).

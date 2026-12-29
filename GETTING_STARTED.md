@@ -32,7 +32,7 @@ you want all three, because together they are the point.
 
 ## Install and run
 
-Use Node.js 24.15 or later in the 24.x line, npm 11 or 12, Bun 1.5.0,
+Use Node.js 26.15.1 or later in the 26.x line, npm 11 or 12, Bun 1.5.0,
 Docker and the Compose plugin with support for `docker compose up --wait`.
 From the repository root, run
 

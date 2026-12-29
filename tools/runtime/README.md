@@ -44,7 +44,7 @@ Turbopack.
 targets. The launcher disables experimental Node WebStorage during SSR and
 preserves inherited NODE_OPTIONS, including the production heap limit.
 Browser storage remains available in the browser. Wallet SDKs otherwise detect
-Node 24 localStorage and can reject startup with getItem is not a function.
+Node 26 localStorage and can reject startup with getItem is not a function.
 
 The launcher sets `NEXT_TELEMETRY_DISABLED=1` before the Next.js CLI starts.
 Direct Host commands pick up the same setting from `apps/host/.env.development`

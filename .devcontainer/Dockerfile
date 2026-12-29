@@ -1,7 +1,7 @@
 FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04
 
-# Установка Node.js 24
-RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
+# Установка Node.js 26
+RUN curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
     apt-get install -y nodejs
 
 # Установка дополнительных пакетов
