@@ -84,9 +84,9 @@ for text whose language is unspecified. An explicit `""` marks an image as
 decorative for that entry and stops fallback. `null`, an empty object, or a
 missing key leave the corresponding text unspecified.
 
-Existing database text and plain strings submitted through the API or loaded
-from older snapshots are stored under `und`. A metadata update that omits `alt`
-keeps the existing values.
+The API and seed importer store plain strings under `und`. When a previous
+import left a string in the database, the API returns it under `und` without
+rewriting the record. A metadata update that omits `alt` keeps the existing values.
 
 In legacy Admin, the SEO block follows the file fields and precedes relations.
 Admin V2 puts the same fields in the SEO tab between Details and Relations.

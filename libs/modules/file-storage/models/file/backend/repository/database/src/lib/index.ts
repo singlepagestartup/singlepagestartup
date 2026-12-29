@@ -6,14 +6,14 @@ import { z } from "zod";
 import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 
 const localizedTextSchema = z.record(z.string(), z.string());
+// Files imported before seed validation can still contain a JSON string.
+const alternativeTextSchema = z.union([
+  localizedTextSchema,
+  z.string().transform((text) => ({ [undeterminedLanguageCode]: text })),
+]);
 
 export const insertSchema = createInsertSchema(Table, {
-  alt: z
-    .union([
-      localizedTextSchema,
-      z.string().transform((text) => ({ [undeterminedLanguageCode]: text })),
-    ])
-    .nullish(),
+  alt: alternativeTextSchema.nullish(),
   title: localizedTextSchema.nullish(),
   file: z.custom<File>((v) => v instanceof File).or(z.string()),
 }).omit({ deletedAt: true, privateDigest: true, legacyOriginId: true });
@@ -21,7 +21,7 @@ export const selectSchema = createSelectSchema(Table, {
   file: z
     .string()
     .transform((value) => (value.startsWith("private:") ? "" : value)),
-  alt: localizedTextSchema.nullable(),
+  alt: alternativeTextSchema.nullable(),
   title: localizedTextSchema.nullable(),
 })
   .omit({

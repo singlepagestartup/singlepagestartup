@@ -179,7 +179,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
         slug: data.slug,
       });
     }
-    return data;
+    if (!Object.hasOwn(data, "alt")) return data;
+    return { ...data, alt: this.insertSchema.shape.alt.parse(data.alt) };
   }
 
   withFileLock<T>(

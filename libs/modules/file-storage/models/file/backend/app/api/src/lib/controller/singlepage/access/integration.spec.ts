@@ -174,6 +174,37 @@ async function withSvg(
   }
 }
 
+it("serves localized alternative text to a guest for both newly seeded and previously imported images", async () => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), "sps-file-seed-"));
+  try {
+    await withFiles(async ({ guest, repository, read }) => {
+      const current = fileRecord();
+      const previous = fileRecord();
+      const alt = "Service cover";
+      await repository.db
+        .insert(Table)
+        .values({ ...previous, alt: sql`to_jsonb(${alt}::text)` });
+      await fs.writeFile(
+        path.join(directory, current.id + ".json"),
+        JSON.stringify({ ...current, alt }),
+      );
+      const config = new Configuration();
+      config.repository.dump.directory = directory;
+      const importer = new Repository(config);
+      const { seeds } = await importer.seed();
+      expect(seeds[0].new.alt).toEqual({ und: alt });
+      for (const { id } of [current, previous]) {
+        guest.add(id);
+        const response = await read("/" + id, "GET", false);
+        expect(response.status).toBe(200);
+        expect((await response.json()).data.alt).toEqual({ und: alt });
+      }
+    });
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
 it.each(["protected", "publication-protected", "default"])(
   "returns presentation metadata only for a granted %s upload",
   async (variant) => {
