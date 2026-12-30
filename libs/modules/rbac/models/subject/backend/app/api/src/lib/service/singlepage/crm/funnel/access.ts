@@ -10,7 +10,7 @@ export class Service {
       actorId,
       [storeId],
     );
-    await this.subject.storeAccess.access(actorId, storeId);
+    await this.subject.storeAccess.assertOwner(actorId, storeId);
   }
 
   validateFunnelStages(
