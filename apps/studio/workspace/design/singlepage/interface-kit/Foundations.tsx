@@ -26,7 +26,7 @@ const icons: { name: IconName; label: string }[] = [
 ];
 const iconGrid = "grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6";
 const darkSurface =
-  "rounded-2xl bg-[var(--workspace-brand-background)] p-5 text-[var(--workspace-brand-foreground)] sm:p-6 [--workspace-brand-background:#18232A] [--workspace-brand-surface:#24323B] [--workspace-brand-foreground:#FFFFFF] [--workspace-brand-muted:#C4CDD3] [--workspace-brand-line:#44525C] [--workspace-brand-focus:#FFFFFF]";
+  "rounded-2xl bg-[var(--workspace-brand-background)] p-5 text-[var(--workspace-brand-foreground)] sm:p-6 [--workspace-brand-background:#18232A] [--workspace-brand-surface:#24323B] [--workspace-brand-foreground:#FFFFFF] [--workspace-brand-muted:#C4CDD3] [--workspace-brand-line:#44525C] [--workspace-brand-focus:var(--workspace-brand-focus-inverse)]";
 
 export default function Foundations() {
   const nameId = useId();
@@ -130,7 +130,7 @@ export default function Foundations() {
       <Specimen
         id="dark-pair"
         title="Тёмная пара"
-        description="На графите те же управление, интервалы и состояния. Лаймовые действия сохраняют графитовый текст."
+        description="На графитовом фоне поле в фокусе выделено лаймовой границей. На лаймовой кнопке текст остаётся графитовым."
         states={[
           "тёмная поверхность",
           "выделенное поле",

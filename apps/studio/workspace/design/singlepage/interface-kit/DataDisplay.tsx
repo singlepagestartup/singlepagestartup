@@ -113,14 +113,14 @@ const sampleMaterials: IMaterial[] = [
 export function StatusBadge({ status }: { status: MaterialStatus }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${status === "Ready" ? "border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : status === "In review" ? "bg-[var(--workspace-brand-background)] text-[var(--workspace-brand-foreground)] ring-1 ring-inset ring-[var(--workspace-brand-line)]" : `border border-[var(--workspace-brand-line)] ${kit.muted}`}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${status === "Ready" ? "border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : status === "In review" ? kit.review : `border border-[var(--workspace-brand-line)] ${kit.muted}`}`}
     >
       {status === "Ready" ? (
         <span className="grid size-5 place-items-center rounded-full bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)]">
           <Icon name="check" className="h-3.5 w-3.5" />
         </span>
       ) : status === "In review" ? (
-        <Icon name="eye" />
+        <Icon name="eye" size={14} />
       ) : null}
       {materialLabels[status] ?? status}
     </span>
@@ -607,7 +607,7 @@ export function DataDisplaySpecimens() {
       <Specimen
         id="status"
         title="Статус и прогресс"
-        description="Текст называет состояние. Маленькая лаймовая галочка отмечает готовность; проверка и ожидание — графит и холодный серый. Прогресс показывает известный объём или явно неопределённую задачу."
+        description="Черновик отмечен серым, проверка — янтарным, готовность — лаймовой галочкой. Подпись объясняет каждое состояние."
         states={[
           "draft",
           "на проверке",
@@ -618,7 +618,7 @@ export function DataDisplaySpecimens() {
           "complete",
         ]}
         usage="Не полагайтесь только на цвет. Кнопка проверки продвигает локальный пример из пяти элементов. При неизвестном объёме остатка используйте неопределённую полосу."
-        recipe="inline-flex rounded-full px-2.5 py-1 text-xs font-medium; review: bg-[var(--workspace-brand-background)] ring-1 ring-inset ring-[var(--workspace-brand-line)]; ready indicator: size-5 with a centred 14px Phosphor check, rounded-full bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)]"
+        recipe={`Статус · inline-flex rounded-full px-2.5 py-1 text-xs font-medium\nНа проверке · ${kit.review}\nГотово · size-5 rounded-full bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)]`}
       >
         <div className="flex flex-wrap gap-2">
           {(["Draft", "In review", "Ready", "Archived"] as const).map(

@@ -268,7 +268,11 @@ export const kit = {
   textAction,
   summary: `w-fit cursor-pointer rounded-sm text-sm font-medium text-[var(--workspace-brand-muted)] underline-offset-4 hover:text-[var(--workspace-brand-foreground)] hover:underline active:decoration-2 focus-visible:underline ${focus}`,
   field:
-    "min-h-12 w-full min-w-0 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-4 py-2 text-base text-[var(--workspace-brand-foreground)] outline-none transition motion-reduce:transition-none placeholder:text-[var(--workspace-brand-muted)] focus-visible:border-[var(--workspace-brand-focus)] focus-visible:ring-2 focus-visible:ring-[var(--workspace-brand-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--workspace-brand-surface)] disabled:cursor-not-allowed disabled:bg-[var(--workspace-brand-background)] disabled:text-[var(--workspace-brand-muted)] disabled:opacity-60 [&[readonly]]:bg-[var(--workspace-brand-background)] aria-invalid:border-[var(--workspace-brand-danger)] aria-invalid:focus-visible:ring-[var(--workspace-brand-danger)]",
+    "min-h-12 w-full min-w-0 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-4 py-2 text-base text-[var(--workspace-brand-foreground)] outline-none transition motion-reduce:transition-none placeholder:text-[var(--workspace-brand-muted)] focus-visible:border-[var(--workspace-brand-focus)] focus-visible:ring-[3px] focus-visible:ring-[var(--workspace-brand-focus)]/20 disabled:cursor-not-allowed disabled:bg-[var(--workspace-brand-background)] disabled:text-[var(--workspace-brand-muted)] disabled:opacity-60 [&[readonly]]:bg-[var(--workspace-brand-background)] aria-invalid:border-[var(--workspace-brand-danger)] aria-invalid:focus-visible:border-[var(--workspace-brand-danger)] aria-invalid:focus-visible:ring-[var(--workspace-brand-danger)]/20",
+  radio:
+    "size-5 shrink-0 cursor-pointer appearance-none rounded-full border border-[var(--workspace-brand-muted)] bg-clip-content p-0.5 checked:border-2 checked:border-[var(--workspace-brand-focus)] checked:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed disabled:opacity-50 forced-colors:appearance-auto",
+  review:
+    "bg-[var(--workspace-brand-review-surface)] text-[var(--workspace-brand-review)]",
   checkbox:
     "peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-on-accent)] checked:border-transparent checked:bg-[var(--workspace-brand-accent)] indeterminate:border-transparent indeterminate:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed",
   card: "min-w-0 rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5",
@@ -280,7 +284,7 @@ export const kit = {
 };
 
 export const picker = {
-  trigger: `${kit.field} flex h-12 items-center justify-between gap-3 rounded-lg text-left text-sm font-normal shadow-sm focus-visible:ring-[3px] focus-visible:ring-[var(--workspace-brand-focus)]/20 focus-visible:ring-offset-0 [&>span]:truncate`,
+  trigger: `${kit.field} flex h-12 items-center justify-between gap-3 rounded-lg text-left text-sm font-normal shadow-sm [&>span]:truncate`,
   icon: "pointer-events-none size-4 text-[var(--workspace-brand-muted)]",
   content:
     "z-[60] max-h-[var(--radix-select-content-available-height)] w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] font-[family-name:var(--workspace-brand-font-body)] text-[var(--workspace-brand-foreground)] shadow-md",

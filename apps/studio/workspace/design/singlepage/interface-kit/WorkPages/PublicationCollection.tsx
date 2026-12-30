@@ -173,10 +173,12 @@ export function PublicationCollection() {
                   className={`flex flex-wrap items-center gap-2 text-xs ${kit.muted} ${list ? "@[34rem]/posts:flex-col @[34rem]/posts:items-end" : "mt-auto justify-between"}`}
                 >
                   <span>{article.category}</span>
-                  <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full py-1 ${article.status === "review" ? `px-2 ${kit.review}` : ""}`}
+                  >
                     <span
                       aria-hidden="true"
-                      className={`size-1.5 rounded-full ${article.status === "draft" ? "bg-[var(--workspace-brand-muted)]/45" : "bg-[var(--workspace-brand-muted)]"}`}
+                      className={`size-1.5 rounded-full bg-current ${article.status === "draft" ? "opacity-45" : "opacity-75"}`}
                     />
                     {article.status === "draft" ? "Черновик" : "На проверке"}
                   </span>

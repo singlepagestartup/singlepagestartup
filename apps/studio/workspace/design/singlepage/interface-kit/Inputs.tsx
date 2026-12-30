@@ -30,8 +30,6 @@ const projects: IProjectOption[] = [
   { id: "garden", name: "Общественный сад", category: "Community" },
   { id: "bakery", name: "Пекарня у дома", category: "Retail" },
 ];
-const radio =
-  "h-5 w-5 shrink-0 cursor-pointer accent-[var(--workspace-brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50";
 const switchTrack =
   "relative inline-flex h-6 w-11 shrink-0 rounded-full bg-[var(--workspace-brand-line)] p-0.5 transition motion-reduce:transition-none peer-checked:bg-[var(--workspace-brand-accent)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--workspace-brand-focus)] peer-disabled:opacity-50";
 const sliderRoot =
@@ -162,7 +160,7 @@ function Fields() {
   const id = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState("Coffee roastery");
+  const [name, setName] = useState("Обжарка кофе");
   const [email, setEmail] = useState("hello");
   const [notes, setNotes] = useState("");
   const [password, setPassword] = useState("demo-password");
@@ -213,7 +211,7 @@ function Fields() {
         "сохранено локально",
       ]}
       usage="Required and invalid states are named in text. Errors use aria-describedby and aria-invalid; submitting focuses the first invalid field. Read-only values remain selectable."
-      recipe={`Field: ${kit.field}\nLabel: ${kit.label}\nError: text-sm text-[var(--workspace-brand-danger)]\nRow: flex flex-wrap items-center justify-between gap-3 border-t border-[var(--workspace-brand-line)] py-3`}
+      recipe={`Field: ${kit.field}\nLabel: ${kit.label}\nError: text-sm text-[var(--workspace-brand-danger)]`}
     >
       <form noValidate onSubmit={submit} className="grid gap-5">
         <div className="grid gap-5 md:grid-cols-2">
@@ -316,7 +314,7 @@ function Fields() {
             <input
               id={`${id}-disabled`}
               className={`mt-2 ${kit.field}`}
-              value="Unavailable in this preview"
+              value="Недоступна в примере"
               disabled
               readOnly
             />
@@ -340,7 +338,7 @@ function Fields() {
             aria-describedby={`${id}-notes-help`}
           />
           <p id={`${id}-notes-help`} className={`mt-2 text-xs ${kit.muted}`}>
-            {notes.length} / 500 characters
+            {notes.length} / 500 знаков
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -402,16 +400,6 @@ function Fields() {
           </p>
         </div>
       </div>
-      <dl className="mt-6 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--workspace-brand-line)] py-3">
-          <dt className={kit.muted}>Проект</dt>
-          <dd>{name || "Untitled"}</dd>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--workspace-brand-line)] py-3">
-          <dt className={kit.muted}>Видимость</dt>
-          <dd>Частный просмотр</dd>
-        </div>
-      </dl>
     </Specimen>
   );
 }
@@ -445,7 +433,7 @@ function Choices() {
         "включено",
       ]}
       usage="Флажок использует Phosphor 14px внутри поля 20px. Вся подпись нажимается. Общий флажок показывает частичный выбор, переключатели сообщают checked и реагируют на Space."
-      recipe={`Checkbox: ${kit.checkbox} ${kit.focus}\nRadio: ${radio} ${kit.focus}
+      recipe={`Checkbox: ${kit.checkbox} ${kit.focus}\nRadio: ${kit.radio} ${kit.focus}
 Дорожка переключателя: ${switchTrack}`}
     >
       <div className="grid gap-6 lg:grid-cols-3">
@@ -496,7 +484,7 @@ function Choices() {
                 type="radio"
                 name={`${id}-density`}
                 value="comfortable"
-                className={`${radio} ${kit.focus}`}
+                className={`${kit.radio} ${kit.focus}`}
                 checked={density === "comfortable"}
                 onChange={() => setDensity("comfortable")}
               />
@@ -507,7 +495,7 @@ function Choices() {
                 type="radio"
                 name={`${id}-density`}
                 value="compact"
-                className={`${radio} ${kit.focus}`}
+                className={`${kit.radio} ${kit.focus}`}
                 checked={density === "compact"}
                 onChange={() => setDensity("compact")}
               />
@@ -520,7 +508,7 @@ function Choices() {
                 type="radio"
                 name={`${id}-density`}
                 value="custom"
-                className={`${radio} ${kit.focus}`}
+                className={`${kit.radio} ${kit.focus}`}
                 disabled
               />
               Свой · недоступен

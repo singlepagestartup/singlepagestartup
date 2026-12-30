@@ -135,12 +135,12 @@ export default function Actions() {
                 disabled={loading}
                 aria-busy={loading}
               >
+                Попробовать загрузку
                 {loading ? (
                   <Icon name="gear-six" className="motion-safe:animate-spin" />
                 ) : (
                   <Icon name="arrow-right" />
                 )}
-                Попробовать загрузку
               </Button>
             </div>
             <p className={`mt-3 min-h-5 text-xs ${kit.muted}`} role="status">

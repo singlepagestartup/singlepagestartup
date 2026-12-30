@@ -21,14 +21,14 @@ export function AccountChoice() {
             {accounts.map(({ title, currency }, i) => (
               <label
                 key={currency}
-                className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 px-5 py-4 hover:bg-[var(--workspace-brand-background)] has-[:checked]:bg-[var(--workspace-brand-background)] has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--workspace-brand-focus)]"
+                className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 px-5 py-4 hover:bg-[var(--workspace-brand-background)] has-[:checked]:bg-[var(--workspace-brand-accent)]/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--workspace-brand-focus)]"
               >
                 <input
                   type="radio"
                   name={group}
                   checked={index === i}
                   onChange={() => setIndex(i)}
-                  className="size-5 shrink-0 accent-[var(--workspace-brand-primary)]"
+                  className={`${kit.radio} focus-visible:outline-none`}
                 />
                 <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
                   {title}
@@ -55,8 +55,9 @@ export function AccountChoice() {
               {account.balance} {account.currency}
             </span>
           </div>
-          <p className={`flex items-center gap-2 text-xs ${kit.muted}`}>
-            <Icon name="check-circle" size={14} /> Выбранный счёт
+          <p className={`flex items-center gap-1 text-xs ${kit.muted}`}>
+            <Icon name="check-circle" size={14} />
+            Выбранный счёт
           </p>
         </Surface>
       </div>

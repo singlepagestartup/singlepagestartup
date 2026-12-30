@@ -157,6 +157,34 @@ async function exerciseDesign(width) {
     await panel.waitFor();
     return panel;
   }
+  // The accent is bright on graphite and has a darker companion on white.
+  const foundations = await category("foundations");
+  const dark = foundations.locator('[data-specimen="dark-pair"] input');
+  const expectBrandColor = async (control, property, token) => {
+    await page.waitForFunction(
+      ({ element, property, token }) => {
+        const style = getComputedStyle(element);
+        const color = style
+          .getPropertyValue("--workspace-brand-" + token)
+          .trim();
+        if (!color || !CSS.supports("color", color)) return false;
+        // The computed property is RGB even when the palette is authored in hex.
+        const sample = document.createElement("canvas").getContext("2d");
+        sample.fillStyle = color;
+        const expected = sample.fillStyle;
+        sample.fillStyle = style[property];
+        return expected === sample.fillStyle;
+      },
+      { element: await control.elementHandle(), property, token },
+    );
+  };
+  await dark.click();
+  await expectBrandColor(dark, "borderColor", "accent");
+  const fields = (await category("inputs")).locator('[data-specimen="fields"]');
+  assert.equal(await fields.getByText("Видимость", { exact: true }).count(), 0);
+  const invalid = fields.locator('input[aria-invalid="true"]').first();
+  await invalid.click();
+  await expectBrandColor(invalid, "borderColor", "danger");
   const navigation = await category("navigation");
   const path = navigation.getByRole("navigation", {
     name: "Пример пути страницы",
@@ -210,6 +238,24 @@ async function exerciseDesign(width) {
       (node) => parseFloat(getComputedStyle(node).outlineWidth) >= 2,
     ),
   );
+  await expectBrandColor(cancel, "outlineColor", "focus");
+  const loading = actions.getByRole("button", { name: "Попробовать загрузку" });
+  const buttonSize = () =>
+    loading.evaluate((button) => {
+      const text = document.createRange();
+      text.selectNodeContents(button.firstChild);
+      const icon = button.querySelector("svg").getBoundingClientRect();
+      return [
+        button.offsetWidth,
+        button.offsetHeight,
+        icon.left >= text.getBoundingClientRect().right,
+      ];
+    });
+  const initialSize = await buttonSize();
+  assert.ok(initialSize[2]);
+  await loading.click();
+  assert.equal(await loading.getAttribute("aria-busy"), "true");
+  assert.deepEqual(await buttonSize(), initialSize);
   await expectDanger(actions.getByRole("button", { name: "Сбросить заметки" }));
   const files = await category("files");
   await expectDanger(
@@ -228,7 +274,29 @@ async function exerciseDesign(width) {
       );
     }),
   );
+  await work.getByRole("button", { name: "Создать компанию" }).click();
+  const company = work.getByRole("textbox", { name: "Название компании" });
+  await expectBrandColor(company, "borderColor", "focus");
+  await company.press("Escape");
+  const accounts = work.getByRole("group", { name: "Выберите счёт" });
+  await accounts.getByRole("radio").first().press("ArrowDown");
+  const selected = accounts.getByRole("radio", { checked: true });
+  await expectBrandColor(selected, "backgroundColor", "accent");
+  assert.equal(
+    await selected.evaluate((el) => getComputedStyle(el).outlineStyle),
+    "none",
+  );
+  await expectBrandColor(selected.locator(".."), "outlineColor", "focus");
+  await work.getByText("360,00 EUR", { exact: true }).waitFor();
   const posts = work.getByRole("list", { name: "Публикации" });
+  const review = posts.getByText("На проверке", { exact: true });
+  await expectBrandColor(review, "backgroundColor", "review-surface");
+  await expectBrandColor(review, "color", "review");
+  await expectBrandColor(
+    posts.getByText("Черновик", { exact: true }),
+    "color",
+    "muted",
+  );
   const excerpt = posts.getByText(/мелким шамотом/);
   await excerpt.waitFor();
   assert.equal(await posts.locator("button, [aria-expanded]").count(), 0);

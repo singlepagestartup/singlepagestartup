@@ -62,7 +62,7 @@ export default function Conversion() {
                       name={group}
                       defaultChecked={index === 0}
                       aria-describedby={`${group}-terms-${index}`}
-                      className="size-5 shrink-0 cursor-pointer accent-[var(--workspace-brand-primary)] focus-visible:outline-none"
+                      className={`${kit.radio} focus-visible:outline-none`}
                     />
                   </label>
                 </h4>
