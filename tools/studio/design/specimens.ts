@@ -70,6 +70,8 @@ export const conditionalSpecimens = {
  * surfaces a project ships call for them.
  */
 export const optionalSpecimens = {
+  "date-time-range":
+    "a start and end with minute precision and ordering feedback",
   "input-otp": "a single input with six digits and support for paste",
   "input-group": "a field with its unit and a clear action",
   "button-group": "bounded actions on a shared value",
@@ -114,6 +116,7 @@ export const specimenTitles: Record<SpecimenId, string> = {
   choices: "Флажки, радио и переключатели",
   combobox: "Выбор с поиском",
   "date-time": "Дата и время",
+  "date-time-range": "Диапазон дат и времени",
   range: "Диапазон и ползунок",
   tabs: "Вкладки",
   breadcrumbs: "Путь страницы",
@@ -174,6 +177,7 @@ export const specimenCategories: Record<SpecimenId, string> = {
   choices: "inputs",
   combobox: "inputs",
   "date-time": "inputs",
+  "date-time-range": "inputs",
   range: "inputs",
   tabs: "navigation",
   breadcrumbs: "navigation",

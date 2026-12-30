@@ -11,7 +11,7 @@ import {
 } from "@sps/shared-ui-shadcn/toggle-group";
 import { Button, Icon, Keycap, kit, Specimen } from "./primitives";
 
-const choice = `size-11 cursor-pointer rounded-lg p-0 text-[var(--workspace-brand-muted)] hover:bg-[var(--workspace-brand-background)] hover:text-[var(--workspace-brand-foreground)] data-[state=on]:bg-[var(--workspace-brand-primary)] data-[state=on]:text-[var(--workspace-brand-on-primary)] focus-visible:ring-0 ${kit.focus}`;
+const choice = `size-8 shrink-0 cursor-pointer rounded-lg p-0 pointer-coarse:size-11 text-[var(--workspace-brand-muted)] hover:bg-[var(--workspace-brand-surface)] hover:text-[var(--workspace-brand-foreground)] data-[state=on]:bg-[var(--workspace-brand-accent)] data-[state=on]:text-[var(--workspace-brand-on-accent)] focus-visible:ring-0 ${kit.focus}`;
 
 function VerificationCode() {
   const [code, setCode] = useState("");
@@ -71,14 +71,19 @@ function AmountField() {
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   return (
-    <div className="grid min-w-0 max-w-sm gap-2">
+    <div className="grid min-w-0 max-w-xs gap-2">
       <label htmlFor={id} className={kit.label}>
         Стоимость
       </label>
       <div
-        className={`flex min-h-12 min-w-0 items-center gap-2 rounded-xl border border-[var(--workspace-brand-line)] ps-3 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-[var(--workspace-brand-focus)] ${kit.muted}`}
+        className={`flex min-h-12 min-w-0 items-center gap-3 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-[var(--workspace-brand-focus)] ${kit.muted}`}
       >
-        <Icon name="tag" size={16} />
+        <span
+          id={id + "-unit"}
+          className="inline-grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--workspace-brand-accent)]/30 text-base font-semibold text-[var(--workspace-brand-on-accent)]"
+        >
+          ₽
+        </span>
         <input
           id={id}
           ref={input}
@@ -90,14 +95,11 @@ function AmountField() {
             if (/^\d{0,9}([,.]\d{0,2})?$/.test(event.target.value))
               setAmount(event.target.value);
           }}
-          className="min-w-0 flex-1 bg-transparent py-2 text-base tabular-nums text-[var(--workspace-brand-foreground)] outline-none"
+          className="min-w-0 flex-1 bg-transparent py-1 text-base font-medium tabular-nums text-[var(--workspace-brand-foreground)] outline-none"
         />
-        <span id={id + "-unit"} className="text-sm">
-          ₽
-        </span>
         <Button
           variant="icon"
-          className="focus-visible:-outline-offset-2"
+          className="size-9 min-h-0 min-w-0 pointer-coarse:size-11 focus-visible:-outline-offset-2"
           aria-label="Очистить стоимость"
           disabled={!amount}
           onClick={() => {
@@ -105,7 +107,7 @@ function AmountField() {
             input.current?.focus();
           }}
         >
-          <Icon name="x" />
+          <Icon name="x" size={16} />
         </Button>
       </div>
     </div>
@@ -157,10 +159,10 @@ function Quantity() {
 function Formatting() {
   const [styles, setStyles] = useState<string[]>(["bold"]);
   return (
-    <div className="grid justify-items-start gap-4">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <ToggleGroup
         type="multiple"
-        className="rounded-xl border border-[var(--workspace-brand-line)] p-1"
+        className="gap-0.5 rounded-xl bg-[var(--workspace-brand-background)] p-1"
         aria-label="Начертание"
         value={styles}
         onValueChange={setStyles}
@@ -170,10 +172,10 @@ function Formatting() {
           aria-label="Полужирный"
           className={choice}
         >
-          <Icon name="text-b" />
+          <Icon name="text-b" size={16} />
         </ToggleGroupItem>
         <ToggleGroupItem value="italic" aria-label="Курсив" className={choice}>
-          <Icon name="text-italic" />
+          <Icon name="text-italic" size={16} />
         </ToggleGroupItem>
       </ToggleGroup>
       <p
@@ -200,12 +202,9 @@ function Favorite() {
         aria-label="В избранном"
         pressed={pinned}
         onPressedChange={setPinned}
-        className={choice}
+        className={`${choice} hover:bg-[var(--workspace-brand-background)]`}
       >
-        <Icon
-          name="star"
-          className={pinned ? "text-[var(--workspace-brand-accent)]" : ""}
-        />
+        <Icon name="star" size={16} />
       </Toggle>
     </div>
   );

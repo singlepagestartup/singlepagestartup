@@ -47,6 +47,13 @@ the existing shared components. Input Group and Button Group compose kit
 controls. Kbd uses the same `Keycap` as the composer. Change these examples in
 `interface-kit/Controls.tsx` and register new IDs in `specimens.ts`.
 
+In `#kit-inputs`, use the controlled fields in `interface-kit/DateTimeFields.tsx`.
+`TimeField` accepts four digits or a 24-hour time with a colon. `DateTimeField`
+pairs it with a calendar. `DateTimeRangeField` keeps separate start and end
+values. `rangeMinutes` compares the displayed calendar dates and clock times
+without a time zone conversion. An incomplete or malformed pair returns
+`undefined`. A valid interval has a positive duration.
+
 In `#kit-conversation`, follow the RBAC Subject Social composer and Social
 message rows. Use the shared `ModelPicker` with local provider metadata. Keep
 attachments and history in memory. Preview and reorder files, select a model

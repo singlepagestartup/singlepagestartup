@@ -189,31 +189,29 @@ export default function Editorial() {
           Состав: поверхности · действия · иконки
         </p>
         <p className={blockStyles.description}>
-          На белом фоне иллюстрация и текст образуют единый блок. В заголовке
-          объясните, как связаны объекты на рисунке.
+          Объедините рисунок и текст общей подложкой. Оставьте вокруг схемы
+          белое поле, чтобы сохранить тонкие линии.
         </p>
-        <div className="mt-6 grid items-center gap-6 @2xl/block:grid-cols-2 @2xl/block:gap-10">
+        <div className="mt-6 grid items-center gap-5 rounded-2xl bg-[var(--workspace-brand-background)] p-4 @sm/block:p-6 @2xl/block:grid-cols-2 @2xl/block:gap-8 @2xl/block:p-8">
           <SquareImage
             src="/workspace-assets/singlepage/generated/living-focus/singlepagestartup-illustration-module-hierarchy-cool-square.png"
             alt="Готовые модули соединены с общей программной основой."
             loading="lazy"
-            className="block h-auto w-full rounded-2xl"
+            className="block h-auto w-full rounded-xl"
           />
-          <div>
-            <p className="text-sm font-medium text-[var(--workspace-brand-muted)]">
-              Готовая основа
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[var(--workspace-brand-muted)]">
+              Архитектура
             </p>
             <h4 className="mt-3 text-balance text-2xl font-semibold leading-7 @xl/block:text-3xl @xl/block:leading-9">
-              Общие модули для вашего продукта
+              Одна основа для всех модулей
             </h4>
             <p className="mt-4 max-w-prose text-sm leading-[22px] text-[var(--workspace-brand-muted)]">
-              Начните с готовых модулей и настройте их под задачи бизнеса.
+              Каталог, заказы и личный кабинет используют общие данные. Каждый
+              модуль можно настроить отдельно.
             </p>
             <div className="mt-6">
-              <Button
-                variant="secondary"
-                onClick={() => setNotice("Выбран обзор фреймворка.")}
-              >
+              <Button onClick={() => setNotice("Выбран обзор фреймворка.")}>
                 Изучить фреймворк
                 <Icon name="arrow-right" size={16} />
               </Button>
@@ -228,14 +226,15 @@ export default function Editorial() {
             <div>
               <dt className="font-semibold">Композиция</dt>
               <dd className="mt-1 break-words text-[var(--workspace-brand-muted)]">
-                mt-6 grid items-center gap-6 @2xl/block:grid-cols-2
-                @2xl/block:gap-10
+                mt-6 grid items-center gap-5 rounded-2xl
+                bg-[var(--workspace-brand-background)] p-4 @sm/block:p-6
+                @2xl/block:grid-cols-2 @2xl/block:gap-8 @2xl/block:p-8
               </dd>
             </div>
             <div>
               <dt className="font-semibold">Иллюстрация</dt>
               <dd className="mt-1 break-words text-[var(--workspace-brand-muted)]">
-                block h-auto w-full rounded-2xl
+                block h-auto w-full rounded-xl
               </dd>
             </div>
           </dl>

@@ -1,5 +1,11 @@
-import { Calendar } from "@sps/shared-ui-shadcn/calendar";
-import { ru } from "react-day-picker/locale/ru";
+import {
+  DateField,
+  TimeField,
+  DateTimeField,
+  DateTimeRangeField,
+  type IDateTimeValue,
+  type IDateTimeRange,
+} from "./DateTimeFields";
 import { SurfacePatternGuidance } from "../../../utils/components/InterfaceGuidance";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -711,116 +717,32 @@ function Combobox() {
 
 const firstDate = new Date(2026, 0, 1);
 const lastDate = new Date(2030, 11, 31);
-const displayDate = new Intl.DateTimeFormat("ru-RU", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
-const timeOptions = Array.from({ length: 96 }, (_, index) => {
-  const hour = String(Math.floor(index / 4)).padStart(2, "0");
-  const minute = String((index % 4) * 15).padStart(2, "0");
-  const value = `${hour}:${minute}`;
-  return { value, label: value };
-});
-const calendarNavigation = `inline-grid size-9 cursor-pointer place-items-center rounded-lg hover:bg-[var(--workspace-brand-background)] aria-disabled:cursor-default aria-disabled:opacity-40 ${kit.focus}`;
-
-function DateField({
-  id,
-  label,
-  value,
-  onChange,
-  hint,
-}: {
-  id?: string;
-  label: string;
-  value?: Date;
-  onChange?: (date: Date | undefined) => void;
-  hint?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          id={id}
-          disabled={!onChange}
-          aria-label={`${label}, ${value ? displayDate.format(value) : "выберите дату"}`}
-          aria-describedby={hint}
-          className={`${kit.field} flex items-center justify-between gap-2 text-sm tabular-nums enabled:cursor-pointer enabled:hover:border-[var(--workspace-brand-muted)]`}
-        >
-          {value ? displayDate.format(value) : "Выбрать"}
-          <Icon name="calendar-blank" size={16} className={kit.muted} />
-        </button>
-      </Popover.Trigger>
-      <Popover.Content
-        align="start"
-        sideOffset={8}
-        collisionPadding={12}
-        aria-label={label}
-        className="z-[60] max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw_-_1.5rem)] overflow-y-auto rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-3 text-[var(--workspace-brand-foreground)] shadow-lg outline-none"
-      >
-        <Calendar
-          mode="single"
-          locale={ru}
-          autoFocus
-          navLayout="around"
-          showOutsideDays={false}
-          defaultMonth={value ?? firstDate}
-          selected={value}
-          startMonth={firstDate}
-          endMonth={lastDate}
-          disabled={{ before: firstDate, after: lastDate }}
-          onSelect={(next) => {
-            onChange?.(next);
-            setOpen(false);
-          }}
-          classNames={{
-            caption_label: "font-semibold first-letter:uppercase",
-            button_previous: `${calendarNavigation} absolute start-0 top-0`,
-            button_next: `${calendarNavigation} absolute end-0 top-0`,
-            weekday: `h-8 text-center text-xs font-medium ${kit.muted}`,
-            day: "relative h-10 p-0 text-center text-sm focus-within:z-10",
-            day_button: `inline-grid size-9 cursor-pointer place-items-center rounded-full tabular-nums hover:bg-[var(--workspace-brand-background)] disabled:cursor-not-allowed disabled:opacity-40 ${kit.focus} focus-visible:-outline-offset-2`,
-            selected:
-              "[&>button]:bg-[var(--workspace-brand-accent)] [&>button]:font-semibold [&>button]:text-[var(--workspace-brand-on-accent)]",
-            today: "[&>button]:underline [&>button]:underline-offset-4",
-          }}
-        />
-        <div className="mt-2 flex justify-end border-t border-[var(--workspace-brand-line)] pt-2">
-          <Button
-            variant="plain"
-            disabled={!value}
-            onClick={() => {
-              onChange?.(undefined);
-              setOpen(false);
-            }}
-          >
-            Очистить дату
-          </Button>
-        </div>
-      </Popover.Content>
-    </Popover.Root>
-  );
-}
+const bounds = { firstDate, lastDate };
 
 function DateAndTime() {
   const id = useId();
   const [date, setDate] = useState<Date | undefined>(new Date(2026, 9, 4));
   const [time, setTime] = useState("09:30");
-  const [combined, setCombined] = useState<Date | undefined>(
-    new Date(2026, 9, 4),
-  );
-  const [combinedTime, setCombinedTime] = useState("09:30");
+  const [combined, setCombined] = useState<IDateTimeValue>({
+    date: new Date(2026, 9, 4),
+    time: "09:30",
+  });
 
   return (
     <Specimen
       id="date-time"
       title="Дата и время"
-      description="Выберите день в календаре и время с шагом в 15 минут. Стрелки перемещают фокус по дням, Enter подтверждает выбор."
-      states={["Дата выбрана", "Пусто", "Фокус", "Недоступно", "Границы дат"]}
-      usage="Используйте календарь shadcn с русскими названиями месяцев и началом недели в понедельник. Показывайте границы рядом с полем. В расписании укажите часовой пояс."
-      recipe="Calendar · Popover · Select"
+      description="Выберите день в календаре. Время введите в 24-часовом формате. Можно набрать 0937 или 09:37."
+      states={[
+        "Дата выбрана",
+        "Пусто",
+        "Фокус",
+        "Недоступно",
+        "Границы дат",
+        "Неверное время",
+      ]}
+      usage="Используйте календарь shadcn с русскими названиями месяцев и началом недели в понедельник. Показывайте границы рядом с полем. Вводите время с точностью до минуты. В расписании укажите часовой пояс."
+      recipe="Calendar · Popover · TimeField · DateTimeField"
     >
       <div className="@container/dates">
         <div className="grid items-start gap-5 @[38rem]/dates:grid-cols-2">
@@ -829,6 +751,7 @@ function DateAndTime() {
               Плановая дата
             </label>
             <DateField
+              bounds={bounds}
               id={`${id}-date`}
               label="Плановая дата"
               value={date}
@@ -843,34 +766,26 @@ function DateAndTime() {
             <label htmlFor={`${id}-time`} className={kit.label}>
               Время начала
             </label>
-            <Select
+            <TimeField
               id={`${id}-time`}
+              label="Время начала"
               value={time}
-              onValueChange={setTime}
-              options={timeOptions}
+              onChange={setTime}
             />
           </div>
-          <fieldset className="min-w-0">
-            <legend className={`mb-2 ${kit.label}`}>Дата и время</legend>
-            <div className="grid gap-2 @[16rem]/dates:grid-cols-[minmax(0,1fr)_7rem]">
-              <DateField
-                label="Дата встречи"
-                value={combined}
-                onChange={setCombined}
-              />
-              <Select
-                aria-label="Время встречи"
-                value={combinedTime}
-                onValueChange={setCombinedTime}
-                options={timeOptions}
-              />
-            </div>
-          </fieldset>
+          <DateTimeField
+            legend="Дата и время"
+            subject="встречи"
+            bounds={bounds}
+            value={combined}
+            onChange={setCombined}
+          />
           <div className="grid min-w-0 gap-2">
             <label htmlFor={`${id}-disabled`} className={kit.label}>
               Недоступная дата
             </label>
             <DateField
+              bounds={bounds}
               id={`${id}-disabled`}
               label="Недоступная дата"
               value={new Date(2026, 9, 4)}
@@ -878,6 +793,31 @@ function DateAndTime() {
           </div>
         </div>
       </div>
+    </Specimen>
+  );
+}
+
+function DateTimeRange() {
+  const [range, setRange] = useState<IDateTimeRange>({
+    start: { date: new Date(2026, 9, 4), time: "09:30" },
+    end: { date: new Date(2026, 9, 5), time: "11:00" },
+  });
+  return (
+    <Specimen
+      id="date-time-range"
+      title="Диапазон дат и времени"
+      description="Укажите начало и окончание. Можно выбрать один день или несколько. В календаре подсвечены дни между датами."
+      states={[
+        "Один день",
+        "Несколько дней",
+        "Переход через полночь",
+        "Неполный диапазон",
+        "Ошибка порядка",
+      ]}
+      usage="Сохраняйте время при смене даты. Окончание должно быть позже начала. При нарушении порядка отметьте поле окончания. На узком экране располагайте начало над окончанием."
+      recipe="DateTimeRangeField · DateTimeField · Calendar · TimeField"
+    >
+      <DateTimeRangeField bounds={bounds} value={range} onChange={setRange} />
     </Specimen>
   );
 }
@@ -998,6 +938,7 @@ export default function Inputs() {
       <Choices />
       <Combobox />
       <DateAndTime />
+      <DateTimeRange />
       <RangeAndSlider />
     </div>
   );

@@ -231,6 +231,77 @@ async function exerciseDesign(width) {
   assert.ok(
     await dates.getByRole("button", { name: /Недоступная дата/ }).isDisabled(),
   );
+  const time = dates.getByRole("textbox", {
+    name: "Время начала",
+    exact: true,
+  });
+  const meeting = dates.getByRole("textbox", { name: "Время встречи" });
+  await time.fill("");
+  await time.pressSequentially("0937");
+  assert.equal(await time.inputValue(), "09:37");
+  await time.press("Home");
+  await time.press("Delete");
+  assert.equal(await time.inputValue(), "9:37");
+  await time.press("Tab");
+  assert.equal(await time.inputValue(), "09:37");
+  await meeting.fill("23:59");
+  assert.equal(await meeting.inputValue(), "23:59");
+  const meetingDate = dates.getByRole("button", { name: /Дата встречи/ });
+  const dateHeight = await meetingDate.evaluate((node) => node.offsetHeight);
+  for (const bad of ["24:00", "12:60", "9:"]) {
+    await meeting.fill(bad);
+    await meeting.press("Tab");
+    assert.equal(await meeting.getAttribute("aria-invalid"), "true");
+    await dates.getByRole("alert").waitFor();
+    assert.equal(
+      await meetingDate.evaluate((node) => node.offsetHeight),
+      dateHeight,
+    );
+  }
+  await meeting.fill("9:03");
+  await meeting.press("Tab");
+  assert.equal(await meeting.inputValue(), "09:03");
+  assert.equal(await dates.getByRole("alert").count(), 0);
+
+  const period = inputs.locator('[data-specimen="date-time-range"]');
+  const start = period.getByRole("textbox", { name: "Время начала периода" });
+  const end = period.getByRole("textbox", { name: "Время окончания периода" });
+  const endDate = period.getByRole("button", {
+    name: /Дата окончания периода/,
+  });
+  const endPicker = page.getByRole("dialog", {
+    name: "Дата окончания периода",
+  });
+  const duration = period.getByRole("status");
+  await start.fill("2359");
+  await end.fill("0000");
+  assert.match(await duration.innerText(), /Длительность\s+1 мин$/);
+  async function previousDay(currentDay) {
+    await endDate.click();
+    await expectFocus(endPicker.getByRole("button", { name: currentDay }));
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expectFocus(endDate);
+  }
+  await previousDay(/, 5 октября/);
+  assert.equal(await end.inputValue(), "00:00");
+  assert.equal(await end.getAttribute("aria-invalid"), "true");
+  await end.fill("2359");
+  assert.match(await duration.innerText(), /позже начала/);
+  await start.fill("23:08");
+  assert.match(await duration.innerText(), /Длительность\s+51 мин$/);
+  assert.equal(await end.getAttribute("aria-invalid"), null);
+  await previousDay(/, 4 октября/);
+  assert.equal(await endDate.getAttribute("aria-invalid"), "true");
+  await endDate.click();
+  await endPicker.getByRole("button", { name: "Очистить дату" }).click();
+  assert.match(await duration.innerText(), /Выберите обе даты/);
+  await endDate.click();
+  await endPicker.getByRole("button", { name: /, 6 октября/ }).click();
+  assert.equal(await end.inputValue(), "23:59");
+  assert.match(await duration.innerText(), /2 дн\. 51 мин$/);
+  assert.equal(await endDate.getAttribute("aria-invalid"), null);
+
   const navigation = await category("navigation");
   const path = navigation.getByRole("navigation", {
     name: "Пример пути страницы",
@@ -420,6 +491,12 @@ async function exerciseDesign(width) {
   assert.ok(await decrease.isDisabled());
   await controls.getByRole("button", { name: "Увеличить количество" }).click();
   assert.equal(await controls.locator("output").innerText(), "2");
+  const bold = controls.getByRole("button", { name: "Полужирный" });
+  await expectBrandColor(bold, "backgroundColor", "accent");
+  assert.deepEqual(
+    await bold.evaluate((node) => [node.offsetWidth, node.offsetHeight]),
+    [32, 32],
+  );
   await controls.getByRole("button", { name: "Курсив" }).press("Space");
   assert.equal(
     await controls
