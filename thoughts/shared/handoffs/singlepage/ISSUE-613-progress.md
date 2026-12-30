@@ -3,7 +3,8 @@ issue_number: 613
 issue_title: "Права на операции каталога продавца"
 start_date: 2026-12-30T14:14:47Z
 plan_file: thoughts/shared/plans/singlepage/ISSUE-613.md
-status: in_progress
+status: complete
+completed_date: 2026-12-30
 ---
 
 # Implementation Progress: ISSUE-613
@@ -54,13 +55,13 @@ status: in_progress
 
 ### Pull Request
 
-- [ ] PR created: —
-- [ ] PR number: —
+- [x] [PR #637](https://github.com/singlepagestartup/singlepagestartup/pull/637) · [Описание и проверка](../../prs/singlepage/637_description.md)
+- [x] [Комментарий к #613](https://github.com/singlepagestartup/singlepagestartup/issues/613#issuecomment-8224567161). Ревизия с кодом `e494810415` сверена с GitHub. Открыто ревью человеком.
 
 ### Final Status
 
 - [x] All phases completed
 - [x] All automated verification passed
-- [ ] Project status verified as Code Review
+- [x] Project status verified as Code Review
 
-**Last updated**: 2026-12-30T14:45:12Z
+**Last updated**: 2026-12-30T14:48:18Z

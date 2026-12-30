@@ -3,7 +3,7 @@ date: 2026-12-30T14:13:13Z
 issue_number: 613
 repository: singlepagestartup
 topic: "Права на операции каталога продавца"
-status: in_progress
+status: complete
 ---
 
 # Разделение прав на изменения каталога в #613

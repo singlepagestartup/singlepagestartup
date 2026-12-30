@@ -3,9 +3,9 @@ issue_number: 613
 issue_title: "RBAC. Разделить изменения каталога по ресурсам, HTTP-методам и разрешениям Subject"
 repository: singlepagestartup
 created_at: 2026-12-27T19:16:01Z
-last_updated: 2026-12-30T14:40:40Z
+last_updated: 2026-12-30T14:48:18Z
 status: active
-current_phase: implement
+current_phase: complete
 ---
 
 # Process Log: ISSUE-613 — RBAC. Разделить изменения каталога по ресурсам, HTTP-методам и разрешениям Subject
@@ -19,9 +19,9 @@ RBAC. Разделить изменения каталога по ресурса
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: Открыть PR и передать его на проверку человеку.
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -47,7 +47,7 @@ RBAC. Разделить изменения каталога по ресурса
 
 - Summary: Разделены операции с атрибутами магазина, товара и предложения. У остальных 28 действий права на конкретную запись проверяет сервис соответствующего ресурса. Проверка повторяется под блокировкой. Обновлены редактор, SDK, MCP, OpenAPI и поставка разрешений.
 - Outputs: [Ход работы](../../handoffs/singlepage/ISSUE-613-progress.md), [проверки](../../../../apps/api/specs/scenario/singlepagestartup/issue-613). На этапе In Dev проверены сценарии #613, #609, #612 и #414, права на чистой установке и обновлении, откат и три сценария Chromium.
-- Notes: В исходном наборе прав отсутствовали связи ролей со старыми POST. Порядок переноса собственных ограничений проекта описан в [README](../../../../libs/modules/rbac/models/subject/README.md#upgrade-seller-catalogue-permissions).
+- Notes: Проверен итоговый diff ветки. [PR #637](https://github.com/singlepagestartup/singlepagestartup/pull/637) открыт для проверки человеком. [Комментарий в задаче](https://github.com/singlepagestartup/singlepagestartup/issues/613#issuecomment-8224567161) опубликован, статус Code Review подтверждён повторным чтением. В исходном наборе прав отсутствовали связи ролей со старыми POST. Порядок переноса собственных ограничений проекта описан в [README](../../../../libs/modules/rbac/models/subject/README.md#upgrade-seller-catalogue-permissions).
 
 ## Incident Log
 
