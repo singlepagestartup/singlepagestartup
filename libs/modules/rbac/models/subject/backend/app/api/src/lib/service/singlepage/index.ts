@@ -41,6 +41,14 @@ import { Service as EndStoreWalletAssignment } from "../startup/ecommerce-module
 import { Service as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
 import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
+import { Service as TransactionFind } from "../startup/billing-module/transaction/find";
+import { Service as TransactionCreate } from "../startup/billing-module/transaction/create";
+import { Service as TransactionFindByIdPlanCopy } from "../startup/billing-module/transaction/plan/id/copy";
+import { Service as TransactionFindByIdPlanComplete } from "../startup/billing-module/transaction/plan/id/complete";
+import { Service as TransactionFindByIdPlanCancel } from "../startup/billing-module/transaction/plan/id/cancel";
+import { Service as TransactionFindByIdPlanFulfil } from "../startup/billing-module/transaction/plan/id/fulfil";
+import { Service as TransactionFindByIdFactCorrect } from "../startup/billing-module/transaction/fact/id/correct";
+import { Service as TransactionFindByIdFactMatch } from "../startup/billing-module/transaction/fact/id/match";
 import { Service as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Service as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Service as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
@@ -1675,6 +1683,30 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new Wallet(this);
   }
 
+  get billingModuleTransactionFind() {
+    return new TransactionFind(this);
+  }
+  get billingModuleTransactionCreate() {
+    return new TransactionCreate(this);
+  }
+  get billingModuleTransactionFindByIdPlanCopy() {
+    return new TransactionFindByIdPlanCopy(this);
+  }
+  get billingModuleTransactionFindByIdPlanComplete() {
+    return new TransactionFindByIdPlanComplete(this);
+  }
+  get billingModuleTransactionFindByIdPlanCancel() {
+    return new TransactionFindByIdPlanCancel(this);
+  }
+  get billingModuleTransactionFindByIdPlanFulfil() {
+    return new TransactionFindByIdPlanFulfil(this);
+  }
+  get billingModuleTransactionFindByIdFactCorrect() {
+    return new TransactionFindByIdFactCorrect(this);
+  }
+  get billingModuleTransactionFindByIdFactMatch() {
+    return new TransactionFindByIdFactMatch(this);
+  }
   get billingModuleWalletIdHistory() {
     return new WalletHistory(this);
   }

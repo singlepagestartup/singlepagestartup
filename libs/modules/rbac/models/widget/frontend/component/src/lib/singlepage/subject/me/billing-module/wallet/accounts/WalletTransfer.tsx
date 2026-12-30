@@ -1,14 +1,17 @@
 "use client";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Decimal from "decimal.js";
 import { CheckCircle2, Wallet } from "lucide-react";
 import { Button } from "@sps/shared-ui-shadcn/button";
+import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
 import { Input } from "@sps/shared-ui-shadcn/input";
 import { Select } from "@sps/ui-adapter";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   walletTransferRecipientSchema,
+  confirmWalletTransferSchema,
   type IAccountOffer,
   type IAccountPayment,
   type IAccountQuote,
@@ -18,6 +21,8 @@ import {
 } from "@sps/rbac/models/subject/sdk/model";
 import { WalletTransferReview } from "./WalletTransferReview";
 
+const Money = Decimal.clone({ precision: 96 });
+
 interface ITransferProps {
   subjectId: string;
   language: string;
@@ -25,12 +30,21 @@ interface ITransferProps {
   currencyId: string;
   currencies: IWalletOverview["currencies"];
   offers: IAccountOffer[];
+  onDenied?: (message: string) => void;
+}
+
+interface IImmediateTransfer extends ITransferProps {
+  onPlanned?: never;
   onConfirmed: (
     quote: IAccountQuote,
     receipt: IAccountPayment,
     recipientWalletId: string,
   ) => void;
-  onDenied?: (message: string) => void;
+}
+
+interface IPlannedTransfer extends ITransferProps {
+  onPlanned: () => void;
+  onConfirmed?: never;
 }
 
 export function WalletTransfer({
@@ -41,13 +55,38 @@ export function WalletTransfer({
   currencies,
   offers: bankOffers,
   onConfirmed,
+  onPlanned,
   onDenied,
-}: ITransferProps) {
+}: IImmediateTransfer | IPlannedTransfer) {
   const ru = language === "ru";
   const [currencyId, setCurrencyId] = useState(initialCurrencyId);
-  const [address, setAddress] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [purpose, setPurpose] = useState("");
+  const search = useSearchParams();
+  const prefill = !wallet.storeId && !onPlanned ? search : null;
+  const planId = prefill?.get("planId");
+  const fromPlan = planId != null;
+  const expectedRemaining = fromPlan
+    ? confirmWalletTransferSchema.shape.expectedRemaining.safeParse(
+        prefill?.get("amount"),
+      ).data
+    : undefined;
+  const [closePlan, setClosePlan] = useState(false);
+  const closePlanId = useId();
+  const invalidPlan =
+    fromPlan &&
+    (!confirmWalletTransferSchema.shape.planId.safeParse(planId).success ||
+      !expectedRemaining ||
+      !prefill?.get("currencyId") ||
+      !prefill.get("recipientWalletId") ||
+      !prefill.get("purpose"));
+  const [address, setAddress] = useState(
+    prefill?.get("recipientWalletId") ?? "",
+  );
+  const [quantity, setQuantity] = useState(prefill?.get("amount") ?? "");
+  const [purpose, setPurpose] = useState(prefill?.get("purpose") ?? "");
+  const [date, setDate] = useState("");
+  const planRequest = useRef<{ key: string; terms: string } | undefined>(
+    undefined,
+  );
   const [offerId, setOfferId] = useState("");
   const [mode, setMode] = useState<"debit" | "credit">("credit");
   const [quote, setQuote] = useState<IAccountQuote>();
@@ -115,8 +154,21 @@ export function WalletTransfer({
     /^(0|[1-9]\d{0,25})(?:\.\d+)?$/.test(value) &&
     /[1-9]/.test(value) &&
     new Decimal(value).dp() <= (currency?.precision ?? 0);
-  const insufficient = validAmount && new Decimal(value).gt(available);
-  const ready = !!offer && sameBank && validAmount && !insufficient;
+  const difference =
+    expectedRemaining && validAmount
+      ? new Money(expectedRemaining).minus(value)
+      : undefined;
+  const exceedsPlan = difference?.isNegative();
+  const partial = difference?.gt(0);
+  const insufficient =
+    !onPlanned && validAmount && new Decimal(value).gt(available);
+  const ready =
+    !!offer &&
+    sameBank &&
+    validAmount &&
+    !insufficient &&
+    !exceedsPlan &&
+    (!onPlanned || !!date);
   const feeLabel = (item: IAccountOffer) =>
     item.fees
       ?.map((fee) =>
@@ -140,6 +192,28 @@ export function WalletTransfer({
     setPending(true);
     setError("");
     try {
+      const reference =
+        purpose.trim() || (ru ? "Перевод по ID счёта" : "Account transfer");
+      if (onPlanned) {
+        const plan = {
+          state: "planned" as const,
+          direction: "expense" as const,
+          eventAt: new Date(date + "T00:00:00").toISOString(),
+          transfer: { senderWalletId: wallet.id, recipientWalletId },
+          currencyId,
+          amount: new Decimal(value).toFixed(),
+          purpose: reference,
+        };
+        const terms = JSON.stringify(plan);
+        if (planRequest.current?.terms !== terms)
+          planRequest.current = { key: crypto.randomUUID(), terms };
+        await subjectApi.billingModuleTransactionCreate({
+          id: subjectId,
+          data: { ...plan, key: planRequest.current.key },
+        });
+        onPlanned();
+        return;
+      }
       const data = {
         recipientWalletId,
         currencyId,
@@ -147,8 +221,7 @@ export function WalletTransfer({
         offerId: offer.id,
         quantity: value,
         mode: hasFees ? mode : ("credit" as const),
-        purpose:
-          purpose.trim() || (ru ? "Перевод по ID счёта" : "Account transfer"),
+        purpose: reference,
       };
       const result = wallet.storeId
         ? await subjectApi.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferQuote(
@@ -165,7 +238,8 @@ export function WalletTransfer({
       if (
         result.storeId !== wallet.bank?.id ||
         result.debit.currencyId !== currencyId ||
-        result.credit.currencyId !== currencyId
+        result.credit.currencyId !== currencyId ||
+        (fromPlan && !new Money(result.credit.amount).eq(value))
       ) {
         setError(
           ru
@@ -176,6 +250,14 @@ export function WalletTransfer({
       }
       setQuote(result);
     } catch (reason) {
+      if (onPlanned) {
+        setError(
+          ru
+            ? "Не удалось сохранить план. Проверьте дату и реквизиты перевода."
+            : "Could not save the plan. Check the date and transfer details.",
+        );
+        return;
+      }
       const status = (reason as { status?: number })?.status;
       if (status === 401 || status === 403) {
         deny(
@@ -197,7 +279,15 @@ export function WalletTransfer({
     }
   }
 
-  if (quote)
+  if (invalidPlan)
+    return (
+      <p role="alert">
+        {ru
+          ? "Ссылка на перевод неполная. Откройте план в разделе «Транзакции»."
+          : "This transfer link is incomplete. Open the plan in Transactions."}
+      </p>
+    );
+  if (quote && onConfirmed)
     return (
       <WalletTransferReview
         key={quote.id}
@@ -205,6 +295,19 @@ export function WalletTransfer({
         subjectId={subjectId}
         wallet={wallet}
         quote={quote}
+        plan={
+          planId && expectedRemaining
+            ? {
+                id: planId,
+                expectedRemaining,
+                remainingAfter: closePlan
+                  ? "0"
+                  : new Money(expectedRemaining)
+                      .minus(quote.credit.amount)
+                      .toFixed(),
+              }
+            : undefined
+        }
         recipientWalletId={recipientWalletId}
         purpose={purpose.trim()}
         currencyCode={code}
@@ -240,7 +343,7 @@ export function WalletTransfer({
           </span>
         )}
       </div>
-      {canChooseCurrency && (
+      {canChooseCurrency && !fromPlan && (
         <label className="flex w-full items-center justify-between gap-3 border-t pt-3 text-sm font-medium">
           {ru ? "Валюта перевода" : "Transfer currency"}
           <Select
@@ -290,9 +393,28 @@ export function WalletTransfer({
       }}
       onChange={() => setError("")}
     >
-      <h3 className="text-xl font-semibold">
-        {ru ? "Перевод по ID счёта" : "Transfer by account ID"}
-      </h3>
+      {onPlanned ? (
+        <label className={field}>
+          {ru ? "Дата перевода" : "Transfer date"}
+          <Input
+            required
+            type="date"
+            disabled={pending}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </label>
+      ) : (
+        <h3 className="text-xl font-semibold">
+          {fromPlan
+            ? ru
+              ? "Перевод по плану"
+              : "Planned transfer"
+            : ru
+              ? "Перевод по ID счёта"
+              : "Transfer by account ID"}
+        </h3>
+      )}
       {sourceAccount}
       {!offer && (
         <p role="status" className="text-sm">
@@ -310,6 +432,7 @@ export function WalletTransfer({
               autoComplete="off"
               spellCheck={false}
               autoCapitalize="none"
+              readOnly={fromPlan}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder={ru ? "Вставьте ID счёта" : "Paste account ID"}
@@ -349,7 +472,8 @@ export function WalletTransfer({
                   {ru ? "Повторить" : "Retry"}
                 </Button>
               </>
-            ) : recipient.isPending ? (
+            ) : recipient.isPending ||
+              (recipient.isFetching && !recipient.data) ? (
               ru ? (
                 "Проверяем счёт…"
               ) : (
@@ -373,7 +497,7 @@ export function WalletTransfer({
             )}
           </div>
         </div>
-        {offers.length > 1 && (
+        {!onPlanned && offers.length > 1 && (
           <label className={field}>
             {ru ? "Тариф перевода" : "Transfer tariff"}
             <Select
@@ -394,7 +518,7 @@ export function WalletTransfer({
         )}
         <div className="grid gap-1.5">
           <label className={field}>
-            {!hasFees
+            {!hasFees || onPlanned
               ? ru
                 ? "Сумма перевода"
                 : "Transfer amount"
@@ -414,9 +538,54 @@ export function WalletTransfer({
               value={quantity}
               className="h-12 text-lg tabular-nums md:text-lg"
               placeholder={ru ? "0,00" : "0.00"}
-              onChange={(event) => setQuantity(event.target.value)}
+              onChange={(event) => {
+                setQuantity(event.target.value);
+                setClosePlan(false);
+              }}
             />
           </label>
+          {exceedsPlan && expectedRemaining && (
+            <p role="alert" className="text-sm text-destructive">
+              {ru
+                ? "По этому плану можно перевести не больше " +
+                  money(expectedRemaining) +
+                  "."
+                : "You can transfer up to " +
+                  money(expectedRemaining) +
+                  " on this plan."}
+            </p>
+          )}
+          {partial && difference && (
+            <div className="grid gap-1 rounded-xl bg-muted/50 p-3 text-sm">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={closePlanId}
+                  checked={closePlan}
+                  disabled={pending}
+                  onCheckedChange={(checked) => setClosePlan(checked === true)}
+                />
+                <label
+                  htmlFor={closePlanId}
+                  className="cursor-pointer py-1 font-medium"
+                >
+                  {ru
+                    ? "Считать план выполненным полностью"
+                    : "Mark the plan as complete"}
+                </label>
+              </div>
+              <p aria-live="polite" className="pl-6 text-muted-foreground">
+                {closePlan
+                  ? ru
+                    ? "План закроется после перевода " + money(value) + "."
+                    : "The plan will close after you transfer " +
+                      money(value) +
+                      "."
+                  : ru
+                    ? "В плане останется " + money(difference.toFixed()) + "."
+                    : money(difference.toFixed()) + " will remain on the plan."}
+              </p>
+            </div>
+          )}
           {insufficient && (
             <p role="alert" className="text-sm text-destructive">
               {ru
@@ -435,28 +604,30 @@ export function WalletTransfer({
                   " decimal places."}
             </p>
           )}
-          {hasFees && (
+          {!onPlanned && hasFees && (
             <div className="flex flex-wrap justify-between gap-1 text-sm text-muted-foreground">
               <span>
                 {ru ? "Комиссия" : "Fee"} · {feeLabel(offer)}
               </span>
-              <Button
-                type="button"
-                variant="link"
-                className="h-auto p-0"
-                onClick={() => {
-                  setError("");
-                  setMode(mode === "credit" ? "debit" : "credit");
-                }}
-              >
-                {mode === "credit"
-                  ? ru
-                    ? "Указать сумму списания"
-                    : "Set debit amount"
-                  : ru
-                    ? "Указать сумму зачисления"
-                    : "Set received amount"}
-              </Button>
+              {!fromPlan && (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0"
+                  onClick={() => {
+                    setError("");
+                    setMode(mode === "credit" ? "debit" : "credit");
+                  }}
+                >
+                  {mode === "credit"
+                    ? ru
+                      ? "Указать сумму списания"
+                      : "Set debit amount"
+                    : ru
+                      ? "Указать сумму зачисления"
+                      : "Set received amount"}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -464,12 +635,20 @@ export function WalletTransfer({
           {ru ? "Назначение перевода" : "Payment reference"}
           <Input
             className="h-11"
+            readOnly={fromPlan}
             value={purpose}
             maxLength={180}
             placeholder={ru ? "Необязательно" : "Optional"}
             onChange={(event) => setPurpose(event.target.value)}
           />
         </label>
+        {onPlanned && (
+          <p className="text-sm text-muted-foreground">
+            {ru
+              ? "При переходе к переводу реквизиты и назначение попадут в историю браузера."
+              : "Opening the transfer link saves its details and reference in your browser history."}
+          </p>
+        )}
       </fieldset>
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -481,13 +660,21 @@ export function WalletTransfer({
         type="submit"
         disabled={!ready || pending}
       >
-        {pending
-          ? ru
-            ? "Рассчитываем…"
-            : "Calculating…"
-          : ru
-            ? "Продолжить"
-            : "Continue"}
+        {onPlanned
+          ? pending
+            ? ru
+              ? "Сохраняем…"
+              : "Saving…"
+            : ru
+              ? "Сохранить план"
+              : "Save plan"
+          : pending
+            ? ru
+              ? "Рассчитываем…"
+              : "Calculating…"
+            : ru
+              ? "Продолжить"
+              : "Continue"}
       </Button>
     </form>
   );

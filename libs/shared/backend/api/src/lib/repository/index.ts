@@ -8,6 +8,7 @@ export {
 } from "./interface";
 export {
   activeRecord,
+  registerLinkScope,
   registerRecordEndpoint,
   registerModuleEndpoint,
 } from "./database/visibility";

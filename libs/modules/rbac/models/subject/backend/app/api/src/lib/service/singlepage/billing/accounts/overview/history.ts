@@ -59,15 +59,57 @@ export class AccountHistory {
       originals.set(receipt.id, receipt.walletPosting);
     }
     const workByTransaction = new Map(work.map((row) => [row.id, row]));
-    const supplierIds = new Set(work.map((row) => row.storeId));
-    const supplierStores = supplierIds.size
-      ? await this.ecommerce.store.find(inIds("id", supplierIds))
+    // A wallet may see a fee without participating in the transfer itself.
+    const transfers = history.items.filter(
+      (row) =>
+        (row.walletPosting?.operationType ?? row.kind) === "transfer" &&
+        row.state === "posted" &&
+        (ownedIds.has(row.senderWalletId) ||
+          ownedIds.has(row.recipientWalletId)) &&
+        (!currencies || currencies.has(row.currencyId)),
+    );
+    const recipientAssignments = transfers.flatMap(({ id }) => {
+      const assignmentId = quotes.get(id)?.recipientAssignmentId;
+      return assignmentId ? [assignmentId] : [];
+    });
+    const assignments = recipientAssignments.length
+      ? await this.ecommerce.storesToBillingModuleWallets.find(
+          inIds("id", recipientAssignments, { variant: "bank-settlement" }),
+        )
       : [];
-    const supplierNames = new Map(
-      supplierStores.map((store) => [
-        store.id,
-        store.title?.ru || store.title?.en || store.adminTitle || store.slug,
-      ]),
+    const settlements = new Map(assignments.map((row) => [row.id, row]));
+    const storeIds = new Set([
+      ...work.map((row) => row.storeId),
+      ...assignments.map((row) => row.storeId),
+    ]);
+    const stores = storeIds.size
+      ? await this.ecommerce.store.find(inIds("id", storeIds))
+      : [];
+    const storesById = new Map(stores.map((store) => [store.id, store]));
+    const parties = new Map(
+      transfers.map(({ id, senderWalletId, recipientWalletId }) => {
+        const quote = quotes.get(id);
+        // A servicing bank is not the payee. Use the assignment accepted with the quote.
+        const assignment =
+          quote && settlements.get(quote.recipientAssignmentId);
+        const recipient =
+          assignment &&
+          assignment.walletId === recipientWalletId &&
+          assignment.storeId === quote?.storeId
+            ? storesById.get(assignment.storeId)
+            : undefined;
+        return [
+          id,
+          {
+            senderWalletId,
+            recipientWalletId,
+            ...(recipient && {
+              recipientStoreTitle:
+                recipient.title?.ru || recipient.title?.en || recipient.slug,
+            }),
+          },
+        ];
+      }),
     );
     const receipts: IAccountReceipt[] = [];
     for (const row of history.items) {
@@ -99,6 +141,7 @@ export class AccountHistory {
           ? workByTransaction.get(row.reservationId)
           : workRecord;
         const storeId = reservation?.storeId ?? workRecord?.storeId;
+        const supplier = storeId ? storesById.get(storeId) : undefined;
         const agentPayout =
           row.purpose === "agent-work-payout" ||
           (reservation?.workFunding?.payer === "store-owner" &&
@@ -134,9 +177,14 @@ export class AccountHistory {
         }
         receipts.push({
           id: row.id,
+          ...parties.get(row.id),
           initiatorId: initiators.get(row.id) ?? undefined,
           storeId,
-          storeTitle: storeId ? supplierNames.get(storeId) : undefined,
+          storeTitle:
+            supplier?.title?.ru ||
+            supplier?.title?.en ||
+            supplier?.adminTitle ||
+            supplier?.slug,
           workPayer: agentPayout
             ? "store-owner"
             : reservation?.workFunding?.payer,
@@ -225,6 +273,7 @@ export class AccountHistory {
       if (movements.length)
         receipts.push({
           id: row.id,
+          ...parties.get(row.id),
           initiatorId: initiators.get(row.id) ?? undefined,
           kind: post.operationType,
           createdAt: new Date(row.createdAt).toISOString(),

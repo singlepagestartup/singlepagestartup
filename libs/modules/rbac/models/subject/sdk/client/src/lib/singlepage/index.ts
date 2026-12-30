@@ -340,6 +340,46 @@ import {
   type IResult as IBillingModuleWalletFindByIdResult,
 } from "./billing-module/wallet/find-by-id";
 import {
+  action as billingModuleTransactionFind,
+  type IProps as IBillingModuleTransactionFindProps,
+  type IResult as IBillingModuleTransactionFindResult,
+} from "./billing-module/transaction/find";
+import {
+  action as billingModuleTransactionCreate,
+  type IProps as IBillingModuleTransactionCreateProps,
+  type IResult as IBillingModuleTransactionCreateResult,
+} from "./billing-module/transaction/create";
+import {
+  action as billingModuleTransactionFindByIdPlanCopy,
+  type IProps as IBillingModuleTransactionFindByIdPlanCopyProps,
+  type IResult as IBillingModuleTransactionFindByIdPlanCopyResult,
+} from "./billing-module/transaction/plan/id/copy";
+import {
+  action as billingModuleTransactionFindByIdPlanComplete,
+  type IProps as IBillingModuleTransactionFindByIdPlanCompleteProps,
+  type IResult as IBillingModuleTransactionFindByIdPlanCompleteResult,
+} from "./billing-module/transaction/plan/id/complete";
+import {
+  action as billingModuleTransactionFindByIdPlanCancel,
+  type IProps as IBillingModuleTransactionFindByIdPlanCancelProps,
+  type IResult as IBillingModuleTransactionFindByIdPlanCancelResult,
+} from "./billing-module/transaction/plan/id/cancel";
+import {
+  action as billingModuleTransactionFindByIdPlanFulfil,
+  type IProps as IBillingModuleTransactionFindByIdPlanFulfilProps,
+  type IResult as IBillingModuleTransactionFindByIdPlanFulfilResult,
+} from "./billing-module/transaction/plan/id/fulfil";
+import {
+  action as billingModuleTransactionFindByIdFactCorrect,
+  type IProps as IBillingModuleTransactionFindByIdFactCorrectProps,
+  type IResult as IBillingModuleTransactionFindByIdFactCorrectResult,
+} from "./billing-module/transaction/fact/id/correct";
+import {
+  action as billingModuleTransactionFindByIdFactMatch,
+  type IProps as IBillingModuleTransactionFindByIdFactMatchProps,
+  type IResult as IBillingModuleTransactionFindByIdFactMatchResult,
+} from "./billing-module/transaction/fact/id/match";
+import {
   action as billingModuleWalletFindByIdHistory,
   type IProps as IBillingModuleWalletFindByIdHistoryProps,
   type IResult as IBillingModuleWalletFindByIdHistoryResult,
@@ -1091,6 +1131,14 @@ export type IProps = {
   IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateProps: IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateProps;
   IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryProps: IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryProps;
   IBillingModuleWalletFindByIdProps: IBillingModuleWalletFindByIdProps;
+  IBillingModuleTransactionFindProps: IBillingModuleTransactionFindProps;
+  IBillingModuleTransactionCreateProps: IBillingModuleTransactionCreateProps;
+  IBillingModuleTransactionFindByIdPlanCopyProps: IBillingModuleTransactionFindByIdPlanCopyProps;
+  IBillingModuleTransactionFindByIdPlanCompleteProps: IBillingModuleTransactionFindByIdPlanCompleteProps;
+  IBillingModuleTransactionFindByIdPlanCancelProps: IBillingModuleTransactionFindByIdPlanCancelProps;
+  IBillingModuleTransactionFindByIdPlanFulfilProps: IBillingModuleTransactionFindByIdPlanFulfilProps;
+  IBillingModuleTransactionFindByIdFactCorrectProps: IBillingModuleTransactionFindByIdFactCorrectProps;
+  IBillingModuleTransactionFindByIdFactMatchProps: IBillingModuleTransactionFindByIdFactMatchProps;
   IBillingModuleWalletFindByIdHistoryProps: IBillingModuleWalletFindByIdHistoryProps;
   IBillingModuleWalletFindByIdTransferRecipientFindByIdProps: IBillingModuleWalletFindByIdTransferRecipientFindByIdProps;
   IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps: IBillingModuleWalletFindByIdCurrencyPolicyUpdateProps;
@@ -1316,6 +1364,14 @@ export type IResult = {
   IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateResult: IEcommerceModuleStoreFindByIdOfferFindByIdPriceCreateResult;
   IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryResult: IEcommerceModuleStoreFindByIdOfferFindByIdPriceHistoryResult;
   IBillingModuleWalletFindByIdResult: IBillingModuleWalletFindByIdResult;
+  IBillingModuleTransactionFindResult: IBillingModuleTransactionFindResult;
+  IBillingModuleTransactionCreateResult: IBillingModuleTransactionCreateResult;
+  IBillingModuleTransactionFindByIdPlanCopyResult: IBillingModuleTransactionFindByIdPlanCopyResult;
+  IBillingModuleTransactionFindByIdPlanCompleteResult: IBillingModuleTransactionFindByIdPlanCompleteResult;
+  IBillingModuleTransactionFindByIdPlanCancelResult: IBillingModuleTransactionFindByIdPlanCancelResult;
+  IBillingModuleTransactionFindByIdPlanFulfilResult: IBillingModuleTransactionFindByIdPlanFulfilResult;
+  IBillingModuleTransactionFindByIdFactCorrectResult: IBillingModuleTransactionFindByIdFactCorrectResult;
+  IBillingModuleTransactionFindByIdFactMatchResult: IBillingModuleTransactionFindByIdFactMatchResult;
   IBillingModuleWalletFindByIdHistoryResult: IBillingModuleWalletFindByIdHistoryResult;
   IBillingModuleWalletFindByIdTransferRecipientFindByIdResult: IBillingModuleWalletFindByIdTransferRecipientFindByIdResult;
   IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult: IBillingModuleWalletFindByIdCurrencyPolicyUpdateResult;
@@ -1608,6 +1664,14 @@ export const api = {
   ecommerceModuleStoreFindByIdOfferFindByIdPriceCreate,
   ecommerceModuleStoreFindByIdOfferFindByIdPriceHistory,
   billingModuleWalletFindById,
+  billingModuleTransactionFind,
+  billingModuleTransactionCreate,
+  billingModuleTransactionFindByIdPlanCopy,
+  billingModuleTransactionFindByIdPlanComplete,
+  billingModuleTransactionFindByIdPlanCancel,
+  billingModuleTransactionFindByIdPlanFulfil,
+  billingModuleTransactionFindByIdFactCorrect,
+  billingModuleTransactionFindByIdFactMatch,
   billingModuleWalletFindByIdHistory,
   billingModuleWalletFindByIdTransferRecipientFindById,
   billingModuleWalletFindByIdCurrencyPolicyUpdate,

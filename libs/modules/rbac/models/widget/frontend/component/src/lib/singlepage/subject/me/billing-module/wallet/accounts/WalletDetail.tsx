@@ -10,6 +10,7 @@ import {
   type IWalletOverview,
   type IWalletLocation,
 } from "@sps/rbac/models/subject/sdk/model";
+import { WalletPlans } from "./WalletPlans";
 import { WalletHistory } from "./WalletHistory";
 import { WalletBalance } from "./WalletBalance";
 import { AccountPolicy } from "./AccountPolicy";
@@ -115,11 +116,24 @@ export function WalletDetail({
   function content() {
     if (section === "transactions")
       return (
-        <WalletHistory
-          {...historyProps}
-          view="transactions"
-          transactionId={transactionId}
-        />
+        <>
+          {!storeId && !transactionId && (
+            <WalletPlans
+              language={language}
+              subjectId={subjectId}
+              wallet={wallet}
+              currencies={currencies}
+              offers={offers.filter(
+                (offer) => offer.baseCurrencyId === offer.quoteCurrencyId,
+              )}
+            />
+          )}
+          <WalletHistory
+            {...historyProps}
+            view="transactions"
+            transactionId={transactionId}
+          />
+        </>
       );
     if (!section)
       return (

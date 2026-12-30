@@ -4,6 +4,7 @@ import { Table as Transaction } from "@sps/billing/models/transaction/backend/re
 export const fields = {
   id: pg.uuid("id").primaryKey().defaultRandom(),
   variant: pg.text("variant").notNull().default("settlement"),
+  allocatedAmount: pg.numeric("allocated_amount", { precision: 44, scale: 18 }),
   orderIndex: pg.integer("order_index"),
   createdAt: pg
     .timestamp("created_at", { withTimezone: true })

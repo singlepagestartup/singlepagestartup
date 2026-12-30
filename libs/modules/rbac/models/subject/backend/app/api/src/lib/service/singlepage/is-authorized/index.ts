@@ -127,19 +127,24 @@ export class Service {
     if (props.authorization.value) {
       subjectId = await this.getSubjectId(props.authorization.value);
     }
-    const { type, method, route } = props.permission;
+    return this.authorizeSubject(subjectId, props.permission);
+  }
+
+  async authorizeSubject(
+    subjectId: string | undefined,
+    permission: IExecuteProps["permission"],
+  ) {
+    const { type, method, route } = permission;
     const resolution = await this.routeRoles(
       JSON.stringify([type, method, route]),
       async () => {
-        const { permission, rootPermission } =
-          await this.services.permission.resolveByRoute({
-            permission: props.permission,
-          });
+        const { permission: resolved, rootPermission } =
+          await this.services.permission.resolveByRoute({ permission });
         const permissionRoles = await this.getRoleIdsByPermissionId(
-          permission?.id,
+          resolved?.id,
         );
         return {
-          permission: permission && { id: permission.id },
+          permission: resolved && { id: resolved.id },
           rootPermission: rootPermission && { id: rootPermission.id },
           permissionRoles,
         };
@@ -148,7 +153,7 @@ export class Service {
     const decision = await this.decide(subjectId, resolution);
     if (!decision) {
       throw new Error(
-        `Permission error. You do not have access to this resource: ${JSON.stringify(props.permission)}`,
+        `Permission error. You do not have access to this resource: ${JSON.stringify(permission)}`,
       );
     }
     return decision;

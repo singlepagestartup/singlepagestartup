@@ -62,14 +62,28 @@ export function WalletTransaction({
   const purpose =
     receipt.purpose && (purposeLabels[receipt.purpose] ?? receipt.purpose);
 
+  const accounts = [
+    {
+      party: "sender",
+      label: ru ? "Счёт отправителя" : "Sender account",
+      id: receipt.senderWalletId,
+      title: undefined,
+    },
+    {
+      party: "recipient",
+      label: ru ? "Счёт получателя" : "Recipient account",
+      id: receipt.recipientWalletId,
+      title: receipt.recipientStoreTitle,
+    },
+  ] as const;
   const identifiers: [string, string | undefined][] = [
-    [ru ? "Инициатор" : "Initiator", receipt.initiatorId],
+    [ru ? "Кто подтвердил (ID)" : "Confirmed by (ID)", receipt.initiatorId],
     [
       ru ? "Агент-получатель" : "Agent receiving payment",
       receipt.agentSubjectId,
     ],
-    [ru ? "Предложение" : "Offer", receipt.offerId],
-    [ru ? "Версия" : "Version", receipt.versionId],
+    [ru ? "ID предложения банка" : "Bank offer ID", receipt.offerId],
+    [ru ? "ID версии условий" : "Terms version ID", receipt.versionId],
   ];
 
   return (
@@ -225,10 +239,32 @@ export function WalletTransaction({
             </TransactionRow>
           )}
         </TransactionTable>
-        {identifiers.some(([, id]) => id) && (
+        {(accounts.some(({ id }) => id) ||
+          identifiers.some(([, id]) => id)) && (
           <TransactionTable
             title={ru ? "Реквизиты операции" : "Operation details"}
           >
+            {accounts.map(
+              ({ party, label: accountLabel, id, title }) =>
+                id && (
+                  <TransactionRow key={party} label={accountLabel}>
+                    <div className="grid min-w-0 justify-items-end gap-1">
+                      {id === walletId ? (
+                        <span>{ru ? "Этот счёт" : "This account"}</span>
+                      ) : (
+                        title && <span>{title}</span>
+                      )}
+                      <CopyIdentifier
+                        key={id}
+                        value={id}
+                        kind="wallet"
+                        party={party}
+                        language={language}
+                      />
+                    </div>
+                  </TransactionRow>
+                ),
+            )}
             {identifiers.map(
               ([name, id]) =>
                 id && (

@@ -15,6 +15,7 @@ interface IReviewProps {
   language: string;
   wallet: IAccountWallet;
   quote: IAccountQuote;
+  plan?: { id: string; expectedRemaining: string; remainingAfter: string };
   currencyCode: string;
   recipientWalletId: string;
   purpose: string;
@@ -28,6 +29,7 @@ export function WalletTransferReview({
   language,
   wallet,
   quote,
+  plan,
   currencyCode,
   recipientWalletId,
   purpose,
@@ -72,7 +74,15 @@ export function WalletTransferReview({
       const props = {
         id: subjectId,
         billingModuleWalletId: wallet.id,
-        data: { quoteId: quote.id, operationKey },
+        data: {
+          quoteId: quote.id,
+          operationKey,
+          ...(plan && {
+            planId: plan.id,
+            expectedRemaining: plan.expectedRemaining,
+            complete: plan.remainingAfter === "0",
+          }),
+        },
       };
       const receipt = wallet.storeId
         ? await subjectApi.ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferConfirm(
@@ -96,9 +106,13 @@ export function WalletTransferReview({
             ? ru
               ? "Недостаточно средств с учётом комиссии."
               : "Insufficient funds including the fee."
-            : ru
-              ? "Условия перевода изменились. Проверьте сумму и счёт ещё раз."
-              : "Transfer terms changed. Check the amount and account again.",
+            : plan && status === 409
+              ? ru
+                ? "План изменился или уже закрыт. Проверьте остаток в разделе «Транзакции»."
+                : "The plan is closed or its balance or details changed. Reopen it in Transactions."
+              : ru
+                ? "Условия перевода изменились. Проверьте сумму и счёт ещё раз."
+                : "Transfer terms changed. Check the amount and account again.",
         );
       } else {
         setUncertain(true);
@@ -155,6 +169,17 @@ export function WalletTransferReview({
           <dd className="text-xl tabular-nums">{money(quote.debit.amount)}</dd>
         </div>
       </dl>
+      {plan && !error && (
+        <p className="rounded-xl bg-muted/50 p-3 text-sm">
+          {plan.remainingAfter === "0"
+            ? ru
+              ? "План будет закрыт"
+              : "The plan will close"
+            : ru
+              ? "В плане останется " + money(plan.remainingAfter)
+              : money(plan.remainingAfter) + " will remain on the plan"}
+        </p>
+      )}
       {(blocked || error) && (
         <p role="alert" className="text-sm text-destructive">
           {error ||

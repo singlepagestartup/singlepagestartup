@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/relations/transactions-to-wallets/sdk/model";
@@ -6,6 +6,21 @@ import { Repository } from "../../repository";
 
 @injectable()
 export class Service extends CRUDService<IModel> {
+  private assertOrdinaryWrite(data: Record<string, unknown>) {
+    if (data.variant === "plan-sender" || data.variant === "plan-recipient")
+      throw new Error("Permission error. Use a transaction entry operation");
+  }
+
+  protected override async insert(data: Record<string, unknown>) {
+    this.assertOrdinaryWrite(data);
+    return super.insert(data);
+  }
+
+  override async update(props: { id: string; data: Partial<IModel> }) {
+    this.assertOrdinaryWrite(props.data);
+    return super.update(props);
+  }
+
   ledgerProjection(alias: string) {
     return this.selectProjection(alias, undefined, true);
   }
@@ -18,7 +33,12 @@ export class Service extends CRUDService<IModel> {
     const [posting] = await this.readQueries
       .select({ id: links.records.id })
       .from(links.records)
-      .where(eq(links.records.walletId, walletId))
+      .where(
+        and(
+          eq(links.records.walletId, walletId),
+          notInArray(links.records.variant, ["plan-sender", "plan-recipient"]),
+        ),
+      )
       .limit(1);
     return Boolean(posting);
   }
@@ -102,6 +122,49 @@ export class Service extends CRUDService<IModel> {
       .from(parties)
       .where(eq(parties.transactionId, transactionId));
     return party;
+  }
+
+  async attachPlan(
+    transactionId: string,
+    senderWalletId: string,
+    recipientWalletId: string,
+  ) {
+    await this.repository.insertPlanParty(
+      transactionId,
+      senderWalletId,
+      "plan-sender",
+    );
+    await this.repository.insertPlanParty(
+      transactionId,
+      recipientWalletId,
+      "plan-recipient",
+    );
+  }
+
+  async plannedTransfers(ids: string[]) {
+    const senders = new Map<string, string>();
+    const recipients = new Map<string, string>();
+    for (const {
+      transactionId,
+      walletId,
+      variant,
+    } of await this.repository.planParties(ids)) {
+      const byId = variant === "plan-sender" ? senders : recipients;
+      if (byId.has(transactionId))
+        throw new Error("Configuration error. Duplicate planned account");
+      byId.set(transactionId, walletId);
+    }
+    const transfers = new Map<
+      string,
+      { senderWalletId: string; recipientWalletId: string }
+    >();
+    for (const [id, senderWalletId] of senders) {
+      const recipientWalletId = recipients.get(id);
+      if (!recipientWalletId)
+        throw new Error("Configuration error. Missing planned recipient");
+      transfers.set(id, { senderWalletId, recipientWalletId });
+    }
+    return transfers;
   }
 
   async attachParticipants(

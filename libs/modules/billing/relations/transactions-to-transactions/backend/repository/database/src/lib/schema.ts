@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import * as pg from "drizzle-orm/pg-core";
 import { fields } from "./fields";
 
@@ -9,6 +10,14 @@ export const Table = pg.pgTable(
     ...fields,
   },
   (t) => [
+    pg.check(
+      "sps_bg_fulfilment_amount",
+      sql`
+     (${t.variant} <> 'fulfilment' AND ${t.allocatedAmount} IS NULL OR
+      ${t.variant} = 'fulfilment' AND ${t.allocatedAmount} IS NOT NULL
+       AND ${t.allocatedAmount} > 0 AND ${t.allocatedAmount} <> 'NaN'::numeric)
+      AND (${t.variant} NOT IN ('fulfilment','origin') OR ${t.sourceTransactionId} <> ${t.targetTransactionId})`,
+    ),
     pg.index("sps_bg_transaction_target").on(t.targetTransactionId),
     pg.index("sps_bg_transaction_source").on(t.sourceTransactionId),
   ],

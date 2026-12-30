@@ -136,7 +136,18 @@ const transfer = {
 };
 export const quoteWalletTransferSchema = z.strictObject(transfer);
 const confirmation = { walletId: id, quoteId: id, operationKey: key };
-export const confirmWalletTransferSchema = z.strictObject({ ...confirmation });
+export const confirmWalletTransferSchema = z
+  .strictObject({
+    ...confirmation,
+    planId: id.toLowerCase().optional(),
+    expectedRemaining: quantity.optional(),
+    complete: z.boolean().optional(),
+  })
+  .refine(
+    ({ planId, expectedRemaining, complete }) =>
+      !!planId || (expectedRemaining === undefined && complete === undefined),
+    "A plan is required to specify its balance or completion",
+  );
 export const quoteWalletExchangeSchema = z.strictObject({ ...quote });
 export const confirmWalletExchangeSchema = z.strictObject({ ...confirmation });
 export const prepareWalletPaymentSchema = z.strictObject({
@@ -283,6 +294,9 @@ export interface IAccountReceipt {
   workPayer?: "customer" | "store-owner";
   agentSubjectId?: string;
   initiatorId?: string;
+  senderWalletId?: string;
+  recipientWalletId?: string;
+  recipientStoreTitle?: string;
   walletIds: string[];
   status?: string;
   purpose?: string;
