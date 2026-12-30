@@ -199,6 +199,46 @@ scenario(
 );
 
 scenario(
+  "requires both the offer attribute permission and current store ownership",
+  async ({ seller, session, subject, path, value, ecommerce }) => {
+    const { role, subjectsToRoles } = subject.module;
+    const { permission, rolesToPermissions } = role.module;
+    const other = await session(null);
+    const route = path + "/attributes";
+    const original = await seller.read<{ id: string }>(route, "POST", {
+      data: value,
+    });
+    const editors = await role.create({
+      data: { slug: randomUUID(), title: "Offer editors" },
+    });
+    const { permission: write } = await permission.resolveByRoute({
+      permission: { type: "HTTP", method: "POST", route },
+    });
+    await rolesToPermissions.create({
+      data: { roleId: editors.id, permissionId: write!.id },
+    });
+    const grant = (subjectId: string) =>
+      subjectsToRoles.create({ data: { roleId: editors.id, subjectId } });
+    await grant(other.id);
+    const change = { data: { ...value, number: "25" } };
+    const otherRoute = route.replace(seller.path, other.path);
+    expect((await seller.request(route, "POST", change)).status).toBe(403);
+    expect((await other.request(otherRoute, "POST", change)).status).toBe(403);
+    expect(
+      await ecommerce.attribute.findById({ id: original.id }),
+    ).toMatchObject({
+      number: value.number,
+    });
+
+    await grant(seller.id);
+    expect(await seller.read(route, "POST", change)).toMatchObject({
+      id: original.id,
+      number: "25",
+    });
+  },
+);
+
+scenario(
   "commits valid JSON dates, clears one and preserves the other on invalid input",
   async ({ seller, scope, offerScope, value, storePath, wrong, ecommerce }) => {
     const attribute =

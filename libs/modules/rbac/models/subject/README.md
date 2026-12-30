@@ -1970,7 +1970,12 @@ Physical deletion of a referenced offer is refused.
    without role links passes the global role check. Include reviewed project
    bindings in the seed before enabling the new API. For example, grant
    PATCH on an offer to editors and restrict DELETE to a separate role.
-3. Deploy compatible API, SDK, Host and MCP versions together. Keep the two
+3. Review `GET /api/ecommerce/stores-to-products-to-attributes` before seeding.
+   The public [collection](../../../ecommerce/relations/stores-to-products-to-attributes/README.md#reading-an-offers-attributes)
+   exposes link IDs, timestamps and order. Preserve any stricter project policy.
+   Verify that guests can find public offer attributes and that role-restricted
+   links and values still require their own grants.
+4. Deploy compatible API, SDK, Host and MCP versions together. Keep the two
    archived Permission records in the dump. Repeat the seed and verify
    that the editor can change the SKU but receives 403 on deletion.
    The old POST routes must perform no write. To roll back, restore the

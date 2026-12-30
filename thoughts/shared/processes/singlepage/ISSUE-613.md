@@ -3,7 +3,7 @@ issue_number: 613
 issue_title: "RBAC. Разделить изменения каталога по ресурсам, HTTP-методам и разрешениям Subject"
 repository: singlepagestartup
 created_at: 2026-12-27T19:16:01Z
-last_updated: 2026-12-30T14:48:18Z
+last_updated: 2026-12-30T19:47:33Z
 status: active
 current_phase: complete
 ---
@@ -51,7 +51,7 @@ RBAC. Разделить изменения каталога по ресурса
 
 ## Incident Log
 
-<!-- incident-count: 5 -->
+<!-- incident-count: 6 -->
 
 ### Incident 1 — Условие о двух магазинах расходится с текущей схемой
 
@@ -102,6 +102,16 @@ RBAC. Разделить изменения каталога по ресурса
 - **Fix**: Включил режим ESNext и глобальные объявления Next.js. Явно проверил ответ инструмента через `CallToolResultSchema`. Оба проекта TypeScript и 176 тестов MCP прошли.
 - **Preventive Action**: При изменении теста MCP проверять обе конфигурации.
 - **References**: [Конфигурация тестов](../../../../apps/mcp/tsconfig.spec.json).
+
+### Incident 6 — Гость видит цену, но не может найти характеристики предложения
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Гостю доступна карточка товара. Чтение отдельной связи по ID возвращает 200, а поиск по ID предложения возвращает 403.
+- **Root Cause**: Карточка получает цену через `quote`. Этот вызов обходится без списка связей предложения с атрибутами. В базе и снимках отсутствовало разрешение GET для списка.
+- **Fix**: Создал через SDK публичное разрешение на GET коллекции и выгрузил его через dump. На временных таблицах проверил повторный seed и сохранение более строгой настройки роли.
+- **Preventive Action**: При проверке витрины читать публичные связи и значения через SDK без сессии. После ограничения по роли повторять запросы от гостя и назначенного читателя. Проверять отказ при записи и сохранность значения.
+- **References**: [Права на чтение](../../../../libs/modules/ecommerce/relations/stores-to-products-to-attributes/README.md#reading-an-offers-attributes), [сценарий Chromium](../../../../tools/testing/store-service/product-access.browser.spec.mjs).
 
 ## Reusable Learnings
 
