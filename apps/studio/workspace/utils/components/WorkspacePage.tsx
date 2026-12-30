@@ -1,4 +1,3 @@
-import { PageBlocks } from "../../design/singlepage/content-blocks/PageBlocks";
 import type { IWorkspacePageView } from "../pages";
 import { MarkdownDocument } from "./ArtifactBrowser";
 import { PresentationPdfDownload } from "./PresentationPdfDownload";
@@ -34,8 +33,6 @@ export function WorkspacePage({
       content
     );
   }
-  if (page.kind === "blocks" && page.blockPage)
-    return <PageBlocks page={page.blockPage} resolveLink={resolveLink} />;
   if (page.kind === "markdown")
     return (
       <article className="space-y-5 p-6 md:p-10 md:pt-6">

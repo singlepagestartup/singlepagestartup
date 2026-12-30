@@ -17,6 +17,10 @@ const pureEntries = new Map([
   ],
   ["@sps/ui-adapter/toast", "libs/shared/ui/adapter/src/lib/toast/index.tsx"],
   [
+    "@sps/ui-adapter/model-picker",
+    "libs/shared/ui/adapter/src/lib/model-picker/index.tsx",
+  ],
+  [
     "@sps/ui-adapter/openai-work-model-picker",
     "libs/shared/ui/adapter/src/lib/model-picker/OpenAIWorkModelPicker.tsx",
   ],
@@ -55,6 +59,9 @@ const pureEntries = new Map([
     "floating-toolbar",
     "formula-editor",
     "input",
+    "input-otp",
+    "toggle",
+    "toggle-group",
     "textarea",
     "popover",
   ].map(
@@ -144,6 +151,9 @@ export function isPureStudioExternal(specifier: string): boolean {
     "@radix-ui/react-popover",
     "@radix-ui/react-slot",
     "@radix-ui/react-tabs",
+    "@radix-ui/react-toggle",
+    "@radix-ui/react-toggle-group",
+    "input-otp",
     "class-variance-authority",
     "clsx",
     "cmdk",

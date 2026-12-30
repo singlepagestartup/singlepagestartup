@@ -33,6 +33,9 @@
       "@sps/ui-adapter/toast": [
         "../../libs/shared/ui/adapter/src/lib/toast/index.tsx"
       ],
+      "@sps/ui-adapter/model-picker": [
+        "../../libs/shared/ui/adapter/src/lib/model-picker/index.tsx"
+      ],
       "@sps/ui-adapter/openai-work-model-picker": [
         "../../libs/shared/ui/adapter/src/lib/model-picker/OpenAIWorkModelPicker.tsx"
       ]

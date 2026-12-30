@@ -2,36 +2,23 @@ import { localizedHeading } from "../../../../../tools/studio/workspace/headings
 import { createContext, useContext, type ReactNode } from "react";
 import { DesignNotes, type IProjectDesignInterface } from "./ProjectDesign";
 
-interface IPhotoOption {
-  title: string;
-  src: string;
-}
-export function useDesignPhotos() {
-  return useContext(InterfaceGuidanceContext)?.photos ?? [];
-}
-
 const InterfaceGuidanceContext = createContext<
-  | (IProjectDesignInterface & { iconRules?: string; photos?: IPhotoOption[] })
-  | null
+  (IProjectDesignInterface & { iconRules?: string }) | null
 >(null);
 
 export interface IInterfaceGuidanceProviderProps {
   guidance: IProjectDesignInterface;
   iconRules?: string;
-  photos?: IPhotoOption[];
   children: ReactNode;
 }
 
 export function InterfaceGuidanceProvider({
   guidance,
   iconRules,
-  photos,
   children,
 }: IInterfaceGuidanceProviderProps) {
   return (
-    <InterfaceGuidanceContext.Provider
-      value={{ ...guidance, iconRules, photos }}
-    >
+    <InterfaceGuidanceContext.Provider value={{ ...guidance, iconRules }}>
       {children}
     </InterfaceGuidanceContext.Provider>
   );

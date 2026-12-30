@@ -22,11 +22,6 @@ export const extensionProduct = {
           source: "example/website/index.html",
         },
         {
-          id: "course-outline",
-          title: "Course outline",
-          source: "example/website/course.page.yaml",
-        },
-        {
           id: "checkout",
           title: "JSX checkout",
           source: "example/website/pages/Checkout.jsx",

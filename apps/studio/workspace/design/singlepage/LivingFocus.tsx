@@ -1,4 +1,4 @@
-import { assetFor, DesignNotes } from "../../utils/components/ProjectDesign";
+import { DesignNotes } from "../../utils/components/ProjectDesign";
 import type { IDesignTemplateProps } from "../../utils/design/layout";
 import { InterfaceGuidanceProvider } from "../../utils/components/InterfaceGuidance";
 
@@ -67,10 +67,6 @@ export default function LivingFocus({ data, children }: IDesignTemplateProps) {
       </section>
       <InterfaceGuidanceProvider
         guidance={data.interface}
-        photos={data.photography.examples.flatMap((item) => {
-          const src = assetFor(data, "photography", item)?.previewUrl;
-          return src ? [{ src, title: item.title }] : [];
-        })}
         iconRules={data.notes?.icons}
       >
         {children}

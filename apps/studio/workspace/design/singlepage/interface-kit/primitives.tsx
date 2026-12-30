@@ -687,3 +687,11 @@ export function SquareImage({
     />
   );
 }
+
+export function Keycap({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-md border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] px-1.5 font-sans text-xs font-medium leading-5 text-[var(--workspace-brand-muted)]">
+      {children}
+    </kbd>
+  );
+}

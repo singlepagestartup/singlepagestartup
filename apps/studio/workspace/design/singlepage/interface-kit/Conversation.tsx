@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Button, Checkbox, Icon, kit, Specimen } from "./primitives";
-import { FileList, type ILocalFile } from "./Files";
+import { Button, Checkbox, Icon, Keycap, kit, Specimen } from "./primitives";
+import { DraftAttachments, FileDropZone, type ILocalFile } from "./Files";
+import { reorderFile } from "./Files/utils";
+import { ChatMessage, messageTime } from "./ChatMessage";
+import { automatic, ChatModel, modelSummary } from "./ChatModel";
 
 type ReplyState = "streaming" | "stopped" | "error" | "complete";
 
 interface ITurn {
   question: string;
+  sentAt: string;
+  repliedAt: string;
+  model: string;
   files: ILocalFile[];
   answer: string;
   state: ReplyState;
@@ -13,76 +19,18 @@ interface ITurn {
 
 const example: ITurn = {
   question: "У меня есть заметки проекта и вопросы клиентов. С чего начать?",
+  sentAt: "10:24",
+  repliedAt: "10:25",
+  model: "",
   files: [],
   state: "complete",
   answer:
     "Начните с вопросов, которые повторяются чаще всего. Найдите ответы в заметках, а всё, что осталось без ответа, соберите в список для следующей встречи.",
 };
 
-function Answer({
-  text,
-  state,
-  onRetry,
-}: {
-  text: string;
-  state: ReplyState;
-  onRetry?: () => void;
-}) {
-  const [helpful, setHelpful] = useState(false);
-  return (
-    <div className="max-w-prose">
-      <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        <span className="grid size-6 place-items-center rounded-full bg-[var(--workspace-brand-primary)] text-[var(--workspace-brand-on-primary)]">
-          <Icon name="chat-circle" size={16} />
-        </span>
-        Ассистент
-      </div>
-      {state === "error" ? (
-        <p
-          role="alert"
-          className="text-sm text-[var(--workspace-brand-danger)]"
-        >
-          Не удалось получить ответ. Сообщение и вложения сохранены в диалоге.
-        </p>
-      ) : (
-        <p
-          className="text-base leading-relaxed"
-          aria-busy={state === "streaming"}
-        >
-          {text || (state === "streaming" ? "Готовлю ответ…" : null)}
-          {state === "streaming" && (
-            <span
-              className="ml-1 inline-block h-4 w-1 bg-current motion-safe:animate-pulse"
-              aria-hidden="true"
-            />
-          )}
-        </p>
-      )}
-      {state === "stopped" && (
-        <p className={`mt-1 text-sm ${kit.muted}`}>Ответ остановлен</p>
-      )}
-      {state === "complete" && (
-        <Button
-          variant="plain"
-          className="mt-2 text-xs"
-          aria-pressed={helpful}
-          onClick={() => setHelpful(!helpful)}
-        >
-          <Icon name={helpful ? "check" : "thumbs-up"} />
-          {helpful ? "Отмечено полезным" : "Полезный ответ"}
-        </Button>
-      )}
-      {onRetry && (state === "stopped" || state === "error") && (
-        <Button variant="secondary" className="mt-3" onClick={onRetry}>
-          Повторить ответ
-        </Button>
-      )}
-    </div>
-  );
-}
-
 export default function Conversation() {
   const [turns, setTurns] = useState<ITurn[]>([example]);
+  const [model, setModel] = useState(automatic);
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<ILocalFile[]>([]);
   const [attachmentErrors, setAttachmentErrors] = useState<string[]>([]);
@@ -130,7 +78,7 @@ export default function Conversation() {
 
   const retry = () => {
     followReply.current = true;
-    updateLast({ answer: "", state: "streaming" });
+    updateLast({ answer: "", state: "streaming", repliedAt: messageTime() });
     input.current?.focus();
   };
 
@@ -141,6 +89,9 @@ export default function Conversation() {
       ...current,
       {
         question: draft.trim(),
+        sentAt: messageTime(),
+        repliedAt: messageTime(),
+        model: modelSummary(model),
         files: attachments,
         answer: "",
         state: simulateFailure ? "error" : "streaming",
@@ -153,7 +104,7 @@ export default function Conversation() {
     input.current?.focus();
   };
 
-  const attachFiles = (selection: FileList) => {
+  const attachFiles = (selection: FileList | File[]) => {
     const accepted: ILocalFile[] = [];
     const rejected: string[] = [];
     const known = new Set(attachments.map((file) => file.id));
@@ -181,7 +132,7 @@ export default function Conversation() {
     <Specimen
       id="message"
       title="Сообщения"
-      description="Локальный диалог с примерами ответов. Сообщения и файлы остаются на устройстве до перезагрузки страницы."
+      description="Выберите модель, добавьте файлы и отправьте сообщение. Ответы в примере подготовлены заранее. Текст и вложения остаются в этой вкладке."
       states={[
         "Черновик",
         "Вложения",
@@ -190,9 +141,13 @@ export default function Conversation() {
         "Остановлено",
         "Ошибка",
         "Повтор",
-        "Оценка",
+        "Поиск модели",
+        "Избранное",
+        "Копирование",
+        "Правка",
+        "Удаление",
       ]}
-      usage="Сообщения пользователя выровнены вправо. Ответ ассистента читается слева, оценка расположена под ответом. Прикрепляйте файлы до 10 МБ, отправляйте с текстом или без. Пока идёт ответ, можно писать следующее сообщение. После остановки или ошибки повторяется только ответ."
+      usage="Реплики собеседника и ваши сообщения отличаются стороной, цветом и формой угла. Вложения можно перетащить в поле, вставить из буфера или выбрать на устройстве. После отправки файлы остаются в сообщении. Выбор модели относится к следующему ответу."
       controls={
         <label
           className={`flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm ${kit.muted}`}
@@ -205,162 +160,214 @@ export default function Conversation() {
           Сымитировать ошибку следующего ответа
         </label>
       }
-      recipe="Сообщение · max-w-[85%] rounded-2xl px-4 py-3. Ответ · max-w-prose leading-relaxed. Вложения · FileList. Поле сообщения · rounded-2xl p-3."
+      recipe="Сообщение · rounded-2xl border px-3 py-1.5. Вложения · DraftAttachments и FileList. Поле · rounded-2xl p-3. Модель · ModelPicker."
     >
-      <div className="mx-auto grid min-w-0 max-w-3xl gap-5">
+      <div className="@container/chat -mx-5 grid min-w-0 max-w-3xl overflow-hidden border-y border-[var(--workspace-brand-line)] sm:mx-auto sm:rounded-2xl sm:border">
         <div
           ref={history}
           role="log"
           aria-label="Переписка"
           aria-live="polite"
           aria-relevant="additions"
-          className={`grid min-w-0 gap-6 p-1 ${turns.length > 1 ? "max-h-[max(20rem,52dvh)] overflow-y-auto" : ""}`}
+          className={`@container/timeline flex min-w-0 flex-col gap-2.5 bg-[var(--workspace-brand-background)] p-2.5 @[30rem]/chat:p-4 ${turns.length > 1 ? "max-h-[max(20rem,52dvh)] overflow-y-auto" : ""}`}
           onScroll={(event) => {
             const node = event.currentTarget;
             followReply.current =
               node.scrollHeight - node.clientHeight - node.scrollTop < 48;
           }}
         >
-          {turns.map((turn, index) => {
-            return (
-              <div key={index} className="grid min-w-0 gap-5">
-                <div className="grid min-w-0 justify-items-end gap-2">
-                  {turn.question && (
-                    <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[var(--workspace-brand-background)] px-4 py-3 text-[15px] leading-6 [overflow-wrap:anywhere]">
-                      <span className="sr-only">Вы. </span>
-                      {turn.question}
-                    </p>
-                  )}
-                  {turn.files.length > 0 && (
-                    <div className="w-full min-w-0 max-w-md">
-                      <FileList
-                        files={turn.files}
-                        label="Вложения отправленного сообщения"
-                      />
-                    </div>
-                  )}
-                </div>
-                <Answer
-                  state={turn.state}
-                  text={turn.answer}
-                  onRetry={turn === last ? retry : undefined}
+          {turns.map((turn, index) => (
+            <div key={index} className="contents">
+              {turn.question || turn.files.length > 0 ? (
+                <ChatMessage
+                  own
+                  time={turn.sentAt}
+                  text={turn.question}
+                  files={turn.files}
+                  onEdit={(question) =>
+                    setTurns((rows) =>
+                      rows.map((row, i) =>
+                        i === index ? { ...row, question } : row,
+                      ),
+                    )
+                  }
+                  onDelete={() => {
+                    setTurns((rows) =>
+                      rows.map((row, i) =>
+                        i === index ? { ...row, question: "", files: [] } : row,
+                      ),
+                    );
+                    requestAnimationFrame(() => input.current?.focus());
+                  }}
                 />
-              </div>
-            );
-          })}
+              ) : null}
+              <ChatMessage
+                time={turn.repliedAt}
+                model={turn.model}
+                text={turn.answer}
+                busy={turn.state === "streaming"}
+              >
+                {turn.state === "error" && (
+                  <p
+                    role="alert"
+                    className="text-sm text-[var(--workspace-brand-danger)]"
+                  >
+                    Не удалось получить ответ. Сообщение и вложения сохранены в
+                    диалоге.
+                  </p>
+                )}
+                {turn.state === "stopped" && (
+                  <p className={`text-sm ${kit.muted}`}>Ответ остановлен</p>
+                )}
+                {turn === last &&
+                  (turn.state === "stopped" || turn.state === "error") && (
+                    <Button
+                      variant="secondary"
+                      className="w-fit px-3"
+                      onClick={retry}
+                    >
+                      Повторить ответ
+                    </Button>
+                  )}
+              </ChatMessage>
+            </div>
+          ))}
         </div>
 
         <form
           data-specimen="composer"
           aria-label="Поле сообщения"
-          className="grid min-w-0 gap-2"
+          className="grid min-w-0 gap-2 border-t border-[var(--workspace-brand-line)] p-2.5 @[30rem]/chat:p-4"
           onSubmit={(event) => {
             event.preventDefault();
             send();
           }}
         >
-          <div className="grid min-w-0 gap-2 rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-3 shadow-sm has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--workspace-brand-focus)]">
-            <textarea
-              ref={input}
-              aria-label="Ваше сообщение"
-              aria-describedby={helpId}
-              rows={2}
-              maxLength={2000}
-              value={draft}
-              placeholder="Введите сообщение…"
-              className="field-sizing-content max-h-40 min-h-14 w-full min-w-0 resize-none bg-transparent px-1 py-1 text-base leading-6 outline-none placeholder:text-[var(--workspace-brand-muted)]"
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
+          <FileDropZone onFiles={attachFiles}>
+            <div className="grid min-w-0 grid-cols-1 rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-3 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--workspace-brand-focus)]">
+              {!!attachments.length && (
+                <DraftAttachments
+                  files={attachments}
+                  onRemove={(id) =>
+                    setAttachments((files) =>
+                      files.filter((file) => file.id !== id),
+                    )
+                  }
+                  onReorder={(id, target, position) =>
+                    setAttachments((files) =>
+                      reorderFile(files, id, target, position),
+                    )
+                  }
+                />
+              )}
+              <textarea
+                ref={input}
+                aria-label="Ваше сообщение"
+                aria-describedby={helpId}
+                rows={2}
+                maxLength={2000}
+                value={draft}
+                placeholder="Введите сообщение…"
+                className="field-sizing-content max-h-[min(50dvh,480px)] min-h-12 w-full min-w-0 resize-y rounded-lg bg-transparent text-base leading-6 outline-none placeholder:text-[var(--workspace-brand-muted)]"
+                onPaste={(event) => {
+                  if (!event.clipboardData.files.length) return;
                   event.preventDefault();
-                  send();
-                }
-              }}
-            />
-            {attachments.length > 0 && (
-              <FileList
-                files={attachments}
-                label="Файлы черновика"
-                onRemove={(id) =>
-                  setAttachments((current) =>
-                    current.filter((file) => file.id !== id),
-                  )
-                }
-              />
-            )}
-            {attachmentErrors.length > 0 && (
-              <div
-                role="alert"
-                className="text-sm text-[var(--workspace-brand-danger)] [overflow-wrap:anywhere]"
-              >
-                {attachmentErrors.map((error) => (
-                  <p key={error}>{error}</p>
-                ))}
-              </div>
-            )}
-            <div className="flex items-center justify-between gap-2">
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                className="hidden"
-                aria-label="Прикрепить файлы к сообщению"
-                onChange={(event) => {
-                  if (event.target.files) attachFiles(event.target.files);
-                  event.target.value = "";
+                  attachFiles(event.clipboardData.files);
+                }}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    send();
+                  }
                 }}
               />
-              <Button
-                variant="quiet"
-                className="-ml-2 px-2 font-medium"
-                aria-label="Прикрепить файлы"
-                title="До 10 МБ на файл"
-                onClick={() => fileInput.current?.click()}
-              >
-                <Icon name="paperclip" />
-                Прикрепить
-              </Button>
-              {streaming ? (
-                <Button
-                  variant="secondary"
-                  aria-label="Остановить ответ"
-                  title="Остановить ответ"
-                  className="size-11 shrink-0 rounded-full p-0"
-                  onClick={() => {
-                    updateLast({ state: "stopped" });
-                    input.current?.focus();
-                  }}
+              {attachmentErrors.length > 0 && (
+                <div
+                  role="alert"
+                  className="text-sm text-[var(--workspace-brand-danger)] [overflow-wrap:anywhere]"
                 >
-                  <span
-                    className="size-3 rounded-sm bg-current"
-                    aria-hidden="true"
-                  />
-                </Button>
-              ) : (
-                <Button
-                  type="submit"
-                  className="size-11 shrink-0 rounded-full p-0 disabled:bg-[var(--workspace-brand-background)] disabled:text-[var(--workspace-brand-muted)] disabled:opacity-100 [&>svg]:size-5"
-                  aria-label="Отправить сообщение"
-                  title="Отправить сообщение"
-                  disabled={!draft.trim() && !attachments.length}
-                >
-                  <Icon name="arrow-right" className="-rotate-90" />
-                </Button>
+                  {attachmentErrors.map((error) => (
+                    <p key={error}>{error}</p>
+                  ))}
+                </div>
               )}
+              <div className="mt-3 flex min-w-0 items-end justify-between gap-1 @[28rem]/chat:gap-2">
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  aria-label="Прикрепить файлы к сообщению"
+                  onChange={(event) => {
+                    if (event.target.files) attachFiles(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+                <Button
+                  variant="icon"
+                  className="size-10 rounded-lg text-xs font-semibold @[34rem]/chat:w-auto @[34rem]/chat:px-2"
+                  aria-label="Прикрепить файлы"
+                  title="Прикрепить файлы до 10 МБ"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Icon name="paperclip" className="size-4" />
+                  <span className="hidden @[34rem]/chat:inline">
+                    Прикрепить файлы
+                  </span>
+                </Button>
+                <div className="ml-auto flex min-w-0 items-end justify-end gap-1 @[28rem]/chat:gap-2">
+                  <ChatModel value={model} onChange={setModel} />
+                  {streaming ? (
+                    <Button
+                      variant="secondary"
+                      aria-label="Остановить ответ"
+                      className="min-h-10 shrink-0 px-3 @[28rem]/chat:px-4"
+                      onClick={() => {
+                        updateLast({ state: "stopped" });
+                        input.current?.focus();
+                      }}
+                    >
+                      <span
+                        className="size-3 rounded-sm bg-current"
+                        aria-hidden="true"
+                      />
+                      <span className="hidden @[28rem]/chat:inline">
+                        Остановить
+                      </span>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="submit"
+                      className="min-h-10 shrink-0 px-3 @[28rem]/chat:px-4"
+                      aria-label="Отправить сообщение"
+                      disabled={!draft.trim() && !attachments.length}
+                    >
+                      <Icon name="paper-plane-tilt" size={16} />
+                      <span className="hidden @[28rem]/chat:inline">
+                        Отправить
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
+          </FileDropZone>
           <div
             id={helpId}
-            className={`flex flex-wrap justify-between gap-x-3 gap-y-1 px-1 text-xs ${kit.muted}`}
+            className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs ${kit.muted}`}
           >
-            <span className="hidden sm:inline">
-              Enter — отправить · Shift+Enter — новая строка
+            <span className="hidden items-center gap-1.5 @[32rem]/chat:inline-flex">
+              <Keycap>Enter</Keycap> отправить
             </span>
-            <span className="tabular-nums">
+            <span className="hidden items-center gap-1.5 @[32rem]/chat:inline-flex">
+              <Keycap>Shift</Keycap> + <Keycap>Enter</Keycap> новая строка
+            </span>
+            <span className="ms-auto tabular-nums">
               {draft.length ? `${draft.length} / 2000` : "До 10 МБ на файл"}
             </span>
           </div>

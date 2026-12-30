@@ -21,6 +21,8 @@ export interface IFileDropTarget {
 }
 
 export interface IFileCardProps extends IFileRowProps {
+  earlier?: () => void;
+  later?: () => void;
   dragging?: boolean;
   dragActive?: boolean;
   dropPosition?: FileDropPosition;
@@ -47,11 +49,7 @@ export interface IFilePreviewProps {
 }
 
 export type FilePreviewKind =
-  | "image"
-  | "pdf"
-  | "markdown"
-  | "text"
-  | "unsupported";
+  "image" | "pdf" | "markdown" | "text" | "unsupported";
 
 export interface IFilePreviewContentProps {
   file: File;

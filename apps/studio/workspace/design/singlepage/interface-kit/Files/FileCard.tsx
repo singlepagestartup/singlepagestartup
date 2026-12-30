@@ -1,10 +1,13 @@
 import { memo } from "react";
-import { Icon, kit } from "../primitives";
+import { formatFileSize } from "./utils";
+import { Button, Icon, kit } from "../primitives";
 import { FilePreview } from "./Preview";
 import type { IFileCardProps } from "./interface";
 
 export const FileCard = memo(function FileCard({
   file,
+  earlier,
+  later,
   onRemove,
   dragging,
   dragActive,
@@ -59,17 +62,41 @@ export const FileCard = memo(function FileCard({
       {onRemove && (
         <button
           type="button"
-          aria-label={`Remove ${file.name}`}
+          aria-label={`Убрать файл ${file.name}`}
           onClick={() => onRemove(file.id)}
-          className={`absolute right-1 top-1 z-10 grid size-8 cursor-pointer place-items-center rounded-full border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-muted)] transition-colors hover:bg-[var(--workspace-brand-danger)] hover:text-white focus-visible:bg-[var(--workspace-brand-danger)] focus-visible:text-white active:brightness-90 pointer-coarse:size-11 motion-reduce:transition-none ${kit.focus}`}
+          className={`absolute right-1 top-1 z-10 grid size-8 cursor-pointer place-items-center rounded-full border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-primary)] text-[var(--workspace-brand-on-primary)] transition-colors hover:bg-[var(--workspace-brand-danger)] hover:text-white focus-visible:bg-[var(--workspace-brand-danger)] focus-visible:text-white active:brightness-90 pointer-coarse:size-11 motion-reduce:transition-none ${kit.focus}`}
         >
           <Icon name="x" className="size-4" />
         </button>
       )}
       <FilePreview file={file} layout="card" />
-      <p className={`mt-1 text-xs ${kit.muted}`}>
-        {Math.max(1, Math.ceil(file.size / 1024))} KB
-      </p>
+      <div className="flex items-center justify-between gap-1">
+        <p className={`min-w-0 text-xs tabular-nums ${kit.muted}`}>
+          {formatFileSize(file.size)}
+        </p>
+        {(earlier || later) && (
+          <div className="flex">
+            <Button
+              variant="icon"
+              className="size-8 pointer-coarse:size-10"
+              aria-label={`Переместить ${file.name} раньше`}
+              onClick={earlier}
+              disabled={!earlier}
+            >
+              <Icon name="caret-left" />
+            </Button>
+            <Button
+              variant="icon"
+              className="size-8 pointer-coarse:size-10"
+              aria-label={`Переместить ${file.name} позже`}
+              onClick={later}
+              disabled={!later}
+            >
+              <Icon name="caret-right" />
+            </Button>
+          </div>
+        )}
+      </div>
     </li>
   );
 });

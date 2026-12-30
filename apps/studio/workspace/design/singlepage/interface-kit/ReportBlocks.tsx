@@ -1,11 +1,39 @@
 import { useRef, useState } from "react";
-import type { BlockOf } from "../../../utils/products/blocks";
+
 import { Button, Icon, kit, StatusPill } from "./primitives";
+
+interface IMetric {
+  title: string;
+  value: string;
+  note: string;
+}
+interface IChartValue {
+  label: string;
+  value: number;
+}
+interface IEvent {
+  date: string;
+  title: string;
+  description: string;
+}
+interface IRecord {
+  title: string;
+  category: string;
+  detail: string;
+  status: string;
+  tone: React.ComponentProps<typeof StatusPill>["tone"];
+}
 
 const heading = "text-lg leading-6 font-semibold tracking-tight";
 const caption = `text-sm leading-5 ${kit.muted}`;
 
-export function Metrics({ title, items }: BlockOf<"metrics">) {
+export function Metrics({
+  title,
+  items,
+}: {
+  title: string;
+  items: readonly IMetric[];
+}) {
   return (
     <div>
       <h4 className={heading}>{title}</h4>
@@ -27,7 +55,15 @@ export function Metrics({ title, items }: BlockOf<"metrics">) {
   );
 }
 
-export function ComparisonChart({ title, unit, items }: BlockOf<"chart">) {
+export function ComparisonChart({
+  title,
+  unit,
+  items,
+}: {
+  title: string;
+  items: readonly IChartValue[];
+  unit: string;
+}) {
   const max = Math.max(...items.map((item) => item.value));
   return (
     <figure className="@container/chart">
@@ -63,7 +99,13 @@ export function ComparisonChart({ title, unit, items }: BlockOf<"chart">) {
   );
 }
 
-export function ActivityTimeline({ title, items }: BlockOf<"timeline">) {
+export function ActivityTimeline({
+  title,
+  items,
+}: {
+  title: string;
+  items: readonly IEvent[];
+}) {
   return (
     <div>
       <h4 className={heading}>{title}</h4>
@@ -89,7 +131,13 @@ export function ActivityTimeline({ title, items }: BlockOf<"timeline">) {
   );
 }
 
-export function FilteredList({ title, items }: BlockOf<"records">) {
+export function FilteredList({
+  title,
+  items,
+}: {
+  title: string;
+  items: readonly IRecord[];
+}) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const input = useRef<HTMLInputElement>(null);

@@ -127,6 +127,12 @@ describe("fixed Design document and adjacent rules", () => {
       ["record-cards", 'input[type="search"]'],
       ["balance-card", 'fieldset input[type="radio"]'],
       ["amount-table", "table caption"],
+      ["input-otp", 'input[autocomplete="one-time-code"]'],
+      ["input-group", 'input[inputmode="decimal"]'],
+      ["button-group", "output"],
+      ["toggle-group", 'button[aria-pressed="true"]'],
+      ["toggle", 'button[aria-pressed="false"]'],
+      ["kbd", "kbd"],
     ]) {
       const specimen = dom.querySelector(
         `#interface-kit [data-specimen="${id}"]`,

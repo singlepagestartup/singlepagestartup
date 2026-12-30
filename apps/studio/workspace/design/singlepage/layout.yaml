@@ -21,6 +21,9 @@ sections:
       - id: kit-inputs
         title: Ввод данных
         source: interface-kit/Inputs.tsx
+      - id: kit-controls
+        title: Составные элементы
+        source: interface-kit/Controls.tsx
       - id: kit-navigation
         title: Навигация
         source: interface-kit/Navigation.tsx
@@ -54,9 +57,6 @@ sections:
       - id: blocks-conversion
         title: Предложения и действия по контексту
         source: content-blocks/Conversion.tsx
-      - id: blocks-builder
-        title: Сборка страниц
-        source: content-blocks/Builder.tsx
   - id: photography
     builtin: photography
   - id: illustration

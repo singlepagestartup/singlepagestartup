@@ -58,11 +58,6 @@ const markdown = import.meta.glob<string>("./startup/**/*.md", {
   import: "default",
   query: "?raw",
 });
-const blockPages = import.meta.glob<string>("./startup/**/*.page.yaml", {
-  eager: true,
-  import: "default",
-  query: "?raw",
-});
 const files = import.meta.glob("./startup/**/*", {
   query: "?url",
   import: "default",
@@ -77,7 +72,6 @@ const sections = resolveProductSections(
   {
     components: keys(components),
     markdown: keys(markdown),
-    blockPages: keys(blockPages),
     files: new Set(Object.keys(keys(files))),
   },
 );
@@ -117,9 +111,6 @@ const meta = {
 } satisfies Meta<typeof ProductCatalog>;
 export default meta;
 export const NestedPages: StoryObj<typeof meta> = {};
-export const ComposedPage: StoryObj<typeof meta> = {
-  args: { materialId: "website-course-outline" },
-};
 export const SharedSlides: StoryObj<typeof meta> = {
   args: {
     view: {

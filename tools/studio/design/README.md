@@ -36,6 +36,23 @@ form errors, table filters/sorting/pagination, modal focus/Escape, local file
 validation, chat send/stop/retry, and the all-category HTML snapshot. Component
 examples identify local simulations; they do not establish backend integration.
 
+## Small controls and chat
+
+Inherit the Singlepage examples through the Design layout. Keep each example
+local to the guide. Page composition belongs in the product section.
+
+The [shadcn/ui catalogue](https://ui.shadcn.com/docs/components) maps to six
+optional specimens in `#kit-controls`. Input OTP, Toggle and Toggle Group use
+the existing shared components. Input Group and Button Group compose kit
+controls. Kbd uses the same `Keycap` as the composer. Change these examples in
+`interface-kit/Controls.tsx` and register new IDs in `specimens.ts`.
+
+In `#kit-conversation`, follow the RBAC Subject Social composer and Social
+message rows. Use the shared `ModelPicker` with local provider metadata. Keep
+attachments and history in memory. Preview and reorder files, select a model
+and send a message. The model and effort belong to the reply that was started
+with them. Stop and retry must keep its attachments and the next draft intact.
+
 ## Work pages in a new project
 
 The Singlepage layout includes **Рабочие страницы** in **Элементы интерфейса**.
@@ -53,21 +70,3 @@ The standard data table remains required unless Design records an omission.
 At 390 and 1500 CSS pixels, inspect the longest localized headings, focus outlines,
 action placement and numeric alignment. Horizontal scrolling belongs inside the
 comparison table. The order example uses labelled rows on narrow screens.
-
-## Page assembly
-
-**Иконки и тема** includes the spacing and corner scale. **Сводки и фильтры**
-shows metrics, zero-based bars, a timeline and a filterable list. **Блоки
-контента → Сборка страниц** uses these same controls with project-owned data.
-Its three samples are editable drafts in memory. Only the user's downloaded
-YAML persists. Try editing, reordering and removing a section, switching the
-density and choosing a registered photograph. Reopen the downloaded page and
-compare the order and controls at 390 and 1500 CSS pixels.
-
-The optional specimens avoid introducing new requirements for existing custom
-layouts. Keep the renderer in Singlepage. To extend it, add the discriminant
-and constraints in `workspace/utils/products/blocks.ts`, the shared view in
-`content-blocks/PageBlocks.tsx` or `interface-kit/ReportBlocks.tsx`, and an
-editable example in `content-blocks/page-examples.ts`. Check the editor's
-field labels, round trip and project fixture. The [product source contract](../products/README.md)
-covers the catalog entry and versioned data format.

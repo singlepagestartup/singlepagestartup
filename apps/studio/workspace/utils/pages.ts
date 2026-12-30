@@ -1,6 +1,4 @@
 import type { ComponentType } from "react";
-import { parseBlockPage, type BlockPage } from "./products/blocks";
-
 export type WorkspacePageLayer = "singlepage" | "startup";
 export type WorkspaceLinkResolver = (
   url: string,
@@ -20,7 +18,6 @@ export interface IWorkspacePageView {
   kind:
     | "group"
     | "react"
-    | "blocks"
     | "markdown"
     | "html"
     | "image"
@@ -29,7 +26,6 @@ export interface IWorkspacePageView {
     | "file";
   children: IWorkspacePageView[];
   Component?: ComponentType<IWorkspacePageProps>;
-  blockPage?: BlockPage;
   markdown?: string;
   /** Raw HTML, supplied only where the surface renders a fragment inline. */
   html?: string;
@@ -43,7 +39,6 @@ export interface IWorkspacePageView {
 export interface IWorkspacePageSources {
   components: Record<string, { default?: ComponentType<IWorkspacePageProps> }>;
   markdown: Record<string, string>;
-  blockPages?: Record<string, string>;
   files: ReadonlySet<string>;
   /**
    * Raw HTML fragments. A surface supplies these only when it renders HTML
@@ -169,11 +164,6 @@ export function resolveWorkspacePage(
       throw new Error(`Missing React page default export: ${key}`);
     result.kind = "react";
     result.Component = Component;
-  } else if (root === "products" && key.endsWith(".page.yaml")) {
-    const source = sources.blockPages?.[key];
-    if (source === undefined) throw new Error(`Missing product page: ${key}`);
-    result.kind = "blocks";
-    result.blockPage = parseBlockPage(source, key);
   } else if (extension === "md") {
     const markdown = sources.markdown[key];
     if (markdown === undefined)

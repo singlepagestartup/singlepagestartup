@@ -137,106 +137,6 @@ async function exerciseDesignBookmarks() {
 }
 
 // Exercise the same Design projection inherited by a new project.
-async function exerciseBuilder(width) {
-  const tab = page.locator("#design-category-blocks-builder");
-  if (await tab.isVisible()) await tab.click();
-  else
-    await page
-      .locator("#content-blocks-category-select")
-      .selectOption("blocks-builder");
-  assert.equal(new URL(page.url()).hash, "#blocks-builder");
-  const builder = page.locator("#blocks-builder");
-  const preview = builder.locator("[data-block-page]");
-  const press = (scope, name) =>
-    scope.getByRole("button", { name, exact: true }).click();
-  const blocks = () =>
-    preview
-      .locator("[data-page-block]")
-      .evaluateAll((nodes) => nodes.map((node) => node.dataset.pageBlock));
-  const assertFit = async () =>
-    assert.ok(
-      await builder.evaluate(
-        (node) =>
-          node.scrollWidth <= node.clientWidth &&
-          node.parentElement.scrollWidth <= node.parentElement.clientWidth,
-      ),
-    );
-  await assertFit();
-  await preview.getByRole("link", { name: "Частые вопросы" }).click();
-  await expectFocus(preview.locator('[data-page-block="faq"]'));
-  await press(builder, "Обзор");
-  assert.deepEqual(await blocks(), ["heading", "metrics", "chart", "timeline"]);
-  await assertFit();
-  await press(builder, "Список");
-  await press(preview, "Сайты");
-  const search = preview.getByRole("searchbox");
-  await search.fill("глина");
-  assert.equal(await preview.getByRole("status").innerText(), "1 из 4");
-  await search.fill("издательство");
-  await preview.getByText(/Совпадений нет/).waitFor();
-  await press(preview, "Сбросить");
-  await expectFocus(search);
-  assert.equal(await preview.getByRole("listitem").count(), 4);
-  await assertFit();
-  await press(builder, "Сайт");
-  const dialog = page.getByRole("dialog");
-  await press(builder, "Настроить");
-  await press(dialog, "Удалить блок 1");
-  await page.keyboard.press("Escape");
-  assert.deepEqual(await blocks(), [
-    "navigation",
-    "hero",
-    "steps",
-    "faq",
-    "contact",
-  ]);
-  await press(builder, "Настроить");
-  await dialog.getByLabel("Компактные отступы").check();
-  await press(dialog, "Изменить блок 2");
-  await dialog
-    .getByLabel("Заголовок", { exact: true })
-    .fill("Индивидуальная встреча");
-  const photo = dialog.getByRole("button", { name: "Начало проекта" });
-  await photo.click();
-  const src = await photo.locator("img").getAttribute("src");
-  await dialog.getByLabel("Адрес ссылки").fill("javascript:void(0)");
-  await press(dialog, "Готово");
-  await dialog.getByRole("alert").waitFor();
-  await dialog.getByLabel("Адрес ссылки").fill("/meeting");
-  await press(dialog, "Готово");
-  await press(dialog, "Опустить блок 3");
-  await press(dialog, "Удалить блок 5");
-  await dialog.getByRole("combobox", { name: "Тип блока" }).click();
-  await page.getByRole("option", { name: "Ключевые показатели" }).click();
-  await press(dialog, "Добавить блок");
-  await press(dialog, "Применить");
-  await preview.getByText("Индивидуальная встреча").waitFor();
-  assert.equal(await preview.getAttribute("data-density"), "compact");
-  assert.equal(await preview.locator("img").getAttribute("src"), src);
-  const order = ["navigation", "hero", "faq", "steps", "metrics"];
-  assert.deepEqual(await blocks(), order);
-  const download = page.waitForEvent("download");
-  await press(builder, "Скачать YAML");
-  const saved = await download;
-  assert.equal(saved.suggestedFilename(), "landing.page.yaml");
-  await press(builder, "Обзор");
-  const input = builder.locator('input[type="file"]');
-  await input.setInputFiles({
-    name: "broken.page.yaml",
-    mimeType: "application/yaml",
-    buffer: Buffer.from("blocks: []"),
-  });
-  await builder.getByRole("alert").waitFor();
-  assert.deepEqual(await blocks(), ["heading", "metrics", "chart", "timeline"]);
-  await input.setInputFiles(await saved.path());
-  await preview.getByText("Индивидуальная встреча").waitFor();
-  assert.deepEqual(await blocks(), order);
-  await assertFit();
-  console.log(
-    "Verified page editing, filters and YAML round trip at " + width + "px",
-  );
-}
-
 async function exerciseDesign(width) {
   const url = new URL("iframe.html", base);
   url.searchParams.set("id", "workspace-design-default--document");
@@ -477,12 +377,112 @@ async function exerciseDesign(width) {
   const image = await upload
     .getByRole("button", { name: "Выбрать локальные файлы" })
     .screenshot();
-  const chat = await category("conversation");
-  await chat.locator('input[type="file"]').setInputFiles({
-    name: "Вложение.png",
-    mimeType: "image/png",
-    buffer: image,
+  const controls = await category("controls");
+  const code = controls.getByLabel("Код подтверждения");
+  await code.fill("123456");
+  await controls.getByText("Код введён").waitFor();
+  await controls.getByRole("button", { name: "Очистить", exact: true }).click();
+  assert.equal(await code.inputValue(), "");
+  await expectFocus(code);
+  const priceInput = controls.getByLabel("Стоимость", { exact: true });
+  await priceInput.fill("153,50");
+  assert.equal(await priceInput.inputValue(), "153,50");
+  await controls.getByRole("button", { name: "Очистить стоимость" }).click();
+  assert.equal(await priceInput.inputValue(), "");
+  await expectFocus(priceInput);
+  const decrease = controls.getByRole("button", {
+    name: "Уменьшить количество",
   });
+  await decrease.click();
+  assert.ok(await decrease.isDisabled());
+  await controls.getByRole("button", { name: "Увеличить количество" }).click();
+  assert.equal(await controls.locator("output").innerText(), "2");
+  await controls.getByRole("button", { name: "Курсив" }).press("Space");
+  assert.equal(
+    await controls
+      .getByText("План на следующую неделю")
+      .evaluate((node) => getComputedStyle(node).fontStyle),
+    "italic",
+  );
+  const favorite = controls.getByRole("button", { name: "В избранном" });
+  await favorite.click();
+  assert.equal(await favorite.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await controls.locator("kbd").allTextContents(), [
+    "Enter",
+    "Shift",
+    "Enter",
+  ]);
+
+  const chat = await category("conversation");
+  const history = chat.getByRole("log");
+  await expectBrandColor(history, "backgroundColor", "background");
+  const answer = history.getByRole("article", { name: "Ответ ассистента" });
+  await expectBrandColor(
+    answer.locator("[data-chat-bubble]"),
+    "backgroundColor",
+    "surface",
+  );
+  const picker = chat.getByRole("button", { name: "Выбрать модель" });
+  await picker.click();
+  const models = page.getByRole("dialog", { name: "Выбрать модель" });
+  const modelSearch = models.getByLabel("Поиск модели");
+  await modelSearch.fill("несуществующая модель");
+  await models.getByText("Модели не найдены").waitFor();
+  await modelSearch.fill("gpt");
+  await models
+    .getByRole("button", { name: /в избранном/ })
+    .first()
+    .click();
+  await models.getByRole("heading", { name: "Избранное" }).waitFor();
+  await modelSearch.press("Enter");
+  const modelName = await picker.innerText();
+  assert.match(modelName, /GPT/i);
+  await chat.getByRole("button", { name: "Режим рассуждения" }).click();
+  await page
+    .getByRole("menuitemradio", { name: "Высокий", exact: true })
+    .click();
+
+  const composer = chat.getByRole("form", { name: "Поле сообщения" });
+  if (width === 390) await page.setViewportSize({ width: 320, height: 844 });
+  assert.ok(
+    await composer.evaluate((form) => {
+      const bounds = form.getBoundingClientRect();
+      return [...form.querySelectorAll("button")].every((button) => {
+        const rect = button.getBoundingClientRect();
+        return rect.left >= bounds.left && rect.right <= bounds.right;
+      });
+    }),
+    "The model and send controls fit the composer",
+  );
+  if (width === 390) await page.setViewportSize({ width, height: 844 });
+
+  const fileChooser = page.waitForEvent("filechooser");
+  await chat.getByRole("button", { name: "Прикрепить файлы" }).click();
+  await (
+    await fileChooser
+  ).setFiles([
+    {
+      name: "Вложение.png",
+      mimeType: "image/png",
+      buffer: image,
+    },
+    {
+      name: "Заметки.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Заметки"),
+    },
+  ]);
+  const draft = chat.getByRole("list", { name: "Файлы черновика" });
+  const firstFile = draft.getByRole("listitem").first();
+  await draft
+    .getByRole("button", { name: "Переместить Заметки.txt раньше" })
+    .click();
+  await firstFile.getByText("Заметки.txt").waitFor();
+  await draft
+    .getByRole("button", { name: "Переместить Заметки.txt позже" })
+    .click();
+  await firstFile.getByText("Вложение.png").waitFor();
+  await draft.getByRole("button", { name: "Убрать файл Заметки.txt" }).click();
   async function checkPhoto(name) {
     const group = chat.getByRole("list", { name });
     const thumbnail = group.locator("img");
@@ -504,11 +504,39 @@ async function exerciseDesign(width) {
   await chat.getByRole("button", { name: "Отправить сообщение" }).click();
   await chat.getByRole("button", { name: "Остановить ответ" }).click();
   await checkPhoto("Вложения отправленного сообщения");
+  const fileLabel = history.getByText("Вложение.png", { exact: true });
+  assert.ok(
+    await fileLabel.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+  );
   await chat.getByRole("button", { name: "Повторить ответ" }).click();
   await chat
     .getByText(/Откройте файл в сообщении, чтобы проверить его содержимое\./)
     .waitFor();
   assert.equal(await chat.locator("[data-file-id]").count(), 1);
+  await answer
+    .last()
+    .getByText(modelName + " · Высокий")
+    .waitFor();
+  const input = chat.getByRole("textbox", { name: "Ваше сообщение" });
+  await input.fill("Подготовить вопросы");
+  await input.press("Shift+Enter");
+  await input.pressSequentially("к встрече");
+  assert.equal(await input.inputValue(), "Подготовить вопросы\nк встрече");
+  await input.press("Enter");
+  const question = history
+    .getByRole("article", { name: "Ваше сообщение" })
+    .last();
+  await question.getByRole("button", { name: "Изменить сообщение" }).click();
+  await question.getByRole("textbox").fill("Вопросы для встречи");
+  await question.getByRole("button", { name: "Сохранить" }).click();
+  await question.getByText("Вопросы для встречи").waitFor();
+  await question.getByRole("button", { name: "Удалить сообщение" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Удалить" })
+    .click();
+  assert.equal(await history.getByText("Вопросы для встречи").count(), 0);
+  await expectFocus(input);
   const work = await category("work-pages");
   assert.equal(await work.locator("details").count(), 0);
   const empty = work.getByText("Здесь появятся ваши компании", { exact: true });
@@ -648,7 +676,6 @@ async function exerciseDesign(width) {
   await second.press("ArrowLeft");
   assert.ok(await first.isChecked());
   assert.deepEqual(await positions(), before);
-  await exerciseBuilder(width);
   console.log("Verified Design interactions at " + width + "px");
 }
 
