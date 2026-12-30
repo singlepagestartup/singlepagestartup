@@ -3,7 +3,8 @@ issue_number: 612
 issue_title: "RBAC. Разделить действия CRM по маршрутам и разрешениям Subject"
 start_date: 2026-12-30T08:14:15Z
 plan_file: thoughts/shared/plans/singlepage/ISSUE-612.md
-status: in_progress
+status: complete
+completed_date: 2026-12-30
 ---
 
 # Implementation Progress: ISSUE-612
@@ -27,8 +28,8 @@ status: in_progress
 ### Phase 3. Установка и передача на ревью
 
 - [x] Started: 2026-12-30T08:27:07Z
-- [ ] Completed
-- [ ] Automated verification
+- [x] Completed: 2026-12-30T08:34:55Z
+- [x] Automated verification: Сборка API, TypeScript, тесты, проверки проекта, ревью индекса и ветки прошли.
 
 [Журнал работы и инциденты](../../processes/singlepage/ISSUE-612.md)
 
@@ -55,13 +56,12 @@ status: in_progress
 
 ### Pull Request
 
-- [ ] PR created
-- [ ] PR number
+- [x] [PR #626](https://github.com/singlepagestartup/singlepagestartup/pull/626) · [Описание и результаты проверок](../../prs/singlepage/626_description.md)
 
 ### Final Status
 
-- [ ] All phases completed
-- [ ] All automated verification passed
-- [ ] Project status verified as Code Review
+- [x] All phases completed
+- [x] All automated verification passed
+- [x] Project status verified as Code Review
 
-**Last updated** 2026-12-30T08:31:20Z
+**Last updated** 2026-12-30T08:35:54Z

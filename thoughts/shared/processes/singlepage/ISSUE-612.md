@@ -3,9 +3,9 @@ issue_number: 612
 issue_title: "RBAC. Разделить действия CRM по маршрутам и разрешениям Subject"
 repository: singlepagestartup
 created_at: 2026-12-27T19:15:42Z
-last_updated: 2026-12-30T08:27:07Z
+last_updated: 2026-12-30T08:35:54Z
 status: active
-current_phase: implement
+current_phase: complete
 ---
 
 # Process Log: ISSUE-612 — RBAC. Разделить действия CRM по маршрутам и разрешениям Subject
@@ -19,9 +19,9 @@ RBAC. Разделить действия CRM по маршрутам и раз�
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: Проверить изменения и передать PR на Code Review.
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -46,8 +46,8 @@ RBAC. Разделить действия CRM по маршрутам и раз�
 ### Implement
 
 - Summary: После блокировки кошелька операция проверяет связь владельца и сотрудника с магазином. При записи воронки проверяется владение. До исправления оба сценария изменения прав возвращали 200, после него возвращают 403.
-- Outputs: [Проверки](../../handoffs/singlepage/ISSUE-612-progress.md), [сценарии](../../../../apps/api/specs/scenario/singlepagestartup/issue-612/crm-actions/scenario.spec.ts), [инструкция по обновлению](../../../../libs/modules/rbac/models/subject/README.md#store-crm-permissions-and-rollback).
-- Notes: В Chromium вторая сессия обновила карточку без перезагрузки. Временные таблицы в подключённой БД позволили проверить установку и восстановление прежних прав без замены рабочих записей.
+- Outputs: [PR #626](https://github.com/singlepagestartup/singlepagestartup/pull/626), [проверки](../../handoffs/singlepage/ISSUE-612-progress.md), [сценарии](../../../../apps/api/specs/scenario/singlepagestartup/issue-612/crm-actions/scenario.spec.ts), [инструкция по обновлению](../../../../libs/modules/rbac/models/subject/README.md#store-crm-permissions-and-rollback).
+- Notes: В GitHub Projects подтверждён статус Code Review. В Chromium вторая сессия обновила карточку без перезагрузки. Временные таблицы в подключённой БД позволили проверить установку и восстановление прежних прав без замены рабочих записей.
 
 ## Incident Log
 
