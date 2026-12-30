@@ -3,7 +3,7 @@ issue_number: 612
 issue_title: "RBAC. Разделить действия CRM по маршрутам и разрешениям Subject"
 repository: singlepagestartup
 created_at: 2026-12-27T19:15:42Z
-last_updated: 2026-12-30T08:35:54Z
+last_updated: 2026-12-30T09:15:42Z
 status: active
 current_phase: complete
 ---
@@ -47,11 +47,11 @@ RBAC. Разделить действия CRM по маршрутам и раз�
 
 - Summary: После блокировки кошелька операция проверяет связь владельца и сотрудника с магазином. При записи воронки проверяется владение. До исправления оба сценария изменения прав возвращали 200, после него возвращают 403.
 - Outputs: [PR #626](https://github.com/singlepagestartup/singlepagestartup/pull/626), [проверки](../../handoffs/singlepage/ISSUE-612-progress.md), [сценарии](../../../../apps/api/specs/scenario/singlepagestartup/issue-612/crm-actions/scenario.spec.ts), [инструкция по обновлению](../../../../libs/modules/rbac/models/subject/README.md#store-crm-permissions-and-rollback).
-- Notes: В GitHub Projects подтверждён статус Code Review. В Chromium вторая сессия обновила карточку без перезагрузки. Временные таблицы в подключённой БД позволили проверить установку и восстановление прежних прав без замены рабочих записей.
+- Notes: В GitHub Projects подтверждён статус Code Review. В [трёх сценариях Chromium](../../../../tools/testing/store-service/crm.browser.spec.mjs) проверены две сессии, отзыв доступа в ожидании блокировки и восстановление доступа. [Проверки 17 действий и переноса прав](../../../../apps/api/specs/scenario/singlepagestartup/issue-612/permissions/scenario.spec.ts) теперь запускаются вместе с остальными сценариями #612. Временные таблицы в подключённой БД позволили проверить установку и восстановление прежних прав без замены рабочих записей.
 
 ## Incident Log
 
-<!-- incident-count: 3 -->
+<!-- incident-count: 4 -->
 
 ### Incident 1 — Исходный диспетчер уже удалён
 
@@ -82,5 +82,15 @@ RBAC. Разделить действия CRM по маршрутам и раз�
 - **Fix**: Все 31 тест прошли с `NODE_OPTIONS=--experimental-vm-modules`.
 - **Preventive Action**: При прямом запуске использовать тот же параметр, что и в сценариях.
 - **References**: `tools/testing/scenario-runner.mjs`.
+
+### Incident 4 — Связи мешали очистке тестовых записей
+
+- **Phase**: Implement
+- **Occurrences**: 2
+- **Symptom**: После успешной проверки в интерфейсе PostgreSQL отклонил удаление воронки, а в другом прогоне — сотрудника.
+- **Root Cause**: На воронку ещё ссылалась строка связи с этапом. При добавлении проверки очистки кошелька удаление сотрудника оказалось раньше удаления связи со счётом.
+- **Fix**: Связи теперь удаляются до воронки, а кошелёк — до сотрудника. Удалил данные прерванных прогонов и проверил их отсутствие по ID в PostgreSQL.
+- **Preventive Action**: При изменении очистки повторять сценарии с открытым счётом, без него и с этапами воронки.
+- **References**: [Очистка магазина](../../../../tools/testing/store-crm-fixture.ts).
 
 ## Reusable Learnings
