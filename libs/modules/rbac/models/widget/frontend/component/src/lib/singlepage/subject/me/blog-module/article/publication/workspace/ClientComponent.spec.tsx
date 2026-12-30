@@ -60,7 +60,11 @@ afterEach(() => {
   queryClient.clear();
 });
 
-function publicationApi(articles: string[], pending?: Promise<void>) {
+function publicationApi(
+  articles: string[],
+  pending?: Promise<void>,
+  profiles = [{ id: "profile", title: { en: "Author" } }],
+) {
   const root = "https://public.test/api/rbac/subjects/subject";
   const profile = root + "/social-module/profiles/profile";
   const requests: string[] = [];
@@ -73,13 +77,16 @@ function publicationApi(articles: string[], pending?: Promise<void>) {
     const method = init?.method;
     if (new Headers(init?.headers).get("Authorization") !== "Bearer author")
       throw new Error("Missing author session");
+    if (method === "GET" && url === root + "/blog-module/publications") {
+      return respond({ profiles, articles: [], article: null });
+    }
     if (
       method === "GET" &&
       url === root + "/blog-module/publications?profileId=profile"
     ) {
       await pending;
       return respond({
-        profiles: [{ id: "profile", title: { en: "Author" } }],
+        profiles,
         articles: articles
           .filter((id) => !deleted.includes(id))
           .map((id) => ({
@@ -111,7 +118,10 @@ function publicationApi(articles: string[], pending?: Promise<void>) {
   return requests;
 }
 
-function renderWorkspace(language = "en") {
+function renderWorkspace(
+  language = "en",
+  profileId: string | null = "profile",
+) {
   const variant = "subject-me-blog-module-publication-workspace";
   render(
     <Widget
@@ -120,10 +130,54 @@ function renderWorkspace(language = "en") {
       isServer={false}
       dataSource="props"
       data={{ id: "publications", variant } as IWidget}
-      socialModuleProfileId="profile"
+      socialModuleProfileId={profileId ?? undefined}
     />,
   );
 }
+
+it("opens the sole author’s list directly and keeps creation and editing on that profile", async () => {
+  publicationApi(["first"]);
+  renderWorkspace("en", null);
+  const articles = await screen.findByRole("list", { name: "My publications" });
+  expect(
+    within(articles).getByRole("link", { name: /first.*Draft/ }),
+  ).toHaveAttribute(
+    "href",
+    "/en/rbac/subjects/publications/profile/edit/first",
+  );
+  expect(screen.getByRole("link", { name: "New article" })).toHaveAttribute(
+    "href",
+    "/en/rbac/subjects/publications/profile/new",
+  );
+  expect(screen.queryByRole("combobox")).toBeNull();
+});
+
+const twoAuthors = [
+  { id: "other", title: { en: "Other" } },
+  { id: "profile", title: { en: "Author" } },
+];
+
+it("does not guess between multiple authors before showing article actions", async () => {
+  publicationApi(["first"], undefined, twoAuthors);
+  renderWorkspace("en", null);
+  expect(
+    await screen.findByRole("combobox", { name: "Author profile" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: "New article" })).toBeNull();
+  expect(screen.queryByRole("list")).toBeNull();
+});
+
+it("does not repeat the author picker in the selected workspace", async () => {
+  publicationApi(["first"], undefined, twoAuthors);
+  renderWorkspace();
+  expect(
+    await screen.findByRole("link", { name: /first.*Draft/ }),
+  ).toHaveAttribute(
+    "href",
+    "/en/rbac/subjects/publications/profile/edit/first",
+  );
+  expect(screen.queryByRole("combobox")).toBeNull();
+});
 
 /**
  * Given the account is waiting for its publication scope
@@ -149,7 +203,7 @@ it("keeps a single heading and waits for profile access before offering creation
   expect(screen.queryByRole("link", { name: "Новая статья" })).toBeNull();
   resolve();
   const heading = await screen.findByRole("heading", {
-    name: "У этого профиля пока нет публикаций.",
+    name: "Публикаций пока нет.",
   });
   expect(heading).toBeVisible();
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);

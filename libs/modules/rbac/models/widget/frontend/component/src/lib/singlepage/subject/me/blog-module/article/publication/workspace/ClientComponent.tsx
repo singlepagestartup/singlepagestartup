@@ -10,8 +10,11 @@ import { ChevronRight, FilePenLine, Newspaper, Plus } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
-import { ProfilePicker, Scope, type IPublicationScope } from "../Scope";
+import { Scope, type IPublicationScope } from "../Scope";
 import { variant, type IComponentProps } from "./interface";
+
+const columns =
+  "grid min-w-0 grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 px-5 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-4";
 
 interface IArticleRowProps {
   article: IPublicationSummary;
@@ -45,7 +48,7 @@ const ArticleRow = memo(function ArticleRow({
       data-model="article"
       data-id={article.id}
       data-variant={variant}
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center pr-3"
     >
       <Link
         href={publicationHref({
@@ -54,39 +57,43 @@ const ArticleRow = memo(function ArticleRow({
           view: "edit",
           articleId: article.id,
         })}
-        className="group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-5 text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:grid-cols-[auto_minmax(0,1fr)_9rem_8rem_7rem_auto]"
+        className={
+          columns +
+          " group gap-y-1.5 py-4 text-start text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        }
       >
-        <span className="grid size-10 place-items-center rounded-xl bg-muted">
-          <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
-        </span>
-        <span className="min-w-0 wrap-anywhere font-semibold leading-6 group-hover:underline">
-          {title}
-        </span>
-        <span
-          className={
-            "col-start-2 justify-self-start rounded-full px-3 py-1 text-xs font-medium md:col-start-auto " +
-            (isDraft
-              ? "bg-muted text-muted-foreground"
-              : "bg-primary/25 text-foreground")
-          }
-        >
-          {isDraft ? text.draft : text.published}
-        </span>
-        <span className="col-start-2 text-muted-foreground md:col-start-auto">
-          {articleAccess}
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted md:grid">
+            <Icon aria-hidden size={20} />
+          </span>
+          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
+            {title}
+          </span>
         </span>
         <time
           dateTime={article.updatedAt}
-          className="col-start-2 text-muted-foreground tabular-nums md:col-start-auto md:text-end"
+          className="col-start-1 row-start-2 text-xs text-muted-foreground tabular-nums md:col-start-2 md:row-start-1 md:text-sm"
         >
           <span className="sr-only">{text.articleDate} </span>
           {new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(
             new Date(article.updatedAt),
           )}
         </time>
+        <span
+          className={
+            "col-start-1 row-start-3 w-fit max-w-full rounded-full px-3 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-start-3 md:row-start-1 " +
+            (isDraft ? "bg-muted" : "bg-primary/25")
+          }
+        >
+          {isDraft ? text.draft : text.published}
+        </span>
+        <span className="col-start-1 row-start-4 text-xs text-muted-foreground [overflow-wrap:anywhere] md:col-start-4 md:row-start-1 md:text-sm">
+          {articleAccess}
+        </span>
         <ChevronRight
-          className="col-start-3 row-start-1 size-4 text-muted-foreground group-hover:text-foreground md:col-start-6"
-          aria-hidden="true"
+          aria-hidden
+          size={16}
+          className="col-start-2 row-start-1 row-span-4 text-muted-foreground group-hover:text-foreground md:col-start-5 md:row-span-1 md:row-start-1"
         />
       </Link>
       <DeleteArticle
@@ -103,39 +110,42 @@ const ArticleRow = memo(function ArticleRow({
 function Articles({
   language,
   profile,
-  profiles,
   subjectId,
   workspace,
 }: IPublicationScope & { language: string }) {
   const text = publicationText(language);
-  const multipleProfiles = profiles.length > 1;
   return (
-    <div className="min-w-0 rounded-2xl border border-border bg-card px-5">
-      {multipleProfiles && (
-        <div className="border-b border-border py-5">
-          <div className="w-full min-w-0 sm:w-64">
-            <ProfilePicker
-              language={language}
-              profiles={profiles}
-              socialModuleProfileId={profile.id}
-            />
-          </div>
-        </div>
-      )}
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground">
       {workspace.articles.length ? (
-        <ul className="divide-y divide-border">
-          {workspace.articles.map((article) => (
-            <ArticleRow
-              key={article.id}
-              language={language}
-              subjectId={subjectId}
-              article={article}
-              socialModuleProfileId={profile.id}
-            />
-          ))}
-        </ul>
+        <>
+          <div
+            aria-hidden
+            className="hidden border-b border-border bg-muted/40 py-3 pr-14 text-xs font-medium text-muted-foreground md:block"
+          >
+            <div className={columns}>
+              <span>{text.article}</span>
+              <span>{text.articleDate}</span>
+              <span>{text.statusColumn}</span>
+              <span>{text.accessColumn}</span>
+            </div>
+          </div>
+          <ul
+            aria-label={text.myPublications}
+            className="divide-y divide-border"
+          >
+            {workspace.articles.map((article) => (
+              <ArticleRow
+                key={article.id}
+                language={language}
+                subjectId={subjectId}
+                article={article}
+                socialModuleProfileId={profile.id}
+              />
+            ))}
+          </ul>
+        </>
       ) : (
-        <div className="grid justify-items-center gap-2 py-10 text-center">
+        <div className="grid justify-items-center gap-2 px-5 py-12 text-center">
           <Newspaper
             className="mb-2 size-7 text-muted-foreground"
             aria-hidden="true"

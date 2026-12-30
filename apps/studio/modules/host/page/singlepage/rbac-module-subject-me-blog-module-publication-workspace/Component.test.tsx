@@ -10,6 +10,11 @@ test("the publication list has a page-level creation action, published and draft
   expect(html).toMatch(
     /<h1[^>]*>Мои публикации<\/h1>.*Новая статья<\/button><\/header>/,
   );
+  expect(html).not.toContain('role="combobox"');
+  expect(html).not.toContain("Профиль автора");
+  for (const column of ["Статья", "Изменена", "Статус", "Доступ"]) {
+    expect(html).toContain(">" + column + "</span>");
+  }
   expect(html).toContain("Черновик");
   expect(html).toContain("Опубликована");
   expect(html).toContain(
@@ -19,6 +24,8 @@ test("the publication list has a page-level creation action, published and draft
   const empty = renderToStaticMarkup(
     <Page variant={variant} empty language="en" />,
   );
+  expect(empty).not.toContain("Author profile");
+  expect(empty).not.toContain('role="combobox"');
   expect(empty).toContain("New article");
   expect(empty).toContain("No publications yet");
 });

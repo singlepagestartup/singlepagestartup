@@ -106,6 +106,11 @@ async function exercise(width) {
   await expectFocus(button(/Летняя мастерская/));
 
   await open("orders");
+  assert.equal(await role("list", "Заказы").getByRole("link").count(), 2);
+  await role("link", /Заказ №43db82a7.*Маркетинговая стратегия/).press("Enter");
+  await main.getByText("Разбор кампании", { exact: true }).waitFor();
+  await button("Заказы").click();
+  await expectFocus(role("link", /Заказ №43db82a7/));
   await role("link", /Заказ №a6df304c/).press("Enter");
   await button("Скачать чек").waitFor();
   await main.getByText("890 ₽").waitFor();
@@ -169,7 +174,24 @@ async function exercise(width) {
   await button("Выйти").click();
   await main.getByText("Войдите, чтобы открыть страницу.").waitFor();
 
+  await open("publications");
+  assert.equal(await main.getByRole("combobox").count(), 0);
+  const articles = role("list", "Мои публикации");
+  assert.equal(await articles.getByRole("listitem").count(), 3);
+  const remove = button("Удалить статью · Дизайн-система в работе");
+  await remove.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await expectFocus(remove);
+  assert.equal(await articles.getByRole("listitem").count(), 3);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Удалить статью" }).click();
+  await remove.waitFor({ state: "detached" });
+  assert.equal(await articles.getByRole("listitem").count(), 2);
+  await open("publications", "long-values");
+  await checkLayout();
   await open("publications", "empty");
+  assert.equal(await main.getByRole("combobox").count(), 0);
   await button("Новая статья").click();
   await role("textbox", "Заголовок").fill("Новый выпуск");
   await button("Сохранить черновик").click();

@@ -3,6 +3,7 @@ export const variant =
 export interface IComponentProps {
   variant?: typeof variant;
   empty?: boolean;
+  longValues?: boolean;
   create?: boolean;
   state?: "ready" | "loading" | "error";
   language?: "en" | "ru";

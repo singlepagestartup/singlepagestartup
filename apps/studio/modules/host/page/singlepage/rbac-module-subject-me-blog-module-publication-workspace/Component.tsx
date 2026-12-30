@@ -7,6 +7,7 @@ export function Component({
   language = "ru",
   state,
   empty,
+  longValues,
   create,
 }: IComponentProps = {}) {
   return (
@@ -21,6 +22,7 @@ export function Component({
         variant="subject-me-blog-module-publication-workspace"
         language={language}
         empty={empty}
+        longValues={longValues}
         create={create}
       />
     </WorkspacePage>

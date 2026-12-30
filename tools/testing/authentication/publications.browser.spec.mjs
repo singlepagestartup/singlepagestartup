@@ -777,7 +777,7 @@ test("publication.private-file · Автор скачивает вложение
     expect(removed.status()).toBe(200);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page
-      .getByText("У этого профиля пока нет публикаций.", { exact: true })
+      .getByText("Публикаций пока нет.", { exact: true })
       .waitFor();
     const removedVideo = await guest.page.request.get(video.src, {
       headers: { Range: "bytes=0-15" },

@@ -85,7 +85,7 @@ export function DeleteArticle({
           className={
             onDeleted
               ? "min-h-10 w-full justify-center gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              : "size-11 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive"
+              : "size-11 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           }
         >
           <Trash2 className="size-4" aria-hidden="true" />

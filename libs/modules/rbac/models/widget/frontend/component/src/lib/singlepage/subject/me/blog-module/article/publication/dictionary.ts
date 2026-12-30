@@ -93,10 +93,7 @@ const labels = {
     "Не удалось проверить права на материалы статьи. Обратитесь к администратору.",
     "We could not verify access to this article’s content. Contact an administrator.",
   ],
-  noArticles: [
-    "У этого профиля пока нет публикаций.",
-    "This profile has no publications yet.",
-  ],
+  noArticles: ["Публикаций пока нет.", "No publications yet"],
   myPublications: ["Мои публикации", "My publications"],
   firstArticleHint: [
     "Создайте первую статью и сохраните её как черновик.",
@@ -104,6 +101,8 @@ const labels = {
   ],
   article: ["Статья", "Article"],
   articleDate: ["Изменена", "Updated"],
+  statusColumn: ["Статус", "Status"],
+  accessColumn: ["Доступ", "Access"],
   publicationStatus: ["Статус статьи", "Publication status"],
   draft: ["Черновик", "Draft"],
   published: ["Опубликована", "Published"],

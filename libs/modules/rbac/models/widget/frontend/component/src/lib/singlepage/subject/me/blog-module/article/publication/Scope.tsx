@@ -25,7 +25,6 @@ export interface IPublicationScope {
   subjectId: string;
   profile: IPublicationProfile;
   workspace: IPublicationWorkspace;
-  profiles: IPublicationProfile[];
 }
 
 interface IScopeProps {
@@ -238,7 +237,7 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
           </button>
         </div>
       )}
-      {children({ subjectId, profile, workspace: query.data, profiles })}
+      {children({ subjectId, profile, workspace: query.data })}
     </>,
     profile,
   );
@@ -248,30 +247,19 @@ interface IProfilePickerProps {
   language: string;
   view?: "workspace" | "new";
   profiles: IPublicationProfile[];
-  socialModuleProfileId?: string;
 }
 
-export function ProfilePicker({
-  language,
-  view,
-  profiles,
-  socialModuleProfileId,
-}: IProfilePickerProps) {
+function ProfilePicker({ language, view, profiles }: IProfilePickerProps) {
   const router = useRouter();
   const text = publicationText(language);
   const fieldId = useId();
   const label = (profile: IPublicationProfile) =>
     localizedTitle(profile.title, language) || profile.id;
 
-  if (profiles.length === 1 && socialModuleProfileId) {
-    return null;
-  }
-
   return (
     <div className={settingsFormStyles.label + " max-w-full sm:min-w-48"}>
       <label htmlFor={fieldId}>{text.profiles}</label>
       <Select
-        value={socialModuleProfileId ?? ""}
         onValueChange={(selectedId) => {
           router.push(
             publicationHref({

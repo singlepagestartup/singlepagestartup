@@ -382,10 +382,11 @@ export const steps = {
 сверяет ответ API с состоянием меню и возвращает ID посетителя.
 
 В [сценарии заказа](./orders.mjs) шаг `orderLink(article)` находит переход,
-а `readOrderSelection(article, entry)` читает ID заказа, путь и строки товара
-в формате `{ id, path, lines: [{ product, amount }] }`. Действие
-`openOrderDetail(entry)` открывает запись. Из неё `readOrderDetail(page)`
-возвращает `{ id, comment }`. Для другого посетителя `openOrderPath(page, path)`
+а `readOrderSelection(article, entry)` возвращает `{ id, path }`.
+Действие `openOrderDetail(entry)` открывает запись. Из неё `readOrderDetail(page)`
+возвращает `{ id, comment, lines: [{ product, amount }] }`. Если проект уже
+возвращает `lines` в списке, сценарий проверит их там.
+Для другого посетителя `openOrderPath(page, path)`
 возвращает ответ навигации по той же ссылке, а `readDeniedOrder(page)`
 возвращает текст отказа `notice`, содержимое страницы `text` и число заголовков
 заказа `orderHeadings`. Общий сценарий проверяет сумму, владельца, содержимое

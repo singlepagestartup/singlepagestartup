@@ -88,11 +88,6 @@ export async function pay(page, id, email, selected) {
   const { id: order, path } = selection;
   expect(order).toBeTruthy();
   expect(path).toBeTruthy();
-  const matchingLines = selection.lines.filter(
-    ({ product }) => product === selected.product,
-  );
-  expect(matchingLines).toHaveLength(1);
-  expect(matchingLines[0].amount).toMatch(money(selected.rub));
   const [response] = await Promise.all([
     details(page, id, order),
     steps.openOrderDetail(entry),
@@ -102,6 +97,11 @@ export async function pay(page, id, email, selected) {
   const detail = await steps.readOrderDetail(page);
   expect(detail.id).toBe(order);
   expect(detail.comment).toBe(comment);
+  const matchingLines = (detail.lines ?? selection.lines).filter(
+    ({ product }) => product === selected.product,
+  );
+  expect(matchingLines).toHaveLength(1);
+  expect(matchingLines[0].amount).toMatch(money(selected.rub));
   const receiptUrl = await receipt(page, id, order);
   return { order, path, comment, ownerUrl: response.url(), receiptUrl };
 }

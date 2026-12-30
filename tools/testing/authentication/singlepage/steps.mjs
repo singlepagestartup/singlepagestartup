@@ -158,20 +158,9 @@ export function orderLink(article) {
 
 export async function readOrderSelection(article, entry) {
   await article.waitFor();
-  const rows = article.getByRole("article");
-  await rows.first().waitFor();
-  const lines = [];
-  for (const row of await rows.all()) {
-    const amount = row.getByText(/^\d[\d\s.,]*\s+(?:\p{Sc}|[A-Z]{3})$/u);
-    lines.push({
-      product: await row.getByRole("heading").innerText(),
-      amount: await amount.innerText(),
-    });
-  }
   return {
     id: await article.getAttribute("data-id"),
     path: await entry.getAttribute("href"),
-    lines,
   };
 }
 
@@ -189,7 +178,18 @@ export async function readOrderDetail(page) {
   });
   const label = order.getByText("Комментарий к заказу", { exact: true });
   await label.waitFor();
+  const rows = order.getByRole("article");
+  await rows.first().waitFor();
+  const lines = [];
+  for (const row of await rows.all()) {
+    const amount = row.getByText(/^\d[\d\s.,]*\s+(?:\p{Sc}|[A-Z]{3})$/u);
+    lines.push({
+      product: await row.getByRole("heading").innerText(),
+      amount: await amount.innerText(),
+    });
+  }
   return {
+    lines,
     id: await order.getAttribute("data-id"),
     comment: await label.evaluate(
       (element) => element.nextElementSibling?.innerText,
@@ -544,9 +544,7 @@ export async function translateIllustratedArticle(page, title, slug) {
 export async function deleteFromEditor(page, title) {
   await button(page, "Удалить статью · " + title).click();
   await button(page.getByRole("alertdialog"), "Удалить статью").click();
-  await page
-    .getByText("У этого профиля пока нет публикаций.", { exact: true })
-    .waitFor();
+  await page.getByText("Публикаций пока нет.", { exact: true }).waitFor();
 }
 
 export async function publishHeadings(page, title, headings, paragraphs) {
@@ -779,9 +777,7 @@ export async function removePublication(page, title) {
   await visit(page, "/ru/rbac/subjects/publications");
   await button(page, "Удалить статью · " + title).click();
   await button(page.getByRole("alertdialog"), "Удалить статью").click();
-  await page
-    .getByText("У этого профиля пока нет публикаций.", { exact: true })
-    .waitFor();
+  await page.getByText("Публикаций пока нет.", { exact: true }).waitFor();
 }
 
 export * from "../chat-history-steps.mjs";

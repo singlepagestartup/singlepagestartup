@@ -6,6 +6,7 @@ export function Component(props: IComponentProps) {
     <ClientComponent
       variant={props.variant}
       empty={props.empty}
+      longValues={props.longValues}
       create={props.create}
       language={props.language}
     />

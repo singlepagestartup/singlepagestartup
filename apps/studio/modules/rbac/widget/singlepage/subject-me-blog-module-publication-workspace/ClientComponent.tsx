@@ -14,38 +14,35 @@ import {
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@sps/shared-ui-shadcn/select/primitives";
-import {
   ChevronRight,
   FilePenLine,
   Newspaper,
   Plus,
   Trash2,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import {
   Component as Editor,
   type IPublication,
 } from "../subject-me-blog-module-publication-editor";
-import { articles, authors, type IArticle } from "./fixtures";
+import { articles, author, longArticle, type IArticle } from "./fixtures";
 import { variant, type IComponentProps } from "./interface";
+
+const columns =
+  "grid min-w-0 grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 px-5 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-4";
 
 export function Component({
   empty,
+  longValues,
   create: startNew,
   language = "ru",
 }: IComponentProps) {
-  const authorField = useId();
   const create = useRef<HTMLButtonElement>(null);
   const en = language === "en";
-  const [author, setAuthor] = useState(authors[0].id);
-  const [items, setItems] = useState<IArticle[]>(empty ? [] : articles);
+  const [items, setItems] = useState<IArticle[]>(() =>
+    empty ? [] : longValues ? [...articles, longArticle] : articles,
+  );
   const [editor, setEditor] = useState<string | undefined>(
     startNew ? "new" : undefined,
   );
@@ -58,8 +55,6 @@ export function Component({
     [photos],
   );
   const current = items.find((item) => item.id === editor);
-  const visible = items.filter((item) => item.author === author);
-  const authorName = authors.find((item) => item.id === author)?.[language];
   const access = en
     ? {
         public: "Public article",
@@ -77,7 +72,6 @@ export function Component({
     const item = {
       ...value,
       id,
-      author,
       date: new Date().toISOString().slice(0, 10),
     };
     setItems((previous) => [
@@ -98,7 +92,7 @@ export function Component({
         <Editor
           variant="subject-me-blog-module-publication-editor"
           language={language}
-          author={authorName}
+          author={author[language]}
           initial={current}
           empty={!current}
           photos={photos}
@@ -121,39 +115,15 @@ export function Component({
             </Button>
           }
         >
-          <section className="min-w-0 rounded-2xl border border-border bg-card px-5">
-            <div className="border-b border-border py-5">
-              <div className={settingsFormStyles.label + " w-full sm:w-64"}>
-                <label htmlFor={authorField}>
-                  {en ? "Author profile" : "Профиль автора"}
-                </label>
-                <Select value={author} onValueChange={setAuthor}>
-                  <SelectTrigger
-                    id={authorField}
-                    className={settingsFormStyles.field}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {authors.map((item) => (
-                      <SelectItem key={item.id} value={item.id}>
-                        {item[language]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            {visible.length === 0 ? (
-              <div className="grid justify-items-center gap-2 py-10 text-center">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground">
+            {items.length === 0 ? (
+              <div className="grid justify-items-center gap-2 px-5 py-12 text-center">
                 <Newspaper
                   className="mb-2 size-7 text-muted-foreground"
                   aria-hidden="true"
                 />
                 <h2 className="text-lg font-semibold">
-                  {en
-                    ? "No publications yet"
-                    : "У этого профиля пока нет публикаций."}
+                  {en ? "No publications yet" : "Публикаций пока нет."}
                 </h2>
                 <p className="text-sm text-muted-foreground">
                   {en
@@ -162,126 +132,141 @@ export function Component({
                 </p>
               </div>
             ) : (
-              <ul className="divide-y divide-border">
-                {visible.map((article) => {
-                  const Icon = article.published ? Newspaper : FilePenLine;
-                  const title =
-                    article.draft[language].title ||
-                    article.draft[en ? "ru" : "en"].title;
-                  return (
-                    <li
-                      key={article.id}
-                      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
-                    >
-                      <button
-                        type="button"
-                        className="group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-5 text-left text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 md:grid-cols-[auto_minmax(0,1fr)_9rem_8rem_7rem_auto]"
-                        onClick={() => setEditor(article.id)}
+              <>
+                <div
+                  aria-hidden
+                  className="hidden border-b border-border bg-muted/40 py-3 pr-14 text-xs font-medium text-muted-foreground md:block"
+                >
+                  <div className={columns}>
+                    <span>{en ? "Article" : "Статья"}</span>
+                    <span>{en ? "Updated" : "Изменена"}</span>
+                    <span>{en ? "Status" : "Статус"}</span>
+                    <span>{en ? "Access" : "Доступ"}</span>
+                  </div>
+                </div>
+                <ul
+                  aria-label={en ? "My publications" : "Мои публикации"}
+                  className="divide-y divide-border"
+                >
+                  {items.map((article) => {
+                    const Icon = article.published ? Newspaper : FilePenLine;
+                    const title =
+                      article.draft[language].title ||
+                      article.draft[en ? "ru" : "en"].title;
+                    return (
+                      <li
+                        key={article.id}
+                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center pr-3"
                       >
-                        <span className="grid size-10 place-items-center rounded-xl bg-muted">
-                          <Icon
-                            aria-hidden="true"
-                            className="size-5 text-muted-foreground"
-                          />
-                        </span>
-                        <span className="font-semibold leading-6 [overflow-wrap:anywhere] group-hover:underline">
-                          {title}
-                        </span>
-                        <span
+                        <button
+                          type="button"
                           className={
-                            "col-start-2 justify-self-start rounded-full px-3 py-1 text-xs font-medium md:col-start-auto " +
-                            (article.published
-                              ? "bg-primary/25 text-foreground"
-                              : "bg-muted text-muted-foreground")
+                            columns +
+                            " group gap-y-1.5 py-4 text-start text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                           }
+                          onClick={() => setEditor(article.id)}
                         >
-                          {article.published
-                            ? en
-                              ? "Published"
-                              : "Опубликована"
-                            : en
-                              ? "Draft"
-                              : "Черновик"}
-                        </span>
-                        <span className="col-start-2 text-muted-foreground md:col-start-auto">
-                          {access[article.access]}
-                        </span>
-                        <time
-                          dateTime={article.date}
-                          className="col-start-2 text-muted-foreground tabular-nums md:col-start-auto md:text-end"
-                        >
-                          {new Date(article.date).toLocaleDateString(
-                            en ? "en-US" : "ru-RU",
-                            {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                              timeZone: "UTC",
-                            },
-                          )}
-                        </time>
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="col-start-3 row-start-1 size-4 text-muted-foreground md:col-start-6"
-                        />
-                      </button>
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`${deleteLabel} · ${title}`}
-                            className="size-11 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted md:grid">
+                              <Icon aria-hidden size={20} />
+                            </span>
+                            <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
+                              {title}
+                            </span>
+                          </span>
+                          <time
+                            dateTime={article.date}
+                            className="col-start-1 row-start-2 text-xs text-muted-foreground tabular-nums md:col-start-2 md:row-start-1 md:text-sm"
                           >
-                            <Trash2 className="size-4" aria-hidden="true" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent
-                          className={
-                            settingsFormStyles.panel +
-                            " w-[calc(100%_-_2rem)] sm:rounded-2xl"
-                          }
-                          overlayClassName="bg-black/40"
-                        >
-                          <AlertDialogHeader>
-                            <AlertDialogTitle className="wrap-anywhere">
-                              {en
-                                ? `Delete “${title}”?`
-                                : `Удалить статью «${title}»?`}
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                              {en
-                                ? "The article and its private sections will disappear from this example."
-                                : "Статья и её закрытые разделы исчезнут из этого примера."}
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel className="min-h-11 rounded-xl">
-                              {en ? "Cancel" : "Отмена"}
-                            </AlertDialogCancel>
-                            <AlertDialogAction
-                              className="min-h-11 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                              onClick={() => {
-                                setItems((previous) =>
-                                  previous.filter(
-                                    (item) => item.id !== article.id,
-                                  ),
-                                );
-                                requestAnimationFrame(() =>
-                                  create.current?.focus(),
-                                );
-                              }}
+                            <span className="sr-only">
+                              {en ? "Updated " : "Изменена "}
+                            </span>
+                            {new Date(article.date).toLocaleDateString(
+                              en ? "en-US" : "ru-RU",
+                              { dateStyle: "medium", timeZone: "UTC" },
+                            )}
+                          </time>
+                          <span
+                            className={
+                              "col-start-1 row-start-3 w-fit max-w-full rounded-full px-3 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-start-3 md:row-start-1 " +
+                              (article.published ? "bg-primary/25" : "bg-muted")
+                            }
+                          >
+                            {article.published
+                              ? en
+                                ? "Published"
+                                : "Опубликована"
+                              : en
+                                ? "Draft"
+                                : "Черновик"}
+                          </span>
+                          <span className="col-start-1 row-start-4 text-xs text-muted-foreground [overflow-wrap:anywhere] md:col-start-4 md:row-start-1 md:text-sm">
+                            {access[article.access]}
+                          </span>
+                          <ChevronRight
+                            aria-hidden
+                            size={16}
+                            className="col-start-2 row-start-1 row-span-4 text-muted-foreground group-hover:text-foreground md:col-start-5 md:row-span-1 md:row-start-1"
+                          />
+                        </button>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`${deleteLabel} · ${title}`}
+                              className="size-11 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                             >
-                              {deleteLabel}
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </li>
-                  );
-                })}
-              </ul>
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent
+                            className={
+                              settingsFormStyles.panel +
+                              " w-[calc(100%_-_2rem)] sm:rounded-2xl"
+                            }
+                            overlayClassName="bg-black/40"
+                          >
+                            <AlertDialogHeader>
+                              <AlertDialogTitle className="wrap-anywhere">
+                                {en
+                                  ? `Delete “${title}”?`
+                                  : `Удалить статью «${title}»?`}
+                              </AlertDialogTitle>
+                              <AlertDialogDescription>
+                                {en
+                                  ? "The article and its private sections will disappear from this example."
+                                  : "Статья и её закрытые разделы исчезнут из этого примера."}
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel className="min-h-11 rounded-xl">
+                                {en ? "Cancel" : "Отмена"}
+                              </AlertDialogCancel>
+                              <AlertDialogAction
+                                className="min-h-11 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                onClick={() => {
+                                  setItems((previous) =>
+                                    previous.filter(
+                                      (item) => item.id !== article.id,
+                                    ),
+                                  );
+                                  requestAnimationFrame(() =>
+                                    create.current?.focus(),
+                                  );
+                                }}
+                              >
+                                {deleteLabel}
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </section>
         </WebsiteBuilderModuleWidget>
