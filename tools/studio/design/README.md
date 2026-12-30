@@ -46,10 +46,28 @@ The standard data table remains required unless Design records an omission.
 | Specimen       | Try in the guide                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | `page-header`  | Open the form, submit a blank name, correct it and check where focus returns.                      |
-| `record-cards` | Search, expand a record and switch to the list. Clear an empty search and retry a failed load.     |
+| `record-cards` | Search, switch views, clear an empty search and retry a failed load.                               |
 | `balance-card` | Switch accounts with the arrow keys. Check that the selected balance and currency change together. |
-| `amount-table` | Sort in both directions with details open. Check that every field keeps its label at phone width.  |
+| `amount-table` | Sort both ways. Quantity stays visible and the row does not expand on click.                       |
 
 At 390 and 1500 CSS pixels, inspect the longest localized headings, focus outlines,
 action placement and numeric alignment. Horizontal scrolling belongs inside the
 comparison table. The order example uses labelled rows on narrow screens.
+
+## Page assembly
+
+**Иконки и тема** includes the spacing and corner scale. **Сводки и фильтры**
+shows metrics, zero-based bars, a timeline and a filterable list. **Блоки
+контента → Сборка страниц** uses these same controls with project-owned data.
+Its three samples are editable drafts in memory. Only the user's downloaded
+YAML persists. Try editing, reordering and removing a section, switching the
+density and choosing a registered photograph. Reopen the downloaded page and
+compare the order and controls at 390 and 1500 CSS pixels.
+
+The optional specimens avoid introducing new requirements for existing custom
+layouts. Keep the renderer in Singlepage. To extend it, add the discriminant
+and constraints in `workspace/utils/products/blocks.ts`, the shared view in
+`content-blocks/PageBlocks.tsx` or `interface-kit/ReportBlocks.tsx`, and an
+editable example in `content-blocks/page-examples.ts`. Check the editor's
+field labels, round trip and project fixture. The [product source contract](../products/README.md)
+covers the catalog entry and versioned data format.

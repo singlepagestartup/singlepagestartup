@@ -27,6 +27,9 @@ sections:
       - id: kit-data
         title: Отображение данных
         source: interface-kit/DataDisplay.tsx
+      - id: kit-reports
+        title: Сводки и фильтры
+        source: interface-kit/Reports.tsx
       - id: kit-feedback
         title: Обратная связь
         source: interface-kit/Feedback.tsx
@@ -51,6 +54,9 @@ sections:
       - id: blocks-conversion
         title: Предложения и действия по контексту
         source: content-blocks/Conversion.tsx
+      - id: blocks-builder
+        title: Сборка страниц
+        source: content-blocks/Builder.tsx
   - id: photography
     builtin: photography
   - id: illustration

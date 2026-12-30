@@ -70,6 +70,12 @@ export const conditionalSpecimens = {
  * surfaces a project ships call for them.
  */
 export const optionalSpecimens = {
+  spacing: "spacing and shape by semantic role",
+  metrics: "summary values with a common comparison period",
+  "comparison-chart": "zero-based bars and exact values",
+  "activity-timeline": "dated events with secondary context",
+  "filtered-list": "search and category filters with a reset action",
+  "page-builder": "a reusable page assembled from project data",
   "page-header": "the page title, primary action and first record",
   "record-cards": "the same searchable records as cards and list rows",
   "balance-card": "an account choice with its available balance and currency",
@@ -109,6 +115,12 @@ export const specimenTitles: Record<SpecimenId, string> = {
   pagination: "Пагинация",
   avatars: "Аватары",
   "data-table": "Таблица данных",
+  spacing: "Отступы и форма",
+  metrics: "Ключевые показатели",
+  "comparison-chart": "Сравнение значений",
+  "activity-timeline": "Лента событий",
+  "filtered-list": "Список с фильтрами",
+  "page-builder": "Сборка страниц",
   "page-header": "Шапка рабочей страницы",
   "record-cards": "Карточки и строки списка",
   "balance-card": "Карточка баланса и выбор счёта",
@@ -158,6 +170,12 @@ export const specimenCategories: Record<SpecimenId, string> = {
   pagination: "navigation",
   avatars: "data-display",
   "data-table": "data-display",
+  spacing: "foundations",
+  metrics: "reports",
+  "comparison-chart": "reports",
+  "activity-timeline": "reports",
+  "filtered-list": "reports",
+  "page-builder": "content-blocks",
   "page-header": "work-pages",
   "record-cards": "work-pages",
   "balance-card": "work-pages",
@@ -189,6 +207,17 @@ export const specimenCategories: Record<SpecimenId, string> = {
 };
 
 export const compositionComponents = {
+  "page-builder": [
+    "surfaces",
+    "actions",
+    "fields",
+    "navigation",
+    "icons",
+    "metrics",
+    "comparison-chart",
+    "activity-timeline",
+    "filtered-list",
+  ],
   "offer-comparison": ["surfaces", "actions"],
   "contextual-sheet": ["surfaces", "actions", "icons", "status", "fields"],
   "content-card": ["surfaces"],

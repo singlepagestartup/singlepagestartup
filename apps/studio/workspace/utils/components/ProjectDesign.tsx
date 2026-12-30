@@ -145,7 +145,7 @@ function slug(value: string): string {
     .replace(/^-|-$/g, "");
 }
 
-function assetFor(
+export function assetFor(
   data: IProjectDesignData,
   role: string,
   item: IProjectDesignPrompt,

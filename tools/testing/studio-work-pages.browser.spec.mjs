@@ -137,6 +137,106 @@ async function exerciseDesignBookmarks() {
 }
 
 // Exercise the same Design projection inherited by a new project.
+async function exerciseBuilder(width) {
+  const tab = page.locator("#design-category-blocks-builder");
+  if (await tab.isVisible()) await tab.click();
+  else
+    await page
+      .locator("#content-blocks-category-select")
+      .selectOption("blocks-builder");
+  assert.equal(new URL(page.url()).hash, "#blocks-builder");
+  const builder = page.locator("#blocks-builder");
+  const preview = builder.locator("[data-block-page]");
+  const press = (scope, name) =>
+    scope.getByRole("button", { name, exact: true }).click();
+  const blocks = () =>
+    preview
+      .locator("[data-page-block]")
+      .evaluateAll((nodes) => nodes.map((node) => node.dataset.pageBlock));
+  const assertFit = async () =>
+    assert.ok(
+      await builder.evaluate(
+        (node) =>
+          node.scrollWidth <= node.clientWidth &&
+          node.parentElement.scrollWidth <= node.parentElement.clientWidth,
+      ),
+    );
+  await assertFit();
+  await preview.getByRole("link", { name: "Частые вопросы" }).click();
+  await expectFocus(preview.locator('[data-page-block="faq"]'));
+  await press(builder, "Обзор");
+  assert.deepEqual(await blocks(), ["heading", "metrics", "chart", "timeline"]);
+  await assertFit();
+  await press(builder, "Список");
+  await press(preview, "Сайты");
+  const search = preview.getByRole("searchbox");
+  await search.fill("глина");
+  assert.equal(await preview.getByRole("status").innerText(), "1 из 4");
+  await search.fill("издательство");
+  await preview.getByText(/Совпадений нет/).waitFor();
+  await press(preview, "Сбросить");
+  await expectFocus(search);
+  assert.equal(await preview.getByRole("listitem").count(), 4);
+  await assertFit();
+  await press(builder, "Сайт");
+  const dialog = page.getByRole("dialog");
+  await press(builder, "Настроить");
+  await press(dialog, "Удалить блок 1");
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await blocks(), [
+    "navigation",
+    "hero",
+    "steps",
+    "faq",
+    "contact",
+  ]);
+  await press(builder, "Настроить");
+  await dialog.getByLabel("Компактные отступы").check();
+  await press(dialog, "Изменить блок 2");
+  await dialog
+    .getByLabel("Заголовок", { exact: true })
+    .fill("Индивидуальная встреча");
+  const photo = dialog.getByRole("button", { name: "Начало проекта" });
+  await photo.click();
+  const src = await photo.locator("img").getAttribute("src");
+  await dialog.getByLabel("Адрес ссылки").fill("javascript:void(0)");
+  await press(dialog, "Готово");
+  await dialog.getByRole("alert").waitFor();
+  await dialog.getByLabel("Адрес ссылки").fill("/meeting");
+  await press(dialog, "Готово");
+  await press(dialog, "Опустить блок 3");
+  await press(dialog, "Удалить блок 5");
+  await dialog.getByRole("combobox", { name: "Тип блока" }).click();
+  await page.getByRole("option", { name: "Ключевые показатели" }).click();
+  await press(dialog, "Добавить блок");
+  await press(dialog, "Применить");
+  await preview.getByText("Индивидуальная встреча").waitFor();
+  assert.equal(await preview.getAttribute("data-density"), "compact");
+  assert.equal(await preview.locator("img").getAttribute("src"), src);
+  const order = ["navigation", "hero", "faq", "steps", "metrics"];
+  assert.deepEqual(await blocks(), order);
+  const download = page.waitForEvent("download");
+  await press(builder, "Скачать YAML");
+  const saved = await download;
+  assert.equal(saved.suggestedFilename(), "landing.page.yaml");
+  await press(builder, "Обзор");
+  const input = builder.locator('input[type="file"]');
+  await input.setInputFiles({
+    name: "broken.page.yaml",
+    mimeType: "application/yaml",
+    buffer: Buffer.from("blocks: []"),
+  });
+  await builder.getByRole("alert").waitFor();
+  assert.deepEqual(await blocks(), ["heading", "metrics", "chart", "timeline"]);
+  await input.setInputFiles(await saved.path());
+  await preview.getByText("Индивидуальная встреча").waitFor();
+  assert.deepEqual(await blocks(), order);
+  await assertFit();
+  console.log(
+    "Verified page editing, filters and YAML round trip at " + width + "px",
+  );
+}
+
 async function exerciseDesign(width) {
   const url = new URL("iframe.html", base);
   url.searchParams.set("id", "workspace-design-default--document");
@@ -548,6 +648,7 @@ async function exerciseDesign(width) {
   await second.press("ArrowLeft");
   assert.ok(await first.isChecked());
   assert.deepEqual(await positions(), before);
+  await exerciseBuilder(width);
   console.log("Verified Design interactions at " + width + "px");
 }
 

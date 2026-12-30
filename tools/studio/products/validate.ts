@@ -1,3 +1,4 @@
+import { parseBlockPage } from "../../../apps/studio/workspace/utils/products/blocks";
 import { validateProductDocuments } from "./documents";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -68,9 +69,16 @@ export async function validateProductSectionFiles(
       Boolean(value),
     )) {
       const file = path.resolve(layerRoot, source);
+      if (!file.startsWith(path.resolve(layerRoot) + path.sep))
+        throw new Error(`Source outside product layer: ${source}`);
       const info = await stat(file).catch(() => undefined);
       if (!info?.isFile())
         throw new Error(`Missing product page: ${catalog.layer}/${source}`);
+      if (source.endsWith(".page.yaml"))
+        parseBlockPage(
+          await readFile(file, "utf8"),
+          `${catalog.layer}/${source}`,
+        );
     }
     await Promise.all(page.children.map(visit));
   }

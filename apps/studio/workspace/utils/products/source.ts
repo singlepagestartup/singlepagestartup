@@ -60,6 +60,11 @@ const pageSources = {
       value,
     ]),
   ),
+  blockPages: Object.fromEntries(
+    Object.entries(documentSources)
+      .filter(([key]) => key.endsWith(".page.yaml"))
+      .map(([key, source]) => [sourceKey(key), source]),
+  ),
   markdown: Object.fromEntries(
     Object.entries(documentSources).map(([key, value]) => [
       sourceKey(key),

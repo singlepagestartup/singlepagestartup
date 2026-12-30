@@ -192,6 +192,58 @@ export default function Foundations() {
           </form>
         </div>
       </Specimen>
+      <Specimen
+        inline
+        id="spacing"
+        title="Отступы и форма"
+        description="У связанных элементов меньше расстояние между ними. Группу отделяет больший промежуток."
+      >
+        <div className="@container/rhythm">
+          <div className="grid gap-8 @[34rem]/rhythm:grid-cols-2">
+            <dl className="grid content-start gap-4">
+              {[
+                [4, "Заголовок и пояснение"],
+                [8, "Подпись и поле"],
+                [12, "Соседние действия"],
+                [16, "Связанные элементы"],
+                [20, "Поля карточки"],
+                [24, "Рабочие секции"],
+                [32, "Крупные разделы"],
+              ].map(([size, description]) => (
+                <div
+                  key={size}
+                  className="grid grid-cols-[2.75rem_2rem_1fr] items-center gap-3 text-sm"
+                >
+                  <dt className="font-medium tabular-nums">{size} px</dt>
+                  <dd
+                    aria-hidden="true"
+                    className="h-2 rounded-sm bg-[var(--workspace-brand-muted)]"
+                    style={{ width: size }}
+                  />
+                  <dd className={kit.muted}>{description}</dd>
+                </div>
+              ))}
+            </dl>
+            <dl className="grid content-start gap-4">
+              {[
+                ["rounded-xl", "12 px", "Кнопки и поля"],
+                ["rounded-2xl", "16 px", "Карточки"],
+                ["rounded-3xl", "24 px", "Крупные панели"],
+                ["rounded-full", "Овал", "Статусы"],
+              ].map(([shape, size, description]) => (
+                <div key={shape} className="flex items-center gap-4 text-sm">
+                  <dt
+                    className={`grid h-12 w-20 shrink-0 place-items-center border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] font-medium ${shape}`}
+                  >
+                    {size}
+                  </dt>
+                  <dd className={kit.muted}>{description}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </Specimen>
     </div>
   );
 }
