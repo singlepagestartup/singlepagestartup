@@ -6,6 +6,7 @@
  * Given two owners, a worker, a bank, and a store with a revenue wallet
  * When ownership changes while transfers are open, including a period without owners
  * Then only current owners may see or spend the same balance.
+ * Both parties can identify the transfer accounts and see only their own movements.
  * Given a product with several SKUs in one store
  * When a seller tries to list it in a second store through either catalogue route
  * Then the product and every SKU stay in the original store under its current owners.
@@ -516,8 +517,31 @@ it("preserves one store balance, history and the confirming subject after both o
       expect(await balance()).toBe("80");
       expect(await balance(recipientWalletId)).toBe("20");
       const before = await history(b);
+      const transfer = {
+        id: receipt.receiptId,
+        initiatorId: b.id,
+        senderWalletId: walletId,
+        recipientWalletId,
+      };
       expect(before.items).toMatchObject([
-        { id: receipt.receiptId, initiatorId: b.id },
+        {
+          ...transfer,
+          walletIds: [walletId],
+          movements: [{ walletId, amount: "-20" }],
+        },
+      ]);
+      expect(before.items[0]).not.toHaveProperty("recipientStoreTitle");
+      const received = await successor.read<IWalletResults["history"]>(
+        personal(successor, recipientWalletId) +
+          "/history?transactionId=" +
+          receipt.receiptId,
+      );
+      expect(received.items).toMatchObject([
+        {
+          ...transfer,
+          walletIds: [recipientWalletId],
+          movements: [{ walletId: recipientWalletId, amount: "20" }],
+        },
       ]);
       const removed = await members.delete({ id: linkB.id });
       for (const former of [a, b]) {

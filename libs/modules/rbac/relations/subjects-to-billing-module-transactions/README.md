@@ -1,5 +1,7 @@
 # Subjects to Billing transactions
 
+An `entry` link makes one Subject the owner of a plan or statement entry. An `entry-command` link identifies a later command result without granting ownership of a payment. The operation key binds a retry to the actor, action and parsed terms. Neither link appears in ordinary reads or participant lists.
+
 The `initiator` variant identifies the signed-in Subject who confirmed a manual payment, transfer, exchange, funding operation or payout. Wallet movements identify the source and destination. The Store assignment identifies the business account. A retry returns the posted receipt without changing its initiator. Automated renewals and older receipts may have no initiator. Do not infer one from current ownership.
 
 The `work` variant records the acting Subject and the accepted funding terms. The wallet links identify the sender, recipient, funding provider and advance recipient through their recorded wallet IDs. The accepted funding assignment identifies the Store even after its owners change. The `settlement-provider` and `reconciler` variants identify the settlement provider and the operator who confirmed a provider statement.

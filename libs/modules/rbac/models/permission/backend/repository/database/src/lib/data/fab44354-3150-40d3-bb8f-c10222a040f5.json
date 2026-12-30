@@ -1,0 +1,10 @@
+{
+  "id": "fab44354-3150-40d3-bb8f-c10222a040f5",
+  "createdAt": "2026-12-15T13:26:05.691Z",
+  "updatedAt": "2026-12-15T13:26:05.691Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/social/widgets-to-website-builder-module-widgets/0353b0f4-481b-4016-8baf-7981ea9aff74",
+  "deletedAt": null
+}

@@ -1,4 +1,6 @@
 export const variants = [
+  "origin",
+  "fulfilment",
   "settlement",
   "charge",
   "charge-movement",

@@ -1,9 +1,15 @@
+import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Service as WalletLocks } from "../../../../startup/billing/accounts/orders/wallet-locks";
 import { Service as WalletOperationKey } from "../../../../startup/billing/accounts/orders/wallet-operation-key";
 import { WalletPosting, type IQuoteScope, type ConfirmInput } from "./bank";
 
 export abstract class Confirm extends WalletPosting {
-  protected async post(actorId: string, c: ConfirmInput, scope: IQuoteScope) {
+  protected async post(
+    actorId: string,
+    c: ConfirmInput,
+    scope: IQuoteScope,
+    onConfirmed?: (quote: IBankQuote, transactionId: string) => Promise<void>,
+  ) {
     const bank = this.subject.modules.ecommerce.storesToProducts.bank;
     const storeIds = c.storeId ? [c.storeId] : [];
     return new WalletLocks(this.subject).withLocks(
@@ -73,6 +79,8 @@ export abstract class Confirm extends WalletPosting {
             },
           },
         );
+        // Keep the plan and the debit in one transaction, including receipt retries.
+        await onConfirmed?.(result.quote, result.receipt.id);
         return {
           receiptId: result.receipt.id,
           orderId: result.orderId ?? undefined,

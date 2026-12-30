@@ -1,0 +1,10 @@
+{
+  "id": "ababa659-ede3-49ed-9d29-eac60efbd43c",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/metadata/cd0f03cf-922d-4b54-926c-a58b63a6d1ee",
+  "deletedAt": null
+}

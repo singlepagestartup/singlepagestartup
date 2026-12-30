@@ -12,6 +12,17 @@ interface IEndpoint {
   discriminator?: { key: string; value: string; column: PgColumn };
 }
 
+// Only specialised writes may associate records outside this endpoint scope.
+const linkScopes = new WeakMap<PgTable, SQL>();
+
+export function registerLinkScope(table: PgTable, scope: SQL) {
+  linkScopes.set(table, scope);
+}
+
+export function linkScope(table: PgTable) {
+  return linkScopes.get(table);
+}
+
 const references = new WeakMap<PgTable, IEndpoint[]>();
 
 const additional = new Map<PgTable, Map<PgColumn, PgTable>>();

@@ -5089,6 +5089,301 @@ paths:
             application/json:
               schema:
                 $ref: "../../../../../../../../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/billing-payment-intent.yaml"
+  /rbac/subjects/{id}/billing-module/transactions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: state, in: query, schema: { type: string, enum: [planned] } }
+        - name: timeZone
+          in: query
+          description: IANA time zone for counting calendar days between the plan and its latest fulfilment. Event timestamps are always returned in UTC.
+          schema: { type: string, maxLength: 100, default: UTC, example: Europe/Moscow }
+        - { name: senderWalletId, in: query, schema: { type: string, format: uuid } }
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFind
+      security:
+        - { bearerAuth: [] }
+      responses:
+        "200": { description: Private entries and signed totals per currency }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionCreate
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [state, key, eventAt, currencyId, direction, amount, purpose]
+                  properties:
+                    state: { type: string, enum: [planned] }
+                    key: { type: string, minLength: 1, maxLength: 160 }
+                    eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+                    currencyId: { type: string, format: uuid }
+                    direction: { type: string, enum: [income, expense] }
+                    amount: { type: string, description: Positive decimal in the currency precision }
+                    purpose: { type: string, minLength: 1, maxLength: 500 }
+                    transfer:
+                      type: object
+                      description: Expense to another account at the same bank. Use a payment reference of up to 180 characters.
+                      additionalProperties: false
+                      required: [senderWalletId, recipientWalletId]
+                      properties:
+                        senderWalletId: { type: string, format: uuid }
+                        recipientWalletId: { type: string, format: uuid }
+                - type: object
+                  additionalProperties: false
+                  required: [state, key, eventAt, currencyId, direction, amount, purpose]
+                  properties:
+                    state: { type: string, enum: [recorded] }
+                    key: { type: string, minLength: 1, maxLength: 160 }
+                    eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+                    currencyId: { type: string, format: uuid }
+                    direction: { type: string, enum: [income, expense] }
+                    amount: { type: string, description: Positive decimal in the currency precision }
+                    purpose: { type: string, minLength: 1, maxLength: 500 }
+                    allocations:
+                      type: array
+                      maxItems: 100
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [planId, amount, complete]
+                        properties:
+                          planId: { type: string, format: uuid }
+                          amount: { type: string }
+                          complete: { type: boolean }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/copies:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFindByIdPlanCopy
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, eventAt]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 160 }
+                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/complete:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFindByIdPlanComplete
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFindByIdPlanCancel
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
+  /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/fulfilments/{transactionId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: transactionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFindByIdPlanFulfil
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, amount, complete]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 160 }
+                amount: { type: string, description: Positive decimal in the currency precision }
+                complete: { type: boolean }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
+  /rbac/subjects/{id}/billing-module/transactions/facts/{factId}/corrections:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: factId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFindByIdFactCorrect
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, eventAt, currencyId, direction, amount, purpose]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 160 }
+                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+                currencyId: { type: string, format: uuid }
+                direction: { type: string, enum: [income, expense] }
+                amount: { type: string, description: Positive decimal in the currency precision }
+                purpose: { type: string, minLength: 1, maxLength: 500 }
+                allocations:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [planId, amount]
+                    properties:
+                      planId: { type: string, format: uuid }
+                      amount: { type: string }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
+  /rbac/subjects/{id}/billing-module/transactions/facts/{factId}/matches/{postedId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: factId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: postedId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [rbac-subject]
+      operationId: billingModuleTransactionFindByIdFactMatch
+      security:
+        - { bearerAuth: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        "200": { description: Transaction ID for this command and its retries }
+        "400": { description: Invalid terms or amount }
+        "401": { description: Sign in as the subject specified in the path }
+        "403": { description: Permission or resource access denied }
+        "409": { description: Incompatible retry or unavailable amount or plan }
   /rbac/subjects/{id}/billing-module/wallets:
     parameters:
       - name: id
@@ -5516,7 +5811,7 @@ paths:
       responses:
         "200":
           {
-            description: Wallet receipts with initiatorId when recorded. Pass nextCursor in the before parameter.,
+            description: Wallet receipts include initiatorId when recorded. Transfer participants see senderWalletId and recipientWalletId. A bank settlement recipient can also have recipientStoreTitle. Pass nextCursor in the before parameter.,
           }
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }
@@ -5764,6 +6059,9 @@ paths:
             schema:
               type: object
               properties:
+                planId: { type: string, format: uuid, description: Apply the credited amount to this personal plan in the same transaction }
+                expectedRemaining: { type: string, description: Positive decimal balance shown before editing. Requires planId. An outdated balance returns 409. }
+                complete: { type: boolean, default: false, description: Close the plan even if the credit is below the balance. Requires planId. Paying the full balance always closes the plan. }
                 quoteId: { type: string, format: uuid }
                 operationKey: { type: string, minLength: 1, maxLength: 160 }
               required:
@@ -5778,6 +6076,7 @@ paths:
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
+        "409": { description: "Plan closed or changed since it was opened, transfer terms differ from the plan, or retry conflicts with an earlier request" }
   /rbac/subjects/{id}/billing-module/wallets/{walletId}/exchanges/quote:
     parameters:
       - name: id
@@ -6041,7 +6340,7 @@ paths:
       responses:
         "200":
           {
-            description: Wallet receipts with initiatorId when recorded. Pass nextCursor in the before parameter.,
+            description: Wallet receipts include initiatorId when recorded. Transfer participants see senderWalletId and recipientWalletId. A bank settlement recipient can also have recipientStoreTitle. Pass nextCursor in the before parameter.,
           }
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }

@@ -1,0 +1,10 @@
+{
+  "id": "3fde3114-c753-419e-ac92-111185a67855",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/metadata-to-file-storage-module-files/20decdb5-4abe-4c0d-b6bd-385fd91f41c9",
+  "deletedAt": null
+}

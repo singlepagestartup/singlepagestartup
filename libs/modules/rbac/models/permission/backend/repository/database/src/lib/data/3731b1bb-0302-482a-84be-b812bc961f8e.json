@@ -1,0 +1,10 @@
+{
+  "id": "3731b1bb-0302-482a-84be-b812bc961f8e",
+  "createdAt": "2026-12-15T11:53:34.389Z",
+  "updatedAt": "2026-12-15T11:53:34.389Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/file-storage/files/6eb6c6c6-582b-497a-a1c2-99b0d64d42a5",
+  "deletedAt": null
+}

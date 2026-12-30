@@ -30,6 +30,8 @@ properties:
     enum: [transfer, exchange, checkout, refund, payout, deposit]
     nullable: true
   operationKey: { type: string, nullable: true }
+  eventAt: { type: string, format: date-time, nullable: true }
+  direction: { type: string, enum: [income, expense], nullable: true }
   purpose: { type: string }
   kind:
     type: string

@@ -1,0 +1,10 @@
+{
+  "id": "4866f870-3c48-47af-b14e-050456f371f3",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/widgets-to-website-builder-module-widgets/4930426b-a18b-4657-ad25-8f7a1fcae43d",
+  "deletedAt": null
+}

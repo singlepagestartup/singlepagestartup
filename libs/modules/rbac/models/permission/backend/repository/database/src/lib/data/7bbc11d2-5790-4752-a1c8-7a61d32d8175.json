@@ -1,0 +1,10 @@
+{
+  "id": "7bbc11d2-5790-4752-a1c8-7a61d32d8175",
+  "createdAt": "2026-12-29T19:25:42.708Z",
+  "updatedAt": "2026-12-29T23:13:02.403Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/billing-module/transactions/plans/[billing.transactions.id]/cancel",
+  "deletedAt": null
+}

@@ -1,0 +1,10 @@
+{
+  "id": "8123cbed-27c6-4003-b929-6956e920d4a7",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/metadata/3cb1acfd-9d36-4795-8329-a25cf813a259",
+  "deletedAt": null
+}

@@ -298,6 +298,14 @@ import { Handler as EndStoreWalletAssignment } from "../startup/ecommerce-module
 import { Handler as PublishOfferPrice } from "../startup/ecommerce-module/store/id/offer/id/price/create";
 import { Handler as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Handler as Wallet } from "../startup/billing-module/wallet/find-by-id";
+import { Handler as TransactionFind } from "../startup/billing-module/transaction/find";
+import { Handler as TransactionCreate } from "../startup/billing-module/transaction/create";
+import { Handler as TransactionFindByIdPlanCopy } from "../startup/billing-module/transaction/plan/id/copy";
+import { Handler as TransactionFindByIdPlanComplete } from "../startup/billing-module/transaction/plan/id/complete";
+import { Handler as TransactionFindByIdPlanCancel } from "../startup/billing-module/transaction/plan/id/cancel";
+import { Handler as TransactionFindByIdPlanFulfil } from "../startup/billing-module/transaction/plan/id/fulfil";
+import { Handler as TransactionFindByIdFactCorrect } from "../startup/billing-module/transaction/fact/id/correct";
+import { Handler as TransactionFindByIdFactMatch } from "../startup/billing-module/transaction/fact/id/match";
 import { Handler as WalletHistory } from "../startup/billing-module/wallet/id/history";
 import { Handler as WalletTransferRecipientFindById } from "../startup/billing-module/wallet/id/transfer-recipient/find-by-id";
 import { Handler as UpdateWalletCurrencyPolicy } from "../startup/billing-module/wallet/id/currency-policy/update";
@@ -328,6 +336,7 @@ import { Handler as OrderPayments } from "../startup/ecommerce-module/order/id/p
 import { Handler as StoreOrderPayments } from "../startup/ecommerce-module/store/id/order/id/payment/find";
 import { Handler as AllocateOrderPayout } from "../startup/ecommerce-module/store/id/order/id/payout-allocation/create";
 import { Handler as RecordOrderWorkExpense } from "../startup/ecommerce-module/store/id/order/id/work-expense/create";
+import { TransactionAccess } from "../../service/startup/billing/transaction";
 import { PersonalWallet } from "../../service/startup/billing/accounts/access/personal-wallet";
 import { StoreOwner } from "../../service/startup/billing/accounts/access/store-owner";
 import { StoreWallet as StoreWalletAccess } from "../../service/startup/billing/accounts/access/store-wallet";
@@ -404,6 +413,23 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ),
     });
     const access = new RequestWalletResource();
+    const transactions = new TransactionAccess(this.service);
+    const plan = access.init(
+      (actor, id) => transactions.check(actor, id, "plan"),
+      "planId",
+    );
+    const recorded = access.init(
+      (actor, id) => transactions.check(actor, id, "recorded"),
+      "factId",
+    );
+    const source = access.init(
+      (actor, id) => transactions.check(actor, id, "fact"),
+      "transactionId",
+    );
+    const posted = access.init(
+      (actor, id) => transactions.check(actor, id, "posted"),
+      "postedId",
+    );
     const personal = access.init(
       (actorId, walletId) =>
         new PersonalWallet(this.service).check(actorId, walletId),
@@ -976,6 +1002,78 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [customerSession, customerTask],
         handler: (c: Context) =>
           new BuyerUpdateCustomerWorkNote(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/billing-module/transactions",
+        middlewares: [signedInSubject],
+        handler: (c: Context) =>
+          new TransactionFind(
+            this.service.billingModuleTransactionFind,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/transactions",
+        middlewares: [signedInSubject],
+        handler: (c: Context) =>
+          new TransactionCreate(
+            this.service.billingModuleTransactionCreate,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/transactions/plans/:planId/copies",
+        middlewares: [signedInSubject, plan],
+        handler: (c: Context) =>
+          new TransactionFindByIdPlanCopy(
+            this.service.billingModuleTransactionFindByIdPlanCopy,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/transactions/plans/:planId/complete",
+        middlewares: [signedInSubject, plan],
+        handler: (c: Context) =>
+          new TransactionFindByIdPlanComplete(
+            this.service.billingModuleTransactionFindByIdPlanComplete,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/transactions/plans/:planId/cancel",
+        middlewares: [signedInSubject, plan],
+        handler: (c: Context) =>
+          new TransactionFindByIdPlanCancel(
+            this.service.billingModuleTransactionFindByIdPlanCancel,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/transactions/plans/:planId/fulfilments/:transactionId",
+        middlewares: [signedInSubject, plan, source],
+        handler: (c: Context) =>
+          new TransactionFindByIdPlanFulfil(
+            this.service.billingModuleTransactionFindByIdPlanFulfil,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/transactions/facts/:factId/corrections",
+        middlewares: [signedInSubject, recorded],
+        handler: (c: Context) =>
+          new TransactionFindByIdFactCorrect(
+            this.service.billingModuleTransactionFindByIdFactCorrect,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/billing-module/transactions/facts/:factId/matches/:postedId",
+        middlewares: [signedInSubject, recorded, posted],
+        handler: (c: Context) =>
+          new TransactionFindByIdFactMatch(
+            this.service.billingModuleTransactionFindByIdFactMatch,
+          ).execute(c),
       },
       {
         method: "GET",

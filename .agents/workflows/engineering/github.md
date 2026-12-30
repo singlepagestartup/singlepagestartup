@@ -352,12 +352,11 @@ gh issue list --repo "$TARGET_REPO_FULL_NAME" --label "status:research-needed" -
 
 ### 4. Updating Issue Status
 
-For an agent-led handoff from `Code Review` to `Done`, follow
-[closing an issue](../../contracts/engineering/process-artifact.md#closing-an-issue).
-Recheck the reviewed decisions before closure. After the status update,
-verify the Project and the actual issue and PR states, then report the
-cleanup result or pending paths. A request to change only the status
-leaves the working files intact.
+For a request to merge a PR into `main`, follow
+[Post-Merge Cleanup](core/30-implement.md#post-merge-cleanup).
+GitHub can close the issue while the Project item stays in `Code Review`.
+Verify both states when [closing an issue](../../contracts/engineering/process-artifact.md#closing-an-issue).
+A request to change only the status leaves the working files intact.
 
 ```bash
 # Update status field in GitHub Project (use helper script)

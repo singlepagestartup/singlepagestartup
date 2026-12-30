@@ -1,0 +1,10 @@
+{
+  "id": "c071f80c-a444-46c0-a8e5-66e554ccc6dc",
+  "createdAt": "2026-12-15T11:53:34.389Z",
+  "updatedAt": "2026-12-15T11:53:34.389Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/website-builder/features/577b6e5e-c82d-49e5-9383-3d5948e8a9ff",
+  "deletedAt": null
+}

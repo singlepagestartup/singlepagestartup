@@ -136,17 +136,23 @@ per closure.
 
 ## Closing an issue
 
-At the end of review, reconcile each merged PR with its issues, Project
-and branches. Repeat these checks when auditing older merges.
+During [PR acceptance](../../workflows/engineering/core/30-implement.md#post-merge-cleanup),
+reconcile each merged PR with its issues, Project and branches. Repeat
+the checks when auditing older merges. An audit alone is read-only.
 
 - Fetch the intended base. Verify the merge commit in its history and
   check the PR's closing links in the same repository. A mention, a shared
   number or a merge into an intermediate branch cannot establish completion.
 - For each delivered issue, check for a reopening, unfinished scope or an
   active follow-up on that issue. Resolve conflicting evidence first.
-  Close any issue still open solely because automatic closure failed.
-  Add a missing item to the configured Project, set its status to `Done`
-  and read back both the issue state and the Project status.
+  Close as completed any issue still open solely because automatic closure
+  failed. Even if GitHub already closed it, check the configured Project
+  with `.claude/helpers/get_issue_status.sh ISSUE_NUMBER`. For a confirmed
+  missing item, run `.claude/helpers/add_issue_to_project.sh ISSUE_NUMBER`.
+  If the status differs from `Done`, run
+  `.claude/helpers/update_issue_status.sh ISSUE_NUMBER Done`. Read back
+  both `state` and `stateReason` on the issue and run the status helper
+  again. Require `CLOSED`, `COMPLETED` and `Done` before cleanup.
 - Retire the merged task branch locally and on the remote. Check each tip
   independently against the fetched base. Keep any tip with commits absent
   from the base, including after a squash or rebase. Keep deployment and

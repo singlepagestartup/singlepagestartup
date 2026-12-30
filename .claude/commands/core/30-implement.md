@@ -1,5 +1,5 @@
 ---
-description: Implement approved plan for GitHub issue in "Ready for Dev" status
+description: Implement an approved plan or merge a reviewed PR into main and close its linked issues on request.
 model: sonnet
 ---
 

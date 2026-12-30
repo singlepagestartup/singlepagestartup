@@ -1,10 +1,13 @@
 ---
-description: Implement approved plan for GitHub issue in "Ready for Dev" status
+description: Implement an approved plan or merge a reviewed PR into main and close its linked issues on request.
 ---
 
 # Implement Plan
 
-You implement an approved plan phase-by-phase with progress tracking. Plans are carefully designed, but reality can be messy — follow the plan's intent while adapting to what you find.
+Implement the approved plan in phases and track progress through `Code Review`.
+When the user asks to accept or merge an existing PR into `main`, complete
+the repository preflight and go directly to [Post-Merge Cleanup](#post-merge-cleanup).
+The implementation entry gate applies only to starting or resuming development.
 
 ## Repository / Project Preflight
 
@@ -53,7 +56,7 @@ before editing a variant. For Page, Layout or Widget changes, check
 [Page landmarks](../../../contracts/engineering/frontend-components.md#page-landmarks)
 in Studio and in the hydrated Host page.
 
-**Entry**: Issue must be in "Ready for Dev" or "In Dev" status (the latter allows resuming an interrupted session)
+**Implementation entry**: Issue must be in "Ready for Dev" or "In Dev" status (the latter allows resuming an interrupted session)
 
 ```bash
 CURRENT_STATUS=$(.claude/helpers/get_issue_status.sh ISSUE_NUMBER)
@@ -177,7 +180,7 @@ single-record consumer and verify archival and restoration.
 
    - [ ] All phases completed
    - [ ] All automated verification passed
-   - [ ] Issue marked as Done
+   - [ ] Project status verified as Code Review
 
    ---
 
@@ -311,6 +314,9 @@ and distinguish existing coverage from suggested additions.
 
    The helper above comments on the issue with the PR link, updates the GitHub Project status to `Code Review`, and rereads the status. Do not finish the implementation phase until it succeeds.
 
+   Stop at review unless the user also asked to merge. In that case, continue
+   with [Post-Merge Cleanup](#post-merge-cleanup) after the review checks pass.
+
 ## Exit
 
 - [ ] Progress file created/updated at `thoughts/shared/handoffs/THOUGHTS_LAYER/ISSUE-{NUMBER}-progress.md`
@@ -324,14 +330,32 @@ and distinguish existing coverage from suggested additions.
 
 ## Post-Merge Cleanup
 
-When handing reviewed work over for closure, follow
-[closing an issue](../../../contracts/engineering/process-artifact.md#closing-an-issue).
-Check all seven categories even when no progress file exists. Report the
-paths removed, retained dependencies and verification in the handoff to
-the user. Once the PR has merged into `main`, the issue is closed as
-completed and the Project reports `Done`, publish the verified cleanup
-as a separate commit directly on `main`. Keep the issue in `Done` and skip
-the PR submission steps for that commit.
+A request to merge into `main` includes the following steps in the same
+task. A review, status inquiry or PR submission alone leaves the PR open
+and the working files intact.
+
+1. Resolve the requested PR in `TARGET_REPO_FULL_NAME`. Check its base,
+   head SHA, state and `closingIssuesReferences`. Use the closing links
+   in this repository to identify the issues. If the PR already merged
+   into `main`, resume at step 3 without resubmitting it for review.
+2. For an open PR targeting `main`, verify the [reviewed revision](../review_pr.md#before-a-commit-and-before-a-pull-request),
+   required checks and outstanding review requests. Confirm `Code Review`
+   for linked implementation issues. If one is still in `In Dev`, use
+   steps 8d and 9 with the existing PR. Merge only the reviewed head,
+   using its SHA as a condition. If it changes, review the new revision first.
+3. Confirm that GitHub reports the PR merged into `main`. Fetch `main`
+   and verify the merge commit in its history. A queued or blocked PR
+   still needs confirmation. Keep its issues and files in place until then.
+4. Follow [closing an issue](../../../contracts/engineering/process-artifact.md#closing-an-issue)
+   for each delivered issue, including those GitHub closed automatically.
+   Verify `COMPLETED` and Project `Done` independently. Check all seven
+   categories even if the progress file is missing. Preserve durable
+   decisions and historical links before removing files or branch tips.
+5. Push any verified cleanup in a separate commit directly to `main`.
+   Skip PR submission for this commit. Retire only the merged task branches
+   that pass the contract checks. Finish on updated `main` when available.
+   Report the merge, issue and Project states, cleanup commit, paths removed,
+   and anything retained with the reason. On a retry, perform only missing steps.
 
 ## Important Notes
 

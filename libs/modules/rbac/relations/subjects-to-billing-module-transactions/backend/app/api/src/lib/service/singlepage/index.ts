@@ -47,6 +47,36 @@ export class Service extends CRUDService<IModel> {
     super(repository);
   }
 
+  private assertOrdinaryWrite(data: Record<string, unknown>) {
+    if (data.variant === "entry" || data.variant === "entry-command")
+      throw new Error("Permission error. Use a transaction entry operation");
+  }
+  protected override async insert(data: Record<string, unknown>) {
+    this.assertOrdinaryWrite(data);
+    return super.insert(data);
+  }
+  override async update(props: { id: string; data: Partial<IModel> }) {
+    this.assertOrdinaryWrite(props.data);
+    return super.update(props);
+  }
+
+  entryLinks(subjectId: string) {
+    return this.repository.entryLinks([subjectId]);
+  }
+  recordEntryCommand(
+    subjectId: string,
+    transactionId: string,
+    operationKey: string,
+    owner: boolean,
+  ) {
+    return this.repository.insertEntryLink({
+      subjectId,
+      transactionId,
+      operationKey,
+      variant: owner ? "entry" : "entry-command",
+    });
+  }
+
   async recordInitiator(subjectId: string, transactionId: string) {
     return this.create({
       data: { variant: "initiator", transactionId, subjectId },

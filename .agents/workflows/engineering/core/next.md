@@ -21,6 +21,10 @@ THOUGHTS_LAYER="$(bun --no-env-file tools/agents/thoughts/index.ts layer --repo 
 
 Project lists must be filtered to `TARGET_REPO_URL` when selecting issues automatically. The local progress file belongs to the resolved layer.
 
+If the user asks to merge a PR into `main`, go directly to
+[Post-Merge Cleanup](30-implement.md#post-merge-cleanup). This also applies
+when the PR has already merged and the issue still shows `Code Review`.
+
 ## Process
 
 1. **Resolve issue number**:
@@ -114,7 +118,7 @@ Issue #NUMBER is in "Code Review" status.
 PR: [PR URL from progress file if available]
 
 Action required: Review the PR and confirm the final decisions before closure.
-After merge, confirm issue closure and move the Project item to "Done".
+When you ask the agent to merge into main, it also verifies issue closure, updates the Project and cleans up the task files.
 ```
 
 **Triage / Spec Needed**:

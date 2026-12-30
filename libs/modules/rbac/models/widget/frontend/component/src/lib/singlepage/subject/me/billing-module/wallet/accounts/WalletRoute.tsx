@@ -37,6 +37,9 @@ export function WalletRoute(props: IProps) {
         section,
         props.transactionId,
         currencyId,
+        section === "transfer" && !props.storeId
+          ? search?.toString()
+          : undefined,
       ])}
       {...props}
       currencyId={currencyId}

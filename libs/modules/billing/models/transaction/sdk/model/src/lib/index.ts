@@ -70,6 +70,8 @@ export interface IModelPopulate extends IModel {
 
 export type ITransactionReceipt = Omit<
   IModel,
+  | "eventAt"
+  | "direction"
   | "workAmount"
   | "providerAmount"
   | "chargeLabel"
@@ -123,6 +125,7 @@ export const route = "/api/billing/transactions";
 export const populateRoute = `${route}/populate`;
 export const receiptRoute = `${route}/receipts`;
 export * from "./variants";
+export * from "./statement";
 export const query = {};
 export const options = {
   next: {

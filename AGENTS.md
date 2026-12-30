@@ -98,6 +98,9 @@ Claude and Codex files retain only provider discovery metadata and routes to
 those sources. `.claude/helpers/*.sh` remains path-stable because it is the
 shared executable backend for GitHub Project automation, not a process copy.
 
+When the user asks to merge a PR into `main`, [merge it and finish the linked work](.agents/workflows/engineering/core/30-implement.md#post-merge-cleanup)
+in the same task. Review and status inquiries alone are read-only.
+
 ### Pre-development workflow
 
 Use `singlepagestartup` (Codex), `/singlepagestartup` (Claude), or a

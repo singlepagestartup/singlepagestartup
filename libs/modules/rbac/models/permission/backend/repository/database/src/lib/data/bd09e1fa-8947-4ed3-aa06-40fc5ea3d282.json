@@ -1,0 +1,10 @@
+{
+  "id": "bd09e1fa-8947-4ed3-aa06-40fc5ea3d282",
+  "createdAt": "2026-12-15T11:53:34.389Z",
+  "updatedAt": "2026-12-15T11:53:34.389Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/blog/articles-to-file-storage-module-files/746c37d3-2c88-4738-b38b-62f5fe2050dd",
+  "deletedAt": null
+}

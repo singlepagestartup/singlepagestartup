@@ -19,10 +19,10 @@ Closes #611
 - [x] `node tools/testing/studio-work-pages.browser.spec.mjs` в Chromium на 390 и 1500 px. Проверены русский и английский тексты, меню, возврат из деталей, формы, переносы, один main и один h1. Проверены размеры разделителей и кнопок, подсветка при наведении и фокусе, отмена и подтверждение удаления статьи, переход к деталям заказа и возврат к выбранной строке.
 - [x] Сопоставлены семь пар Studio и компонентов сайта на каждой ширине. Для сайта использованы тестовые данные и стили Host. Порядок запуска и ограничения описаны в [отчёте](https://github.com/singlepagestartup/singlepagestartup/blob/codex/611-studio-workspaces/thoughts/shared/handoffs/singlepage/ISSUE-611-progress.md).
 - [x] `bun --no-env-file test --isolate --timeout 30000 tools/studio apps/studio/workspace apps/studio/modules` — 389 тестов. Повторный запуск без изоляции также прошёл. В `npm run studio:presentation:test` прошёл 341 тест.
-- [x] Jest с `--runTestsByPath --runInBand` для RBAC, Social, Knowledge и Website Builder — 253 теста в 24 наборах.
+- [x] Jest с `--runTestsByPath --runInBand` для RBAC, Social, Knowledge и Website Builder — 258 тестов в 24 наборах.
 - [x] `npm run host:typecheck`, `npm run check:framework-startup`, `npm run check:frontend-components`, `npm run check:record-attributes`, `npm run check:thoughts` и `git diff --check`.
 - [x] Сборка Host в два этапа с отключённым кэшем Webpack, запуск `next start` и сравнение гостевых ответов с базовой версией на всех семи маршрутах. Между этапами восстановлены имена файлов proxy в каталоге сборки. Для авторизованной проверки использован Turbopack.
-- [ ] Перед слиянием проверить семь страниц с одной авторизованной сессией в Host и сценарий пополнения в тестовом окружении. На изолированной копии базы сессия тестового пользователя подтверждена. Для шести страниц API вернул 403 при чтении связи Page → Layout. У счетов видна только оболочка. Для сценария с оплатой и письмом отсутствует тестовый магазин «Демо-банк обложек».
+- [ ] Перед слиянием проверить семь страниц с одной авторизованной сессией в Host и сценарий пополнения в тестовом окружении. При первой проверке на изолированной копии базы сессия тестового пользователя подтверждена. Для шести страниц API вернул 403 при чтении связи Page → Layout. У счетов видна только оболочка. Для сценария с оплатой и письмом отсутствует тестовый магазин «Демо-банк обложек».
 
 ## Notes
 
