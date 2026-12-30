@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { ArrowUpRight, Wallet } from "lucide-react";
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ITokenCatalogProps, ITokenPackChoiceProps } from "./interface";
@@ -15,7 +16,7 @@ const TokenPackChoice = memo(function TokenPackChoice(
         value={props.id}
         checked={props.selected}
         onChange={() => props.onSelect(props.id)}
-        className="size-5 shrink-0 accent-foreground"
+        className="size-4 shrink-0 accent-foreground"
       />
       <span className="min-w-0 [overflow-wrap:anywhere]">{props.title}</span>
     </label>
@@ -70,12 +71,12 @@ export function Component(props: ITokenCatalogProps) {
         )}
         <div key={selected?.id}>{selected?.card}</div>
         <a
-          className="inline-flex min-h-11 w-fit items-center gap-2 rounded-xl text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={settingsFormStyles.plain}
           href={`/${props.language}/rbac/subjects/billing-module/wallets`}
         >
-          <Wallet aria-hidden className="size-5 shrink-0" />
+          <Wallet aria-hidden className="size-4 shrink-0" />
           {ru ? "Счета и обмен валют" : "Accounts and currency exchange"}
-          <ArrowUpRight aria-hidden className="size-5 shrink-0" />
+          <ArrowUpRight aria-hidden className="size-4 shrink-0" />
         </a>
       </section>
     </div>

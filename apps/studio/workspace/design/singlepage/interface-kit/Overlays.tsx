@@ -29,8 +29,9 @@ export default function Overlays() {
     "fixed left-1/2 top-1/2 z-[60] max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-6 font-[family-name:var(--workspace-brand-font-body)] text-[var(--workspace-brand-foreground)] shadow-xl focus:outline-none";
   const floating =
     "z-[60] max-w-[calc(100vw_-_2rem)] rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-2 font-[family-name:var(--workspace-brand-font-body)] text-[var(--workspace-brand-foreground)] shadow-lg";
-  const menuItem =
-    "flex min-h-11 cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--workspace-brand-background)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
+  const menuBase =
+    "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
+  const menuItem = `${menuBase} data-[highlighted]:bg-[var(--workspace-brand-background)]`;
 
   return (
     <div className="grid gap-6">
@@ -70,11 +71,7 @@ export default function Overlays() {
                     Изменить имя Workspace
                   </Dialog.Title>
                   <Dialog.Close asChild>
-                    <Button
-                      variant="plain"
-                      className="px-3"
-                      aria-label="Закрыть диалог имени"
-                    >
+                    <Button variant="icon" aria-label="Закрыть диалог имени">
                       <Icon name="x" />
                     </Button>
                   </Dialog.Close>
@@ -162,7 +159,7 @@ export default function Overlays() {
             <AlertDialog.Root>
               <AlertDialog.Trigger asChild>
                 <Button variant="danger">
-                  <Icon name="trash" />
+                  <Icon name="trash" size={16} />
                   Убрать черновик
                 </Button>
               </AlertDialog.Trigger>
@@ -233,8 +230,7 @@ export default function Overlays() {
                   </Dialog.Title>
                   <Dialog.Close asChild>
                     <Button
-                      variant="plain"
-                      className="px-3"
+                      variant="icon"
                       aria-label="Закрыть настройки примера"
                     >
                       <Icon name="x" />
@@ -298,7 +294,7 @@ export default function Overlays() {
                     />
                   </label>
                   <Popover.Close asChild>
-                    <Button variant="plain" className="mt-2 w-full">
+                    <Button variant="quiet" className="mt-2 w-full">
                       Готово
                     </Button>
                   </Popover.Close>
@@ -309,11 +305,7 @@ export default function Overlays() {
           <Tooltip.Provider delayDuration={200}>
             <Tooltip.Root>
               <Tooltip.Trigger asChild>
-                <Button
-                  variant="plain"
-                  className="px-3"
-                  aria-label="О плотности отображения"
-                >
+                <Button variant="icon" aria-label="О плотности отображения">
                   <Icon name="question" />
                 </Button>
               </Tooltip.Trigger>
@@ -375,26 +367,26 @@ export default function Overlays() {
                     setMenuResult("Копия создана внутри примера.")
                   }
                 >
-                  <Icon name="plus" />
+                  <Icon name="plus" size={16} className={kit.muted} />
                   Дублировать пример
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   className={menuItem}
                   onSelect={() => setMenuResult("Пример отмечен для проверки.")}
                 >
-                  <Icon name="check" />
+                  <Icon name="check" size={16} className={kit.muted} />
                   Отметить для проверки
                 </DropdownMenu.Item>
                 <DropdownMenu.Item className={menuItem} disabled>
-                  <Icon name="globe" />
+                  <Icon name="globe" size={16} className={kit.muted} />
                   Публикация недоступна
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--workspace-brand-line)]" />
                 <DropdownMenu.Item
-                  className={`${menuItem} text-[var(--workspace-brand-danger)] data-[highlighted]:bg-[var(--workspace-brand-danger-surface)]`}
+                  className={`${menuBase} text-[var(--workspace-brand-danger)] data-[highlighted]:bg-[var(--workspace-brand-danger)] data-[highlighted]:text-white`}
                   onSelect={() => setMenuResult("Копия убрана из примера.")}
                 >
-                  <Icon name="trash" />
+                  <Icon name="trash" size={16} />
                   Убрать копию примера
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
@@ -436,11 +428,7 @@ export default function Overlays() {
                     Найти команду
                   </Dialog.Title>
                   <Dialog.Close asChild>
-                    <Button
-                      variant="plain"
-                      className="px-3"
-                      aria-label="Закрыть поиск команд"
-                    >
+                    <Button variant="icon" aria-label="Закрыть поиск команд">
                       <Icon name="x" />
                     </Button>
                   </Dialog.Close>

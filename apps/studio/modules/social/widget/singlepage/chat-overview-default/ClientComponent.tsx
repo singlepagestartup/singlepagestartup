@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import type {
   IComponentProps,
   SocialWidgetChatOverviewDefaultProps,
@@ -301,7 +302,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                 },
               ].map(({ Icon, label, name }) => (
                 <button
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-muted-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
                   key={label}
                   onClick={() =>
                     label === "Search messages"
@@ -408,7 +409,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                       />
                       <button
                         aria-label={`Remove ${file.name}`}
-                        className={`${kit.plain} mt-1`}
+                        className={`${settingsFormStyles.danger} mt-1`}
                         type="button"
                         onClick={() => {
                           store.remove(file.id);
@@ -443,14 +444,14 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
               <div className="mt-2 flex items-center justify-between gap-3">
                 <button
                   aria-label={ru ? "Прикрепить файлы" : "Attach files"}
-                  className="grid h-11 w-11 place-items-center rounded-xl text-muted-foreground hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="grid h-11 w-11 place-items-center rounded-xl text-muted-foreground hover:bg-card hover:text-foreground active:bg-border focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   onClick={() => fileInput.current?.click()}
                   type="button"
                 >
                   <Paperclip className="h-5 w-5" />
                 </button>
                 <button
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 text-sm font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className={twMerge(settingsFormStyles.primary, "px-4")}
                   onClick={sendMessage}
                   disabled={
                     !thread || (!draft.trim() && attachments.length === 0)
@@ -521,7 +522,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                   {preview?.name}
                 </Dialog.Title>
                 <Dialog.Close
-                  className={`${kit.plain} shrink-0 px-3`}
+                  className="grid size-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-foreground/8 hover:text-foreground active:bg-foreground/15 focus-visible:bg-foreground/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   aria-label="Close image preview"
                 >
                   <X className="h-5 w-5" />
@@ -540,7 +541,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                   <a
                     href={preview.url}
                     download={preview.name}
-                    className={`${kit.secondary} mt-4`}
+                    className={`${settingsFormStyles.secondary} mt-4`}
                   >
                     Download image
                   </a>
@@ -559,13 +560,7 @@ const Settings = createIcon("gear-six");
 const Send = createIcon("paper-plane-tilt");
 const Search = createIcon("magnifying-glass");
 const Paperclip = createIcon("paperclip");
-const focus =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 const kit = {
-  secondary: `${buttonBase} border border-border bg-card text-foreground enabled:hover:bg-muted ${focus}`,
-  plain: `${buttonBase} text-muted-foreground enabled:hover:text-foreground ${focus}`,
   field:
     "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-card)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
   muted: "text-muted-foreground",

@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { defaultSubjectMeIdentityFindInformationProps } from "./fixtures";
 import type {
   IComponentProps,
@@ -259,24 +260,11 @@ function Button({
   variant?: "primary" | "secondary" | "plain" | "danger";
   ref?: React.Ref<HTMLButtonElement>;
 }) {
-  const appearances = {
-    primary: "bg-primary text-primary-foreground enabled:hover:brightness-95",
-    secondary:
-      "border border-border bg-card text-foreground enabled:hover:bg-muted",
-    plain: "text-muted-foreground enabled:hover:text-foreground",
-    danger:
-      "border border-destructive-border bg-destructive-surface text-destructive enabled:hover:brightness-95",
-  };
   return (
     <button
       {...props}
       type={type}
-      className={mergeButtonClass(
-        "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
-        appearances[variant],
-        className,
-      )}
+      className={mergeButtonClass(settingsFormStyles[variant], className)}
     />
   );
 }

@@ -236,7 +236,7 @@ export function Component({
             <button
               type="button"
               key={kind}
-              className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-muted"
+              className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-muted active:bg-border focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => selectBlock(id, kind)}
             >
               <Icon
@@ -272,9 +272,12 @@ export function Component({
                 type="button"
                 onClick={onBack}
                 variant="ghost"
-                className="min-h-11 w-auto gap-2 rounded-xl px-2"
+                className="min-h-11 w-auto gap-2 rounded-xl px-0 hover:underline underline-offset-4"
               >
-                <ArrowLeft className="size-4" aria-hidden="true" />
+                <ArrowLeft
+                  className="size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
                 {en ? "My publications" : "Мои публикации"}
               </Button>
               <span className="hidden border-s border-border ps-3 text-sm text-muted-foreground md:inline">
@@ -291,7 +294,7 @@ export function Component({
                 onChange={(event) =>
                   setLocale(event.currentTarget.value === "en" ? "en" : "ru")
                 }
-                className="min-h-12 rounded-xl border border-input bg-card px-2 text-sm text-foreground"
+                className="min-h-12 cursor-pointer rounded-xl border border-input bg-card px-2 text-sm text-foreground hover:border-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <option value="ru">Русский</option>
                 <option value="en">English</option>
@@ -305,7 +308,10 @@ export function Component({
                     aria-describedby={choiceName + "-value"}
                     className="min-h-11 w-60 max-w-full justify-between gap-2 rounded-xl"
                   >
-                    <LockKeyhole className="size-4" aria-hidden="true" />
+                    <LockKeyhole
+                      className="size-4 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                     <span id={choiceName + "-value"}>
                       {en
                         ? accessNames[access]
@@ -379,10 +385,13 @@ export function Component({
                 type="button"
                 variant="outline"
                 aria-pressed={preview}
-                className="w-auto gap-2"
+                className="min-h-11 w-auto gap-2 rounded-xl aria-pressed:bg-muted"
                 onClick={() => setPreview(!preview)}
               >
-                <Eye className="size-4" aria-hidden="true" />
+                <Eye
+                  className="size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
                 {en
                   ? preview
                     ? "Edit"
@@ -501,7 +510,10 @@ export function Component({
               <section aria-label="Закрытая часть" className="mt-10">
                 <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
                   <span className="h-px flex-1 bg-border" />
-                  <LockKeyhole className="size-4" aria-hidden="true" />
+                  <LockKeyhole
+                    className="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   {access === "paid"
                     ? "Платное продолжение"
                     : "Закрытое продолжение"}
@@ -579,8 +591,9 @@ export function Component({
                           </div>
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="destructive-ghost"
                             size="icon"
+                            className="size-11 shrink-0 rounded-xl"
                             aria-label="Удалить раздел"
                             onClick={() =>
                               patchSection(section.id, { removed: true })
@@ -718,7 +731,8 @@ export function Component({
                           <Button
                             type="button"
                             size="icon"
-                            variant="ghost"
+                            variant="destructive-ghost"
+                            className="size-11 shrink-0 rounded-xl"
                             aria-label={"Удалить файл " + name}
                             onClick={() =>
                               setFiles((current) =>

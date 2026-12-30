@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { internationalization } from "@sps/shared-configuration";
 import { memo, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -55,7 +56,7 @@ export const Component = memo(function Component(
         <button
           type="button"
           disabled={!props.canRemove || remove.isPending}
-          className="min-h-11 rounded-xl px-3 text-sm font-semibold text-muted-foreground disabled:opacity-50"
+          className={settingsFormStyles.danger}
           onClick={() => setConfirm(true)}
         >
           {ru ? "Удалить способ входа" : "Remove identity"}
@@ -76,14 +77,14 @@ export const Component = memo(function Component(
             <button
               type="button"
               onClick={() => setConfirm(false)}
-              className="min-h-11 rounded-xl border border-border px-4"
+              className={settingsFormStyles.secondary}
             >
               {ru ? "Отмена" : "Cancel"}
             </button>
             <button
               type="button"
               disabled={remove.isPending}
-              className="min-h-11 rounded-xl bg-destructive-surface px-4 text-destructive"
+              className={settingsFormStyles.danger}
               onClick={async () => {
                 try {
                   await remove.mutateAsync({

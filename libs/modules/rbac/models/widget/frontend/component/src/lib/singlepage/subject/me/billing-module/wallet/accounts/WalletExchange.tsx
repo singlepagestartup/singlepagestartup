@@ -380,7 +380,7 @@ export function WalletExchange({
               {reverse ? (
                 <button
                   type="button"
-                  className="inline-flex size-11 items-center justify-center rounded-full hover:bg-muted hover:text-foreground"
+                  className="inline-flex size-11 items-center justify-center rounded-full hover:bg-foreground/8 hover:text-foreground active:bg-foreground/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   onClick={() => choose(targetCurrencyId, currencyId)}
                   aria-label={
                     ru ? "Поменять валюты местами" : "Swap currencies"

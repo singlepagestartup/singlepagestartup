@@ -26,28 +26,28 @@ export function WalletList({
       </section>
     );
   return (
-    <div className="rounded-2xl border border-border bg-card">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <table className="w-full table-fixed text-start text-sm">
         <caption className="sr-only">
           {en ? "Accounts" : "Список счетов"}
         </caption>
-        <thead className="border-b border-border text-muted-foreground">
+        <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
           <tr>
             <th
               scope="col"
-              className="w-1/2 px-5 py-4 text-start font-medium sm:w-2/5"
+              className="w-1/2 px-5 py-3 text-start font-medium sm:w-2/5"
             >
               {en ? "Account" : "Счёт"}
             </th>
             <th
               scope="col"
-              className="hidden px-2 py-4 text-start font-medium sm:table-cell"
+              className="hidden px-2 py-3 text-start font-medium sm:table-cell"
             >
               {en ? "Bank" : "Банк"}
             </th>
             <th
               scope="col"
-              className="pe-12 ps-2 py-4 text-end font-medium sm:w-1/3"
+              className="pe-12 ps-2 py-3 text-end font-medium sm:w-1/3"
             >
               {en ? "Available" : "Доступно"}
             </th>
@@ -65,7 +65,7 @@ export function WalletList({
                 data-variant="subject-me-wallet-accounts"
                 data-id={wallet.id}
                 key={wallet.id}
-                className="relative hover:bg-muted/60 focus-within:bg-muted/60"
+                className="relative transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-within:bg-muted/60 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring"
               >
                 <th
                   scope="row"
@@ -73,16 +73,14 @@ export function WalletList({
                 >
                   <button
                     type="button"
-                    className="flex min-h-11 w-full items-center gap-3 rounded-xl text-start after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="flex min-h-11 w-full items-center gap-3 rounded-xl text-start after:absolute after:inset-0 focus-visible:outline-none"
                     onClick={() => onSelect(wallet)}
                   >
-                    <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted sm:grid">
+                    <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground sm:grid">
                       <SharedIcon variant="phosphor" name="wallet" size={20} />
                     </span>
                     <span className="grid min-w-0 gap-1">
-                      <strong className="font-semibold sm:text-base">
-                        {wallet.title}
-                      </strong>
+                      <strong className="font-semibold">{wallet.title}</strong>
                       <span className="text-xs text-muted-foreground">
                         •••• {wallet.id}
                       </span>
@@ -108,7 +106,7 @@ export function WalletList({
                       <SharedIcon
                         variant="phosphor"
                         name="caret-right"
-                        size={20}
+                        className="size-4"
                       />
                     </span>
                   </div>

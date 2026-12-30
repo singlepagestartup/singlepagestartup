@@ -150,11 +150,16 @@ export function LegalPage(props: LegalPageProps) {
           aria-label="Breadcrumb"
           className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground"
         >
-          <a className="transition hover:text-muted-foreground" href="/">
+          <a
+            className="rounded-sm underline-offset-4 hover:text-foreground hover:underline active:decoration-2 focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            href="/"
+          >
             Home
           </a>
-          <ChevronRight className="h-5 w-5" />
-          <span className="text-muted-foreground">{props.breadcrumbLabel}</span>
+          <ChevronRight className="size-3 shrink-0 text-muted-foreground/70" />
+          <span aria-current="page" className="text-foreground">
+            {props.breadcrumbLabel}
+          </span>
         </nav>
 
         <article className="rounded-3xl border border-border bg-card p-6  sm:p-8 lg:p-10">

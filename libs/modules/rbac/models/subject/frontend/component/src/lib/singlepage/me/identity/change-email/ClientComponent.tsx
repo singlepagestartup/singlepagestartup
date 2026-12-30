@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { internationalization } from "@sps/shared-configuration";
 import { memo, useId, useRef, useState, type FormEvent } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -25,10 +26,7 @@ export const Component = memo(function Component(
   const verify = api.identityChangeEmailVerify();
   const pending = request.isPending || verify.isPending;
   const active = step === "details" ? 1 : step === "verify-new" ? 2 : 0;
-  const button =
-    "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-  const secondary = `${button} border border-border bg-card hover:bg-muted`;
-  const primary = `${button} bg-primary text-primary-foreground hover:brightness-95 focus-visible:brightness-95`;
+  const { primary, secondary } = settingsFormStyles;
   const field =
     "min-h-12 w-full rounded-xl border border-border bg-card px-4 text-base text-foreground outline-none focus:border-foreground focus:ring-2 focus:ring-foreground focus:ring-offset-2 focus:ring-offset-card disabled:opacity-50";
   function advance(next: typeof step) {
@@ -265,7 +263,7 @@ export const Component = memo(function Component(
                       <button
                         type="button"
                         disabled={pending}
-                        className={`${button} w-fit text-muted-foreground hover:text-foreground`}
+                        className={settingsFormStyles.plain}
                         onClick={() =>
                           void send(step === "verify-new" ? "new" : "current")
                         }
@@ -309,7 +307,7 @@ export const Component = memo(function Component(
                     <button
                       type="button"
                       disabled={pending}
-                      className={`${button} text-muted-foreground hover:text-foreground`}
+                      className={settingsFormStyles.plain}
                       onClick={close}
                     >
                       {ru ? "Отмена" : "Cancel"}

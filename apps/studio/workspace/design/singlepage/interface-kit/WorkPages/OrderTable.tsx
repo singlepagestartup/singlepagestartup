@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Icon, kit, Surface } from "../primitives";
+import { Icon, kit, Surface } from "../primitives";
 
 const orders = [
   {
@@ -31,6 +31,7 @@ const orders = [
 const currency = new Intl.NumberFormat("ru-RU", {
   style: "currency",
   currency: "RUB",
+  minimumFractionDigits: 0,
 });
 
 export function OrderTable() {
@@ -45,19 +46,28 @@ export function OrderTable() {
 
   return (
     <Surface className="@container/orders">
-      <table className="block w-full border-collapse text-sm @[38rem]/orders:table">
+      <table className="block w-full table-fixed border-collapse text-sm leading-5 @[42rem]/orders:table">
         <caption className="sr-only">Заказы за май, суммы в рублях</caption>
-        <thead className="block bg-[var(--workspace-brand-background)] @[38rem]/orders:table-header-group">
-          <tr className="flex justify-end @[38rem]/orders:table-row">
-            {["Заказ", "Дата", "Статус", "Количество"].map((label, index) => (
-              <th
-                key={label}
-                scope="col"
-                className={`hidden px-4 py-3 font-semibold @[38rem]/orders:table-cell ${index === 3 ? "text-end" : "text-start"}`}
-              >
-                {label}
-              </th>
-            ))}
+        <thead className="block bg-[var(--workspace-brand-background)]/60 text-xs text-[var(--workspace-brand-muted)] @[42rem]/orders:table-header-group">
+          <tr className="flex items-center justify-between px-5 @[42rem]/orders:table-row">
+            <th
+              scope="col"
+              className="text-start font-medium @[42rem]/orders:w-[38%] @[42rem]/orders:pl-5"
+            >
+              Заказ
+            </th>
+            <th
+              scope="col"
+              className="hidden text-start font-medium @[42rem]/orders:table-cell"
+            >
+              Дата
+            </th>
+            <th
+              scope="col"
+              className="hidden text-start font-medium @[42rem]/orders:table-cell"
+            >
+              Статус
+            </th>
             <th
               scope="col"
               aria-sort={
@@ -67,92 +77,92 @@ export function OrderTable() {
                     ? "descending"
                     : "ascending"
               }
-              className="px-4 py-1 text-end font-semibold"
+              className="pr-6 text-end font-medium @[42rem]/orders:w-[24%] @[42rem]/orders:pr-12"
             >
               <button
                 type="button"
                 aria-label="Сортировать по сумме"
-                className={`inline-flex min-h-11 items-center gap-1 rounded-lg ${kit.focus}`}
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1 ${kit.textAction} ${kit.focus}`}
                 onClick={() => setDescending(!descending)}
               >
-                <span className="@[38rem]/orders:hidden">
-                  Сортировка по сумме
-                </span>
-                <span className="hidden @[38rem]/orders:inline">Сумма</span>
                 <Icon
                   name={descending === undefined ? "caret-down" : "arrow-down"}
+                  size={12}
                   className={descending === false ? "rotate-180" : undefined}
                 />
+                Сумма
               </button>
             </th>
           </tr>
         </thead>
-        <tbody className="block @[38rem]/orders:table-row-group">
-          {rows.map((order) => (
-            <tr
-              key={order.id}
-              className="grid gap-2 border-t border-[var(--workspace-brand-line)] px-4 py-3 @[38rem]/orders:table-row"
-            >
-              <th
-                scope="row"
-                className="text-start font-medium @[38rem]/orders:px-4 @[38rem]/orders:py-1"
+        <tbody className="block @[42rem]/orders:table-row-group">
+          {rows.map((order) => {
+            const expanded = open === order.id;
+            return (
+              <tr
+                key={order.id}
+                className="relative grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-2 gap-y-1.5 border-t border-[var(--workspace-brand-line)] px-5 py-4 transition-colors hover:bg-[var(--workspace-brand-background)]/60 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--workspace-brand-focus)] active:bg-[var(--workspace-brand-background)] motion-reduce:transition-none @[42rem]/orders:table-row"
               >
-                <Button
-                  variant="plain"
-                  aria-label={`Заказ № ${order.id}`}
-                  aria-expanded={open === order.id}
-                  className="px-1 text-[var(--workspace-brand-foreground)]"
-                  onClick={() =>
-                    setOpen(open === order.id ? undefined : order.id)
-                  }
+                <th
+                  scope="row"
+                  className="min-w-0 text-start font-normal @[42rem]/orders:py-4 @[42rem]/orders:pr-4 @[42rem]/orders:pl-5"
                 >
-                  № {order.id}{" "}
-                  <Icon
-                    name="caret-down"
-                    className={open === order.id ? "rotate-180" : undefined}
-                  />
-                </Button>
-                {open === order.id && (
-                  <p
-                    className={`pb-3 text-xs font-normal [overflow-wrap:anywhere] ${kit.muted}`}
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--workspace-brand-background)] @[42rem]/orders:grid ${kit.muted}`}
+                    >
+                      <Icon name="package" />
+                    </span>
+                    <div className="grid min-w-0 gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={`Заказ № ${order.id}`}
+                        aria-expanded={expanded}
+                        className="cursor-pointer text-start font-semibold after:absolute after:inset-0 focus-visible:outline-none"
+                        onClick={() => setOpen(expanded ? undefined : order.id)}
+                      >
+                        Заказ №{order.id}
+                      </button>
+                      <span
+                        className={`text-xs [overflow-wrap:anywhere] ${kit.muted}`}
+                      >
+                        {order.item}
+                      </span>
+                      {expanded && (
+                        <span className="mt-1 text-xs font-medium">
+                          Количество — {order.count} шт.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </th>
+                <td
+                  className={`col-start-1 row-start-2 text-xs @[42rem]/orders:text-sm ${kit.muted}`}
+                >
+                  {order.date}
+                </td>
+                <td className="col-span-2 col-start-1 row-start-3">
+                  <span
+                    className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${order.state === "Оплачен" ? "bg-[var(--workspace-brand-accent)]/25" : "bg-[var(--workspace-brand-background)]"}`}
                   >
-                    {order.item} × {order.count}
-                  </p>
-                )}
-              </th>
-              <td className="flex flex-wrap justify-between gap-2 @[38rem]/orders:table-cell @[38rem]/orders:px-4 @[38rem]/orders:py-3">
-                <span className={`@[38rem]/orders:hidden ${kit.muted}`}>
-                  Дата
-                </span>
-                {order.date}
-              </td>
-              <td className="flex flex-wrap justify-between gap-2 @[38rem]/orders:table-cell @[38rem]/orders:px-4 @[38rem]/orders:py-3">
-                <span className={`@[38rem]/orders:hidden ${kit.muted}`}>
-                  Статус
-                </span>
-                <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                  <Icon
-                    name={order.state === "Оплачен" ? "check-circle" : "clock"}
-                  />
-                  {order.state}
-                </span>
-              </td>
-              <td className="flex flex-wrap justify-between gap-2 text-end tabular-nums @[38rem]/orders:table-cell @[38rem]/orders:px-4 @[38rem]/orders:py-3">
-                <span className={`@[38rem]/orders:hidden ${kit.muted}`}>
-                  Количество
-                </span>
-                {order.count}
-              </td>
-              <td className="flex flex-wrap justify-between gap-2 text-end tabular-nums @[38rem]/orders:table-cell @[38rem]/orders:px-4 @[38rem]/orders:py-3">
-                <span className={`@[38rem]/orders:hidden ${kit.muted}`}>
-                  Сумма
-                </span>
-                <span className="ms-auto font-semibold [overflow-wrap:anywhere]">
-                  {currency.format(order.amount)}
-                </span>
-              </td>
-            </tr>
-          ))}
+                    {order.state}
+                  </span>
+                </td>
+                <td className="col-span-2 col-start-1 row-start-4 min-w-0 text-end @[16rem]/orders:col-span-1 @[16rem]/orders:col-start-2 @[16rem]/orders:row-start-1 font-medium tabular-nums @[42rem]/orders:pr-5">
+                  <span className="flex items-center justify-end gap-2 @[42rem]/orders:gap-3">
+                    <span className="min-w-0 whitespace-nowrap">
+                      {currency.format(order.amount)}
+                    </span>
+                    <Icon
+                      name="caret-right"
+                      size={16}
+                      className={`${kit.muted} ${expanded ? "rotate-90" : ""}`}
+                    />
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </Surface>

@@ -40,7 +40,7 @@ export function Component(props: IComponentProps) {
                   <a
                     className={
                       columns +
-                      " group w-full min-w-0 gap-y-1.5 py-4 text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                      " group w-full min-w-0 gap-y-1.5 py-4 text-sm transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                     }
                     id={"order-" + order.id}
                     href={props.detailHrefs[order.id]}
@@ -52,7 +52,7 @@ export function Component(props: IComponentProps) {
                     }}
                   >
                     <span className="flex min-w-0 items-center gap-3">
-                      <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted md:grid">
+                      <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground md:grid">
                         <Package size={20} aria-hidden />
                       </span>
                       <span className="grid min-w-0 gap-0.5">

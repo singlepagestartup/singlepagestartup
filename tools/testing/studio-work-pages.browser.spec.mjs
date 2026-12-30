@@ -91,6 +91,128 @@ async function expectFocus(locator) {
     await locator.elementHandle(),
   );
 }
+async function expectDanger(control) {
+  await control.hover();
+  await page.waitForFunction(
+    (node) => {
+      const style = getComputedStyle(node);
+      const [red, green, blue] = style.backgroundColor
+        .match(/\d+/g)
+        .map(Number);
+      return (
+        red > green * 2 &&
+        red > blue * 2 &&
+        style.color === "rgb(255, 255, 255)"
+      );
+    },
+    await control.elementHandle(),
+  );
+}
+
+// Exercise the same Design projection inherited by a new project.
+async function exerciseDesign(width) {
+  const url = new URL("iframe.html", base);
+  url.searchParams.set("id", "workspace-design-default--document");
+  url.searchParams.set("viewMode", "story");
+  await page.goto(url.href);
+  const kit = page.locator("#interface-kit");
+  await kit.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  async function category(id) {
+    const tab = kit.locator("#design-category-kit-" + id);
+    if (await tab.isVisible()) await tab.click();
+    else
+      await kit
+        .locator("select:visible")
+        .first()
+        .selectOption("kit-" + id);
+    const panel = kit.locator("#design-panel-kit-" + id);
+    await panel.waitFor();
+    return panel;
+  }
+  const navigation = await category("navigation");
+  const path = navigation.getByRole("navigation", {
+    name: "Пример пути страницы",
+  });
+  assert.equal(await path.locator("svg").count(), 2);
+  assert.ok(
+    await path
+      .locator("svg")
+      .first()
+      .evaluate(
+        (icon) =>
+          icon.getBoundingClientRect().width <
+          parseFloat(getComputedStyle(icon.parentElement).fontSize),
+      ),
+  );
+  const project = navigation
+    .getByText("Проект", { exact: true })
+    .filter({ has: page.locator("svg") });
+  assert.ok(
+    await project.evaluate(
+      (label) =>
+        getComputedStyle(label).color !==
+        getComputedStyle(label.querySelector("svg")).color,
+    ),
+  );
+  const actions = await category("actions");
+  const preview = actions.getByRole("button", { name: "Посмотреть заметки" });
+  await preview.click();
+  const cancel = actions.getByRole("button", { name: "Отмена", exact: true });
+  assert.ok(
+    await cancel.evaluate((node) => {
+      const label = document.createRange();
+      label.selectNodeContents(node);
+      return (
+        Math.abs(
+          node.getBoundingClientRect().width -
+            label.getBoundingClientRect().width,
+        ) <= 1
+      );
+    }),
+  );
+  await cancel.hover();
+  assert.equal(
+    await cancel.evaluate((node) => getComputedStyle(node).textDecorationLine),
+    "underline",
+  );
+  await page.keyboard.press("Tab");
+  await expectFocus(cancel);
+  assert.ok(
+    await cancel.evaluate(
+      (node) => parseFloat(getComputedStyle(node).outlineWidth) >= 2,
+    ),
+  );
+  await expectDanger(actions.getByRole("button", { name: "Сбросить заметки" }));
+  const files = await category("files");
+  await expectDanger(
+    files.getByRole("button", { name: "Убрать пример вложения" }),
+  );
+  const work = await category("work-pages");
+  const table = work.getByRole("table", { name: /Заказы за май/ });
+  const first = table.getByRole("button", { name: "Заказ № 2436" });
+  await first.press("Enter");
+  await table.getByText("Количество — 2 шт.").waitFor();
+  await table.getByRole("button", { name: "Сортировать по сумме" }).click();
+  assert.equal(await first.getAttribute("aria-expanded"), "true");
+  const amount = table.getByText("1 068 000 ₽", { exact: true });
+  assert.ok(
+    await amount.evaluate(
+      (node) =>
+        node.scrollWidth <= node.clientWidth &&
+        node.getBoundingClientRect().height <=
+          parseFloat(getComputedStyle(node).lineHeight) + 1,
+    ),
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+    0,
+  );
+  console.log("Verified Design interactions at " + width + "px");
+}
+
 async function exercise(width) {
   await open("companies", "empty");
   await button("Создать компанию").press("Enter");
@@ -179,6 +301,7 @@ async function exercise(width) {
   const articles = role("list", "Мои публикации");
   assert.equal(await articles.getByRole("listitem").count(), 3);
   const remove = button("Удалить статью · Дизайн-система в работе");
+  await expectDanger(remove);
   await remove.press("Enter");
   const dialog = page.getByRole("alertdialog");
   await dialog.getByRole("button", { name: "Отмена" }).click();
@@ -206,6 +329,7 @@ try {
   if (snapshots) await mkdir(snapshots, { recursive: true });
   for (const width of [390, 1500]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 940 });
+    await exerciseDesign(width);
     await exercise(width);
     for (const [key, [, ru, en]] of Object.entries(pages)) {
       for (const state of ["default", "english", "loading", "error"]) {

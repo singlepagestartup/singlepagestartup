@@ -38,15 +38,17 @@ export default function Foundations() {
       <Specimen
         id="icons"
         title="Иконки"
-        description="Галерея иконок навигации, действий и состояний."
+        description="Поставьте значок рядом с подписью и проверьте, что взгляд сначала находит текст. Размер зависит от роли значка."
         states={[
-          "20px в управлении",
-          "24px в карточке",
+          "12 px в пути страницы",
+          "16 px рядом с подписью",
+          "20 px в карточке",
+          "24 px в пустом состоянии",
           "наследуемый цвет",
           "декоративный SVG",
         ]}
-        usage="Размер иконок фиксирован, центр выровнен с текстом. Галочка 14px внутри флажка 20px, галочка 16px внутри отметки выбора 24px. Декоративные SVG скрыты от вспомогательных технологий; кнопке-иконке нужно доступное имя. Геометрия официальная."
-        recipe={`Gallery: ${iconGrid}\n20px: h-5 w-5 shrink-0\n24px: h-6 w-6 shrink-0\nSVG: viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"`}
+        usage="Значок по центру строки помогает узнать объект. Разделитель находится между ссылками и не входит в область нажатия. Галочка 14px внутри флажка 20px, галочка 16px внутри отметки выбора 24px. Декоративные SVG скрыты от вспомогательных технологий; кнопке-иконке нужно доступное имя. Геометрия официальная."
+        recipe={`Gallery: ${iconGrid}\n12/14/16/20/24 px · size-3 / size-3.5 / size-4 / size-5 / size-6\nSVG: viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"`}
       >
         <IconRules />
         <p className={`my-5 text-sm ${kit.muted}`}>
@@ -68,6 +70,38 @@ export default function Foundations() {
             Лицензия MIT
           </a>
         </p>
+        <dl className="mb-6 grid gap-5 rounded-2xl border border-[var(--workspace-brand-line)] p-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <dt className={`mb-2 text-xs ${kit.muted}`}>Разделитель · 12 px</dt>
+            <dd className="flex flex-wrap items-center gap-2 text-sm">
+              <span className={kit.muted}>Проект</span>
+              <Icon
+                name="caret-right"
+                size={12}
+                className={`${kit.muted} opacity-70`}
+              />
+              <span className="font-semibold">Заметки</span>
+            </dd>
+          </div>
+          <div>
+            <dt className={`mb-2 text-xs ${kit.muted}`}>
+              Рядом с текстом · 16 px
+            </dt>
+            <dd className="flex items-center gap-2 text-sm font-semibold">
+              <Icon name="stack" size={16} className={kit.muted} />
+              Материалы
+            </dd>
+          </div>
+          <div>
+            <dt className={`mb-2 text-xs ${kit.muted}`}>Тип записи · 20 px</dt>
+            <dd className="flex items-center gap-3 text-sm font-semibold">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--workspace-brand-background)]">
+                <Icon name="file-text" size={20} className={kit.muted} />
+              </span>
+              Черновик
+            </dd>
+          </div>
+        </dl>
         <div className={iconGrid}>
           {icons.map((icon) => (
             <div

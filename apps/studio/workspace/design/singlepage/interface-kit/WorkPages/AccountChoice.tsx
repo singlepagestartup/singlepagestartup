@@ -46,7 +46,8 @@ export function AccountChoice() {
           className="flex flex-col justify-between gap-5 p-5"
         >
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Icon name="wallet" /> {account.title}
+            <Icon name="wallet" size={16} className={kit.muted} />{" "}
+            {account.title}
           </div>
           <div className="grid gap-1">
             <span className={`text-xs ${kit.muted}`}>Доступно</span>
@@ -55,7 +56,7 @@ export function AccountChoice() {
             </span>
           </div>
           <p className={`flex items-center gap-2 text-xs ${kit.muted}`}>
-            <Icon name="check-circle" /> Выбранный счёт
+            <Icon name="check-circle" size={14} /> Выбранный счёт
           </p>
         </Surface>
       </div>

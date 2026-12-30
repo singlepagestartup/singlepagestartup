@@ -41,7 +41,7 @@ const WalletRow = memo(function WalletRow({
     (language === "ru" ? "Без обслуживающего банка" : "No servicing bank");
   return (
     <tr
-      className="relative hover:bg-muted/60 focus-within:bg-muted/60"
+      className="relative transition-colors hover:bg-muted/60 focus-within:bg-muted/60 active:bg-muted motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring"
       data-module="billing"
       data-model="wallet"
       data-id={wallet.id}
@@ -50,9 +50,9 @@ const WalletRow = memo(function WalletRow({
       <th scope="row" className="py-4 ps-5 pe-2 text-start font-normal">
         <Link
           href={walletHref({ language, walletId: wallet.id })}
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl text-start after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl text-start after:absolute after:inset-0 focus-visible:outline-none"
         >
-          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-muted sm:flex">
+          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground sm:flex">
             <Wallet aria-hidden className="size-5" />
           </span>
           <span className="grid min-w-0 gap-1">
@@ -99,7 +99,7 @@ const WalletRow = memo(function WalletRow({
           </span>
           <ChevronRight
             aria-hidden="true"
-            className="size-5 shrink-0 text-muted-foreground"
+            className="size-4 shrink-0 text-muted-foreground"
           />
         </div>
       </td>
@@ -124,7 +124,7 @@ export function CreateWalletDialog({
           type="button"
           className="min-h-11 w-fit gap-2 rounded-xl font-semibold"
         >
-          <Plus aria-hidden className="size-5" />
+          <Plus aria-hidden className="size-4" />
           {title}
         </Button>
       </DialogTrigger>
@@ -171,30 +171,30 @@ export function WalletList({
   return (
     <section
       aria-label={ru ? "Список счетов" : "Accounts"}
-      className="min-w-0 rounded-2xl border border-border bg-card [overflow-wrap:anywhere]"
+      className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card [overflow-wrap:anywhere]"
     >
       {accounts.length ? (
         <table
           className="w-full table-fixed text-start text-sm"
           aria-label={ru ? "Список счетов" : "Accounts"}
         >
-          <thead className="border-b border-border text-muted-foreground">
+          <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
             <tr>
               <th
                 scope="col"
-                className="w-1/2 px-5 py-4 text-start font-medium sm:w-2/5"
+                className="w-1/2 px-5 py-3 text-start font-medium sm:w-2/5"
               >
                 {ru ? "Счёт" : "Account"}
               </th>
               <th
                 scope="col"
-                className="hidden px-2 py-4 text-start font-medium sm:table-cell"
+                className="hidden px-2 py-3 text-start font-medium sm:table-cell"
               >
                 {ru ? "Банк" : "Bank"}
               </th>
               <th
                 scope="col"
-                className="pe-12 ps-2 py-4 text-end font-medium sm:w-1/3"
+                className="pe-12 ps-2 py-3 text-end font-medium sm:w-1/3"
               >
                 {ru ? "Доступно" : "Available"}
               </th>

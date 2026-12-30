@@ -7,7 +7,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { twMerge } from "tailwind-merge";
 import { kit } from "./primitives";
 
-export const sectionChoiceClass = `relative inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold transition ${kit.focus} disabled:cursor-not-allowed disabled:opacity-50`;
+export const sectionChoiceClass = `relative inline-flex min-h-11 enabled:cursor-pointer motion-reduce:transition-none items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold transition ${kit.focus} disabled:cursor-not-allowed disabled:opacity-50`;
 export const sectionIndicatorClass =
   "absolute bottom-1.5 left-1/2 h-1 w-4 -translate-x-1/2 rounded-full bg-[var(--workspace-brand-accent)]";
 
@@ -39,7 +39,7 @@ export const SectionTabsTrigger = forwardRef<
       ref={ref}
       className={twMerge(
         sectionChoiceClass,
-        "group text-[var(--workspace-brand-muted)] hover:text-[var(--workspace-brand-foreground)] data-[state=active]:bg-[var(--workspace-brand-surface)] data-[state=active]:text-[var(--workspace-brand-foreground)]",
+        "group text-[var(--workspace-brand-muted)] enabled:hover:bg-[var(--workspace-brand-foreground)]/8 enabled:active:bg-[var(--workspace-brand-foreground)]/15 hover:text-[var(--workspace-brand-foreground)] data-[state=active]:bg-[var(--workspace-brand-surface)] data-[state=active]:text-[var(--workspace-brand-foreground)]",
         className,
       )}
       {...props}

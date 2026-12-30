@@ -47,7 +47,7 @@ export function PublicationCollection() {
         {Object.entries(samples).map(([key, label]) => (
           <Button
             key={key}
-            variant={sample === key ? "secondary" : "plain"}
+            variant={sample === key ? "secondary" : "quiet"}
             aria-pressed={sample === key}
             className="gap-1 px-2 @[20rem]/posts:gap-2 @[20rem]/posts:px-3"
             onClick={() => setSample(key as keyof typeof samples)}
@@ -81,7 +81,7 @@ export function PublicationCollection() {
               <Button
                 key={String(byRow)}
                 aria-pressed={list === byRow}
-                variant={list === byRow ? "secondary" : "plain"}
+                variant={list === byRow ? "secondary" : "quiet"}
                 className="min-h-12 px-3"
                 onClick={() => setList(byRow)}
               >
@@ -186,8 +186,8 @@ export function PublicationCollection() {
                     variant="plain"
                     className={
                       list
-                        ? "self-start px-2 @[34rem]/posts:self-center"
-                        : "mt-auto self-start px-2"
+                        ? "self-start @[34rem]/posts:self-center"
+                        : "mt-auto self-start"
                     }
                     aria-expanded={expanded}
                     aria-label={`${expanded ? "Свернуть" : "Прочитать"} «${article.title}»`}

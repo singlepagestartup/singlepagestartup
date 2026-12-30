@@ -228,7 +228,7 @@ export function AccountOperationPreview(props: {
         </p>
         {exchange && (
           <details>
-            <summary className="cursor-pointer min-h-11 rounded-xl py-3 focus-visible:outline-2 focus-visible:outline-offset-2">
+            <summary className="min-h-11 w-fit cursor-pointer rounded-lg py-3 underline-offset-4 hover:underline active:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {en ? "Exchange order" : "Заказ на обмен"}
             </summary>
             <p>
@@ -474,7 +474,7 @@ export function AccountOperationPreview(props: {
 
           {props.revokeAccess && (
             <button
-              className={styles.secondary}
+              className={styles.danger}
               type="button"
               onClick={props.revokeAccess}
             >

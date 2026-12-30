@@ -47,7 +47,11 @@ export default function Feedback() {
         <div className="grid gap-3">
           {alertVisible ? (
             <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-4 text-sm">
-              <Icon name="question" />
+              <Icon
+                name="question"
+                className={`mt-0.5 ${kit.muted}`}
+                size={16}
+              />
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">
                   Файлы остаются на этом устройстве
@@ -57,8 +61,7 @@ export default function Feedback() {
                 </p>
               </div>
               <Button
-                variant="plain"
-                className="min-h-11 shrink-0 px-3"
+                variant="icon"
                 aria-label="Скрыть сведения о файлах"
                 onClick={() => setAlertVisible(false)}
               >
@@ -72,7 +75,7 @@ export default function Feedback() {
           )}
           <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-4 text-sm">
             <span className="rounded-full bg-[var(--workspace-brand-accent)] p-1 text-[var(--workspace-brand-on-accent)]">
-              <Icon name="check" />
+              <Icon name="check" size={16} />
             </span>
             <div>
               <p className="font-semibold">Можно проверять</p>
@@ -117,7 +120,7 @@ export default function Feedback() {
                 }
               }}
             >
-              <Icon name="check" />
+              <Icon name="check" size={16} />
               <p className="min-w-0 flex-1 text-sm font-medium">
                 {toast === "saved"
                   ? "Черновик сохранён внутри примера."
@@ -129,8 +132,7 @@ export default function Feedback() {
                 </Button>
               ) : null}
               <Button
-                variant="plain"
-                className="px-3"
+                variant="icon"
                 aria-label="Закрыть уведомление"
                 onClick={() => {
                   setToast(null);

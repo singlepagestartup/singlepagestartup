@@ -23,7 +23,7 @@ export function CategoryChoice({
       type="button"
       aria-pressed={active}
       onClick={() => onSelect?.(slug)}
-      className={`${sectionChoiceClass} ${active ? "bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : "text-[var(--workspace-brand-muted)] hover:text-[var(--workspace-brand-foreground)]"}`}
+      className={`${sectionChoiceClass} ${active ? "bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : "text-[var(--workspace-brand-muted)] hover:bg-[var(--workspace-brand-foreground)]/8 hover:text-[var(--workspace-brand-foreground)] active:bg-[var(--workspace-brand-foreground)]/15"}`}
     >
       <span>{label}</span>
       {count !== undefined && (

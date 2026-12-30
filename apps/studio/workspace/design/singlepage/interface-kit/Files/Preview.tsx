@@ -48,8 +48,7 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
           <>
             <div className="flex shrink-0 items-center justify-end gap-2 border-b border-[var(--workspace-brand-line)] p-2">
               <Button
-                variant="plain"
-                className="px-3"
+                variant="icon"
                 aria-label="Zoom out"
                 disabled={zoom <= 1}
                 onClick={() => setZoom((value) => Math.max(1, value - 0.5))}
@@ -60,8 +59,7 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
                 {Math.round(zoom * 100)}%
               </span>
               <Button
-                variant="plain"
-                className="px-3"
+                variant="icon"
                 aria-label="Zoom in"
                 disabled={zoom >= 3}
                 onClick={() => setZoom((value) => Math.min(3, value + 0.5))}
@@ -95,14 +93,14 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
             {kind === "markdown" && (
               <div className="flex shrink-0 gap-2 border-b border-[var(--workspace-brand-line)] p-2">
                 <Button
-                  variant={source ? "plain" : "secondary"}
+                  variant={source ? "quiet" : "secondary"}
                   aria-pressed={!source}
                   onClick={() => setSource(false)}
                 >
                   Preview
                 </Button>
                 <Button
-                  variant={source ? "secondary" : "plain"}
+                  variant={source ? "secondary" : "quiet"}
                   aria-pressed={source}
                   onClick={() => setSource(true)}
                 >
@@ -288,11 +286,7 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <Button
-                variant="plain"
-                className="px-3"
-                aria-label="Close file preview"
-              >
+              <Button variant="icon" aria-label="Close file preview">
                 <Icon name="x" />
               </Button>
             </Dialog.Close>

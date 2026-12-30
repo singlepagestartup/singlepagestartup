@@ -238,7 +238,11 @@ export function Component({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <SharedIcon variant="phosphor" name="bank" size={20} />
+                  <SharedIcon
+                    variant="phosphor"
+                    name="bank"
+                    className="size-4 text-muted-foreground"
+                  />
                   {bank ??
                     (en ? "No servicing bank" : "Без обслуживающего банка")}
                 </h2>
@@ -362,7 +366,7 @@ export function Component({
                     className={styles.row + " py-3"}
                     onClick={(event) => open(item.id, event.currentTarget)}
                   >
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
                       <SharedIcon
                         variant="phosphor"
                         name={item.icon}
@@ -459,7 +463,7 @@ export function Component({
                 <button
                   type="button"
                   aria-label={en ? "Close details" : "Закрыть детали"}
-                  className={styles.secondary}
+                  className={styles.close}
                   onClick={() => open(null)}
                 >
                   <SharedIcon variant="phosphor" name="x" size={20} />

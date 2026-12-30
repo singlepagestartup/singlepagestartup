@@ -99,17 +99,26 @@ import xSvg from "../../../assets/singlepage/icons/phosphor/x.svg?raw";
 
 export interface IIconProps {
   name: IconName;
-  size?: 20 | 24;
+  size?: 12 | 14 | 16 | 20 | 24;
   className?: string;
   svgProps?: React.SVGProps<SVGSVGElement>;
 }
 
 export interface IButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "plain" | "danger";
+  variant?:
+    | "primary"
+    | "secondary"
+    | "plain"
+    | "quiet"
+    | "icon"
+    | "danger"
+    | "dangerIcon";
 }
 
-export interface ICheckboxProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {}
+export interface ICheckboxProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+> {}
 
 export interface ISelectOption {
   value: string;
@@ -229,14 +238,27 @@ export type IconName =
 
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--workspace-brand-focus)]";
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+const action =
+  "inline-flex max-w-full items-center justify-center gap-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+const buttonBase = `${action} min-h-11 rounded-xl px-5 py-2 [&>svg]:size-4`;
+const quiet =
+  "text-[var(--workspace-brand-muted)] enabled:hover:bg-[var(--workspace-brand-foreground)]/8 enabled:hover:text-[var(--workspace-brand-foreground)] enabled:active:bg-[var(--workspace-brand-foreground)]/15 focus-visible:bg-[var(--workspace-brand-foreground)]/8";
+const danger =
+  "enabled:hover:border-[var(--workspace-brand-danger)] enabled:hover:bg-[var(--workspace-brand-danger)] enabled:hover:text-white focus-visible:bg-[var(--workspace-brand-danger)] focus-visible:text-white focus-visible:outline-[var(--workspace-brand-danger)] enabled:active:brightness-90";
+const iconButton = `${action} size-11 shrink-0 rounded-xl p-0 [&>svg]:size-4`;
+const textAction =
+  "rounded-sm underline-offset-4 enabled:hover:underline enabled:hover:text-[var(--workspace-brand-foreground)] enabled:active:decoration-2 focus-visible:underline";
 
 export const kit = {
-  button: `${buttonBase} bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)] enabled:hover:brightness-95 ${focus}`,
-  secondary: `${buttonBase} border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)] enabled:hover:bg-[var(--workspace-brand-background)] ${focus}`,
-  plain: `${buttonBase} text-[var(--workspace-brand-muted)] enabled:hover:text-[var(--workspace-brand-foreground)] ${focus}`,
-  danger: `${buttonBase} border border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)] enabled:hover:brightness-95 ${focus}`,
+  button: `${buttonBase} bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)] transition-[filter] enabled:hover:brightness-95 enabled:active:brightness-90 [&>svg]:opacity-75 ${focus}`,
+  secondary: `${buttonBase} border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)] enabled:hover:border-[var(--workspace-brand-muted)]/45 enabled:hover:bg-[var(--workspace-brand-background)] enabled:active:bg-[var(--workspace-brand-line)] [&>svg]:text-[var(--workspace-brand-muted)] ${focus}`,
+  plain: `${action} w-fit min-h-6 gap-1.5 p-0 text-[var(--workspace-brand-muted)] pointer-coarse:min-h-11 [&>svg]:size-3.5 ${textAction} ${focus}`,
+  quiet: `${buttonBase} ${quiet} ${focus}`,
+  icon: `${iconButton} ${quiet} ${focus}`,
+  danger: `${buttonBase} border border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)] ${focus} ${danger}`,
+  dangerIcon: `${iconButton} text-[var(--workspace-brand-muted)] ${focus} ${danger}`,
+  textAction,
+  summary: `w-fit cursor-pointer rounded-sm text-sm font-medium text-[var(--workspace-brand-muted)] underline-offset-4 hover:text-[var(--workspace-brand-foreground)] hover:underline active:decoration-2 focus-visible:underline ${focus}`,
   field:
     "min-h-12 w-full min-w-0 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-4 py-2 text-base text-[var(--workspace-brand-foreground)] outline-none transition motion-reduce:transition-none placeholder:text-[var(--workspace-brand-muted)] focus-visible:border-[var(--workspace-brand-focus)] focus-visible:ring-2 focus-visible:ring-[var(--workspace-brand-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--workspace-brand-surface)] disabled:cursor-not-allowed disabled:bg-[var(--workspace-brand-background)] disabled:text-[var(--workspace-brand-muted)] disabled:opacity-60 [&[readonly]]:bg-[var(--workspace-brand-background)] aria-invalid:border-[var(--workspace-brand-danger)] aria-invalid:focus-visible:ring-[var(--workspace-brand-danger)]",
   checkbox:
@@ -249,7 +271,7 @@ export const kit = {
 
 export const picker = {
   trigger: `${kit.field} flex h-12 items-center justify-between gap-3 rounded-lg text-left text-sm font-normal shadow-sm focus-visible:ring-[3px] focus-visible:ring-[var(--workspace-brand-focus)]/20 focus-visible:ring-offset-0 [&>span]:truncate`,
-  icon: "pointer-events-none text-[var(--workspace-brand-muted)]",
+  icon: "pointer-events-none size-4 text-[var(--workspace-brand-muted)]",
   content:
     "z-[60] max-h-[var(--radix-select-content-available-height)] w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] font-[family-name:var(--workspace-brand-font-body)] text-[var(--workspace-brand-foreground)] shadow-md",
   item: "relative flex min-h-9 w-full cursor-default select-none items-center rounded-md py-1.5 pl-8 pr-3 text-sm outline-none data-[highlighted]:bg-[var(--workspace-brand-background)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
@@ -347,6 +369,14 @@ const iconSources: Record<IconName, string> = {
   x: xSvg,
 };
 
+const iconSizes = {
+  12: "size-3",
+  14: "size-3.5",
+  16: "size-4",
+  20: "size-5",
+  24: "size-6",
+} as const;
+
 export function Icon({ name, size = 20, className, svgProps }: IIconProps) {
   const source = iconSources[name];
   const geometry = source
@@ -357,10 +387,7 @@ export function Icon({ name, size = 20, className, svgProps }: IIconProps) {
 
   return (
     <svg
-      className={twMerge(
-        size === 24 ? "h-6 w-6 shrink-0" : "h-5 w-5 shrink-0",
-        className,
-      )}
+      className={twMerge("shrink-0", iconSizes[size], className)}
       width={size}
       height={size}
       viewBox="0 0 256 256"
@@ -385,7 +412,10 @@ export const Button = forwardRef<HTMLButtonElement, IButtonProps>(
       primary: kit.button,
       secondary: kit.secondary,
       plain: kit.plain,
+      quiet: kit.quiet,
+      icon: kit.icon,
       danger: kit.danger,
+      dangerIcon: kit.dangerIcon,
     };
 
     return (
@@ -546,15 +576,13 @@ export function Specimen({
       className={`${kit.card} p-5 text-[var(--workspace-brand-foreground)] sm:p-6 md:p-8`}
     >
       <h3 className="text-base font-semibold leading-[26px]">{title}</h3>
-      <p className={`mt-2 max-w-3xl text-sm leading-[22px] ${kit.muted}`}>
+      <p className={`mt-2 max-w-prose text-sm leading-[22px] ${kit.muted}`}>
         {description}
       </p>
       {guidance}
       <div className="mt-6 min-w-0">{children}</div>
       <details className="mt-6 border-t border-[var(--workspace-brand-line)] pt-4 text-xs leading-5">
-        <summary
-          className={`w-fit cursor-pointer rounded-md font-medium ${kit.focus}`}
-        >
+        <summary className={kit.summary}>
           Состояния, применение и классы
         </summary>
         <dl className="mt-4 grid gap-3">

@@ -98,7 +98,7 @@ export default function Files() {
           }}
         >
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--workspace-brand-surface)]">
-            <Icon name="upload-simple" size={24} />
+            <Icon name="upload-simple" size={20} className={kit.muted} />
           </span>
           <p className="mt-4 text-base font-semibold">Перетащите файлы сюда</p>
           <p
@@ -176,7 +176,7 @@ export default function Files() {
         {attachmentVisible ? (
           <div className="rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-4">
             <div className="flex flex-wrap items-center gap-3">
-              <Icon name="file-text" />
+              <Icon name="file-text" size={16} className={kit.muted} />
               <div className="min-w-0 flex-1">
                 <p className="break-words text-sm font-semibold">
                   project-notes.md
@@ -195,8 +195,7 @@ export default function Files() {
                 {previewOpen ? "Скрыть просмотр" : "Просмотр"}
               </Button>
               <Button
-                variant="plain"
-                className="px-3"
+                variant="dangerIcon"
                 aria-label="Убрать пример вложения"
                 onClick={() => {
                   setAttachmentVisible(false);

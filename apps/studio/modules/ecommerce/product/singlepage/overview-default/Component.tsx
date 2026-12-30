@@ -95,11 +95,11 @@ function ProductOverviewHeroSection({ hero }: { hero: ProductOverviewHero }) {
             <span key={crumb.href} className="inline-flex items-center gap-2">
               <a
                 href={crumb.href}
-                className="rounded transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className="rounded-sm underline-offset-4 hover:text-foreground hover:underline active:decoration-2 focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {crumb.label}
               </a>
-              <ChevronRight className="h-5 w-5" />
+              <ChevronRight className="size-3 shrink-0 text-muted-foreground/70" />
             </span>
           ))}
           <span aria-current="page" className="text-foreground">

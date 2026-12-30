@@ -96,7 +96,7 @@ export function CompanyHeader() {
                   key={name}
                   className="flex items-center gap-3 p-5 text-sm font-medium [overflow-wrap:anywhere]"
                 >
-                  <Icon name="cube" />
+                  <Icon name="cube" size={16} className={kit.muted} />
                   {name}
                 </li>
               ))}

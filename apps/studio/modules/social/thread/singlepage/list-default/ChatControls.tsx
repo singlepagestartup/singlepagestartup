@@ -1,3 +1,5 @@
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { Component as SharedIcon } from "../../../../shared/icon";
 
 import {
@@ -92,7 +94,7 @@ export function ChatImagePicker({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              className={kit.secondary}
+              className={settingsFormStyles.secondary}
               aria-label={
                 ru
                   ? url
@@ -115,7 +117,7 @@ export function ChatImagePicker({
             {url && (
               <button
                 type="button"
-                className={kit.plain}
+                className={settingsFormStyles.danger}
                 aria-label={ru ? "Удалить изображение" : "Remove chat image"}
                 onClick={() => {
                   onChange(null);
@@ -322,18 +324,11 @@ const X = createIcon("x");
 const Search = createIcon("magnifying-glass");
 const Plus = createIcon("plus");
 const Image = createIcon("image");
-const focus =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 const kit = {
-  secondary: `${buttonBase} border border-border bg-card text-foreground enabled:hover:bg-muted ${focus}`,
-  plain: `${buttonBase} text-muted-foreground enabled:hover:text-foreground ${focus}`,
   field:
     "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-card)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
   muted: "text-muted-foreground",
   label: "text-sm font-semibold text-foreground",
-  focus: focus,
 };
 const ParticipantChip = memo(function ParticipantChip({
   profile,
@@ -344,15 +339,17 @@ const ParticipantChip = memo(function ParticipantChip({
   return (
     <li className="flex min-w-0 max-w-full items-center gap-1 rounded-xl border border-border bg-muted pl-3">
       <span className="min-w-0 break-words text-sm">{profile.name}</span>
-      <button
+      <Button
         type="button"
-        className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${kit.focus} disabled:opacity-40`}
+        variant="destructive-ghost"
+        size="icon"
+        className="size-11 shrink-0 rounded-xl"
         aria-label={`Remove ${scope} ${profile.name}`}
         disabled={disabled}
         onClick={() => onRemove(profile.id)}
       >
         <X className="h-4 w-4" />
-      </button>
+      </Button>
     </li>
   );
 });
@@ -376,7 +373,7 @@ const SearchResultRow = memo(function SearchResultRow({
       <button
         type="button"
         aria-label={`Add ${scope} ${profile.name}`}
-        className={`${kit.secondary} shrink-0 gap-2 px-3`}
+        className={twMerge(settingsFormStyles.secondary, "shrink-0 px-3")}
         onClick={() => onAdd(profile.id)}
       >
         <Plus className="h-5 w-5" />

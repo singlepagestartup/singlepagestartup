@@ -74,14 +74,14 @@ export default function Conversation() {
               У меня есть заметки проекта и вопросы клиентов. С чего начать?
             </p>
             <span className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-3 py-2 text-xs">
-              <Icon name="file-text" />
+              <Icon name="file-text" className={kit.muted} size={14} />
               <span className="break-all">project-notes.md · пример</span>
             </span>
           </div>
           <div className="max-w-2xl rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5">
             <div className="mb-3 flex items-center gap-2">
-              <span className="rounded-lg bg-[var(--workspace-brand-accent)] p-1 text-[var(--workspace-brand-on-accent)]">
-                <Icon name="chat-circle" />
+              <span className="rounded-lg bg-[var(--workspace-brand-background)] p-1 text-[var(--workspace-brand-muted)]">
+                <Icon name="chat-circle" size={16} />
               </span>
               <p className="text-xs font-semibold">Ассистент · пример</p>
             </div>

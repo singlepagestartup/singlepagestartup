@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@sps/shared-ui-shadcn/button";
 import {
   Popover,
   PopoverContent,
@@ -96,14 +97,16 @@ function Photo({ node, updateAttributes, deleteNode }: NodeViewProps) {
               updateAttributes({ alt: event.currentTarget.value })
             }
           />
-          <button
+          <Button
             type="button"
+            variant="destructive-ghost"
+            size="icon"
             aria-label="Удалить фото"
-            className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring"
+            className="size-11 shrink-0 rounded-xl"
             onClick={deleteNode}
           >
             <Trash2 className="size-4" aria-hidden="true" />
-          </button>
+          </Button>
         </figcaption>
       )}
     </NodeViewWrapper>
@@ -454,7 +457,7 @@ export function RichField({
               aria-label={label}
               aria-pressed={active}
               title={label}
-              className="grid size-9 place-items-center rounded-lg hover:bg-background/15 aria-pressed:bg-background/25"
+              className="grid size-9 place-items-center rounded-lg hover:bg-background/15 active:bg-background/30 focus-visible:bg-background/15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-background aria-pressed:bg-background/25"
               onMouseDown={(event) => event.preventDefault()}
               onClick={run}
             >
@@ -477,7 +480,7 @@ export function RichField({
                 type="button"
                 aria-label={insertBlock}
                 title={insertBlock}
-                className="grid size-9 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                className="grid size-9 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground active:bg-border focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <Plus className="size-4" aria-hidden="true" />
               </button>

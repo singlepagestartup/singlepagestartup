@@ -20,7 +20,7 @@ import { variant, type IComponentProps } from "./interface";
 export type { SubjectMeProfileSettingsProps } from "./interface";
 
 const item =
-  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2";
+  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors hover:bg-muted active:bg-border focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none";
 const fallbackStory = "/?path=/story/modules-host-models-page-singlepage-";
 
 export function SubjectMeProfileSettings({
@@ -132,7 +132,7 @@ export function SubjectMeProfileSettings({
             subject={session.account.subject ?? studioAccount.subject}
           />
           <details className="rounded-2xl border border-border bg-card px-5 text-sm">
-            <summary className="cursor-pointer py-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+            <summary className="cursor-pointer py-4 font-medium underline-offset-4 hover:underline active:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {en
                 ? "If a change does not save"
                 : "Если изменение не сохраняется"}
@@ -163,14 +163,17 @@ export function SubjectMeProfileSettings({
         action={
           !signedOut && (
             <button
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-input bg-card px-4 py-2 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-input bg-card px-4 py-2 text-sm font-semibold hover:bg-muted active:bg-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               type="button"
               onClick={() => {
                 session.signOut();
                 setSignedOut(true);
               }}
             >
-              <LogOut aria-hidden="true" className="size-4" />
+              <LogOut
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
               {en ? "Sign out" : "Выйти"}
             </button>
           )
@@ -229,7 +232,10 @@ export function SubjectMeProfileSettings({
                       item + " text-muted-foreground hover:text-foreground"
                     }
                   >
-                    <Icon aria-hidden="true" className="size-5 shrink-0" />
+                    <Icon
+                      aria-hidden="true"
+                      className="size-5 shrink-0 text-muted-foreground"
+                    />
                     {label}
                   </a>
                 ) : (
@@ -248,7 +254,10 @@ export function SubjectMeProfileSettings({
                         : " text-muted-foreground hover:text-foreground")
                     }
                   >
-                    <Icon aria-hidden="true" className="size-5 shrink-0" />
+                    <Icon
+                      aria-hidden="true"
+                      className="size-5 shrink-0 text-muted-foreground"
+                    />
                     {label}
                   </button>
                 ),

@@ -1,3 +1,5 @@
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { twMerge } from "tailwind-merge";
 import type { IComponentProps } from "./interface";
 import { OrderCard } from "../../OrderCard";
 export function Component(props: IComponentProps) {
@@ -53,7 +55,10 @@ export function Component(props: IComponentProps) {
                 {checkout.downloadReceipt && (
                   <button
                     type="button"
-                    className="min-h-11 w-fit rounded-xl border border-border px-3 text-sm font-medium hover:bg-muted"
+                    className={twMerge(
+                      settingsFormStyles.secondary,
+                      "w-fit px-3",
+                    )}
                     onClick={checkout.downloadReceipt}
                   >
                     {en ? "Download receipt" : "Скачать чек"}
@@ -68,7 +73,12 @@ export function Component(props: IComponentProps) {
                 </p>
                 <button
                   type="button"
-                  className="min-h-11 w-fit rounded-xl border border-border px-3 text-sm font-medium hover:bg-muted"
+                  className={twMerge(
+                    props.result.savedToKnowledge
+                      ? settingsFormStyles.danger
+                      : settingsFormStyles.secondary,
+                    "w-fit px-3",
+                  )}
                   onClick={props.result.onChange}
                 >
                   {props.result.savedToKnowledge

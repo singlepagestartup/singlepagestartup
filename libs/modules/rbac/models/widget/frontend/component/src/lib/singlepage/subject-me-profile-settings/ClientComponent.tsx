@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { useId, useState } from "react";
 import {
   KeyRound,
@@ -105,7 +106,7 @@ function Settings(props: ISettingsProps) {
             })
           }
           aria-busy={logout.isPending}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-input bg-card px-4 py-2 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+          className={settingsFormStyles.secondary}
         >
           <Icon name="sign-out" className="size-4" />
           {ru ? "Выйти" : "Sign out"}

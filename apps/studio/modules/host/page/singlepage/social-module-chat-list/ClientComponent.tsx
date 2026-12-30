@@ -1,5 +1,7 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { twMerge } from "tailwind-merge";
 import type { IComponentProps } from "./interface";
 import { ArrowLeft, MessagesSquare, Plus } from "lucide-react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
@@ -131,10 +133,10 @@ export function ChatWorkspace({
           <button
             type="button"
             ref={trigger}
-            className={
-              (showThread ? "hidden md:inline-flex " : "inline-flex ") +
-              "min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:brightness-95 active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2"
-            }
+            className={twMerge(
+              settingsFormStyles.primary,
+              showThread && "hidden md:inline-flex",
+            )}
             onClick={() => setCreating(true)}
           >
             <Plus className="size-5" aria-hidden="true" />
@@ -175,11 +177,14 @@ export function ChatWorkspace({
               <>
                 <button
                   ref={back}
-                  className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl px-5 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 md:hidden"
+                  className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl px-5 text-sm font-medium hover:bg-foreground/8 active:bg-foreground/15 focus-visible:bg-foreground/8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:hidden"
                   type="button"
                   onClick={backToList}
                 >
-                  <ArrowLeft className="size-4" aria-hidden="true" />
+                  <ArrowLeft
+                    className="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   {en ? "Back to chats" : "К списку чатов"}
                 </button>
                 <SocialModuleWidget

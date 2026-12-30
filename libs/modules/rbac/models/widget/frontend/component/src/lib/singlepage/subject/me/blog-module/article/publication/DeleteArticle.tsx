@@ -79,13 +79,13 @@ export function DeleteArticle({
         <Button
           type="button"
           disabled={disabled}
-          variant="ghost"
+          variant="destructive-ghost"
           size={onDeleted ? "default" : "icon"}
           aria-label={`${text.deleteArticle} · ${title}`}
           className={
             onDeleted
-              ? "min-h-10 w-full justify-center gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              : "size-11 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              ? "min-h-11 w-full justify-center gap-2 rounded-xl text-destructive"
+              : "size-11 shrink-0 rounded-xl"
           }
         >
           <Trash2 className="size-4" aria-hidden="true" />

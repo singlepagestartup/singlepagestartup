@@ -1,5 +1,7 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { twMerge } from "tailwind-merge";
 import { useEffect, useId, useRef, useState } from "react";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import { accounts, offers, providers } from "./fixture";
@@ -8,12 +10,8 @@ import type { IComponentPropsExtended } from "./interface";
 const panel = "min-w-0 rounded-2xl border border-border bg-card p-5";
 const field =
   "min-h-12 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm font-normal focus-visible:outline-2 focus-visible:outline-offset-2";
-const action =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
-const primary =
-  action +
-  " w-full bg-primary text-primary-foreground enabled:hover:brightness-95 enabled:active:brightness-90";
-const secondary = action + " border border-input bg-card hover:bg-muted";
+const primary = twMerge(settingsFormStyles.primary, "w-full px-4");
+const secondary = twMerge(settingsFormStyles.secondary, "px-4");
 const label = "grid min-w-0 gap-2 text-sm font-medium";
 
 function amountLabel(value: string, symbol: string, en: boolean) {
@@ -197,9 +195,13 @@ export function Component({
       href={walletHref}
       data-site-path="/rbac/subjects/billing-module/wallets"
       target={linkTarget}
-      className="inline-flex min-h-11 w-fit items-center gap-2 rounded-xl text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={settingsFormStyles.plain}
     >
-      <SharedIcon variant="phosphor" name="wallet" size={20} />
+      <SharedIcon
+        variant="phosphor"
+        name="wallet"
+        className="text-muted-foreground"
+      />
       {en ? "Accounts and currency exchange" : "Счета и обмен валют"}
       <SharedIcon variant="phosphor" name="arrow-up-right" size={20} />
     </a>
@@ -356,10 +358,18 @@ export function Component({
               open={oneStep}
               onToggle={(event) => setOneStep(event.currentTarget.open)}
             >
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2">
-                <SharedIcon variant="phosphor" name="credit-card" size={20} />
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold hover:bg-muted active:bg-border focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <SharedIcon
+                  variant="phosphor"
+                  name="credit-card"
+                  className="size-4 text-muted-foreground"
+                />
                 {en ? "One step checkout" : "Купить в один шаг"}
-                <SharedIcon variant="phosphor" name="arrow-right" size={20} />
+                <SharedIcon
+                  variant="phosphor"
+                  name="arrow-right"
+                  className="size-4 text-muted-foreground"
+                />
               </summary>
               {oneStep && (
                 <div className="border-t border-border p-5">{checkout}</div>
@@ -367,7 +377,7 @@ export function Component({
             </details>
           )}
           <details className="mt-6 max-w-3xl text-sm">
-            <summary className="min-h-11 w-fit cursor-pointer rounded-xl py-3 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
+            <summary className="min-h-6 w-fit cursor-pointer rounded-sm font-medium underline-offset-4 hover:underline active:decoration-2 focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
               {en ? "Bank offer details" : "О предложении банка"}
             </summary>
             <p className="mt-2 leading-6 text-muted-foreground">
@@ -396,7 +406,7 @@ export function Component({
             </h2>
             <button
               type="button"
-              className={secondary}
+              className={twMerge(secondary, "size-11 p-0")}
               aria-label={en ? "Close" : "Закрыть"}
               onClick={close}
             >
@@ -413,7 +423,7 @@ export function Component({
                   </div>
                   <button
                     type="button"
-                    className={secondary + " text-destructive"}
+                    className={twMerge(settingsFormStyles.danger, "px-4")}
                     onClick={() => {
                       dialog.current?.close();
                       setCart({ open: false, containsDeposit: false });

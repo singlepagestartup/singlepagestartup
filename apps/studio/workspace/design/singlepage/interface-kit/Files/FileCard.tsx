@@ -61,7 +61,7 @@ export const FileCard = memo(function FileCard({
           type="button"
           aria-label={`Remove ${file.name}`}
           onClick={() => onRemove(file.id)}
-          className={`absolute right-1 top-1 z-10 grid size-6 place-items-center rounded-full bg-[var(--workspace-brand-foreground)] text-[var(--workspace-brand-surface)] hover:opacity-80 ${kit.focus}`}
+          className={`absolute right-1 top-1 z-10 grid size-8 cursor-pointer place-items-center rounded-full border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-muted)] transition-colors hover:bg-[var(--workspace-brand-danger)] hover:text-white focus-visible:bg-[var(--workspace-brand-danger)] focus-visible:text-white active:brightness-90 pointer-coarse:size-11 motion-reduce:transition-none ${kit.focus}`}
         >
           <Icon name="x" className="size-4" />
         </button>

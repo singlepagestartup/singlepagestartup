@@ -294,7 +294,6 @@ export function DataTable() {
         </p>
         <Button
           variant="plain"
-          className="px-3"
           disabled={selected.size === 0}
           onClick={() => setSelected(new Set())}
         >
@@ -351,12 +350,13 @@ export function DataTable() {
               >
                 <button
                   type="button"
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-md ${kit.focus}`}
+                  className={`inline-flex min-h-6 cursor-pointer items-center gap-1.5 pointer-coarse:min-h-11 ${kit.textAction} ${kit.focus}`}
                   onClick={() => sortBy("name")}
                 >
                   Имя{" "}
                   <Icon
                     name="arrow-down"
+                    size={14}
                     className={
                       sort.key !== "name"
                         ? "opacity-40"
@@ -384,12 +384,13 @@ export function DataTable() {
               >
                 <button
                   type="button"
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-md ${kit.focus}`}
+                  className={`inline-flex min-h-6 cursor-pointer items-center gap-1.5 pointer-coarse:min-h-11 ${kit.textAction} ${kit.focus}`}
                   onClick={() => sortBy("updated")}
                 >
                   Обновлено{" "}
                   <Icon
                     name="arrow-down"
+                    size={14}
                     className={
                       sort.key !== "updated"
                         ? "opacity-40"
@@ -460,7 +461,10 @@ const StructuredListRow = memo(function StructuredListRow({
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-[var(--workspace-brand-line)] py-4 last:border-0">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--workspace-brand-background)]">
-        <Icon name={item.kind === "Collection" ? "folder-open" : "file-text"} />
+        <Icon
+          name={item.kind === "Collection" ? "folder-open" : "file-text"}
+          className={kit.muted}
+        />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{item.name}</p>
@@ -547,7 +551,8 @@ export function DataDisplaySpecimens() {
           "приглушённая вставка",
           "квадратное медиа",
           "длинный текст",
-          "divider",
+          "разделитель",
+          "глубина",
         ]}
         usage="Surface задаёт границу и фон, дочерние элементы — отступы. SquareImage использует проверенный квадрат с содержательным описанием. hr разделяет темы, border служит декору. Карточка интерактивна только с подписанной ссылкой или кнопкой."
         recipe="Surface: min-w-0 overflow-hidden rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)]. SquareImage: block aspect-square w-full object-cover. Body: p-5. Divider: border-[var(--workspace-brand-line)]."
@@ -576,6 +581,32 @@ export function DataDisplaySpecimens() {
               Приглушённая вставка подходит для дополнительного контекста.
             </div>
           </Surface>
+        </div>
+        <div className="@container/depth mt-6">
+          <h4 className="font-semibold">Глубина и тени</h4>
+          <p className={`mt-2 max-w-prose text-sm leading-[22px] ${kit.muted}`}>
+            Тень показывает, что элемент открыт поверх страницы. Для обычной
+            карточки достаточно границы.
+          </p>
+          <dl className="mt-4 grid gap-5 rounded-2xl bg-[var(--workspace-brand-background)] p-5 @[38rem]/depth:grid-cols-3">
+            {[
+              [
+                "Карточка",
+                "На странице",
+                "border border-[var(--workspace-brand-line)]",
+              ],
+              ["Меню", "Над кнопкой", "shadow-md"],
+              ["Диалог", "Поверх страницы", "shadow-xl"],
+            ].map(([label, hint, elevation]) => (
+              <div
+                key={label}
+                className={`rounded-xl bg-[var(--workspace-brand-surface)] p-4 ${elevation}`}
+              >
+                <dt className="text-sm font-semibold">{label}</dt>
+                <dd className={`mt-1 text-xs ${kit.muted}`}>{hint}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </Specimen>
 

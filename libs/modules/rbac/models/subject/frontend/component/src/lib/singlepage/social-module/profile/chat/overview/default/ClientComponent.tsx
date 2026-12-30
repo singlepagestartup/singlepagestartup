@@ -34,7 +34,12 @@ import {
 } from "@sps/ui-adapter";
 import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
 import { internationalization } from "@sps/shared-configuration";
-import { Button, Form, ImageUploadField } from "@sps/shared-ui-shadcn";
+import {
+  Button,
+  Form,
+  ImageUploadField,
+  settingsFormStyles,
+} from "@sps/shared-ui-shadcn";
 import {
   ArrowLeft,
   Edit3,
@@ -1493,7 +1498,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                                 {threadItem.canDelete && (
                                   <Button
                                     type="button"
-                                    variant="ghost"
+                                    variant="destructive-ghost"
                                     size="icon"
                                     onClick={() => {
                                       if (
@@ -1510,7 +1515,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                                     title={deleteLabel}
                                     disabled={isDeletingThread}
                                     aria-busy={isDeletingThread}
-                                    className="size-10 shrink-0 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive active:bg-destructive/20 active:text-destructive"
+                                    className="size-11 shrink-0 rounded-xl"
                                   >
                                     <Trash2
                                       className="size-4"
@@ -1615,7 +1620,9 @@ function ChatOverview(props: IComponentPropsExtended) {
                                     {ru ? "Вы" : "You"}
                                   </span>
                                   {canRemove && (
-                                    <button
+                                    <Button
+                                      variant="destructive-ghost"
+                                      size="icon"
                                       type="button"
                                       onClick={() => {
                                         setProfileRemovalIntent({
@@ -1632,17 +1639,19 @@ function ChatOverview(props: IComponentPropsExtended) {
                                         membersCount <= 1 ||
                                         socialModuleChatFindByIdProfileDelete.isPending
                                       }
-                                      className="flex h-6 w-6 items-center justify-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+                                      className="size-11 shrink-0 rounded-xl"
                                     >
                                       <LogOut className="h-3.5 w-3.5" />
                                       <span className="sr-only">
                                         {ru ? "Выйти из чата" : "Leave chat"}
                                       </span>
-                                    </button>
+                                    </Button>
                                   )}
                                 </div>
                               ) : canRemove ? (
-                                <button
+                                <Button
+                                  variant="destructive-ghost"
+                                  size="icon"
                                   type="button"
                                   onClick={() => {
                                     setProfileRemovalIntent({
@@ -1656,13 +1665,13 @@ function ChatOverview(props: IComponentPropsExtended) {
                                   disabled={
                                     socialModuleChatFindByIdProfileDelete.isPending
                                   }
-                                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+                                  className="size-11 shrink-0 rounded-xl"
                                 >
                                   <UserMinus className="h-3.5 w-3.5" />
                                   <span className="sr-only">
                                     {ru ? "Удалить участника" : "Remove member"}
                                   </span>
-                                </button>
+                                </Button>
                               ) : null}
                             </div>
                           );
@@ -1852,7 +1861,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                     disabled={
                       socialModuleProfileFindByIdChatFindByIdDelete.isPending
                     }
-                    className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-xs text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className={settingsFormStyles.danger}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     {ru ? "Удалить чат" : "Delete chat"}
@@ -1931,7 +1940,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                 disabled={
                   socialModuleProfileFindByIdChatFindByIdDelete.isPending
                 }
-                className="rounded-md bg-red-600 px-3 py-1.5 text-xs text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-red-600"
+                className={settingsFormStyles.danger}
               >
                 {socialModuleProfileFindByIdChatFindByIdDelete.isPending
                   ? "Deleting..."
@@ -2004,7 +2013,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                 type="button"
                 onClick={handleConfirmRemoveProfile}
                 disabled={socialModuleChatFindByIdProfileDelete.isPending}
-                className="rounded-md bg-red-600 px-3 py-1.5 text-xs text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-red-600"
+                className={settingsFormStyles.danger}
               >
                 {socialModuleChatFindByIdProfileDelete.isPending
                   ? ru
@@ -2079,7 +2088,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                 type="button"
                 onClick={handleConfirmDeleteThread}
                 disabled={socialModuleChatFindByIdThreadDelete.isPending}
-                className="rounded-md bg-red-600 px-3 py-1.5 text-xs text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-red-600"
+                className={settingsFormStyles.danger}
               >
                 {socialModuleChatFindByIdThreadDelete.isPending
                   ? ru

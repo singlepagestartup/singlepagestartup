@@ -368,8 +368,8 @@ function Fields() {
               autoComplete="off"
             />
             <Button
-              variant="plain"
-              className="absolute top-1 right-1 h-10 min-h-10 w-10 p-0"
+              variant="icon"
+              className="absolute top-0.5 right-0.5"
               aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
               aria-pressed={showPassword}
               onClick={() => setShowPassword((value) => !value)}

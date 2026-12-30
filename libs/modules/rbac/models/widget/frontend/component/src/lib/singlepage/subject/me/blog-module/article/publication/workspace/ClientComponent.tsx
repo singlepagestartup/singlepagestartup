@@ -59,11 +59,11 @@ const ArticleRow = memo(function ArticleRow({
         })}
         className={
           columns +
-          " group gap-y-1.5 py-4 text-start text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          " group gap-y-1.5 py-4 text-start text-sm transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         }
       >
         <span className="flex min-w-0 items-center gap-3">
-          <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted md:grid">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground md:grid">
             <Icon aria-hidden size={20} />
           </span>
           <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">

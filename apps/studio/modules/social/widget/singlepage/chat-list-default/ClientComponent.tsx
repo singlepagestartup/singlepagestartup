@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { defaultSocialWidgetChatListDefaultProps } from "./fixtures";
 import type {
   IComponentProps,
@@ -185,7 +186,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
             {search ? (
               <button
                 type="button"
-                className={kit.plain + " mt-2 underline"}
+                className={settingsFormStyles.plain + " mt-2 underline"}
                 onClick={() => {
                   setQuery("");
                   input.current?.focus();
@@ -236,7 +237,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
                   {ru ? "Новый чат" : "New chat"}
                 </Dialog.Title>
                 <Dialog.Close
-                  className={`${kit.plain} px-3`}
+                  className="grid size-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-foreground/8 hover:text-foreground active:bg-foreground/15 focus-visible:bg-foreground/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   aria-label={ru ? "Закрыть" : "Close new chat"}
                 >
                   <X className="h-5 w-5" />
@@ -281,7 +282,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
                   onChange={setMembers}
                 />
                 <button
-                  className={`${kit.button} justify-self-start`}
+                  className={`${settingsFormStyles.primary} justify-self-start`}
                   disabled={!name.trim() || !members.length}
                 >
                   {ru ? "Создать чат" : "Create chat"}
@@ -303,11 +304,7 @@ const Megaphone = createIcon("megaphone");
 const Hash = createIcon("hash");
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 const kit = {
-  button: `${buttonBase} bg-primary text-primary-foreground enabled:hover:brightness-95 ${focus}`,
-  plain: `${buttonBase} text-muted-foreground enabled:hover:text-foreground ${focus}`,
   field:
     "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-card)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
   muted: "text-muted-foreground",
@@ -338,11 +335,11 @@ const ChatRow = memo(function ChatRow({
     <button
       aria-pressed={active}
       onClick={() => onSelect(chat.id)}
-      className={`flex w-full items-center gap-3 px-2 py-4 text-left transition ${kit.focus} ${active ? "rounded-xl bg-default text-default-foreground" : "text-foreground hover:rounded-xl hover:bg-muted"}`}
+      className={`flex w-full items-center gap-3 px-2 py-4 text-left rounded-xl transition-colors motion-reduce:transition-none ${kit.focus} ${active ? "bg-default text-default-foreground active:bg-default" : "text-foreground hover:bg-muted active:bg-foreground/15 focus-visible:bg-muted"}`}
       type="button"
     >
       <span
-        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${active ? "bg-card/10" : "bg-muted"}`}
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${active ? "bg-card/10 text-default-muted-foreground" : "bg-muted text-muted-foreground"}`}
       >
         {image ? (
           <img

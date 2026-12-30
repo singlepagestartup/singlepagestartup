@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Component as RbacModuleWidget } from "../../../../rbac/widget";
@@ -48,7 +49,7 @@ export function Component({
             <button
               autoFocus
               type="button"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+              className={settingsFormStyles.plain}
               onClick={() => {
                 select(undefined);
                 requestAnimationFrame(() =>

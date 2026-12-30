@@ -187,10 +187,10 @@ function CoverField({
             <Button
               type="button"
               size="icon"
-              variant="outline"
+              variant="destructive-ghost"
               aria-label={text.removeCover}
               title={text.removeCover}
-              className="absolute end-1.5 top-1.5 size-9 rounded-full bg-card text-destructive shadow-sm hover:bg-red-50 hover:text-destructive dark:hover:bg-red-950"
+              className="absolute end-1.5 top-1.5 size-11 rounded-full bg-card shadow-sm"
               onClick={() => onCoverChange(null)}
             >
               <Trash2 aria-hidden className="size-4" />

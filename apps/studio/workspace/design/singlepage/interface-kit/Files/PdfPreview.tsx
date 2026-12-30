@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../primitives";
+import { Icon, kit } from "../primitives";
 import type {
   PDFDocumentProxy,
   PDFDocumentLoadingTask,
@@ -112,7 +112,7 @@ export function PdfPreview(props: IPdfPreviewProps) {
             aria-label="Previous page"
             disabled={page === 1}
             onClick={() => setPage((value) => value - 1)}
-            className="grid size-9 place-items-center rounded-lg hover:bg-[var(--workspace-brand-background)] disabled:opacity-40"
+            className={kit.icon}
           >
             <Icon name="caret-left" className="size-4" />
           </button>
@@ -124,7 +124,7 @@ export function PdfPreview(props: IPdfPreviewProps) {
             aria-label="Next page"
             disabled={page === document.numPages}
             onClick={() => setPage((value) => value + 1)}
-            className="grid size-9 place-items-center rounded-lg hover:bg-[var(--workspace-brand-background)] disabled:opacity-40"
+            className={kit.icon}
           >
             <Icon name="caret-right" className="size-4" />
           </button>
@@ -133,7 +133,7 @@ export function PdfPreview(props: IPdfPreviewProps) {
             aria-label="Zoom out"
             disabled={zoom <= 0.5}
             onClick={() => setZoom((value) => Math.max(0.5, value - 0.25))}
-            className="grid size-9 place-items-center rounded-lg hover:bg-[var(--workspace-brand-background)] disabled:opacity-40"
+            className={kit.icon}
           >
             <Icon name="minus" className="size-4" />
           </button>
@@ -145,7 +145,7 @@ export function PdfPreview(props: IPdfPreviewProps) {
             aria-label="Zoom in"
             disabled={zoom >= 2}
             onClick={() => setZoom((value) => Math.min(2, value + 0.25))}
-            className="grid size-9 place-items-center rounded-lg hover:bg-[var(--workspace-brand-background)] disabled:opacity-40"
+            className={kit.icon}
           >
             <Icon name="plus" className="size-4" />
           </button>

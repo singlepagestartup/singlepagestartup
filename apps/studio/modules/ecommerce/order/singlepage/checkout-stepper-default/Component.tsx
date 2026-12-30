@@ -64,20 +64,22 @@ export function OrderCheckoutStepperDefault(props?: IComponentProps) {
             className="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
           >
             <a
-              className="rounded hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+              className="rounded-sm underline-offset-4 hover:text-foreground hover:underline active:decoration-2 focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               href="/"
             >
               Home
             </a>
-            <ChevronRight className="h-5 w-5" />
+            <ChevronRight className="size-3 shrink-0 text-muted-foreground/70" />
             <a
-              className="rounded hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+              className="rounded-sm underline-offset-4 hover:text-foreground hover:underline active:decoration-2 focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               href="/ecommerce/products"
             >
               Services
             </a>
-            <ChevronRight className="h-5 w-5" />
-            <span aria-current="page">Checkout</span>
+            <ChevronRight className="size-3 shrink-0 text-muted-foreground/70" />
+            <span aria-current="page" className="text-foreground">
+              Checkout
+            </span>
           </nav>
         ) : null}
         <h1 className="text-4xl font-semibold leading-tight text-foreground sm:text-5xl">

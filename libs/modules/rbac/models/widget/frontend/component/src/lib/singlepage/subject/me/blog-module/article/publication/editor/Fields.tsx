@@ -497,9 +497,9 @@ const SectionFields = memo(function SectionFields({
             <AlertDialogTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
+                variant="destructive-ghost"
                 size="icon"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                className="size-11 shrink-0 rounded-xl"
                 disabled={locked}
                 aria-label={text.removeBlock + " " + position}
               >

@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { variant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -40,10 +41,10 @@ const StoreRow = memo(function StoreRow({ store, language }: IStoreRowProps) {
         href={storeHref(language, store.slug)}
         aria-label={store.title}
         aria-describedby={`${productsId} ${employeesId}`}
-        className={`${columns} group min-w-0 text-card-foreground hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring grid grid-cols-[auto_minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-2 px-5 py-4 text-sm`}
+        className={`${columns} group min-w-0 text-card-foreground transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring grid grid-cols-[auto_minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-2 px-5 py-4 text-sm`}
       >
         <span className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-1">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
             <Store aria-hidden="true" className="size-5" />
           </span>
           <span className="grid min-w-0 gap-0.5">
@@ -106,9 +107,9 @@ function StoresView({ language, stores }: IStoresViewProps) {
         </h1>
         <Link
           href={`${workspaceHref(language)}/new`}
-          className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={settingsFormStyles.primary}
         >
-          <Plus aria-hidden="true" className="size-4.5" />
+          <Plus aria-hidden="true" className="size-4" />
           {ru ? "Создать компанию" : "Create company"}
         </Link>
       </header>

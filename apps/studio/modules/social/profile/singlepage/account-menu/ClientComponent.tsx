@@ -43,7 +43,7 @@ export function Component({
           data-ds-block="social.profile.account-menu"
           data-profile-id={data.id}
           onClick={onNavigate}
-          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-muted data-[state=open]:bg-muted ${kit.focus}`}
+          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-muted active:bg-border focus-visible:bg-muted data-[state=open]:bg-muted ${kit.focus}`}
           data-module="social"
           data-model="profile"
           data-id={data.id}
@@ -185,10 +185,8 @@ export function Component({
 }
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 const kit = {
   focus: focus,
 };
 const menuItemClassName =
-  "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none data-highlighted:bg-muted data-highlighted:text-foreground";
+  "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none active:bg-border data-highlighted:bg-muted data-highlighted:text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground";

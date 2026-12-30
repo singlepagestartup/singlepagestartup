@@ -172,7 +172,7 @@ function getProfileDisplayName(props: IClientComponentProps) {
 const avatarTriggerClassName =
   "sticky top-3 grid h-8 w-8 shrink-0 place-items-center self-start rounded-full";
 const actionButtonClassName =
-  "grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-40 pointer-fine:size-8";
+  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-40 pointer-fine:size-8";
 
 export function Component(props: IClientComponentProps) {
   const ru = props.language === "ru";
@@ -464,7 +464,7 @@ export function Component(props: IClientComponentProps) {
                   type="button"
                   className={cn(
                     actionButtonClassName,
-                    "hover:bg-destructive/10 hover:text-destructive",
+                    "hover:bg-destructive hover:text-destructive-foreground focus-visible:bg-destructive focus-visible:text-destructive-foreground focus-visible:outline-destructive active:brightness-90",
                   )}
                   onClick={() => {
                     props.onDelete?.(props.message);

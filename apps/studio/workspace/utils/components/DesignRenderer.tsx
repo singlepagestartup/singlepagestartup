@@ -74,6 +74,10 @@ function DesignSectionContent({
   );
 }
 
+const categoryControl =
+  "cursor-pointer rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] py-2 text-[var(--workspace-brand-foreground)] transition-colors hover:border-[var(--workspace-brand-muted)] hover:bg-[var(--workspace-brand-background)] active:bg-[var(--workspace-brand-line)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--workspace-brand-focus)] motion-reduce:transition-none";
+const categoryButton = `${categoryControl} min-h-11 text-sm font-medium leading-[22px] aria-pressed:border-[var(--workspace-brand-primary)] aria-pressed:bg-[var(--workspace-brand-primary)] aria-pressed:text-[var(--workspace-brand-on-primary)] aria-pressed:hover:bg-[var(--workspace-brand-primary)] aria-pressed:active:bg-[var(--workspace-brand-primary)]`;
+
 function DesignSectionGroup({
   section,
   templateProps,
@@ -177,7 +181,7 @@ function DesignSectionGroup({
                 )
                 ?.focus({ preventScroll: true });
             }}
-            className="min-h-11 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-3 py-2 text-left text-sm leading-5 text-[var(--workspace-brand-foreground)] transition-colors hover:border-[var(--workspace-brand-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--workspace-brand-primary)] aria-pressed:border-[var(--workspace-brand-primary)] aria-pressed:bg-[var(--workspace-brand-primary)] aria-pressed:text-[var(--workspace-brand-surface)] md:w-full"
+            className={`${categoryButton} px-3 text-left md:w-full`}
           >
             {child.title ??
               child.id.charAt(0).toUpperCase() + child.id.slice(1)}
@@ -204,7 +208,7 @@ function DesignSectionGroup({
           data-export-controls
           aria-pressed={showAll}
           onClick={() => setShowAll((current) => !current)}
-          className="min-h-11 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-4 py-2 text-sm text-[var(--workspace-brand-foreground)] hover:border-[var(--workspace-brand-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--workspace-brand-primary)] print:hidden"
+          className={`${categoryButton} px-4 print:hidden`}
         >
           {showAll ? "Одна категория" : "Показать все"}
         </button>
@@ -231,7 +235,7 @@ function DesignSectionGroup({
             id={`${section.id}-category-select`}
             value={showAll ? "" : selectedId}
             onChange={(event) => selectCategory(event.currentTarget.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-3 py-2 text-base text-[var(--workspace-brand-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--workspace-brand-primary)] md:hidden"
+            className={`${categoryControl} min-h-12 w-full px-3 text-base md:hidden`}
           >
             <option value="" disabled>
               Все категории
@@ -286,8 +290,7 @@ export function DesignRenderer({
   const downloadRef = {
     get current() {
       const clone = exportRef.current?.cloneNode(true) as
-        | HTMLDivElement
-        | undefined;
+        HTMLDivElement | undefined;
       clone
         ?.querySelectorAll<HTMLElement>("[data-design-panel]")
         .forEach((panel) => {

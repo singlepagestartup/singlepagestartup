@@ -144,7 +144,7 @@ test("sorting by amount preserves the expanded order in both directions", async 
     expect(first().textContent).toContain("2435");
     expect(sort.closest("th")?.getAttribute("aria-sort")).toBe("descending");
     expect(view.querySelector("tbody")?.textContent).toContain(
-      "Чашка для эспрессо",
+      "Количество — 2 шт.",
     );
     await click(sort);
     expect(first().textContent).toContain("2436");

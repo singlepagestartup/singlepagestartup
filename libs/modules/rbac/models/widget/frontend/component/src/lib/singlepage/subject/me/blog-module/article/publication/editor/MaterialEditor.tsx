@@ -203,9 +203,9 @@ function FilePicker({
           <Button
             disabled={locked}
             type="button"
-            variant="ghost"
+            variant="destructive-ghost"
             size="icon"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="size-11 shrink-0 rounded-xl"
             aria-label={ru ? "Убрать файл из блока" : "Remove file from block"}
             onClick={() => onChange(undefined)}
           >
@@ -518,9 +518,9 @@ function MaterialFields(props: IMaterialEditorProps) {
                 ) : (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="destructive-ghost"
                     size="icon"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="size-11 shrink-0 rounded-xl"
                     aria-label={(ru ? "Удалить" : "Remove") + " · " + label}
                     onClick={() => setPendingRemoval(index)}
                   >
@@ -615,9 +615,9 @@ function MaterialFields(props: IMaterialEditorProps) {
                     />
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="destructive-ghost"
                       size="icon"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="size-11 shrink-0 rounded-xl"
                       aria-label={
                         (ru ? "Удалить кнопку" : "Remove button") +
                         " " +

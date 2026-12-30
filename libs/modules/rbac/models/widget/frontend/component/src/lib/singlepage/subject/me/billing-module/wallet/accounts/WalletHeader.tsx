@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { CopyIdentifier } from "./CopyIdentifier";
 import Link from "next/link";
 import {
@@ -34,7 +35,7 @@ export function WalletHeading({ language, wallet, settlement }: IHeadingProps) {
           <>
             <Link
               href={walletHref({ language })}
-              className="inline-flex min-h-11 w-fit items-center rounded-xl text-sm text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+              className={settingsFormStyles.plain}
             >
               {personal}
             </Link>

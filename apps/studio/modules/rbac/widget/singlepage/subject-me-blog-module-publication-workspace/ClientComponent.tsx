@@ -162,12 +162,12 @@ export function Component({
                           type="button"
                           className={
                             columns +
-                            " group gap-y-1.5 py-4 text-start text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                            " group gap-y-1.5 py-4 text-start text-sm transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                           }
                           onClick={() => setEditor(article.id)}
                         >
                           <span className="flex min-w-0 items-center gap-3">
-                            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted md:grid">
+                            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground md:grid">
                               <Icon aria-hidden size={20} />
                             </span>
                             <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
@@ -213,10 +213,10 @@ export function Component({
                           <AlertDialogTrigger asChild>
                             <Button
                               type="button"
-                              variant="ghost"
+                              variant="destructive-ghost"
                               size="icon"
                               aria-label={`${deleteLabel} · ${title}`}
-                              className="size-11 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                              className="size-11 shrink-0 rounded-xl"
                             >
                               <Trash2 className="size-4" aria-hidden="true" />
                             </Button>
@@ -245,7 +245,7 @@ export function Component({
                                 {en ? "Cancel" : "Отмена"}
                               </AlertDialogCancel>
                               <AlertDialogAction
-                                className="min-h-11 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                className="min-h-11 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive hover:brightness-90 active:brightness-85 focus-visible:ring-destructive"
                                 onClick={() => {
                                   setItems((previous) =>
                                     previous.filter(

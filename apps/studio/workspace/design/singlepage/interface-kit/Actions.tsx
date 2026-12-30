@@ -33,21 +33,20 @@ export default function Actions() {
       <Specimen
         id="actions"
         title="Действия"
-        description="Одно лаймовое действие ведёт дальше. Вторичные и текстовые кнопки сдержанны; опасные действия отделены."
+        description="Добавьте заметку, откройте просмотр и попробуйте сбросить записи. Проверьте каждую кнопку мышью и клавишей Tab."
         states={[
-          "default",
-          "hover",
+          "обычное",
+          "наведение",
+          "нажатие",
           "клавиатурный фокус",
-          "disabled",
-          "loading",
-          "compact",
-          "large",
-          "icon-only",
+          "недоступно",
+          "загрузка",
+          "кнопка с иконкой",
         ]}
-        usage="Кнопки действуют только в примере. У иконок есть доступные имена; загрузка сохраняет подпись и блокирует повторный запуск."
-        recipe={`Primary: ${kit.button}\nSecondary: ${kit.secondary}\nPlain: ${kit.plain}\nDestructive: ${kit.danger}`}
+        usage="Текстовое действие занимает ширину надписи. Наведение подчёркивает текст или показывает всю область кнопки. При нажатии заливка темнеет. Контур фокуса виден и без мыши. Красная кнопка открывает подтверждение."
+        recipe={`Primary: ${kit.button}\nSecondary: ${kit.secondary}\nPlain: ${kit.plain}\nIcon: ${kit.icon}\nDestructive: ${kit.danger}\nRemove: ${kit.dangerIcon}`}
       >
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-4">
           <Button onClick={() => setNotes((value) => value + 1)}>
             <Icon name="plus" />
             Добавить заметку
@@ -68,10 +67,12 @@ export default function Actions() {
           >
             Отмена
           </Button>
-          <Button disabled>Недоступно</Button>
+          <Button variant="secondary" disabled>
+            Недоступно
+          </Button>
         </div>
         <p className={`mt-4 text-sm ${kit.muted}`} role="status">
-          Заметки, добавленные в примере: {notes}
+          Добавлено заметок в примере — {notes}
         </p>
         <div
           id={`${groupId}-preview`}
@@ -81,7 +82,7 @@ export default function Actions() {
           <p className="text-sm font-semibold">Заметки проекта</p>
           <p className={`mt-2 text-sm ${kit.muted}`}>
             {notes
-              ? `${notes} sample ${notes === 1 ? "заметка" : "заметки"} готов к проверке.`
+              ? `Всего заметок — ${notes}. Можно начинать проверку.`
               : "Добавьте заметку, чтобы начать пример."}
           </p>
         </div>
@@ -91,24 +92,30 @@ export default function Actions() {
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Button
                 variant="secondary"
-                className="min-h-11 px-3 text-xs"
+                aria-pressed={size === "Компактный"}
+                className="min-h-11 px-3 text-xs aria-pressed:border-[var(--workspace-brand-muted)] aria-pressed:bg-[var(--workspace-brand-background)]"
                 onClick={() => setSize("Компактный")}
               >
                 Компактный
               </Button>
-              <Button variant="secondary" onClick={() => setSize("Обычный")}>
+              <Button
+                variant="secondary"
+                aria-pressed={size === "Обычный"}
+                className="aria-pressed:border-[var(--workspace-brand-muted)] aria-pressed:bg-[var(--workspace-brand-background)]"
+                onClick={() => setSize("Обычный")}
+              >
                 Обычный
               </Button>
               <Button
                 variant="secondary"
-                className="min-h-14 px-6 text-base"
+                aria-pressed={size === "Крупный"}
+                className="min-h-14 px-6 text-base aria-pressed:border-[var(--workspace-brand-muted)] aria-pressed:bg-[var(--workspace-brand-background)]"
                 onClick={() => setSize("Крупный")}
               >
                 Крупный
               </Button>
               <Button
-                variant="secondary"
-                className="h-11 w-11 p-0"
+                variant="icon"
                 aria-label="Добавить пример заметки"
                 onClick={() => setNotes((value) => value + 1)}
               >
@@ -133,15 +140,26 @@ export default function Actions() {
                 ) : (
                   <Icon name="arrow-right" />
                 )}
-                {loading ? "Working…" : "Попробовать загрузку"}
+                Попробовать загрузку
               </Button>
             </div>
             <p className={`mt-3 min-h-5 text-xs ${kit.muted}`} role="status">
-              {loadingResult || "Короткий пример локального состояния."}
+              {loading
+                ? "Загрузка…"
+                : loadingResult || "Во время загрузки кнопка сохраняет размер."}
             </p>
           </div>
         </div>
-        <div className="mt-6 border-t border-[var(--workspace-brand-line)] pt-5">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--workspace-brand-line)] pt-5">
+          <div className="min-w-0 flex-[1_1_15rem]">
+            <h4 className={kit.label}>Удаление данных</h4>
+            <p
+              className={`mt-1 max-w-prose text-sm leading-[22px] ${kit.muted}`}
+            >
+              Сброс очистит только заметки этого примера. Перед удалением
+              появится окно подтверждения.
+            </p>
+          </div>
           <Button
             variant="danger"
             onClick={() => setResetOpen(true)}

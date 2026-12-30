@@ -113,10 +113,10 @@ const HistoryRow = memo(function HistoryRow({
         data-model="transaction"
         data-id={receipt.id}
         data-variant={variant}
-        className="grid min-w-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_1rem] items-center gap-x-2 rounded-xl px-2 py-4 text-sm hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_1rem] sm:gap-x-5 sm:px-4"
+        className="grid min-w-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_1rem] items-center gap-x-2 rounded-xl px-2 py-4 text-sm transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_1rem] sm:gap-x-5 sm:px-4"
       >
         <span className="flex min-w-0 items-center gap-3">
-          <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
+          <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground sm:flex">
             <Icon aria-hidden className="size-4" />
           </span>
           <strong className="break-words font-medium">{label}</strong>

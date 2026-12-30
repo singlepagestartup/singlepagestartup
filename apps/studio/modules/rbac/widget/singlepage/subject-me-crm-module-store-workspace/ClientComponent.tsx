@@ -1,14 +1,14 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { twMerge } from "tailwind-merge";
 import { useId, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Plus, Store } from "lucide-react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { Component as CrmModuleWidget } from "../../../../crm/widget";
 import { variant, type IComponentProps, type ICompany } from "./interface";
 
-const primary =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-const back =
-  "inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2";
+const primary = twMerge(settingsFormStyles.primary, "px-4");
+const back = settingsFormStyles.plain;
 const columns =
   "sm:grid-cols-[minmax(0,3fr)_minmax(5rem,1fr)_minmax(6rem,1fr)_1rem]";
 
@@ -174,11 +174,11 @@ export function Component({
                       }}
                       className={
                         columns +
-                        " group grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-2 px-5 py-4 text-start text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                        " group grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-2 px-5 py-4 text-start text-sm transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                       }
                     >
                       <span className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-1">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
                           <Store aria-hidden size={20} />
                         </span>
                         <span className="grid min-w-0 gap-0.5">
