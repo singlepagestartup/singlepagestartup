@@ -55,6 +55,11 @@ export async function allowPublicProductRead(dialog) {
     .check();
 }
 
+export async function waitForProductCreation(dialog) {
+  // The form also saves the public GET permission after the product POST.
+  await button(dialog, "Create").waitFor();
+}
+
 export async function readProduct(dialog) {
   const result = {};
   for (const [name, input] of Object.entries(fields(dialog))) {

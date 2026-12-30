@@ -135,7 +135,9 @@ import { Handler as StorefrontOrderRecommendation } from "../startup/ecommerce-m
 import { Handler as StorefrontDialogOrder } from "../startup/ecommerce-module/storefront/order-reply";
 import { Handler as StorefrontResume } from "../startup/ecommerce-module/storefront/resume";
 import { Handler as StorefrontExit } from "../startup/ecommerce-module/storefront/exit";
-import { Handler as CatalogAttributeSet } from "../startup/ecommerce-module/catalog/attribute/set";
+import { Handler as CatalogStoreAttributeSet } from "../startup/ecommerce-module/catalog/store-attribute/set";
+import { Handler as CatalogProductAttributeSet } from "../startup/ecommerce-module/catalog/product-attribute/set";
+import { Handler as CatalogOfferAttributeSet } from "../startup/ecommerce-module/catalog/offer-attribute/set";
 import { Handler as CatalogContext } from "../startup/ecommerce-module/catalog/context";
 import { Handler as BlogArticleCreate } from "../startup/blog/article/create";
 import { Handler as FreezeSubscriptionPeriod } from "../startup/ecommerce-module/order/freeze-subscription-period";
@@ -2418,12 +2420,30 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: "/:id/ecommerce-module/catalogue-attributes",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes",
+        middlewares: [signedInSubject, catalogStoreOwner],
         handler: (c: Context) =>
-          new CatalogAttributeSet(
-            this.service.ecommerceModuleCatalogAttributeSet,
+          new CatalogStoreAttributeSet(
+            this.service.ecommerceModuleStoreFindByIdAttributeSet,
           ).execute(c),
-        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/products/:productId/attributes",
+        middlewares: [signedInSubject, catalogProductOwner],
+        handler: (c: Context) =>
+          new CatalogProductAttributeSet(
+            this.service.ecommerceModuleProductFindByIdAttributeSet,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/attributes",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
+        handler: (c: Context) =>
+          new CatalogOfferAttributeSet(
+            this.service.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
+          ).execute(c),
       },
       {
         method: "GET",

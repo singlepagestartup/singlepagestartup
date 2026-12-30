@@ -658,9 +658,15 @@ import {
   context as ecommerceModuleCatalogContext,
   type IContextProps as IEcommerceModuleCatalogContextProps,
   type IContextResult as IEcommerceModuleCatalogContextResult,
-  attributeSet as ecommerceModuleCatalogAttributeSet,
-  type IAttributeSetProps as IEcommerceModuleCatalogAttributeSetProps,
-  type IAttributeSetResult as IEcommerceModuleCatalogAttributeSetResult,
+  storeAttributeSet as ecommerceModuleStoreFindByIdAttributeSet,
+  productAttributeSet as ecommerceModuleProductFindByIdAttributeSet,
+  offerAttributeSet as ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
+  type IStoreAttributeSetProps as IEcommerceModuleStoreFindByIdAttributeSetProps,
+  type IProductAttributeSetProps as IEcommerceModuleProductFindByIdAttributeSetProps,
+  type IOfferAttributeSetProps as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetProps,
+  type IStoreAttributeSetResult as IEcommerceModuleStoreFindByIdAttributeSetResult,
+  type IProductAttributeSetResult as IEcommerceModuleProductFindByIdAttributeSetResult,
+  type IOfferAttributeSetResult as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetResult,
 } from "./ecommerce-module/catalog";
 import {
   action as blogModuleArticleFindByIdPrivateFileFind,
@@ -1349,7 +1355,9 @@ export type IProps = {
   IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps;
   IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps;
   IEcommerceModuleCatalogContextProps: IEcommerceModuleCatalogContextProps;
-  IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
+  IEcommerceModuleStoreFindByIdAttributeSetProps: IEcommerceModuleStoreFindByIdAttributeSetProps;
+  IEcommerceModuleProductFindByIdAttributeSetProps: IEcommerceModuleProductFindByIdAttributeSetProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetProps: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetProps;
   IPermissionDefaultsProps: IPermissionDefaultsProps;
   IDiagnosticEventsProps: IDiagnosticQuery;
   IDiagnosticSummaryProps: IDiagnosticQuery;
@@ -1616,7 +1624,9 @@ export type IResult = {
   IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult;
   IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult;
   IEcommerceModuleCatalogContextResult: IEcommerceModuleCatalogContextResult;
-  IEcommerceModuleCatalogAttributeSetResult: IEcommerceModuleCatalogAttributeSetResult;
+  IEcommerceModuleStoreFindByIdAttributeSetResult: IEcommerceModuleStoreFindByIdAttributeSetResult;
+  IEcommerceModuleProductFindByIdAttributeSetResult: IEcommerceModuleProductFindByIdAttributeSetResult;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetResult: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetResult;
   ICreatePublicReadPermissionResult: ICreatePublicReadPermissionResult;
   IPermissionDefaultsResult: IPermissionDefaultsResult;
   IDiagnosticEventsResult: IDiagnosticPage;
@@ -1909,7 +1919,9 @@ export const api = {
   ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate,
   ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete,
   ecommerceModuleCatalogContext,
-  ecommerceModuleCatalogAttributeSet,
+  ecommerceModuleStoreFindByIdAttributeSet,
+  ecommerceModuleProductFindByIdAttributeSet,
+  ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
   createPublicReadPermission,
   permissionDefaults,
   diagnosticEvent,

@@ -1,29 +1,37 @@
-import type { z } from "zod";
-import type {
-  catalogStoreCreate,
-  catalogStoreUpdate,
-  catalogProductUpdate,
-  catalogOfferCreate,
-  catalogOfferUpdate,
-  catalogOfferLinkCreate,
-  catalogOfferLinkUpdate,
-  catalogAttributeUpdate,
-  catalogStoreAttributeCreate,
-  catalogStoreAttributeUpdate,
-  catalogProductAttributeCreate,
-  catalogProductAttributeUpdate,
-  catalogOfferAttributeCreate,
-  catalogOfferAttributeUpdate,
-  catalogAttributeKeyLinkCreate,
-  catalogAttributeKeyLinkUpdate,
-  catalogAttributeCurrencyCreate,
-  catalogAttributeCurrencyUpdate,
-  ICatalogSetAttributeInput,
-  ICatalogContext,
-  ICatalogRecord,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/ecommerce-catalog";
-import { route, serverHost } from "@sps/rbac/models/subject/sdk/model";
-import type { IModel as IAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
+import {
+  route,
+  serverHost,
+  type ICatalogContext,
+  type ICatalogAttributeResult,
+  type ICatalogStoreResult,
+  type ICatalogProductResult,
+  type ICatalogOfferResult,
+  type ICatalogOfferLinkResult,
+  type ICatalogStoreAttributeResult,
+  type ICatalogProductAttributeResult,
+  type ICatalogOfferAttributeResult,
+  type ICatalogAttributeKeyLinkResult,
+  type ICatalogAttributeCurrencyResult,
+  type ICatalogAttributeValueInput,
+  type ICatalogStoreCreateInput,
+  type ICatalogStoreUpdateInput,
+  type ICatalogProductUpdateInput,
+  type ICatalogOfferCreateInput,
+  type ICatalogOfferUpdateInput,
+  type ICatalogOfferLinkCreateInput,
+  type ICatalogOfferLinkUpdateInput,
+  type ICatalogAttributeUpdateInput,
+  type ICatalogStoreAttributeCreateInput,
+  type ICatalogStoreAttributeUpdateInput,
+  type ICatalogProductAttributeCreateInput,
+  type ICatalogProductAttributeUpdateInput,
+  type ICatalogOfferAttributeCreateInput,
+  type ICatalogOfferAttributeUpdateInput,
+  type ICatalogAttributeKeyLinkCreateInput,
+  type ICatalogAttributeKeyLinkUpdateInput,
+  type ICatalogAttributeCurrencyCreateInput,
+  type ICatalogAttributeCurrencyUpdateInput,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   responsePipe,
   transformResponseItem,
@@ -35,11 +43,6 @@ interface IOptions {
   host?: string;
   options?: Partial<NextRequestOptions>;
 }
-export interface IAttributeSetProps extends IOptions {
-  data: ICatalogSetAttributeInput;
-}
-
-export type IAttributeSetResult = IAttribute;
 export type IContextProps = IOptions;
 export type IContextResult = ICatalogContext;
 
@@ -81,19 +84,60 @@ async function request<T>(
   const json = await responsePipe<{ data: T }>({ res });
   return transformResponseItem<T>(json);
 }
-export function attributeSet(
-  props: IAttributeSetProps,
-): Promise<IAttributeSetResult> {
-  return request(props, "catalogue-attributes", props.data);
+export interface IStoreAttributeSetProps extends IOptions {
+  ecommerceModuleStoreId: string;
+  data: ICatalogAttributeValueInput;
 }
+export interface IStoreAttributeSetResult extends ICatalogAttributeResult {}
+export function storeAttributeSet(
+  props: IStoreAttributeSetProps,
+): Promise<IStoreAttributeSetResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/attributes`,
+    props.data,
+  );
+}
+
+export interface IProductAttributeSetProps extends IOptions {
+  ecommerceModuleProductId: string;
+  data: ICatalogAttributeValueInput;
+}
+export interface IProductAttributeSetResult extends ICatalogAttributeResult {}
+export function productAttributeSet(
+  props: IProductAttributeSetProps,
+): Promise<IProductAttributeSetResult> {
+  return request(
+    props,
+    `products/${encodeURIComponent(props.ecommerceModuleProductId)}/attributes`,
+    props.data,
+  );
+}
+
+export interface IOfferAttributeSetProps extends IOptions {
+  ecommerceModuleStoreId: string;
+  ecommerceModuleOfferId: string;
+  data: ICatalogAttributeValueInput;
+}
+export interface IOfferAttributeSetResult extends ICatalogAttributeResult {}
+export function offerAttributeSet(
+  props: IOfferAttributeSetProps,
+): Promise<IOfferAttributeSetResult> {
+  return request(
+    props,
+    `stores/${encodeURIComponent(props.ecommerceModuleStoreId)}/offers/${encodeURIComponent(props.ecommerceModuleOfferId)}/attributes`,
+    props.data,
+  );
+}
+
 export function context(props: IContextProps): Promise<IContextResult> {
   return request(props, "catalogue-context", undefined, "GET");
 }
 
 export interface IStoreCreateProps extends IOptions {
-  data: z.input<typeof catalogStoreCreate>;
+  data: ICatalogStoreCreateInput;
 }
-export type IStoreCreateResult = ICatalogRecord;
+export interface IStoreCreateResult extends ICatalogStoreResult {}
 export function storeCreate(
   props: IStoreCreateProps,
 ): Promise<IStoreCreateResult> {
@@ -102,10 +146,10 @@ export function storeCreate(
 
 export interface IStoreUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
-  data: z.input<typeof catalogStoreUpdate>;
+  data: ICatalogStoreUpdateInput;
   expectedUpdatedAt?: string;
 }
-export type IStoreUpdateResult = ICatalogRecord;
+export interface IStoreUpdateResult extends ICatalogStoreResult {}
 export function storeUpdate(
   props: IStoreUpdateProps,
 ): Promise<IStoreUpdateResult> {
@@ -120,7 +164,7 @@ export function storeUpdate(
 export interface IStoreDeleteProps extends IOptions {
   ecommerceModuleStoreId: string;
 }
-export type IStoreDeleteResult = ICatalogRecord;
+export interface IStoreDeleteResult extends ICatalogStoreResult {}
 export function storeDelete(
   props: IStoreDeleteProps,
 ): Promise<IStoreDeleteResult> {
@@ -134,9 +178,9 @@ export function storeDelete(
 
 export interface IProductUpdateProps extends IOptions {
   productId: string;
-  data: z.input<typeof catalogProductUpdate>;
+  data: ICatalogProductUpdateInput;
 }
-export type IProductUpdateResult = ICatalogRecord;
+export interface IProductUpdateResult extends ICatalogProductResult {}
 export function productUpdate(
   props: IProductUpdateProps,
 ): Promise<IProductUpdateResult> {
@@ -151,7 +195,7 @@ export function productUpdate(
 export interface IProductDeleteProps extends IOptions {
   productId: string;
 }
-export type IProductDeleteResult = ICatalogRecord;
+export interface IProductDeleteResult extends ICatalogProductResult {}
 export function productDelete(
   props: IProductDeleteProps,
 ): Promise<IProductDeleteResult> {
@@ -165,9 +209,9 @@ export function productDelete(
 
 export interface ICreateStoreOfferRecordProps extends IOptions {
   ecommerceModuleStoreId: string;
-  data: z.input<typeof catalogOfferCreate>;
+  data: ICatalogOfferCreateInput;
 }
-export type ICreateStoreOfferRecordResult = ICatalogRecord;
+export interface ICreateStoreOfferRecordResult extends ICatalogOfferResult {}
 export function createStoreOfferRecord(
   props: ICreateStoreOfferRecordProps,
 ): Promise<ICreateStoreOfferRecordResult> {
@@ -182,9 +226,9 @@ export function createStoreOfferRecord(
 export interface IOfferUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleOfferId: string;
-  data: z.input<typeof catalogOfferUpdate>;
+  data: ICatalogOfferUpdateInput;
 }
-export type IOfferUpdateResult = ICatalogRecord;
+export interface IOfferUpdateResult extends ICatalogOfferResult {}
 export function offerUpdate(
   props: IOfferUpdateProps,
 ): Promise<IOfferUpdateResult> {
@@ -200,7 +244,7 @@ export interface IOfferDeleteProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleOfferId: string;
 }
-export type IOfferDeleteResult = ICatalogRecord;
+export interface IOfferDeleteResult extends ICatalogOfferResult {}
 export function offerDelete(
   props: IOfferDeleteProps,
 ): Promise<IOfferDeleteResult> {
@@ -215,9 +259,9 @@ export function offerDelete(
 export interface IOfferLinkCreateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleOfferId: string;
-  data: z.input<typeof catalogOfferLinkCreate>;
+  data: ICatalogOfferLinkCreateInput;
 }
-export type IOfferLinkCreateResult = ICatalogRecord;
+export interface IOfferLinkCreateResult extends ICatalogOfferLinkResult {}
 export function offerLinkCreate(
   props: IOfferLinkCreateProps,
 ): Promise<IOfferLinkCreateResult> {
@@ -233,9 +277,9 @@ export interface IOfferLinkUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleOfferId: string;
   linkId: string;
-  data: z.input<typeof catalogOfferLinkUpdate>;
+  data: ICatalogOfferLinkUpdateInput;
 }
-export type IOfferLinkUpdateResult = ICatalogRecord;
+export interface IOfferLinkUpdateResult extends ICatalogOfferLinkResult {}
 export function offerLinkUpdate(
   props: IOfferLinkUpdateProps,
 ): Promise<IOfferLinkUpdateResult> {
@@ -252,7 +296,7 @@ export interface IOfferLinkDeleteProps extends IOptions {
   ecommerceModuleOfferId: string;
   linkId: string;
 }
-export type IOfferLinkDeleteResult = ICatalogRecord;
+export interface IOfferLinkDeleteResult extends ICatalogOfferLinkResult {}
 export function offerLinkDelete(
   props: IOfferLinkDeleteProps,
 ): Promise<IOfferLinkDeleteResult> {
@@ -267,9 +311,9 @@ export function offerLinkDelete(
 export interface IAttributeUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleAttributeId: string;
-  data: z.input<typeof catalogAttributeUpdate>;
+  data: ICatalogAttributeUpdateInput;
 }
-export type IAttributeUpdateResult = ICatalogRecord;
+export interface IAttributeUpdateResult extends ICatalogAttributeResult {}
 export function attributeUpdate(
   props: IAttributeUpdateProps,
 ): Promise<IAttributeUpdateResult> {
@@ -285,7 +329,7 @@ export interface IAttributeDeleteProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleAttributeId: string;
 }
-export type IAttributeDeleteResult = ICatalogRecord;
+export interface IAttributeDeleteResult extends ICatalogAttributeResult {}
 export function attributeDelete(
   props: IAttributeDeleteProps,
 ): Promise<IAttributeDeleteResult> {
@@ -299,9 +343,9 @@ export function attributeDelete(
 
 export interface IStoreAttributeCreateProps extends IOptions {
   ecommerceModuleStoreId: string;
-  data: z.input<typeof catalogStoreAttributeCreate>;
+  data: ICatalogStoreAttributeCreateInput;
 }
-export type IStoreAttributeCreateResult = ICatalogRecord;
+export interface IStoreAttributeCreateResult extends ICatalogStoreAttributeResult {}
 export function storeAttributeCreate(
   props: IStoreAttributeCreateProps,
 ): Promise<IStoreAttributeCreateResult> {
@@ -316,9 +360,9 @@ export function storeAttributeCreate(
 export interface IStoreAttributeUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   linkId: string;
-  data: z.input<typeof catalogStoreAttributeUpdate>;
+  data: ICatalogStoreAttributeUpdateInput;
 }
-export type IStoreAttributeUpdateResult = ICatalogRecord;
+export interface IStoreAttributeUpdateResult extends ICatalogStoreAttributeResult {}
 export function storeAttributeUpdate(
   props: IStoreAttributeUpdateProps,
 ): Promise<IStoreAttributeUpdateResult> {
@@ -334,7 +378,7 @@ export interface IStoreAttributeDeleteProps extends IOptions {
   ecommerceModuleStoreId: string;
   linkId: string;
 }
-export type IStoreAttributeDeleteResult = ICatalogRecord;
+export interface IStoreAttributeDeleteResult extends ICatalogStoreAttributeResult {}
 export function storeAttributeDelete(
   props: IStoreAttributeDeleteProps,
 ): Promise<IStoreAttributeDeleteResult> {
@@ -349,9 +393,9 @@ export function storeAttributeDelete(
 export interface IProductAttributeCreateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleProductId: string;
-  data: z.input<typeof catalogProductAttributeCreate>;
+  data: ICatalogProductAttributeCreateInput;
 }
-export type IProductAttributeCreateResult = ICatalogRecord;
+export interface IProductAttributeCreateResult extends ICatalogProductAttributeResult {}
 export function productAttributeCreate(
   props: IProductAttributeCreateProps,
 ): Promise<IProductAttributeCreateResult> {
@@ -367,9 +411,9 @@ export interface IProductAttributeUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleProductId: string;
   linkId: string;
-  data: z.input<typeof catalogProductAttributeUpdate>;
+  data: ICatalogProductAttributeUpdateInput;
 }
-export type IProductAttributeUpdateResult = ICatalogRecord;
+export interface IProductAttributeUpdateResult extends ICatalogProductAttributeResult {}
 export function productAttributeUpdate(
   props: IProductAttributeUpdateProps,
 ): Promise<IProductAttributeUpdateResult> {
@@ -386,7 +430,7 @@ export interface IProductAttributeDeleteProps extends IOptions {
   ecommerceModuleProductId: string;
   linkId: string;
 }
-export type IProductAttributeDeleteResult = ICatalogRecord;
+export interface IProductAttributeDeleteResult extends ICatalogProductAttributeResult {}
 export function productAttributeDelete(
   props: IProductAttributeDeleteProps,
 ): Promise<IProductAttributeDeleteResult> {
@@ -401,9 +445,9 @@ export function productAttributeDelete(
 export interface IOfferAttributeCreateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleOfferId: string;
-  data: z.input<typeof catalogOfferAttributeCreate>;
+  data: ICatalogOfferAttributeCreateInput;
 }
-export type IOfferAttributeCreateResult = ICatalogRecord;
+export interface IOfferAttributeCreateResult extends ICatalogOfferAttributeResult {}
 export function offerAttributeCreate(
   props: IOfferAttributeCreateProps,
 ): Promise<IOfferAttributeCreateResult> {
@@ -419,9 +463,9 @@ export interface IOfferAttributeUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleOfferId: string;
   linkId: string;
-  data: z.input<typeof catalogOfferAttributeUpdate>;
+  data: ICatalogOfferAttributeUpdateInput;
 }
-export type IOfferAttributeUpdateResult = ICatalogRecord;
+export interface IOfferAttributeUpdateResult extends ICatalogOfferAttributeResult {}
 export function offerAttributeUpdate(
   props: IOfferAttributeUpdateProps,
 ): Promise<IOfferAttributeUpdateResult> {
@@ -438,7 +482,7 @@ export interface IOfferAttributeDeleteProps extends IOptions {
   ecommerceModuleOfferId: string;
   linkId: string;
 }
-export type IOfferAttributeDeleteResult = ICatalogRecord;
+export interface IOfferAttributeDeleteResult extends ICatalogOfferAttributeResult {}
 export function offerAttributeDelete(
   props: IOfferAttributeDeleteProps,
 ): Promise<IOfferAttributeDeleteResult> {
@@ -453,9 +497,9 @@ export function offerAttributeDelete(
 export interface IAttributeKeyLinkCreateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleAttributeId: string;
-  data: z.input<typeof catalogAttributeKeyLinkCreate>;
+  data: ICatalogAttributeKeyLinkCreateInput;
 }
-export type IAttributeKeyLinkCreateResult = ICatalogRecord;
+export interface IAttributeKeyLinkCreateResult extends ICatalogAttributeKeyLinkResult {}
 export function attributeKeyLinkCreate(
   props: IAttributeKeyLinkCreateProps,
 ): Promise<IAttributeKeyLinkCreateResult> {
@@ -471,9 +515,9 @@ export interface IAttributeKeyLinkUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleAttributeId: string;
   linkId: string;
-  data: z.input<typeof catalogAttributeKeyLinkUpdate>;
+  data: ICatalogAttributeKeyLinkUpdateInput;
 }
-export type IAttributeKeyLinkUpdateResult = ICatalogRecord;
+export interface IAttributeKeyLinkUpdateResult extends ICatalogAttributeKeyLinkResult {}
 export function attributeKeyLinkUpdate(
   props: IAttributeKeyLinkUpdateProps,
 ): Promise<IAttributeKeyLinkUpdateResult> {
@@ -490,7 +534,7 @@ export interface IAttributeKeyLinkDeleteProps extends IOptions {
   ecommerceModuleAttributeId: string;
   linkId: string;
 }
-export type IAttributeKeyLinkDeleteResult = ICatalogRecord;
+export interface IAttributeKeyLinkDeleteResult extends ICatalogAttributeKeyLinkResult {}
 export function attributeKeyLinkDelete(
   props: IAttributeKeyLinkDeleteProps,
 ): Promise<IAttributeKeyLinkDeleteResult> {
@@ -505,9 +549,9 @@ export function attributeKeyLinkDelete(
 export interface IAttributeCurrencyCreateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleAttributeId: string;
-  data: z.input<typeof catalogAttributeCurrencyCreate>;
+  data: ICatalogAttributeCurrencyCreateInput;
 }
-export type IAttributeCurrencyCreateResult = ICatalogRecord;
+export interface IAttributeCurrencyCreateResult extends ICatalogAttributeCurrencyResult {}
 export function attributeCurrencyCreate(
   props: IAttributeCurrencyCreateProps,
 ): Promise<IAttributeCurrencyCreateResult> {
@@ -523,9 +567,9 @@ export interface IAttributeCurrencyUpdateProps extends IOptions {
   ecommerceModuleStoreId: string;
   ecommerceModuleAttributeId: string;
   linkId: string;
-  data: z.input<typeof catalogAttributeCurrencyUpdate>;
+  data: ICatalogAttributeCurrencyUpdateInput;
 }
-export type IAttributeCurrencyUpdateResult = ICatalogRecord;
+export interface IAttributeCurrencyUpdateResult extends ICatalogAttributeCurrencyResult {}
 export function attributeCurrencyUpdate(
   props: IAttributeCurrencyUpdateProps,
 ): Promise<IAttributeCurrencyUpdateResult> {
@@ -542,7 +586,7 @@ export interface IAttributeCurrencyDeleteProps extends IOptions {
   ecommerceModuleAttributeId: string;
   linkId: string;
 }
-export type IAttributeCurrencyDeleteResult = ICatalogRecord;
+export interface IAttributeCurrencyDeleteResult extends ICatalogAttributeCurrencyResult {}
 export function attributeCurrencyDelete(
   props: IAttributeCurrencyDeleteProps,
 ): Promise<IAttributeCurrencyDeleteResult> {

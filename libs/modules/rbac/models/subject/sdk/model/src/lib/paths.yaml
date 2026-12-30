@@ -4037,13 +4037,18 @@ paths:
         "200": { description: Currency IDs and localized titles. }
         "401": { description: A signed-in Subject is required. }
         "403": { description: Store ownership is required. }
-  /rbac/subjects/{id}/ecommerce-module/catalogue-attributes:
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/attributes:
     post:
       tags: [rbac-subject]
-      summary: Set an owned catalogue attribute
-      description: Creates or updates one scoped Store rate, Product formula or offer price/stock. The server verifies all attribute owners; stock changes lock the offer and retain active reservations.
+      operationId: ecommerceModuleStoreFindByIdAttributeSet
+      summary: Set a value on the owned store
+      description: Creates or updates an attribute by key, field, type and currency. The server checks ownership again before writing.
       parameters:
         - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
           in: path
           required: true
           schema: { type: string, format: uuid }
@@ -4060,7 +4065,73 @@ paths:
                   $ref: ecommerce-catalog-attribute-input.yaml
       responses:
         "200": { description: Stored Attribute }
-        "400": { description: Invalid or ambiguous attribute, formula or stock }
+        "422": { description: Invalid attribute, formula or stock }
+        "401": { description: A signed-in Subject is required }
+        "403": { description: Catalogue ownership is required }
+  /rbac/subjects/{id}/ecommerce-module/products/{productId}/attributes:
+    post:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleProductFindByIdAttributeSet
+      summary: Set a value on the owned product
+      description: Creates or updates an attribute by key, field, type and currency. The server checks ownership again before writing.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: ecommerce-catalog-attribute-input.yaml
+      responses:
+        "200": { description: Stored Attribute }
+        "422": { description: Invalid attribute, formula or stock }
+        "401": { description: A signed-in Subject is required }
+        "403": { description: Catalogue ownership is required }
+  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/offers/{offerId}/attributes:
+    post:
+      tags: [rbac-subject]
+      operationId: ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet
+      summary: Set a value on the owned offer
+      description: Creates or updates an attribute by key, field, type and currency. The server checks ownership again before writing.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: offerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: ecommerce-catalog-attribute-input.yaml
+      responses:
+        "200": { description: Stored Attribute }
+        "422": { description: Invalid attribute, formula or stock }
         "401": { description: A signed-in Subject is required }
         "403": { description: Catalogue ownership is required }
   /rbac/subjects/{id}/ecommerce-module/catalogue-context:
@@ -4453,9 +4524,15 @@ paths:
               required: [data]
               additionalProperties: false
               properties:
-                data: { type: object, description: Values for attributes }
+                data:
+                  type: object
+                  description: Omit fields to retain their values. Clear a date with null.
+                  properties:
+                    date: { type: [string, "null"], description: ISO date or timestamp with time zone }
+                    datetime: { type: [string, "null"], description: ISO date or timestamp with time zone }
       responses:
         "200": { description: Catalogue record }
+        "422": { description: Invalid date or attribute values }
         "401": { description: Sign in with the Subject in the path }
         "403": { description: Permission or ownership required }
     delete:

@@ -157,6 +157,12 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
       .toDynamicValue(({ get }) => {
         const { billing, ecommerce, social } = modules;
         return new EcommerceCatalog({
+          lockStoreMemberships: (actor, storeId) =>
+            module.subjectsToEcommerceModuleStores.lockMemberships(actor, [
+              storeId,
+            ]),
+          lockProductGrant: (id) =>
+            module.subjectsToEcommerceModuleProducts.lockRecord(id),
           issueRecordPermissions: (paths) =>
             container
               .get<Service>(DI.IService)

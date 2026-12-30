@@ -10,7 +10,8 @@ export class Service {
   constructor(protected readonly subject: Pick<Subject, "ecommerceCatalog">) {}
   async execute(props: IInput) {
     const input = inputSchema.parse(props);
-    return this.subject.ecommerceCatalog.deleteRecord("attributes", {
+    const catalog = this.subject.ecommerceCatalog;
+    return catalog.deleteRecord(catalog.attributeAccess, {
       subjectId: input.subjectId,
       scope: { storeId: input.storeId, attributeId: input.attributeId },
       id: input.attributeId,

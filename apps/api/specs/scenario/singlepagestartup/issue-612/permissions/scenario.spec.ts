@@ -347,8 +347,10 @@ it("installs the split permissions, upgrades explicit grants twice and restores 
       "bun",
       [
         "--no-env-file",
-        join(__dirname, "transfer.ts"),
+        join(__dirname, "../../../test-utils/permission-transfer.ts"),
         directory,
+        "54679a79-5628-4c21-b02f-dd544b153f50",
+        "be9b0293-dfcd-4776-8c5c-9e2a508c6119",
         ...actions.map(({ permissionId }) => permissionId),
       ],
       {

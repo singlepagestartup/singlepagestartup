@@ -19,17 +19,18 @@ import {
 } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as Role } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as Grant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
-import { dump } from "../../../../../src/db/dump";
-import { applyRecords } from "../../../../../src/db/seed";
+import { dump } from "../../../src/db/dump";
+import { applyRecords } from "../../../src/db/seed";
 
-const [directory, ...ids] = process.argv.slice(2);
+const [directory, legacyId, restrictedId, ...ids] = process.argv.slice(2);
 assert.ok(directory && process.env.NODE_ENV === "test");
-assert.equal(new Set(ids).size, 17);
+assert.ok(ids.length > 1 && ids.includes(restrictedId));
+assert.equal(new Set(ids).size, ids.length);
 const backup = join(directory, "before");
 const upgrade = join(directory, "upgrade");
 type Database = ReturnType<typeof getDrizzle>;
 async function trial(database: Database, run: (tx: Database) => Promise<void>) {
-  const rollback = new Error("Discard CRM permission trial");
+  const rollback = new Error("Discard permission trial");
   try {
     await withConsistencyTransaction(database, async () => {
       await run(consistencyContext.getStore()!.database);
@@ -92,8 +93,8 @@ try {
 
     await dump(upgrade);
     const actions = await Promise.all(ids.map(snapshot));
-    const legacy = await snapshot("54679a79-5628-4c21-b02f-dd544b153f50");
-    const wallet = actions.find((row) => row.path.endsWith("/work-wallet"))!;
+    const legacy = await snapshot(legacyId);
+    const restricted = actions[ids.indexOf(restrictedId)];
     const active = (row: typeof Permission.$inferSelect) => ({
       ...row,
       updatedAt: row.createdAt,
@@ -124,29 +125,32 @@ try {
     let before: Awaited<ReturnType<typeof original>>;
     let installed = 0;
     await trial(tx, async (db) => {
-      const [staff, payroll] = await db
+      const [staff, specialist] = await db
         .insert(Role)
         .values(
-          ["Staff", "Payroll"].map((title) => ({ slug: randomUUID(), title })),
+          ["Staff", "Specialist"].map((title) => ({
+            slug: randomUUID(),
+            title,
+          })),
         )
         .returning();
-      await db.insert(Permission).values([active(legacy), active(wallet)]);
+      await db.insert(Permission).values([active(legacy), active(restricted)]);
       const [old] = await db
         .insert(Grant)
         .values([
           { permissionId: legacy.id, roleId: staff.id },
-          { permissionId: wallet.id, roleId: payroll.id },
+          { permissionId: restricted.id, roleId: specialist.id },
         ])
         .returning();
       before = await original(db);
       await dump(backup);
-      // The project explicitly splits its old grant. Payroll already has a stricter assignment.
+      // The project explicitly splits its old grant. Specialist already has a stricter assignment.
       const updatedAt = new Date(old.updatedAt.getTime() + 1000);
       const folder = "rbac.relation.roles-to-permissions";
       const archived = { ...old, updatedAt, deletedAt: updatedAt };
       await save(folder, archived);
       for (const action of actions) {
-        if (action.id === wallet.id) continue;
+        if (action.id === restricted.id) continue;
         const link = { ...old, id: randomUUID(), permissionId: action.id };
         await save(folder, link);
       }
@@ -165,7 +169,7 @@ try {
                   (row) => !row.deletedAt && row.permissionId === action.id,
                 )
                 .map((row) => row.roleId),
-              [action.id === wallet.id ? payroll.id : staff.id],
+              [action.id === restricted.id ? specialist.id : staff.id],
             );
           }
           assert.equal(grants.length, actions.length + 1);

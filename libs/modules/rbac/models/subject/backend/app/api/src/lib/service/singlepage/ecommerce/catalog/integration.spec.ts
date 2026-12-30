@@ -140,6 +140,12 @@ async function fixture(personalOwner: "alice" | "bob" = "alice") {
     entities.attributes,
   );
   const service = new Service({
+    lockStoreMemberships: (actor, storeId) =>
+      subject.module.subjectsToEcommerceModuleStores.lockMemberships(actor, [
+        storeId,
+      ]),
+    lockProductGrant: (id) =>
+      subject.module.subjectsToEcommerceModuleProducts.lockRecord(id),
     repository,
     issueRecordPermissions: (paths) =>
       subject.protectedContent.issueRecordPermissions(paths),

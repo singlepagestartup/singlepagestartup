@@ -1931,12 +1931,50 @@ when adding, editing or removing a characteristic. Editing a value shared with
 the directory or another offer creates a copy for the selected offer. Existing
 Product characteristics remain visible under shared product attributes.
 
-`ecommerceModuleCatalogAttributeSet` creates or updates one owned Store rate,
-Product formula or offer price/stock. Stock values are exact non-negative
+Set one attribute value through the Subject SDK. The value in `data` contains
+the key, field, type, value and optional currency. It cannot change the
+owner. The server verifies all owners of an existing attribute before saving.
+
+| Value owner | SDK method                                              | POST path under `/api/rbac/subjects/:id/ecommerce-module` |
+| ----------- | ------------------------------------------------------- | --------------------------------------------------------- |
+| Store       | `ecommerceModuleStoreFindByIdAttributeSet`              | `/stores/:storeId/attributes`                             |
+| Product     | `ecommerceModuleProductFindByIdAttributeSet`            | `/products/:productId/attributes`                         |
+| Offer       | `ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet` | `/stores/:storeId/offers/:offerId/attributes`             |
+
+The Product endpoint also supports a directly owned Product with no SKU.
+The MCP tool `ecommerce-catalogue-attribute-set` keeps its existing inputs.
+For an offer it reads the seller's catalogue context with the caller's
+credentials to resolve the Store. Preview performs no read or write.
+The offer endpoint checks the stored parent again under the catalogue lock.
+The seller's membership stays locked through the write. PATCH of an existing
+Attribute accepts ISO dates and timestamps with offsets. Pass `null` to clear
+a value and omit a field to retain it.
+
+Stock values are exact non-negative
 integers; a missing value means unlimited stock. Updates and removals lock the
 relevant offers and retain outstanding reservations. Used offers stop new sales
 with `variant="hidden"`; their invoices and purchase history remain available.
 Physical deletion of a referenced offer is refused.
+
+#### Upgrade seller catalogue permissions
+
+1. Back up the database and dump the installed Permissions, roles and links.
+   Check the [SKU ownership query](../../../ecommerce/relations/stores-to-products/README.md#upgrade-an-existing-catalogue)
+   before upgrading a catalogue that predates the single-store constraint.
+2. Compare grants for `POST /catalogue-mutations` and `POST /catalogue-attributes`
+   against the individual [operations](sdk/model/src/lib/paths.yaml).
+   Map the old attribute grant only to the owners each role may manage.
+   Setting a value by key can update an existing value. To restrict edits to
+   prices, review both the scoped POST and the PATCH by Attribute ID.
+   Preserve stricter grants and archived denials. A replacement template
+   without role links passes the global role check. Include reviewed project
+   bindings in the seed before enabling the new API. For example, grant
+   PATCH on an offer to editors and restrict DELETE to a separate role.
+3. Deploy compatible API, SDK, Host and MCP versions together. Keep the two
+   archived Permission records in the dump. Repeat the seed and verify
+   that the editor can change the SKU but receives 403 on deletion.
+   The old POST routes must perform no write. To roll back, restore the
+   matching application versions and saved database, including role links.
 
 Each catalogue action has its own HTTP Permission. The Subject in the
 path must match the signed-in seller. Creating a Store assigns its first
