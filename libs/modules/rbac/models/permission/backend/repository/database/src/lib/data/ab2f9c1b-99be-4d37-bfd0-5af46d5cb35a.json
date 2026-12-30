@@ -1,0 +1,10 @@
+{
+  "id": "ab2f9c1b-99be-4d37-bfd0-5af46d5cb35a",
+  "createdAt": "2026-12-30T01:05:04.942Z",
+  "updatedAt": "2026-12-30T01:05:04.942Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/ecommerce/categories-to-products/2efa94cf-0e67-434c-b94d-097988782b3e",
+  "deletedAt": null
+}

@@ -1,0 +1,10 @@
+{
+  "id": "fca19227-f0b0-400f-9955-56e54719d322",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages-to-layouts/1b4cc226-114c-42e4-9eb8-278a4a1f1c96",
+  "deletedAt": null
+}

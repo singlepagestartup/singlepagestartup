@@ -1,0 +1,10 @@
+{
+  "id": "b29d945c-401b-4f20-8a03-e6250fe0c995",
+  "createdAt": "2026-12-15T11:53:34.389Z",
+  "updatedAt": "2026-12-15T11:53:34.389Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/website-builder/logotypes-to-file-storage-module-files/94da75d9-b21b-4425-82a6-a02ee9f63862",
+  "deletedAt": null
+}

@@ -1,0 +1,10 @@
+{
+  "id": "beef2a0e-4d29-4234-923b-4e811a8eef8a",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/widgets/195a612d-a5da-4a46-8708-2f508e9babe8",
+  "deletedAt": null
+}

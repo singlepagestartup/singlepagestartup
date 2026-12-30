@@ -1,0 +1,10 @@
+{
+  "id": "9e446af6-fa8a-47c9-a9a5-bdbbcabfa155",
+  "createdAt": "2026-12-15T13:26:05.691Z",
+  "updatedAt": "2026-12-15T13:26:05.691Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/widgets-to-ecommerce-module-widgets/da558b27-9020-41df-96ab-3e3b0ce1d809",
+  "deletedAt": null
+}

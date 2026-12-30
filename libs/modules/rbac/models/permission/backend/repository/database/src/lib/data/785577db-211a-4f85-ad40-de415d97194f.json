@@ -1,0 +1,10 @@
+{
+  "id": "785577db-211a-4f85-ad40-de415d97194f",
+  "createdAt": "2026-12-30T01:05:04.942Z",
+  "updatedAt": "2026-12-30T01:05:04.942Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/ecommerce/products-to-file-storage-module-files/ec9d8c94-408e-43df-89d2-7d11208d2216",
+  "deletedAt": null
+}

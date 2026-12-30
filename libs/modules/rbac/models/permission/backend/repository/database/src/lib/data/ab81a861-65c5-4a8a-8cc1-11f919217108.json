@@ -1,0 +1,10 @@
+{
+  "id": "ab81a861-65c5-4a8a-8cc1-11f919217108",
+  "createdAt": "2026-12-15T11:53:34.389Z",
+  "updatedAt": "2026-12-15T11:53:34.389Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/website-builder/widgets-to-buttons-arrays/e27c19c4-73b8-4073-816a-17b3e07585ce",
+  "deletedAt": null
+}

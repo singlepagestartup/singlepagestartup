@@ -1,0 +1,10 @@
+{
+  "id": "6e1f7e02-726f-472d-813e-03240be63d23",
+  "createdAt": "2026-12-15T11:53:34.389Z",
+  "updatedAt": "2026-12-15T11:53:34.389Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/website-builder/widgets-to-file-storage-module-files/11c64e42-f512-4fd3-bc5c-4b37b6f2cbcc",
+  "deletedAt": null
+}
