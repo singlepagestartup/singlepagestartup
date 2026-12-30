@@ -15,7 +15,6 @@ export interface IAllocation {
 
 export interface ITransactionRecord extends IEntryTerms {
   id: string;
-  eventDate: string;
   createdAt: string;
   state: "planned" | "done" | "cancelled" | "recorded" | "posted";
   precision: number;

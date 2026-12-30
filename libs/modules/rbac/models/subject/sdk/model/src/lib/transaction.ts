@@ -30,6 +30,19 @@ const terms = {
 };
 const part = { planId: id, amount, complete: z.boolean() };
 export const transactionFindSchema = z.strictObject({
+  timeZone: z
+    .string()
+    .min(1)
+    .max(100)
+    .refine((timeZone) => {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Invalid time zone")
+    .optional(),
   limit: z.number().int().min(1).max(100).optional(),
   offset: z.number().int().min(0).optional(),
   senderWalletId: id.optional(),

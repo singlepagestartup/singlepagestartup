@@ -108,8 +108,8 @@ export class TransactionStatement {
     },
     expectedRemaining?: string,
   ) {
-    const plan = this.plan(this.openPlan(planId));
-    const remaining = new Money(plan.remaining);
+    const plan = this.openPlan(planId);
+    const { remaining } = this.progress(plan);
     if (expectedRemaining !== undefined && !remaining.eq(expectedRemaining))
       throw new Error("Conflict error. The remaining plan amount has changed");
     if (
@@ -133,29 +133,48 @@ export class TransactionStatement {
     return row.direction === "income" ? amount : amount.negated();
   }
 
-  private plan(row: ITransactionRecord): ITransactionPlan {
+  private progress(row: ITransactionRecord) {
     const parts = this.parts.get(row.id) ?? [];
     const total = parts.reduce(
       (sum, part) => sum.plus(part.amount),
       new Money(0),
     );
+    const remaining =
+      row.state === "planned"
+        ? Money.max(0, new Money(row.amount).minus(total))
+        : new Money(0);
+    return { parts, total, remaining };
+  }
+
+  private plan(
+    row: ITransactionRecord,
+    calendar: Intl.DateTimeFormat,
+  ): ITransactionPlan {
+    const { parts, total, remaining } = this.progress(row);
     const last = parts.reduce(
-      (date, { fact }) => (date > fact.eventDate ? date : fact.eventDate),
+      (latest, { fact }) => (latest > fact.eventAt ? latest : fact.eventAt),
       "",
     );
+    // Compare the viewer's calendar dates. A local day can span 23 or 25 hours.
+    const day = (instant: string) => {
+      const fields = Object.fromEntries(
+        calendar
+          .formatToParts(new Date(instant))
+          .map(({ type, value }) => [type, Number(value)]),
+      );
+      return (
+        new Date(0).setUTCFullYear(fields.year, fields.month - 1, fields.day) /
+        86400000
+      );
+    };
     return {
       ...row,
       fulfilled: total.toFixed(),
-      remaining:
-        row.state === "planned"
-          ? Money.max(0, new Money(row.amount).minus(total)).toFixed()
-          : "0",
+      remaining: remaining.toFixed(),
       variance: last
         ? this.signed(row, total.minus(row.amount)).toFixed()
         : null,
-      delayDays: last
-        ? (Date.parse(last) - Date.parse(row.eventDate)) / 86400000
-        : null,
+      delayDays: last ? day(last) - day(row.eventAt) : null,
       fulfilments: parts.map(({ fact, amount }) => ({
         transactionId: fact.id,
         amount: amount.toFixed(),
@@ -172,7 +191,11 @@ export class TransactionStatement {
     offset?: number;
     senderWalletId?: string;
     state?: "planned";
+    timeZone?: string;
   }): ITransactionPage {
+    const calendar = new Intl.DateTimeFormat("en-US", {
+      timeZone: input.timeZone ?? "UTC",
+    });
     const totals = new Map<string, Decimal>();
     const items = [...this.records.values()]
       .filter(
@@ -184,14 +207,13 @@ export class TransactionStatement {
       .sort(
         (a, b) =>
           (input.state === "planned" ? -1 : 1) *
-            (b.eventDate.localeCompare(a.eventDate) ||
-              b.eventAt.localeCompare(a.eventAt)) ||
+            b.eventAt.localeCompare(a.eventAt) ||
           b.createdAt.localeCompare(a.createdAt) ||
           a.id.localeCompare(b.id),
       )
       .map((row): ITransactionFact | ITransactionPlan => {
         if (row.state !== "recorded" && row.state !== "posted")
-          return this.plan(row);
+          return this.plan(row, calendar);
         const actual = row.replacedById ? new Money(0) : this.signed(row);
         totals.set(
           row.currencyId,

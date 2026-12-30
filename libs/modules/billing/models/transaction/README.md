@@ -4,7 +4,7 @@ A Billing Transaction records its monetary amount, purpose and state. Wallet rol
 
 ## Plans and statement entries
 
-An `entry` has a positive decimal amount, one denomination, a purpose and a direction (`expense` or `income`). Supply `eventAt` as an ISO timestamp with an explicit UTC offset or `Z` and up to three fractional digits. The service stores the instant in PostgreSQL and preserves the submitted calendar day as `eventDate`. For example, `2026-12-10T00:15:00+03:00` returns `2026-12-09T21:15:00.000Z` with `eventDate` equal to `2026-12-10`. Delay uses calendar days. Within one day the list orders entries by event time, newest first. `createdAt` records when the user entered the transaction. Neither entering nor confirming a fact posts money, changes an invoice or contacts a provider.
+An `entry` has a positive decimal amount, one denomination, a purpose and a direction (`expense` or `income`). Supply `eventAt` as an ISO timestamp with an explicit UTC offset or `Z` and up to three fractional digits. The service stores one instant in `eventAt` and returns it in UTC. For example, `2026-12-10T00:15:00+03:00` returns `2026-12-09T21:15:00.000Z`. The wallet displays December 10 in Moscow and December 9 in Los Angeles. The statement sorts by instant, newest first. The list of open plans starts with the earliest instant. `createdAt` records when the user entered the transaction. Neither entering nor confirming a fact posts money, changes an invoice or contacts a provider.
 
 A plan starts as `planned`. An allocation with `complete: false` keeps it open. With `complete: true`, the allocation closes the plan as `done`, even when the final amount differs. A user can also close a plan after at least one fulfilment or cancel its remainder. Both closed states have zero remaining. Copies start open with their own day. Cancellation preserves every recorded fact.
 
@@ -12,9 +12,9 @@ For a planned account transfer, the statement includes the sender and recipient 
 
 A `recorded` fact counts once across all allocations. A correction preserves the previous record and its split. The new record replaces it in totals. Supply an updated split when changing an amount distributed across several plans. Matching a statement to an unused posted movement of the same direction, currency and amount transfers the allocations to that movement. An earlier version shows its original amount and a zero contribution.
 
-`variance` subtracts the signed plan from the signed fulfilled amount. A 60 USD debit against a 100 USD expense gives +40 USD. `delayDays` compares the latest fulfilment day with the plan. Totals group by currency. Allocation across currencies is rejected.
+`variance` subtracts the signed plan from the signed fulfilled amount. A 60 USD debit against a 100 USD expense gives +40 USD. `delayDays` compares the calendar days of the plan and the latest fulfilment in the viewer’s time zone. A payment ten minutes after a plan at 23:55 is one day late in that zone. A daylight saving transition between consecutive local midnights still counts as one day. Totals group by currency. Allocation across currencies is rejected.
 
-The migrations leave prior rows unchanged. For existing posted transfers and movements, the statement uses the creation timestamp and its UTC day. A legacy denomination without a stored precision uses the currency's configured precision. Existing receipts retain their original fields. Apply the migrations before serving the new routes and seed the corresponding user permissions. Before reversing the schema, preserve any entries and their links.
+The migrations leave prior rows unchanged. For existing posted transfers and movements, the statement uses the creation timestamp as the event instant and applies the same time zone as for plans. A legacy denomination without a stored precision uses the currency's configured precision. Existing receipts retain their original fields. Apply the migrations before serving the new routes and seed the corresponding user permissions. Before reversing the schema, preserve any entries and their links.
 
 ## Invoice payments
 

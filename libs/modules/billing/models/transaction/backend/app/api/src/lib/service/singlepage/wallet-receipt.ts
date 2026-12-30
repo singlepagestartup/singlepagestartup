@@ -411,7 +411,6 @@ export class WalletReceipt {
   private project(row: ITransaction, data: ReceiptRows): ITransactionReceipt {
     const {
       eventAt: _eventAt,
-      eventDate: _eventDate,
       direction: _direction,
       workAmount,
       providerAmount,

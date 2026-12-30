@@ -1,5 +1,5 @@
 {
-  "id": "dff121e7-4873-4329-93f6-21b1af6ff946",
+  "id": "e26c65d2-865a-4a75-a6e9-5cb701a3df30",
   "prevId": "beb3d6f9-6c1d-45b0-8006-1e4b87ecd33a",
   "version": "7",
   "dialect": "postgresql",
@@ -44,12 +44,6 @@
         "event_at": {
           "name": "event_at",
           "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "event_date": {
-          "name": "event_date",
-          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
@@ -226,7 +220,7 @@
         },
         "sps_bg_transaction_kind_state": {
           "name": "sps_bg_transaction_kind_state",
-          "value": "(\"sps_bg_transaction\".\"kind\" = 'entry'\n        AND \"sps_bg_transaction\".\"state\" IN ('planned','done','cancelled','recorded')\n        AND \"sps_bg_transaction\".\"event_at\" IS NOT NULL AND isfinite(\"sps_bg_transaction\".\"event_at\")\n        AND \"sps_bg_transaction\".\"event_date\" IS NOT NULL AND isfinite(\"sps_bg_transaction\".\"event_date\")\n        AND \"sps_bg_transaction\".\"direction\" IS NOT NULL AND \"sps_bg_transaction\".\"direction\" IN ('income','expense')\n        AND \"sps_bg_transaction\".\"purpose\" ~ '[^[:space:]]'\n        AND \"sps_bg_transaction\".\"amount\" <> 'NaN'::numeric AND \"sps_bg_transaction\".\"advance_amount\" = 0\n        AND \"sps_bg_transaction\".\"operation_key\" IS NULL AND \"sps_bg_transaction\".\"operation_type\" IS NULL\n        AND \"sps_bg_transaction\".\"work_amount\" IS NULL AND \"sps_bg_transaction\".\"provider_amount\" IS NULL\n        AND \"sps_bg_transaction\".\"charge_label\" IS NULL AND \"sps_bg_transaction\".\"provider\" IS NULL\n        AND \"sps_bg_transaction\".\"provider_invoice_payment_id\" IS NULL AND \"sps_bg_transaction\".\"provider_charge_id\" IS NULL\n        AND \"sps_bg_transaction\".\"provider_balance_transaction_id\" IS NULL AND \"sps_bg_transaction\".\"provider_confirmation\" IS NULL)\n        OR (\"sps_bg_transaction\".\"event_at\" IS NULL AND \"sps_bg_transaction\".\"event_date\" IS NULL AND \"sps_bg_transaction\".\"direction\" IS NULL AND ((\"sps_bg_transaction\".\"kind\" = 'reserve' AND \"sps_bg_transaction\".\"state\" IN ('held','released','settled')) OR (\"sps_bg_transaction\".\"kind\" IN ('transfer', 'allocation', 'movement', 'charge', 'payment', 'payment-application') AND \"sps_bg_transaction\".\"state\" = 'posted')))"
+          "value": "(\"sps_bg_transaction\".\"kind\" = 'entry'\n        AND \"sps_bg_transaction\".\"state\" IN ('planned','done','cancelled','recorded')\n        AND \"sps_bg_transaction\".\"event_at\" IS NOT NULL AND isfinite(\"sps_bg_transaction\".\"event_at\")\n        AND \"sps_bg_transaction\".\"direction\" IS NOT NULL AND \"sps_bg_transaction\".\"direction\" IN ('income','expense')\n        AND \"sps_bg_transaction\".\"purpose\" ~ '[^[:space:]]'\n        AND \"sps_bg_transaction\".\"amount\" <> 'NaN'::numeric AND \"sps_bg_transaction\".\"advance_amount\" = 0\n        AND \"sps_bg_transaction\".\"operation_key\" IS NULL AND \"sps_bg_transaction\".\"operation_type\" IS NULL\n        AND \"sps_bg_transaction\".\"work_amount\" IS NULL AND \"sps_bg_transaction\".\"provider_amount\" IS NULL\n        AND \"sps_bg_transaction\".\"charge_label\" IS NULL AND \"sps_bg_transaction\".\"provider\" IS NULL\n        AND \"sps_bg_transaction\".\"provider_invoice_payment_id\" IS NULL AND \"sps_bg_transaction\".\"provider_charge_id\" IS NULL\n        AND \"sps_bg_transaction\".\"provider_balance_transaction_id\" IS NULL AND \"sps_bg_transaction\".\"provider_confirmation\" IS NULL)\n        OR (\"sps_bg_transaction\".\"event_at\" IS NULL AND \"sps_bg_transaction\".\"direction\" IS NULL AND ((\"sps_bg_transaction\".\"kind\" = 'reserve' AND \"sps_bg_transaction\".\"state\" IN ('held','released','settled')) OR (\"sps_bg_transaction\".\"kind\" IN ('transfer', 'allocation', 'movement', 'charge', 'payment', 'payment-application') AND \"sps_bg_transaction\".\"state\" = 'posted')))"
         }
       },
       "isRLSEnabled": false

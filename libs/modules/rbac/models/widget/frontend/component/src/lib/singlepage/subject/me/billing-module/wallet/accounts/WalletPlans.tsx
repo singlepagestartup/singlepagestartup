@@ -50,7 +50,7 @@ const PlanRow = memo(function PlanRow({ plan, language, code }: IPlanRowProps) {
       icon={ArrowUpRight}
       label={plan.purpose}
       language={language}
-      dateTime={plan.eventDate}
+      dateTime={plan.eventAt}
       dateOnly
       amount={formatCurrencyAmount(plan.remaining, language) + " " + code}
       detail={

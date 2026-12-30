@@ -10,6 +10,8 @@ The client and server Subject SDKs expose the same actions under `/api/rbac/subj
 
 `billingModuleTransactionFind` checks the GET Permission and the signed-in Subject. It includes plans and facts linked to that Subject by an active `entry` relation. A linked posted transfer or movement also requires participation through an accessible personal wallet. The result excludes unrelated payments. Use the wallet history to list movements on an account. Counts and currency totals use the same access checks as the rows, before pagination.
 
+The client SDK sends the browser’s IANA time zone with the query and includes it in the cache key. Use `params.timeZone` to choose another zone. The server SDK and HTTP API default to UTC. Invalid zones return HTTP 400. Each `eventAt` is a UTC instant. The wallet converts the selected date from local midnight to UTC on save and shows it in the viewer’s current zone. The server computes `delayDays` in the requested zone for both the plan and its fulfilments.
+
 Creating a plan or recording a fact adds an ownership link. It creates no role or per-record Permission. The link alone cannot authorize a GET. A reader still needs a separate POST Permission and the relevant relationships to change a plan or apply a payment. See [Management by relationship, reading by audience](../../../../../.agents/contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience).
 
 Both kinds of personal entry use `billingModuleTransactionCreate` and the same POST Permission. Set `state` to `planned` for a plan or `recorded` for a statement entry. The dashboard only offers planning.
@@ -49,7 +51,11 @@ const { transactionId: factId } = await api.billingModuleTransactionCreate({
     allocations: [{ planId, amount: "60", complete: true }],
   },
 });
-const transactions = await api.billingModuleTransactionFind({ id, options, params: { limit: 20 } });
+const transactions = await api.billingModuleTransactionFind({
+  id,
+  options,
+  params: { limit: 20, timeZone: "Europe/Moscow" },
+});
 ```
 
 This server example closes the plan with a variance of +40 USD, two days late. The only debit is −60 USD. In the client SDK, call the reader as a query hook. Its `data` contains the same page.

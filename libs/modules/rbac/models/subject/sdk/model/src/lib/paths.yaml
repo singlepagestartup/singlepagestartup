@@ -5100,6 +5100,10 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
         - { name: state, in: query, schema: { type: string, enum: [planned] } }
+        - name: timeZone
+          in: query
+          description: IANA time zone for counting calendar days between the plan and its latest fulfilment. Event timestamps are always returned in UTC.
+          schema: { type: string, maxLength: 100, default: UTC, example: Europe/Moscow }
         - { name: senderWalletId, in: query, schema: { type: string, format: uuid } }
       tags: [rbac-subject]
       operationId: billingModuleTransactionFind

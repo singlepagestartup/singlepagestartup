@@ -621,12 +621,12 @@ scenario(
 );
 
 scenario(
-  "keeps the original calendar day and sorts events on that day by their exact time",
+  "sorts instants across offsets and returns the event time in UTC",
   async ({ command, terms, read, fail }) => {
     const later = await command("", {
       state: "planned",
       ...terms,
-      eventAt: "2026-12-10T00:15:00.123+03:00",
+      eventAt: "2026-12-09T23:15:00.123+01:00",
     });
     const earlier = await command("", {
       state: "planned",
@@ -636,12 +636,10 @@ scenario(
     expect((await read()).items).toMatchObject([
       {
         id: later,
-        eventDate: "2026-12-10",
-        eventAt: "2026-12-09T21:15:00.123Z",
+        eventAt: "2026-12-09T22:15:00.123Z",
       },
       {
         id: earlier,
-        eventDate: "2026-12-10",
         eventAt: "2026-12-09T21:05:00.000Z",
       },
     ]);
@@ -658,9 +656,53 @@ scenario(
     const page = await read();
     expect(page.items.find((row) => row.id === copy)).toMatchObject({
       eventAt: "2027-01-04T04:50:00.000Z",
-      eventDate: "2027-01-03",
       originId: later,
     });
+  },
+);
+
+scenario(
+  "counts local calendar days for the same instants across midnight and daylight saving time",
+  async ({ actor, path, command, read, terms }) => {
+    const settle = async (planned: string, paid: string) => {
+      const planId = await command("", {
+        ...terms,
+        state: "planned",
+        eventAt: planned,
+      });
+      await command("", {
+        ...terms,
+        state: "recorded",
+        eventAt: paid,
+        allocations: [{ planId, amount: terms.amount, complete: true }],
+      });
+      return planId;
+    };
+    const midnight = await settle(
+      "2026-12-09T23:55:00+03:00",
+      "2026-12-09T21:05:00Z",
+    );
+    const spring = await settle(
+      "2026-03-08T00:00:00-05:00",
+      "2026-03-09T00:00:00-04:00",
+    );
+    const autumn = await settle(
+      "2026-11-01T00:00:00-04:00",
+      "2026-11-02T00:00:00-05:00",
+    );
+    const delays = async (query = "") => {
+      const { items } = await read(query);
+      return [midnight, spring, autumn].map((id) => {
+        const plan = items.find((row) => row.id === id);
+        return plan && "delayDays" in plan ? plan.delayDays : undefined;
+      });
+    };
+    expect(await delays()).toEqual([0, 1, 1]);
+    expect(await delays("?timeZone=Europe%2FMoscow")).toEqual([1, 1, 1]);
+    expect(await delays("?timeZone=America%2FNew_York")).toEqual([0, 1, 1]);
+    expect(
+      (await actor.request(path + "?timeZone=Invalid%2FZone")).status,
+    ).toBe(400);
   },
 );
 
@@ -772,7 +814,12 @@ scenario(
     expect(await plans()).toMatchObject({
       count: 1,
       items: [
-        { id: planId, transfer, eventDate: "2031-02-01", remaining: "15.2" },
+        {
+          id: planId,
+          transfer,
+          eventAt: "2031-02-01T00:00:00.000Z",
+          remaining: "15.2",
+        },
       ],
       totals: [],
     });
@@ -800,7 +847,7 @@ scenario(
       ),
     ).toMatchObject({
       count: 2,
-      items: [{ id: copied, transfer, eventDate: "2031-01-03" }],
+      items: [{ id: copied, transfer, eventAt: "2031-01-03T00:00:00.000Z" }],
     });
     await command("/plans/" + copied + "/cancel");
     expect(await actor.read(path + "/history")).toMatchObject({ items: [] });

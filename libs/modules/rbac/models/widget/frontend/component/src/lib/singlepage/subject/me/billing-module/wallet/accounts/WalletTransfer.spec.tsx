@@ -89,7 +89,6 @@ function openTransfer(
         plans.push({
           ...plan,
           id: planId,
-          eventDate: plan.eventAt.slice(0, 10),
           remaining: plan.amount,
         });
         return json({ transactionId: planId });
@@ -474,7 +473,8 @@ it("saves a plan without reserving funds, then opens the transfer link and waits
   expect(link).toHaveTextContent(purpose);
   expect(link).toHaveTextContent(recipient);
   expect(link).toHaveTextContent("50 USD");
-  expect(link.querySelector("time")).toHaveAttribute("datetime", "2031-02-01");
+  const localMidnight = new Date(2031, 1, 1).toISOString();
+  expect(link.querySelector("time")).toHaveAttribute("datetime", localMidnight);
   expect(link.querySelector("time")).toHaveTextContent(/^1 февр?\.? 2031 г\.$/);
   expect(plans).toEqual([
     expect.objectContaining({
@@ -483,7 +483,7 @@ it("saves a plan without reserving funds, then opens the transfer link and waits
       amount: "50",
       currencyId,
       purpose,
-      eventAt: "2031-02-01T00:00:00.000Z",
+      eventAt: localMidnight,
       transfer: { senderWalletId: walletId, recipientWalletId: recipient },
     }),
   ]);

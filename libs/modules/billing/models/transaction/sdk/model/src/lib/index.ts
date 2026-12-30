@@ -71,7 +71,6 @@ export interface IModelPopulate extends IModel {
 export type ITransactionReceipt = Omit<
   IModel,
   | "eventAt"
-  | "eventDate"
   | "direction"
   | "workAmount"
   | "providerAmount"

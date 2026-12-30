@@ -42,7 +42,7 @@ export function WalletTransactionRow({
           {new Date(dateTime).toLocaleString(
             language,
             dateOnly
-              ? { dateStyle: "medium", timeZone: "UTC" }
+              ? { dateStyle: "medium" }
               : { dateStyle: "medium", timeStyle: "short" },
           )}
         </time>

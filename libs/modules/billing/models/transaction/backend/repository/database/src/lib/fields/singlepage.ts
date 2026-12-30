@@ -15,7 +15,6 @@ export const fields = {
   }),
   operationKey: pg.text("operation_key"),
   eventAt: pg.timestamp("event_at", { withTimezone: true, precision: 3 }),
-  eventDate: pg.date("event_date", { mode: "string" }),
   direction: pg.text("direction", { enum: ["income", "expense"] }),
   purpose: pg.text("purpose").notNull(),
   kind: pg

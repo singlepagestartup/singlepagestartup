@@ -254,7 +254,6 @@ export class Service extends CRUDService<IModel> {
         purpose: row.purpose,
         createdAt: row.createdAt.toISOString(),
         eventAt: (row.eventAt ?? row.createdAt).toISOString(),
-        eventDate: row.eventDate ?? row.createdAt.toISOString().slice(0, 10),
       };
     });
     return new TransactionStatement(records, edges, links, this);
@@ -263,8 +262,6 @@ export class Service extends CRUDService<IModel> {
   async insertEntry(terms: IEntryTerms, state: "planned" | "recorded") {
     const { currencyId, eventAt, direction, purpose, amount } = terms;
     const eventTime = new Date(eventAt);
-    // PostgreSQL normalizes timestamptz. Keep the day in the original offset for plan variances.
-    const eventDate = eventAt.slice(0, 10);
     const currencies = createCurrency(this.appAssembly);
     return this.repository.atomic(async () => {
       const currency = await currencies.readForPosting(currencyId);
@@ -275,7 +272,6 @@ export class Service extends CRUDService<IModel> {
         kind: "entry",
         state,
         eventAt: eventTime,
-        eventDate,
         direction,
         purpose,
         amount,
@@ -305,7 +301,6 @@ export class Service extends CRUDService<IModel> {
         amount,
         currencyId,
         eventAt: eventTime.toISOString(),
-        eventDate,
         direction,
         purpose,
         precision,

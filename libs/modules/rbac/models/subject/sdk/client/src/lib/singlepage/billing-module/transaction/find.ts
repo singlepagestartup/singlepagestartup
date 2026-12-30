@@ -12,12 +12,21 @@ export type IProps = IServerProps["IBillingModuleTransactionFindProps"] & {
   enabled?: boolean;
 };
 export function action(props: IProps) {
+  const params = {
+    ...props.params,
+    timeZone:
+      props.params?.timeZone ??
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
   return useWalletQuery(
     props,
     "/billing-module/transactions",
-    props.params,
+    params,
     ledgerTopics,
-    (signal) => api.billingModuleTransactionFind(authorized(props, signal)),
+    (signal) =>
+      api.billingModuleTransactionFind(
+        authorized({ ...props, params }, signal),
+      ),
   );
 }
 export type IResult = ReturnType<typeof action>;

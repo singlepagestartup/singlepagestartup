@@ -31,7 +31,6 @@ properties:
     nullable: true
   operationKey: { type: string, nullable: true }
   eventAt: { type: string, format: date-time, nullable: true }
-  eventDate: { type: string, format: date, nullable: true }
   direction: { type: string, enum: [income, expense], nullable: true }
   purpose: { type: string }
   kind:

@@ -198,7 +198,7 @@ export function WalletTransfer({
         const plan = {
           state: "planned" as const,
           direction: "expense" as const,
-          eventAt: date + "T00:00:00.000Z",
+          eventAt: new Date(date + "T00:00:00").toISOString(),
           transfer: { senderWalletId: wallet.id, recipientWalletId },
           currencyId,
           amount: new Decimal(value).toFixed(),

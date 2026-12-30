@@ -36,10 +36,14 @@ it("refreshes the statement at the public origin and clears it on denial", async
       return new Response(JSON.stringify({ message: "Denied" }), {
         status: 403,
       });
-    if (target.pathname === path && init?.method === "GET")
+    if (target.pathname === path && init?.method === "GET") {
+      expect(target.searchParams.get("timeZone")).toBe(
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      );
       return new Response(
         JSON.stringify({ data: { items: [], count, totals: [] } }),
       );
+    }
     if (target.pathname === path && init?.method === "POST") {
       expect(JSON.parse(String(init.body))).toMatchObject({
         state: "recorded",
@@ -77,4 +81,46 @@ it("refreshes the statement at the public origin and clears it on denial", async
     await expect(submit()).rejects.toMatchObject({ status: 403 });
   });
   await waitFor(() => expect(result.current.data).toBeUndefined());
+});
+
+it("keeps local delay calculations separate when the viewer changes time zones", async () => {
+  const id = crypto.randomUUID();
+  const planId = crypto.randomUUID();
+  const received: string[] = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const timeZone = new URL(String(input)).searchParams.get("timeZone")!;
+    received.push(timeZone);
+    const plan = {
+      id: planId,
+      state: "done",
+      eventAt: "2026-12-09T20:55:00.000Z",
+      delayDays: timeZone === "Europe/Moscow" ? 1 : 0,
+    };
+    return new Response(
+      JSON.stringify({ data: { items: [plan], count: 1, totals: [] } }),
+    );
+  });
+  const { result, rerender } = renderHook(
+    (timeZone: string) =>
+      api.billingModuleTransactionFind({ id, params: { timeZone } }),
+    {
+      initialProps: "UTC",
+      wrapper: ({ children }: PropsWithChildren) =>
+        createElement(QueryClientProvider, { client: queryClient }, children),
+    },
+  );
+  await waitFor(() =>
+    expect(result.current.data?.items[0]).toMatchObject({
+      id: planId,
+      delayDays: 0,
+    }),
+  );
+  rerender("Europe/Moscow");
+  await waitFor(() =>
+    expect(result.current.data?.items[0]).toMatchObject({
+      id: planId,
+      delayDays: 1,
+    }),
+  );
+  expect(received).toEqual(["UTC", "Europe/Moscow"]);
 });
