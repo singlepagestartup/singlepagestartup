@@ -1,6 +1,6 @@
 ---
 name: "core-30-implement"
-description: "Runs implementation phase against approved plan with progress handling."
+description: "Implement an approved plan or merge a reviewed PR into main and close its linked issues on request."
 ---
 
 # core-30-implement
@@ -10,7 +10,7 @@ Primary workflow skill. Canonical source: `.agents/workflows/engineering/core/30
 ## Required Behavior
 
 1. Read `.agents/workflows/engineering/core/30-implement.md` completely.
-2. Enforce the same GitHub Project status gate and transitions.
+2. For a request to merge a PR into `main`, follow [Post-Merge Cleanup](../../../.agents/workflows/engineering/core/30-implement.md#post-merge-cleanup) after repository preflight. For implementation, enforce the GitHub Project entry gate and transitions.
 3. Preserve all required comments/checkpoints described by the source command.
 4. Write/update artifacts in the exact same repository paths.
 5. Use `.claude/helpers/*.sh` for status operations.
@@ -30,7 +30,7 @@ as directed by the canonical workflow.
 
 ## Inputs
 
-- Accept the same inputs as `.agents/workflows/engineering/core/30-implement.md` (issue number and optional flags/paths).
+- Accept an issue number and optional flags or paths for implementation, or a request to merge a specific PR into `main`.
 
 ## Notes
 

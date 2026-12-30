@@ -104,7 +104,8 @@ The unified development workflow is defined in
 
 **After phases that require human review** (Research in Review, Plan in Review): manually advance the issue status in GitHub Project, then run `/core/next` again.
 
-**After PR merge**: manually move the issue to "Done" in GitHub Project.
+When the user asks to merge a PR into `main`, [merge it and finish the linked work](.agents/workflows/engineering/core/30-implement.md#post-merge-cleanup)
+in the same task. Review and status inquiries alone are read-only.
 
 For special-purpose tasks, see `.claude/commands/README.md` for the full command list.
 

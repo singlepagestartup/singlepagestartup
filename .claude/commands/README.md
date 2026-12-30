@@ -37,14 +37,15 @@ The main development workflow uses these unified commands with explicit phase ga
 **Linear Pipeline**:
 
 ```
-create → research → plan → implement → done
+create → research → plan → implement → code review → merge → done
 ```
 
 Each command has an explicit **status gate** — you can only proceed when the issue is in the correct GitHub Project status.
 
 After phases that require human review (Research in Review, Plan in Review): manually advance the issue status in GitHub Project, then run `/core/next` again.
 
-After PR merge: manually move the issue to "Done" in GitHub Project.
+When the user asks to merge a PR into `main`, [finish the linked work](../../.agents/workflows/engineering/core/30-implement.md#post-merge-cleanup)
+in the same task, including the Project transition to `Done`.
 
 ## Utility Commands
 
