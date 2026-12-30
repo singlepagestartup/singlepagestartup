@@ -78,6 +78,14 @@ const categoryControl =
   "cursor-pointer rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] py-2 text-[var(--workspace-brand-foreground)] transition-colors hover:border-[var(--workspace-brand-muted)] hover:bg-[var(--workspace-brand-background)] active:bg-[var(--workspace-brand-line)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--workspace-brand-focus)] motion-reduce:transition-none";
 const categoryButton = `${categoryControl} min-h-11 text-sm font-medium leading-[22px] aria-pressed:border-[var(--workspace-brand-primary)] aria-pressed:bg-[var(--workspace-brand-primary)] aria-pressed:text-[var(--workspace-brand-on-primary)] aria-pressed:hover:bg-[var(--workspace-brand-primary)] aria-pressed:active:bg-[var(--workspace-brand-primary)]`;
 
+// Only mirror the fragment in Storybook's own same-origin canvas. In an
+// external embed frameElement is null and the host page owns its address.
+function designManager() {
+  if (window.frameElement?.id !== "storybook-preview-iframe") return;
+  const path = new URLSearchParams(window.parent.location.search).get("path");
+  if (path?.startsWith("/story/workspace-design-")) return window.parent;
+}
+
 function DesignSectionGroup({
   section,
   templateProps,
@@ -106,10 +114,10 @@ function DesignSectionGroup({
   }, [selection, selectedId]);
 
   useEffect(() => {
-    const readHash = () => {
-      const selected = descendants.find(
-        (child) => child.id === window.location.hash.slice(1),
-      );
+    const manager = designManager();
+    const readHash = (source: Window) => {
+      const hash = source.location.hash;
+      const selected = descendants.find((child) => child.id === hash.slice(1));
       if (!selected) return;
       const leaf = selected.children
         ? flattenDesignSections(selected.children).find(
@@ -117,19 +125,30 @@ function DesignSectionGroup({
           )
         : selected;
       if (leaf) {
+        const target = source === window ? manager : window;
+        if (target && target.location.hash !== hash)
+          target.history.replaceState(target.history.state, "", hash);
         setSelection({ id: leaf.id, scroll: "always" });
         setShowAll(false);
       }
     };
-    readHash();
-    window.addEventListener("hashchange", readHash);
-    return () => window.removeEventListener("hashchange", readHash);
+    const readPreview = () => readHash(window);
+    const readManager = () => readHash(manager ?? window);
+    readManager();
+    window.addEventListener("hashchange", readPreview);
+    manager?.addEventListener("hashchange", readManager);
+    return () => {
+      window.removeEventListener("hashchange", readPreview);
+      manager?.removeEventListener("hashchange", readManager);
+    };
   }, [section]);
 
   const selectCategory = (id: string) => {
     setSelection({ id, scroll: "if-needed" });
     setShowAll(false);
-    window.history.replaceState(null, "", `#${id}`);
+    const manager = designManager();
+    window.history.replaceState(window.history.state, "", `#${id}`);
+    manager?.history.replaceState(manager.history.state, "", `#${id}`);
   };
 
   const navigationItems = (children: IDesignSectionView[]): ReactNode =>

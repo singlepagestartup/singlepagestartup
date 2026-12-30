@@ -109,6 +109,33 @@ async function expectDanger(control) {
   );
 }
 
+// A reviewer can share the active Design category from the full Storybook URL.
+async function exerciseDesignBookmarks() {
+  const url = new URL(
+    "?path=/story/workspace-design-default--document#blocks-conversion",
+    base,
+  );
+  await page.goto(url.href);
+  const frame = page.frameLocator("#storybook-preview-iframe");
+  const offers = frame.locator('[data-specimen="offer-comparison"]');
+  await offers.waitFor({ timeout: 30000 });
+  assert.equal(
+    await frame
+      .locator("#design-category-blocks-conversion")
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await frame.locator("#design-category-kit-work-pages").click();
+  assert.equal(new URL(page.url()).hash, "#kit-work-pages");
+  await page.reload();
+  await frame
+    .locator("#design-panel-kit-work-pages")
+    .getByText("15 шт.", { exact: true })
+    .waitFor({ timeout: 30000 });
+  await page.goto(url.href);
+  await offers.waitFor();
+}
+
 // Exercise the same Design projection inherited by a new project.
 async function exerciseDesign(width) {
   const url = new URL("iframe.html", base);
@@ -251,6 +278,37 @@ async function exerciseDesign(width) {
     ),
     0,
   );
+  const tab = page.locator("#design-category-blocks-conversion");
+  if (await tab.isVisible()) await tab.click();
+  else
+    await page
+      .locator("#content-blocks-category-select")
+      .selectOption("blocks-conversion");
+  assert.equal(new URL(page.url()).hash, "#blocks-conversion");
+  const formats = page.getByRole("group", { name: "Формат обучения" });
+  const first = formats.getByRole("radio", { name: "Самостоятельно" });
+  const second = formats.getByRole("radio", { name: "С наставником" });
+  assert.ok(await first.isChecked());
+  assert.deepEqual(await formats.locator("dt").allTextContents(), [
+    "Проверка заданий",
+    "Консультации",
+    "Проверка заданий",
+    "Консультации",
+  ]);
+  const positions = () =>
+    formats
+      .locator("dd")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().top + scrollY),
+      );
+  const before = await positions();
+  if (width >= 1000) assert.deepEqual(before.slice(0, 2), before.slice(2));
+  else assert.ok(before[1] < before[2]);
+  await formats.locator("li").last().click();
+  assert.ok(await second.isChecked());
+  await second.press("ArrowLeft");
+  assert.ok(await first.isChecked());
+  assert.deepEqual(await positions(), before);
   console.log("Verified Design interactions at " + width + "px");
 }
 
@@ -396,6 +454,7 @@ try {
   if (snapshots) await mkdir(snapshots, { recursive: true });
   for (const width of [390, 1500]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 940 });
+    if (width === 1500) await exerciseDesignBookmarks();
     await exerciseDesign(width);
     await exercise(width);
     for (const [key, [, ru, en]] of Object.entries(pages)) {

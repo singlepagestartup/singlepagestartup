@@ -1,11 +1,28 @@
 import { SurfacePatternGuidance } from "../../../utils/components/InterfaceGuidance";
 import { ConfirmationDialog } from "../interface-kit/Confirmation";
 import { StatusBadge } from "../interface-kit/DataDisplay";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { blockStyles } from "./styles";
 import { Button, Icon, kit } from "../interface-kit/primitives";
 
+const formats = [
+  {
+    title: "Самостоятельно",
+    review: "Сверка с образцом",
+    meetings: "Не входят",
+  },
+  {
+    title: "С наставником",
+    review: "Разбор с наставником",
+    meetings: "Личные встречи",
+  },
+];
+
+const label = "text-xs leading-4 text-[var(--workspace-brand-muted)]";
+const value = "mt-1 text-sm font-medium leading-[22px]";
+
 export default function Conversion() {
+  const group = useId();
   const [notice, setNotice] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   return (
@@ -18,115 +35,77 @@ export default function Conversion() {
         confirmLabel="Удалить проект"
         onConfirm={() => setNotice("В примере запрошено удаление проекта.")}
       />
-      <p className="max-w-prose text-sm leading-[22px] text-[var(--workspace-brand-muted)]">
-        Здесь можно попробовать действия на примерах. Данные проекта останутся
-        без изменений.
-      </p>
-      <p
-        role="status"
-        className="max-w-prose text-sm leading-[22px] text-[var(--workspace-brand-muted)]"
-      >
-        {notice}
-      </p>
       <article
         className={blockStyles.panel}
         data-specimen="offer-comparison"
-        data-composes="surfaces actions"
+        data-composes="surfaces fields"
       >
         <h3 className="text-lg leading-6 font-semibold">
           Сравнение предложений
         </h3>
-        <p className="mt-2 text-xs text-[var(--workspace-brand-muted)]">
-          Состав: поверхности · действия
-        </p>
-        <SurfacePatternGuidance title="Offer comparison" />
         <p className={blockStyles.description}>
-          Расположите условия в одном порядке, чтобы их было легко сравнить.
-          Выделите один вариант и выровняйте кнопки по нижнему краю.
+          В обоих форматах есть видеоуроки, примеры и задания.
         </p>
-        <div className="mt-6 grid gap-4 @2xl/block:grid-cols-2">
-          <div className="flex flex-col rounded-2xl bg-[var(--workspace-brand-primary)] p-6 text-[var(--workspace-brand-on-primary)]">
-            <p className="text-sm font-medium text-[var(--workspace-brand-muted-on-primary)]">
-              Обучение
-            </p>
-            <h4 className="mt-3 text-balance text-2xl font-semibold leading-7">
-              Самостоятельно
-            </h4>
-            <p className="mt-4 text-sm leading-[22px] text-[var(--workspace-brand-muted-on-primary)]">
-              Смотрите уроки и выполняйте задания в удобном темпе.
-            </p>
-            <p className="mt-6 text-lg font-semibold">Материалы курса</p>
-            <p className="mt-2 text-sm leading-[22px] text-[var(--workspace-brand-muted-on-primary)]">
-              Видеоуроки, примеры и упражнения для самопроверки.
-            </p>
-            <div className="mt-auto pt-6">
-              <Button
-                variant="primary"
-                className={blockStyles.onDark}
-                onClick={() =>
-                  setNotice("Выбрана программа для самостоятельного обучения.")
-                }
+        <fieldset className="mt-5 min-w-0">
+          <legend className="sr-only">Формат обучения</legend>
+          <ul className="grid gap-4 @lg/block:grid-cols-2">
+            {formats.map((format, index) => (
+              <li
+                key={format.title}
+                className="relative row-span-3 grid grid-rows-subgrid rounded-2xl border border-[var(--workspace-brand-line)] p-4 hover:bg-[var(--workspace-brand-background)] has-[:checked]:border-[var(--workspace-brand-primary)]/40 has-[:checked]:bg-[var(--workspace-brand-accent)]/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--workspace-brand-focus)] @2xl/block:p-6"
               >
-                Посмотреть программу
-                <Icon name="arrow-right" size={16} />
-              </Button>
-            </div>
-          </div>
-          <div className="flex flex-col rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-6">
-            <p className="text-sm font-medium text-[var(--workspace-brand-muted)]">
-              Обучение
-            </p>
-            <h4 className="mt-3 text-balance text-2xl font-semibold leading-7">
-              С сопровождением
-            </h4>
-            <p className="mt-4 text-sm leading-[22px] text-[var(--workspace-brand-muted)]">
-              Разбирайте задания с наставником и получайте советы по работе.
-            </p>
-            <p className="mt-6 text-lg font-semibold">
-              Материалы и консультации
-            </p>
-            <p className={blockStyles.description}>
-              Все материалы курса и личные встречи с наставником.
-            </p>
-            <div className="mt-auto pt-6">
-              <Button
-                variant="secondary"
-                onClick={() => setNotice("Выбрана программа с наставником.")}
-              >
-                Посмотреть программу
-                <Icon name="arrow-right" size={16} />
-              </Button>
-            </div>
-          </div>
-        </div>
+                <h4 className="text-base font-semibold leading-6 @lg/block:text-lg">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 after:absolute after:inset-0 after:rounded-2xl">
+                    {format.title}
+                    <input
+                      type="radio"
+                      name={group}
+                      defaultChecked={index === 0}
+                      aria-describedby={`${group}-terms-${index}`}
+                      className="size-5 shrink-0 cursor-pointer accent-[var(--workspace-brand-primary)] focus-visible:outline-none"
+                    />
+                  </label>
+                </h4>
+                <dl
+                  id={`${group}-terms-${index}`}
+                  className="row-span-2 grid grid-rows-subgrid"
+                >
+                  <div className="border-t border-[var(--workspace-brand-line)] pt-4">
+                    <dt className={label}>Проверка заданий</dt>
+                    <dd className={value}>{format.review}</dd>
+                  </div>
+                  <div>
+                    <dt className={label}>Консультации</dt>
+                    <dd className={value}>{format.meetings}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+        <SurfacePatternGuidance
+          title="Offer comparison"
+          heading="Как показать разницу"
+        />
         <details className="mt-6 border-t border-[var(--workspace-brand-line)] pt-2">
           <summary className={kit.summary}>
             Композиция и классы раскладки
           </summary>
           <dl className="mt-3 grid gap-3 text-xs leading-5">
             <div>
-              <dt className="font-semibold">Сетка сравнения</dt>
+              <dt className="font-semibold">Поверхности и выбор варианта</dt>
               <dd className="mt-1 break-words text-[var(--workspace-brand-muted)]">
-                mt-6 grid gap-4 @2xl/block:grid-cols-2
+                grid gap-4 @lg/block:grid-cols-2
                 <br />
-                Положение кнопок · mt-auto pt-6
+                Карточки · row-span-3 grid grid-rows-subgrid
               </dd>
             </div>
             <div>
-              <dt className="font-semibold">Выделенный путь</dt>
+              <dt className="font-semibold">Условия в одном порядке</dt>
               <dd className="mt-1 break-words text-[var(--workspace-brand-muted)]">
-                flex flex-col rounded-2xl bg-[var(--workspace-brand-primary)]
-                p-6 text-[var(--workspace-brand-on-primary)]
+                Подпись · {label}
                 <br />
-                Фокус кнопки · {blockStyles.onDark}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold">Обычный путь</dt>
-              <dd className="mt-1 break-words text-[var(--workspace-brand-muted)]">
-                flex flex-col rounded-2xl border
-                border-[var(--workspace-brand-line)]
-                bg-[var(--workspace-brand-background)] p-6
+                Значение · {value}
               </dd>
             </div>
           </dl>
@@ -146,6 +125,9 @@ export default function Conversion() {
         <p className={blockStyles.description}>
           Покажите название и статус проекта над действиями. Отделите удаление
           от остальных кнопок и запросите подтверждение.
+        </p>
+        <p role="status" className={blockStyles.description}>
+          {notice || "Действия в примере не влияют на данные проекта."}
         </p>
         <div className="@container/sheet mt-6 rounded-2xl bg-[var(--workspace-brand-background)] p-3 @xl/block:p-6">
           <div className="mx-auto w-full max-w-md rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5 @xl/block:p-6">
