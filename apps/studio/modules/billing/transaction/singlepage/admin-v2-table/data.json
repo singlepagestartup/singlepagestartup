@@ -35,6 +35,18 @@
         "nullable": true
       },
       {
+        "key": "eventAt",
+        "label": "Event At",
+        "kind": "timestamp",
+        "nullable": true
+      },
+      {
+        "key": "direction",
+        "label": "Direction",
+        "kind": "text",
+        "nullable": true
+      },
+      {
         "key": "purpose",
         "label": "Purpose",
         "kind": "text",
@@ -132,6 +144,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "operationType": null,
       "operationKey": null,
+      "eventAt": null,
+      "direction": null,
       "purpose": "Purpose example 1",
       "kind": "Kind example 1",
       "state": "State example 1",
@@ -153,6 +167,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "operationType": null,
       "operationKey": null,
+      "eventAt": null,
+      "direction": null,
       "purpose": "Purpose example 2",
       "kind": "Kind example 2",
       "state": "State example 2",
@@ -174,6 +190,8 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "operationType": null,
       "operationKey": null,
+      "eventAt": null,
+      "direction": null,
       "purpose": "Purpose example 3",
       "kind": "Kind example 3",
       "state": "State example 3",
