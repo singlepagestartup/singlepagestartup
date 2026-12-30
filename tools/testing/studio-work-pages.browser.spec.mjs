@@ -261,6 +261,32 @@ async function exerciseDesign(width) {
   await expectDanger(
     files.getByRole("button", { name: "Убрать пример вложения" }),
   );
+  const upload = files.locator('[data-specimen="file-upload"]');
+  await upload.locator('input[type="file"]').setInputFiles({
+    name: "План проекта.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("План проекта"),
+  });
+  const fileRow = upload.locator("[data-file-id]");
+  await fileRow.getByRole("button").first().hover();
+  assert.ok(
+    await fileRow.evaluate((element) => {
+      const [open, remove] = element.querySelectorAll("button");
+      const eye = open.querySelector(":scope > svg").getBoundingClientRect();
+      const area = open.getBoundingClientRect();
+      const close = remove.getBoundingClientRect();
+      return (
+        area.right - eye.right >= 12 &&
+        close.left - area.right >= 8 &&
+        close.width >= 44 &&
+        close.height >= 44 &&
+        Math.abs(eye.top + eye.height / 2 - (close.top + close.height / 2)) < 1
+      );
+    }),
+    `File actions should be inset, separated and aligned at ${width}px`,
+  );
+  await fileRow.getByRole("button").last().click();
+  assert.equal(await fileRow.count(), 0);
   const work = await category("work-pages");
   assert.equal(await work.locator("details").count(), 0);
   const empty = work.getByText("Здесь появятся ваши компании", { exact: true });

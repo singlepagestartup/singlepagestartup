@@ -184,6 +184,7 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
   const [projection, setProjection] = useState("singlepage");
   const [thumbnail, setThumbnail] = useState("");
   const kind = filePreviewKind(file);
+  const extension = file.name.match(/\.([a-z0-9]{1,8})$/i)?.[1].toUpperCase();
   useEffect(() => {
     if (kind !== "image" || !file.localFile) return;
     const url = URL.createObjectURL(file.localFile);
@@ -209,13 +210,13 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
           type="button"
           disabled={!file.localFile}
           aria-label={`Preview ${file.name}`}
-          className={`${layout === "card" ? "block w-full min-w-0 overflow-hidden rounded-xl text-left transition enabled:hover:bg-[var(--workspace-brand-background)]" : "flex min-h-0 min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left enabled:hover:bg-[var(--workspace-brand-background)] @[24rem]/file-row:min-h-16 @[24rem]/file-row:gap-3"} enabled:cursor-pointer ${kit.focus}`}
+          className={`${layout === "card" ? "block w-full min-w-0 overflow-hidden rounded-xl text-left transition enabled:hover:bg-[var(--workspace-brand-background)]" : "flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left enabled:hover:bg-[var(--workspace-brand-background)] @[24rem]/file-row:min-h-16 @[24rem]/file-row:gap-3 @[24rem]/file-row:px-4"} enabled:cursor-pointer ${kit.focus}`}
         >
           <span
             className={
               layout === "card"
                 ? "flex h-20 items-center justify-center overflow-hidden rounded-lg bg-[var(--workspace-brand-background)]"
-                : "flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--workspace-brand-background)] @[24rem]/file-row:size-9"
+                : "hidden size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--workspace-brand-background)] @[16rem]/file-row:flex @[24rem]/file-row:size-9"
             }
           >
             {thumbnail ? (
@@ -247,18 +248,18 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
               className={
                 layout === "card"
                   ? "block truncate px-3 py-2 text-xs font-medium"
-                  : "block truncate text-sm font-medium @[24rem]/file-row:line-clamp-2 @[24rem]/file-row:whitespace-normal @[24rem]/file-row:break-all"
+                  : "line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]"
               }
             >
               {file.name}
             </span>
             {layout === "row" && (
               <span
-                title={`${formatFileSize(file.size)} · ${file.type || "File type not supplied"} · local only`}
+                title={`${formatFileSize(file.size)} · ${file.type || "Тип не указан"} · Только на устройстве`}
                 className={`block truncate text-xs @[24rem]/file-row:mt-1 ${kit.muted}`}
               >
                 {formatFileSize(file.size)} ·{" "}
-                {file.type || "File type not supplied"} · local only
+                {extension || file.type || "Тип не указан"}
               </span>
             )}
           </span>

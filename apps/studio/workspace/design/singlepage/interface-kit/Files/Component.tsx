@@ -74,7 +74,7 @@ export default function Files() {
           "Слишком большой",
           "Удалено",
         ]}
-        usage="До выбора назовите типы и ограничения. Пример читает только метаданные, не загружает и не сохраняет содержимое."
+        usage="До выбора назовите типы и ограничения. Оставьте 12–16 пикселей между значком просмотра и краем подсветки. Кнопку удаления разместите на той же линии с отступом 8 пикселей. Файлы открываются только на устройстве."
         recipe="rounded-2xl border border-dashed border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-6 text-center"
       >
         <div
@@ -147,7 +147,7 @@ export default function Files() {
         ) : null}
         <p role="status" className={`mt-4 text-sm ${kit.muted}`}>
           {files.length
-            ? `${files.length} local ${files.length === 1 ? "файл выбран" : "файлов выбрано"}. Файлы ещё не загружены.`
+            ? `Выбрано файлов — ${files.length}. Файлы ещё не загружены.`
             : "Файлы не выбраны."}
         </p>
         {files.length ? (
