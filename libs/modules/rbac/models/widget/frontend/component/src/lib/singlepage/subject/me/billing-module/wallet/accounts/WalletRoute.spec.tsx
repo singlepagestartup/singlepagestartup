@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: personal and company account views.
+ * Given an account holder with an incoming or outgoing payment
+ * When they open the transaction from the account history
+ * Then the receipt identifies the same sender and recipient on both sides.
+ */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
@@ -28,6 +34,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       mockWalletAccounts(input),
     ecommerceModuleStoreFindByIdBillingModuleWalletFindByIdTransferOfferFind:
       () => ({ data: mockWalletAccounts()?.data?.offers }),
+    billingModuleTransactionFind: () => ({ data: { count: 0, items: [] } }),
     billingModuleWalletFind: () => mockWalletAccounts(),
     billingModuleWalletFindById: ({
       billingModuleWalletId,
@@ -302,6 +309,9 @@ it("shows the selected transaction with its signed amount and visible bank refer
           purpose: "Оплата макета",
           rate: "1",
           versionId: "terms-1",
+          senderWalletId: walletId,
+          recipientWalletId: "destination",
+          recipientStoreTitle: "Банк получателя",
           initiatorId: "initiator-1",
           offerId: "offer-1",
           totals: [
@@ -352,9 +362,71 @@ it("shows the selected transaction with its signed amount and visible bank refer
   expect(screen.queryByRole("heading", { name: "Транзакции" })).toBeNull();
   const details = screen.getByRole("table", { name: "Реквизиты операции" });
   expect(details).toBeVisible();
+  expect(
+    screen.getByRole("rowheader", { name: "Счёт отправителя" }).closest("tr"),
+  ).toHaveTextContent(walletId);
+  const destination = screen
+    .getByRole("rowheader", { name: "Счёт получателя" })
+    .closest("tr");
+  expect(destination).toHaveTextContent("destination");
+  expect(destination).toHaveTextContent("Банк получателя");
   expect(details).toHaveTextContent("initiator-1");
   expect(details).toHaveTextContent("offer-1");
   expect(details).toHaveTextContent("terms-1");
+});
+
+it("keeps the incoming sender distinct from the user who confirmed the transfer", async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+  mockWalletRead.mockReturnValue({
+    data: {
+      items: [
+        {
+          id: "incoming",
+          kind: "transfer",
+          status: "posted",
+          createdAt: "2026-12-29",
+          senderWalletId: "company-account",
+          recipientWalletId: wallet.id,
+          initiatorId: "operator",
+          movements: [{ walletId: wallet.id, currencyId: "usd", amount: "20" }],
+        },
+      ],
+    },
+  });
+  try {
+    render(
+      <WalletRoute
+        subjectId="customer"
+        widgetId="widget"
+        language="en"
+        walletId={wallet.id}
+        transactionId="incoming"
+      />,
+    );
+    expect(screen.getByText("+20 USD")).toBeVisible();
+    expect(
+      screen.getByRole("rowheader", { name: "Sender account" }).closest("tr"),
+    ).toHaveTextContent("company-account");
+    expect(
+      screen
+        .getByRole("rowheader", { name: "Recipient account" })
+        .closest("tr"),
+    ).toHaveTextContent(wallet.id);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy sender account ID" }),
+    );
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("company-account"),
+    );
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
 });
 
 it("keeps company navigation outside the personal account list", () => {

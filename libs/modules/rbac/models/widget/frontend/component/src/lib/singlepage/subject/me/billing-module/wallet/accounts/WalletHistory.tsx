@@ -4,10 +4,8 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
-  ChevronRight,
   Clock3,
 } from "lucide-react";
-import Link from "next/link";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -17,7 +15,7 @@ import {
   type IAccountWallet,
   type IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
-import { variant } from "./interface";
+import { WalletTransactionRow } from "./WalletTransactionRow";
 import { WalletTransaction } from "./WalletTransaction";
 
 interface IHistoryProps {
@@ -100,37 +98,20 @@ const HistoryRow = memo(function HistoryRow({
         ? ArrowUpRight
         : ArrowDownLeft;
   return (
-    <li>
-      <Link
-        href={walletHref({
-          language,
-          storeId,
-          walletId,
-          transactionId: receipt.id,
-        })}
-        prefetch={false}
-        data-module="billing"
-        data-model="transaction"
-        data-id={receipt.id}
-        data-variant={variant}
-        className="grid min-w-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_1rem] items-center gap-x-2 rounded-lg px-2 py-4 text-sm hover:bg-muted/50 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_1rem] sm:gap-x-5 sm:px-4"
-      >
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
-            <Icon aria-hidden className="size-4" />
-          </span>
-          <strong className="break-words font-medium">{label}</strong>
-        </span>
-        <time
-          className="row-start-2 text-xs text-muted-foreground sm:row-start-auto sm:text-sm"
-          dateTime={receipt.createdAt}
-        >
-          {new Date(receipt.createdAt).toLocaleString(language, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          })}
-        </time>
-        <span className="col-start-2 row-span-2 row-start-1 break-words text-right font-medium tabular-nums sm:col-start-3 sm:row-span-1">
+    <WalletTransactionRow
+      id={receipt.id}
+      href={walletHref({
+        language,
+        storeId,
+        walletId,
+        transactionId: receipt.id,
+      })}
+      icon={Icon}
+      label={label}
+      language={language}
+      dateTime={receipt.createdAt}
+      amount={
+        <>
           {hold && (
             <span className="block">
               {hold.advance && (ru ? "Аванс · " : "Advance · ")}
@@ -142,13 +123,9 @@ const HistoryRow = memo(function HistoryRow({
               {amount(m.amount)} {code(m.currencyId)}
             </span>
           ))}
-        </span>
-        <ChevronRight
-          aria-hidden
-          className="col-start-3 row-span-2 row-start-1 size-4 text-muted-foreground sm:col-start-4 sm:row-span-1"
-        />
-      </Link>
-    </li>
+        </>
+      }
+    />
   );
 });
 

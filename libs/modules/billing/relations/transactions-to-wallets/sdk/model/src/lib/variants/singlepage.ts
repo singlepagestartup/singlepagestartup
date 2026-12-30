@@ -3,6 +3,8 @@ export const variants = [
   "hidden",
   "recipient",
   "sender",
+  "plan-sender",
+  "plan-recipient",
   "provider",
   "payer",
   "advance-recipient",

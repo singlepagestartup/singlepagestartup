@@ -40,7 +40,11 @@ it("refreshes the statement at the public origin and clears it on denial", async
       return new Response(
         JSON.stringify({ data: { items: [], count, totals: [] } }),
       );
-    if (target.pathname === path + "/facts" && init?.method === "POST") {
+    if (target.pathname === path && init?.method === "POST") {
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        state: "recorded",
+        amount: "60",
+      });
       count++;
       return new Response(JSON.stringify({ data: { transactionId } }));
     }
@@ -51,10 +55,11 @@ it("refreshes the statement at the public origin and clears it on denial", async
       createElement(QueryClientProvider, { client: queryClient }, children),
   });
   const submit = () =>
-    api.billingModuleTransactionFactCreate({
+    api.billingModuleTransactionCreate({
       ...props,
       data: {
         currencyId,
+        state: "recorded",
         key: "statement",
         eventAt: "2026-12-12T09:30:00.000Z",
         amount: "60",

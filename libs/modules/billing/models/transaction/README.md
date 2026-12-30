@@ -8,6 +8,8 @@ An `entry` has a positive decimal amount, one denomination, a purpose and a dire
 
 A plan starts as `planned`. An allocation with `complete: false` keeps it open. With `complete: true`, the allocation closes the plan as `done`, even when the final amount differs. A user can also close a plan after at least one fulfilment or cancel its remainder. Both closed states have zero remaining. Copies start open with their own day. Cancellation preserves every recorded fact.
 
+For a planned account transfer, the statement includes the sender and recipient wallet IDs. The amount represents the intended credit. A plan neither reserves funds nor initiates payment on its due date. On confirmation, the personal wallet links the posted receipt to the plan. A smaller credit leaves the difference open unless the sender chooses to close the plan. A credit equal to the remaining balance closes it automatically. The statement counts that payment once. A plan-only query lists the earliest dates first.
+
 A `recorded` fact counts once across all allocations. A correction preserves the previous record and its split. The new record replaces it in totals. Supply an updated split when changing an amount distributed across several plans. Matching a statement to an unused posted movement of the same direction, currency and amount transfers the allocations to that movement. An earlier version shows its original amount and a zero contribution.
 
 `variance` subtracts the signed plan from the signed fulfilled amount. A 60 USD debit against a 100 USD expense gives +40 USD. `delayDays` compares the latest fulfilment day with the plan. Totals group by currency. Allocation across currencies is rejected.

@@ -6,11 +6,19 @@ Subjects represent visitors, registered accounts and actors, and connect identit
 
 ## Personal transactions
 
-The client and server Subject SDKs expose the same actions under `/api/rbac/subjects/:id/billing-module/transactions`. Each requires its own HTTP permission and the signed-in Subject's ID. The standard seed links one GET and eight separate POST Permissions to the `user` role. A project can grant these operations independently.
+The client and server Subject SDKs expose the same actions under `/api/rbac/subjects/:id/billing-module/transactions`. Each requires its own HTTP permission and the signed-in Subject's ID. The standard seed links one GET and seven POST Permissions to the `user` role. A project can grant these operations independently.
 
 `billingModuleTransactionFind` checks the GET Permission and the signed-in Subject. It includes plans and facts linked to that Subject by an active `entry` relation. A linked posted transfer or movement also requires participation through an accessible personal wallet. The result excludes unrelated payments. Use the wallet history to list movements on an account. Counts and currency totals use the same access checks as the rows, before pagination.
 
 Creating a plan or recording a fact adds an ownership link. It creates no role or per-record Permission. The link alone cannot authorize a GET. A reader still needs a separate POST Permission and the relevant relationships to change a plan or apply a payment. See [Management by relationship, reading by audience](../../../../../.agents/contracts/engineering/backend-code-style.md#management-by-relationship-reading-by-audience).
+
+Both kinds of personal entry use `billingModuleTransactionCreate` and the same POST Permission. Set `state` to `planned` for a plan or `recorded` for a statement entry. The dashboard only offers planning.
+
+To plan a transfer, include `transfer: { senderWalletId, recipientWalletId }` on an expense. The bank must support transfers between these accounts in the chosen currency. The amount is what the recipient should receive. The plan leaves the balance available. Query `billingModuleTransactionFind` with `params: { state: "planned", senderWalletId }` for the open plans on that account, earliest first.
+
+The personal wallet’s Transactions tab links each plan to the regular account transfer form. Its URL includes `planId`, `currencyId`, `recipientWalletId`, `amount` and `purpose`. These values can appear in browser history. The user requests a fresh quote and confirms it manually. When confirmation includes `planId`, the server checks fulfilment access, both accounts, currency and payment reference. The form sends the balance shown before editing as `expectedRemaining`. If that balance changed or the credit exceeds it, confirmation returns 409 without a debit.
+
+For a 20 USD plan, entering 15 USD leaves 5 USD on the same plan by default. The next transfer link opens with 5 USD. Selecting “Mark the plan as complete” sends `complete: true` and closes the plan at 15 USD. Paying the entire balance always closes the plan. Posting the transfer and applying its receipt to the plan succeed or roll back together. The receipt counts once.
 
 Use a fresh key for a distinct instruction, including two statement lines with identical amounts. Retry with the original key and fields. A changed request under the same key returns 409.
 
@@ -24,12 +32,17 @@ const data = {
   amount: "100",
   currencyId: usdId,
 };
-const { transactionId: planId } = await api.billingModuleTransactionPlanCreate({ id, options, data });
-const { transactionId: factId } = await api.billingModuleTransactionFactCreate({
+const { transactionId: planId } = await api.billingModuleTransactionCreate({
+  id,
+  options,
+  data: { ...data, state: "planned" },
+});
+const { transactionId: factId } = await api.billingModuleTransactionCreate({
   id,
   options,
   data: {
     ...data,
+    state: "recorded",
     key: "statement-line-18",
     amount: "60",
     eventAt: "2026-12-12T14:15:00+03:00",
@@ -73,6 +86,8 @@ Use the [Subject wallet SDK](../../relations/subjects-to-billing-module-wallets/
 For example, `GET …/history`, `POST …/transfers/quote` and `POST …/transfers/confirm` each need a separate Permission. The Subject verifies the session, current owner and settlement assignment. Confirmation checks the source again under lock. A lost session or denied request clears the active view and pending confirmation. Administrative CRUD and MCP retain the caller's own permissions.
 
 Store owners load currencies and servicing banks from GET `…/stores/:storeId/billing-module/wallet-options` and transfer terms from GET `…/wallets/:walletId/transfer-offers`. Neither request depends on personal wallet access.
+
+On a posted transfer, the sender and recipient see both `senderWalletId` and `recipientWalletId` in `GET …/history`. Their order stays the same on both receipts. Only the selected wallet’s movements and totals appear. A wallet that only participates in a fee, or has access only to the fee currency, receives no principal account IDs. If the accepted quote identifies the bank’s own settlement account as the destination, `recipientStoreTitle` gives the bank’s public name. A servicing assignment alone does not identify a recipient.
 
 For a transfer by wallet ID, check the destination with `GET …/transfer-recipients/:recipientWalletId?currencyId=…`. This read returns the common bank ID or `null`. It grants no access to the recipient’s balance or history. Request a quote from the source wallet, show its debit, fees and net credit, then confirm the chosen quote. Only confirmation posts the transaction.
 

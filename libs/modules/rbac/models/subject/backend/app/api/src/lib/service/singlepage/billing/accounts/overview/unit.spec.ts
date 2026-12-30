@@ -3,6 +3,8 @@
  * Given a shop with multiple currencies and a customer with personal and business accounts
  * When they open the overview and request a statement
  * Then each balance appears once and historical holds retain their amounts.
+ * Transfer accounts are visible to the principal parties, including on earlier receipts.
+ * A fee recipient sees only the commission in its assigned currency.
  */
 import type {
   IAccountWallet,
@@ -94,6 +96,8 @@ it("keeps historical hold amounts separate from transfers and scopes advances to
     ],
   });
   expect(buyer.items.find(({ id }) => id === transfer.id)).toMatchObject({
+    senderWalletId: "buyer",
+    recipientWalletId: "store",
     walletIds: ["buyer"],
     movements: [
       { walletId: "buyer", currencyId: "rub", amount: "-" + transfer.amount },
@@ -112,6 +116,107 @@ it("keeps historical hold amounts separate from transfers and scopes advances to
   expect(executor.items[0].reservationAmounts).toEqual([
     { walletId: "executor", currencyId: "usd", amount: "0.03", advance: true },
   ]);
+});
+
+it("identifies a bank settlement account only for participants in the principal transfer", async () => {
+  const payment = {
+    id: "payment",
+    createdAt: new Date(),
+    kind: "transfer",
+    state: "posted",
+    currencyId: "usd",
+    senderWalletId: "customer",
+    recipientWalletId: "settlement",
+    walletPosting: {
+      operationType: "transfer",
+      movements: [
+        {
+          fromWalletId: "customer",
+          toWalletId: "fees",
+          amount: "1",
+          currencyId: "rub",
+        },
+        {
+          fromWalletId: "customer",
+          toWalletId: "settlement",
+          amount: "20",
+          currencyId: "usd",
+        },
+      ],
+      charges: [],
+    },
+  };
+  const quote = {
+    storeId: "bank",
+    recipientAssignmentId: "original",
+    recipientWalletId: "settlement",
+  };
+  const overview = new AccountHistory({
+    module: {
+      subjectsToBillingModuleTransactions: {
+        forWalletHistory: async () => [],
+        initiators: async () => new Map(),
+      },
+    },
+    modules: {
+      billing: {
+        transaction: {
+          listWalletOperations: async () => ({ items: [payment] }),
+        },
+      },
+      ecommerce: {
+        ordersToBillingModuleTransactions: {
+          refundOrigins: async () => new Map(),
+        },
+        order: {
+          walletSettlement: { acceptedForReceipts: async () => new Map() },
+        },
+        storesToProducts: {
+          bank: {
+            acceptedForReceipts: async () => new Map([[payment.id, quote]]),
+          },
+        },
+        storesToBillingModuleWallets: {
+          find: async () => [
+            {
+              id: "original",
+              walletId: "settlement",
+              storeId: "bank",
+              variant: "bank-settlement",
+              endsAt: new Date(),
+            },
+          ],
+        },
+        store: { find: async () => [{ id: "bank", title: { ru: "Банк" } }] },
+      },
+    },
+  } as unknown as AccountServices);
+  const statement = async (wallet: string, currency?: string) => {
+    const { items } = await overview.history(
+      new Set([wallet]),
+      { limit: 1 },
+      currency ? new Set([currency]) : undefined,
+    );
+    return items[0];
+  };
+  expect(await statement("customer", "usd")).toMatchObject({
+    senderWalletId: "customer",
+    recipientWalletId: "settlement",
+    recipientStoreTitle: "Банк",
+  });
+  const collector = await statement("fees");
+  const limited = await statement("customer", "rub");
+  expect(collector.movements).toEqual([
+    { walletId: "fees", currencyId: "rub", amount: "1" },
+  ]);
+  expect(limited.movements).toEqual([
+    { walletId: "customer", currencyId: "rub", amount: "-1" },
+  ]);
+  for (const fee of [collector, limited]) {
+    expect(fee).not.toHaveProperty("senderWalletId");
+    expect(fee).not.toHaveProperty("recipientWalletId");
+    expect(fee).not.toHaveProperty("recipientStoreTitle");
+  }
 });
 
 it("lists each store wallet once with its assigned currencies, roles, and available balance", async () => {

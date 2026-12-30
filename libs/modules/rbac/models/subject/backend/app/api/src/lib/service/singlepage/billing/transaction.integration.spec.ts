@@ -55,7 +55,11 @@ it("serializes retries and competing claims without merging equal statement line
       amount: "0.01",
     };
     const create = (key: string) =>
-      subject.billingModuleTransactionFactCreate.execute(id, { ...terms, key });
+      subject.billingModuleTransactionCreate.execute(id, {
+        ...terms,
+        key,
+        state: "recorded",
+      });
     const [a, b] = await Promise.all([create("a"), create("a")]);
     expect(a).toEqual(b);
     await withConsistencyTransaction(db, async () => {
@@ -70,7 +74,8 @@ it("serializes retries and competing claims without merging equal statement line
     });
     const plans = await Promise.all(
       ["first", "second"].map((key) =>
-        subject.billingModuleTransactionPlanCreate.execute(id, {
+        subject.billingModuleTransactionCreate.execute(id, {
+          state: "planned",
           ...terms,
           key,
         }),

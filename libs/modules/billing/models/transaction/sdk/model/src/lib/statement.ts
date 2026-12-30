@@ -1,4 +1,5 @@
 export interface IEntryTerms {
+  transfer?: { senderWalletId: string; recipientWalletId: string };
   eventAt: string;
   direction: "income" | "expense";
   purpose: string;

@@ -42,8 +42,7 @@ import { Service as PublishOfferPrice } from "../startup/ecommerce-module/store/
 import { Service as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Service as Wallet } from "../startup/billing-module/wallet/find-by-id";
 import { Service as TransactionFind } from "../startup/billing-module/transaction/find";
-import { Service as TransactionPlanCreate } from "../startup/billing-module/transaction/plan/create";
-import { Service as TransactionFactCreate } from "../startup/billing-module/transaction/fact/create";
+import { Service as TransactionCreate } from "../startup/billing-module/transaction/create";
 import { Service as TransactionFindByIdPlanCopy } from "../startup/billing-module/transaction/plan/id/copy";
 import { Service as TransactionFindByIdPlanComplete } from "../startup/billing-module/transaction/plan/id/complete";
 import { Service as TransactionFindByIdPlanCancel } from "../startup/billing-module/transaction/plan/id/cancel";
@@ -1687,11 +1686,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   get billingModuleTransactionFind() {
     return new TransactionFind(this);
   }
-  get billingModuleTransactionPlanCreate() {
-    return new TransactionPlanCreate(this);
-  }
-  get billingModuleTransactionFactCreate() {
-    return new TransactionFactCreate(this);
+  get billingModuleTransactionCreate() {
+    return new TransactionCreate(this);
   }
   get billingModuleTransactionFindByIdPlanCopy() {
     return new TransactionFindByIdPlanCopy(this);

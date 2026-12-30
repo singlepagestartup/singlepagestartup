@@ -12,8 +12,12 @@ import { queryClient } from "@sps/rbac/models/subject/sdk/client";
 import { clientHost, route } from "@sps/rbac/models/subject/sdk/model";
 import { WalletHeading } from "./WalletHeader";
 import { WalletBalance } from "./WalletBalance";
+import { WalletPlans } from "./WalletPlans";
 import { WalletOperation } from "./WalletOperation";
 
+jest.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 jest.mock("server-only", () => ({}), { virtual: true });
 
 const id = crypto.randomUUID();
@@ -34,8 +38,17 @@ const proceed = () => screen.getByRole("button", { name: "Продолжить" 
 const change = (field: HTMLElement, value: string) =>
   fireEvent.change(field, { target: { value } });
 
+beforeAll(() => {
+  global.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   queryClient.clear();
   jest.restoreAllMocks();
 });
@@ -45,6 +58,7 @@ function openTransfer(
   withFee = false,
   expired = false,
   secondCurrency?: "with-offer" | "no-offer",
+  planning = false,
 ) {
   const account =
     route +
@@ -56,11 +70,31 @@ function openTransfer(
   const checks: string[] = [];
   const quotes: unknown[] = [];
   const confirmed: unknown[] = [];
+  const plans: unknown[] = [];
+  const planId = crypto.randomUUID();
   const json = (data: unknown) => new Response(JSON.stringify({ data }));
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const target = new URL(String(input));
     if (target.origin !== new URL(clientHost).origin)
       throw Error("Unexpected host");
+    if (target.pathname === route + "/" + id + "/billing-module/transactions") {
+      if (
+        init?.method === "GET" &&
+        target.searchParams.get("state") === "planned" &&
+        target.searchParams.get("senderWalletId") === walletId
+      )
+        return json({ items: plans, count: plans.length, totals: [] });
+      if (init?.method === "POST") {
+        const plan = JSON.parse(String(init.body));
+        plans.push({
+          ...plan,
+          id: planId,
+          eventDate: plan.eventAt.slice(0, 10),
+          remaining: plan.amount,
+        });
+        return json({ transactionId: planId });
+      }
+    }
     if (
       init?.method === "GET" &&
       target.pathname.startsWith(account + "/transfer-recipients/") &&
@@ -78,6 +112,7 @@ function openTransfer(
       const request = JSON.parse(String(init.body));
       quotes.push(request);
       const { currencyId, offerId } = request;
+      const credit = request.mode === "credit" ? request.quantity : "50";
       return json({
         id: quoteId,
         storeId: bankId,
@@ -86,8 +121,8 @@ function openTransfer(
         expiresAt: new Date(
           Date.now() + (expired ? -1000 : 30000),
         ).toISOString(),
-        debit: { currencyId, amount: withFee ? "51" : "50" },
-        credit: { currencyId, amount: "50" },
+        debit: { currencyId, amount: withFee ? "51" : credit },
+        credit: { currencyId, amount: credit },
         fees: withFee ? [{ amount: "1", currencyId, payer: "sender" }] : [],
       });
     }
@@ -101,9 +136,10 @@ function openTransfer(
     }
     throw Error("Unexpected request " + target.pathname);
   });
+  const View = planning ? WalletPlans : WalletOperation;
   render(
     <QueryClientProvider client={queryClient}>
-      <WalletOperation
+      <View
         language="ru"
         subjectId={id}
         kind="transfer"
@@ -184,7 +220,7 @@ function openTransfer(
       />
     </QueryClientProvider>,
   );
-  return { quotes, confirmed, checks };
+  return { quotes, confirmed, checks, plans, planId };
 }
 
 it("checks the recipient before requesting a quote and waits for explicit confirmation", async () => {
@@ -409,5 +445,159 @@ it.each([true, false])(
       if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor);
       else Reflect.deleteProperty(navigator, "clipboard");
     }
+  },
+);
+
+it("saves a plan without reserving funds, then opens the transfer link and waits for confirmation", async () => {
+  const { plans, quotes, confirmed, planId } = openTransfer(
+    false,
+    false,
+    false,
+    undefined,
+    true,
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Запланировать перевод" }),
+  );
+  change(screen.getByLabelText("Дата перевода"), "2031-02-01");
+  change(address(), recipient);
+  change(amount(), "150,00");
+  const purpose = "Аренда #1 & 2 + залог";
+  change(screen.getByLabelText("Назначение перевода"), purpose);
+  const save = screen.getByRole("button", { name: "Сохранить план" });
+  await waitFor(() => expect(save).toBeEnabled());
+  change(amount(), "50,00");
+  fireEvent.click(save);
+  const link = await screen.findByRole("link", { name: /Выполнить/ });
+  expect(link).toHaveAttribute("data-id", planId);
+  expect(link).toHaveAttribute("data-model", "transaction");
+  expect(link).toHaveTextContent(purpose);
+  expect(link).toHaveTextContent(recipient);
+  expect(link).toHaveTextContent("50 USD");
+  expect(link.querySelector("time")).toHaveAttribute("datetime", "2031-02-01");
+  expect(link.querySelector("time")).toHaveTextContent(/^1 февр?\.? 2031 г\.$/);
+  expect(plans).toEqual([
+    expect.objectContaining({
+      state: "planned",
+      direction: "expense",
+      amount: "50",
+      currencyId,
+      purpose,
+      eventAt: "2031-02-01T00:00:00.000Z",
+      transfer: { senderWalletId: walletId, recipientWalletId: recipient },
+    }),
+  ]);
+  expect(quotes).toEqual([]);
+  expect(confirmed).toEqual([]);
+  const url = new URL(link.getAttribute("href")!, window.location.origin);
+  expect(url.pathname).toBe(
+    "/ru/rbac/subjects/billing-module/wallets/" + walletId + "/transfer",
+  );
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    planId,
+    recipientWalletId: recipient,
+    currencyId,
+    amount: "50",
+    purpose,
+  });
+  cleanup();
+  jest.restoreAllMocks();
+  window.history.replaceState(null, "", url);
+  const payment = openTransfer();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(address()).toHaveValue(recipient);
+  expect(amount()).toHaveValue("50");
+  expect(screen.getByLabelText("Назначение перевода")).toHaveValue(purpose);
+  await waitFor(() => expect(proceed()).toBeEnabled());
+  expect(payment.quotes).toEqual([]);
+  fireEvent.click(proceed());
+  const confirm = await screen.findByRole("button", {
+    name: "Подтвердить перевод",
+  });
+  expect(payment.quotes).toEqual([
+    expect.objectContaining({
+      recipientWalletId: recipient,
+      purpose,
+      quantity: "50",
+      currencyId,
+    }),
+  ]);
+  expect(payment.confirmed).toEqual([]);
+  fireEvent.click(confirm);
+  await screen.findByRole("heading", { name: "Перевод выполнен" });
+  expect(payment.confirmed).toEqual([
+    {
+      planId,
+      quoteId,
+      operationKey: expect.any(String),
+      expectedRemaining: "50",
+      complete: true,
+    },
+  ]);
+});
+
+it("keeps an incomplete planned transfer link from becoming an ordinary payment", () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/transfer?planId=" + crypto.randomUUID() + "&amount=50",
+  );
+  const { quotes, confirmed } = openTransfer();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Ссылка на перевод неполная",
+  );
+  expect(screen.queryByRole("button", { name: "Продолжить" })).toBeNull();
+  expect(quotes).toEqual([]);
+  expect(confirmed).toEqual([]);
+});
+
+it.each([false, true])(
+  "edits 20 USD to 15 USD and confirms the chosen plan outcome (close: %s)",
+  async (close) => {
+    const planId = crypto.randomUUID();
+    const params = new URLSearchParams({
+      planId,
+      recipientWalletId: recipient,
+      amount: "20",
+      currencyId,
+      purpose: "Аренда",
+    });
+    window.history.replaceState(null, "", "/transfer?" + params);
+    const payment = openTransfer();
+    await waitFor(() => expect(proceed()).toBeEnabled());
+    expect(address()).toHaveAttribute("readonly");
+    expect(amount()).not.toHaveAttribute("readonly");
+    change(amount(), "20,01");
+    expect(proceed()).toBeDisabled();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    change(amount(), "15");
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Считать план выполненным полностью",
+    });
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByText(/В плане останется 5 USD/)).toBeVisible();
+    if (close) fireEvent.click(checkbox);
+    fireEvent.click(proceed());
+    const confirm = await screen.findByRole("button", {
+      name: "Подтвердить перевод",
+    });
+    expect(
+      screen.getByText(close ? "План будет закрыт" : "В плане останется 5 USD"),
+    ).toBeVisible();
+    expect(payment.quotes).toEqual([
+      expect.objectContaining({ quantity: "15", recipientWalletId: recipient }),
+    ]);
+    expect(payment.confirmed).toEqual([]);
+    fireEvent.click(confirm);
+    await screen.findByRole("heading", { name: "Перевод выполнен" });
+    expect(payment.confirmed).toEqual([
+      {
+        quoteId,
+        planId,
+        operationKey: expect.any(String),
+        expectedRemaining: "20",
+        complete: close,
+      },
+    ]);
   },
 );

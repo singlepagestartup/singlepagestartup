@@ -96,6 +96,34 @@ export class TransactionStatement {
     return plan;
   }
 
+  checkTransfer(
+    planId: string,
+    transfer: {
+      senderWalletId: string;
+      recipientWalletId: string;
+      currencyId: string;
+      targetCurrencyId: string;
+      credit: string;
+      purpose: string;
+    },
+    expectedRemaining?: string,
+  ) {
+    const plan = this.plan(this.openPlan(planId));
+    const remaining = new Money(plan.remaining);
+    if (expectedRemaining !== undefined && !remaining.eq(expectedRemaining))
+      throw new Error("Conflict error. The remaining plan amount has changed");
+    if (
+      plan.transfer?.senderWalletId !== transfer.senderWalletId ||
+      plan.transfer.recipientWalletId !== transfer.recipientWalletId ||
+      plan.currencyId !== transfer.currencyId ||
+      plan.currencyId !== transfer.targetCurrencyId ||
+      plan.purpose !== transfer.purpose ||
+      remaining.lt(transfer.credit)
+    )
+      throw new Error("Conflict error. The transfer does not match the plan");
+    return remaining.eq(transfer.credit);
+  }
+
   private compatible(a: IEntryTerms, b: IEntryTerms) {
     if (a.direction !== b.direction || a.currencyId !== b.currencyId)
       throw new Error("Validation error. Direction and currency must match");
@@ -139,13 +167,25 @@ export class TransactionStatement {
     return new Money(row.amount).minus(this.used.get(row.id) ?? 0);
   }
 
-  page(input: { limit?: number; offset?: number }): ITransactionPage {
+  page(input: {
+    limit?: number;
+    offset?: number;
+    senderWalletId?: string;
+    state?: "planned";
+  }): ITransactionPage {
     const totals = new Map<string, Decimal>();
     const items = [...this.records.values()]
+      .filter(
+        (row) =>
+          (!input.state || row.state === input.state) &&
+          (!input.senderWalletId ||
+            row.transfer?.senderWalletId === input.senderWalletId),
+      )
       .sort(
         (a, b) =>
-          b.eventDate.localeCompare(a.eventDate) ||
-          b.eventAt.localeCompare(a.eventAt) ||
+          (input.state === "planned" ? -1 : 1) *
+            (b.eventDate.localeCompare(a.eventDate) ||
+              b.eventAt.localeCompare(a.eventAt)) ||
           b.createdAt.localeCompare(a.createdAt) ||
           a.id.localeCompare(b.id),
       )

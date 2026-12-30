@@ -299,8 +299,7 @@ import { Handler as PublishOfferPrice } from "../startup/ecommerce-module/store/
 import { Handler as OfferPriceHistory } from "../startup/ecommerce-module/store/id/offer/id/price-history";
 import { Handler as Wallet } from "../startup/billing-module/wallet/find-by-id";
 import { Handler as TransactionFind } from "../startup/billing-module/transaction/find";
-import { Handler as TransactionPlanCreate } from "../startup/billing-module/transaction/plan/create";
-import { Handler as TransactionFactCreate } from "../startup/billing-module/transaction/fact/create";
+import { Handler as TransactionCreate } from "../startup/billing-module/transaction/create";
 import { Handler as TransactionFindByIdPlanCopy } from "../startup/billing-module/transaction/plan/id/copy";
 import { Handler as TransactionFindByIdPlanComplete } from "../startup/billing-module/transaction/plan/id/complete";
 import { Handler as TransactionFindByIdPlanCancel } from "../startup/billing-module/transaction/plan/id/cancel";
@@ -1015,20 +1014,11 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: "/:id/billing-module/transactions/plans",
+        path: "/:id/billing-module/transactions",
         middlewares: [signedInSubject],
         handler: (c: Context) =>
-          new TransactionPlanCreate(
-            this.service.billingModuleTransactionPlanCreate,
-          ).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/:id/billing-module/transactions/facts",
-        middlewares: [signedInSubject],
-        handler: (c: Context) =>
-          new TransactionFactCreate(
-            this.service.billingModuleTransactionFactCreate,
+          new TransactionCreate(
+            this.service.billingModuleTransactionCreate,
           ).execute(c),
       },
       {

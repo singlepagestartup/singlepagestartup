@@ -41,7 +41,7 @@ export class TransactionAccess {
 }
 
 export abstract class TransactionOperation extends TransactionAccess {
-  protected read(actorId: string, input: { limit?: number; offset?: number }) {
+  protected read(actorId: string, input: Parameters<Statement["page"]>[0]) {
     return withConsistencySnapshot(async () =>
       (await this.load(actorId)).statement.page(input),
     );

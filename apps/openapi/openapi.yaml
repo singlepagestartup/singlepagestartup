@@ -152,10 +152,6 @@ paths:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1stores~1{storeId}~1provider-connections"
   /rbac/subjects/{id}/billing-module/transactions:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1transactions"
-  /rbac/subjects/{id}/billing-module/transactions/plans:
-    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1transactions~1plans"
-  /rbac/subjects/{id}/billing-module/transactions/facts:
-    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1transactions~1facts"
   /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/copies:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1transactions~1plans~1{planId}~1copies"
   /rbac/subjects/{id}/billing-module/transactions/plans/{planId}/complete:
@@ -168,6 +164,10 @@ paths:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1transactions~1facts~1{factId}~1corrections"
   /rbac/subjects/{id}/billing-module/transactions/facts/{factId}/matches/{postedId}:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1transactions~1facts~1{factId}~1matches~1{postedId}"
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/transfers/quote:
+    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1wallets~1{walletId}~1transfers~1quote"
+  /rbac/subjects/{id}/billing-module/wallets/{walletId}/transfers/confirm:
+    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1billing-module~1wallets~1{walletId}~1transfers~1confirm"
   /rbac/subjects:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects"
   /rbac/subjects/count:

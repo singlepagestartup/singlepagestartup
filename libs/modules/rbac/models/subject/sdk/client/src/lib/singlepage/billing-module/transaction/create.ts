@@ -3,11 +3,11 @@ import {
   api,
   type IProps as IServerProps,
 } from "@sps/rbac/models/subject/sdk/server";
-import { authorized, mutate } from "../../../wallet-accounts";
-export type IProps = IServerProps["IBillingModuleTransactionFactCreateProps"];
+import { authorized, mutate } from "../../wallet-accounts";
+export type IProps = IServerProps["IBillingModuleTransactionCreateProps"];
 export function action(props: IProps) {
   return mutate(props.id, () =>
-    api.billingModuleTransactionFactCreate(authorized(props)),
+    api.billingModuleTransactionCreate(authorized(props)),
   );
 }
 export type IResult = ReturnType<typeof action>;

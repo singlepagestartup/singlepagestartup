@@ -3,7 +3,7 @@ issue_number: 610
 issue_title: "Billing. Поддержать плановые транзакции и учёт внешних фактов без движения средств"
 repository: singlepagestartup
 created_at: 2026-12-26T22:01:40Z
-last_updated: 2026-12-29T23:17:52Z
+last_updated: 2026-12-30T00:24:33Z
 status: complete
 current_phase: complete
 ---
@@ -53,9 +53,11 @@ current_phase: complete
 
 - По замечаниям к PR №623 исправлены имена операций, параметры SDK и время события. [Результаты повторной проверки](../../handoffs/singlepage/ISSUE-610-progress.md#исправления-по-ревью-pr-623) включают выдачу и отзыв независимых прав чтения и записи.
 
+- По решению владельца создание плана и внешнего факта требует одного права. В личном счёте пользователь планирует перевод и подтверждает его вручную. При частичной оплате остаток по умолчанию остаётся на том же плане. Галочка завершает план досрочно. [Проверка обоих вариантов и отзыва прав](../../handoffs/singlepage/ISSUE-610-progress.md#плановые-переводы-в-личном-счёте).
+
 ## Incident Log
 
-<!-- incident-count: 4 -->
+<!-- incident-count: 5 -->
 
 ### Incident 1 — История кошелька переехала из репозитория в сервис
 
@@ -96,5 +98,15 @@ current_phase: complete
 - **Fix**: Сервис Currency читает валюту с FOR SHARE. Изменение точности по-прежнему требует FOR UPDATE.
 - **Preventive Action**: В интеграционном тесте параллельный платёж запрашивает KEY SHARE NOWAIT до завершения записи факта. Тест воспроизвёл конфликт до исправления и прошёл после него.
 - **References**: `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/transaction.integration.spec.ts`.
+
+### Incident 5 — Ссылки OpenAPI после объединения создания транзакций
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Redocly не смог собрать описание операций с транзакциями из корневого файла OpenAPI.
+- **Root Cause**: После объединения создания плана и факта описание Subject уже использовало один POST, а корневой файл по-прежнему ссылался на два удалённых пути.
+- **Fix**: Удалены обе ссылки, добавлены пути расчёта и подтверждения перевода и описание ответа 409. Все десять операций собираются вместе.
+- **Preventive Action**: При проверке отдельных операций брать ссылки из корневого файла, чтобы заметить расхождения с описанием модели.
+- **References**: `apps/openapi/openapi.yaml`, `libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml`.
 
 ## Reusable Learnings

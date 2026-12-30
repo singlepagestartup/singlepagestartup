@@ -159,7 +159,8 @@ export class Service extends CRUDService<IModel> {
     const links = createLinks(this.appAssembly);
     const currencies = createCurrency(this.appAssembly);
     const denominations = createDenominations(this.appAssembly);
-    const [entries, edges] = await Promise.all([
+    const [transfers, entries, edges] = await Promise.all([
+      createParties(this.appAssembly).plannedTransfers(ownedIds),
       this.repository.entries(ownedIds),
       links.entryLinks(ownedIds),
     ]);
@@ -245,6 +246,7 @@ export class Service extends CRUDService<IModel> {
       return {
         id: row.id,
         state: row.state,
+        ...(transfers.has(row.id) && { transfer: transfers.get(row.id) }),
         amount: new Money(row.amount).toFixed(),
         currencyId: unit.currencyId,
         precision,
@@ -278,6 +280,20 @@ export class Service extends CRUDService<IModel> {
         purpose,
         amount,
       });
+      if (terms.transfer) {
+        const { senderWalletId, recipientWalletId } = terms.transfer;
+        if (
+          state !== "planned" ||
+          direction !== "expense" ||
+          senderWalletId === recipientWalletId
+        )
+          throw new Error("Validation error. Invalid planned transfer");
+        await createParties(this.appAssembly).attachPlan(
+          row.id,
+          senderWalletId,
+          recipientWalletId,
+        );
+      }
       await createDenominations(this.appAssembly).denominateEntry(
         row.id,
         currencyId,

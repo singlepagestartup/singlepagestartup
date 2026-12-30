@@ -26,6 +26,8 @@ it("keeps a personal confirmation distinct from a store transfer and excludes re
   );
   for (const extra of [
     { operation: "refund" },
+    { complete: true },
+    { expectedRemaining: "20" },
     { storeId },
     { kind: "exchange" },
     { payoutStoreId: storeId },

@@ -32,12 +32,33 @@ const part = { planId: id, amount, complete: z.boolean() };
 export const transactionFindSchema = z.strictObject({
   limit: z.number().int().min(1).max(100).optional(),
   offset: z.number().int().min(0).optional(),
+  senderWalletId: id.optional(),
+  state: z.literal("planned").optional(),
 });
-export const transactionPlanCreateSchema = z.strictObject(terms);
-export const transactionFactCreateSchema = z.strictObject({
-  ...terms,
-  allocations: z.array(z.strictObject(part)).max(100).optional(),
-});
+export const transactionCreateSchema = z.discriminatedUnion("state", [
+  z
+    .strictObject({
+      ...terms,
+      state: z.literal("planned"),
+      transfer: z
+        .strictObject({ senderWalletId: id, recipientWalletId: id })
+        .optional(),
+    })
+    .refine(
+      ({ transfer, direction, purpose }) =>
+        !transfer ||
+        (direction === "expense" &&
+          transfer.senderWalletId !== transfer.recipientWalletId &&
+          purpose.length <= 180 &&
+          purpose !== "payout"),
+      "Invalid planned transfer",
+    ),
+  z.strictObject({
+    ...terms,
+    state: z.literal("recorded"),
+    allocations: z.array(z.strictObject(part)).max(100).optional(),
+  }),
+]);
 export const transactionPlanCopySchema = z.strictObject({
   key,
   planId: id,
@@ -67,9 +88,7 @@ export const transactionFactMatchSchema = z.strictObject({
   postedId: id,
 });
 
-export type ITransactionFactCreateInput = z.input<
-  typeof transactionFactCreateSchema
->;
+export type ITransactionCreateInput = z.input<typeof transactionCreateSchema>;
 
 export type ITransactionFactCorrectInput = z.input<
   typeof transactionFactCorrectSchema
@@ -77,10 +96,6 @@ export type ITransactionFactCorrectInput = z.input<
 
 export type ITransactionFactMatchInput = z.input<
   typeof transactionFactMatchSchema
->;
-
-export type ITransactionPlanCreateInput = z.input<
-  typeof transactionPlanCreateSchema
 >;
 
 export type ITransactionPlanCancelInput = z.input<
