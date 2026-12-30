@@ -149,6 +149,7 @@ export interface ISpecimenProps extends ISpecimenBody {
   states: string[];
   usage: string;
   recipe: string;
+  controls?: ReactNode;
 }
 
 interface IInlineSpecimenProps extends ISpecimenBody {
@@ -252,7 +253,7 @@ const buttonBase = `${action} min-h-11 rounded-xl px-5 py-2 [&>svg]:size-4`;
 const quiet =
   "text-[var(--workspace-brand-muted)] enabled:hover:bg-[var(--workspace-brand-foreground)]/8 enabled:hover:text-[var(--workspace-brand-foreground)] enabled:active:bg-[var(--workspace-brand-foreground)]/15 focus-visible:bg-[var(--workspace-brand-foreground)]/8";
 const danger =
-  "enabled:hover:border-[var(--workspace-brand-danger)] enabled:hover:bg-[var(--workspace-brand-danger)] enabled:hover:text-white focus-visible:bg-[var(--workspace-brand-danger)] focus-visible:text-white focus-visible:outline-[var(--workspace-brand-danger)] enabled:active:brightness-90";
+  "enabled:hover:border-[var(--workspace-brand-danger)] enabled:hover:bg-[var(--workspace-brand-danger)] enabled:hover:text-white focus-visible:bg-[var(--workspace-brand-danger)] focus-visible:text-white enabled:active:brightness-90";
 const iconButton = `${action} size-11 shrink-0 rounded-xl p-0 [&>svg]:size-4`;
 const textAction =
   "rounded-sm underline-offset-4 enabled:hover:underline enabled:hover:text-[var(--workspace-brand-foreground)] enabled:active:decoration-2 focus-visible:underline";
@@ -267,14 +268,13 @@ export const kit = {
   dangerIcon: `${iconButton} text-[var(--workspace-brand-muted)] ${focus} ${danger}`,
   textAction,
   summary: `w-fit cursor-pointer rounded-sm text-sm font-medium text-[var(--workspace-brand-muted)] underline-offset-4 hover:text-[var(--workspace-brand-foreground)] hover:underline active:decoration-2 focus-visible:underline ${focus}`,
-  field:
-    "min-h-12 w-full min-w-0 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-4 py-2 text-base text-[var(--workspace-brand-foreground)] outline-none transition motion-reduce:transition-none placeholder:text-[var(--workspace-brand-muted)] focus-visible:border-[var(--workspace-brand-focus)] focus-visible:ring-[3px] focus-visible:ring-[var(--workspace-brand-focus)]/20 disabled:cursor-not-allowed disabled:bg-[var(--workspace-brand-background)] disabled:text-[var(--workspace-brand-muted)] disabled:opacity-60 [&[readonly]]:bg-[var(--workspace-brand-background)] aria-invalid:border-[var(--workspace-brand-danger)] aria-invalid:focus-visible:border-[var(--workspace-brand-danger)] aria-invalid:focus-visible:ring-[var(--workspace-brand-danger)]/20",
+  field: `min-h-12 w-full min-w-0 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-4 py-2 text-base text-[var(--workspace-brand-foreground)] transition-colors motion-reduce:transition-none placeholder:text-[var(--workspace-brand-muted)] disabled:cursor-not-allowed disabled:bg-[var(--workspace-brand-background)] disabled:text-[var(--workspace-brand-muted)] disabled:opacity-60 [&[readonly]]:bg-[var(--workspace-brand-background)] aria-invalid:border-[var(--workspace-brand-danger)] ${focus}`,
   radio:
-    "size-5 shrink-0 cursor-pointer appearance-none rounded-full border border-[var(--workspace-brand-muted)] bg-clip-content p-0.5 checked:border-2 checked:border-[var(--workspace-brand-focus)] checked:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed disabled:opacity-50 forced-colors:appearance-auto",
+    "size-5 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-[var(--workspace-brand-focus)] bg-[var(--workspace-brand-surface)] checked:border-4 checked:border-[var(--workspace-brand-accent)] checked:bg-[var(--workspace-brand-on-accent)] disabled:cursor-not-allowed disabled:opacity-45 forced-colors:appearance-auto",
   review:
     "bg-[var(--workspace-brand-review-surface)] text-[var(--workspace-brand-review)]",
   checkbox:
-    "peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-on-accent)] checked:border-transparent checked:bg-[var(--workspace-brand-accent)] indeterminate:border-transparent indeterminate:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed",
+    "peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md border-2 border-[var(--workspace-brand-focus)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-on-accent)] checked:border-transparent checked:bg-[var(--workspace-brand-accent)] indeterminate:border-transparent indeterminate:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed disabled:opacity-40 forced-colors:appearance-auto",
   card: "min-w-0 rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5",
   muted: "text-[var(--workspace-brand-muted)]",
   empty:
@@ -284,7 +284,7 @@ export const kit = {
 };
 
 export const picker = {
-  trigger: `${kit.field} flex h-12 items-center justify-between gap-3 rounded-lg text-left text-sm font-normal shadow-sm [&>span]:truncate`,
+  trigger: `${kit.field} flex h-12 cursor-pointer items-center justify-between gap-3 text-left text-sm font-normal enabled:hover:border-[var(--workspace-brand-muted)] [&>span]:truncate`,
   icon: "pointer-events-none size-4 text-[var(--workspace-brand-muted)]",
   content:
     "z-[60] max-h-[var(--radix-select-content-available-height)] w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] font-[family-name:var(--workspace-brand-font-body)] text-[var(--workspace-brand-foreground)] shadow-md",
@@ -574,6 +574,35 @@ export const Select = forwardRef<HTMLButtonElement, ISelectProps>(
   },
 );
 
+const badgeTones = {
+  neutral: `bg-[var(--workspace-brand-background)] ${kit.muted}`,
+  review: kit.review,
+  success:
+    "bg-[var(--workspace-brand-success-surface)] text-[var(--workspace-brand-success)]",
+  archived:
+    "bg-[var(--workspace-brand-line)]/60 text-[var(--workspace-brand-muted)]",
+};
+
+export function StatusPill({
+  tone,
+  children,
+}: {
+  tone: keyof typeof badgeTones;
+  children: string;
+}) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium leading-4 ${badgeTones[tone]}`}
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-current"
+      />
+      {children}
+    </span>
+  );
+}
+
 export function Specimen(props: ISpecimenProps | IInlineSpecimenProps) {
   const { id, title, description, guidance, children } = props;
   return (
@@ -596,6 +625,7 @@ export function Specimen(props: ISpecimenProps | IInlineSpecimenProps) {
           <summary className={kit.summary}>
             Состояния, применение и классы
           </summary>
+          {props.controls}
           <dl className="mt-4 grid gap-3">
             <div>
               <dt className="font-semibold">Состояния</dt>

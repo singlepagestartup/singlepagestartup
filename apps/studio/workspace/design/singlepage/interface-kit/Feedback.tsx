@@ -2,6 +2,42 @@ import { useEffect, useState } from "react";
 import { twMerge } from "tailwind-merge";
 import { Button, Icon, kit, Specimen } from "./primitives";
 
+function Notice({
+  success = false,
+  title,
+  description,
+  onDismiss,
+}: {
+  success?: boolean;
+  title: string;
+  description: string;
+  onDismiss?: () => void;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] p-4 text-sm">
+      <span
+        className={`grid size-6 shrink-0 place-items-center rounded-full ${success ? "bg-[var(--workspace-brand-success-surface)] text-[var(--workspace-brand-success)]" : `bg-[var(--workspace-brand-background)] ${kit.muted}`}`}
+      >
+        <Icon name={success ? "check-circle" : "question"} size={16} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold leading-6">{title}</p>
+        <p className={`mt-1 ${kit.muted}`}>{description}</p>
+      </div>
+      {onDismiss && (
+        <Button
+          variant="icon"
+          className="-mr-2 -mt-2"
+          aria-label="Скрыть сведения о файлах"
+          onClick={onDismiss}
+        >
+          <Icon name="x" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function Feedback() {
   const [alertVisible, setAlertVisible] = useState(true);
   const [toast, setToast] = useState<"saved" | "undone" | null>(null);
@@ -39,51 +75,28 @@ export default function Feedback() {
       <Specimen
         id="alerts"
         title="Сообщения"
-        description="Пояснение находится рядом с решением, к которому относится."
+        description="Вопрос обозначает подсказку, галочка подтверждает действие. Оба значка занимают одинаковое место рядом с заголовком."
         states={["Informational", "Готово", "Dismissed"]}
         usage="Если контекст нужен до действия, оставьте постоянное сообщение в странице. Не полагайтесь только на цвет."
-        recipe={`rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-4 text-sm ${kit.focus}`}
+        recipe={`rounded-xl border border-[var(--workspace-brand-line)] p-4 text-sm / size-6 rounded-full / Icon size={16}`}
       >
         <div className="grid gap-3">
           {alertVisible ? (
-            <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-4 text-sm">
-              <Icon
-                name="question"
-                className={`mt-0.5 ${kit.muted}`}
-                size={16}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">
-                  Файлы остаются на этом устройстве
-                </p>
-                <p className={`mt-1 ${kit.muted}`}>
-                  Пример компонента не отправляет файлы на сервер.
-                </p>
-              </div>
-              <Button
-                variant="icon"
-                aria-label="Скрыть сведения о файлах"
-                onClick={() => setAlertVisible(false)}
-              >
-                <Icon name="x" />
-              </Button>
-            </div>
+            <Notice
+              title="Файлы остаются на устройстве"
+              description="Их видите только вы. После перезагрузки список очистится."
+              onDismiss={() => setAlertVisible(false)}
+            />
           ) : (
             <Button variant="secondary" onClick={() => setAlertVisible(true)}>
               Показать сведения снова
             </Button>
           )}
-          <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-4 text-sm">
-            <span className="rounded-full bg-[var(--workspace-brand-accent)] p-1 text-[var(--workspace-brand-on-accent)]">
-              <Icon name="check" size={16} />
-            </span>
-            <div>
-              <p className="font-semibold">Можно проверять</p>
-              <p className={`mt-1 ${kit.muted}`}>
-                Сообщение об успехе называет завершённое действие.
-              </p>
-            </div>
-          </div>
+          <Notice
+            success
+            title="Черновик сохранён"
+            description="Можно закрыть редактор и вернуться к работе позже."
+          />
         </div>
       </Specimen>
 

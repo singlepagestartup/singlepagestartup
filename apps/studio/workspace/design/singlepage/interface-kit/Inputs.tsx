@@ -1,3 +1,5 @@
+import { Calendar } from "@sps/shared-ui-shadcn/calendar";
+import { ru } from "react-day-picker/locale/ru";
 import { SurfacePatternGuidance } from "../../../utils/components/InterfaceGuidance";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -432,7 +434,7 @@ function Choices() {
         "выключено",
         "включено",
       ]}
-      usage="Флажок использует Phosphor 14px внутри поля 20px. Вся подпись нажимается. Общий флажок показывает частичный выбор, переключатели сообщают checked и реагируют на Space."
+      usage="Флажок и радиокнопка занимают 20 × 20 пикселей. У выбранного варианта графитовая метка на лаймовом фоне, у пустого виден серый контур. Вся подпись нажимается. Общий флажок показывает частичный выбор, переключатели сообщают checked и реагируют на Space."
       recipe={`Checkbox: ${kit.checkbox} ${kit.focus}\nRadio: ${kit.radio} ${kit.focus}
 Дорожка переключателя: ${switchTrack}`}
     >
@@ -547,8 +549,9 @@ function Choices() {
         </fieldset>
       </div>
       <p className={`mt-5 text-xs ${kit.muted}`} role="status">
-        {Number(emailUpdates) + Number(weeklyDigest)} типов обновлений выбрано ·{" "}
-        {density} раскладка · уведомления {notifications ? "on" : "off"}
+        Выбрано обновлений — {Number(emailUpdates) + Number(weeklyDigest)} из 2
+        · {density === "comfortable" ? "Просторный вид" : "Компактный вид"} ·
+        Уведомления {notifications ? "включены" : "выключены"}
       </p>
     </Specimen>
   );
@@ -706,91 +709,175 @@ function Combobox() {
   );
 }
 
+const firstDate = new Date(2026, 0, 1);
+const lastDate = new Date(2030, 11, 31);
+const displayDate = new Intl.DateTimeFormat("ru-RU", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+const timeOptions = Array.from({ length: 96 }, (_, index) => {
+  const hour = String(Math.floor(index / 4)).padStart(2, "0");
+  const minute = String((index % 4) * 15).padStart(2, "0");
+  const value = `${hour}:${minute}`;
+  return { value, label: value };
+});
+const calendarNavigation = `inline-grid size-9 cursor-pointer place-items-center rounded-lg hover:bg-[var(--workspace-brand-background)] aria-disabled:cursor-default aria-disabled:opacity-40 ${kit.focus}`;
+
+function DateField({
+  id,
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  id?: string;
+  label: string;
+  value?: Date;
+  onChange?: (date: Date | undefined) => void;
+  hint?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          id={id}
+          disabled={!onChange}
+          aria-label={`${label}, ${value ? displayDate.format(value) : "выберите дату"}`}
+          aria-describedby={hint}
+          className={`${kit.field} flex items-center justify-between gap-2 text-sm tabular-nums enabled:cursor-pointer enabled:hover:border-[var(--workspace-brand-muted)]`}
+        >
+          {value ? displayDate.format(value) : "Выбрать"}
+          <Icon name="calendar-blank" size={16} className={kit.muted} />
+        </button>
+      </Popover.Trigger>
+      <Popover.Content
+        align="start"
+        sideOffset={8}
+        collisionPadding={12}
+        aria-label={label}
+        className="z-[60] max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw_-_1.5rem)] overflow-y-auto rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-3 text-[var(--workspace-brand-foreground)] shadow-lg outline-none"
+      >
+        <Calendar
+          mode="single"
+          locale={ru}
+          autoFocus
+          navLayout="around"
+          showOutsideDays={false}
+          defaultMonth={value ?? firstDate}
+          selected={value}
+          startMonth={firstDate}
+          endMonth={lastDate}
+          disabled={{ before: firstDate, after: lastDate }}
+          onSelect={(next) => {
+            onChange?.(next);
+            setOpen(false);
+          }}
+          classNames={{
+            caption_label: "font-semibold first-letter:uppercase",
+            button_previous: `${calendarNavigation} absolute start-0 top-0`,
+            button_next: `${calendarNavigation} absolute end-0 top-0`,
+            weekday: `h-8 text-center text-xs font-medium ${kit.muted}`,
+            day: "relative h-10 p-0 text-center text-sm focus-within:z-10",
+            day_button: `inline-grid size-9 cursor-pointer place-items-center rounded-full tabular-nums hover:bg-[var(--workspace-brand-background)] disabled:cursor-not-allowed disabled:opacity-40 ${kit.focus} focus-visible:-outline-offset-2`,
+            selected:
+              "[&>button]:bg-[var(--workspace-brand-accent)] [&>button]:font-semibold [&>button]:text-[var(--workspace-brand-on-accent)]",
+            today: "[&>button]:underline [&>button]:underline-offset-4",
+          }}
+        />
+        <div className="mt-2 flex justify-end border-t border-[var(--workspace-brand-line)] pt-2">
+          <Button
+            variant="plain"
+            disabled={!value}
+            onClick={() => {
+              onChange?.(undefined);
+              setOpen(false);
+            }}
+          >
+            Очистить дату
+          </Button>
+        </div>
+      </Popover.Content>
+    </Popover.Root>
+  );
+}
+
 function DateAndTime() {
   const id = useId();
-  const [date, setDate] = useState("2026-10-04");
+  const [date, setDate] = useState<Date | undefined>(new Date(2026, 9, 4));
   const [time, setTime] = useState("09:30");
-  const [dateTime, setDateTime] = useState("2026-10-04T09:30");
+  const [combined, setCombined] = useState<Date | undefined>(
+    new Date(2026, 9, 4),
+  );
+  const [combinedTime, setCombinedTime] = useState("09:30");
 
   return (
     <Specimen
       id="date-time"
       title="Дата и время"
-      description="Нативные поля даты и времени сохраняют привычный выбор браузера и редактирование с клавиатуры."
-      states={[
-        "filled",
-        "empty",
-        "focus",
-        "disabled",
-        "границы дат",
-        "шаг времени 15 минут",
-      ]}
-      usage="Это локальные значения примера. В реальном расписании укажите часовой пояс: datetime-local его не хранит."
-      recipe={kit.field}
+      description="Выберите день в календаре и время с шагом в 15 минут. Стрелки перемещают фокус по дням, Enter подтверждает выбор."
+      states={["Дата выбрана", "Пусто", "Фокус", "Недоступно", "Границы дат"]}
+      usage="Используйте календарь shadcn с русскими названиями месяцев и началом недели в понедельник. Показывайте границы рядом с полем. В расписании укажите часовой пояс."
+      recipe="Calendar · Popover · Select"
     >
-      <div className="grid gap-5 md:grid-cols-2">
-        <div>
-          <label htmlFor={`${id}-date`} className={kit.label}>
-            Плановая дата
-          </label>
-          <input
-            id={`${id}-date`}
-            type="date"
-            className={`mt-2 ${kit.field}`}
-            min="2026-01-01"
-            max="2030-12-31"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            aria-describedby={`${id}-date-help`}
-          />
-          <p id={`${id}-date-help`} className={`mt-2 text-xs ${kit.muted}`}>
-            Выберите дату между 2026 и 2030 годами.
-          </p>
-        </div>
-        <div>
-          <label htmlFor={`${id}-time`} className={kit.label}>
-            Время начала
-          </label>
-          <input
-            id={`${id}-time`}
-            type="time"
-            step={900}
-            className={`mt-2 ${kit.field}`}
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-          <p className={`mt-2 text-xs ${kit.muted}`}>Шаг 15 минут</p>
-        </div>
-        <div>
-          <label htmlFor={`${id}-combined`} className={kit.label}>
-            Дата и время
-          </label>
-          <input
-            id={`${id}-combined`}
-            type="datetime-local"
-            className={`mt-2 ${kit.field}`}
-            value={dateTime}
-            onChange={(event) => setDateTime(event.target.value)}
-          />
-        </div>
-        <div>
-          <label htmlFor={`${id}-disabled`} className={kit.label}>
-            Недоступная дата
-          </label>
-          <input
-            id={`${id}-disabled`}
-            type="date"
-            className={`mt-2 ${kit.field}`}
-            value="2026-10-04"
-            disabled
-            readOnly
-          />
+      <div className="@container/dates">
+        <div className="grid items-start gap-5 @[38rem]/dates:grid-cols-2">
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={`${id}-date`} className={kit.label}>
+              Плановая дата
+            </label>
+            <DateField
+              id={`${id}-date`}
+              label="Плановая дата"
+              value={date}
+              onChange={setDate}
+              hint={id}
+            />
+            <p id={id} className={`text-xs ${kit.muted}`}>
+              Доступны даты с 2026 по 2030 год.
+            </p>
+          </div>
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={`${id}-time`} className={kit.label}>
+              Время начала
+            </label>
+            <Select
+              id={`${id}-time`}
+              value={time}
+              onValueChange={setTime}
+              options={timeOptions}
+            />
+          </div>
+          <fieldset className="min-w-0">
+            <legend className={`mb-2 ${kit.label}`}>Дата и время</legend>
+            <div className="grid gap-2 @[16rem]/dates:grid-cols-[minmax(0,1fr)_7rem]">
+              <DateField
+                label="Дата встречи"
+                value={combined}
+                onChange={setCombined}
+              />
+              <Select
+                aria-label="Время встречи"
+                value={combinedTime}
+                onValueChange={setCombinedTime}
+                options={timeOptions}
+              />
+            </div>
+          </fieldset>
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={`${id}-disabled`} className={kit.label}>
+              Недоступная дата
+            </label>
+            <DateField
+              id={`${id}-disabled`}
+              label="Недоступная дата"
+              value={new Date(2026, 9, 4)}
+            />
+          </div>
         </div>
       </div>
-      <p className={`mt-5 text-sm ${kit.muted}`} role="status">
-        Выбрано: {date || "Нет даты"} · {time || "Нет времени"} ·{" "}
-        {dateTime ? dateTime.replace("T", " at ") : "Нет совмещённого значения"}
-      </p>
     </Specimen>
   );
 }

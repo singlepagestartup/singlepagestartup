@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { Button, Icon, kit, Specimen } from "../primitives";
-import { FileRow } from "./FileRow";
+import { FileList } from "./FileRow";
 import type { ILocalFile } from "./interface";
 
 export default function Files() {
@@ -74,7 +74,7 @@ export default function Files() {
           "Слишком большой",
           "Удалено",
         ]}
-        usage="До выбора назовите типы и ограничения. Оставьте 12–16 пикселей между значком просмотра и краем подсветки. Кнопку удаления разместите на той же линии с отступом 8 пикселей. Файлы открываются только на устройстве."
+        usage="До выбора назовите типы и ограничения. Объедините файлы в один список с разделителями. Подсветка занимает всю строку, кнопка удаления остаётся отдельной. Файлы открываются только на устройстве."
         recipe="rounded-2xl border border-dashed border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-6 text-center"
       >
         <div
@@ -151,11 +151,13 @@ export default function Files() {
             : "Файлы не выбраны."}
         </p>
         {files.length ? (
-          <ul className="mt-4 grid gap-3">
-            {files.map((file) => (
-              <FileRow key={file.id} file={file} onRemove={onRemove} />
-            ))}
-          </ul>
+          <div className="mt-4">
+            <FileList
+              label="Выбранные файлы"
+              files={files}
+              onRemove={onRemove}
+            />
+          </div>
         ) : null}
       </Specimen>
 

@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Button, Icon, kit, Surface } from "../primitives";
+import { Button, Icon, kit, StatusPill, Surface } from "../primitives";
 
 const articles = [
   {
@@ -163,9 +163,7 @@ export function PublicationCollection() {
                   >
                     {article.title}
                   </h4>
-                  <p
-                    className={`max-w-prose text-sm leading-[22px] ${kit.muted}`}
-                  >
+                  <p className="max-w-prose text-sm leading-[22px] text-[var(--workspace-brand-secondary-text)]">
                     {article.summary}
                   </p>
                 </div>
@@ -173,15 +171,11 @@ export function PublicationCollection() {
                   className={`flex flex-wrap items-center gap-2 text-xs ${kit.muted} ${list ? "@[34rem]/posts:flex-col @[34rem]/posts:items-end" : "mt-auto justify-between"}`}
                 >
                   <span>{article.category}</span>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full py-1 ${article.status === "review" ? `px-2 ${kit.review}` : ""}`}
+                  <StatusPill
+                    tone={article.status === "review" ? "review" : "neutral"}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`size-1.5 rounded-full bg-current ${article.status === "draft" ? "opacity-45" : "opacity-75"}`}
-                    />
                     {article.status === "draft" ? "Черновик" : "На проверке"}
-                  </span>
+                  </StatusPill>
                 </div>
               </li>
             ))}

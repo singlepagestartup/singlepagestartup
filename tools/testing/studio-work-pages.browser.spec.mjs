@@ -157,7 +157,7 @@ async function exerciseDesign(width) {
     await panel.waitFor();
     return panel;
   }
-  // The accent is bright on graphite and has a darker companion on white.
+  // A single outline provides keyboard contrast on both surfaces.
   const foundations = await category("foundations");
   const dark = foundations.locator('[data-specimen="dark-pair"] input');
   const expectBrandColor = async (control, property, token) => {
@@ -179,12 +179,35 @@ async function exerciseDesign(width) {
     );
   };
   await dark.click();
-  await expectBrandColor(dark, "borderColor", "accent");
-  const fields = (await category("inputs")).locator('[data-specimen="fields"]');
+  await expectBrandColor(dark, "outlineColor", "focus-inverse");
+  const inputs = await category("inputs");
+  const fields = inputs.locator('[data-specimen="fields"]');
   assert.equal(await fields.getByText("Видимость", { exact: true }).count(), 0);
   const invalid = fields.locator('input[aria-invalid="true"]').first();
   await invalid.click();
   await expectBrandColor(invalid, "borderColor", "danger");
+  const digest = inputs.getByRole("checkbox", {
+    name: "Еженедельная подборка",
+  });
+  await expectBrandColor(digest, "borderColor", "focus");
+  await digest.check();
+  await expectBrandColor(digest, "backgroundColor", "accent");
+
+  const dates = inputs.locator('[data-specimen="date-time"]');
+  const date = dates.getByRole("button", { name: /Плановая дата/ });
+  await date.click();
+  const calendar = page.getByRole("dialog", { name: "Плановая дата" });
+  await calendar.getByRole("grid").waitFor();
+  await expectFocus(
+    calendar.getByRole("button", { name: /4 октября/ }).first(),
+  );
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expectFocus(date);
+  assert.equal(await date.innerText(), "05.10.2026");
+  assert.ok(
+    await dates.getByRole("button", { name: /Недоступная дата/ }).isDisabled(),
+  );
   const navigation = await category("navigation");
   const path = navigation.getByRole("navigation", {
     name: "Пример пути страницы",
@@ -257,6 +280,62 @@ async function exerciseDesign(width) {
   assert.equal(await loading.getAttribute("aria-busy"), "true");
   assert.deepEqual(await buttonSize(), initialSize);
   await expectDanger(actions.getByRole("button", { name: "Сбросить заметки" }));
+  const data = await category("data");
+  const badges = data
+    .locator('[data-specimen="status"] div.flex.flex-wrap')
+    .first()
+    .locator(":scope > span");
+  assert.deepEqual(
+    await badges.evaluateAll((nodes) => nodes.map((node) => node.offsetHeight)),
+    [24, 24, 24, 24],
+  );
+
+  const feedback = await category("feedback");
+  const alertIcons = feedback.locator(
+    '[data-specimen="alerts"] [data-icon-name="question"], [data-specimen="alerts"] [data-icon-name="check-circle"]',
+  );
+  assert.deepEqual(
+    await alertIcons.evaluateAll((nodes) =>
+      nodes.map((node) => [
+        node.getBoundingClientRect().width,
+        node.parentElement.offsetWidth,
+      ]),
+    ),
+    [
+      [16, 24],
+      [16, 24],
+    ],
+  );
+
+  const overlays = await category("overlays");
+  for (const name of ["Изменить имя примера", "Открыть настройки примера"]) {
+    const trigger = overlays.getByRole("button", { name });
+    await trigger.click();
+    const modal = page.getByRole("dialog");
+    const title = modal.getByRole("heading");
+    assert.equal(
+      await title.evaluate(
+        (node) =>
+          node.nextElementSibling.getBoundingClientRect().top -
+          node.getBoundingClientRect().bottom,
+      ),
+      4,
+    );
+    if (name === "Изменить имя примера") {
+      const input = modal.getByRole("textbox");
+      await expectFocus(input);
+      assert.equal(
+        await input.evaluate(
+          (node) =>
+            node.getBoundingClientRect().top -
+            node.labels[0].getBoundingClientRect().bottom,
+        ),
+        8,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await expectFocus(trigger);
+  }
   const files = await category("files");
   await expectDanger(
     files.getByRole("button", { name: "Убрать пример вложения" }),
@@ -269,6 +348,14 @@ async function exerciseDesign(width) {
   });
   const fileRow = upload.locator("[data-file-id]");
   await fileRow.getByRole("button").first().hover();
+  await expectBrandColor(fileRow, "backgroundColor", "background");
+  assert.equal(
+    await fileRow
+      .getByRole("button")
+      .first()
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
   assert.ok(
     await fileRow.evaluate((element) => {
       const [open, remove] = element.querySelectorAll("button");
@@ -287,6 +374,41 @@ async function exerciseDesign(width) {
   );
   await fileRow.getByRole("button").last().click();
   assert.equal(await fileRow.count(), 0);
+  const image = await upload
+    .getByRole("button", { name: "Выбрать локальные файлы" })
+    .screenshot();
+  const chat = await category("conversation");
+  await chat.locator('input[type="file"]').setInputFiles({
+    name: "Вложение.png",
+    mimeType: "image/png",
+    buffer: image,
+  });
+  async function checkPhoto(name) {
+    const group = chat.getByRole("list", { name });
+    const thumbnail = group.locator("img");
+    await thumbnail.waitFor();
+    assert.ok(
+      await thumbnail.evaluate(async (el) => {
+        await el.decode();
+        return el.naturalWidth > 0;
+      }),
+    );
+    const preview = group.getByRole("button", { name: /Открыть файл/ });
+    await preview.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("img", { name: "Вложение.png" }).waitFor();
+    await page.keyboard.press("Escape");
+    await expectFocus(preview);
+  }
+  await checkPhoto("Файлы черновика");
+  await chat.getByRole("button", { name: "Отправить сообщение" }).click();
+  await chat.getByRole("button", { name: "Остановить ответ" }).click();
+  await checkPhoto("Вложения отправленного сообщения");
+  await chat.getByRole("button", { name: "Повторить ответ" }).click();
+  await chat
+    .getByText(/Откройте файл в сообщении, чтобы проверить его содержимое\./)
+    .waitFor();
+  assert.equal(await chat.locator("[data-file-id]").count(), 1);
   const work = await category("work-pages");
   assert.equal(await work.locator("details").count(), 0);
   const empty = work.getByText("Здесь появятся ваши компании", { exact: true });
@@ -302,12 +424,29 @@ async function exerciseDesign(width) {
   );
   await work.getByRole("button", { name: "Создать компанию" }).click();
   const company = work.getByRole("textbox", { name: "Название компании" });
-  await expectBrandColor(company, "borderColor", "focus");
+  const focusStyle = (node) => {
+    const { outline, outlineOffset, boxShadow } = getComputedStyle(node);
+    return [outline, outlineOffset, boxShadow];
+  };
+  await expectBrandColor(company, "outlineColor", "focus");
+  const outline = await company.evaluate(focusStyle);
+  assert.deepEqual(outline.slice(1), ["2px", "none"]);
+  await company.press("Tab");
+  const submit = work.locator("form button");
+  await expectFocus(submit);
+  await expectBrandColor(submit, "outlineColor", "focus");
+  assert.deepEqual(await submit.evaluate(focusStyle), outline);
   await company.press("Escape");
   const accounts = work.getByRole("group", { name: "Выберите счёт" });
   await accounts.getByRole("radio").first().press("ArrowDown");
   const selected = accounts.getByRole("radio", { checked: true });
-  await expectBrandColor(selected, "backgroundColor", "accent");
+  await expectBrandColor(selected, "backgroundColor", "on-accent");
+  await expectBrandColor(selected, "borderColor", "accent");
+  await expectBrandColor(
+    selected.locator(".."),
+    "backgroundColor",
+    "background",
+  );
   assert.equal(
     await selected.evaluate((el) => getComputedStyle(el).outlineStyle),
     "none",
@@ -325,6 +464,12 @@ async function exerciseDesign(width) {
   );
   const excerpt = posts.getByText(/мелким шамотом/);
   await excerpt.waitFor();
+  await expectBrandColor(excerpt, "color", "secondary-text");
+  await expectBrandColor(
+    posts.getByText("Черновик", { exact: true }),
+    "backgroundColor",
+    "background",
+  );
   assert.equal(await posts.locator("button, [aria-expanded]").count(), 0);
   const search = work.getByRole("searchbox", { name: "Поиск публикаций" });
   await search.fill("чашки");

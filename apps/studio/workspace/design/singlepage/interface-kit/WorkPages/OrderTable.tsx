@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon, kit, Surface } from "../primitives";
+import { Icon, kit, StatusPill, Surface } from "../primitives";
 
 const orders = [
   {
@@ -144,11 +144,11 @@ export function OrderTable() {
                 {order.date}
               </td>
               <td className="col-span-2 col-start-1 row-start-3">
-                <span
-                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${order.state === "Оплачен" ? "bg-[var(--workspace-brand-accent)]/20 text-[var(--workspace-brand-foreground)]/80" : `bg-[var(--workspace-brand-background)] ${kit.muted}`}`}
+                <StatusPill
+                  tone={order.state === "Оплачен" ? "success" : "neutral"}
                 >
                   {order.state}
-                </span>
+                </StatusPill>
               </td>
               <td
                 className={`col-start-2 row-start-2 text-end text-xs tabular-nums @[42rem]/orders:text-sm ${kit.muted}`}

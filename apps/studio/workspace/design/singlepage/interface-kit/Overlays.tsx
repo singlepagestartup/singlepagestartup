@@ -7,6 +7,34 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Command } from "cmdk";
 import { Button, Checkbox, Icon, kit, Specimen } from "./primitives";
 
+function DialogHeading({
+  title,
+  description,
+  closeLabel,
+}: {
+  title: string;
+  description: string;
+  closeLabel: string;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="grid min-w-0 gap-1">
+        <Dialog.Title className="text-xl font-semibold leading-7">
+          {title}
+        </Dialog.Title>
+        <Dialog.Description className={`text-sm leading-5 ${kit.muted}`}>
+          {description}
+        </Dialog.Description>
+      </div>
+      <Dialog.Close asChild>
+        <Button className="-mr-2 -mt-2" variant="icon" aria-label={closeLabel}>
+          <Icon name="x" />
+        </Button>
+      </Dialog.Close>
+    </div>
+  );
+}
+
 export default function Overlays() {
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -40,7 +68,7 @@ export default function Overlays() {
         title="Диалог"
         description="Одна правка с явным сохранением или отменой."
         states={["Закрыто", "Открыть", "Ошибка ввода", "Сохранено", "Отмена"]}
-        usage="Модальный диалог — для одной задачи. Фокус входит внутрь и возвращается к вызвавшему элементу; Escape отменяет."
+        usage="Модальный диалог — для одной задачи. Между заголовком и пояснением оставьте 4 пикселя, между подписью и полем — 8, между группами — 24. Escape отменяет правку и возвращает фокус."
         recipe={content}
       >
         <p className={`mb-4 text-sm ${kit.muted}`}>
@@ -66,21 +94,13 @@ export default function Overlays() {
                   nameInput.current?.focus();
                 }}
               >
-                <div className="flex items-start justify-between gap-4">
-                  <Dialog.Title className="text-2xl font-semibold">
-                    Изменить имя Workspace
-                  </Dialog.Title>
-                  <Dialog.Close asChild>
-                    <Button variant="icon" aria-label="Закрыть диалог имени">
-                      <Icon name="x" />
-                    </Button>
-                  </Dialog.Close>
-                </div>
-                <Dialog.Description className={`mt-2 text-sm ${kit.muted}`}>
-                  Меняется только имя в этом примере.
-                </Dialog.Description>
+                <DialogHeading
+                  title="Изменить имя Workspace"
+                  description="Новое имя видно только в этом примере."
+                  closeLabel="Закрыть диалог имени"
+                />
                 <form
-                  className="mt-6 grid gap-4"
+                  className="mt-6 grid gap-6"
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (draftName.trim()) {
@@ -89,35 +109,37 @@ export default function Overlays() {
                     }
                   }}
                 >
-                  <label className={kit.label} htmlFor={nameId}>
-                    Имя Workspace
-                  </label>
-                  <input
-                    ref={nameInput}
-                    id={nameId}
-                    className={kit.field}
-                    required
-                    maxLength={60}
-                    value={draftName}
-                    aria-invalid={invalidName}
-                    aria-describedby={invalidName ? nameErrorId : undefined}
-                    onChange={(event) => setDraftName(event.target.value)}
-                  />
-                  {invalidName ? (
-                    <p
-                      id={nameErrorId}
-                      role="alert"
-                      className="text-sm text-[var(--workspace-brand-danger)]"
-                    >
-                      Введите имя Workspace.
-                    </p>
-                  ) : null}
-                  <div className="mt-2 flex flex-wrap justify-end gap-3">
+                  <div className="grid gap-2">
+                    <label className={kit.label} htmlFor={nameId}>
+                      Имя Workspace
+                    </label>
+                    <input
+                      ref={nameInput}
+                      id={nameId}
+                      className={kit.field}
+                      required
+                      maxLength={60}
+                      value={draftName}
+                      aria-invalid={invalidName}
+                      aria-describedby={invalidName ? nameErrorId : undefined}
+                      onChange={(event) => setDraftName(event.target.value)}
+                    />
+                    {invalidName ? (
+                      <p
+                        id={nameErrorId}
+                        role="alert"
+                        className="text-sm text-[var(--workspace-brand-danger)]"
+                      >
+                        Введите имя Workspace.
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-3">
                     <Dialog.Close asChild>
                       <Button variant="secondary">Отмена</Button>
                     </Dialog.Close>
                     <Button type="submit" disabled={!draftName.trim()}>
-                      Сохранить локальное имя
+                      Сохранить
                     </Button>
                   </div>
                 </form>
@@ -175,11 +197,11 @@ export default function Overlays() {
                       }
                     }}
                   >
-                    <AlertDialog.Title className="text-2xl font-semibold">
+                    <AlertDialog.Title className="text-xl font-semibold leading-7">
                       Убрать этот черновик примера?
                     </AlertDialog.Title>
                     <AlertDialog.Description
-                      className={`mt-3 text-sm leading-relaxed ${kit.muted}`}
+                      className={`mt-1 text-sm leading-5 ${kit.muted}`}
                     >
                       «Первые заметки проекта» исчезнут из примера. Настоящий
                       файл не удаляется.
@@ -224,34 +246,25 @@ export default function Overlays() {
             <Dialog.Portal container={portal}>
               <Dialog.Overlay className={overlay} />
               <Dialog.Content className="fixed inset-y-0 right-0 z-[60] flex w-full max-w-md flex-col overflow-y-auto border-l border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-6 font-[family-name:var(--workspace-brand-font-body)] text-[var(--workspace-brand-foreground)] shadow-xl focus:outline-none">
-                <div className="flex items-center justify-between gap-4">
-                  <Dialog.Title className="text-2xl font-semibold">
-                    Настройки примера
-                  </Dialog.Title>
-                  <Dialog.Close asChild>
-                    <Button
-                      variant="icon"
-                      aria-label="Закрыть настройки примера"
-                    >
-                      <Icon name="x" />
-                    </Button>
-                  </Dialog.Close>
-                </div>
-                <Dialog.Description className={`mt-3 text-sm ${kit.muted}`}>
-                  Элементы меняют локальные настройки примера.
-                </Dialog.Description>
-                <label className="mt-8 flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-xl border border-[var(--workspace-brand-line)] p-4 text-sm">
-                  <span>Уведомления примера</span>
+                <DialogHeading
+                  title="Настройки примера"
+                  description="Изменения действуют до перезагрузки страницы."
+                  closeLabel="Закрыть настройки примера"
+                />
+                <label className="mt-6 flex min-h-11 cursor-pointer items-center justify-between gap-4 border-y border-[var(--workspace-brand-line)] py-4 text-sm">
+                  <span className="grid gap-1">
+                    <span className="font-medium">Уведомления</span>
+                    <span className={kit.muted}>
+                      Сообщать о новых ответах в проекте
+                    </span>
+                  </span>
                   <Checkbox
                     checked={notifications}
                     onChange={(event) => setNotifications(event.target.checked)}
                   />
                 </label>
-                <p role="status" className={`mt-4 text-sm ${kit.muted}`}>
-                  Уведомления {notifications ? "on" : "off"} в этом примере.
-                </p>
                 <Dialog.Close asChild>
-                  <Button className="mt-8 self-start">Готово</Button>
+                  <Button className="mt-6 self-end">Готово</Button>
                 </Dialog.Close>
               </Dialog.Content>
             </Dialog.Portal>
@@ -423,19 +436,11 @@ export default function Overlays() {
                   commandInput.current?.focus();
                 }}
               >
-                <div className="flex items-center justify-between gap-4">
-                  <Dialog.Title className="text-xl font-semibold">
-                    Найти команду
-                  </Dialog.Title>
-                  <Dialog.Close asChild>
-                    <Button variant="icon" aria-label="Закрыть поиск команд">
-                      <Icon name="x" />
-                    </Button>
-                  </Dialog.Close>
-                </div>
-                <Dialog.Description className={`mt-2 text-sm ${kit.muted}`}>
-                  Команды сообщают о выборе в локальном примере.
-                </Dialog.Description>
+                <DialogHeading
+                  title="Найти команду"
+                  description="Выберите действие для текущего примера."
+                  closeLabel="Закрыть поиск команд"
+                />
                 <Command className="mt-5" label="Команды примера">
                   <Command.Input
                     ref={commandInput}

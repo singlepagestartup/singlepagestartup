@@ -18,8 +18,11 @@
     --workspace-brand-danger: #b42338;
     --workspace-brand-danger-surface: #fff1f3;
     --workspace-brand-danger-line: #e9b4bd;
-    --workspace-brand-focus: #608621;
-    --workspace-brand-focus-inverse: var(--workspace-brand-accent);
+    --workspace-brand-focus: #76818a;
+    --workspace-brand-focus-inverse: #a4afb7;
+    --workspace-brand-secondary-text: #69747c;
+    --workspace-brand-success: #386016;
+    --workspace-brand-success-surface: #ebf7d8;
     --workspace-brand-review: #844608;
     --workspace-brand-review-surface: #fff4d6;
     --workspace-brand-foreground: #18232a;

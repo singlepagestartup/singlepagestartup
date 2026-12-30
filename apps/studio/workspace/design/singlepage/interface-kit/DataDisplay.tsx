@@ -16,6 +16,7 @@ import {
   Specimen,
   Surface,
   SquareImage,
+  StatusPill,
 } from "./primitives";
 import { PaginationControls } from "./Navigation";
 
@@ -110,20 +111,17 @@ const sampleMaterials: IMaterial[] = [
   },
 ];
 
+const statusTones = {
+  Draft: "neutral",
+  "In review": "review",
+  "In progress": "neutral",
+  Ready: "success",
+  Archived: "archived",
+} as const;
+
 export function StatusBadge({ status }: { status: MaterialStatus }) {
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${status === "Ready" ? "border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : status === "In review" ? kit.review : `border border-[var(--workspace-brand-line)] ${kit.muted}`}`}
-    >
-      {status === "Ready" ? (
-        <span className="grid size-5 place-items-center rounded-full bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)]">
-          <Icon name="check" className="h-3.5 w-3.5" />
-        </span>
-      ) : status === "In review" ? (
-        <Icon name="eye" size={14} />
-      ) : null}
-      {materialLabels[status] ?? status}
-    </span>
+    <StatusPill tone={statusTones[status]}>{materialLabels[status]}</StatusPill>
   );
 }
 
@@ -607,7 +605,7 @@ export function DataDisplaySpecimens() {
       <Specimen
         id="status"
         title="Статус и прогресс"
-        description="Черновик отмечен серым, проверка — янтарным, готовность — лаймовой галочкой. Подпись объясняет каждое состояние."
+        description="У всех статусов одна форма и высота. Подпись называет состояние, а цвет помогает быстро найти нужные записи."
         states={[
           "draft",
           "на проверке",
@@ -618,7 +616,7 @@ export function DataDisplaySpecimens() {
           "complete",
         ]}
         usage="Не полагайтесь только на цвет. Кнопка проверки продвигает локальный пример из пяти элементов. При неизвестном объёме остатка используйте неопределённую полосу."
-        recipe={`Статус · inline-flex rounded-full px-2.5 py-1 text-xs font-medium\nНа проверке · ${kit.review}\nГотово · size-5 rounded-full bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)]`}
+        recipe={`Статус · inline-flex rounded-full px-2.5 py-1 text-xs font-medium\nНа проверке · ${kit.review}\nТочка · size-1.5 rounded-full bg-current`}
       >
         <div className="flex flex-wrap gap-2">
           {(["Draft", "In review", "Ready", "Archived"] as const).map(

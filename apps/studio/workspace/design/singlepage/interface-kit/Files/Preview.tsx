@@ -20,15 +20,13 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
   useEffect(() => {
     if (kind !== "text" && kind !== "markdown") return;
     if (file.size > 2 * 1024 * 1024) {
-      setError(
-        "Text preview is limited to 2 MB. Download the file to read it.",
-      );
+      setError("Для просмотра текста больше 2 МБ скачайте файл.");
       return;
     }
     const reader = new FileReader();
     reader.onload = () => setText(String(reader.result ?? ""));
     reader.onerror = () =>
-      setError("Could not read this file. Download the original to open it.");
+      setError("Не удалось прочитать файл. Скачайте оригинал.");
     reader.readAsText(file);
     return () => {
       reader.onload = null;
@@ -49,7 +47,7 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
             <div className="flex shrink-0 items-center justify-end gap-2 border-b border-[var(--workspace-brand-line)] p-2">
               <Button
                 variant="icon"
-                aria-label="Zoom out"
+                aria-label="Уменьшить"
                 disabled={zoom <= 1}
                 onClick={() => setZoom((value) => Math.max(1, value - 0.5))}
               >
@@ -60,7 +58,7 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
               </span>
               <Button
                 variant="icon"
-                aria-label="Zoom in"
+                aria-label="Увеличить"
                 disabled={zoom >= 3}
                 onClick={() => setZoom((value) => Math.min(3, value + 0.5))}
               >
@@ -78,7 +76,7 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
                     className="h-full w-full object-contain"
                     onError={() =>
                       setError(
-                        "Could not display this image. Download the original to open it.",
+                        "Не удалось показать изображение. Скачайте оригинал.",
                       )
                     }
                   />
@@ -97,14 +95,14 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
                   aria-pressed={!source}
                   onClick={() => setSource(false)}
                 >
-                  Preview
+                  Просмотр
                 </Button>
                 <Button
                   variant={source ? "secondary" : "quiet"}
                   aria-pressed={source}
                   onClick={() => setSource(true)}
                 >
-                  Source
+                  Исходный текст
                 </Button>
               </div>
             )}
@@ -161,8 +159,8 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
           </>
         ) : (
           <p className="p-5 text-sm">
-            Preview is not available for this format. Download the file to open
-            it.
+            Для этого формата нет предпросмотра. Скачайте файл, чтобы открыть
+            его.
           </p>
         )}
       </div>
@@ -170,7 +168,7 @@ function PreviewContent({ file, kind }: IFilePreviewContentProps) {
         {url && (
           <a href={url} download={file.name} className={kit.secondary}>
             <Icon name="arrow-down" />
-            Download original
+            Скачать оригинал
           </a>
         )}
       </div>
@@ -209,14 +207,18 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
           ref={trigger}
           type="button"
           disabled={!file.localFile}
-          aria-label={`Preview ${file.name}`}
-          className={`${layout === "card" ? "block w-full min-w-0 overflow-hidden rounded-xl text-left transition enabled:hover:bg-[var(--workspace-brand-background)]" : "flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left enabled:hover:bg-[var(--workspace-brand-background)] @[24rem]/file-row:min-h-16 @[24rem]/file-row:gap-3 @[24rem]/file-row:px-4"} enabled:cursor-pointer ${kit.focus}`}
+          aria-label={`Открыть файл ${file.name}`}
+          className={
+            layout === "card"
+              ? `block w-full min-w-0 overflow-hidden rounded-xl text-left transition enabled:cursor-pointer enabled:hover:bg-[var(--workspace-brand-background)] ${kit.focus}`
+              : "flex min-h-16 min-w-0 flex-1 items-center gap-2 px-3 py-3 text-left outline-none enabled:cursor-pointer enabled:after:absolute enabled:after:inset-0 @max-[14rem]/file-row:gap-1.5 @max-[14rem]/file-row:px-2 @[24rem]/file-row:gap-3 @[24rem]/file-row:px-4"
+          }
         >
           <span
             className={
               layout === "card"
                 ? "flex h-20 items-center justify-center overflow-hidden rounded-lg bg-[var(--workspace-brand-background)]"
-                : "hidden size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--workspace-brand-background)] @[16rem]/file-row:flex @[24rem]/file-row:size-9"
+                : "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--workspace-brand-background)] @max-[14rem]/file-row:size-6 @[24rem]/file-row:size-10"
             }
           >
             {thumbnail ? (
@@ -224,7 +226,11 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
                 src={thumbnail}
                 alt=""
                 draggable={false}
-                className="h-full w-full object-contain"
+                className={
+                  layout === "card"
+                    ? "h-full w-full object-contain"
+                    : "h-full w-full object-cover"
+                }
               />
             ) : (
               <span className="flex flex-col items-center gap-1">
@@ -258,13 +264,19 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
                 title={`${formatFileSize(file.size)} · ${file.type || "Тип не указан"} · Только на устройстве`}
                 className={`block truncate text-xs @[24rem]/file-row:mt-1 ${kit.muted}`}
               >
-                {formatFileSize(file.size)} ·{" "}
-                {extension || file.type || "Тип не указан"}
+                {formatFileSize(file.size)}
+                <span className="@max-[12rem]/file-row:hidden">
+                  {" "}
+                  · {extension || file.type || "Тип не указан"}
+                </span>
               </span>
             )}
           </span>
           {file.localFile && layout === "row" && (
-            <Icon name="eye" className={`size-4 ${kit.muted}`} />
+            <Icon
+              name="eye"
+              className={`size-4 @max-[14rem]/file-row:hidden ${kit.muted}`}
+            />
           )}
         </button>
       </Dialog.Trigger>
@@ -283,11 +295,11 @@ export function FilePreview({ file, layout = "row" }: IFilePreviewProps) {
                 {file.name}
               </Dialog.Title>
               <Dialog.Description className={`mt-1 text-xs ${kit.muted}`}>
-                {formatFileSize(file.size)} · File preview · local only
+                {formatFileSize(file.size)} · Локальный просмотр
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <Button variant="icon" aria-label="Close file preview">
+              <Button variant="icon" aria-label="Закрыть просмотр">
                 <Icon name="x" />
               </Button>
             </Dialog.Close>

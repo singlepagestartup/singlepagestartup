@@ -21,7 +21,7 @@ export function AccountChoice() {
             {accounts.map(({ title, currency }, i) => (
               <label
                 key={currency}
-                className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 px-5 py-4 hover:bg-[var(--workspace-brand-background)] has-[:checked]:bg-[var(--workspace-brand-accent)]/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--workspace-brand-focus)]"
+                className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 px-5 py-4 hover:bg-[var(--workspace-brand-background)] has-[:checked]:bg-[var(--workspace-brand-background)] has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--workspace-brand-focus)]"
               >
                 <input
                   type="radio"
