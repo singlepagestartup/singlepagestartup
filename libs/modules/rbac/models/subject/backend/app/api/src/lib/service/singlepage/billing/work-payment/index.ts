@@ -128,11 +128,13 @@ export class WorkPayment {
   async setAgentPayoutWallet(
     storeId: string,
     agentId: string,
-    selectedId?: string,
+    selectedId: string | undefined,
+    authorize: () => Promise<void>,
   ) {
     return this.subject.repository.withWalletLocks(
       ["owner:" + agentId],
       async () => {
+        await authorize();
         const bank = await this.storeBank(storeId);
         if (!bank)
           throw new Error(

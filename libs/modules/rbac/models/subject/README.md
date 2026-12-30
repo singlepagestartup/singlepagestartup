@@ -157,6 +157,43 @@ and [assistant assignments](../../relations/subjects-to-social-module-profiles/R
 Test a guest, a buyer, two store owners and a former participant before
 enabling writes. Revalidate and repeat the same reads in a second session.
 
+### Store CRM permissions and rollback
+
+Use the signed-in Subject's ID in `/api/rbac/subjects/:id/ecommerce-module/stores/:storeId`.
+Grant each action by method and full path. Creating an employee uses
+`POST …/employees`. Selecting a payout account uses
+`PATCH …/employees/:subjectId/work-wallet`, where `:subjectId` is the agent's
+Subject ID. This operation grants no authority to debit the store. A manager
+can advance a task with `POST …/crm-module/tasks/:taskId/transitions`.
+Funnel edits require an owner. The service rechecks ownership under lock.
+
+The payout operation takes the agent's wallet lock and locks the owner and
+employee links. It rechecks both relationships before opening or selecting
+an account.
+To narrow this rule in Startup, override the payout service's `authorize`
+method, call `super.authorize` first and apply the additional restriction.
+A custom `WorkPayment.setAgentPayoutWallet` must run the authorization callback
+inside the wallet lock before any write.
+
+Follow these steps if the project restricted
+`POST /api/rbac/subjects/:id/crm-module/workspace/command`.
+
+1. Pause writes and save a consistent backup of the database, API and clients.
+   Export current Permissions, Roles and role links with the standard dump.
+2. Compare the old restrictions with all 17 replacement actions in the
+   [Subject API](sdk/model/src/lib/paths.yaml). Keep stricter local grants and
+   archived denials. Explicitly grant only the actions each role needs. A
+   replacement with no role links passes the global role check. The seed
+   cannot infer which actions a custom role should have.
+3. Keep the archived POST snapshot and load the reviewed Permissions and links
+   together. Verify the old route is inactive, including any local exact paths.
+   Repeat the seed and test two owners with different permissions before
+   reopening traffic. An owner who can hire but cannot change payouts should
+   get 403 on the PATCH and see the previous account on the next read.
+4. To roll back, stop writes and restore the matching database backup, API and
+   client versions. Verify the original grants and denials before reopening
+   traffic. Replaying older snapshots alone can leave newer records in place.
+
 ## Layering Boundary
 
 - RBAC subject is the orchestration layer for authenticated ecommerce cart/product flows.

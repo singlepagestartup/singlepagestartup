@@ -829,6 +829,10 @@ test. Set `SPS_HEADED=1` to watch Chromium.
   `npm run test:browser:consultant:live` sends two billable text questions through
   the test provider, checks the price and the follow-up answer, and keeps the
   conversation and settlement records.
+- `npm run test:browser:store-crm` checks [store access in two sessions](tools/testing/authentication/README.md#доступ-к-сотрудникам-и-воронкам).
+  Owners have separate hiring and payout permissions. The suite revokes
+  access while the API waits for a wallet or funnel lock, then checks what
+  each owner sees. It removes its temporary records.
 - `npm run test:browser:store-currency` checks how a merchant's RUB and EUR
   prices appear to a buyer on the product page. It covers a currency change
   in an open tab, a reload, a two-item total and removal of the buyer's
