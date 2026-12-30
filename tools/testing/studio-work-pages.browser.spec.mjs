@@ -1,0 +1,222 @@
+/**
+ * BDD Suite: личный кабинет в Studio.
+ * Войдя как Alex, пользователь открывает семь разделов и возвращается из
+ * деталей. Для операций используются только данные истории без запросов к API.
+ * Запускать с SPS_STUDIO_URL после сборки и запуска статического Storybook.
+ */
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+
+const { chromium } = createRequire(
+  process.env.SPS_PLAYWRIGHT_DIR + "/package.json",
+)("playwright");
+const base = new URL(process.env.SPS_STUDIO_URL || "http://127.0.0.1:6006");
+const snapshots = process.env.SPS_STUDIO_SCREENSHOTS;
+const pages = {
+  companies: [
+    "rbac-module-subject-me-crm-module-store-workspace",
+    "Компании",
+    "Companies",
+  ],
+  publications: [
+    "rbac-module-subject-me-blog-module-publication-workspace",
+    "Мои публикации",
+    "My publications",
+  ],
+  settings: [
+    "rbac-module-subject-me-settings",
+    "Настройки аккаунта",
+    "Account settings",
+  ],
+  topup: ["ecommerce-module-token-find", "Пополнить счёт", "Add funds"],
+  wallets: [
+    "rbac-module-subject-me-wallet-accounts",
+    "Личные счета",
+    "Personal accounts",
+  ],
+  chats: ["social-module-chat-list", "Чаты", "Chats"],
+  orders: ["rbac-module-subject-me-customer-orders", "Заказы", "Orders"],
+};
+const browser = await chromium.launch({
+  executablePath: process.env.SPS_CHROMIUM_EXECUTABLE,
+});
+const page = await browser.newPage({ locale: "ru-RU" });
+page.setDefaultTimeout(12000);
+const failures = [];
+page.on("pageerror", (error) => failures.push(error.message));
+await page.route("**/*", (route) => {
+  const request = route.request();
+  const url = new URL(request.url());
+  if (
+    url.origin === base.origin &&
+    !url.pathname.startsWith("/api/") &&
+    request.method() === "GET"
+  )
+    return route.continue();
+  failures.push(request.method() + " " + url.pathname);
+  return route.abort();
+});
+const main = page.locator("#storybook-root main");
+const role = (type, name) =>
+  main.getByRole(type, { name, exact: typeof name === "string" });
+const button = (name) => role("button", name);
+async function open(key, state = "default") {
+  const story = pages[key][0];
+  const url = new URL("iframe.html", base);
+  url.searchParams.set(
+    "id",
+    "modules-host-models-page-singlepage-" + story + "--" + state,
+  );
+  url.searchParams.set("viewMode", "story");
+  await page.goto(url.href);
+  await main.locator("h1").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+async function checkLayout() {
+  assert.equal(await main.count(), 1, page.url());
+  assert.equal(await main.locator("h1").count(), 1, page.url());
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+    0,
+    page.url(),
+  );
+}
+async function expectFocus(locator) {
+  await page.waitForFunction(
+    (element) => element === document.activeElement,
+    await locator.elementHandle(),
+  );
+}
+async function exercise(width) {
+  await open("companies", "empty");
+  await button("Создать компанию").press("Enter");
+  await role("textbox", "Название компании").press("Enter");
+  await main.getByRole("alert").waitFor();
+  await role("textbox", "Название компании").fill("Летняя мастерская");
+  await button("Создать компанию").click();
+  await role("heading", "Задачи магазина").waitFor();
+  await checkLayout();
+  await button("Компании").click();
+  await button(/Летняя мастерская/).press("Enter");
+  await button("Компании").click();
+  await expectFocus(button(/Летняя мастерская/));
+
+  await open("orders");
+  await role("link", /Заказ №a6df304c/).press("Enter");
+  await button("Скачать чек").waitFor();
+  await main.getByText("890 ₽").waitFor();
+  await button("Заказы").click();
+  await expectFocus(role("link", /Заказ №a6df304c/));
+
+  await open("chats");
+  const search = role("searchbox", "Поиск чатов");
+  await search.fill("нет такой беседы");
+  await button("Сбросить поиск").click();
+  await search.fill("Разраб");
+  await button(/Разработка/).press("Enter");
+  await role("heading", "Разработка").waitFor();
+  await checkLayout();
+  if (width < 768) {
+    await button("К списку чатов").click();
+    await expectFocus(button(/Разработка/));
+    assert.equal(await search.inputValue(), "Разраб");
+  } else assert(await search.isVisible());
+
+  await open("topup");
+  const amount = role("textbox", /^Сумма/);
+  await amount.fill("0");
+  assert(await button("Добавить в корзину").isDisabled());
+  await amount.fill("720,50");
+  assert.match(await main.innerText(), /720,50\s₽/);
+  await button("Добавить в корзину").click();
+  const cart = page.getByRole("dialog", { name: "Корзина" });
+  await cart.getByRole("button", { name: "Закрыть" }).click();
+  await page.locator('[data-ds-block="ecommerce.cart.button-default"]').click();
+  await cart.getByRole("button", { name: "Удалить" }).click();
+  await cart.waitFor({ state: "hidden" });
+  await main.getByText("Купить в один шаг", { exact: true }).click();
+  await role("combobox", "Счёт для зачисления").selectOption("4821");
+  assert.equal(
+    await role("combobox", "Счёт для зачисления").inputValue(),
+    "4821",
+  );
+  await button("Перейти к оплате").click();
+  await main.getByText(/В этом примере платёж не отправляется/).waitFor();
+  await button("Изменить данные").click();
+  assert.equal(await amount.inputValue(), "720,50");
+
+  await open("wallets");
+  await button(/4821/).press("Enter");
+  await button(/USD Доллар/).click();
+  await button("Обменять").waitFor();
+  await button("Все счета").click();
+  await expectFocus(button(/4821/));
+  await open("wallets", "no-bank");
+  assert(
+    (await button("Обменять").count()) === 0 ||
+      (await button("Обменять").isDisabled()),
+  );
+
+  await open("settings");
+  await role("textbox", "Имя").fill("Алекс");
+  await button("Сохранить профиль").click();
+  await main.getByText("Профиль сохранён.").waitFor();
+  await page.getByRole("button", { name: "Алекс, меню аккаунта" }).waitFor();
+  await button("Выйти").click();
+  await main.getByText("Войдите, чтобы открыть страницу.").waitFor();
+
+  await open("publications", "empty");
+  await button("Новая статья").click();
+  await role("textbox", "Заголовок").fill("Новый выпуск");
+  await button("Сохранить черновик").click();
+  await button("Мои публикации").click();
+  await button(/Новый выпуск.*Черновик/).click();
+  assert.equal(await role("textbox", "Заголовок").inputValue(), "Новый выпуск");
+  await button("Опубликовать").click();
+  await button("Мои публикации").click();
+  await button(/Новый выпуск.*Опубликована/).waitFor();
+}
+try {
+  if (snapshots) await mkdir(snapshots, { recursive: true });
+  for (const width of [390, 1500]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 940 });
+    await exercise(width);
+    for (const [key, [, ru, en]] of Object.entries(pages)) {
+      for (const state of ["default", "english", "loading", "error"]) {
+        await open(key, state);
+        await checkLayout();
+        const title = main.locator("h1");
+        assert.equal(await title.innerText(), state === "english" ? en : ru);
+        assert.equal(
+          await title.evaluate((node) => getComputedStyle(node).fontSize),
+          "30px",
+        );
+        if (state === "loading") await main.getByText("Загрузка…").waitFor();
+        else if (state === "error") {
+          await button("Повторить").press("Enter");
+          await main.getByRole("alert").waitFor({ state: "detached" });
+        } else if (snapshots)
+          await page.screenshot({
+            path: join(snapshots, key + "-" + state + "-" + width + ".png"),
+            fullPage: true,
+            animations: "disabled",
+          });
+      }
+    }
+    console.log("Verified seven work pages at " + width + "px");
+  }
+  assert.deepEqual(failures, []);
+} catch (error) {
+  console.error(
+    page.url(),
+    failures,
+    await main.innerText({ timeout: 1000 }).catch(() => ""),
+  );
+  throw error;
+} finally {
+  await browser.close();
+}

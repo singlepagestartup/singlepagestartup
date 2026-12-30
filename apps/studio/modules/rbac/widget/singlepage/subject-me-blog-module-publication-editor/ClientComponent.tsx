@@ -10,7 +10,6 @@ import {
   SearchMultiSelect,
   type ISearchSelectOption,
 } from "@sps/shared-ui-shadcn/select/SearchMultiSelect";
-import type { JSONContent } from "@tiptap/core";
 import {
   ArrowLeft,
   ChevronDown,
@@ -29,9 +28,14 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { RichField } from "./RichField";
-import { variant, type IComponentProps } from "./interface";
+import {
+  variant,
+  type IComponentProps,
+  type IText,
+  type ISection,
+} from "./interface";
 
-const products = [
+const defaultProducts = [
   { id: "design-practice", label: "Практика дизайна · Подписка" },
   { id: "editing-guide", label: "Руководство по редактуре · Разовая покупка" },
   { id: "studio-pass", label: "Абонемент студии · Подписка" },
@@ -55,19 +59,6 @@ const blockTypes = [
 type TKind = (typeof blockTypes)[number]["id"];
 type TLocale = "ru" | "en";
 type TAccess = (typeof choices)[number]["id"];
-
-interface IText {
-  title: string;
-  summary: string;
-  body: string | JSONContent;
-}
-
-interface ISection extends IText {
-  id: string;
-  kind: TKind;
-  items: string[];
-  removed?: boolean;
-}
 
 const blank = { title: "", summary: "", body: "" };
 const article = {
@@ -96,47 +87,100 @@ const initialSection: ISection = {
 const field =
   "block w-full min-w-0 resize-none border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/75 focus-visible:ring-0";
 
-export function Component({ empty }: IComponentProps) {
-  const [locale, setLocale] = useState<TLocale>("ru");
+export function Component({
+  empty,
+  language = "ru",
+  initial,
+  author,
+  photos,
+  products: additional = [],
+  onSave,
+  onBack,
+}: IComponentProps) {
+  const en = language === "en";
+  const products = [...defaultProducts, ...additional];
+  const accessNames = {
+    public: "Public article",
+    private: "Private continuation",
+    paid: "Paid continuation",
+  };
+  const [locale, setLocale] = useState<TLocale>(language);
   const [draft, setDraft] = useState<Record<TLocale, IText>>(
-    empty ? { ru: blank, en: blank } : article,
+    initial?.draft ?? (empty ? { ru: blank, en: blank } : article),
   );
   const [sections, setSections] = useState<ISection[]>(
-    empty ? [] : [initialSection],
+    initial?.sections ?? (empty || initial ? [] : [initialSection]),
   );
-  const [access, setAccess] = useState<TAccess>(empty ? "public" : "paid");
+  const [access, setAccess] = useState<TAccess>(
+    initial?.access ?? (empty ? "public" : "paid"),
+  );
   const [selected, setSelected] = useState<ISearchSelectOption[]>(
-    empty ? [] : products.slice(0, 2),
+    initial?.selected ?? (empty ? [] : products.slice(0, 2)),
   );
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [files, setFiles] = useState<{ id: string; name: string }[]>(
+    initial?.files ?? [],
+  );
   const [chooser, setChooser] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [saved, setSaved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const photoUrls = useRef(new Map<string, string>());
+  const [photoUrls] = useState(() => photos ?? new Map<string, string>());
   const choiceName = useId();
   const languageId = useId();
   const title = draft[locale].title;
+  const [error, setError] = useState("");
+  const [published, setPublished] = useState(initial?.published ?? !empty);
+  function save(publish: boolean) {
+    if (!title.trim()) {
+      setError(en ? "Enter an article title." : "Введите заголовок статьи.");
+      setSaved(false);
+      return;
+    }
+    if (access === "paid" && !selected.length) {
+      setError(
+        en
+          ? "Choose a product for paid access."
+          : "Выберите продукт для платного доступа.",
+      );
+      setSaved(false);
+      return;
+    }
+    const kept = sections.filter((section) => !section.removed);
+    setSections(kept);
+    setError("");
+    setPublished(publish);
+    onSave?.({
+      draft,
+      access,
+      published: publish,
+      sections: kept,
+      selected,
+      files,
+    });
+    setSaved(true);
+  }
 
   useEffect(() => {
-    const urls = photoUrls.current;
+    if (photos) return;
+    const urls = photoUrls;
     return () => {
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
-  }, []);
+  }, [photos, photoUrls]);
 
   function addPhoto(file: File) {
     const id = `draft:${crypto.randomUUID()}`;
-    photoUrls.current.set(id, URL.createObjectURL(file));
+    photoUrls.set(id, URL.createObjectURL(file));
     return id;
   }
 
   function resolvePhotoSrc(id: string) {
-    return photoUrls.current.get(id);
+    return photoUrls.get(id);
   }
 
   function patchDraft(patch: Partial<IText>) {
+    setError("");
     setSaved(false);
     setDraft((current) => ({
       ...current,
@@ -211,422 +255,487 @@ export function Component({ empty }: IComponentProps) {
     <div data-module="rbac" data-model="widget" data-variant={variant}>
       <WebsiteBuilderModuleWidget
         variant="content-ecommerce-default"
-        title={empty ? "Новая статья" : "Редактирование статьи"}
+        title={
+          empty
+            ? en
+              ? "New article"
+              : "Новая статья"
+            : en
+              ? "Edit article"
+              : "Редактирование статьи"
+        }
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border py-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="ghost" className="w-auto gap-2 px-2">
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              Мои публикации
-            </Button>
-            <span className="hidden border-s border-border ps-3 text-sm text-muted-foreground md:inline">
-              Мария Волкова
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor={languageId} className="sr-only">
-              Язык текста
-            </label>
-            <select
-              id={languageId}
-              value={locale}
-              onChange={(event) =>
-                setLocale(event.currentTarget.value === "en" ? "en" : "ru")
-              }
-              className="h-10 rounded-lg border border-border bg-background px-2 text-sm text-foreground"
-            >
-              <option value="ru">Русский</option>
-              <option value="en">English</option>
-            </select>
-            <Popover>
-              <PopoverTrigger asChild>
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                onClick={onBack}
+                variant="ghost"
+                className="min-h-11 w-auto gap-2 rounded-xl px-2"
+              >
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                {en ? "My publications" : "Мои публикации"}
+              </Button>
+              <span className="hidden border-s border-border ps-3 text-sm text-muted-foreground md:inline">
+                {author ?? "Мария Волкова"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor={languageId} className="sr-only">
+                {en ? "Article language" : "Язык текста"}
+              </label>
+              <select
+                id={languageId}
+                value={locale}
+                onChange={(event) =>
+                  setLocale(event.currentTarget.value === "en" ? "en" : "ru")
+                }
+                className="min-h-12 rounded-xl border border-input bg-card px-2 text-sm text-foreground"
+              >
+                <option value="ru">Русский</option>
+                <option value="en">English</option>
+              </select>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-label={en ? "Article access" : "Доступ к статье"}
+                    aria-describedby={choiceName + "-value"}
+                    className="min-h-11 w-60 max-w-full justify-between gap-2 rounded-xl"
+                  >
+                    <LockKeyhole className="size-4" aria-hidden="true" />
+                    <span id={choiceName + "-value"}>
+                      {en
+                        ? accessNames[access]
+                        : choices.find((choice) => choice.id === access)?.label}
+                    </span>
+                    <ChevronDown className="size-3" aria-hidden="true" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  aria-label={en ? "Article access" : "Доступ к статье"}
+                  sideOffset={8}
+                  collisionPadding={12}
+                  className="grid max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-1.5rem)] gap-4 overflow-y-auto overscroll-contain rounded-2xl"
+                >
+                  <fieldset className="grid gap-2 text-sm">
+                    <legend className="mb-2 font-semibold">
+                      {en ? "Article access" : "Доступ к статье"}
+                    </legend>
+                    {choices.map(({ id, label }) => (
+                      <label
+                        key={id}
+                        className="flex min-h-8 items-center gap-2"
+                      >
+                        <input
+                          type="radio"
+                          name={choiceName}
+                          checked={access === id}
+                          disabled={
+                            !empty &&
+                            initial?.access !== "public" &&
+                            id === "public"
+                          }
+                          onChange={() => {
+                            setAccess(id);
+                            setSaved(false);
+                          }}
+                        />
+                        {en ? accessNames[id] : label}
+                      </label>
+                    ))}
+                  </fieldset>
+                  {access === "paid" && (
+                    <SearchMultiSelect
+                      label={en ? "Select products" : "Выбрать продукты"}
+                      searchLabel={en ? "Search products" : "Поиск продуктов"}
+                      language={language}
+                      selected={selected}
+                      onChange={(next) => {
+                        setSelected(next);
+                        setSaved(false);
+                      }}
+                      usePage={({ offset, limit, search }) => {
+                        const matches = products.filter(({ label }) =>
+                          label
+                            .toLocaleLowerCase()
+                            .includes(search.toLocaleLowerCase()),
+                        );
+                        return {
+                          items: matches.slice(offset, offset + limit),
+                          total: matches.length,
+                          loading: false,
+                          error: false,
+                          retry: () => {},
+                        };
+                      }}
+                    />
+                  )}
+                </PopoverContent>
+              </Popover>
+              <Button
+                type="button"
+                variant="outline"
+                aria-pressed={preview}
+                className="w-auto gap-2"
+                onClick={() => setPreview(!preview)}
+              >
+                <Eye className="size-4" aria-hidden="true" />
+                {en
+                  ? preview
+                    ? "Edit"
+                    : "Preview"
+                  : preview
+                    ? "К редактированию"
+                    : "Предпросмотр"}
+              </Button>
+              {!published && (
                 <Button
                   type="button"
                   variant="outline"
-                  aria-label="Доступ к статье"
-                  aria-describedby={choiceName + "-value"}
-                  className="w-60 max-w-full justify-between gap-2"
+                  className="min-h-11 w-auto rounded-xl"
+                  onClick={() => save(false)}
                 >
-                  <LockKeyhole className="size-4" aria-hidden="true" />
-                  <span id={choiceName + "-value"}>
-                    {choices.find((choice) => choice.id === access)?.label}
-                  </span>
-                  <ChevronDown className="size-3" aria-hidden="true" />
+                  {en ? "Save draft" : "Сохранить черновик"}
                 </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                aria-label="Доступ к статье"
-                sideOffset={8}
-                collisionPadding={12}
-                className="grid max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-1.5rem)] gap-4 overflow-y-auto overscroll-contain rounded-2xl"
+              )}
+              <Button
+                type="button"
+                className="min-h-11 w-auto rounded-xl bg-primary px-5 text-primary-foreground"
+                onClick={() => save(true)}
               >
-                <fieldset className="grid gap-2 text-sm">
-                  <legend className="mb-2 font-semibold">
-                    Доступ к статье
-                  </legend>
-                  {choices.map(({ id, label }) => (
-                    <label key={id} className="flex min-h-8 items-center gap-2">
-                      <input
-                        type="radio"
-                        name={choiceName}
-                        checked={access === id}
-                        disabled={!empty && id === "public"}
-                        onChange={() => {
-                          setAccess(id);
-                          setSaved(false);
-                        }}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </fieldset>
-                {access === "paid" && (
-                  <SearchMultiSelect
-                    label="Выбрать продукты"
-                    searchLabel="Поиск продуктов"
-                    language="ru"
-                    selected={selected}
-                    onChange={(next) => {
-                      setSelected(next);
-                      setSaved(false);
-                    }}
-                    usePage={({ offset, limit, search }) => {
-                      const matches = products.filter(({ label }) =>
-                        label
-                          .toLocaleLowerCase()
-                          .includes(search.toLocaleLowerCase()),
-                      );
-                      return {
-                        items: matches.slice(offset, offset + limit),
-                        total: matches.length,
-                        loading: false,
-                        error: false,
-                        retry: () => {},
-                      };
-                    }}
+                {published
+                  ? en
+                    ? "Save"
+                    : "Сохранить"
+                  : en
+                    ? "Publish"
+                    : "Опубликовать"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="mx-auto min-w-0 max-w-[46rem] px-1 pb-20 pt-10 sm:px-8 sm:pt-14">
+            {error && (
+              <p role="alert" className="mb-4 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            {saved && (
+              <p role="status" className="mb-4 text-sm text-muted-foreground">
+                {published
+                  ? en
+                    ? "Article published."
+                    : "Статья опубликована."
+                  : en
+                    ? "Draft saved."
+                    : "Черновик сохранён."}
+              </p>
+            )}
+            {preview ? (
+              <article>
+                <h2 className="[overflow-wrap:anywhere] text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+                  {title || "Заголовок статьи"}
+                </h2>
+                <p className="mt-4 text-xl text-muted-foreground">
+                  {draft[locale].summary}
+                </p>
+                {draft[locale].body && (
+                  <RichField
+                    key={locale}
+                    label="Текст статьи"
+                    value={draft[locale].body}
+                    resolvePhotoSrc={resolvePhotoSrc}
                   />
                 )}
-              </PopoverContent>
-            </Popover>
-            <Button
-              type="button"
-              variant="outline"
-              aria-pressed={preview}
-              className="w-auto gap-2"
-              onClick={() => setPreview(!preview)}
-            >
-              <Eye className="size-4" aria-hidden="true" />
-              {preview ? "К редактированию" : "Предпросмотр"}
-            </Button>
-            <Button
-              type="button"
-              className="w-auto"
-              onClick={() => setSaved(true)}
-            >
-              {empty ? "Опубликовать" : "Сохранить"}
-            </Button>
-          </div>
-        </div>
-
-        <div className="mx-auto min-w-0 max-w-[46rem] px-1 pb-20 pt-10 sm:px-8 sm:pt-14">
-          {saved && (
-            <p role="status" className="mb-4 text-sm text-muted-foreground">
-              Изменения сохранены.
-            </p>
-          )}
-          {preview ? (
-            <article>
-              <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
-                {title || "Заголовок статьи"}
-              </h1>
-              <p className="mt-4 text-xl text-muted-foreground">
-                {draft[locale].summary}
-              </p>
-              {draft[locale].body && (
+              </article>
+            ) : (
+              <section aria-label="Открытая часть" className="space-y-5">
+                <textarea
+                  aria-label={en ? "Title" : "Заголовок"}
+                  placeholder={en ? "Article title" : "Заголовок статьи"}
+                  className={
+                    field +
+                    " text-4xl font-semibold leading-tight tracking-tight [field-sizing:content] sm:text-5xl"
+                  }
+                  rows={1}
+                  value={title}
+                  onChange={(event) =>
+                    patchDraft({ title: event.currentTarget.value })
+                  }
+                />
+                <textarea
+                  aria-label={en ? "Summary" : "Краткое описание"}
+                  placeholder={en ? "Summary" : "Краткое описание"}
+                  className={
+                    field +
+                    " text-xl leading-8 text-muted-foreground [field-sizing:content]"
+                  }
+                  rows={1}
+                  value={draft[locale].summary}
+                  onChange={(event) =>
+                    patchDraft({ summary: event.currentTarget.value })
+                  }
+                />
                 <RichField
                   key={locale}
-                  label="Текст статьи"
+                  label={
+                    access === "public"
+                      ? en
+                        ? "Start writing…"
+                        : "Начните писать…"
+                      : en
+                        ? "Write an introduction…"
+                        : "Напишите вступление…"
+                  }
                   value={draft[locale].body}
+                  onChange={(body) => patchDraft({ body })}
+                  onInsertPhoto={addPhoto}
                   resolvePhotoSrc={resolvePhotoSrc}
                 />
-              )}
-            </article>
-          ) : (
-            <section aria-label="Открытая часть" className="space-y-5">
-              <textarea
-                aria-label="Заголовок"
-                placeholder="Заголовок статьи"
-                className={
-                  field +
-                  " text-4xl font-semibold leading-tight tracking-tight [field-sizing:content] sm:text-5xl"
-                }
-                rows={1}
-                value={title}
-                onChange={(event) =>
-                  patchDraft({ title: event.currentTarget.value })
-                }
-              />
-              <textarea
-                aria-label="Краткое описание"
-                placeholder="Краткое описание"
-                className={
-                  field +
-                  " text-xl leading-8 text-muted-foreground [field-sizing:content]"
-                }
-                rows={1}
-                value={draft[locale].summary}
-                onChange={(event) =>
-                  patchDraft({ summary: event.currentTarget.value })
-                }
-              />
-              <RichField
-                key={locale}
-                label={
-                  access === "public"
-                    ? "Начните писать…"
-                    : "Напишите вступление…"
-                }
-                value={draft[locale].body}
-                onChange={(body) => patchDraft({ body })}
-                onInsertPhoto={addPhoto}
-                resolvePhotoSrc={resolvePhotoSrc}
-              />
-            </section>
-          )}
-          {access !== "public" && (
-            <section aria-label="Закрытая часть" className="mt-10">
-              <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
-                <span className="h-px flex-1 bg-border" />
-                <LockKeyhole className="size-4" aria-hidden="true" />
-                {access === "paid"
-                  ? "Платное продолжение"
-                  : "Закрытое продолжение"}
-                <span className="h-px flex-1 bg-border" />
-              </div>
-              <div className="mt-8 space-y-8">
-                {sections.map((section, index) => {
-                  if (preview) {
-                    return section.removed ? null : (
-                      <article key={section.id} className="space-y-3">
-                        {section.title && (
-                          <h2 className="text-2xl font-semibold">
-                            {section.title}
-                          </h2>
-                        )}
-                        {section.body && (
-                          <RichField
-                            label="Текст продолжения"
-                            value={section.body}
-                          />
-                        )}
-                        {section.items.filter(Boolean).map((item, index) => (
-                          <p key={index}>{item}</p>
-                        ))}
-                      </article>
-                    );
-                  }
-                  return section.removed ? (
-                    <div
-                      key={section.id}
-                      className="flex flex-wrap items-center gap-3 border-b border-dashed border-border pb-3 text-sm text-muted-foreground"
-                    >
-                      Раздел будет удалён при сохранении.
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="w-auto gap-2"
-                        onClick={() =>
-                          patchSection(section.id, { removed: false })
-                        }
-                      >
-                        <Undo2 className="size-4" aria-hidden="true" /> Вернуть
-                        раздел
-                      </Button>
-                    </div>
-                  ) : (
-                    <section
-                      key={section.id}
-                      aria-label={"Раздел " + (index + 1)}
-                      className="space-y-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="relative">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="w-auto gap-2 px-2 text-muted-foreground"
-                            aria-expanded={chooser === section.id}
-                            onClick={() =>
-                              setChooser(
-                                chooser === section.id ? null : section.id,
-                              )
-                            }
-                          >
-                            {
-                              blockTypes.find(({ id }) => id === section.kind)
-                                ?.label
-                            }
-                            <ChevronDown
-                              className="size-3"
-                              aria-hidden="true"
+              </section>
+            )}
+            {access !== "public" && (
+              <section aria-label="Закрытая часть" className="mt-10">
+                <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" />
+                  <LockKeyhole className="size-4" aria-hidden="true" />
+                  {access === "paid"
+                    ? "Платное продолжение"
+                    : "Закрытое продолжение"}
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+                <div className="mt-8 space-y-8">
+                  {sections.map((section, index) => {
+                    if (preview) {
+                      return section.removed ? null : (
+                        <article key={section.id} className="space-y-3">
+                          {section.title && (
+                            <h2 className="text-2xl font-semibold">
+                              {section.title}
+                            </h2>
+                          )}
+                          {section.body && (
+                            <RichField
+                              label="Текст продолжения"
+                              value={section.body}
                             />
-                          </Button>
-                          {blockChooser(section.id)}
-                        </div>
+                          )}
+                          {section.items.filter(Boolean).map((item, index) => (
+                            <p key={index}>{item}</p>
+                          ))}
+                        </article>
+                      );
+                    }
+                    return section.removed ? (
+                      <div
+                        key={section.id}
+                        className="flex flex-wrap items-center gap-3 border-b border-dashed border-border pb-3 text-sm text-muted-foreground"
+                      >
+                        Раздел будет удалён при сохранении.
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon"
-                          aria-label="Удалить раздел"
+                          className="w-auto gap-2"
                           onClick={() =>
-                            patchSection(section.id, { removed: true })
+                            patchSection(section.id, { removed: false })
                           }
                         >
-                          <Trash2 className="size-4" aria-hidden="true" />
+                          <Undo2 className="size-4" aria-hidden="true" />{" "}
+                          Вернуть раздел
                         </Button>
                       </div>
-                      <input
-                        aria-label="Заголовок раздела"
-                        placeholder="Заголовок раздела"
-                        className={field + " text-2xl font-semibold"}
-                        value={section.title}
-                        onChange={(event) =>
-                          patchSection(section.id, {
-                            title: event.currentTarget.value,
-                          })
-                        }
-                      />
-                      <RichField
-                        key={locale}
-                        label="Текст продолжения…"
-                        value={section.body}
-                        onChange={(body) => patchSection(section.id, { body })}
-                        blockActions={blockTypes
-                          .filter(({ id }) => id !== "text")
-                          .map(({ id, label, Icon }) => ({
-                            Icon,
-                            label,
-                            run: () => selectBlock("new", id, section.id),
-                          }))}
-                      />
-                      {section.kind !== "text" && (
-                        <div className="grid gap-2 border-s-2 border-border ps-4">
-                          {section.items.map((item, index) => (
-                            <input
-                              key={index}
-                              aria-label={"Элемент " + (index + 1)}
-                              placeholder={
-                                section.kind === "slider"
-                                  ? "Заголовок слайда"
-                                  : "Название элемента"
-                              }
-                              className={field + " border-b border-border py-2"}
-                              value={item}
-                              onChange={(event) =>
-                                patchSection(section.id, {
-                                  items: section.items.map((value, i) =>
-                                    i === index
-                                      ? event.currentTarget.value
-                                      : value,
-                                  ),
-                                })
-                              }
-                            />
-                          ))}
-                          {section.kind !== "logotype" && (
+                    ) : (
+                      <section
+                        key={section.id}
+                        aria-label={"Раздел " + (index + 1)}
+                        className="space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="relative">
                             <Button
                               type="button"
                               variant="ghost"
-                              className="w-auto justify-self-start gap-2 px-2"
+                              className="w-auto gap-2 px-2 text-muted-foreground"
+                              aria-expanded={chooser === section.id}
                               onClick={() =>
-                                patchSection(section.id, {
-                                  items: [...section.items, ""],
-                                })
+                                setChooser(
+                                  chooser === section.id ? null : section.id,
+                                )
                               }
                             >
-                              <Plus className="size-4" aria-hidden="true" />{" "}
-                              {section.kind === "slider"
-                                ? "Добавить слайд"
-                                : "Добавить элемент"}
+                              {
+                                blockTypes.find(({ id }) => id === section.kind)
+                                  ?.label
+                              }
+                              <ChevronDown
+                                className="size-3"
+                                aria-hidden="true"
+                              />
                             </Button>
-                          )}
+                            {blockChooser(section.id)}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Удалить раздел"
+                            onClick={() =>
+                              patchSection(section.id, { removed: true })
+                            }
+                          >
+                            <Trash2 className="size-4" aria-hidden="true" />
+                          </Button>
                         </div>
-                      )}
-                    </section>
-                  );
-                })}
-              </div>
-              {!preview && (
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <div className="relative">
+                        <input
+                          aria-label="Заголовок раздела"
+                          placeholder="Заголовок раздела"
+                          className={field + " text-2xl font-semibold"}
+                          value={section.title}
+                          onChange={(event) =>
+                            patchSection(section.id, {
+                              title: event.currentTarget.value,
+                            })
+                          }
+                        />
+                        <RichField
+                          key={locale}
+                          label="Текст продолжения…"
+                          value={section.body}
+                          onChange={(body) =>
+                            patchSection(section.id, { body })
+                          }
+                          blockActions={blockTypes
+                            .filter(({ id }) => id !== "text")
+                            .map(({ id, label, Icon }) => ({
+                              Icon,
+                              label,
+                              run: () => selectBlock("new", id, section.id),
+                            }))}
+                        />
+                        {section.kind !== "text" && (
+                          <div className="grid gap-2 border-s-2 border-border ps-4">
+                            {section.items.map((item, index) => (
+                              <input
+                                key={index}
+                                aria-label={"Элемент " + (index + 1)}
+                                placeholder={
+                                  section.kind === "slider"
+                                    ? "Заголовок слайда"
+                                    : "Название элемента"
+                                }
+                                className={
+                                  field + " border-b border-border py-2"
+                                }
+                                value={item}
+                                onChange={(event) =>
+                                  patchSection(section.id, {
+                                    items: section.items.map((value, i) =>
+                                      i === index
+                                        ? event.currentTarget.value
+                                        : value,
+                                    ),
+                                  })
+                                }
+                              />
+                            ))}
+                            {section.kind !== "logotype" && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="w-auto justify-self-start gap-2 px-2"
+                                onClick={() =>
+                                  patchSection(section.id, {
+                                    items: [...section.items, ""],
+                                  })
+                                }
+                              >
+                                <Plus className="size-4" aria-hidden="true" />{" "}
+                                {section.kind === "slider"
+                                  ? "Добавить слайд"
+                                  : "Добавить элемент"}
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
+                {!preview && (
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <div className="relative">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-expanded={chooser === "new"}
+                        className="w-auto gap-2 rounded-full"
+                        onClick={() =>
+                          setChooser(chooser === "new" ? null : "new")
+                        }
+                      >
+                        <Plus className="size-4" aria-hidden="true" /> Добавить
+                        блок
+                      </Button>
+                      {blockChooser("new")}
+                    </div>
                     <Button
                       type="button"
-                      variant="outline"
-                      aria-expanded={chooser === "new"}
-                      className="w-auto gap-2 rounded-full"
-                      onClick={() =>
-                        setChooser(chooser === "new" ? null : "new")
-                      }
+                      variant="ghost"
+                      className="w-auto"
+                      onClick={() => fileInput.current?.click()}
                     >
-                      <Plus className="size-4" aria-hidden="true" /> Добавить
-                      блок
+                      Загрузить файл
                     </Button>
-                    {blockChooser("new")}
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={(event) => {
+                        const queued = Array.from(
+                          event.currentTarget.files ?? [],
+                          ({ name }) => ({ id: crypto.randomUUID(), name }),
+                        );
+                        setFiles((current) => [...current, ...queued]);
+                        setSaved(false);
+                        event.currentTarget.value = "";
+                      }}
+                    />
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="w-auto"
-                    onClick={() => fileInput.current?.click()}
+                )}
+                {files.length > 0 && (
+                  <ul
+                    aria-label="Приватные вложения"
+                    className="mt-4 space-y-2 text-sm"
                   >
-                    Загрузить файл
-                  </Button>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    multiple
-                    hidden
-                    onChange={(event) => {
-                      const queued = Array.from(
-                        event.currentTarget.files ?? [],
-                        ({ name }) => ({ id: crypto.randomUUID(), name }),
-                      );
-                      setFiles((current) => [...current, ...queued]);
-                      setSaved(false);
-                      event.currentTarget.value = "";
-                    }}
-                  />
-                </div>
-              )}
-              {files.length > 0 && (
-                <ul
-                  aria-label="Приватные вложения"
-                  className="mt-4 space-y-2 text-sm"
-                >
-                  {files.map(({ id, name }) => (
-                    <li key={id} className="flex items-center gap-2">
-                      {name}
-                      {!preview && (
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          aria-label={"Удалить файл " + name}
-                          onClick={() =>
-                            setFiles((current) =>
-                              current.filter((file) => file.id !== id),
-                            )
-                          }
-                        >
-                          <Trash2 className="size-4" aria-hidden="true" />
-                        </Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+                    {files.map(({ id, name }) => (
+                      <li key={id} className="flex items-center gap-2">
+                        {name}
+                        {!preview && (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={"Удалить файл " + name}
+                            onClick={() =>
+                              setFiles((current) =>
+                                current.filter((file) => file.id !== id),
+                              )
+                            }
+                          >
+                            <Trash2 className="size-4" aria-hidden="true" />
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </div>
         </div>
       </WebsiteBuilderModuleWidget>
     </div>

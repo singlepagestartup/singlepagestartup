@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "ecommerce.widget.token-find",
   "title": "Ecommerce Widget / token-find",
-  "description": "Preview a RUB wallet deposit and open the accounts page for currency exchange.",
+  "description": "Preview a personal account deposit by store and currency without sending a payment.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

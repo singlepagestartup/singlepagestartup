@@ -8,6 +8,8 @@ import type { SocialWidgetChatListDefaultProps } from "../chat-list-default/inte
 export const variant = "chat-overview-default";
 
 export interface SocialWidgetChatOverviewDefaultProps {
+  language?: "ru" | "en";
+  embedded?: boolean;
   variant?: "chat-overview-default";
   chat?: SocialWidgetChatListDefaultProps["chats"][number];
   chatImage?: SocialPreviewAttachment;

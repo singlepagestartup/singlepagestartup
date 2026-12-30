@@ -98,6 +98,10 @@ const labels = {
     "This profile has no publications yet.",
   ],
   myPublications: ["Мои публикации", "My publications"],
+  firstArticleHint: [
+    "Создайте первую статью и сохраните её как черновик.",
+    "Create your first article and save it as a draft.",
+  ],
   article: ["Статья", "Article"],
   articleDate: ["Изменена", "Updated"],
   publicationStatus: ["Статус статьи", "Publication status"],

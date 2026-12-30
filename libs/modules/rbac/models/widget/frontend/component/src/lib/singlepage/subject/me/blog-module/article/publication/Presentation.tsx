@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { publicationText } from "./dictionary";
+import { variant as workspaceVariant } from "./workspace/interface";
 
 interface IPresentationProps {
   widgetId: string;
@@ -41,6 +42,11 @@ export function Presentation(props: IPresentationProps) {
               isServer={props.isServer}
               language={props.language}
               data={data[0]}
+              slots={
+                props.variant === workspaceVariant
+                  ? { workPage: { title: false } }
+                  : undefined
+              }
             >
               {props.children}
             </WidgetsToWebsiteBuilderModuleWidgets>

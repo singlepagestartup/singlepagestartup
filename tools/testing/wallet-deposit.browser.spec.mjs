@@ -6,7 +6,8 @@
  * When:
  * 1. Находим валюту по названию в настройках, добавляем и убираем её без сохранения.
  *    Переходим к пополнению из списка счетов или с баланса. Вводим сумму в RUB.
- * 2. Добавляем товар в корзину. Для пополнения в долларах меняем валюту в корзине.
+ * 2. Проверяем выбранное предложение банка и ошибку суммы. Добавляем товар
+ *    в корзину. Для пополнения в долларах меняем валюту в корзине.
  *    Проверяем валюту и сумму перед оплатой.
  * 3. Из списка выбираем счёт вручную, с баланса проверяем выбранный счёт.
  *    Выбираем Dummy, вводим email и комментарий, нажимаем «Перейти к оплате».
@@ -30,7 +31,7 @@ const currency = process.env.DEPOSIT_TEST_CURRENCY ?? "RUB";
 if (currency !== "USD" && currency !== "RUB") throw new Error("Use USD or RUB");
 async function checkWalletLayout(page, name) {
   const viewport = page.viewportSize();
-  for (const width of [390, 1440]) {
+  for (const width of [390, 1440, 1500]) {
     await page.setViewportSize({ width, height: 900 });
     expect(
       await page.evaluate(
@@ -170,7 +171,12 @@ test("Dummy зачисляет точную сумму и отправляет �
     const untouched = await balance(page);
     await page.getByRole("link", { name: "Личные счета", exact: true }).click();
     const list = page.getByRole("region", { name: "Список счетов" });
-    const walletLink = list.getByRole("link", { name: fixture.walletTitle });
+    await page
+      .getByRole("heading", { level: 1, name: "Личные счета", exact: true })
+      .waitFor();
+    const rows = list.getByRole("table", { name: "Список счетов" });
+    await rows.getByRole("columnheader", { name: "Доступно" }).waitFor();
+    const walletLink = rows.getByRole("link", { name: fixture.walletTitle });
     await walletLink.waitFor();
     await checkWalletLayout(page, "wallet-list");
     if (currency === "RUB") {
@@ -211,26 +217,53 @@ test("Dummy зачисляет точную сумму и отправляет �
     const query =
       currency === "USD" ? "?depositWalletId=" + fixture.walletId : "";
     await page.waitForURL(host + "/ru/ecommerce" + query + "#wallet-plans");
-    const card = page
-      .getByRole("article")
-      .filter({ has: page.getByRole("link", { name: product, exact: true }) });
-    const amountInput = card.getByRole("textbox", { name: /^Сумма/ });
+    const catalog = page.locator(
+      '[data-module="rbac"][data-variant="subject-me-ecommerce-module-token-find"]',
+    );
+    await catalog
+      .getByRole("heading", { level: 1, name: "Пополнить счёт", exact: true })
+      .waitFor();
+    await catalog.getByRole("region", { name: "Предложения банков" }).waitFor();
+    const choice = catalog.getByRole("radio", { name: product, exact: true });
+    if (await choice.count()) await choice.check();
+    const form = catalog
+      .locator("form")
+      .filter({ has: page.getByRole("textbox", { name: /^Сумма/ }) });
+    const amountInput = form.getByRole("textbox", { name: /^Сумма/ });
     await amountInput.waitFor();
     const bounds = await amountInput.boundingBox();
     expect(bounds.y).toBeGreaterThanOrEqual(0);
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(
       page.viewportSize().height,
     );
-    await choose(page, card, "Валюта", "RUB");
-    const input = card.getByRole("textbox", {
+    const offerDetails = catalog
+      .locator("details")
+      .filter({ has: page.getByText("О предложении банка", { exact: true }) });
+    const disclosure = offerDetails.locator("summary").first();
+    await disclosure.click();
+    await offerDetails
+      .getByRole("link", { name: product, exact: true })
+      .waitFor();
+    await disclosure.click();
+    await choose(page, form, "Валюта", "RUB");
+    const input = form.getByRole("textbox", {
       name: "Сумма, ₽",
       exact: true,
     });
+    const addToCart = form.getByRole("button", { name: "Добавить в корзину" });
+    await input.fill("100.255");
+    await form
+      .getByRole("alert")
+      .filter({ hasText: "Введите сумму больше нуля" })
+      .waitFor();
+    expect(await input.getAttribute("aria-invalid")).toBe("true");
+    expect(await addToCart.isDisabled()).toBe(true);
     await input.fill(deposit);
     await input.blur();
-    await choose(page, card, "Магазин", fixture.storeTitle);
-    await card.getByLabel("Расчёт").getByText(rubPrice).first().waitFor();
-    await card.getByRole("button", { name: "Добавить в корзину" }).click();
+    await choose(page, form, "Магазин", fixture.storeTitle);
+    await form.getByLabel("Расчёт").getByText(rubPrice).first().waitFor();
+    await checkWalletLayout(page, "deposit-form");
+    await addToCart.click();
     const cart = page.getByRole("dialog", { name: "Корзина" });
     if (!(await cart.isVisible()))
       await page.getByRole("button", { name: "Открыть корзину" }).click();

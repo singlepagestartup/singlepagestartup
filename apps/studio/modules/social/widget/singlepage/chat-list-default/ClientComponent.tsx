@@ -78,11 +78,20 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
   );
   const newChatTrigger = useRef<HTMLButtonElement>(null);
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = props?.creating ?? internalOpen;
+  const setOpen = props?.onCreatingChange ?? setInternalOpen;
+  const ru = props?.language === "ru";
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [members, setMembers] = useState<string[]>(["alex"]);
   const displayedChats = onSelectChat ? chats : localChats;
+  const search = query.trim().toLowerCase();
+  const matches = displayedChats.filter((chat) =>
+    (chat.name + " " + chat.description).toLowerCase().includes(search),
+  );
   const activeId = props?.selectedId ?? selectedId;
   const selectChat = useCallback(
     (id: string) => {
@@ -110,6 +119,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
         setLocalImages((current) => ({ ...current, [chat.id]: image }));
       }
     }
+    setQuery("");
     selectChat(chat.id);
     setOpen(false);
     setImageFile(null);
@@ -119,27 +129,80 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
   }
   return (
     <aside
-      className="flex h-full min-h-[360px] w-full flex-col border-r border-border bg-muted"
+      className="flex h-full min-h-[360px] w-full flex-col bg-card"
       data-ds-block="social.widget.chat-list-default"
       data-ds-layer="singlepage"
       data-module="social"
       data-model="widget"
       data-variant={props?.variant ?? "chat-list-default"}
     >
-      <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold text-foreground">Chats</h2>
-        <button
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-border hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
-          type="button"
-          onClick={() => setOpen(true)}
-          ref={newChatTrigger}
-          aria-label="New chat"
-        >
-          <Plus className="h-5 w-5" />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {displayedChats.map((chat) => (
+      {props?.creating !== undefined ? (
+        <label className="grid gap-2 p-5 pb-2">
+          <span className={kit.label}>
+            {ru ? "Поиск чатов" : "Search chats"}
+          </span>
+          <span className="relative min-w-0">
+            <Icon
+              name="magnifying-glass"
+              className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              ref={input}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              placeholder={ru ? "Название или описание" : "Name or description"}
+              className={kit.field + " ps-11"}
+            />
+          </span>
+        </label>
+      ) : (
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
+          <h2 className="text-sm font-semibold text-foreground">Chats</h2>
+          <button
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-border hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+            type="button"
+            onClick={() => setOpen(true)}
+            ref={newChatTrigger}
+            aria-label="New chat"
+          >
+            <Plus className="h-5 w-5" />
+          </button>
+        </div>
+      )}
+      <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto p-3">
+        {!matches.length && (
+          <div className="px-2 py-10 text-center text-sm text-muted-foreground">
+            <p role="status" className="font-semibold text-foreground">
+              {search
+                ? ru
+                  ? "Чаты не найдены"
+                  : "No matching chats"
+                : ru
+                  ? "Чатов пока нет"
+                  : "No chats yet"}
+            </p>
+            {search ? (
+              <button
+                type="button"
+                className={kit.plain + " mt-2 underline"}
+                onClick={() => {
+                  setQuery("");
+                  input.current?.focus();
+                }}
+              >
+                {ru ? "Сбросить поиск" : "Clear search"}
+              </button>
+            ) : (
+              <p className="mt-2">
+                {ru
+                  ? "Создайте первый чат и пригласите участников."
+                  : "Start a new chat and invite people."}
+              </p>
+            )}
+          </div>
+        )}
+        {matches.map((chat) => (
           <ChatRow
             key={chat.id}
             chat={chat}
@@ -163,29 +226,37 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
             <Dialog.Content
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                newChatTrigger.current?.focus();
+                if (props?.onDialogClose) props.onDialogClose();
+                else newChatTrigger.current?.focus();
               }}
               className="fixed left-1/2 top-1/2 z-[60] max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-card p-5 text-foreground shadow-xl sm:p-8"
             >
               <div className="flex items-center justify-between gap-3">
                 <Dialog.Title className="text-2xl font-semibold">
-                  New chat
+                  {ru ? "Новый чат" : "New chat"}
                 </Dialog.Title>
                 <Dialog.Close
                   className={`${kit.plain} px-3`}
-                  aria-label="Close new chat"
+                  aria-label={ru ? "Закрыть" : "Close new chat"}
                 >
                   <X className="h-5 w-5" />
                 </Dialog.Close>
               </div>
               <Dialog.Description className={`mt-2 text-sm ${kit.muted}`}>
-                Choose the chat details and participating profiles. This preview
-                stays local.
+                {ru
+                  ? "Укажите название чата и выберите участников."
+                  : "Choose a name and participants."}
               </Dialog.Description>
               <form className="mt-6 grid gap-4" onSubmit={createChat}>
-                <ChatImagePicker file={imageFile} onChange={setImageFile} />
+                <ChatImagePicker
+                  language={props?.language}
+                  file={imageFile}
+                  onChange={setImageFile}
+                />
                 <label className="grid gap-2">
-                  <span className={kit.label}>Chat name</span>
+                  <span className={kit.label}>
+                    {ru ? "Название чата" : "Chat name"}
+                  </span>
                   <input
                     required
                     value={name}
@@ -194,7 +265,9 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
                   />
                 </label>
                 <label className="grid gap-2">
-                  <span className={kit.label}>Chat description</span>
+                  <span className={kit.label}>
+                    {ru ? "Описание чата" : "Chat description"}
+                  </span>
                   <textarea
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
@@ -202,6 +275,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
                   />
                 </label>
                 <ChatParticipantPicker
+                  language={props?.language}
                   profiles={defaultSocialProfiles}
                   selectedIds={members}
                   onChange={setMembers}
@@ -210,7 +284,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
                   className={`${kit.button} justify-self-start`}
                   disabled={!name.trim() || !members.length}
                 >
-                  Create chat
+                  {ru ? "Создать чат" : "Create chat"}
                 </button>
               </form>
             </Dialog.Content>
@@ -264,11 +338,11 @@ const ChatRow = memo(function ChatRow({
     <button
       aria-pressed={active}
       onClick={() => onSelect(chat.id)}
-      className={`mb-2 flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-left transition ${kit.focus} ${active ? "bg-default text-default-foreground" : "text-foreground hover:bg-card"}`}
+      className={`flex w-full items-center gap-3 px-2 py-4 text-left transition ${kit.focus} ${active ? "rounded-xl bg-default text-default-foreground" : "text-foreground hover:rounded-xl hover:bg-muted"}`}
       type="button"
     >
       <span
-        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${active ? "bg-card/10" : "bg-border/70"}`}
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${active ? "bg-card/10" : "bg-muted"}`}
       >
         {image ? (
           <img
@@ -282,7 +356,7 @@ const ChatRow = memo(function ChatRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-3">
-          <span className="truncate text-lg font-semibold">{chat.name}</span>
+          <span className="truncate text-base font-semibold">{chat.name}</span>
           {chat.unread > 0 && (
             <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary text-primary-foreground px-1.5 text-xs font-semibold">
               {chat.unread}
@@ -290,7 +364,7 @@ const ChatRow = memo(function ChatRow({
           )}
         </span>
         <span
-          className={`mt-1 block truncate text-xs ${active ? "text-default-muted-foreground" : kit.muted}`}
+          className={`mt-1 block truncate text-sm ${active ? "text-default-muted-foreground" : kit.muted}`}
         >
           {chat.description}
         </span>

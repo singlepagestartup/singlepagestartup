@@ -42,6 +42,7 @@ export function CustomerOrderFrame({
               variant="default"
               dataSource="props"
               data={data[0]}
+              slots={{ workPage: {} }}
               language={language}
             >
               {children}

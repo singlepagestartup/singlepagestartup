@@ -20,5 +20,5 @@
     "sps.figma.variant": "token-find",
     "sps.contractVersion": "0.1.0"
   },
-  "imports": ["ecommerce.product.card"]
+  "imports": []
 }

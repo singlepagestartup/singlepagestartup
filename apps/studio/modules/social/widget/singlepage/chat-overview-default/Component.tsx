@@ -6,6 +6,8 @@ export type { SocialWidgetChatOverviewDefaultProps } from "./interface";
 export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
   return (
     <ClientComponent
+      language={props.language}
+      embedded={props.embedded}
       variant={props.variant}
       onChatChange={props.onChatChange}
       chatImage={props.chatImage}

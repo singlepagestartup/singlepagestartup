@@ -1,14 +1,21 @@
 import type { IComponentProps } from "./interface";
-import Tokens from "../framework/Tokens";
-import { resolveFrameworkLink } from "../framework/navigation";
-export function Component(_props: IComponentProps = {}) {
+import { Component as ClientComponent } from "./ClientComponent";
+
+export function Component({
+  language,
+  state,
+  empty,
+  longValues,
+  unavailable,
+}: IComponentProps = {}) {
   return (
-    <div
-      data-module="host"
-      data-model="page"
-      data-variant="ecommerce-module-token-find"
-    >
-      <Tokens resolveLink={resolveFrameworkLink} />
-    </div>
+    <ClientComponent
+      key={JSON.stringify([language, state, empty, longValues, unavailable])}
+      language={language}
+      state={state}
+      empty={empty}
+      longValues={longValues}
+      unavailable={unavailable}
+    />
   );
 }

@@ -12,6 +12,9 @@ const ProductCard = memo(function ProductCard(props: IProductCardProps) {
     <Subject
       isServer={false}
       variant="me-ecommerce-module-product-card-default"
+      offerDetailsLabel={
+        props.language === "ru" ? "О предложении банка" : "Bank offer details"
+      }
       ecommerceModuleProduct={props.ecommerceModuleProduct}
       language={props.language}
     />
@@ -20,7 +23,10 @@ const ProductCard = memo(function ProductCard(props: IProductCardProps) {
 
 export function Component(props: IContentProps) {
   const unavailable = (
-    <p role="alert" className="p-6 text-sm text-muted-foreground">
+    <p
+      role="alert"
+      className="rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground"
+    >
       {props.language === "ru"
         ? "Пополнение временно недоступно."
         : "Deposits are currently unavailable."}

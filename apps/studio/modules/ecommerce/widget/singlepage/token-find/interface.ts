@@ -1,12 +1,22 @@
 export const variant = "token-find" as const;
 
-export interface IComponentProps {
-  variant?: typeof variant;
-  walletHref?: string;
-  linkTarget?: "_self" | "_top";
+interface ICartState {
+  open: boolean;
+  containsDeposit: boolean;
 }
 
-export interface IComponentPropsExtended {
+export interface IComponentProps {
+  cart?: ICartState & { onChange: (cart: ICartState) => void };
+  variant?: typeof variant;
+  language?: "en" | "ru";
+  walletHref?: string;
+  linkTarget?: "_self" | "_top";
+  empty?: boolean;
+  longValues?: boolean;
+  unavailable?: boolean;
+}
+
+export interface IComponentPropsExtended extends IComponentProps {
   walletHref: string;
   linkTarget: "_self" | "_top";
 }

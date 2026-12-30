@@ -302,6 +302,7 @@ function ChatOverview(props: IComponentPropsExtended) {
     [],
   );
   const mobileNavigationId = useId();
+  const focusNavigation = useRef(false);
   const navigationHref = props.socialModuleThreadId
     ? threadHref(props.socialModuleThreadId)
     : chatHref;
@@ -481,6 +482,15 @@ function ChatOverview(props: IComponentPropsExtended) {
     mobileNavigation?.href === navigationHref
       ? mobileNavigation.open
       : !props.socialModuleThreadId && hasMultipleThreads;
+  useEffect(() => {
+    if (!focusNavigation.current || !navigationOpen) return;
+    focusNavigation.current = false;
+    const sidebar = document.getElementById(mobileNavigationId);
+    const target =
+      sidebar?.querySelector<HTMLElement>('[aria-current="page"]') ??
+      sidebar?.querySelector<HTMLElement>("a, button:not([disabled])");
+    target?.focus();
+  }, [navigationOpen, showThreads, mobileNavigationId]);
   const selectCurrentChat = useCallback(() => {
     setChatListChatId(null);
     setThreadSearch("");
@@ -1028,7 +1038,7 @@ function ChatOverview(props: IComponentPropsExtended) {
       : "Back to threads"
     : backToChats;
   const navigationButtonClassName =
-    "grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
+    "grid size-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
   const openSettings = (tab: SettingsTab) => {
     setShareHistory(false);
     setSettingsTab(tab);
@@ -1081,6 +1091,7 @@ function ChatOverview(props: IComponentPropsExtended) {
               aria-label={backToChats}
               title={backToChats}
               onClick={() => {
+                focusNavigation.current = navigationOpen;
                 setChatListChatId(props.socialModuleChat.id);
                 setThreadSearch("");
               }}
@@ -1169,7 +1180,10 @@ function ChatOverview(props: IComponentPropsExtended) {
       aria-label={navigationLabel}
       aria-controls={mobileNavigationId}
       aria-expanded={navigationOpen}
-      onClick={() => setMobileNavigation({ href: navigationHref, open: true })}
+      onClick={() => {
+        focusNavigation.current = true;
+        setMobileNavigation({ href: navigationHref, open: true });
+      }}
       className={cn(navigationButtonClassName, "lg:hidden")}
     >
       <ArrowLeft className="size-5" aria-hidden="true" />

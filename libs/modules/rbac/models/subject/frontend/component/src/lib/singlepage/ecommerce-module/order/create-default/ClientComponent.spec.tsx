@@ -1929,6 +1929,12 @@ it("quotes RUB amounts with kopecks and rejects fractions smaller than one kopec
   mockWalletDeposit = true;
   render(<Component {...props} />);
   const amount = await screen.findByLabelText("Сумма, ₽");
+  expect(
+    screen.getByRole("heading", { level: 2, name: "Параметры пополнения" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { level: 2, name: "Расчёт" }),
+  ).toBeTruthy();
   fireEvent.change(amount, { target: { value: "100,25" } });
   await waitFor(() =>
     expect(mockQuoteRead).toHaveBeenCalledWith(
@@ -1939,6 +1945,12 @@ it("quotes RUB amounts with kopecks and rejects fractions smaller than one kopec
   expect(screen.queryByLabelText("Цена за 1 шт.")).toBeNull();
   expect(screen.queryByText(/× 10025/)).toBeNull();
   fireEvent.change(amount, { target: { value: "100.255" } });
+  expect(amount.getAttribute("aria-invalid")).toBe("true");
+  expect(
+    document
+      .getElementById(amount.getAttribute("aria-describedby")!)
+      ?.getAttribute("role"),
+  ).toBe("alert");
   expect(
     await screen.findByText(
       "Введите сумму больше нуля. После запятой можно указать до двух цифр.",

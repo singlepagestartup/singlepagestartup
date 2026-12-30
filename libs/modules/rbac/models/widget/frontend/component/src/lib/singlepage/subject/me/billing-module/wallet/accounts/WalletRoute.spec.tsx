@@ -494,3 +494,53 @@ it("copies the full ID from the account header and keeps exchange on personal ac
   expect(writeText).toHaveBeenCalledWith(wallet.id);
   expect(mockWalletRead).not.toHaveBeenCalled();
 });
+
+it("compares balances in their account row, including an account with no servicing bank", () => {
+  const unserved = {
+    ...wallet,
+    id: "reserve-account",
+    title: "Reserve",
+    bank: undefined,
+  };
+  mockWalletAccounts.mockReturnValue({
+    data: { ...overview, wallets: [wallet, unserved] },
+    refetch: mockRefetch,
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/en/rbac/subjects/billing-module/wallets",
+  );
+  render(<WalletRoute subjectId="customer" widgetId="widget" language="en" />);
+  const table = screen.getByRole("table", { name: "Accounts" });
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(screen.getByRole("columnheader", { name: "Available" })).toBeVisible();
+  const row = screen.getByRole("link", { name: /Reserve/ }).closest("tr")!;
+  expect(row).toHaveTextContent("No servicing bank");
+  expect(row).toHaveTextContent("10 USD");
+  expect(row.querySelector('[data-id="rub"]')).toHaveTextContent("RUB");
+  expect(screen.getByRole("button", { name: "Create account" })).toBeVisible();
+});
+
+it("removes account rows and deposit controls when a previous overview is followed by 403", () => {
+  mockWalletAccounts.mockReturnValue({
+    data: overview,
+    isError: true,
+    error: { status: 403 },
+    refetch: mockRefetch,
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/en/rbac/subjects/billing-module/wallets",
+  );
+  render(<WalletRoute subjectId="customer" widgetId="widget" language="en" />);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Access to personal accounts was denied",
+  );
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Top up" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create account" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(mockRefetch).toHaveBeenCalledTimes(1);
+});

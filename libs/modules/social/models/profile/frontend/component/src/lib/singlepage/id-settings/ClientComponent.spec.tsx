@@ -138,3 +138,32 @@ it("lets an existing long role remain unchanged and checks the active translatio
     ),
   );
 });
+
+it("previews only the saved personal profile and keeps the unsaved draft", async () => {
+  const onSave = jest.fn();
+  render(
+    <Component
+      isServer={false}
+      language="ru"
+      variant="id-settings"
+      data={
+        {
+          id: "self",
+          title: { ru: "Алекс" },
+          description: { ru: "Мастерская керамики" },
+          slug: "alex",
+        } as any
+      }
+      onSave={onSave}
+    />,
+  );
+  const name = screen.getByLabelText("Имя");
+  fireEvent.change(name, { target: { value: "Алексей" } });
+  fireEvent.click(screen.getByRole("button", { name: "Открыть профиль" }));
+  const preview = await screen.findByRole("dialog", { name: "Алекс" });
+  expect(preview.textContent).toContain("Мастерская керамики");
+  expect(preview.textContent).not.toContain("Алексей");
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+  expect(name).toHaveProperty("value", "Алексей");
+  expect(onSave).not.toHaveBeenCalled();
+});

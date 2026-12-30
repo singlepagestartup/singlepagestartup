@@ -7,6 +7,8 @@ export function Component(props: IComponentProps = {}) {
   return (
     <ClientComponent
       variant={props.variant}
+      workspaceLinks={props.workspaceLinks}
+      language={props.language}
       onNavigate={props.onNavigate}
       email={props.email}
       data={props.data}

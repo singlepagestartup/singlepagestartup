@@ -35,3 +35,21 @@ Browser verification includes category keyboard navigation and state retention,
 form errors, table filters/sorting/pagination, modal focus/Escape, local file
 validation, chat send/stop/retry, and the all-category HTML snapshot. Component
 examples identify local simulations; they do not establish backend integration.
+
+## Work pages in a new project
+
+The Singlepage layout includes **Рабочие страницы** in **Элементы интерфейса**.
+An empty Startup layout inherits this group. A replacement layout owns all its
+sources. Keep the framework IDs and titles for the examples that fit the project.
+The standard data table remains required unless Design records an omission.
+
+| Specimen       | Try in the guide                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| `page-header`  | Open the form, submit a blank name, correct it and check where focus returns.                      |
+| `record-cards` | Search, expand a record and switch to the list. Clear an empty search and retry a failed load.     |
+| `balance-card` | Switch accounts with the arrow keys. Check that the selected balance and currency change together. |
+| `amount-table` | Sort in both directions with details open. Check that every field keeps its label at phone width.  |
+
+At 390 and 1500 CSS pixels, inspect the longest localized headings, focus outlines,
+action placement and numeric alignment. Horizontal scrolling belongs inside the
+comparison table. The order example uses labelled rows on narrow screens.

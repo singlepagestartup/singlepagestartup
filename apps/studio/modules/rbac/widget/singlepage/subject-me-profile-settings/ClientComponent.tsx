@@ -1,121 +1,146 @@
 "use client";
-import type {
-  IComponentProps,
-  SubjectMeProfileSettingsProps,
-} from "./interface";
-export type { SubjectMeProfileSettingsProps } from "./interface";
-
-import { Component as SharedIcon } from "../../../../shared/icon";
-
+import { useId, useState } from "react";
 import {
-  forwardRef as forwardRefPresentation,
-  type SVGProps,
-  forwardRef as forwardRefControl,
-  type ButtonHTMLAttributes as ButtonControlProps,
-  useId,
-  useState,
-} from "react";
+  UserRound,
+  LogOut,
+  LibraryBig,
+  MessagesSquare,
+  ShieldCheck,
+  KeyRound,
+  Wallet,
+  ShoppingBag,
+  Package,
+} from "lucide-react";
 import { AccountSelect as Select } from "./AccountSelect";
-import { twMerge as twMergePresentation } from "tailwind-merge";
-import { Component as WebsiteBuilderModuleButton } from "../../../../website-builder/button/index";
-import type IconGlyphs from "../../../../shared/icon/singlepage/phosphor/icons.json";
-import { Component as Subject } from "../../../subject/index";
+import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
+import { Component as Subject } from "../../../subject";
 import { useStudioAccount } from "../../../subject/singlepage/me/account/Account";
 import { studioAccount } from "../../../subject/singlepage/me/account/fixture";
-interface IModuleIconProps extends SVGProps<SVGSVGElement> {
-  size?: number;
-}
-type IconName = keyof typeof IconGlyphs;
-function createIcon(name: IconName) {
-  const Component = forwardRefPresentation<SVGSVGElement, IModuleIconProps>(
-    function ModuleGlyph({ className, size = 20, children, ...props }, ref) {
-      return (
-        <span className="contents">
-          <Icon
-            name={name}
-            className={twMergePresentation("h-5 w-5", className)}
-            svgProps={{ ...props, ref, width: size, height: size }}
-          />
-        </span>
-      );
-    },
-  );
-  Component.displayName = `Phosphor(${name})`;
-  return Component;
-}
-function Icon(props: {
-  name: keyof typeof IconGlyphs;
-  size?: 20 | 24;
-  className?: string;
-  svgProps?: React.SVGProps<SVGSVGElement>;
-}) {
-  return <SharedIcon {...props} variant="phosphor" />;
-}
+import { variant, type IComponentProps } from "./interface";
+export type { SubjectMeProfileSettingsProps } from "./interface";
+
+const item =
+  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2";
+const fallbackStory = "/?path=/story/modules-host-models-page-singlepage-";
 
 export function SubjectMeProfileSettings({
-  variant = "subject-me-profile-settings",
   initialSection = "profile",
   profileId,
+  language = "ru",
+  resolveLink,
 }: IComponentProps = {}) {
   const session = useStudioAccount();
   const [activeSection, setActiveSection] = useState<string>(initialSection);
   const [signedOut, setSignedOut] = useState(false);
   const id = useId();
+  const en = language === "en";
+  function link(path: string, story: string) {
+    const target = resolveLink?.(path);
+    const href =
+      typeof target === "string"
+        ? target
+        : (target?.href ?? fallbackStory + story + "--default");
+    return en ? href.replace(/--default$/, "--english") : href;
+  }
   const sections = [
     {
       id: "profile",
-      label: "Профиль",
+      icon: UserRound,
+      label: en ? "Profile" : "Профиль",
       content: (
         <Subject
           variant="me-social-module-profile-id-settings"
           profileId={profileId ?? session.account.profile?.id}
+          language={language}
+          title={en ? "Profile" : "Профиль"}
+          description=""
+          saveLabel={en ? "Save profile" : "Сохранить профиль"}
         />
       ),
     },
     {
       id: "sign-in",
-      label: "Способы входа",
-      content: <Subject variant="me-identity-find-information" />,
+      icon: KeyRound,
+      label: en ? "Sign-in methods" : "Способы входа",
+      content: (
+        <Subject
+          variant="me-identity-find-information"
+          language={language}
+          title={en ? "Sign-in methods" : "Способы входа"}
+          description={
+            en
+              ? "Manage the ways you sign in to your account."
+              : "Выберите, как входить в аккаунт."
+          }
+        />
+      ),
     },
     {
       id: "transfers",
-      label: "Переводы",
-      href: "/?path=/story/modules-rbac-models-widget-singlepage-subject-me-wallets-preview--overview",
+      icon: Wallet,
+      label: en ? "Accounts and exchange" : "Счета и обмен",
+      href: link(
+        "/rbac/subjects/billing-module/wallets",
+        "rbac-module-subject-me-wallet-accounts",
+      ),
     },
     {
       id: "orders",
-      label: "Заказы",
-      href: "/?path=/story/modules-rbac-models-widget-singlepage-subject-me-customer-orders--default",
+      icon: Package,
+      label: en ? "Orders" : "Заказы",
+      href: link(
+        "/rbac/subjects/orders",
+        "rbac-module-subject-me-customer-orders",
+      ),
     },
     {
       id: "chats",
-      label: "Чаты",
-      href: "/?path=/story/modules-rbac-models-widget-singlepage-subject-me-social-module-profile-chat-list-default--default",
+      icon: MessagesSquare,
+      label: en ? "Chats" : "Чаты",
+      href: link("/social/chats", "social-module-chat-list"),
+    },
+    {
+      id: "publications",
+      icon: LibraryBig,
+      label: en ? "My publications" : "Мои публикации",
+      href: link(
+        "/rbac/subjects/publications",
+        "rbac-module-subject-me-blog-module-publication-workspace",
+      ),
     },
     {
       id: "purchases",
-      label: "Покупки",
+      icon: ShoppingBag,
+      label: en ? "Purchases" : "Покупки",
       content: <Subject variant="me-ecommerce-module-order-list" />,
     },
     {
       id: "data",
-      label: "Данные и конфиденциальность",
+      icon: ShieldCheck,
+      label: en ? "Data and privacy" : "Данные и конфиденциальность",
       content: (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <Subject
             variant="me-delete"
-            title="Данные и конфиденциальность"
-            description="Подтвердите удаление аккаунта в примере. Данные сервера не изменятся."
-            actionLabel="Удалить аккаунт"
+            title={en ? "Data and privacy" : "Данные и конфиденциальность"}
+            description={
+              en
+                ? "Deleting the example account does not change server data."
+                : "Удаление аккаунта в примере не затронет данные на сервере."
+            }
+            actionLabel={en ? "Delete account" : "Удалить аккаунт"}
             subject={session.account.subject ?? studioAccount.subject}
           />
-          <details className="rounded-xl border border-border px-5 py-4 text-sm">
-            <summary className="cursor-pointer font-medium">
-              Если изменение не сохраняется
+          <details className="rounded-2xl border border-border bg-card px-5 text-sm">
+            <summary className="cursor-pointer py-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+              {en
+                ? "If a change does not save"
+                : "Если изменение не сохраняется"}
             </summary>
-            <p className="mt-3 text-muted-foreground">
-              При ошибке прежняя настройка сохраняется. Повторите изменение или
-              проверьте результат перед новой попыткой.
+            <p className="pb-5 text-muted-foreground">
+              {en
+                ? "Check the previous value before you try again."
+                : "Проверьте текущее значение и повторите изменение."}
             </p>
           </details>
         </div>
@@ -124,7 +149,7 @@ export function SubjectMeProfileSettings({
   ];
   return (
     <section
-      className="w-full bg-muted py-6 font-default text-foreground sm:py-8"
+      className="w-full bg-muted font-default text-foreground"
       data-ds-block="rbac.widget.subject-me-profile-settings"
       data-ds-imports="rbac.subject.me-social-module-profile-id-settings rbac.subject.me-identity-find-information rbac.subject.me-ecommerce-module-order-list rbac.subject.me-delete"
       data-ds-layer="singlepage"
@@ -132,56 +157,52 @@ export function SubjectMeProfileSettings({
       data-model="widget"
       data-variant={variant}
     >
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-        <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-              Настройки аккаунта
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Измените профиль, настройте способы входа и посмотрите данные
-              аккаунта.
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            type="button"
-            disabled={signedOut}
-            onClick={() => {
-              session.signOut();
-              setSignedOut(true);
-            }}
-          >
-            <LogOut className="size-4" />
-            {signedOut ? "Вы вышли из аккаунта" : "Выйти"}
-          </Button>
-        </header>
+      <WebsiteBuilderModuleWidget
+        variant="content-ecommerce-default"
+        title={en ? "Account settings" : "Настройки аккаунта"}
+        action={
+          !signedOut && (
+            <button
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-input bg-card px-4 py-2 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"
+              type="button"
+              onClick={() => {
+                session.signOut();
+                setSignedOut(true);
+              }}
+            >
+              <LogOut aria-hidden="true" className="size-4" />
+              {en ? "Sign out" : "Выйти"}
+            </button>
+          )
+        }
+      >
         {signedOut ? (
           <p
             role="status"
-            className="rounded-xl border border-border bg-card p-6"
+            className="rounded-2xl border border-border bg-card p-5"
           >
-            Вы вышли из аккаунта.{" "}
+            {en ? "You signed out." : "Вы вышли из аккаунта."}{" "}
             <a
               className="underline"
               href="/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-authentication-select-method--default"
               target="_top"
             >
-              Войти снова
+              {en ? "Sign in again" : "Войти снова"}
             </a>
           </p>
         ) : (
-          <div className="grid min-w-0 items-start gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
+          <div className="grid min-w-0 items-start gap-6 md:grid-cols-[minmax(14rem,24%)_minmax(0,1fr)]">
             <div className="min-w-0 md:hidden">
               <label
                 className="mb-2 block text-sm font-medium"
-                htmlFor={`${id}-select`}
+                htmlFor={id + "-select"}
               >
-                Раздел настроек
+                {en ? "Settings section" : "Раздел настроек"}
               </label>
               <Select
-                id={`${id}-select`}
-                aria-label="Раздел настроек"
+                id={id + "-select"}
+                className="min-h-12 w-full rounded-xl border border-input bg-card px-4 py-2 text-left text-base whitespace-normal focus-visible:outline-2 focus-visible:outline-offset-2"
+                aria-label={en ? "Settings section" : "Раздел настроек"}
                 value={activeSection}
                 onValueChange={(value) => {
                   const href = sections.find((item) => item.id === value)?.href;
@@ -195,73 +216,64 @@ export function SubjectMeProfileSettings({
               />
             </div>
             <nav
-              aria-label="Настройки"
-              className="sticky top-24 hidden space-y-1 md:block"
+              aria-label={en ? "Settings" : "Настройки"}
+              className="sticky top-24 hidden min-w-0 space-y-1 rounded-2xl border border-border bg-card p-3 md:block"
             >
-              {sections.map(({ id: sectionId, label, href }) =>
+              {sections.map(({ id: sectionId, label, href, icon: Icon }) =>
                 href ? (
                   <a
                     key={sectionId}
                     href={href}
                     target="_top"
-                    className="flex min-h-12 items-center rounded-xl px-7 py-3 text-sm font-medium text-muted-foreground hover:bg-card"
+                    className={
+                      item + " text-muted-foreground hover:text-foreground"
+                    }
                   >
+                    <Icon aria-hidden="true" className="size-5 shrink-0" />
                     {label}
                   </a>
                 ) : (
                   <button
                     key={sectionId}
-                    id={`${id}-nav-${sectionId}`}
-                    aria-controls={`${id}-panel-${sectionId}`}
+                    aria-controls={id + "-panel-" + sectionId}
                     aria-current={
                       activeSection === sectionId ? "page" : undefined
                     }
                     onClick={() => setActiveSection(sectionId)}
                     type="button"
-                    className={`flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${activeSection === sectionId ? "bg-card" : "text-muted-foreground hover:bg-card"}`}
+                    className={
+                      item +
+                      (activeSection === sectionId
+                        ? " bg-muted font-semibold"
+                        : " text-muted-foreground hover:text-foreground")
+                    }
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`h-5 w-1 shrink-0 rounded-full ${activeSection === sectionId ? "bg-primary text-primary-foreground" : "bg-transparent"}`}
-                    />
+                    <Icon aria-hidden="true" className="size-5 shrink-0" />
                     {label}
                   </button>
                 ),
               )}
             </nav>
             <div className="min-w-0">
-              {sections.map(({ id: sectionId, label, content }) => (
-                <div
-                  key={sectionId}
-                  id={`${id}-panel-${sectionId}`}
-                  role="region"
-                  aria-label={label}
-                  hidden={activeSection !== sectionId}
-                  className="min-w-0"
-                >
-                  {content}
-                </div>
-              ))}
+              {sections.map(
+                ({ id: sectionId, label, content }) =>
+                  content && (
+                    <div
+                      key={sectionId}
+                      id={id + "-panel-" + sectionId}
+                      role="region"
+                      aria-label={label}
+                      hidden={activeSection !== sectionId}
+                      className="min-w-0"
+                    >
+                      {content}
+                    </div>
+                  ),
+              )}
             </div>
           </div>
         )}
-      </div>
+      </WebsiteBuilderModuleWidget>
     </section>
   );
 }
-const LogOut = createIcon("sign-out");
-const Button = forwardRefControl<
-  HTMLButtonElement,
-  ButtonControlProps<HTMLButtonElement> & {
-    variant?: "primary" | "secondary" | "plain" | "danger";
-  }
->(function Button({ variant = "primary", ...props }, ref) {
-  return (
-    <WebsiteBuilderModuleButton
-      {...props}
-      variant="control"
-      appearance={variant}
-      ref={ref}
-    />
-  );
-});

@@ -330,3 +330,32 @@ it("shows the buyer's saved checkout and receipt on the detail only", () => {
   expect(screen.queryByText("buyer@example.test")).toBeNull();
   expect(screen.queryByRole("button", { name: "Download receipt" })).toBeNull();
 });
+
+it("shows the saved total in the list without recomputing it from historical items", () => {
+  mockRead.mockReturnValue({
+    data: [
+      {
+        ...sample,
+        customerDetails: {
+          ...sample.customerDetails,
+          checkout: {
+            total: {
+              amount: 1,
+              exactAmount: "1.000000000000001",
+              symbol: "USD",
+            },
+          },
+        },
+      },
+    ],
+  });
+  render(
+    <Orders
+      isServer={false}
+      language="en"
+      variant="me-ecommerce-module-order-list-customer-default"
+    />,
+  );
+  expect(screen.getAllByText("Order total")).toHaveLength(1);
+  expect(screen.getByText("1.000000000000001 USD")).toBeTruthy();
+});

@@ -316,3 +316,22 @@ it.each(propsVariants)(
     }
   },
 );
+
+it("keeps the offer disclosure on the card when only the browser has a session", async () => {
+  mockSubject = undefined;
+  const offerDetailsLabel = "Bank offer details";
+  render(
+    await ProductCardServer({
+      ...sharedProps,
+      isServer: true,
+      variant: "me-ecommerce-module-product-card-default",
+      offerDetailsLabel,
+    }),
+  );
+  expect(mockServerReader.mock.calls[0][0]).not.toHaveProperty(
+    "offerDetailsLabel",
+  );
+  expect(mockView).toHaveBeenCalledWith(
+    expect.objectContaining({ offerDetailsLabel, data: mockClientSubject }),
+  );
+});

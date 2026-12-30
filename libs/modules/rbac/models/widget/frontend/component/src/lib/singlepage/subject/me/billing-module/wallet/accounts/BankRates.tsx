@@ -16,7 +16,7 @@ export function BankRates({ offers, currencies, language, notice }: IProps) {
   const code = (id: string) => currencies.find((c) => c.id === id)?.code ?? id;
   const amount = (value: string) => formatCurrencyAmount(value, language);
   return (
-    <section className="min-w-0 rounded-2xl border bg-card p-5 sm:p-6">
+    <section className="min-w-0 rounded-2xl border border-border bg-card p-5">
       <h2 className="text-xl font-semibold">
         {ru ? "Курсы банка" : "Bank rates"}
       </h2>
@@ -37,13 +37,13 @@ export function BankRates({ offers, currencies, language, notice }: IProps) {
             <div className="grid grid-cols-2 divide-x rounded-xl bg-muted py-3 text-center">
               <div>
                 {ru ? "Банк покупает" : "Bank buys"}
-                <strong className="block text-lg">
+                <strong className="mt-2 block text-xl font-semibold tabular-nums">
                   {o.bid ? amount(o.bid) : "—"}
                 </strong>
               </div>
               <div>
                 {ru ? "Банк продаёт" : "Bank sells"}
-                <strong className="block text-lg">
+                <strong className="mt-2 block text-xl font-semibold tabular-nums">
                   {o.ask ? amount(o.ask) : "—"}
                 </strong>
               </div>

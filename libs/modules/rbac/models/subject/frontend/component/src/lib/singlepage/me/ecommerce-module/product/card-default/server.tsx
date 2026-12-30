@@ -21,6 +21,7 @@ export default async function Server(props: IComponentProps) {
           language={props.language}
           className={props.className}
           skeleton={props.skeleton}
+          offerDetailsLabel={props.offerDetailsLabel}
           ecommerceModuleProduct={props.ecommerceModuleProduct}
           ecommerceModuleStore={props.ecommerceModuleStore}
         />

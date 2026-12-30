@@ -59,3 +59,29 @@ export const orders: IOrder[] = [
     ],
   },
 ];
+
+export const englishOrders: IOrder[] = [
+  {
+    ...orders[0],
+    date: "26 November 2026",
+    status: "Awaiting payment",
+    checkout: { ...orders[0].checkout, paymentMethod: "Test payment" },
+    lines: orders[0].lines.map((line, index) => ({
+      ...line,
+      title: index === 0 ? "Marketing strategy" : "Campaign review",
+    })),
+  },
+  {
+    ...orders[1],
+    date: "19 November 2026",
+    status: "Paid",
+    checkout: {
+      ...orders[1].checkout,
+      paymentMethod: "Bank card",
+      paidAt: "19 November 2026",
+      comment: "Call an hour before delivery.",
+      delivery: "Courier to 10 Lesnaya Street, Moscow",
+    },
+    lines: orders[1].lines.map((line) => ({ ...line, title: "Daily planner" })),
+  },
+];

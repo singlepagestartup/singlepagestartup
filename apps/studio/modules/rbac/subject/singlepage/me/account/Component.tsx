@@ -10,6 +10,8 @@ export function Component(props: IComponentProps = {}) {
       signedIn={props.signedIn}
       authorPublished={props.authorPublished}
       user={props.user}
+      workspaceLinks={props.workspaceLinks}
+      language={props.language}
       onNavigate={props.onNavigate}
     />
   );

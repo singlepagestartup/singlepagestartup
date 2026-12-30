@@ -1,6 +1,7 @@
 import type { IComponentProps } from "./interface";
 import { OrderCard } from "../../OrderCard";
 export function Component(props: IComponentProps) {
+  const en = props.language === "en";
   const checkout = props.order?.checkout;
   return (
     <div
@@ -11,18 +12,27 @@ export function Component(props: IComponentProps) {
     >
       {props.order ? (
         <>
-          <OrderCard order={props.order}>
+          <OrderCard language={props.language} order={props.order}>
             {checkout && (
               <div className="mt-3 grid gap-4 border-t border-border pt-5">
                 <dl className="grid min-w-0 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                   {[
-                    ["Сумма заказа", checkout.total],
-                    ["Способ оплаты", checkout.paymentMethod],
-                    ["Дата оплаты", checkout.paidAt],
-                    ["Почта для чека", checkout.email],
-                    ["Получение заказа", checkout.delivery],
-                    ["Период подписки", checkout.subscriptionPeriod],
-                    ["Комментарий к заказу", checkout.comment],
+                    [en ? "Order total" : "Сумма заказа", checkout.total],
+                    [
+                      en ? "Payment method" : "Способ оплаты",
+                      checkout.paymentMethod,
+                    ],
+                    [en ? "Paid on" : "Дата оплаты", checkout.paidAt],
+                    [en ? "Receipt email" : "Почта для чека", checkout.email],
+                    [en ? "Delivery" : "Получение заказа", checkout.delivery],
+                    [
+                      en ? "Subscription period" : "Период подписки",
+                      checkout.subscriptionPeriod,
+                    ],
+                    [
+                      en ? "Order notes" : "Комментарий к заказу",
+                      checkout.comment,
+                    ],
                   ].map(
                     ([label, value]) =>
                       value && (
@@ -43,10 +53,10 @@ export function Component(props: IComponentProps) {
                 {checkout.downloadReceipt && (
                   <button
                     type="button"
-                    className="min-h-10 w-fit rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
+                    className="min-h-11 w-fit rounded-xl border border-border px-3 text-sm font-medium hover:bg-muted"
                     onClick={checkout.downloadReceipt}
                   >
-                    Скачать чек
+                    {en ? "Download receipt" : "Скачать чек"}
                   </button>
                 )}
               </div>
@@ -58,7 +68,7 @@ export function Component(props: IComponentProps) {
                 </p>
                 <button
                   type="button"
-                  className="min-h-10 w-fit rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
+                  className="min-h-11 w-fit rounded-xl border border-border px-3 text-sm font-medium hover:bg-muted"
                   onClick={props.result.onChange}
                 >
                   {props.result.savedToKnowledge
@@ -75,12 +85,14 @@ export function Component(props: IComponentProps) {
           </OrderCard>
           {props.discussion ?? (
             <p className="text-sm text-muted-foreground">
-              У этого заказа нет переписки.
+              {en
+                ? "No messages on this order."
+                : "У этого заказа нет переписки."}
             </p>
           )}
         </>
       ) : (
-        <p role="status">Заказ недоступен.</p>
+        <p role="status">{en ? "Order unavailable." : "Заказ недоступен."}</p>
       )}
     </div>
   );

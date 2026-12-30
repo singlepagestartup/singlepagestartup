@@ -26,7 +26,9 @@ export interface IOrder {
 }
 export interface IComponentProps {
   variant?: typeof variant;
+  language?: "ru" | "en";
   orders: IOrder[];
+  onOpen?: (orderId: string) => void;
   detailHrefs: Record<string, string>;
 }
 export interface IComponentPropsExtended extends IComponentProps {}

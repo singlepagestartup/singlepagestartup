@@ -50,3 +50,7 @@ export const HistoryOnly: StoryObj<typeof meta> = {
   name: "История без подтверждения переводов",
   args: { scenario: "history-only" },
 };
+export const List: StoryObj<typeof meta> = { args: { view: "list" } };
+export const NoBank: StoryObj<typeof meta> = { args: { view: "no-bank" } };
+export const Empty: StoryObj<typeof meta> = { args: { empty: true } };
+export const English: StoryObj<typeof meta> = { args: { language: "en" } };

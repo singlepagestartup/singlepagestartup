@@ -12,6 +12,9 @@ sections:
       - id: kit-foundations
         title: Иконки и тема
         source: interface-kit/Foundations.tsx
+      - id: kit-work-pages
+        title: Рабочие страницы
+        source: interface-kit/WorkPages/Component.tsx
       - id: kit-actions
         title: Действия
         source: interface-kit/Actions.tsx

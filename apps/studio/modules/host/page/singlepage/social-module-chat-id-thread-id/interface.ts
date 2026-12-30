@@ -1,6 +1,7 @@
 export const variant = "social-module-chat-id-thread-id";
 
 export interface IComponentVariantProps {
+  language?: "ru" | "en";
   variant?: "social-module-chat-id-thread-id";
 }
 

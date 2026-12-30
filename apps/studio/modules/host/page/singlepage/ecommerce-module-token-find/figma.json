@@ -21,7 +21,10 @@
     "sps.contractVersion": "0.1.0"
   },
   "imports": [
-    "website-builder.widget.content-page-header",
+    "host.layout.website",
+    "ecommerce.cart.button-default",
+    "website-builder.widget.content-ecommerce-default",
+    "rbac.widget.subject-me-ecommerce-module-token-find",
     "ecommerce.widget.token-find"
   ]
 }

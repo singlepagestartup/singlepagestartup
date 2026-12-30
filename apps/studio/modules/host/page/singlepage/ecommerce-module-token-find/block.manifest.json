@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "host.page.ecommerce-module-token-find",
   "title": "Host Page / ecommerce-module-token-find",
-  "description": "Wallet transfers and agent service pricing.",
+  "description": "Пополнить счёт. Страница сайта /ecommerce.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

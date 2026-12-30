@@ -1,28 +1,21 @@
-import { Button } from "@sps/shared-ui-shadcn/button";
-import { useEffect, useRef, useState } from "react";
-import { AccountSelect } from "../subject-me-profile-settings/AccountSelect";
+import { useEffect, useRef, useState, useId } from "react";
+import { styles } from "./styles";
 
-const button =
-  "min-h-11 w-fit rounded-md bg-[#173b26] px-4 py-2 text-sm font-semibold text-white disabled:opacity-45";
-const input =
-  "h-11 w-full rounded-md border border-[#dce2d8] bg-white px-3 text-sm";
+const button = styles.primary;
+const input = styles.field;
+
 function minor(value: string) {
   const match = /^(\d+)(?:[,.](\d{1,2}))?$/.exec(value.replace(/\s/g, ""));
   return match
     ? BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"))
     : 0n;
 }
-function decimalAmount(value: bigint) {
-  return `${value / 100n},${String(value % 100n).padStart(2, "0")}`;
-}
-function money(value: bigint, currency: string) {
-  return `${decimalAmount(value)} ${currency}`;
-}
-
 export function AccountOperationPreview(props: {
   kind: "transfer" | "exchange";
   currency: string;
-  symbol: string;
+  symbol?: string;
+  language?: "en" | "ru";
+  bank?: string;
   available: string;
   lostResponse?: boolean;
   confirmationError?: string;
@@ -37,13 +30,33 @@ export function AccountOperationPreview(props: {
     fee: bigint;
   }) => void;
 }) {
+  const en = props.language === "en";
+  const errorId = useId();
+  const bank = props.bank ?? (en ? "Bank A" : "Банк А");
+  const boris = en ? "Boris K." : "Борис К.";
+  const usd = en ? "USD account" : "Счёт в USD";
+  const available = minor(
+    en ? props.available.replace(/,/g, "") : props.available,
+  );
+  function decimalAmount(value: bigint) {
+    return (
+      String(value / 100n) +
+      (en ? "." : ",") +
+      String(value % 100n).padStart(2, "0")
+    );
+  }
+  function money(value: bigint, currency: string) {
+    return decimalAmount(value) + " " + currency;
+  }
   const exchange = props.kind === "exchange";
   const target = exchange
     ? props.currency === "USD"
       ? "RUB"
       : "USD"
     : props.currency;
-  const [quantity, setQuantity] = useState(exchange ? "" : "100,00");
+  const [quantity, setQuantity] = useState(
+    exchange ? "" : decimalAmount(10000n),
+  );
   const [mode, setMode] = useState("debit");
   const [recipient, setRecipient] = useState("boris");
   const [purpose, setPurpose] = useState("");
@@ -85,13 +98,19 @@ export function AccountOperationPreview(props: {
   const exchangeError = (() => {
     if (!exchange || committed || !quantity.trim()) return "";
     if (quantityMinor <= 0n || credit <= 0n) {
-      return "Введите положительную сумму с точностью до двух знаков.";
+      return en
+        ? "Enter a positive amount with up to two decimal places."
+        : "Введите положительную сумму с точностью до двух знаков.";
     }
     if (mode === "credit" && sellsUsd && quantityMinor % rate !== 0n) {
-      return "Такую сумму нельзя получить с точностью исходной валюты.";
+      return en
+        ? "Choose a different amount to match the precision of the original currency."
+        : "Такую сумму нельзя получить с точностью исходной валюты.";
     }
-    if (debit > minor(props.available)) {
-      return "На счёте недостаточно доступных средств.";
+    if (debit > available) {
+      return en
+        ? "Your available balance is too low."
+        : "На счёте недостаточно доступных средств.";
     }
     return "";
   })();
@@ -111,13 +130,29 @@ export function AccountOperationPreview(props: {
   function quote() {
     setRefreshQuote(false);
     if (recipientCode !== props.currency) {
-      setError("Счёт получателя принимает только USD.");
+      setError(
+        en
+          ? "The recipient account only accepts USD."
+          : "Счёт получателя принимает только USD.",
+      );
     } else if (!purpose.trim()) {
-      setError("Укажите основание перевода.");
+      setError(
+        en
+          ? "Enter the purpose of this transfer."
+          : "Укажите основание перевода.",
+      );
     } else if (quantityMinor <= 0n || credit <= 0n) {
-      setError("Укажите положительную сумму, достаточную для оплаты комиссии.");
-    } else if (debit > minor(props.available)) {
-      setError("На счёте недостаточно доступных средств.");
+      setError(
+        en
+          ? "Enter a positive amount that covers the fee."
+          : "Укажите положительную сумму, достаточную для оплаты комиссии.",
+      );
+    } else if (debit > available) {
+      setError(
+        en
+          ? "Your available balance is too low."
+          : "На счёте недостаточно доступных средств.",
+      );
     } else {
       setError("");
       setExpires(Date.now() + 60_000);
@@ -133,7 +168,11 @@ export function AccountOperationPreview(props: {
     if (!committed && Date.now() >= expires) {
       if (exchange) {
         setExpires(Date.now() + 60_000);
-        setError("Курс обновлён. Проверьте суммы и подтвердите обмен.");
+        setError(
+          en
+            ? "The rate has changed. Check both amounts before confirming."
+            : "Курс обновлён. Проверьте суммы и подтвердите обмен.",
+        );
         return;
       }
       setStage("expired");
@@ -145,14 +184,20 @@ export function AccountOperationPreview(props: {
         debit,
         credit,
         creditCode: target,
-        purpose: exchange ? "Обмен валюты" : purpose,
-        recipientName: recipient === "boris" ? "Борис К." : "Счёт в USD",
+        purpose: exchange
+          ? en
+            ? "Currency exchange"
+            : "Обмен валюты"
+          : purpose,
+        recipientName: recipient === "boris" ? boris : usd,
         fee,
       });
       setCommitted(true);
       if (props.lostResponse) {
         setError(
-          "Ответ банка не получен. Проверьте уже отправленную операцию.",
+          en
+            ? "The bank has not responded. Check the transaction you submitted."
+            : "Ответ банка не получен. Проверьте уже отправленную операцию.",
         );
         return;
       }
@@ -162,18 +207,34 @@ export function AccountOperationPreview(props: {
   }
   if (stage === "receipt") {
     return (
-      <article aria-label="Квитанция" className="mt-4 space-y-2 text-sm">
-        <h3 className="font-semibold">Квитанция № {receiptId}</h3>
-        <p>Исполнил Банк А</p>
+      <article
+        aria-label={en ? "Receipt" : "Квитанция"}
+        role="article"
+        className="mt-4 space-y-2 text-sm"
+      >
+        <h3 className="font-semibold">
+          {en ? "Receipt #" : "Квитанция № "}
+          {receiptId}
+        </h3>
         <p>
-          Списано {money(debit, props.currency)} · Поступило{" "}
-          {money(credit, target)}
+          {en ? "Processed by" : "Исполнил"} {bank}
         </p>
-        <p>Комиссия {money(fee, props.currency)}</p>
+        <p>
+          {en ? "Debited" : "Списано"} {money(debit, props.currency)} ·{" "}
+          {en ? "Credited" : "Поступило"} {money(credit, target)}
+        </p>
+        <p>
+          {en ? "Fee" : "Комиссия"} {money(fee, props.currency)}
+        </p>
         {exchange && (
           <details>
-            <summary className="cursor-pointer">Заказ на обмен</summary>
-            <p>Банк А · USD/RUB · версия 24 · курс {rate},00 ₽ за 1 $</p>
+            <summary className="cursor-pointer min-h-11 rounded-xl py-3 focus-visible:outline-2 focus-visible:outline-offset-2">
+              {en ? "Exchange order" : "Заказ на обмен"}
+            </summary>
+            <p>
+              {bank} · USD/RUB · {en ? "version 24" : "версия 24"} · 1 USD ={" "}
+              {money(rate * 100n, "RUB")}
+            </p>
           </details>
         )}
       </article>
@@ -189,13 +250,19 @@ export function AccountOperationPreview(props: {
           if (committed || canExchange) confirm();
         }}
       >
-        <fieldset disabled={committed} className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm">
-            Вы отдаёте, {props.currency}
+        <fieldset
+          disabled={committed}
+          className="grid min-w-0 gap-4 sm:grid-cols-2"
+        >
+          <label className="grid min-w-0 gap-2 text-sm font-medium">
+            {en ? "You give," : "Вы отдаёте,"} {props.currency}
             <input
               inputMode="decimal"
               className={input}
-              placeholder="0,00"
+              placeholder={decimalAmount(0n)}
+              aria-invalid={Boolean(exchangeError)}
+              aria-describedby={error || exchangeError ? errorId : undefined}
+              maxLength={24}
               value={
                 mode === "debit"
                   ? quantity
@@ -208,12 +275,15 @@ export function AccountOperationPreview(props: {
               }
             />
           </label>
-          <label className="grid gap-1 text-sm">
-            Вы получаете, {target}
+          <label className="grid min-w-0 gap-2 text-sm font-medium">
+            {en ? "You get," : "Вы получаете,"} {target}
             <input
               inputMode="decimal"
               className={input}
-              placeholder="0,00"
+              placeholder={decimalAmount(0n)}
+              aria-invalid={Boolean(exchangeError)}
+              aria-describedby={error || exchangeError ? errorId : undefined}
+              maxLength={24}
               value={
                 mode === "credit"
                   ? quantity
@@ -229,67 +299,88 @@ export function AccountOperationPreview(props: {
         </fieldset>
         <dl className="grid gap-2 text-sm">
           <div className="flex justify-between gap-3">
-            <dt>Курс</dt>
-            <dd>1 USD = {rate.toString()},00 RUB</dd>
+            <dt>{en ? "Rate" : "Курс"}</dt>
+            <dd>1 USD = {money(rate * 100n, "RUB")}</dd>
           </div>
           <div className="flex justify-between gap-3">
-            <dt>Комиссия</dt>
+            <dt>{en ? "Fee" : "Комиссия"}</dt>
             <dd>{money(fee, props.currency)}</dd>
           </div>
         </dl>
         {(error || exchangeError) && (
-          <p role="alert" className="text-sm text-red-800">
+          <p role="alert" id={errorId} className="text-sm text-destructive">
             {error || exchangeError}
           </p>
         )}
-        <Button
-          variant="ghost"
+        <button
           type="submit"
           className={button}
           disabled={!committed && !canExchange}
         >
-          {committed ? "Проверить операцию" : "Подтвердить обмен"}
-        </Button>
+          {committed
+            ? en
+              ? "Check transaction"
+              : "Проверить операцию"
+            : en
+              ? "Confirm exchange"
+              : "Подтвердить обмен"}
+        </button>
       </form>
     );
   }
   return (
-    <div className="mt-4 space-y-4">
-      <fieldset disabled={committed} className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm">
-          Получатель
-          <AccountSelect
-            aria-label="Получатель"
+    <form
+      className="mt-4 space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (stage === "quote") confirm();
+        else quote();
+      }}
+    >
+      <fieldset
+        disabled={committed}
+        className="grid min-w-0 gap-4 sm:grid-cols-2"
+      >
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          {en ? "Recipient" : "Получатель"}
+          <select
+            className={input}
             value={recipient}
-            onValueChange={(v) => {
-              setRecipient(v);
+            onChange={(event) => {
+              setRecipient(event.target.value);
               reset();
             }}
-            options={[
-              { value: "boris", label: "Борис К." },
-              { value: "foreign", label: "Счёт в USD" },
-            ]}
-          />
+            aria-describedby={error ? errorId : undefined}
+          >
+            <option value="boris">{boris}</option>
+            <option value="foreign">{usd}</option>
+          </select>
         </label>
-        <label className="grid gap-1 text-sm">
-          Сумма операции
-          <AccountSelect
-            aria-label="Сумма операции"
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          {en ? "Amount mode" : "Сумма операции"}
+          <select
+            className={input}
             value={mode}
-            onValueChange={(v) => {
-              setMode(v);
+            onChange={(event) => {
+              setMode(event.target.value);
               reset();
             }}
-            options={[
-              { value: "debit", label: "Списать ровно" },
-              { value: "credit", label: "Получить ровно" },
-            ]}
-          />
+          >
+            <option value="debit">
+              {en ? "Debit exactly" : "Списать ровно"}
+            </option>
+            <option value="credit">
+              {en ? "Receive exactly" : "Получить ровно"}
+            </option>
+          </select>
         </label>
-        <label className="grid gap-1 text-sm">
-          Сумма в {mode === "debit" ? props.currency : target}
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          {en ? "Amount in" : "Сумма в"}{" "}
+          {mode === "debit" ? props.currency : target}
           <input
-            aria-label="Сумма"
+            aria-label={en ? "Amount" : "Сумма"}
+            aria-describedby={error ? errorId : undefined}
+            maxLength={24}
             inputMode="decimal"
             className={input}
             value={quantity}
@@ -299,9 +390,11 @@ export function AccountOperationPreview(props: {
             }}
           />
         </label>
-        <label className="grid gap-1 text-sm">
-          Основание
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          {en ? "Purpose" : "Основание"}
           <input
+            aria-describedby={error ? errorId : undefined}
+            maxLength={256}
             className={input}
             value={purpose}
             onChange={(e) => {
@@ -312,67 +405,88 @@ export function AccountOperationPreview(props: {
         </label>
       </fieldset>
       {error && (
-        <p role="alert" className="text-sm text-red-800">
+        <p role="alert" id={errorId} className="text-sm text-destructive">
           {error}
         </p>
       )}
       {stage === "expired" && (
-        <p role="alert">Срок котировки истёк. Запросите новые условия.</p>
+        <p role="alert">
+          {en
+            ? "This quote has expired. Get a new quote."
+            : "Срок котировки истёк. Запросите новые условия."}
+        </p>
       )}
       {stage === "quote" ? (
         <div className="space-y-3">
-          <dl className="grid gap-2 rounded-xl bg-[#f4f6ef] p-4 text-sm">
+          <dl className="grid gap-2 rounded-xl bg-muted p-4 text-sm">
             {[
-              ["Банк обоих счетов", "Банк А"],
-              ["Получатель", recipient === "boris" ? "Борис К." : "Счёт в USD"],
-              ["Сумма до комиссии", money(credit, props.currency)],
+              [en ? "Bank for both accounts" : "Банк обоих счетов", bank],
               [
-                "Режим ввода",
-                mode === "debit" ? "Списать ровно" : "Получить ровно",
+                en ? "Recipient" : "Получатель",
+                recipient === "boris" ? boris : usd,
               ],
-              ["Основание", purpose],
-              ["Спишется", money(debit, props.currency)],
-              ["Поступит", money(credit, target)],
-              ["Комиссия", money(fee, props.currency)],
-              ["Плательщик комиссии", "Отправитель"],
-              ["Получатель комиссии", "Банк А"],
-              ["Действует до", new Date(expires).toLocaleTimeString("ru-RU")],
+              [
+                en ? "Amount before fee" : "Сумма до комиссии",
+                money(credit, props.currency),
+              ],
+              [
+                en ? "Amount mode" : "Режим ввода",
+                mode === "debit"
+                  ? en
+                    ? "Debit exactly"
+                    : "Списать ровно"
+                  : en
+                    ? "Receive exactly"
+                    : "Получить ровно",
+              ],
+              [en ? "Purpose" : "Основание", purpose],
+              [en ? "Debit" : "Спишется", money(debit, props.currency)],
+              [en ? "Credit" : "Поступит", money(credit, target)],
+              [en ? "Fee" : "Комиссия", money(fee, props.currency)],
+              [
+                en ? "Fee paid by" : "Плательщик комиссии",
+                en ? "Sender" : "Отправитель",
+              ],
+              [en ? "Fee recipient" : "Получатель комиссии", bank],
+              [
+                en ? "Valid until" : "Действует до",
+                new Date(expires).toLocaleTimeString(en ? "en-US" : "ru-RU"),
+              ],
             ].map(([label, value]) => (
               <div
                 key={label}
                 className="flex items-start justify-between gap-3"
               >
                 <dt>{label}</dt>
-                <dd className="text-right font-semibold">{value}</dd>
+                <dd className="text-end font-semibold tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
-          <Button
-            variant="ghost"
-            type="button"
-            className={button}
-            onClick={confirm}
-          >
-            {committed ? "Проверить операцию" : "Подтвердить"}
-          </Button>
+          <button type="submit" className={button}>
+            {committed
+              ? en
+                ? "Check transaction"
+                : "Проверить операцию"
+              : en
+                ? "Confirm"
+                : "Подтвердить"}
+          </button>
 
           {props.revokeAccess && (
-            <Button variant="ghost" type="button" onClick={props.revokeAccess}>
-              Отозвать доступ
-            </Button>
+            <button
+              className={styles.secondary}
+              type="button"
+              onClick={props.revokeAccess}
+            >
+              {en ? "Revoke access" : "Отозвать доступ"}
+            </button>
           )}
         </div>
       ) : (
-        <Button
-          variant="ghost"
-          type="button"
-          className={button}
-          ref={quoteButton}
-          onClick={quote}
-        >
-          Получить котировку
-        </Button>
+        <button type="submit" className={button} ref={quoteButton}>
+          {en ? "Get quote" : "Получить котировку"}
+        </button>
       )}
-    </div>
+    </form>
   );
 }

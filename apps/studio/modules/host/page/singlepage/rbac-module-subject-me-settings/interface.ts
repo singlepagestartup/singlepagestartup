@@ -1,13 +1,8 @@
-export const variant = "rbac-module-subject-me-settings";
-
-export interface IComponentVariantProps {
-  variant?: "rbac-module-subject-me-settings";
+export const variant = "rbac-module-subject-me-settings" as const;
+export interface IComponentProps {
+  variant?: typeof variant;
+  initialSection?: "profile" | "sign-in" | "purchases" | "data";
+  state?: "ready" | "loading" | "error";
+  language?: "en" | "ru";
 }
-
-type IVariantInputs = NonNullable<IComponentVariantProps>;
-
-export interface IComponentProps extends Omit<IVariantInputs, "variant"> {
-  variant?: "rbac-module-subject-me-settings";
-}
-
 export interface IComponentPropsExtended extends IComponentProps {}

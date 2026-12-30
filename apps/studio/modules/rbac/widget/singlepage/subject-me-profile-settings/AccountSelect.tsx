@@ -23,7 +23,7 @@ export function AccountSelect(props: {
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="bg-white text-[#192a21]">
+      <SelectContent className="bg-card text-foreground">
         {props.options.map((option) => (
           <SelectItem
             key={option.value}

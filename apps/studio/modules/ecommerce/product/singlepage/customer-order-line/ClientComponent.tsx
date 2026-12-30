@@ -18,7 +18,7 @@ export const Component = memo(function CustomerOrderLine({
     Object.values(data.title ?? {}).find(Boolean) ||
     (ru ? `Товар ${data.id}` : `Product ${data.id}`);
   const href = data.slug
-    ? `/${language}/ecommerce/products/${encodeURIComponent(data.slug)}`
+    ? "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default"
     : undefined;
   const rowClass =
     "grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_fit-content(38%)] items-center gap-2 px-1 py-3 sm:gap-4 sm:px-2";
@@ -43,9 +43,9 @@ export const Component = memo(function CustomerOrderLine({
         )}
       </span>
       <div className="min-w-0">
-        <h4 className="wrap-anywhere text-base font-semibold leading-snug group-hover:underline group-focus-visible:underline">
+        <h3 className="wrap-anywhere text-base font-semibold leading-snug group-hover:underline group-focus-visible:underline">
           {title}
-        </h4>
+        </h3>
         {!href && (
           <p className="mt-1 text-sm text-muted-foreground">
             {ru ? "Товар недоступен" : "Product unavailable"}
@@ -72,6 +72,7 @@ export const Component = memo(function CustomerOrderLine({
       {href ? (
         <a
           href={href}
+          target="_top"
           aria-label={
             ru ? `Открыть товар «${title}»` : `Open product: ${title}`
           }

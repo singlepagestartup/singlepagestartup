@@ -20,11 +20,7 @@ import {
 import { PaginationControls } from "./Navigation";
 
 type MaterialStatus =
-  | "Draft"
-  | "In review"
-  | "In progress"
-  | "Ready"
-  | "Archived";
+  "Draft" | "In review" | "In progress" | "Ready" | "Archived";
 
 const materialLabels: Record<string, string> = {
   Draft: "Черновик",
@@ -179,7 +175,7 @@ const DataTableRow = memo(function DataTableRow({
       <td className="px-1 py-2">
         <label className="mx-auto grid size-11 cursor-pointer place-items-center has-[:disabled]:cursor-not-allowed">
           <Checkbox
-            aria-label={`Select ${item.name}`}
+            aria-label={`Выбрать «${item.name}»`}
             checked={selected}
             disabled={item.status === "Archived"}
             onChange={() => onSelect(item.id)}
@@ -281,7 +277,7 @@ export function DataTable() {
           <span className={kit.label}>Статус</span>
           <Select
             id={`${id}-status`}
-            value={materialLabels[status] ?? status}
+            value={status}
             onValueChange={(value) => {
               setStatus(value as MaterialStatus | "All");
               setPage(0);
@@ -294,8 +290,7 @@ export function DataTable() {
       </div>
       <div className="my-4 flex flex-wrap items-center justify-between gap-2">
         <p className={`text-sm ${kit.muted}`} role="status">
-          {filtered.length} результатов · {selected.size} выбрано на всех
-          страницах
+          Найдено {filtered.length} · выбрано на всех страницах {selected.size}
         </p>
         <Button
           variant="plain"
@@ -310,7 +305,7 @@ export function DataTable() {
         role="region"
         aria-label="Таблица материалов, на узких экранах прокручивается по горизонтали"
         tabIndex={0}
-        className={`relative overflow-x-auto rounded-xl border border-[var(--workspace-brand-line)] ${kit.focus}`}
+        className={`relative overflow-x-auto rounded-2xl border border-[var(--workspace-brand-line)] ${kit.focus}`}
       >
         <table className="w-full min-w-[560px] border-collapse text-sm">
           <caption className="sr-only">
@@ -470,13 +465,14 @@ const StructuredListRow = memo(function StructuredListRow({
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{item.name}</p>
         <p className={`mt-1 text-xs ${kit.muted}`}>
-          {materialLabels[item.kind] ?? item.kind} · {item.status}
+          {materialLabels[item.kind] ?? item.kind} ·{" "}
+          {materialLabels[item.status]}
         </p>
       </div>
       <Button
         variant="plain"
         disabled={item.status === "Archived"}
-        aria-label={`Open ${item.name}`}
+        aria-label={`Открыть «${item.name}»`}
         onClick={() => onOpen(item.id)}
       >
         Открыть <Icon name="arrow-right" />
@@ -704,16 +700,16 @@ export function DataDisplaySpecimens() {
         title="Таблица данных"
         description="Компактная таблица позволяет просматривать, фильтровать, сортировать и выбирать записи, сохраняя окружающий контекст."
         states={[
-          "default",
-          "filtered",
+          "все записи",
+          "с фильтром",
           "пустые результаты",
           "сортировка по возрастанию / убыванию",
           "строка выбрана",
           "частичный выбор страницы",
           "недоступный выбор строки",
-          "paginated",
+          "разбиение на страницы",
         ]}
-        usage="Search and status filters combine. Select-all applies to the current page; selection persists across pages and filters. Sortable columns expose aria-sort. The table scrolls horizontally on small screens."
+        usage="Поиск учитывает статус. Верхний флажок выбирает доступные строки текущей страницы. При смене страницы и фильтра выбор сохраняется. Заголовок сообщает направление сортировки. На узком экране прокручивается только таблица."
         recipe="table: w-full min-w-[560px] border-collapse text-sm; cells: px-4 py-3; row: border-t border-[var(--workspace-brand-line)]; selected: bg-[var(--workspace-brand-background)]; wrapper: relative overflow-x-auto"
       >
         <DataTable />

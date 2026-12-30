@@ -23,6 +23,8 @@ export function Component({
   authorPublished = true,
   signedIn,
   user,
+  workspaceLinks,
+  language = "ru",
   onNavigate,
 }: IComponentProps = {}) {
   const session = useStudioAccount();
@@ -51,8 +53,12 @@ export function Component({
         <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-muted">
           <Icon name="user-circle" className="size-6" />
         </span>
-        <span className="hidden text-sm font-semibold sm:inline">Войти</span>
-        <span className="sr-only sm:hidden">Войти</span>
+        <span className="hidden text-sm font-semibold sm:inline">
+          {language === "en" ? "Sign in" : "Войти"}
+        </span>
+        <span className="sr-only sm:hidden">
+          {language === "en" ? "Sign in" : "Войти"}
+        </span>
       </a>
     );
   return (
@@ -66,8 +72,16 @@ export function Component({
         variant="account-menu"
         data={data}
         email={user?.email ?? session.account.email ?? studioAccount.email}
+        language={language}
+        workspaceLinks={workspaceLinks}
         settingsHref={settingsHref}
-        createArticleHref="/?path=/story/modules-rbac-models-widget-singlepage-subject-me-blog-module-article-create--default"
+        createArticleHref={
+          workspaceLinks
+            ? "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-blog-module-publication-workspace--" +
+              (language === "en" ? "english" : "default") +
+              "&args=create:true"
+            : "/?path=/story/modules-rbac-models-widget-singlepage-subject-me-blog-module-article-create--default"
+        }
         authorHref={
           authorPublished
             ? "/?path=/story/modules-social-models-widget-singlepage-author-overview-default--default"

@@ -4,8 +4,8 @@
   "totals": {
     "modules": 15,
     "entities": 67,
-    "variants": 1113,
-    "coveredVariants": 242,
+    "variants": 1169,
+    "coveredVariants": 243,
     "representedEntities": 67
   },
   "modules": [
@@ -386,6 +386,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/analytic/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/analytic/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -482,6 +488,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/currency/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/currency/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -594,6 +606,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/invoice/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/invoice/frontend/component/src/lib/singlepage/variants.ts",
@@ -684,6 +702,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/payment-intent/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/payment-intent/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -902,6 +926,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -1008,6 +1038,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -1142,6 +1178,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/blog/models/category/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/category/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -1324,6 +1366,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -1650,6 +1698,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/form/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/form/frontend/component/src/lib/singlepage/variants.ts",
@@ -1805,6 +1859,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
@@ -1929,6 +1989,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/option/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/option/frontend/component/src/lib/singlepage/variants.ts",
@@ -2022,6 +2088,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/request/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/request/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -2178,6 +2250,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/step/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/step/frontend/component/src/lib/singlepage/variants.ts",
@@ -2327,6 +2405,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "form-list-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -2446,6 +2530,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
@@ -2538,6 +2628,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -2639,6 +2735,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/category/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/category/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -2774,6 +2876,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -2932,6 +3040,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "gallery",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
@@ -3080,6 +3194,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "header-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/variants.ts",
@@ -3209,6 +3329,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -3373,7 +3499,19 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "publication-inline-image",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -3465,6 +3603,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/file-storage/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -3572,6 +3716,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -3866,13 +4016,18 @@
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-reset-password/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-select-method-split/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-select-method/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-blog-module-publication-workspace/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-customer-orders/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-confirmation/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-payment/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-settings/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-wallet-accounts/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/root/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/seo-preview/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/social-module-chat-id-thread-id/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/social-module-chat-list/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/social-module-profile-slug-author/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/terms/Component.stories.tsx"
           ]
@@ -3961,6 +4116,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4066,6 +4227,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/knowledge/models/chunk/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/chunk/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4178,6 +4345,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
@@ -4273,6 +4446,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/notification/models/notification/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/notification/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4468,6 +4647,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/notification/models/topic/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/topic/frontend/component/src/lib/singlepage/variants.ts",
@@ -4558,6 +4743,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/notification/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4659,6 +4850,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/action/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/action/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4805,6 +5002,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/identity/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/identity/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -5009,6 +5212,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/role/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/role/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -5385,6 +5594,30 @@
               "coveredBy": []
             },
             {
+              "variant": "me-ecommerce-module-store-crm-module-task-count",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "me-ecommerce-module-store-order-count",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "me-ecommerce-module-store-product-count",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "me-ecommerce-module-store-product-create",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "me-identity-change-email",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
@@ -5618,6 +5851,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -5779,7 +6018,9 @@
               "variant": "subject-me-crm-module-store-workspace",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
+              "coveredBy": [
+                "rbac.widget.subject-me-crm-module-store-workspace"
+              ]
             },
             {
               "variant": "subject-me-crm-module-task-create",
@@ -6015,6 +6256,7 @@
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-editor/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-products/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-workspace/Component.stories.tsx",
+            "apps/studio/modules/rbac/widget/singlepage/subject-me-crm-module-store-workspace/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-customer-order/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-customer-orders/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-ecommerce-module-product-list-default/Component.stories.tsx",
@@ -6122,6 +6364,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/action/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/action/frontend/component/src/lib/singlepage/variants.ts",
@@ -6212,6 +6460,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -6407,6 +6661,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
@@ -6497,6 +6757,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -6660,6 +6926,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
@@ -6805,6 +7077,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
@@ -6903,6 +7181,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7039,6 +7323,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -7148,6 +7438,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7280,6 +7576,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7468,6 +7770,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/buttons-array/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/buttons-array/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7672,6 +7980,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
@@ -7830,6 +8144,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
@@ -7934,7 +8254,19 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "photo",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -8027,6 +8359,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/slider/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slider/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -8331,6 +8669,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []

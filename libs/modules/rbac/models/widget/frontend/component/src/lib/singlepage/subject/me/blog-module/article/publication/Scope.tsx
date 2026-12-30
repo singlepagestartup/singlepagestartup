@@ -33,14 +33,32 @@ interface IScopeProps {
   socialModuleProfileId?: string;
   articleId?: string;
   view?: "workspace" | "new" | "edit";
+  renderHeader?: (profile?: IPublicationProfile) => ReactNode;
   children: (scope: IPublicationScope) => ReactNode;
+}
+
+// Keep the heading visible before authorization. A creation link needs a resolved profile.
+function withHeader(
+  props: IScopeProps,
+  content: ReactNode,
+  profile?: IPublicationProfile,
+) {
+  return props.renderHeader ? (
+    <>
+      {props.renderHeader(profile)}
+      {content}
+    </>
+  ) : (
+    content
+  );
 }
 
 export function Scope(props: IScopeProps) {
   const text = publicationText(props.language);
   const localized =
     "/" + encodeURIComponent(props.language) + "/rbac/subject/authentication";
-  const fallback = (
+  const fallback = withHeader(
+    props,
     <div className={settingsFormStyles.panel}>
       <p className="text-sm">{text.signInMessage}</p>
       <div className="mt-4 flex flex-wrap gap-3">
@@ -57,7 +75,7 @@ export function Scope(props: IScopeProps) {
           {text.register}
         </Link>
       </div>
-    </div>
+    </div>,
   );
 
   return (
@@ -108,14 +126,16 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
   const canRetry = query.isError && !denied;
 
   if (query.isPending)
-    return (
+    return withHeader(
+      props,
       <p role="status" className="text-sm text-muted-foreground">
         {text.loading}
-      </p>
+      </p>,
     );
 
   if (!query.data || denied) {
-    return (
+    return withHeader(
+      props,
       <div role="alert" className={settingsFormStyles.panel}>
         <p>
           {denied
@@ -143,7 +163,7 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
             </Link>
           )}
         </div>
-      </div>
+      </div>,
     );
   }
 
@@ -152,7 +172,8 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
   }
 
   if (!profiles.length || !profile) {
-    return (
+    return withHeader(
+      props,
       <div className={settingsFormStyles.panel}>
         {profiles.length ? (
           <>
@@ -180,12 +201,13 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
             </Link>
           </>
         )}
-      </div>
+      </div>,
     );
   }
 
   if (articleId && !query.data.article) {
-    return (
+    return withHeader(
+      props,
       <div role="alert" className={settingsFormStyles.panel}>
         <p>{text.articleUnavailable}</p>
         <Link
@@ -194,11 +216,12 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
         >
           {text.myPublications}
         </Link>
-      </div>
+      </div>,
     );
   }
 
-  return (
+  return withHeader(
+    props,
     <>
       {canRetry && (
         <div
@@ -216,7 +239,8 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
         </div>
       )}
       {children({ subjectId, profile, workspace: query.data, profiles })}
-    </>
+    </>,
+    profile,
   );
 }
 

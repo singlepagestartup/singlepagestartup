@@ -1,3 +1,8 @@
+import { Component as SocialModuleChatList } from "./social-module-chat-list";
+import { Component as RbacModuleSubjectMeWalletAccounts } from "./rbac-module-subject-me-wallet-accounts";
+import { Component as RbacModuleSubjectMeCustomerOrders } from "./rbac-module-subject-me-customer-orders";
+import { Component as RbacModuleSubjectMeBlogModulePublicationWorkspace } from "./rbac-module-subject-me-blog-module-publication-workspace";
+import { Component as RbacModuleSubjectMeCrmModuleStoreWorkspace } from "./rbac-module-subject-me-crm-module-store-workspace";
 import { Component as FrameworkServiceList } from "./framework-service-list";
 import { Component as FrameworkServiceDetail } from "./framework-service-detail";
 import { Component as AdminDashboard } from "./admin-dashboard/index";
@@ -42,6 +47,13 @@ import { Component as Terms } from "./terms/index";
 import { Component as SeoPreview } from "./seo-preview";
 
 export const variants = {
+  "social-module-chat-list": SocialModuleChatList,
+  "rbac-module-subject-me-wallet-accounts": RbacModuleSubjectMeWalletAccounts,
+  "rbac-module-subject-me-customer-orders": RbacModuleSubjectMeCustomerOrders,
+  "rbac-module-subject-me-blog-module-publication-workspace":
+    RbacModuleSubjectMeBlogModulePublicationWorkspace,
+  "rbac-module-subject-me-crm-module-store-workspace":
+    RbacModuleSubjectMeCrmModuleStoreWorkspace,
   "framework-service-list": FrameworkServiceList,
   "framework-service-detail": FrameworkServiceDetail,
   "seo-preview": SeoPreview,

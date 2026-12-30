@@ -1,0 +1,10 @@
+export const variant =
+  "rbac-module-subject-me-blog-module-publication-workspace" as const;
+export interface IComponentProps {
+  variant?: typeof variant;
+  empty?: boolean;
+  create?: boolean;
+  state?: "ready" | "loading" | "error";
+  language?: "en" | "ru";
+}
+export interface IComponentPropsExtended extends IComponentProps {}

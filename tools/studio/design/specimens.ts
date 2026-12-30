@@ -3,7 +3,10 @@ import path from "node:path";
 import { parse } from "yaml";
 import ts from "typescript";
 import { documentVisibleText } from "../workspace/document";
-import { localizedHeading } from "../workspace/headings";
+import {
+  canonicalMarkdownHeadings,
+  localizedHeading,
+} from "../workspace/headings";
 
 import {
   flattenDesignSections,
@@ -67,6 +70,10 @@ export const conditionalSpecimens = {
  * surfaces a project ships call for them.
  */
 export const optionalSpecimens = {
+  "page-header": "the page title, primary action and first record",
+  "record-cards": "the same searchable records as cards and list rows",
+  "balance-card": "an account choice with its available balance and currency",
+  "amount-table": "comparable amounts and their mobile record layout",
   "media-and-text": "an illustration beside the statement it explains",
   "numbered-steps": "the ordered steps a visitor walks through",
   "offer-comparison": "the offers a visitor chooses between",
@@ -102,6 +109,10 @@ export const specimenTitles: Record<SpecimenId, string> = {
   pagination: "Пагинация",
   avatars: "Аватары",
   "data-table": "Таблица данных",
+  "page-header": "Шапка рабочей страницы",
+  "record-cards": "Карточки и строки списка",
+  "balance-card": "Карточка баланса и выбор счёта",
+  "amount-table": "Таблица заказов и сумм",
   accordion: "Раскрывающиеся разделы",
   "structured-list": "Структурированный список",
   alerts: "Сообщения",
@@ -147,6 +158,10 @@ export const specimenCategories: Record<SpecimenId, string> = {
   pagination: "navigation",
   avatars: "data-display",
   "data-table": "data-display",
+  "page-header": "work-pages",
+  "record-cards": "work-pages",
+  "balance-card": "work-pages",
+  "amount-table": "work-pages",
   accordion: "data-display",
   "structured-list": "data-display",
   alerts: "feedback",
@@ -301,7 +316,7 @@ function declaresDarkColumn(design: string): boolean {
   const header = section
     .split("\n")
     .find((line) => line.trim().startsWith("|"));
-  return Boolean(header && /\|\s*Dark\s*\|/i.test(header));
+  return Boolean(header && /\|\s*(?:Dark|Т[её]мная тема)\s*\|/i.test(header));
 }
 
 function omittedSpecimens(design: string): Map<string, string> {
@@ -340,9 +355,9 @@ export async function findMissingSpecimens(
     singlepage: await read(path.join(workspaceRoot, "design", "singlepage.md")),
     startup: await read(path.join(workspaceRoot, "design", "startup.md")),
   };
-  const documented = [design.singlepage, design.startup].filter((source) =>
-    interfaceHeading.test(source),
-  );
+  const documented = [design.singlepage, design.startup]
+    .map(canonicalMarkdownHeadings)
+    .filter((source) => interfaceHeading.test(source));
   if (!documented.length) return [];
 
   const layouts = await Promise.all(

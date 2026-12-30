@@ -3,6 +3,10 @@ import type { SocialPreviewAttachment } from "../chat-overview-default/utils";
 export const variant = "chat-list-default";
 
 export interface SocialWidgetChatListDefaultProps {
+  language?: "ru" | "en";
+  creating?: boolean;
+  onCreatingChange?: (open: boolean) => void;
+  onDialogClose?: () => void;
   variant?: "chat-list-default";
   selectedId?: string;
   chatImages?: Record<string, SocialPreviewAttachment>;

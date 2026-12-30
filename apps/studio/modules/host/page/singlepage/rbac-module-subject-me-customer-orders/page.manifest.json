@@ -1,0 +1,38 @@
+{
+  "id": "rbac-module-subject-me-customer-orders",
+  "title": "Заказы",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Заказы. Страница сайта /rbac/subjects/orders.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "blocks": [
+    {
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
+    },
+    {
+      "id": "rbac.widget.subject-me-customer-orders",
+      "path": "../../../../rbac/widget/singlepage/subject-me-customer-orders"
+    },
+    {
+      "id": "website-builder.widget.content-ecommerce-default",
+      "path": "../../../../website-builder/widget/singlepage/content-ecommerce-default"
+    },
+    {
+      "id": "rbac.widget.subject-me-customer-order",
+      "path": "../../../../rbac/widget/singlepage/subject-me-customer-order"
+    }
+  ],
+  "figma": {
+    "componentName": "host.page",
+    "pageName": "host",
+    "variantName": "rbac-module-subject-me-customer-orders",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

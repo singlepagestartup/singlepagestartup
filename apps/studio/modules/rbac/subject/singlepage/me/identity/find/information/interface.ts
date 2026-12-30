@@ -3,6 +3,7 @@ import type { RbacIdentity } from "../../../../../../shared";
 export const variant = "me-identity-find-information";
 
 export interface SubjectMeIdentityFindInformationProps {
+  language?: "en" | "ru";
   variant?: "me-identity-find-information";
   title?: string;
   description?: string;

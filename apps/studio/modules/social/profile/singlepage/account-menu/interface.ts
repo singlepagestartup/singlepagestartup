@@ -16,6 +16,8 @@ export interface IAccountMenuProps {
   ordersHref?: string;
   chatsHref?: string;
   settingsTarget?: "_top";
+  workspaceLinks?: { href: string; label: string }[];
+  language?: "en" | "ru";
   onNavigate?: () => void;
   onSignOut?: () => void;
 }

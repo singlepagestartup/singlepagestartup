@@ -10,9 +10,10 @@ export function Component(props: IComponentProps) {
     >
       <WebsiteBuilderModuleWidget
         variant="content-ecommerce-default"
-        title="Заказ"
+        title={props.language === "en" ? "Order" : "Заказ"}
       >
         <Subject
+          language={props.language}
           variant="me-ecommerce-module-order-detail-customer-default"
           order={props.order}
           discussion={props.discussion}

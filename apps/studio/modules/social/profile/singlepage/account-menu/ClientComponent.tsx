@@ -27,6 +27,8 @@ export function Component({
   authorHref,
   ordersHref,
   chatsHref,
+  workspaceLinks,
+  language = "ru",
   onNavigate,
   onSignOut,
 }: IComponentProps = {}) {
@@ -37,7 +39,7 @@ export function Component({
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          aria-label={`${data.title}, меню аккаунта`}
+          aria-label={`${data.title}, ${language === "en" ? "Account menu" : "меню аккаунта"}`}
           data-ds-block="social.profile.account-menu"
           data-profile-id={data.id}
           onClick={onNavigate}
@@ -75,7 +77,7 @@ export function Component({
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          className="z-[110] w-64 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 font-default text-foreground shadow-lg"
+          className="z-[110] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto w-64 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 font-default text-foreground shadow-lg"
           data-module="social"
           data-model="profile"
           data-variant={variant}
@@ -99,7 +101,7 @@ export function Component({
                 className={menuItemClassName}
               >
                 <Icon name="file-text" />
-                Создать статью
+                {language === "en" ? "Create article" : "Создать статью"}
               </a>
             </DropdownMenu.Item>
           ) : null}
@@ -111,44 +113,60 @@ export function Component({
                 className={menuItemClassName}
               >
                 <Icon name="user-circle" />
-                Моя страница автора
+                {language === "en" ? "My author page" : "Моя страница автора"}
               </a>
             </DropdownMenu.Item>
           ) : null}
-          {ordersHref && (
-            <DropdownMenu.Item asChild>
-              <a
-                href={ordersHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="shopping-cart" />
-                Заказы
-              </a>
-            </DropdownMenu.Item>
+          {workspaceLinks ? (
+            workspaceLinks.map(({ href, label }) => (
+              <DropdownMenu.Item asChild key={href}>
+                <a
+                  href={href}
+                  target={settingsTarget}
+                  className={menuItemClassName}
+                >
+                  {label}
+                </a>
+              </DropdownMenu.Item>
+            ))
+          ) : (
+            <>
+              {ordersHref && (
+                <DropdownMenu.Item asChild>
+                  <a
+                    href={ordersHref}
+                    target={settingsTarget}
+                    className={menuItemClassName}
+                  >
+                    <Icon name="shopping-cart" />
+                    Заказы
+                  </a>
+                </DropdownMenu.Item>
+              )}
+              {chatsHref ? (
+                <DropdownMenu.Item asChild>
+                  <a
+                    href={chatsHref}
+                    target={settingsTarget}
+                    className={menuItemClassName}
+                  >
+                    <Icon name="chat-circle" />
+                    Чаты
+                  </a>
+                </DropdownMenu.Item>
+              ) : null}
+              <DropdownMenu.Item asChild>
+                <a
+                  href={settingsHref}
+                  target={settingsTarget}
+                  className={menuItemClassName}
+                >
+                  <Icon name="gear-six" />
+                  Настройки
+                </a>
+              </DropdownMenu.Item>
+            </>
           )}
-          {chatsHref ? (
-            <DropdownMenu.Item asChild>
-              <a
-                href={chatsHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="chat-circle" />
-                Чаты
-              </a>
-            </DropdownMenu.Item>
-          ) : null}
-          <DropdownMenu.Item asChild>
-            <a
-              href={settingsHref}
-              target={settingsTarget}
-              className={menuItemClassName}
-            >
-              <Icon name="gear-six" />
-              Настройки
-            </a>
-          </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item asChild>
             <button
@@ -157,7 +175,7 @@ export function Component({
               className={`${menuItemClassName} w-full`}
             >
               <Icon name="sign-out" />
-              Выйти
+              {language === "en" ? "Sign out" : "Выйти"}
             </button>
           </DropdownMenu.Item>
         </DropdownMenu.Content>

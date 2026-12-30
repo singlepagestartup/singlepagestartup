@@ -37,14 +37,14 @@ export function CopyIdentifier({ value, kind, language }: IProps) {
     <div className="grid w-fit min-w-0 max-w-full gap-1">
       <div
         data-copied={copied === "copied"}
-        className="flex min-w-0 items-center gap-1 rounded-lg sm:gap-2 border border-foreground/15 bg-muted px-3 py-1 text-muted-foreground transition-colors data-[copied=true]:border-primary data-[copied=true]:bg-primary/25 data-[copied=true]:text-foreground"
+        className="flex min-w-0 items-center gap-1 rounded-xl sm:gap-2 border border-foreground/15 bg-muted px-3 py-1 text-muted-foreground transition-colors data-[copied=true]:border-primary data-[copied=true]:bg-primary/25 data-[copied=true]:text-foreground"
       >
         <code className="min-w-0 select-all break-words font-mono text-xs tracking-tighter sm:text-sm sm:tracking-normal">
           {value}
         </code>
         <button
           type="button"
-          className="-mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="-mr-1 inline-flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={label}
           title={label}
           onClick={async () => {

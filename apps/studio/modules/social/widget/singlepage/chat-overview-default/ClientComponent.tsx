@@ -90,7 +90,20 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
   const [selectedByChat, setSelectedByChat] = useState<Record<string, string>>({
     general: "q1-goals",
   });
-  const threads = threadsByChat[chat.id] ?? [];
+  const ru = props.language === "ru";
+  const threads =
+    threadsByChat[chat.id] ??
+    (props.embedded
+      ? [
+          {
+            id: "main-" + chat.id,
+            title: ru ? "Основная ветка" : "Main thread",
+            excerpt: "",
+            date: "",
+            unread: 0,
+          },
+        ]
+      : []);
   const selectedId = selectedByChat[chat.id] ?? threads[0]?.id;
   const thread = threads.find((t) => t.id === selectedId);
   const settingsTrigger = useRef<HTMLElement | null>(null);
@@ -210,7 +223,9 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
   );
   return (
     <section
-      className="w-full bg-muted p-4 sm:p-6"
+      className={
+        props.embedded ? "min-w-0 flex-1" : "w-full bg-muted p-4 sm:p-6"
+      }
       data-ds-block="social.widget.chat-overview-default"
       data-ds-imports="social.thread.list-default social.message.bubble-default"
       data-ds-layer="singlepage"
@@ -218,36 +233,73 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
       data-model="widget"
       data-variant={props.variant ?? "chat-overview-default"}
     >
-      <div className="grid w-full overflow-hidden rounded-3xl border border-border bg-card md:h-[calc(100vh-10rem)] md:min-h-[760px] md:grid-cols-[300px_minmax(0,1fr)]">
-        <Thread
-          variant="list-default"
-          chatImage={chatImage}
-          title={chat.name}
-          description={`${chat.memberIds?.length ?? 5} member${(chat.memberIds?.length ?? 5) === 1 ? "" : "s"} · ${threads.length} thread${threads.length === 1 ? "" : "s"}`}
-          threads={threads}
-          selectedId={selectedId}
-          onSelectThread={selectThread}
-          onOpenSettings={() => openSettings({ tab: "general" })}
-        />
+      <div
+        className={
+          props.embedded
+            ? "grid h-[min(42rem,80dvh)] min-h-[32rem] w-full"
+            : "grid w-full overflow-hidden rounded-3xl border border-border bg-card md:h-[calc(100vh-10rem)] md:min-h-[760px] lg:grid-cols-[280px_minmax(0,1fr)]"
+        }
+      >
+        {!props.embedded && (
+          <Thread
+            variant="list-default"
+            chatImage={chatImage}
+            title={chat.name}
+            description={`${chat.memberIds?.length ?? 5} member${(chat.memberIds?.length ?? 5) === 1 ? "" : "s"} · ${threads.length} thread${threads.length === 1 ? "" : "s"}`}
+            threads={threads}
+            selectedId={selectedId}
+            onSelectThread={selectThread}
+            onOpenSettings={() => openSettings({ tab: "general" })}
+          />
+        )}
         <div className="flex min-h-0 min-w-0 flex-col">
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-            <div>
+            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <h2 className="text-lg font-semibold text-foreground">
-                {thread?.title ?? "Choose a thread"}
+                {props.embedded
+                  ? chat.name
+                  : (thread?.title ?? "Choose a thread")}
               </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {thread
-                  ? thread.description || "Messages in this thread"
-                  : "Create a thread in Chat settings to start a conversation."}
-              </p>
+              {props.embedded && threads.length > 1 ? (
+                <label className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  {ru ? "Ветка" : "Thread"}
+                  <select
+                    className="min-h-12 max-w-full rounded-xl border border-input bg-card px-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2"
+                    value={selectedId}
+                    onChange={(event) => selectThread(event.target.value)}
+                  >
+                    {threads.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {props.embedded
+                    ? chat.description
+                    : thread
+                      ? thread.description || "Messages in this thread"
+                      : "Create a thread in Chat settings to start a conversation."}
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               {conversation?.actions}
               {[
-                { Icon: Search, label: "Search messages" },
-                { Icon: Users, label: "Thread members" },
-                { Icon: Settings, label: "Thread settings" },
-              ].map(({ Icon, label }) => (
+                {
+                  Icon: Search,
+                  label: "Search messages",
+                  name: "Поиск сообщений",
+                },
+                { Icon: Users, label: "Thread members", name: "Участники" },
+                {
+                  Icon: Settings,
+                  label: "Thread settings",
+                  name: "Настройки чата",
+                },
+              ].map(({ Icon, label, name }) => (
                 <button
                   className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-muted-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
                   key={label}
@@ -256,9 +308,13 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                       ? setSearchOpen((current) => !current)
                       : openSettings({
                           tab:
-                            label === "Thread members" ? "members" : "threads",
+                            label === "Thread members"
+                              ? "members"
+                              : props.embedded
+                                ? "general"
+                                : "threads",
                           threadId:
-                            label === "Thread settings"
+                            label === "Thread settings" && !props.embedded
                               ? thread?.id
                               : undefined,
                         })
@@ -266,7 +322,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                   aria-expanded={
                     label === "Search messages" ? searchOpen : undefined
                   }
-                  aria-label={label}
+                  aria-label={ru ? name : label}
                   type="button"
                 >
                   <Icon className="h-5 w-5" />
@@ -276,12 +332,14 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
           </header>
           {searchOpen && (
             <label className="grid gap-2 border-b border-border p-4">
-              <span className={kit.label}>Search messages</span>
+              <span className={kit.label}>
+                {ru ? "Поиск сообщений" : "Search messages"}
+              </span>
               <input
                 className={kit.field}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search this thread..."
+                placeholder={ru ? "Текст сообщения" : "Search this thread..."}
               />
             </label>
           )}
@@ -299,19 +357,23 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
             {thread && !visibleInitial.length && !visibleSent.length && (
               <p className={kit.muted}>
                 {query
-                  ? "No matching messages."
-                  : "No messages yet. Write the first message below."}
+                  ? ru
+                    ? "Сообщения не найдены."
+                    : "No matching messages."
+                  : ru
+                    ? "Здесь пока нет сообщений. Напишите первым."
+                    : "No messages yet. Write the first message below."}
               </p>
             )}
             {visibleSent.map((message) => (
               <Message
                 variant="bubble-default"
                 key={message.id}
-                author="You"
-                role="You"
+                author={ru ? "Вы" : "You"}
+                role={ru ? "Вы" : "You"}
                 body={message.body}
                 side="outgoing"
-                time="Now"
+                time={ru ? "Сейчас" : "Now"}
                 attachments={message.attachments}
                 onPreviewAttachment={openPreview}
                 reactions={[]}
@@ -362,8 +424,8 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                 </ul>
               ) : null}
               <textarea
-                aria-label="Message"
-                placeholder="Write a message..."
+                aria-label={ru ? "Сообщение" : "Message"}
+                placeholder={ru ? "Напишите сообщение…" : "Write a message..."}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
@@ -380,7 +442,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
               />
               <div className="mt-2 flex items-center justify-between gap-3">
                 <button
-                  aria-label="Attach files"
+                  aria-label={ru ? "Прикрепить файлы" : "Attach files"}
                   className="grid h-11 w-11 place-items-center rounded-xl text-muted-foreground hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2"
                   onClick={() => fileInput.current?.click()}
                   type="button"
@@ -396,12 +458,14 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                   type="button"
                 >
                   <Send className="h-5 w-5" />
-                  Send message
+                  {ru ? "Отправить" : "Send message"}
                 </button>
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Local preview. Chats, messages and selected files clear on reload.
+              {ru
+                ? "Переписка и файлы исчезнут после перезагрузки страницы."
+                : "Local preview. Chats, messages and selected files clear on reload."}
             </p>
           </footer>
         </div>

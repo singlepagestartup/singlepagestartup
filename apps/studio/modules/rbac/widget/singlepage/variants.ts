@@ -1,3 +1,4 @@
+import { Component as SubjectMeCrmModuleStoreWorkspace } from "./subject-me-crm-module-store-workspace";
 import { Component as SubjectMeWalletAccounts } from "./subject-me-wallet-accounts";
 import { Component as FrameworkServiceList } from "./framework-service-list";
 import { Component as FrameworkServiceDetail } from "./framework-service-detail";
@@ -21,6 +22,7 @@ import { Component as SubjectMeStoreCustomerWork } from "./subject-me-store-cust
 import { Component as SubjectMeStoreProviderSettings } from "./subject-me-store-provider-settings";
 
 export const variants = {
+  "subject-me-crm-module-store-workspace": SubjectMeCrmModuleStoreWorkspace,
   "subject-me-wallet-accounts": SubjectMeWalletAccounts,
   "framework-service-list": FrameworkServiceList,
   "framework-service-detail": FrameworkServiceDetail,

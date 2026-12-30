@@ -12,6 +12,8 @@ export function Component(props: IComponentPropsExtended) {
       className={cn(
         "w-full flex flex-col",
         props.data.className,
+        // The workspace draws both the outer edge and the pane divider.
+        "border-r-0",
         props.className,
       )}
     >

@@ -10,6 +10,10 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
   const viewProps = { ...defaultSocialWidgetChatListDefaultProps, ...props };
   return (
     <ClientComponent
+      language={viewProps.language}
+      creating={viewProps.creating}
+      onCreatingChange={viewProps.onCreatingChange}
+      onDialogClose={viewProps.onDialogClose}
       variant={viewProps.variant}
       selectedId={viewProps.selectedId}
       chatImages={viewProps.chatImages}

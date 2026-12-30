@@ -11,14 +11,24 @@ import {
   SelectValue,
 } from "@sps/shared-ui-shadcn/select/primitives";
 import { Textarea } from "@sps/shared-ui-shadcn/textarea";
-import { ChevronRight, Ticket } from "lucide-react";
+import { Ticket } from "lucide-react";
 import { useId, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
-import { variant, type IComponentProps } from "./interface";
+import {
+  variant,
+  type IComponentProps,
+  type IPublicationProduct,
+} from "./interface";
 
-const products = [
-  { title: "Практика дизайна", type: "Подписка · Месяц", price: "990 ₽" },
+const defaults: IPublicationProduct[] = [
   {
+    id: "design-practice",
+    title: "Практика дизайна",
+    type: "Подписка · Месяц",
+    price: "990 ₽",
+  },
+  {
+    id: "editing-guide",
     title: "Руководство по редактуре",
     type: "Разовая покупка",
     price: "1 490 ₽",
@@ -58,7 +68,67 @@ function ProductSelect({
   );
 }
 
-export function Component({ empty }: IComponentProps) {
+export function Component({
+  empty,
+  language,
+  author,
+  items,
+  onBack,
+  onCreate,
+}: IComponentProps) {
+  const en = language === "en";
+  const [created, setCreated] = useState<IPublicationProduct[]>([]);
+  const products = [...(items ?? created), ...defaults];
+  const [period, setPeriod] = useState("month");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("");
+  const [error, setError] = useState("");
+  function create() {
+    const amount = Number(price.replace(",", "."));
+    if (!name.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setError(
+        en
+          ? "Enter a product name and a positive price."
+          : "Введите название и цену больше нуля.",
+      );
+      return;
+    }
+    const interval =
+      period === "year"
+        ? en
+          ? "Year"
+          : "Год"
+        : period === "week"
+          ? en
+            ? "Week"
+            : "Неделя"
+          : en
+            ? "Month"
+            : "Месяц";
+    const product = {
+      id: crypto.randomUUID(),
+      title: name.trim(),
+      description,
+      type:
+        type === "one_off"
+          ? en
+            ? "One-off purchase"
+            : "Разовая покупка"
+          : (en ? "Subscription · " : "Подписка · ") + interval,
+      price:
+        amount.toLocaleString(en ? "en-US" : "ru-RU", {
+          maximumFractionDigits: 2,
+        }) + " ₽",
+    };
+    if (onCreate) onCreate(product);
+    else setCreated((current) => [product, ...current]);
+    setName("");
+    setDescription("");
+    setPrice("");
+    setError("");
+  }
+
   const panel = settingsFormStyles.panel + " grid gap-4";
   const [type, setType] = useState("one_off");
 
@@ -66,41 +136,51 @@ export function Component({ empty }: IComponentProps) {
     <div data-module="rbac" data-model="widget" data-variant={variant}>
       <WebsiteBuilderModuleWidget
         variant="content-ecommerce-default"
-        title="Продукты для публикаций"
+        title={en ? "Publication products" : "Продукты для публикаций"}
       >
         <div className="grid gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              Профиль автора ·{" "}
-              <strong className="text-foreground">Мария Волкова</strong>
+              {en ? "Author profile · " : "Профиль автора · "}
+              <strong className="text-foreground">
+                {author ?? "Мария Волкова"}
+              </strong>
             </p>
             <Button
               type="button"
               variant="outline"
               className={settingsFormStyles.secondary}
+              onClick={onBack}
             >
-              Мои публикации
+              {en ? "My publications" : "Мои публикации"}
             </Button>
           </div>
           <div className="grid items-start gap-5 lg:grid-cols-2">
             <section className={panel}>
-              <h3 className={settingsFormStyles.title}>Продукты профиля</h3>
+              <h3 className={settingsFormStyles.title}>
+                {en ? "Products" : "Продукты профиля"}
+              </h3>
               {empty ? (
                 <p className="text-sm text-muted-foreground">
                   У этого профиля пока нет продуктов для публикаций.
                 </p>
               ) : (
-                <ul className="grid gap-2">
+                <ul className="divide-y divide-border">
                   {products.map((product) => (
                     <li
-                      key={product.title}
-                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border p-3 text-sm"
+                      key={product.id}
+                      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 py-4 text-sm"
                     >
                       <span className="grid size-10 place-items-center rounded-xl bg-muted">
                         <Ticket aria-hidden="true" className="size-5" />
                       </span>
-                      <span className="grid gap-1">
+                      <span className="grid gap-1 [overflow-wrap:anywhere]">
                         <span className="font-semibold">{product.title}</span>
+                        {product.description && (
+                          <span className="text-muted-foreground">
+                            {product.description}
+                          </span>
+                        )}
                         <span className="text-muted-foreground">
                           {product.type}
                         </span>
@@ -108,10 +188,6 @@ export function Component({ empty }: IComponentProps) {
                           {product.price}
                         </span>
                       </span>
-                      <ChevronRight
-                        className="size-4 text-muted-foreground"
-                        aria-hidden="true"
-                      />
                     </li>
                   ))}
                 </ul>
@@ -141,44 +217,53 @@ export function Component({ empty }: IComponentProps) {
                 <>
                   <div>
                     <h3 className={settingsFormStyles.title}>
-                      Создать продукт
+                      {en ? "Create product" : "Создать продукт"}
                     </h3>
                     <p className={settingsFormStyles.description}>
-                      Один продукт может открывать доступ к нескольким статьям
-                      этого профиля.
+                      {en
+                        ? "One product can unlock several articles."
+                        : "Один продукт может открывать доступ к нескольким статьям этого профиля."}
                     </p>
                   </div>
                   <ProductSelect
-                    label="Магазин"
+                    label={en ? "Store" : "Магазин"}
                     defaultValue="volkova"
                     options={[{ value: "volkova", label: "Студия Волковой" }]}
                   />
                   <label className={settingsFormStyles.label}>
-                    Название продукта
-                    <Input className={settingsFormStyles.field} />
+                    {en ? "Product name" : "Название продукта"}
+                    <Input
+                      className={settingsFormStyles.field}
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                    />
                   </label>
                   <label className={settingsFormStyles.label}>
-                    Описание продукта
+                    {en ? "Description" : "Описание продукта"}
                     <Textarea
                       className={settingsFormStyles.textarea}
                       rows={3}
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
                     />
                   </label>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className={settingsFormStyles.label}>
-                      Цена
+                      {en ? "Price" : "Цена"}
                       <Input
                         className={settingsFormStyles.field}
                         inputMode="decimal"
+                        value={price}
+                        onChange={(event) => setPrice(event.target.value)}
                       />
                     </label>
                     <ProductSelect
-                      label="Валюта"
+                      label={en ? "Currency" : "Валюта"}
                       defaultValue="rub"
                       options={[{ value: "rub", label: "Рубль ₽" }]}
                     />
                     <ProductSelect
-                      label="Тип покупки"
+                      label={en ? "Purchase type" : "Тип покупки"}
                       defaultValue="one_off"
                       onValueChange={setType}
                       options={[
@@ -188,8 +273,9 @@ export function Component({ empty }: IComponentProps) {
                     />
                     {type === "subscription" && (
                       <ProductSelect
-                        label="Период подписки"
+                        label={en ? "Subscription interval" : "Период подписки"}
                         defaultValue="month"
+                        onValueChange={setPeriod}
                         options={[
                           { value: "week", label: "Неделя" },
                           { value: "month", label: "Месяц" },
@@ -198,11 +284,17 @@ export function Component({ empty }: IComponentProps) {
                       />
                     )}
                   </div>
+                  {error && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {error}
+                    </p>
+                  )}
                   <Button
                     type="button"
+                    onClick={create}
                     className={settingsFormStyles.primary + " justify-self-end"}
                   >
-                    Создать продукт
+                    {en ? "Create product" : "Создать продукт"}
                   </Button>
                 </>
               )}

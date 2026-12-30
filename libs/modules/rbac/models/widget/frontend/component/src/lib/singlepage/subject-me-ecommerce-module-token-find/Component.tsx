@@ -10,7 +10,7 @@ export function Component(props: IComponentPropsExtended) {
       data-model="widget"
       data-variant={props.variant}
       data-id={props.data.id}
-      className="w-full min-w-0"
+      className="w-full min-w-0 bg-muted text-foreground"
     >
       <WidgetsToWebsiteBuilderModuleWidgets
         language={props.language}
@@ -32,6 +32,13 @@ export function Component(props: IComponentPropsExtended) {
             <WidgetsToWebsiteBuilderModuleWidgets
               isServer={props.isServer}
               variant="default"
+              slots={{
+                workPage: {
+                  title: language === "ru" ? "Пополнить счёт" : "Add funds",
+                  detailsLabel:
+                    language === "ru" ? "Условия пополнения" : "Deposit terms",
+                },
+              }}
               dataSource="props"
               data={data[0]}
               language={language}

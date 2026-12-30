@@ -1,0 +1,27 @@
+{
+  "id": "rbac.widget.subject-me-crm-module-store-workspace",
+  "title": "Компании и рабочая область",
+  "description": "Компании и рабочая область. Страница сайта /crm/workspace.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "widget",
+    "variant": "subject-me-crm-module-store-workspace"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.widget",
+    "pageName": "rbac",
+    "variantName": "subject-me-crm-module-store-workspace",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

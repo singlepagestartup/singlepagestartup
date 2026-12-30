@@ -14,6 +14,7 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
   return (
     <ClientComponent
       variant={viewProps.variant}
+      language={viewProps.language}
       title={viewProps.title}
       description={viewProps.description}
       emptyLabel={viewProps.emptyLabel}

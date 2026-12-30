@@ -113,7 +113,7 @@ const HistoryRow = memo(function HistoryRow({
         data-model="transaction"
         data-id={receipt.id}
         data-variant={variant}
-        className="grid min-w-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_1rem] items-center gap-x-2 rounded-lg px-2 py-4 text-sm hover:bg-muted/50 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_1rem] sm:gap-x-5 sm:px-4"
+        className="grid min-w-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_1rem] items-center gap-x-2 rounded-xl px-2 py-4 text-sm hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_1rem] sm:gap-x-5 sm:px-4"
       >
         <span className="flex min-w-0 items-center gap-3">
           <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
@@ -201,7 +201,7 @@ export function WalletHistory({
   return (
     <section
       aria-label={title}
-      className="min-w-0 rounded-2xl border bg-card p-5 sm:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5"
     >
       {!transactionId && (
         <h2 className="mb-3 text-xl font-semibold">{title}</h2>

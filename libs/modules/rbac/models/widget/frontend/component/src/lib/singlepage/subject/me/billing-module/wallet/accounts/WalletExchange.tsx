@@ -64,7 +64,7 @@ function CurrencyChoice({
           ui="shadcn"
           aria-label={label}
           value={value}
-          className="h-10 w-auto min-w-0 gap-1 border-0 bg-transparent px-1 text-base font-semibold shadow-none"
+          className="min-h-12 w-auto min-w-0 gap-1 border-0 bg-transparent px-1 text-base font-semibold shadow-none"
           onValueChange={onSelect}
           options={ids.map((id) => ({ value: id, label: code(id) }))}
         />
@@ -380,7 +380,7 @@ export function WalletExchange({
               {reverse ? (
                 <button
                   type="button"
-                  className="inline-flex size-10 items-center justify-center rounded-full hover:bg-muted hover:text-foreground"
+                  className="inline-flex size-11 items-center justify-center rounded-full hover:bg-muted hover:text-foreground"
                   onClick={() => choose(targetCurrencyId, currencyId)}
                   aria-label={
                     ru ? "Поменять валюты местами" : "Swap currencies"

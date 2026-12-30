@@ -1,7 +1,10 @@
-export const variant = "ecommerce-module-token-find";
-
+export const variant = "ecommerce-module-token-find" as const;
 export interface IComponentProps {
-  variant?: "ecommerce-module-token-find";
+  variant?: typeof variant;
+  language?: "en" | "ru";
+  empty?: boolean;
+  unavailable?: boolean;
+  state?: "ready" | "loading" | "error";
+  longValues?: boolean;
 }
-
 export interface IComponentPropsExtended extends IComponentProps {}

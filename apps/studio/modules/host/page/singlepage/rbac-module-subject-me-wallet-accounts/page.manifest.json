@@ -1,0 +1,34 @@
+{
+  "id": "rbac-module-subject-me-wallet-accounts",
+  "title": "Личные счета",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Личные счета. Страница сайта /rbac/subjects/billing-module/wallets.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "blocks": [
+    {
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
+    },
+    {
+      "id": "rbac.widget.subject-me-wallet-accounts",
+      "path": "../../../../rbac/widget/singlepage/subject-me-wallet-accounts"
+    },
+    {
+      "id": "website-builder.widget.content-wallet-accounts",
+      "path": "../../../../website-builder/widget/singlepage/content-wallet-accounts"
+    }
+  ],
+  "figma": {
+    "componentName": "host.page",
+    "pageName": "host",
+    "variantName": "rbac-module-subject-me-wallet-accounts",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

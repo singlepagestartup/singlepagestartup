@@ -126,6 +126,7 @@ export interface IServiceOptionsProps {
 }
 
 export interface IQuantityInputProps {
+  errorId?: string;
   isDeposit?: boolean;
   id: string;
   label: string;

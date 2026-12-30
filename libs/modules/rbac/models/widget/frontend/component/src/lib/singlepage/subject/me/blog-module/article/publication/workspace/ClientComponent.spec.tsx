@@ -16,6 +16,7 @@ import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 jest.mock("server-only", () => ({}), { virtual: true });
 jest.mock("client-only", () => ({}), { virtual: true });
 const mockReplace = jest.fn();
+let mockSignedIn = true;
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
 }));
@@ -24,17 +25,24 @@ jest.mock(
   () => ({
     Component: ({
       children,
+      slots,
     }: {
       children: ReactNode | ((props: object) => ReactNode);
+      slots?: { workPage?: { title?: boolean } };
     }) =>
-      typeof children === "function"
-        ? children({ data: [{ id: "publication-frame" }] })
-        : children,
+      typeof children === "function" ? (
+        children({ data: [{ id: "publication-frame" }] })
+      ) : (
+        <>
+          {slots?.workPage?.title !== false && <h1>Frame title</h1>}
+          {children}
+        </>
+      ),
   }),
 );
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   Component: ({ children }: { children: (props: object) => unknown }) =>
-    children({ authenticated: true, data: { id: "subject" } }),
+    children({ authenticated: mockSignedIn, data: { id: "subject" } }),
 }));
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   ...jest.requireActual("@sps/rbac/models/subject/sdk/model"),
@@ -47,11 +55,12 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
 }));
 
 afterEach(() => {
+  mockSignedIn = true;
   jest.restoreAllMocks();
   queryClient.clear();
 });
 
-function publicationApi(articles: string[]) {
+function publicationApi(articles: string[], pending?: Promise<void>) {
   const root = "https://public.test/api/rbac/subjects/subject";
   const profile = root + "/social-module/profiles/profile";
   const requests: string[] = [];
@@ -68,6 +77,7 @@ function publicationApi(articles: string[]) {
       method === "GET" &&
       url === root + "/blog-module/publications?profileId=profile"
     ) {
+      await pending;
       return respond({
         profiles: [{ id: "profile", title: { en: "Author" } }],
         articles: articles
@@ -76,7 +86,9 @@ function publicationApi(articles: string[]) {
             id,
             title: { en: id },
             updatedAt: "2026-12-10T00:00:00.000Z",
+            variant: id === "first" ? "hidden" : "default",
             visibility: "private",
+            productIds: id === "second" ? ["paid"] : [],
           })),
         article: null,
       });
@@ -99,20 +111,113 @@ function publicationApi(articles: string[]) {
   return requests;
 }
 
-it("confirms the selected article and keeps the dialog open when access is ambiguous", async () => {
-  const user = userEvent.setup();
-  const requests = publicationApi(["first", "second"]);
+function renderWorkspace(language = "en") {
   const variant = "subject-me-blog-module-publication-workspace";
   render(
     <Widget
       variant={variant}
-      language="en"
+      language={language}
       isServer={false}
       dataSource="props"
       data={{ id: "publications", variant } as IWidget}
       socialModuleProfileId="profile"
     />,
   );
+}
+
+/**
+ * Given the account is waiting for its publication scope
+ * When the selected profile resolves without articles
+ * Then the one page heading remains in place and creation opens that profile.
+ */
+it("keeps a single heading and waits for profile access before offering creation", async () => {
+  let resolve!: () => void;
+  publicationApi(
+    [],
+    new Promise<void>((ready) => {
+      resolve = ready;
+    }),
+  );
+  renderWorkspace("ru");
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Загружаем публикации",
+  );
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+    "Мои публикации",
+  );
+  expect(screen.queryByRole("link", { name: "Новая статья" })).toBeNull();
+  resolve();
+  const heading = await screen.findByRole("heading", {
+    name: "У этого профиля пока нет публикаций.",
+  });
+  expect(heading).toBeVisible();
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+  expect(
+    within(header).getByRole("link", { name: "Новая статья" }),
+  ).toHaveAttribute("href", "/ru/rbac/subjects/publications/profile/new");
+  expect(screen.queryByRole("combobox")).toBeNull();
+});
+
+it("shows the heading and authentication links without exposing article actions to a guest", async () => {
+  mockSignedIn = false;
+  renderWorkspace();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "My publications" }),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/en/rbac/subject/authentication/select-method",
+  );
+  expect(screen.queryByRole("link", { name: "New article" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Delete article/ })).toBeNull();
+});
+
+it("keeps denied profiles read-only and links back to the profile picker", async () => {
+  jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ message: "Forbidden" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  renderWorkspace();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This profile is unavailable.",
+  );
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expect(
+    screen.getByRole("link", { name: "Choose another profile" }),
+  ).toHaveAttribute("href", "/en/rbac/subjects/publications");
+  expect(screen.queryByRole("link", { name: "New article" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+it("allows retry after a transient loading error without exposing an unverified profile", async () => {
+  const user = userEvent.setup();
+  publicationApi(["first"]);
+  jest.mocked(globalThis.fetch).mockResolvedValueOnce(
+    new Response(JSON.stringify({ message: "Unavailable" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  renderWorkspace();
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.queryByRole("link", { name: "New article" })).toBeNull();
+  await user.click(retry);
+  expect(
+    await screen.findByRole("link", { name: "New article" }),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: /first.*Draft/ })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("confirms the selected article and keeps the dialog open when access is ambiguous", async () => {
+  const user = userEvent.setup();
+  const requests = publicationApi(["first", "second"]);
+  const variant = "subject-me-blog-module-publication-workspace";
+  renderWorkspace();
   const trigger = await screen.findByRole("button", {
     name: "Delete article · second",
   });
@@ -121,6 +226,18 @@ it("confirms the selected article and keeps the dialog open when access is ambig
   ).toBeNull();
   const article = trigger.closest('[data-module="blog"][data-model="article"]');
   expect(article).toHaveAttribute("data-id", "second");
+  expect(
+    screen.getByRole("link", { name: /first.*Draft.*Private blocks/ }),
+  ).toHaveAttribute(
+    "href",
+    "/en/rbac/subjects/publications/profile/edit/first",
+  );
+  expect(
+    screen.getByRole("link", { name: /second.*Published.*Paid blocks/ }),
+  ).toHaveAttribute(
+    "href",
+    "/en/rbac/subjects/publications/profile/edit/second",
+  );
   expect(article).toHaveAttribute("data-variant", variant);
   await user.click(trigger);
   await user.click(screen.getByRole("button", { name: "Cancel" }));

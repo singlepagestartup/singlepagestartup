@@ -43,6 +43,7 @@ const providers = [
   "ethereum_virtual_machine",
 ];
 export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
+  const en = props.language === "en";
   const { title, description, emptyLabel } = {
     ...defaultSubjectMeIdentityFindInformationProps,
     ...props,
@@ -115,7 +116,7 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
   );
   return (
     <article
-      className="min-w-0 rounded-2xl border border-border bg-card p-4 font-default text-foreground sm:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5 font-default text-foreground"
       data-module="rbac"
       data-model="subject"
       data-id={subjectId}
@@ -130,7 +131,7 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
           </p>
         </div>
         <span className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-          {identities.length} подключено
+          {identities.length} {en ? "connected" : "подключено"}
         </span>
       </div>
       <div className="mt-6 space-y-4">
@@ -161,11 +162,13 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
           aria-expanded={adding}
           onClick={() => setAdding((value) => !value)}
         >
-          Добавить способ входа
+          {en ? "Add sign-in method" : "Добавить способ входа"}
         </Button>
         {adding && (
           <div className="mt-5">
-            <h3 className="text-sm font-semibold">Выберите способ</h3>
+            <h3 className="text-sm font-semibold">
+              {en ? "Choose a method" : "Выберите способ"}
+            </h3>
             <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
               {connectors.map((Connect, index) => (
                 <Connect

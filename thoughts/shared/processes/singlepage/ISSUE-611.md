@@ -3,9 +3,9 @@ issue_number: 611
 issue_title: "Studio. Восстановить семь страниц в Host Page и согласовать их оформление перед переносом на сайт"
 repository: singlepagestartup
 created_at: 2026-12-27T08:40:31Z
-last_updated: 2026-12-27T08:41:45Z
+last_updated: 2026-12-30T01:45:20Z
 status: active
-current_phase: create
+current_phase: implement
 ---
 
 # Process Log: ISSUE-611 — Studio. Восстановить семь страниц в Host Page и согласовать их оформление перед переносом на сайт
@@ -17,11 +17,11 @@ current_phase: create
 ## Phase Status
 
 - Create: completed
-- Research: not_started
-- Plan: not_started
-- Implement: not_started
-- Current phase: create
-- Next step: core/10-research. Задача в Research Needed.
+- Research: completed
+- Plan: completed
+- Implement: in_progress
+- Current phase: implement
+- Next step: Завершить проверку изменений и передать на ревью.
 
 ## Phase Notes
 
@@ -33,13 +33,19 @@ current_phase: create
 
 ### Research
 
+Три независимых исследования охватили гайд, состав семи страниц в Studio и связи Host с рабочими компонентами. [Результаты](../../research/singlepage/ISSUE-611.md).
+
 ### Plan
+
+[План](../../plans/singlepage/ISSUE-611.md) проверили три агента. Уточнили текущие пути, банковские операции, перенос фокуса, состав базового гайда и границы общих стилей. Пользователь разрешил пройти все этапы локально без промежуточного подтверждения.
 
 ### Implement
 
+Добавлены четыре образца рабочих страниц, семь полноэкранных историй и сценарии проверки. При сравнении снимков исправлены положение кнопки создания статьи и масштаб заголовков. После визуального ревью обновлены рабочие модули сайта. У пополнения оставлены корзина и оформление в один шаг. [Проверки и отличия](../../handoffs/singlepage/ISSUE-611-progress.md).
+
 ## Incident Log
 
-<!-- incident-count: 1 -->
+<!-- incident-count: 4 -->
 
 ### Incident 1 — Недоступны модели вспомогательных агентов
 
@@ -50,6 +56,28 @@ current_phase: create
 - **Fix**: Первичная сверка выполнена напрямую по файлам репозитория и данным Git.
 - **Preventive Action**: Перед распределением задач сверить доступные модели с настройками профилей.
 - **References**: `.codex/agents/codebase-locator.toml`, `.codex/agents/codebase-analyzer.toml`.
+
+### Incident 2 — Доска проекта
+
+- **Phase**: Plan
+- **Occurrences**: 1
+- **Symptom**: get_issue_status не читает Project №2.
+- **Root Cause**: GitHub отклонил GraphQL projectV2 с Resource not accessible by integration.
+- **Fix**: Пользователь подтвердил локальную последовательность этапов. Фактический статус на доске неизвестен.
+- **Preventive Action**: Проверять доступ к Projects отдельно от доступа к репозиторию.
+
+### Incident 3 — Адрес личных счетов
+
+- **Phase**: Research
+- **Occurrences**: 1
+- **Symptom**: Ссылка из задачи возвращает 404.
+- **Root Cause**: В #609 изменился маршрут.
+- **Fix**: Использовать /rbac/subjects/billing-module/wallets в Studio.
+- **Preventive Action**: Сверять путь с текущим меню и записями Host.
+
+### Incident 4 — Доступ к макетам в Host
+
+В исходной сборке шесть страниц гостя не содержали main, а для счетов отрисовалась только оболочка. На отдельной копии базы обычный тестовый пользователь вошёл успешно. Для шести связей Page → Layout API вернул 403. На странице счетов main остался пустым. Права не меняли. Визуальные пары составлены на тестовых данных. После восстановления доступа нужна повторная проверка страниц в Host.
 
 ## Reusable Learnings
 

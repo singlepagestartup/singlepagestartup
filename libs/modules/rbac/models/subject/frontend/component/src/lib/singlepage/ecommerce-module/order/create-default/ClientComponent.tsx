@@ -312,6 +312,7 @@ export function Component(props: IClientProps) {
   const singleUnitPerOrder = knownSingleUnit || quotedSingleUnit;
   const metadata =
     quote.data?.offerId === selected?.id ? quote.data : undefined;
+  const deposit = metadata?.productKind === "deposit";
   const meteredOffer = Boolean(workMetered || metadata?.workMetered);
   const resolvedQuote = Boolean(
     metadata && !quote.isFetching && !quote.isError,
@@ -777,12 +778,38 @@ export function Component(props: IClientProps) {
       data-model="subject"
       data-id={props.data.id}
       data-variant={props.variant}
-      className={cn("w-full min-w-0 space-y-4", props.className)}
+      className={cn("@container w-full min-w-0 space-y-4", props.className)}
     >
       {!hideWhenIdle ? (
-        <div id={`${formId}-configuration`}>
-          <form onSubmit={submit} className="@container space-y-3" noValidate>
-            <div className="grid min-w-0 grid-cols-2 items-end gap-x-3 gap-y-2 @[420px]:grid-cols-[minmax(8rem,1fr)_minmax(5rem,1fr)_auto]">
+        <form
+          id={`${formId}-configuration`}
+          onSubmit={submit}
+          className={
+            deposit
+              ? "grid min-w-0 items-start gap-6 @4xl:grid-cols-12"
+              : "space-y-3"
+          }
+          noValidate
+        >
+          <div
+            className={
+              deposit
+                ? "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5 @4xl:col-span-7"
+                : "space-y-3"
+            }
+          >
+            {deposit && (
+              <h2 className="text-xl font-semibold tracking-tight">
+                {ru ? "Параметры пополнения" : "Deposit details"}
+              </h2>
+            )}
+            <div
+              className={
+                deposit
+                  ? "grid min-w-0 gap-4 @[480px]:grid-cols-2"
+                  : "grid min-w-0 grid-cols-2 items-end gap-x-3 gap-y-2 @[420px]:grid-cols-[minmax(8rem,1fr)_minmax(5rem,1fr)_auto]"
+              }
+            >
               {singleUnitPerOrder ? (
                 <p className="text-sm">
                   {ru ? "Количество — 1" : "Quantity · 1"}
@@ -790,7 +817,8 @@ export function Component(props: IClientProps) {
               ) : quantityPolicy || resolvedQuote ? (
                 <QuantityInput
                   id={`${formId}-quantity`}
-                  isDeposit={metadata?.productKind === "deposit"}
+                  isDeposit={deposit}
+                  errorId={!validNumbers ? formId + "-amount-error" : undefined}
                   label={
                     metadata?.productKind === "deposit"
                       ? ru
@@ -814,14 +842,20 @@ export function Component(props: IClientProps) {
                 />
               ) : null}
               {!meteredOffer && (
-                <div className="grid min-w-0 gap-1 text-xs font-medium">
+                <div
+                  className={
+                    deposit
+                      ? "grid min-w-0 gap-2 text-sm font-medium"
+                      : "grid min-w-0 gap-1 text-xs font-medium"
+                  }
+                >
                   <label htmlFor={`${formId}-currency`}>
                     {ru ? "Валюта" : "Currency"}
                   </label>
                   <Select
                     ui="shadcn"
                     id={`${formId}-currency`}
-                    className={input}
+                    className={deposit ? cn(input, "min-h-12") : input}
                     value={
                       currencyIds.includes(draft.currencyId)
                         ? draft.currencyId
@@ -883,14 +917,20 @@ export function Component(props: IClientProps) {
                 </div>
               )}
             </div>
-            <div className="grid gap-1 text-xs font-medium">
+            <div
+              className={
+                deposit
+                  ? "grid min-w-0 gap-2 text-sm font-medium"
+                  : "grid gap-1 text-xs font-medium"
+              }
+            >
               <label htmlFor={`${formId}-store`}>
                 {ru ? "Магазин" : "Store"}
               </label>
               <Select
                 ui="shadcn"
                 id={`${formId}-store`}
-                className={input}
+                className={deposit ? cn(input, "min-h-12") : input}
                 value={selected?.id ?? ""}
                 disabled={offersQuery.isPending}
                 placeholder={ru ? "Выберите магазин" : "Choose a store"}
@@ -1101,7 +1141,11 @@ export function Component(props: IClientProps) {
               </div>
             ) : null}
             {!validNumbers ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p
+                role="alert"
+                id={formId + "-amount-error"}
+                className="text-sm text-destructive"
+              >
                 {servicesExceedProduct
                   ? ru
                     ? "Количество услуги не может превышать количество товара."
@@ -1146,6 +1190,14 @@ export function Component(props: IClientProps) {
                 {ru ? "Нет доступных предложений." : "No available offers."}
               </p>
             ) : null}
+          </div>
+          <div
+            className={
+              deposit
+                ? "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5 @4xl:col-span-5"
+                : "space-y-3"
+            }
+          >
             {meteredOffer ? (
               <div className="space-y-2">
                 {workTariff?.rates.length ? (
@@ -1176,11 +1228,21 @@ export function Component(props: IClientProps) {
               <section
                 aria-label={ru ? "Расчёт" : "Receipt"}
                 aria-busy={quote.isFetching || signature !== requestedSignature}
-                className="space-y-2 rounded-xl border border-border bg-card p-3"
+                className={
+                  deposit
+                    ? "space-y-4"
+                    : "space-y-2 rounded-xl border border-border bg-card p-3"
+                }
               >
-                <h3 className="text-sm font-semibold">
-                  {ru ? "Расчёт" : "Receipt"}
-                </h3>
+                {deposit ? (
+                  <h2 className="text-xl font-semibold tracking-tight">
+                    {ru ? "Расчёт" : "Summary"}
+                  </h2>
+                ) : (
+                  <h3 className="text-sm font-semibold">
+                    {ru ? "Расчёт" : "Receipt"}
+                  </h3>
+                )}
                 {quote.isFetching || signature !== requestedSignature ? (
                   <p role="status" className="text-xs text-muted-foreground">
                     {ru ? "Рассчитываем…" : "Calculating…"}
@@ -1212,7 +1274,12 @@ export function Component(props: IClientProps) {
                           : issue.message}
                     </p>
                   ))}
-                <dl className="space-y-1 text-xs">
+                <dl
+                  aria-live={deposit ? "polite" : undefined}
+                  className={
+                    deposit ? "space-y-4 text-sm" : "space-y-1 text-xs"
+                  }
+                >
                   {currentQuote?.charges.map((charge) => (
                     <div
                       key={charge.offerId}
@@ -1237,15 +1304,33 @@ export function Component(props: IClientProps) {
                           charge.role === "product"
                         ) && <>× {charge.quantity}</>}
                       </dt>
-                      <dd className="shrink-0 tabular-nums">
+                      <dd
+                        className={
+                          deposit
+                            ? "min-w-0 text-end font-medium tabular-nums [overflow-wrap:anywhere]"
+                            : "shrink-0 tabular-nums"
+                        }
+                      >
                         {formatCurrencyAmount(charge.amount, props.language)}{" "}
                         {symbol}
                       </dd>
                     </div>
                   ))}
-                  <div className="flex justify-between gap-3 border-t border-border pt-2 font-semibold">
+                  <div
+                    className={
+                      deposit
+                        ? "flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-4 font-medium"
+                        : "flex justify-between gap-3 border-t border-border pt-2 font-semibold"
+                    }
+                  >
                     <dt>{ru ? "Итого" : "Total"}</dt>
-                    <dd className="shrink-0 tabular-nums">
+                    <dd
+                      className={
+                        deposit
+                          ? "ms-auto min-w-0 text-end text-2xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere]"
+                          : "shrink-0 tabular-nums"
+                      }
+                    >
                       {paymentReady &&
                       currentQuote?.amount !== null &&
                       currentQuote?.amount !== undefined
@@ -1310,8 +1395,8 @@ export function Component(props: IClientProps) {
                 {ru ? "Товар в корзине." : "Added to your cart."}
               </p>
             ) : null}
-          </form>
-        </div>
+          </div>
+        </form>
       ) : null}
       {workQuery.data?.consultation && (
         <Button

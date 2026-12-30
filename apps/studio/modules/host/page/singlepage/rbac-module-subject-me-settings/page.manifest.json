@@ -1,9 +1,9 @@
 {
   "id": "rbac-module-subject-me-settings",
-  "title": "RBAC Subject Settings",
+  "title": "Account settings",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Host page recipe for the /rbac/subject/settings route.",
+  "description": "Host page recipe for the /rbac/subjects/settings route.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -16,6 +16,10 @@
     {
       "id": "rbac.widget.subject-me-profile-settings",
       "path": "../../../../rbac/widget/singlepage/subject-me-profile-settings"
+    },
+    {
+      "id": "website-builder.widget.content-ecommerce-default",
+      "path": "../../../../website-builder/widget/singlepage/content-ecommerce-default"
     }
   ],
   "figma": {

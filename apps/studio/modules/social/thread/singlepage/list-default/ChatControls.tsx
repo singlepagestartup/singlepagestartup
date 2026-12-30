@@ -45,16 +45,19 @@ function Icon(props: {
 }
 
 interface IChatImagePickerProps {
+  language?: "en" | "ru";
   file?: File | null;
   image?: SocialPreviewAttachment;
   onChange: (file: File | null) => void;
 }
 /** Presentation-only media picker; the chat model has no persisted image field. */
 export function ChatImagePicker({
+  language,
   file,
   image,
   onChange,
 }: IChatImagePickerProps) {
+  const ru = language === "ru";
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
@@ -70,7 +73,9 @@ export function ChatImagePicker({
   const url = preview || image?.url;
   return (
     <fieldset className="min-w-0 rounded-2xl bg-muted p-4">
-      <legend className={kit.label}>Chat image</legend>
+      <legend className={kit.label}>
+        {ru ? "Изображение чата" : "Chat image"}
+      </legend>
       <div className="flex min-w-0 flex-wrap items-center gap-4">
         <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-border bg-card">
           {url ? (
@@ -88,23 +93,37 @@ export function ChatImagePicker({
             <button
               type="button"
               className={kit.secondary}
-              aria-label={url ? "Change chat image" : "Choose chat image"}
+              aria-label={
+                ru
+                  ? url
+                    ? "Изменить изображение"
+                    : "Выбрать изображение"
+                  : url
+                    ? "Change chat image"
+                    : "Choose chat image"
+              }
               onClick={() => input.current?.click()}
             >
-              {url ? "Change image" : "Choose image"}
+              {ru
+                ? url
+                  ? "Изменить"
+                  : "Выбрать изображение"
+                : url
+                  ? "Change image"
+                  : "Choose image"}
             </button>
             {url && (
               <button
                 type="button"
                 className={kit.plain}
-                aria-label="Remove chat image"
+                aria-label={ru ? "Удалить изображение" : "Remove chat image"}
                 onClick={() => {
                   onChange(null);
                   setError("");
                   if (input.current) input.current.value = "";
                 }}
               >
-                Remove
+                {ru ? "Удалить" : "Remove"}
               </button>
             )}
           </div>
@@ -127,7 +146,7 @@ export function ChatImagePicker({
           event.target.value = "";
           if (!selected) return;
           if (!selected.type.startsWith("image/")) {
-            setError("Choose an image file.");
+            setError(ru ? "Выберите изображение." : "Choose an image file.");
             return;
           }
           setError("");
@@ -143,6 +162,7 @@ export function ChatImagePicker({
   );
 }
 interface IChatParticipantPickerProps {
+  language?: "en" | "ru";
   profiles: SocialPreviewProfile[];
   selectedIds: string[];
   onChange: (ids: string[]) => void;
@@ -150,12 +170,14 @@ interface IChatParticipantPickerProps {
   scope?: "participant" | "member";
 }
 export function ChatParticipantPicker({
+  language,
   profiles,
   selectedIds,
   onChange,
   minimum = 0,
   scope = "participant",
 }: IChatParticipantPickerProps) {
+  const ru = language === "ru";
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const resultsId = useId();
@@ -190,7 +212,11 @@ export function ChatParticipantPicker({
   return (
     <fieldset className="grid min-w-0 gap-3">
       <legend className={`${kit.label} mb-3`}>
-        {scope === "member" ? "Chat members" : "Participants"}
+        {ru
+          ? "Участники"
+          : scope === "member"
+            ? "Chat members"
+            : "Participants"}
       </legend>
       <ul
         aria-label={
@@ -210,12 +236,20 @@ export function ChatParticipantPicker({
       </ul>
       {!selected.length && (
         <p className={`text-sm ${kit.muted}`}>
-          No {scope === "member" ? "members" : "participants"} selected.
+          {ru
+            ? "Выберите участников."
+            : scope === "member"
+              ? "No members selected."
+              : "No participants selected."}
         </p>
       )}
       <label className="grid gap-2">
         <span className={kit.label}>
-          {scope === "member" ? "Search profiles" : "Search participants"}
+          {ru
+            ? "Поиск участников"
+            : scope === "member"
+              ? "Search profiles"
+              : "Search participants"}
         </span>
         <span className="relative block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
@@ -224,7 +258,9 @@ export function ChatParticipantPicker({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Name or profile details..."
+            placeholder={
+              ru ? "Имя или описание профиля" : "Name or profile details..."
+            }
             aria-controls={resultsId}
             className={`${kit.field} pl-11`}
             onKeyDown={(event) => {
@@ -256,11 +292,17 @@ export function ChatParticipantPicker({
         ))}
       </ul>
       <p role="status" className={`text-xs ${kit.muted}`}>
-        {!normalized
-          ? "Search to add a profile. Selected profiles stay visible above."
-          : results.length
-            ? `${results.length} matching profile${results.length === 1 ? "" : "s"}.`
-            : "No available matching profiles."}
+        {ru
+          ? !normalized
+            ? ""
+            : results.length
+              ? "Найдено: " + results.length
+              : "Профили не найдены."
+          : !normalized
+            ? "Search to add a profile. Selected profiles stay visible above."
+            : results.length
+              ? `${results.length} matching profile${results.length === 1 ? "" : "s"}.`
+              : "No available matching profiles."}
       </p>
     </fieldset>
   );

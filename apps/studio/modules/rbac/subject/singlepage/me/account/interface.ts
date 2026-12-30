@@ -7,6 +7,8 @@ export interface ISubjectAccountProps {
   authorPublished?: boolean;
   signedIn?: boolean;
   user?: RbacAccountUser;
+  workspaceLinks?: { href: string; label: string }[];
+  language?: "en" | "ru";
   onNavigate?: () => void;
 }
 
