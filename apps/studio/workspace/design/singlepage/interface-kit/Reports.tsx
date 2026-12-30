@@ -51,28 +51,28 @@ const samples = {
       {
         title: "Меню кофейни «Север»",
         category: "Печать",
-        detail: "30 июня",
+        date: "30 июня",
         status: "Готово",
         tone: "success",
       },
       {
         title: "Магазин мастерской «Глина»",
         category: "Сайты",
-        detail: "29 июня",
+        date: "29 июня",
         status: "В работе",
         tone: "neutral",
       },
       {
         title: "Каталог издательства «Лист»",
         category: "Печать",
-        detail: "27 июня",
+        date: "27 июня",
         status: "На проверке",
         tone: "review",
       },
       {
         title: "Сайт фотостудии «Луч»",
         category: "Сайты",
-        detail: "24 июня",
+        date: "24 июня",
         status: "Готово",
         tone: "success",
       },
@@ -111,7 +111,7 @@ export default function Reports() {
         inline
         id="filtered-list"
         title="Список с фильтрами"
-        description="Выберите категорию и введите часть названия. Счётчик покажет, сколько записей осталось."
+        description="Выберите категорию и введите часть названия. На узком экране категория и дата переходят под название проекта."
       >
         <FilteredList {...samples.records} />
       </Specimen>

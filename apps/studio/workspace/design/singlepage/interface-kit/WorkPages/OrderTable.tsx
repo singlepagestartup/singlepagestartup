@@ -47,7 +47,9 @@ export function OrderTable() {
     <Surface className="@container/orders">
       <table className="block w-full table-fixed border-collapse text-sm leading-5 @[42rem]/orders:table">
         <caption className="sr-only">Заказы за май, суммы в рублях</caption>
-        <thead className="block bg-[var(--workspace-brand-background)]/60 text-xs text-[var(--workspace-brand-muted)] @[42rem]/orders:table-header-group">
+        <thead
+          className={`block ${kit.tableHeader} @[42rem]/orders:table-header-group`}
+        >
           <tr className="flex items-center justify-between px-4 @[42rem]/orders:table-row">
             <th
               scope="col"
@@ -111,7 +113,7 @@ export function OrderTable() {
           {rows.map((order) => (
             <tr
               key={order.id}
-              className="grid grid-cols-[minmax(0,1fr)_max-content] items-start gap-x-2 gap-y-1.5 border-t border-[var(--workspace-brand-line)] px-4 py-4 @[42rem]/orders:table-row"
+              className={`grid grid-cols-[minmax(0,1fr)_max-content] items-start gap-x-2 gap-y-1.5 ${kit.tableRow} px-4 py-4 @[42rem]/orders:table-row`}
             >
               <th
                 scope="row"

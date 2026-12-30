@@ -189,9 +189,32 @@ async function exerciseDesign(width) {
   const digest = inputs.getByRole("checkbox", {
     name: "Еженедельная подборка",
   });
+  const allUpdates = inputs.getByRole("checkbox", { name: "Все обновления" });
+  const projectUpdates = inputs.getByRole("checkbox", {
+    name: "Обновления проекта",
+  });
+  assert.equal(await allUpdates.getAttribute("aria-checked"), "mixed");
+  for (const control of [allUpdates, projectUpdates, digest]) {
+    assert.deepEqual(
+      await control.evaluate((node) => [
+        node.offsetWidth,
+        node.offsetHeight,
+        getComputedStyle(node).borderWidth,
+      ]),
+      [20, 20, "2px"],
+    );
+  }
   await expectBrandColor(digest, "borderColor", "focus");
   await digest.check();
-  await expectBrandColor(digest, "backgroundColor", "accent");
+  for (const control of [digest, projectUpdates, allUpdates]) {
+    await expectBrandColor(control, "borderColor", "accent");
+    await expectBrandColor(control, "backgroundColor", "accent");
+  }
+  await digest.uncheck();
+  assert.equal(await allUpdates.getAttribute("aria-checked"), "mixed");
+  await expectBrandColor(allUpdates, "borderColor", "accent");
+  await expectBrandColor(allUpdates, "backgroundColor", "accent");
+  await expectBrandColor(digest, "borderColor", "focus");
 
   const dates = inputs.locator('[data-specimen="date-time"]');
   const date = dates.getByRole("button", { name: /Плановая дата/ });
@@ -537,6 +560,58 @@ async function exerciseDesign(width) {
     .click();
   assert.equal(await history.getByText("Вопросы для встречи").count(), 0);
   await expectFocus(input);
+  const reports = await category("reports");
+  const filters = reports.getByRole("group", { name: "Фильтр по категории" });
+  const projects = reports.getByRole("table", { name: "Проекты бюро" });
+  const tableStyle = (node) => {
+    const frame = getComputedStyle(node.parentElement);
+    const header = getComputedStyle(node.tHead);
+    const row = getComputedStyle(node.tBodies[0].rows[0]);
+    return [
+      frame.border,
+      frame.borderRadius,
+      header.backgroundColor,
+      row.borderTop,
+    ];
+  };
+  const projectStyle = await projects.evaluate(tableStyle);
+  await expectBrandColor(filters, "backgroundColor", "background");
+  const print = filters.getByRole("button", { name: "Печать" });
+  const filterOffset = () =>
+    filters.evaluate(
+      (node) =>
+        node.getBoundingClientRect().top -
+        node.closest("article").getBoundingClientRect().top,
+    );
+  const initialOffset = await filterOffset();
+  await print.press("Space");
+  assert.equal(await print.getAttribute("aria-pressed"), "true");
+  await expectBrandColor(print, "backgroundColor", "surface");
+  await expectBrandColor(
+    print.locator('[aria-hidden="true"]'),
+    "backgroundColor",
+    "accent",
+  );
+  assert.equal(await filterOffset(), initialOffset);
+  assert.equal(await projects.getByRole("rowheader").count(), 2);
+  assert.match(await projects.locator("tbody").innerText(), /30 июня/);
+  const projectSearch = reports.getByRole("searchbox", {
+    name: "Поиск по списку",
+  });
+  await projectSearch.fill("север");
+  await reports.getByText("1 из 4", { exact: true }).waitFor();
+  await filters.getByRole("button", { name: "Сайты" }).click();
+  assert.equal(await projectSearch.inputValue(), "север");
+  await projects.getByText(/Совпадений нет/).waitFor();
+  await reports.getByRole("button", { name: "Сбросить" }).click();
+  await expectFocus(projectSearch);
+  assert.equal(await projectSearch.inputValue(), "");
+  assert.equal(await projects.getByRole("rowheader").count(), 4);
+  assert.equal(
+    await filters.getByRole("button", { pressed: true }).innerText(),
+    "Все",
+  );
+
   const work = await category("work-pages");
   assert.equal(await work.locator("details").count(), 0);
   const empty = work.getByText("Здесь появятся ваши компании", { exact: true });
@@ -608,6 +683,7 @@ async function exerciseDesign(width) {
   await search.clear();
   await work.getByRole("button", { name: "Сетка", exact: true }).click();
   const table = work.getByRole("table", { name: /Заказы за май/ });
+  assert.deepEqual(await table.evaluate(tableStyle), projectStyle);
   const row = table.locator("tbody tr").filter({ hasText: "2435" });
   await row.getByText("15 шт.", { exact: true }).waitFor();
   assert.equal(

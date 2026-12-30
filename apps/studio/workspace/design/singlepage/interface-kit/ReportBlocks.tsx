@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
-import { Button, Icon, kit, StatusPill } from "./primitives";
+import { CollectionToolbar } from "./Collections";
+import { Button, kit, StatusPill, Surface } from "./primitives";
 
 interface IMetric {
   title: string;
@@ -19,7 +20,7 @@ interface IEvent {
 interface IRecord {
   title: string;
   category: string;
-  detail: string;
+  date: string;
   status: string;
   tone: React.ComponentProps<typeof StatusPill>["tone"];
 }
@@ -145,52 +146,26 @@ export function FilteredList({
   const matches = items.filter(
     (item) =>
       (!category || item.category === category) &&
-      [item.title, item.detail, item.category, item.status].some((value) =>
+      [item.title, item.date, item.category, item.status].some((value) =>
         value.toLowerCase().includes(query.trim().toLowerCase()),
       ),
   );
   return (
-    <div className="@container/records">
-      <div className="grid items-center gap-4 @[32rem]/records:grid-cols-[1fr_minmax(12rem,40%)]">
-        <h4 className="text-2xl font-semibold tracking-tight">{title}</h4>
-        <label className="relative">
-          <span className="sr-only">Поиск по списку</span>
-          <Icon
-            name="magnifying-glass"
-            size={16}
-            className={`pointer-events-none absolute start-3.5 top-4 ${kit.muted}`}
-          />
-          <input
-            ref={input}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className={`${kit.field} ps-10`}
-            placeholder="Поиск"
-          />
-        </label>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        {["", ...categories].map((value) => (
-          <Button
-            variant="quiet"
-            key={value}
-            aria-pressed={category === value}
-            onClick={() => setCategory(value)}
-            className="min-h-11 rounded-full px-3 font-medium aria-pressed:bg-[var(--workspace-brand-primary)] aria-pressed:text-[var(--workspace-brand-on-primary)] aria-pressed:enabled:hover:bg-[var(--workspace-brand-primary)] aria-pressed:enabled:hover:text-[var(--workspace-brand-on-primary)]"
+    <div className="@container/records grid min-w-0 gap-4">
+      <div className="flex min-h-6 items-center justify-between gap-2 pointer-coarse:min-h-11">
+        <div className="flex min-w-0 flex-col gap-x-3 @[16rem]/records:flex-row @[16rem]/records:items-center">
+          <h4 className={heading}>{title}</h4>
+          <span
+            role="status"
+            className={`shrink-0 text-xs tabular-nums ${kit.muted}`}
           >
-            {value || "Все"}
-          </Button>
-        ))}
-        <span
-          role="status"
-          className={`ms-auto text-xs tabular-nums ${kit.muted}`}
-        >
-          {matches.length} из {items.length}
-        </span>
-        {query || category ? (
+            {matches.length} из {items.length}
+          </span>
+        </div>
+        {(query || category) && (
           <Button
             variant="plain"
+            className="shrink-0 text-xs"
             onClick={() => {
               setCategory("");
               setQuery("");
@@ -199,31 +174,100 @@ export function FilteredList({
           >
             Сбросить
           </Button>
-        ) : null}
+        )}
       </div>
-      <ul className="mt-4 divide-y divide-[var(--workspace-brand-line)] border-t border-[var(--workspace-brand-line)]">
-        {matches.map((item, index) => (
-          <li
-            key={index}
-            className="grid grid-cols-1 items-start justify-items-start gap-2 py-4 last:pb-0 @[15rem]/records:grid-cols-[minmax(0,1fr)_auto] @[15rem]/records:items-center"
+      <CollectionToolbar
+        categories={[
+          { slug: "", label: "Все" },
+          ...categories.map((label) => ({ slug: label, label })),
+        ]}
+        category={category}
+        onCategoryChange={setCategory}
+        query={query}
+        onQueryChange={setQuery}
+        searchLabel="Поиск по списку"
+        searchRef={input}
+      />
+      <Surface>
+        <table className="block w-full table-fixed border-collapse text-sm leading-5 @[34rem]/records:table">
+          <caption className="sr-only">{title}</caption>
+          <thead
+            className={`block ${kit.tableHeader} @[34rem]/records:table-header-group`}
           >
-            <div className="grid min-w-0 gap-1">
-              <p className={kit.label}>{item.title}</p>
-              <p className={`text-xs ${kit.muted}`}>
-                {item.category} · {item.detail}
-              </p>
-            </div>
-            <div className="min-w-0 max-w-full @[15rem]/records:max-w-28 [&>span]:max-w-full [&>span]:whitespace-normal">
-              <StatusPill tone={item.tone}>{item.status}</StatusPill>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {!matches.length && (
-        <p className={`pt-6 pb-3 text-center ${caption}`}>
-          Совпадений нет. Измените запрос или сбросьте фильтры.
-        </p>
-      )}
+            <tr className="flex min-h-11 items-center justify-between px-4 @[34rem]/records:table-row">
+              <th
+                scope="col"
+                className="text-start font-medium @[34rem]/records:h-11 @[34rem]/records:ps-5"
+              >
+                Проект
+              </th>
+              <th
+                scope="col"
+                className="hidden w-24 text-start font-medium @[34rem]/records:table-cell"
+              >
+                Категория
+              </th>
+              <th
+                scope="col"
+                className="hidden w-24 text-start font-medium @[34rem]/records:table-cell"
+              >
+                Дата
+              </th>
+              <th
+                scope="col"
+                className="w-32 text-end font-medium @max-[16rem]/records:sr-only @[34rem]/records:pe-5"
+              >
+                Статус
+              </th>
+            </tr>
+          </thead>
+          <tbody className="block @[34rem]/records:table-row-group">
+            {matches.map((item) => (
+              <tr
+                key={item.title}
+                className={`grid items-center justify-items-start gap-2 px-4 py-4 @[16rem]/records:grid-cols-[minmax(0,1fr)_auto] @[34rem]/records:table-row ${kit.tableRow}`}
+              >
+                <th
+                  scope="row"
+                  className="min-w-0 text-start font-semibold [overflow-wrap:anywhere] @[34rem]/records:py-4 @[34rem]/records:ps-5 @[34rem]/records:pe-4"
+                >
+                  {item.title}
+                  <span
+                    className={`mt-0.5 block text-xs font-normal @[34rem]/records:hidden ${kit.muted}`}
+                  >
+                    {item.category} · {item.date}
+                  </span>
+                </th>
+                <td
+                  className={`hidden @[34rem]/records:table-cell ${kit.muted}`}
+                >
+                  {item.category}
+                </td>
+                <td
+                  className={`hidden @[34rem]/records:table-cell ${kit.muted}`}
+                >
+                  {item.date}
+                </td>
+                <td className="text-end @[34rem]/records:pe-5">
+                  <StatusPill tone={item.tone}>{item.status}</StatusPill>
+                </td>
+              </tr>
+            ))}
+            {!matches.length && (
+              <tr
+                className={`block @[34rem]/records:table-row ${kit.tableRow}`}
+              >
+                <td
+                  colSpan={4}
+                  className={`block p-5 text-center @[34rem]/records:table-cell ${caption}`}
+                >
+                  Совпадений нет. Измените запрос или сбросьте фильтры.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Surface>
     </div>
   );
 }

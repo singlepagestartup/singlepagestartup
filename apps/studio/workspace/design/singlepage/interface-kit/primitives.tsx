@@ -274,7 +274,10 @@ export const kit = {
   review:
     "bg-[var(--workspace-brand-review-surface)] text-[var(--workspace-brand-review)]",
   checkbox:
-    "peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md border-2 border-[var(--workspace-brand-focus)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-on-accent)] checked:border-transparent checked:bg-[var(--workspace-brand-accent)] indeterminate:border-transparent indeterminate:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed disabled:opacity-40 forced-colors:appearance-auto",
+    "peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md border-2 border-[var(--workspace-brand-focus)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-on-accent)] checked:border-[var(--workspace-brand-accent)] checked:bg-[var(--workspace-brand-accent)] indeterminate:border-[var(--workspace-brand-accent)] indeterminate:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed disabled:opacity-40 forced-colors:appearance-auto",
+  tableHeader:
+    "bg-[var(--workspace-brand-background)]/60 text-xs text-[var(--workspace-brand-muted)]",
+  tableRow: "border-t border-[var(--workspace-brand-line)]",
   card: "min-w-0 rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5",
   muted: "text-[var(--workspace-brand-muted)]",
   empty:
