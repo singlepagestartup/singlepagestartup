@@ -132,7 +132,8 @@ describe("fixed Design document and adjacent rules", () => {
         `#interface-kit [data-specimen="${id}"]`,
       );
       expect(specimen?.querySelector(control)).toBeTruthy();
-      expect(specimen?.querySelector("details summary")).toBeTruthy();
+      expect(specimen?.querySelector("details")).toBeNull();
+      expect(specimen?.querySelector("h3 + p")?.textContent).toBeTruthy();
     }
     const rules = [...dom.querySelectorAll("[data-design-rules]")];
     expect(rules.map((el) => el.getAttribute("data-design-rules"))).toEqual([

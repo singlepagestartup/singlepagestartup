@@ -1,4 +1,5 @@
 "use client";
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { twMerge } from "tailwind-merge";
 import { useId, useRef, useState } from "react";
@@ -213,22 +214,19 @@ export function Component({
               </ul>
             </div>
           ) : (
-            <div
-              role="status"
-              className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card px-5 py-12 text-center"
-            >
-              <Store aria-hidden className="text-muted-foreground" size={28} />
-              <p className="font-semibold">
-                {en
+            <TableEmptyState
+              icon={<Store />}
+              title={
+                en
                   ? "You do not have any companies yet."
-                  : "У вас пока нет компаний."}
-              </p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                {en
+                  : "У вас пока нет компаний."
+              }
+              description={
+                en
                   ? "Create a company to organise tasks for your team."
-                  : "Создайте компанию, чтобы вести задачи команды."}
-              </p>
-            </div>
+                  : "Создайте компанию, чтобы вести задачи команды."
+              }
+            />
           )}
         </WebsiteBuilderModuleWidget>
       )}

@@ -103,14 +103,13 @@ export function CompanyHeader() {
             </ul>
           </Surface>
         ) : (
-          <Surface className="grid justify-items-center gap-2 p-5 text-center">
-            <Icon name="cube" size={24} className={kit.muted} />
-            <p className="font-semibold">Здесь появятся ваши компании</p>
-            <p className={`text-sm leading-[22px] ${kit.muted}`}>
-              Добавьте первую компанию кнопкой в шапке. Данные останутся в
-              примере.
-            </p>
-          </Surface>
+          <div
+            role="status"
+            className={`${kit.empty} border-t border-[var(--workspace-brand-line)] pt-8 pb-2`}
+          >
+            <Icon name="cube" size={24} />
+            <p>Здесь появятся ваши компании</p>
+          </div>
         )}
       </div>
     </div>

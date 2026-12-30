@@ -418,7 +418,9 @@ export function DataTable() {
             {visible.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-5 py-10 text-center">
-                  <p className="font-semibold">Материалы не найдены</p>
+                  <p className={`text-sm font-medium ${kit.muted}`}>
+                    Материалы не найдены
+                  </p>
                   <p className={`mt-2 ${kit.muted}`}>
                     Попробуйте другое имя или очистите фильтры.
                   </p>
@@ -506,18 +508,10 @@ function StructuredList() {
         </Button>
       </div>
       {empty ? (
-        <div className="py-8 text-center">
-          <Icon
-            name="folder-open"
-            size={24}
-            className={`mx-auto ${kit.muted}`}
-          />
-          <p className="mt-3 text-sm font-semibold">
-            Нет сохранённых материалов
-          </p>
-          <p className={`mt-2 text-sm ${kit.muted}`}>
-            Добавьте первый материал в список.
-          </p>
+        <div className={`${kit.empty} py-8`} role="status">
+          <Icon name="folder-open" size={24} />
+          <p className="font-medium">Нет сохранённых материалов</p>
+          <p>Добавьте первый материал в список.</p>
         </div>
       ) : (
         <ul className="mt-3">

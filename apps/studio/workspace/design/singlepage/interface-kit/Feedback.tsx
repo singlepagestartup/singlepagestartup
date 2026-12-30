@@ -222,8 +222,8 @@ export default function Feedback() {
         title="Пустые состояния и ошибки"
         description="Объясните событие и предложите следующее полезное действие."
         states={["Пусто", "Ошибка", "Retrying", "Recovered"]}
-        usage="Пустой коллекции нужно приглашение. Ошибке запроса — объяснение и повтор с сохранением работы."
-        recipe={`${kit.card} grid justify-items-center gap-3 py-8 text-center; error: border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)]`}
+        usage="Для пустого списка достаточно приглушённой подписи и подсказки. При ошибке объясните причину и предложите повторить запрос."
+        recipe={`${kit.empty} py-8 · error: border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)]`}
       >
         <div className="mb-4 flex flex-wrap gap-3">
           <Button variant="secondary" onClick={() => setEmptyState("empty")}>
@@ -235,10 +235,10 @@ export default function Feedback() {
         </div>
         <div
           className={twMerge(
-            kit.card,
-            "grid justify-items-center gap-3 py-8 text-center",
+            kit.empty,
+            "rounded-2xl bg-[var(--workspace-brand-background)] px-5 py-8",
             emptyState !== "empty" &&
-              "border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)]",
+              "border border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)] [&>svg]:opacity-100",
           )}
           role={emptyState === "error" ? "alert" : undefined}
           aria-busy={emptyState === "retrying"}
@@ -247,7 +247,9 @@ export default function Feedback() {
             name={emptyState === "empty" ? "folder-open" : "question"}
             size={24}
           />
-          <p className="font-semibold">
+          <p
+            className={emptyState === "empty" ? "font-medium" : "font-semibold"}
+          >
             {emptyState === "empty"
               ? "В примере нет файлов"
               : emptyState === "error"
@@ -259,7 +261,7 @@ export default function Feedback() {
             className={`max-w-md text-sm ${emptyState === "empty" ? kit.muted : "text-[var(--workspace-brand-danger)]"}`}
           >
             {emptyState === "empty"
-              ? "Добавьте локальный файл в примере загрузки ниже."
+              ? "Добавьте файл в разделе «Файлы»."
               : "Это имитация ошибки. Локальные файлы не изменились."}
           </p>
           {emptyState !== "empty" ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -115,22 +116,23 @@ export function Component({
             </Button>
           }
         >
-          <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground">
+          <section
+            className={
+              items.length
+                ? "min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground"
+                : "min-w-0"
+            }
+          >
             {items.length === 0 ? (
-              <div className="grid justify-items-center gap-2 px-5 py-12 text-center">
-                <Newspaper
-                  className="mb-2 size-7 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <h2 className="text-lg font-semibold">
-                  {en ? "No publications yet" : "Публикаций пока нет."}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  {en
+              <TableEmptyState
+                icon={<Newspaper />}
+                title={en ? "No publications yet" : "Публикаций пока нет."}
+                description={
+                  en
                     ? "Create your first article and save it as a draft."
-                    : "Создайте первую статью и сохраните её как черновик."}
-                </p>
-              </div>
+                    : "Создайте первую статью и сохраните её как черновик."
+                }
+              />
             ) : (
               <>
                 <div
@@ -188,8 +190,10 @@ export function Component({
                           </time>
                           <span
                             className={
-                              "col-start-1 row-start-3 w-fit max-w-full rounded-full px-3 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-start-3 md:row-start-1 " +
-                              (article.published ? "bg-primary/25" : "bg-muted")
+                              "col-start-1 row-start-3 w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-start-3 md:row-start-1 " +
+                              (article.published
+                                ? "bg-primary/20 text-foreground/80"
+                                : "bg-muted text-muted-foreground")
                             }
                           >
                             {article.published

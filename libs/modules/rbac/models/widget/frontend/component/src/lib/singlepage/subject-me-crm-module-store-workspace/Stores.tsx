@@ -1,5 +1,6 @@
 "use client";
 
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { variant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -163,22 +164,19 @@ function StoresView({ language, stores }: IStoresViewProps) {
             </ul>
           </div>
         ) : (
-          <div
-            role="status"
-            className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card px-5 py-12 text-center"
-          >
-            <Store aria-hidden className="text-muted-foreground" size={28} />
-            <p className="font-semibold">
-              {ru
+          <TableEmptyState
+            icon={<Store />}
+            title={
+              ru
                 ? "У вас пока нет компаний."
-                : "You do not have any companies yet."}
-            </p>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              {ru
+                : "You do not have any companies yet."
+            }
+            description={
+              ru
                 ? "Создайте компанию, чтобы вести задачи команды."
-                : "Create a company to organise tasks for your team."}
-            </p>
-          </div>
+                : "Create a company to organise tasks for your team."
+            }
+          />
         ))}
     </section>
   );

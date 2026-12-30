@@ -189,12 +189,53 @@ async function exerciseDesign(width) {
     files.getByRole("button", { name: "Убрать пример вложения" }),
   );
   const work = await category("work-pages");
+  assert.equal(await work.locator("details").count(), 0);
+  const empty = work.getByText("Здесь появятся ваши компании", { exact: true });
+  assert.ok(
+    await empty.evaluate((node) => {
+      const title = node.closest("article").querySelector("h4");
+      const style = getComputedStyle(node);
+      return (
+        style.color !== getComputedStyle(title).color &&
+        Number(style.fontWeight) <= 400
+      );
+    }),
+  );
+  const posts = work.getByRole("list", { name: "Публикации" });
+  const excerpt = posts.getByText(/мелким шамотом/);
+  await excerpt.waitFor();
+  assert.equal(await posts.locator("button, [aria-expanded]").count(), 0);
+  const search = work.getByRole("searchbox", { name: "Поиск публикаций" });
+  await search.fill("чашки");
+  await work.getByRole("button", { name: "Список", exact: true }).click();
+  assert.equal(await search.inputValue(), "чашки");
+  assert.equal(await posts.getByRole("listitem").count(), 1);
+  assert.ok(await excerpt.isVisible());
+  await search.clear();
+  await work.getByRole("button", { name: "Сетка", exact: true }).click();
   const table = work.getByRole("table", { name: /Заказы за май/ });
-  const first = table.getByRole("button", { name: "Заказ № 2436" });
-  await first.press("Enter");
-  await table.getByText("Количество — 2 шт.").waitFor();
-  await table.getByRole("button", { name: "Сортировать по сумме" }).click();
-  assert.equal(await first.getAttribute("aria-expanded"), "true");
+  const row = table.locator("tbody tr").filter({ hasText: "2435" });
+  await row.getByText("15 шт.", { exact: true }).waitFor();
+  assert.equal(
+    await table.locator("tbody button, tbody [aria-expanded]").count(),
+    0,
+  );
+  await row.scrollIntoViewIfNeeded();
+  const geometry = () =>
+    row.evaluate((node) =>
+      [node, ...node.querySelectorAll("svg, td")].map((cell) => {
+        const box = cell.getBoundingClientRect();
+        return [box.x, box.y + scrollY, box.width, box.height];
+      }),
+    );
+  const initial = await geometry();
+  await row.getByText("1 068 000 ₽", { exact: true }).click();
+  assert.deepEqual(await geometry(), initial);
+  const sort = table.getByRole("button", { name: "Сортировать по сумме" });
+  await sort.press("Enter");
+  assert.match(await table.locator("tbody tr").first().innerText(), /2435/);
+  await sort.press("Enter");
+  assert.match(await table.locator("tbody tr").first().innerText(), /2436/);
   const amount = table.getByText("1 068 000 ₽", { exact: true });
   assert.ok(
     await amount.evaluate(
@@ -213,8 +254,29 @@ async function exerciseDesign(width) {
   console.log("Verified Design interactions at " + width + "px");
 }
 
+async function checkEmptyCollection(label) {
+  const hint = main.getByRole("status").filter({ hasText: label });
+  await hint.waitFor();
+  assert.ok(
+    await hint.evaluate((node) => {
+      const title = document.querySelector("main h1");
+      const text = node.querySelector("h2");
+      const style = getComputedStyle(text);
+      return (
+        style.color !== getComputedStyle(title).color &&
+        Number(style.fontWeight) <= 500 &&
+        parseFloat(style.fontSize) <
+          parseFloat(getComputedStyle(title).fontSize) &&
+        !node.querySelector("a, button, summary")
+      );
+    }),
+  );
+  await checkLayout();
+}
+
 async function exercise(width) {
   await open("companies", "empty");
+  await checkEmptyCollection("У вас пока нет компаний.");
   await button("Создать компанию").press("Enter");
   await role("textbox", "Название компании").press("Enter");
   await main.getByRole("alert").waitFor();
@@ -227,6 +289,8 @@ async function exercise(width) {
   await button("Компании").click();
   await expectFocus(button(/Летняя мастерская/));
 
+  await open("orders", "empty");
+  await checkEmptyCollection("Заказов пока нет.");
   await open("orders");
   assert.equal(await role("list", "Заказы").getByRole("link").count(), 2);
   await role("link", /Заказ №43db82a7.*Маркетинговая стратегия/).press("Enter");
@@ -276,6 +340,8 @@ async function exercise(width) {
   await button("Изменить данные").click();
   assert.equal(await amount.inputValue(), "720,50");
 
+  await open("wallets", "empty");
+  await checkEmptyCollection("Счетов пока нет");
   await open("wallets");
   await button(/4821/).press("Enter");
   await button(/USD Доллар/).click();
@@ -314,6 +380,7 @@ async function exercise(width) {
   await open("publications", "long-values");
   await checkLayout();
   await open("publications", "empty");
+  await checkEmptyCollection("Публикаций пока нет.");
   assert.equal(await main.getByRole("combobox").count(), 0);
   await button("Новая статья").click();
   await role("textbox", "Заголовок").fill("Новый выпуск");

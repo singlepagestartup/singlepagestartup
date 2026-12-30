@@ -1,5 +1,6 @@
 "use client";
 
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { DeleteArticle } from "../DeleteArticle";
 import {
   publicationHref,
@@ -81,8 +82,10 @@ const ArticleRow = memo(function ArticleRow({
         </time>
         <span
           className={
-            "col-start-1 row-start-3 w-fit max-w-full rounded-full px-3 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-start-3 md:row-start-1 " +
-            (isDraft ? "bg-muted" : "bg-primary/25")
+            "col-start-1 row-start-3 w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-start-3 md:row-start-1 " +
+            (isDraft
+              ? "bg-muted text-muted-foreground"
+              : "bg-primary/20 text-foreground/80")
           }
         >
           {isDraft ? text.draft : text.published}
@@ -115,7 +118,13 @@ function Articles({
 }: IPublicationScope & { language: string }) {
   const text = publicationText(language);
   return (
-    <div className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground">
+    <div
+      className={
+        workspace.articles.length
+          ? "min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground"
+          : "min-w-0"
+      }
+    >
       {workspace.articles.length ? (
         <>
           <div
@@ -145,16 +154,11 @@ function Articles({
           </ul>
         </>
       ) : (
-        <div className="grid justify-items-center gap-2 px-5 py-12 text-center">
-          <Newspaper
-            className="mb-2 size-7 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <h2 className="text-lg font-semibold">{text.noArticles}</h2>
-          <p className="text-sm text-muted-foreground">
-            {text.firstArticleHint}
-          </p>
-        </div>
+        <TableEmptyState
+          icon={<Newspaper />}
+          title={text.noArticles}
+          description={text.firstArticleHint}
+        />
       )}
     </div>
   );

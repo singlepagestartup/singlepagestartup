@@ -1,23 +1,21 @@
 import { useId, useRef, useState } from "react";
-import { StatusBadge } from "../DataDisplay";
 import { Button, Icon, kit, Surface } from "../primitives";
 
 const articles = [
   {
     id: "clay",
     title: "Как выбрать глину для первой чашки",
-    detail:
-      "Для первой работы подойдёт пластичная масса с мелким шамотом. Она держит форму и медленно сохнет.",
+    summary: "Глина с мелким шамотом хорошо держит форму и медленно сохнет.",
     category: "Материалы",
-    status: "Draft",
+    status: "draft",
   },
   {
     id: "glaze",
     title: "Зачем делать пробные выкрасы перед обжигом большой партии глазури",
-    detail:
-      "Одна глазурь даёт разные оттенки на белой и красной глине. Сохраните пробу с пометкой о температуре обжига.",
+    summary:
+      "Одна и та же глазурь выглядит по-разному на белой и красной глине.",
     category: "Практика",
-    status: "In review",
+    status: "review",
   },
 ] as const;
 
@@ -31,7 +29,6 @@ export function PublicationCollection() {
   const [list, setList] = useState(false);
   const [query, setQuery] = useState("");
   const [sample, setSample] = useState<keyof typeof samples>("ready");
-  const [opened, setOpened] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const matches = articles.filter((article) =>
@@ -40,55 +37,49 @@ export function PublicationCollection() {
 
   return (
     <div className="@container/posts">
-      <fieldset className="mb-4 flex min-w-0 flex-wrap gap-2">
-        <legend className={`mb-2 text-xs ${kit.muted}`}>
-          Состояние примера
-        </legend>
-        {Object.entries(samples).map(([key, label]) => (
-          <Button
-            key={key}
-            variant={sample === key ? "secondary" : "quiet"}
-            aria-pressed={sample === key}
-            className="gap-1 px-2 @[20rem]/posts:gap-2 @[20rem]/posts:px-3"
-            onClick={() => setSample(key as keyof typeof samples)}
-          >
-            {sample === key && <Icon name="check" />}
-            {label}
-          </Button>
-        ))}
-      </fieldset>
-      <div className="grid min-w-0 gap-4 rounded-3xl bg-[var(--workspace-brand-background)] p-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="grid min-w-0 flex-[1_1_12rem] gap-2">
-            <label htmlFor={id} className={kit.label}>
+      <div className="grid min-w-0 gap-3 rounded-3xl bg-[var(--workspace-brand-background)] p-2 @[16rem]/posts:p-3 @[26rem]/posts:gap-4 @[26rem]/posts:p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @[26rem]/posts:gap-3">
+          <div className="relative min-w-0">
+            <label htmlFor={id} className="sr-only">
               Поиск публикаций
             </label>
+            <Icon
+              name="magnifying-glass"
+              size={16}
+              className={`pointer-events-none absolute start-4 top-1/2 hidden -translate-y-1/2 @[16rem]/posts:block ${kit.muted}`}
+            />
             <input
               id={id}
               ref={input}
               type="search"
               value={query}
-              className={kit.field}
+              placeholder="Поиск"
+              className={`${kit.field} @max-[16rem]/posts:px-2 @[16rem]/posts:ps-11`}
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
           <div
             role="group"
             aria-label="Вид публикаций"
-            className="flex flex-wrap gap-2"
+            className="flex rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-px"
           >
-            {[false, true].map((byRow) => (
-              <Button
-                key={String(byRow)}
-                aria-pressed={list === byRow}
-                variant={list === byRow ? "secondary" : "quiet"}
-                className="min-h-12 px-3"
-                onClick={() => setList(byRow)}
-              >
-                <Icon name={byRow ? "list" : "squares-four"} />
-                {byRow ? "Список" : "Сетка"}
-              </Button>
-            ))}
+            {[false, true].map((byRow) => {
+              const selected = list === byRow;
+              const label = byRow ? "Список" : "Сетка";
+              return (
+                <Button
+                  key={label}
+                  aria-pressed={selected}
+                  aria-label={label}
+                  title={label}
+                  variant="icon"
+                  className={`rounded-lg ${selected ? "bg-[var(--workspace-brand-line)]/65 text-[var(--workspace-brand-foreground)]" : ""}`}
+                  onClick={() => setList(byRow)}
+                >
+                  <Icon name={byRow ? "list" : "squares-four"} />
+                </Button>
+              );
+            })}
           </div>
         </div>
         {sample === "loading" ? (
@@ -106,7 +97,7 @@ export function PublicationCollection() {
                 className={
                   list
                     ? "grid gap-3 py-4"
-                    : `${kit.card} grid min-h-56 content-start gap-4`
+                    : `${kit.card} grid min-h-44 content-start gap-4`
                 }
               >
                 <div className="h-4 w-24 rounded bg-[var(--workspace-brand-line)] motion-safe:animate-pulse" />
@@ -122,12 +113,16 @@ export function PublicationCollection() {
               className={
                 sample === "error"
                   ? "text-[var(--workspace-brand-danger)]"
-                  : kit.muted
+                  : `${kit.muted} opacity-60`
               }
             />
             <p
               role={sample === "error" ? "alert" : "status"}
-              className="font-semibold"
+              className={
+                sample === "error"
+                  ? "text-sm font-medium"
+                  : `text-sm ${kit.muted}`
+              }
             >
               {sample === "error"
                 ? "Не удалось загрузить публикации"
@@ -153,57 +148,61 @@ export function PublicationCollection() {
                 : "grid gap-4 @[34rem]/posts:grid-cols-2"
             }
           >
-            {matches.map((article) => {
-              const expanded = opened === article.id;
-              return (
-                <li
-                  key={article.id}
-                  className={
-                    list
-                      ? "flex min-w-0 flex-col gap-3 p-5 @[34rem]/posts:flex-row @[34rem]/posts:items-center"
-                      : `${kit.card} flex flex-col gap-4`
-                  }
-                >
-                  <div className="grid min-w-0 flex-1 content-start gap-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className={`text-xs ${kit.muted}`}>
-                        {article.category}
-                      </p>
-                      <StatusBadge status={article.status} />
-                    </div>
-                    <h4
-                      className={`[overflow-wrap:anywhere] ${list ? "text-base font-semibold leading-6" : "text-2xl font-semibold leading-7"}`}
-                    >
-                      {article.title}
-                    </h4>
-                    {expanded && (
-                      <p className={`text-sm leading-[22px] ${kit.muted}`}>
-                        {article.detail}
-                      </p>
-                    )}
-                  </div>
-                  <Button
-                    variant="plain"
-                    className={
-                      list
-                        ? "self-start @[34rem]/posts:self-center"
-                        : "mt-auto self-start"
-                    }
-                    aria-expanded={expanded}
-                    aria-label={`${expanded ? "Свернуть" : "Прочитать"} «${article.title}»`}
-                    onClick={() => setOpened(expanded ? undefined : article.id)}
+            {matches.map((article) => (
+              <li
+                key={article.id}
+                className={
+                  list
+                    ? "grid min-w-0 items-center gap-3 p-4 @[24rem]/posts:p-5 @[34rem]/posts:grid-cols-[minmax(0,1fr)_auto]"
+                    : `${kit.card} flex flex-col gap-5 @max-[24rem]/posts:p-4`
+                }
+              >
+                <div className="grid min-w-0 gap-2">
+                  <h4
+                    className={`text-base font-semibold leading-6 [overflow-wrap:anywhere] ${list ? "" : "@[24rem]/posts:text-lg"}`}
                   >
-                    {expanded ? "Свернуть" : "Прочитать"}
-                    <Icon
-                      name="caret-down"
-                      className={expanded ? "rotate-180" : undefined}
+                    {article.title}
+                  </h4>
+                  <p
+                    className={`max-w-prose text-sm leading-[22px] ${kit.muted}`}
+                  >
+                    {article.summary}
+                  </p>
+                </div>
+                <div
+                  className={`flex flex-wrap items-center gap-2 text-xs ${kit.muted} ${list ? "@[34rem]/posts:flex-col @[34rem]/posts:items-end" : "mt-auto justify-between"}`}
+                >
+                  <span>{article.category}</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className={`size-1.5 rounded-full ${article.status === "draft" ? "bg-[var(--workspace-brand-muted)]/45" : "bg-[var(--workspace-brand-muted)]"}`}
                     />
-                  </Button>
-                </li>
-              );
-            })}
+                    {article.status === "draft" ? "Черновик" : "На проверке"}
+                  </span>
+                </div>
+              </li>
+            ))}
           </ul>
         )}
+      </div>
+      <div
+        role="group"
+        aria-label="Состояние примера"
+        className={`mt-3 flex flex-wrap items-center gap-x-4 text-xs ${kit.muted}`}
+      >
+        <span className="w-full @[30rem]/posts:w-auto">Состояние примера</span>
+        {Object.entries(samples).map(([key, label]) => (
+          <Button
+            key={key}
+            variant="plain"
+            aria-pressed={sample === key}
+            className="text-xs font-medium aria-pressed:text-[var(--workspace-brand-foreground)] aria-pressed:underline"
+            onClick={() => setSample(key as keyof typeof samples)}
+          >
+            {label}
+          </Button>
+        ))}
       </div>
     </div>
   );

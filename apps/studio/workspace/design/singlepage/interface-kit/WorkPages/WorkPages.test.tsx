@@ -60,6 +60,9 @@ function click(target: HTMLElement) {
 
 test("a blank company name keeps focus at the error and a successful submit returns focus to the header", async () => {
   await example("page-header", async (view) => {
+    expect(view.querySelector('[role="status"]')?.textContent).toContain(
+      "Здесь появятся ваши компании",
+    );
     const create = view.querySelector("button")!;
     await click(create);
     const input = view.querySelector("input")!;
@@ -70,20 +73,27 @@ test("a blank company name keeps focus at the error and a successful submit retu
     input.value = "Мастерская";
     await click(submit);
     expect(view.querySelector("li")?.textContent).toContain("Мастерская");
+    expect(view.querySelector('[role="status"]')).toBeNull();
     expect(view.ownerDocument.activeElement).toBe(create);
     expect(create.getAttribute("aria-expanded")).toBe("false");
   });
 });
 
-test("an expanded publication survives switching views and retrying an error", async () => {
+test("publication summaries are visible in both layouts and after retrying an error", async () => {
   await example("record-cards", async (view) => {
     const button = (title: string) =>
       [...view.querySelectorAll("button")].find((node) =>
-        node.textContent?.includes(title),
+        (node.getAttribute("aria-label") ?? node.textContent)?.includes(title),
       )!;
-    await click(button("Прочитать"));
+    expect(view.querySelector("li")?.textContent).toContain("шамотом");
+    expect(
+      view.querySelector("li button, li details, li [aria-expanded]"),
+    ).toBeNull();
     await click(button("Список"));
     expect(button("Список").getAttribute("aria-pressed")).toBe("true");
+    expect(
+      view.querySelector("li button, li details, li [aria-expanded]"),
+    ).toBeNull();
     expect(view.querySelector("li")?.textContent).toContain("шамотом");
     await click(button("Загрузка"));
     expect(view.querySelector('[role="status"]')?.textContent).toContain(
@@ -135,20 +145,22 @@ test("account selection updates the announced balance and currency together, inc
   });
 });
 
-test("sorting by amount preserves the expanded order in both directions", async () => {
+test("order quantities are always visible and stay paired with the right amounts when sorted", async () => {
   await example("amount-table", async (view) => {
-    const first = () => view.querySelector<HTMLButtonElement>("tbody button")!;
+    const first = () => view.querySelector("tbody tr")!;
     const sort = view.querySelector<HTMLButtonElement>("thead button")!;
-    await click(first());
+    expect(
+      view.querySelector("tbody button, tbody a, tbody [aria-expanded]"),
+    ).toBeNull();
+    expect(first().textContent).toContain("2 шт.");
+    expect(sort.closest("th")?.getAttribute("aria-sort")).toBe("none");
     await click(sort);
     expect(first().textContent).toContain("2435");
     expect(sort.closest("th")?.getAttribute("aria-sort")).toBe("descending");
-    expect(view.querySelector("tbody")?.textContent).toContain(
-      "Количество — 2 шт.",
-    );
+    expect(first().textContent).toContain("15 шт.");
     await click(sort);
     expect(first().textContent).toContain("2436");
-    expect(first().getAttribute("aria-expanded")).toBe("true");
+    expect(first().textContent).toContain("2 шт.");
     expect(sort.closest("th")?.getAttribute("aria-sort")).toBe("ascending");
   });
 });

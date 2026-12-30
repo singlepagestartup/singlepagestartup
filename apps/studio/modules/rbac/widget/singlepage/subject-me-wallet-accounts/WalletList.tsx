@@ -1,6 +1,6 @@
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import { banks, formatted, type Wallet } from "./fixture";
-import { styles } from "./styles";
 
 export function WalletList({
   wallets,
@@ -14,16 +14,15 @@ export function WalletList({
   const en = language === "en";
   if (!wallets.length)
     return (
-      <section className={styles.panel}>
-        <h2 className="font-semibold">
-          {en ? "No accounts yet" : "Счетов пока нет"}
-        </h2>
-        <p role="status" className="mt-2 text-sm text-muted-foreground">
-          {en
+      <TableEmptyState
+        icon={<SharedIcon variant="phosphor" name="wallet" size={24} />}
+        title={en ? "No accounts yet" : "Счетов пока нет"}
+        description={
+          en
             ? "Create an account and choose which currencies to use."
-            : "Создайте счёт и выберите валюты для операций."}
-        </p>
-      </section>
+            : "Создайте счёт и выберите валюты для операций."
+        }
+      />
     );
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">

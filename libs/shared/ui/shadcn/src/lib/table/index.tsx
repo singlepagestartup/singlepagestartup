@@ -107,8 +107,30 @@ const TableCaption = React.forwardRef<
 ));
 TableCaption.displayName = "TableCaption";
 
+interface ITableEmptyStateProps {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+}
+
+function TableEmptyState({ icon, title, description }: ITableEmptyStateProps) {
+  return (
+    <div
+      role="status"
+      className="grid min-w-0 justify-items-center gap-2 border-t border-border px-5 py-12 text-center text-sm text-muted-foreground [overflow-wrap:anywhere]"
+    >
+      <span aria-hidden="true" className="opacity-60 [&>svg]:size-6">
+        {icon}
+      </span>
+      <h2 className="font-medium">{title}</h2>
+      <p className="max-w-sm">{description}</p>
+    </div>
+  );
+}
+
 export {
   Table,
+  TableEmptyState,
   TableHeader,
   TableBody,
   TableFooter,

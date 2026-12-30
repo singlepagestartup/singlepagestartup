@@ -1,4 +1,5 @@
 "use client";
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { memo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Plus, Wallet } from "lucide-react";
@@ -56,7 +57,7 @@ const WalletRow = memo(function WalletRow({
             <Wallet aria-hidden className="size-5" />
           </span>
           <span className="grid min-w-0 gap-1">
-            <strong className="break-words font-semibold sm:text-base">
+            <strong className="break-words font-semibold">
               {wallet.title}
             </strong>
             <span className="text-xs text-muted-foreground">
@@ -171,7 +172,11 @@ export function WalletList({
   return (
     <section
       aria-label={ru ? "Список счетов" : "Accounts"}
-      className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card [overflow-wrap:anywhere]"
+      className={
+        accounts.length
+          ? "min-w-0 overflow-hidden rounded-2xl border border-border bg-card [overflow-wrap:anywhere]"
+          : "min-w-0"
+      }
     >
       {accounts.length ? (
         <table
@@ -212,16 +217,15 @@ export function WalletList({
           </tbody>
         </table>
       ) : (
-        <div className="p-5">
-          <h2 className="font-semibold">
-            {ru ? "Счетов пока нет" : "No accounts yet"}
-          </h2>
-          <p role="status" className="mt-2 text-sm text-muted-foreground">
-            {ru
+        <TableEmptyState
+          icon={<Wallet />}
+          title={ru ? "Счетов пока нет" : "No accounts yet"}
+          description={
+            ru
               ? "Создайте счёт и выберите валюты для операций."
-              : "Create an account and choose which currencies to use."}
-          </p>
-        </div>
+              : "Create an account and choose which currencies to use."
+          }
+        />
       )}
     </section>
   );

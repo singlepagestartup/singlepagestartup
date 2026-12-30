@@ -136,15 +136,23 @@ export interface ISelectProps extends SelectPrimitive.SelectProps {
   options: ISelectOption[];
 }
 
-export interface ISpecimenProps {
+interface ISpecimenBody {
   id: string;
   title: string;
   description: string;
   guidance?: ReactNode;
+  children: ReactNode;
+}
+
+export interface ISpecimenProps extends ISpecimenBody {
+  inline?: false;
   states: string[];
   usage: string;
   recipe: string;
-  children: ReactNode;
+}
+
+interface IInlineSpecimenProps extends ISpecimenBody {
+  inline: true;
 }
 
 export type IconName =
@@ -265,6 +273,8 @@ export const kit = {
     "peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-on-accent)] checked:border-transparent checked:bg-[var(--workspace-brand-accent)] indeterminate:border-transparent indeterminate:bg-[var(--workspace-brand-accent)] disabled:cursor-not-allowed",
   card: "min-w-0 rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5",
   muted: "text-[var(--workspace-brand-muted)]",
+  empty:
+    "grid justify-items-center gap-2 text-center text-sm font-normal leading-[22px] text-[var(--workspace-brand-muted)] [&>svg]:opacity-60",
   label: "text-sm font-semibold text-[var(--workspace-brand-foreground)]",
   focus,
 };
@@ -560,20 +570,16 @@ export const Select = forwardRef<HTMLButtonElement, ISelectProps>(
   },
 );
 
-export function Specimen({
-  id,
-  title,
-  description,
-  guidance,
-  states,
-  usage,
-  recipe,
-  children,
-}: ISpecimenProps) {
+export function Specimen(props: ISpecimenProps | IInlineSpecimenProps) {
+  const { id, title, description, guidance, children } = props;
   return (
     <article
       data-specimen={id}
-      className={`${kit.card} p-5 text-[var(--workspace-brand-foreground)] sm:p-6 md:p-8`}
+      className={twMerge(
+        kit.card,
+        props.inline && "px-3",
+        "text-[var(--workspace-brand-foreground)] sm:p-6 md:p-8",
+      )}
     >
       <h3 className="text-base font-semibold leading-[26px]">{title}</h3>
       <p className={`mt-2 max-w-prose text-sm leading-[22px] ${kit.muted}`}>
@@ -581,27 +587,29 @@ export function Specimen({
       </p>
       {guidance}
       <div className="mt-6 min-w-0">{children}</div>
-      <details className="mt-6 border-t border-[var(--workspace-brand-line)] pt-4 text-xs leading-5">
-        <summary className={kit.summary}>
-          Состояния, применение и классы
-        </summary>
-        <dl className="mt-4 grid gap-3">
-          <div>
-            <dt className="font-semibold">Состояния</dt>
-            <dd className={kit.muted}>{states.join(" · ")}</dd>
-          </div>
-          <div>
-            <dt className="font-semibold">Применение</dt>
-            <dd className={kit.muted}>{usage}</dd>
-          </div>
-          <div>
-            <dt className="font-semibold">Классы</dt>
-            <dd className={`whitespace-pre-wrap break-words ${kit.muted}`}>
-              {recipe}
-            </dd>
-          </div>
-        </dl>
-      </details>
+      {!props.inline && (
+        <details className="mt-6 border-t border-[var(--workspace-brand-line)] pt-4 text-xs leading-5">
+          <summary className={kit.summary}>
+            Состояния, применение и классы
+          </summary>
+          <dl className="mt-4 grid gap-3">
+            <div>
+              <dt className="font-semibold">Состояния</dt>
+              <dd className={kit.muted}>{props.states.join(" · ")}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Применение</dt>
+              <dd className={kit.muted}>{props.usage}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Классы</dt>
+              <dd className={`whitespace-pre-wrap break-words ${kit.muted}`}>
+                {props.recipe}
+              </dd>
+            </div>
+          </dl>
+        </details>
+      )}
     </article>
   );
 }

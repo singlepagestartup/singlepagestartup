@@ -1,3 +1,4 @@
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { ChevronRight, Package, PackageOpen } from "lucide-react";
 import type { IComponentProps } from "./interface";
 
@@ -78,8 +79,10 @@ export function Component(props: IComponentProps) {
                     </span>
                     <span
                       className={
-                        "col-span-2 col-start-1 row-start-3 w-fit max-w-full rounded-full px-3 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-span-1 md:col-start-3 md:row-start-1 " +
-                        (order.checkout?.paidAt ? "bg-primary/25" : "bg-muted")
+                        "col-span-2 col-start-1 row-start-3 w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-span-1 md:col-start-3 md:row-start-1 " +
+                        (order.checkout?.paidAt
+                          ? "bg-primary/20 text-foreground/80"
+                          : "bg-muted text-muted-foreground")
                       }
                     >
                       {order.status}
@@ -103,24 +106,17 @@ export function Component(props: IComponentProps) {
           </ul>
         </div>
       ) : (
-        <div
-          role="status"
-          className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card px-5 py-12 text-center"
-        >
-          <PackageOpen
-            aria-hidden
-            size={28}
-            className="text-muted-foreground"
-          />
-          <p className="font-semibold">
-            {props.language === "en" ? "No orders yet." : "Заказов пока нет."}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {props.language === "en"
+        <TableEmptyState
+          icon={<PackageOpen />}
+          title={
+            props.language === "en" ? "No orders yet." : "Заказов пока нет."
+          }
+          description={
+            props.language === "en"
               ? "Your purchases and receipts will appear here."
-              : "Здесь появятся ваши покупки и чеки."}
-          </p>
-        </div>
+              : "Здесь появятся ваши покупки и чеки."
+          }
+        />
       )}
     </div>
   );
