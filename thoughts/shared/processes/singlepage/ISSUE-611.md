@@ -3,9 +3,9 @@ issue_number: 611
 issue_title: "Studio. Восстановить семь страниц в Host Page и согласовать их оформление перед переносом на сайт"
 repository: singlepagestartup
 created_at: 2026-12-27T08:40:31Z
-last_updated: 2026-12-30T01:45:20Z
+last_updated: 2026-12-30T01:47:52Z
 status: active
-current_phase: implement
+current_phase: complete
 ---
 
 # Process Log: ISSUE-611 — Studio. Восстановить семь страниц в Host Page и согласовать их оформление перед переносом на сайт
@@ -19,9 +19,9 @@ current_phase: implement
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: Завершить проверку изменений и передать на ревью.
+- Implement: completed
+- Current phase: complete
+- Next step: Ревью [PR #625](https://github.com/singlepagestartup/singlepagestartup/pull/625). Перед слиянием повторить проверку на стенде с доступными макетами и демо-банком.
 
 ## Phase Notes
 
@@ -43,6 +43,8 @@ current_phase: implement
 
 Добавлены четыре образца рабочих страниц, семь полноэкранных историй и сценарии проверки. При сравнении снимков исправлены положение кнопки создания статьи и масштаб заголовков. После визуального ревью обновлены рабочие модули сайта. У пополнения оставлены корзина и оформление в один шаг. [Проверки и отличия](../../handoffs/singlepage/ISSUE-611-progress.md).
 
+[PR #625](https://github.com/singlepagestartup/singlepagestartup/pull/625) открыт для ревью. [Описание](../../prs/singlepage/625_description.md). Перевод задачи в Code Review на доске №2 не подтверждён.
+
 ## Incident Log
 
 <!-- incident-count: 4 -->
@@ -59,9 +61,9 @@ current_phase: implement
 
 ### Incident 2 — Доска проекта
 
-- **Phase**: Plan
-- **Occurrences**: 1
-- **Symptom**: get_issue_status не читает Project №2.
+- **Phase**: Plan, Implement
+- **Occurrences**: 2
+- **Symptom**: get_issue_status не читает Project №2. При передаче PR помощник submit_pr_for_code_review остановился до публикации комментария и обновления статуса.
 - **Root Cause**: GitHub отклонил GraphQL projectV2 с Resource not accessible by integration.
 - **Fix**: Пользователь подтвердил локальную последовательность этапов. Фактический статус на доске неизвестен.
 - **Preventive Action**: Проверять доступ к Projects отдельно от доступа к репозиторию.

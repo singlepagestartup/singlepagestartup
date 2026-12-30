@@ -3,7 +3,8 @@ issue_number: 611
 issue_title: Семь рабочих страниц в Studio и Host
 start_date: 2026-12-30T00:58:27Z
 plan_file: thoughts/shared/plans/singlepage/ISSUE-611.md
-status: in_progress
+status: complete
+completed_date: 2026-12-30T01:47:52Z
 ---
 
 # Реализация #611
@@ -15,7 +16,9 @@ status: in_progress
 - [x] Гайд Workspace и проверка состава
 - [x] Семь интерактивных страниц и визуальное ревью
 - [x] Перенос в рабочие модули
-- [ ] Проверка и передача
+- [x] Проверка и передача
+
+[PR #625](https://github.com/singlepagestartup/singlepagestartup/pull/625) открыт для ревью. В коммите `07401cf40e` приведены к единому виду семь страниц в Studio и модулях сайта. В гайд добавлены четыре интерактивных примера и правила оформления для дочерних проектов. Проверка с доступом ко всем страницам остаётся открытой. Обновить доску №2 не удалось из-за ограничений GitHub Projects.
 
 ## Проверка экранов
 
