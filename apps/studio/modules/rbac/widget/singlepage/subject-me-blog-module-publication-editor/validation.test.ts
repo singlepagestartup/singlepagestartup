@@ -41,3 +41,17 @@ test("blank and deleted sections do not unlock paid publication", () => {
     false,
   );
 });
+
+test("only article text or media count in stored markup", () => {
+  expect(
+    hasBody('<p title="a > b">&#160;</p><!-- <img src="draft.jpg"> -->'),
+  ).toBe(false);
+  expect(hasBody("<script>draft</script><style>p { color: red }</style>")).toBe(
+    false,
+  );
+  expect(hasBody("<template><video></video></template>")).toBe(false);
+  expect(hasBody("<p>2 &lt; 3</p>")).toBe(true);
+  expect(hasBody("<template>hidden</template><video controls></video>")).toBe(
+    true,
+  );
+});
