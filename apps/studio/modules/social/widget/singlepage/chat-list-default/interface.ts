@@ -6,6 +6,7 @@ export interface SocialWidgetChatListDefaultProps {
   language?: "ru" | "en";
   creating?: boolean;
   compact?: boolean;
+  onSettings?: () => void;
   onCreatingChange?: (open: boolean) => void;
   onDialogClose?: () => void;
   variant?: "chat-list-default";
@@ -19,6 +20,8 @@ export interface SocialWidgetChatListDefaultProps {
   chats: Array<{
     id: string;
     name: string;
+    timestamp?: string;
+    modelSelection?: boolean;
     description: string;
     unread: number;
     active?: boolean;

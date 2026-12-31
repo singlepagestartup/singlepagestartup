@@ -4,11 +4,11 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-framework-module-find",
-  title: "Modules/Host/Page/Singlepage/framework-module-find",
+  title: "Modules/Host/Page/Singlepage/Framework/Module/Find",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { variant: "framework-module-find", showFilters: false },
-  argTypes: { showFilters: { name: "Пример с фильтрами", control: "boolean" } },
+  argTypes: { showFilters: { name: "Show filters", control: "boolean" } },
 } satisfies Meta<
   Extract<ComponentProps<typeof Model>, { variant: "framework-module-find" }>
 >;

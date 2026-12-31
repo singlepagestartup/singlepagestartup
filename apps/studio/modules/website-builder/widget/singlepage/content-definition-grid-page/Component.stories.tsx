@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-definition-grid-page",
   title:
-    "Modules/Website-Builder/Widget/Singlepage/content-definition-grid-page",
+    "Modules/Website-Builder/Widget/Singlepage/Content/Definition/Grid Page",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

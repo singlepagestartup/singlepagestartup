@@ -3,7 +3,7 @@ import { Component as Agent } from "../../index";
 
 const meta = {
   id: "modules-agent-models-agent-singlepage-admin-v2-table",
-  title: "Modules/Agent/Agent/Singlepage/admin-v2-table",
+  title: "Modules/Agent/Agent/Singlepage/Admin/V2/Table",
   component: Agent,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

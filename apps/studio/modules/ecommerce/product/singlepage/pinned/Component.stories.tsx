@@ -5,7 +5,7 @@ import { defaultProductPinnedProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-pinned",
-  title: "Modules/Ecommerce/Product/Singlepage/pinned",
+  title: "Modules/Ecommerce/Product/Singlepage/Pinned",
   component: Product,
   parameters: {
     layout: "padded",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

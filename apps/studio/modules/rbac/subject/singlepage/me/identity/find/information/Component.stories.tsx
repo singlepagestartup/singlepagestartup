@@ -5,7 +5,7 @@ import { defaultSubjectMeIdentityFindInformationProps } from "./Component";
 
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-identity-find-information",
-  title: "Modules/RBAC/Subject/Singlepage/me/identity/find/information",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Identity/Find/Information",
   component: Subject,
   args: {
     ...defaultSubjectMeIdentityFindInformationProps,
@@ -22,6 +22,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

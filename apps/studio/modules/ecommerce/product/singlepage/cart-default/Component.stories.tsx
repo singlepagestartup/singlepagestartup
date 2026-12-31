@@ -5,7 +5,7 @@ import { defaultProductCartDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-cart-default",
-  title: "Modules/Ecommerce/Product/Singlepage/cart-default",
+  title: "Modules/Ecommerce/Product/Singlepage/Cart",
   component: Product,
   parameters: {
     layout: "padded",
@@ -19,9 +19,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Compact: Story = {
   name: "compact",

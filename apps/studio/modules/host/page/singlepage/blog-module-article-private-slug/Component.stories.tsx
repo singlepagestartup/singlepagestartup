@@ -3,7 +3,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-blog-module-article-private-slug",
-  title: "Modules/Host/Page/Singlepage/blog-module-article-private-slug",
+  title: "Modules/Host/Page/Singlepage/Blog/Article/Restricted",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { ...{}, variant: "blog-module-article-private-slug" },

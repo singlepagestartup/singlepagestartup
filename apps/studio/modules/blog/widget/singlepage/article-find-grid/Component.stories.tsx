@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Model } from "../..";
 const meta = {
   id: "modules-blog-models-widget-singlepage-article-find-grid",
-  title: "Modules/Blog/Widget/Singlepage/article-find-grid",
+  title: "Modules/Blog/Widget/Singlepage/Article/Find/Grid",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

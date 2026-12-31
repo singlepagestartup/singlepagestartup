@@ -4,7 +4,7 @@ import { frameworkArticlePreviews } from "../../../../blog/article";
 
 const meta = {
   id: "modules-host-models-page-singlepage-blog-module-article-slug",
-  title: "Modules/Host/Page/Singlepage/blog-module-article-slug",
+  title: "Modules/Host/Page/Singlepage/Blog/Article/Detail",
   component: Page,
   parameters: {
     layout: "fullscreen",

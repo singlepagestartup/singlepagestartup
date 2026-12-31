@@ -4,6 +4,7 @@ export const variant = "bubble-default";
 
 export interface SocialMessageBubbleDefaultProps {
   variant?: "bubble-default";
+  id?: string;
   author: string;
   role: string;
   body: string;

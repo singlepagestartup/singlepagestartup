@@ -3,7 +3,7 @@ import { Component as Wallet } from "../../index";
 import fixture from "../admin-v2-table/data.json";
 const meta = {
   id: "modules-billing-models-wallet-singlepage-admin-v2-card",
-  title: "Modules/Billing/Wallet/Singlepage/admin-v2-card",
+  title: "Modules/Billing/Wallet/Singlepage/Admin/V2/Card",
   component: Wallet,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

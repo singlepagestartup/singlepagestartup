@@ -1,5 +1,7 @@
 "use client";
 
+import { ChatThreadPanel } from "@sps/ui-adapter/chat-workspace";
+import { MessageSquare } from "lucide-react";
 import { OpenAIWorkModelPicker } from "@sps/ui-adapter/openai-work-model-picker";
 import {
   type IOpenAIWorkModelSelection,
@@ -86,6 +88,7 @@ const threadLabels: Record<string, string> = {
 };
 const localMessages: SocialMessageBubbleDefaultProps[] = [
   {
+    id: "q1-ru-1",
     author: "Сара Ким",
     role: "Руководитель продукта",
     body: "В четверг обсуждаем планы на квартал. Какие вопросы добавить в повестку?",
@@ -93,6 +96,7 @@ const localMessages: SocialMessageBubbleDefaultProps[] = [
     time: "10:14",
   },
   {
+    id: "q1-ru-2",
     author: "Вы",
     role: "Вы",
     body: "Предлагаю начать с запуска нового кабинета и отзывов первых клиентов.",
@@ -100,6 +104,7 @@ const localMessages: SocialMessageBubbleDefaultProps[] = [
     time: "10:18",
   },
   {
+    id: "q1-ru-3",
     author: "Сара Ким",
     role: "Руководитель продукта",
     body: "Договорились. Соберу отзывы к встрече.",
@@ -173,6 +178,9 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
     tab: "general" | "threads" | "members";
     threadId?: string;
   } | null>(null);
+  useEffect(() => {
+    if (props.settingsOpen) openSettings({ tab: "general" });
+  }, [props.settingsOpen]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
@@ -289,10 +297,206 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
       .toLowerCase()
       .includes(query.toLowerCase()),
   );
+  const site = Boolean(props.navigation);
+  const timelinePanel = (
+    <div
+      ref={timeline}
+      role="log"
+      aria-label={ru ? "Сообщения" : "Messages"}
+      className={
+        site
+          ? "min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4"
+          : "max-h-[640px] min-h-0 flex-1 space-y-6 overflow-y-auto bg-card px-4 py-6 sm:px-7 md:max-h-none"
+      }
+    >
+      {visibleInitial.map((message) => (
+        <Message
+          key={message.id}
+          {...message}
+          id={message.id}
+          variant="bubble-default"
+          display={props.embedded ? "bubble" : "timeline"}
+          onPreviewAttachment={openPreview}
+        />
+      ))}
+      {!thread && <p className={kit.muted}>No thread selected.</p>}
+      {thread &&
+        !visibleInitial.length &&
+        !visibleSent.length &&
+        (query ? (
+          <p className={kit.muted}>
+            {ru ? "Сообщения не найдены." : "No matching messages."}
+          </p>
+        ) : (
+          <div className="flex gap-3 p-5" role="status">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <MessageSquare className="size-4" aria-hidden />
+            </span>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                {ru ? "Сообщений пока нет" : "No messages yet"}
+              </p>
+              <p className="text-sm leading-6">
+                {ru
+                  ? "Отправьте первое сообщение."
+                  : "Send the first message to start this thread."}
+              </p>
+            </div>
+          </div>
+        ))}
+      {visibleSent.map((message) => (
+        <Message
+          variant="bubble-default"
+          key={message.id}
+          id={message.id}
+          display={props.embedded ? "bubble" : "timeline"}
+          author={ru ? "Вы" : "You"}
+          role={ru ? "Вы" : "You"}
+          body={message.body}
+          side="outgoing"
+          time={[ru ? "Сейчас" : "Now", message.modelName]
+            .filter(Boolean)
+            .join(" · ")}
+          attachments={message.attachments}
+          onPreviewAttachment={openPreview}
+          reactions={[]}
+        />
+      ))}
+      {conversation?.timelineFooter}
+    </div>
+  );
+  const composer = (
+    <footer className="@container/composer max-h-[75%] min-w-0 shrink-0 overflow-y-auto border-t border-border bg-card p-4">
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        className="sr-only"
+        tabIndex={-1}
+        aria-label={ru ? "Выбрать файлы" : "Choose attachments"}
+        onChange={(event) => {
+          const selected = store.add(Array.from(event.target.files ?? []));
+          editDraft({ attachments: [...attachments, ...selected] });
+          event.target.value = "";
+        }}
+      />
+      <div className="min-w-0 rounded-2xl border border-border p-3">
+        {attachments.length > 0 ? (
+          <ul className="mb-3 grid gap-2">
+            {attachments.map((file) => (
+              <li key={file.id} className="min-w-0">
+                <SocialMessageAttachments
+                  attachments={[file]}
+                  onPreview={openPreview}
+                />
+                <button
+                  aria-label={(ru ? "Удалить " : "Remove ") + file.name}
+                  className={`${settingsFormStyles.danger} mt-1`}
+                  type="button"
+                  onClick={() => {
+                    store.remove(file.id);
+                    editDraft({
+                      attachments: attachments.filter(
+                        (item) => item.id !== file.id,
+                      ),
+                    });
+                  }}
+                >
+                  {ru ? "Удалить" : "Remove"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <textarea
+          aria-label={ru ? "Сообщение" : "Message"}
+          placeholder={
+            site
+              ? ru
+                ? "Enter — отправить. Shift+Enter — новая строка."
+                : "Enter to send. Shift+Enter for a new line."
+              : ru
+                ? "Напишите сообщение…"
+                : "Write a message..."
+          }
+          value={draft}
+          onChange={(event) => editDraft({ text: event.target.value })}
+          onKeyDown={(event) => {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              sendMessage();
+            }
+          }}
+          rows={props.conversation ? 2 : 4}
+          className={twMerge(
+            "field-sizing-content min-h-16 max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            site && "min-h-[min(8rem,50dvh)]",
+          )}
+        />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <button
+            aria-label={ru ? "Прикрепить файлы" : "Attach files"}
+            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            onClick={() => fileInput.current?.click()}
+            type="button"
+          >
+            <Paperclip className="size-4" aria-hidden />
+            <span
+              className={site ? undefined : "hidden @[36rem]/composer:inline"}
+            >
+              {ru ? "Прикрепить файлы" : "Attach files"}
+            </span>
+          </button>
+          {!conversation && (!site || chat.modelSelection) && (
+            <OpenAIWorkModelPicker
+              key={draftKey}
+              language={ru ? "ru" : "en"}
+              modelLabel={ru ? "Выбрать модель" : "Select model"}
+              kind="text"
+              value={model}
+              modelTriggerClassName="min-h-10 max-w-36 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              reasoningTriggerClassName="min-h-10 max-w-32 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              onChange={(choice) => editDraft({ model: choice })}
+            />
+          )}
+          <button
+            className={twMerge(
+              settingsFormStyles.primary,
+              "ms-auto min-h-10 px-3",
+            )}
+            aria-label={ru ? "Отправить сообщение" : "Send message"}
+            onClick={sendMessage}
+            disabled={!thread || (!draft.trim() && attachments.length === 0)}
+            type="button"
+          >
+            <Send className="size-4" aria-hidden />
+            <span
+              className={site ? undefined : "hidden @[25rem]/composer:inline"}
+            >
+              {ru ? "Отправить" : "Send message"}
+            </span>
+          </button>
+        </div>
+      </div>
+      {!site && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {ru
+            ? "Переписка и файлы исчезнут после перезагрузки страницы."
+            : "Local preview. Chats, messages and selected files clear on reload."}
+        </p>
+      )}
+    </footer>
+  );
   return (
     <section
       className={
-        props.embedded ? "min-w-0 flex-1" : "w-full bg-muted p-4 sm:p-6"
+        props.embedded
+          ? "flex min-h-0 min-w-0 flex-1 flex-col"
+          : "w-full bg-muted p-4 sm:p-6"
       }
       data-ds-block="social.widget.chat-overview-default"
       data-ds-imports="social.thread.list-default social.message.bubble-default"
@@ -302,273 +506,171 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
       data-variant={props.variant ?? "chat-overview-default"}
     >
       <div
-        className={
-          props.embedded
-            ? "grid h-[min(42rem,80dvh)] min-h-[32rem] w-full"
-            : "grid w-full overflow-hidden rounded-3xl border border-border bg-card md:h-[calc(100vh-10rem)] md:min-h-[760px] lg:grid-cols-[280px_minmax(0,1fr)]"
-        }
+        data-module="social"
+        data-model="chat"
+        data-id={chat.id}
+        data-variant="chat-overview-default"
+        className={site ? "flex min-h-0 flex-1 flex-col" : "contents"}
       >
-        {!props.embedded && (
-          <Thread
-            variant="list-default"
-            chatImage={chatImage}
-            title={chat.name}
-            description={`${chat.memberIds?.length ?? 5} member${(chat.memberIds?.length ?? 5) === 1 ? "" : "s"} · ${threads.length} thread${threads.length === 1 ? "" : "s"}`}
-            threads={threads}
-            selectedId={selectedId}
-            onSelectThread={selectThread}
-            onOpenSettings={() => openSettings({ tab: "general" })}
-          />
-        )}
-        <div className="flex min-h-0 min-w-0 flex-col">
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-            <div className="min-w-0 basis-36 flex-1 [overflow-wrap:anywhere]">
-              <h2 className="text-lg font-semibold text-foreground">
-                {props.embedded
-                  ? chat.name
-                  : (thread?.title ?? "Choose a thread")}
-              </h2>
-              {props.embedded && threads.length > 1 ? (
-                <label className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  {ru ? "Ветка" : "Thread"}
-                  <select
-                    className="min-h-12 max-w-full rounded-xl border border-input bg-card px-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2"
-                    value={selectedId}
-                    onChange={(event) => selectThread(event.target.value)}
-                  >
-                    {threads.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  {props.embedded
-                    ? chat.description
-                    : thread
-                      ? thread.description || "Messages in this thread"
-                      : "Create a thread in Chat settings to start a conversation."}
-                </p>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {conversation?.actions}
-              {[
-                {
-                  Icon: Search,
-                  label: "Search messages",
-                  name: "Поиск сообщений",
-                },
-                { Icon: Users, label: "Thread members", name: "Участники" },
-                {
-                  Icon: Settings,
-                  label: "Thread settings",
-                  name: "Настройки чата",
-                },
-              ]
-                .filter(
-                  (item) => !conversation || item.label === "Search messages",
-                )
-                .map(({ Icon, label, name }) => (
-                  <button
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
-                    key={label}
-                    onClick={() =>
-                      label === "Search messages"
-                        ? setSearchOpen((current) => !current)
-                        : openSettings({
-                            tab:
-                              label === "Thread members"
-                                ? "members"
-                                : props.embedded
-                                  ? "general"
-                                  : "threads",
-                            threadId:
-                              label === "Thread settings" && !props.embedded
-                                ? thread?.id
-                                : undefined,
-                          })
-                    }
-                    aria-expanded={
-                      label === "Search messages" ? searchOpen : undefined
-                    }
-                    aria-label={ru ? name : label}
-                    type="button"
-                  >
-                    <Icon className="h-5 w-5" />
-                  </button>
-                ))}
-            </div>
-          </header>
-          {searchOpen && (
-            <label className="grid gap-2 border-b border-border p-4">
-              <span className={kit.label}>
-                {ru ? "Поиск сообщений" : "Search messages"}
-              </span>
-              <input
-                className={kit.field}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={ru ? "Текст сообщения" : "Search this thread..."}
-              />
-            </label>
-          )}
-          <div
-            ref={timeline}
-            className="max-h-[640px] min-h-0 flex-1 space-y-6 overflow-y-auto bg-card px-4 py-6 sm:px-7 md:max-h-none"
-          >
-            {visibleInitial.map((message, index) => (
-              <Message
-                key={"id" in message ? String(message.id) : `initial-${index}`}
-                {...message}
-                variant="bubble-default"
-                display={props.embedded ? "bubble" : "timeline"}
-                onPreviewAttachment={openPreview}
-              />
-            ))}
-            {!thread && <p className={kit.muted}>No thread selected.</p>}
-            {thread && !visibleInitial.length && !visibleSent.length && (
-              <p className={kit.muted}>
-                {query
-                  ? ru
-                    ? "Сообщения не найдены."
-                    : "No matching messages."
-                  : ru
-                    ? "Здесь пока нет сообщений. Напишите первым."
-                    : "No messages yet. Write the first message below."}
-              </p>
-            )}
-            {visibleSent.map((message) => (
-              <Message
-                variant="bubble-default"
-                key={message.id}
-                author={ru ? "Вы" : "You"}
-                role={ru ? "Вы" : "You"}
-                body={message.body}
-                side="outgoing"
-                time={[ru ? "Сейчас" : "Now", message.modelName]
-                  .filter(Boolean)
-                  .join(" · ")}
-                attachments={message.attachments}
-                onPreviewAttachment={openPreview}
-                reactions={[]}
-              />
-            ))}
-            {conversation?.timelineFooter}
-          </div>
-          <footer className="@container/composer max-h-[75%] min-w-0 shrink-0 overflow-y-auto border-t border-border bg-card p-4">
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              className="sr-only"
-              tabIndex={-1}
-              aria-label={ru ? "Выбрать файлы" : "Choose attachments"}
-              onChange={(event) => {
-                const selected = store.add(
-                  Array.from(event.target.files ?? []),
-                );
-                editDraft({ attachments: [...attachments, ...selected] });
-                event.target.value = "";
-              }}
+        <div
+          data-module="social"
+          data-model="thread"
+          data-id={thread?.id}
+          data-variant="chat-overview-default"
+          className={
+            site
+              ? "flex min-h-0 flex-1 flex-col"
+              : props.embedded
+                ? "grid h-[min(42rem,80dvh)] min-h-[32rem] w-full"
+                : "grid w-full overflow-hidden rounded-3xl border border-border bg-card md:h-[calc(100vh-10rem)] md:min-h-[760px] lg:grid-cols-[280px_minmax(0,1fr)]"
+          }
+        >
+          {!props.embedded && (
+            <Thread
+              variant="list-default"
+              chatImage={chatImage}
+              title={chat.name}
+              description={`${chat.memberIds?.length ?? 5} member${(chat.memberIds?.length ?? 5) === 1 ? "" : "s"} · ${threads.length} thread${threads.length === 1 ? "" : "s"}`}
+              threads={threads}
+              selectedId={selectedId}
+              onSelectThread={selectThread}
+              onOpenSettings={() => openSettings({ tab: "general" })}
             />
-            <div className="min-w-0 rounded-2xl border border-border p-3">
-              {attachments.length > 0 ? (
-                <ul className="mb-3 grid gap-2">
-                  {attachments.map((file) => (
-                    <li key={file.id} className="min-w-0">
-                      <SocialMessageAttachments
-                        attachments={[file]}
-                        onPreview={openPreview}
-                      />
-                      <button
-                        aria-label={(ru ? "Удалить " : "Remove ") + file.name}
-                        className={`${settingsFormStyles.danger} mt-1`}
-                        type="button"
-                        onClick={() => {
-                          store.remove(file.id);
-                          editDraft({
-                            attachments: attachments.filter(
-                              (item) => item.id !== file.id,
-                            ),
-                          });
-                        }}
+          )}
+          {site ? (
+            <ChatThreadPanel
+              language={props.language}
+              navigation={props.navigation}
+              title={chat.name || (ru ? "Без названия" : "Untitled")}
+              titleContent={
+                threads.length > 1 ? (
+                  <label className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">
+                      {chat.name || (ru ? "Без названия" : "Untitled")}
+                    </span>
+                    <select
+                      aria-label={ru ? "Ветка" : "Thread"}
+                      className="min-w-0 max-w-48 rounded-lg border border-border bg-card p-2 text-sm"
+                      value={selectedId}
+                      onChange={(event) => selectThread(event.target.value)}
+                    >
+                      {threads.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : undefined
+              }
+              threadId={thread?.id}
+              messagesOwnScroll
+              messages={timelinePanel}
+              composer={composer}
+            />
+          ) : (
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
+                <div className="min-w-0 basis-36 flex-1 [overflow-wrap:anywhere]">
+                  <h2 className="text-lg font-semibold text-foreground">
+                    {props.embedded
+                      ? chat.name
+                      : (thread?.title ?? "Choose a thread")}
+                  </h2>
+                  {props.embedded && threads.length > 1 ? (
+                    <label className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      {ru ? "Ветка" : "Thread"}
+                      <select
+                        className="min-h-12 max-w-full rounded-xl border border-input bg-card px-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2"
+                        value={selectedId}
+                        onChange={(event) => selectThread(event.target.value)}
                       >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <textarea
-                aria-label={ru ? "Сообщение" : "Message"}
-                placeholder={ru ? "Напишите сообщение…" : "Write a message..."}
-                value={draft}
-                onChange={(event) => editDraft({ text: event.target.value })}
-                onKeyDown={(event) => {
-                  if (
-                    event.key === "Enter" &&
-                    !event.shiftKey &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    sendMessage();
-                  }
-                }}
-                rows={props.conversation ? 2 : 4}
-                className="field-sizing-content min-h-16 max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              />
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <button
-                  aria-label={ru ? "Прикрепить файлы" : "Attach files"}
-                  className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  onClick={() => fileInput.current?.click()}
-                  type="button"
-                >
-                  <Paperclip className="size-4" aria-hidden />
-                  <span className="hidden @[36rem]/composer:inline">
-                    {ru ? "Прикрепить файлы" : "Attach files"}
-                  </span>
-                </button>
-                {!conversation && (
-                  <OpenAIWorkModelPicker
-                    key={draftKey}
-                    language={ru ? "ru" : "en"}
-                    modelLabel={ru ? "Выбрать модель" : "Select model"}
-                    kind="text"
-                    value={model}
-                    modelTriggerClassName="min-h-10 max-w-36 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                    reasoningTriggerClassName="min-h-10 max-w-32 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                    onChange={(choice) => editDraft({ model: choice })}
-                  />
-                )}
-                <button
-                  className={twMerge(
-                    settingsFormStyles.primary,
-                    "ms-auto min-h-10 px-3",
+                        {threads.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <p className="mt-0.5 text-sm text-muted-foreground">
+                      {props.embedded
+                        ? chat.description
+                        : thread
+                          ? thread.description || "Messages in this thread"
+                          : "Create a thread in Chat settings to start a conversation."}
+                    </p>
                   )}
-                  aria-label={ru ? "Отправить сообщение" : "Send message"}
-                  onClick={sendMessage}
-                  disabled={
-                    !thread || (!draft.trim() && attachments.length === 0)
-                  }
-                  type="button"
-                >
-                  <Send className="size-4" aria-hidden />
-                  <span className="hidden @[25rem]/composer:inline">
-                    {ru ? "Отправить" : "Send message"}
+                </div>
+                <div className="flex items-center gap-2">
+                  {conversation?.actions}
+                  {[
+                    {
+                      Icon: Search,
+                      label: "Search messages",
+                      name: "Поиск сообщений",
+                    },
+                    { Icon: Users, label: "Thread members", name: "Участники" },
+                    {
+                      Icon: Settings,
+                      label: "Thread settings",
+                      name: "Настройки чата",
+                    },
+                  ]
+                    .filter(
+                      (item) =>
+                        !conversation || item.label === "Search messages",
+                    )
+                    .map(({ Icon, label, name }) => (
+                      <button
+                        className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+                        key={label}
+                        onClick={() =>
+                          label === "Search messages"
+                            ? setSearchOpen((current) => !current)
+                            : openSettings({
+                                tab:
+                                  label === "Thread members"
+                                    ? "members"
+                                    : props.embedded
+                                      ? "general"
+                                      : "threads",
+                                threadId:
+                                  label === "Thread settings" && !props.embedded
+                                    ? thread?.id
+                                    : undefined,
+                              })
+                        }
+                        aria-expanded={
+                          label === "Search messages" ? searchOpen : undefined
+                        }
+                        aria-label={ru ? name : label}
+                        type="button"
+                      >
+                        <Icon className="h-5 w-5" />
+                      </button>
+                    ))}
+                </div>
+              </header>
+              {searchOpen && (
+                <label className="grid gap-2 border-b border-border p-4">
+                  <span className={kit.label}>
+                    {ru ? "Поиск сообщений" : "Search messages"}
                   </span>
-                </button>
-              </div>
+                  <input
+                    className={kit.field}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={
+                      ru ? "Текст сообщения" : "Search this thread..."
+                    }
+                  />
+                </label>
+              )}
+              {timelinePanel}
+              {composer}
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {ru
-                ? "Переписка и файлы исчезнут после перезагрузки страницы."
-                : "Local preview. Chats, messages and selected files clear on reload."}
-            </p>
-          </footer>
+          )}
         </div>
       </div>
       {settings && (
@@ -581,7 +683,10 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
             settingsTrigger.current?.focus();
           }}
           onOpenChange={(open) => {
-            if (!open) setSettings(null);
+            if (!open) {
+              setSettings(null);
+              props.onSettingsClose?.();
+            }
           }}
           image={chatImage}
           onImageChange={changeImage}
@@ -668,6 +773,7 @@ const kit = {
 };
 const initialMessages: SocialMessageBubbleDefaultProps[] = [
   {
+    id: "q1-en-1",
     author: "Marcus Webb",
     body: "Quick update: fixed 2 of the 3 slow queries. Dashboard load time went from 3.2s to 1.1s. The third one needs a schema change - will discuss Thursday.",
     role: "Lead Engineer",
@@ -677,6 +783,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: ["flash 3"],
   },
   {
+    id: "q1-en-2",
     author: "James Carter",
     body: "Incredible improvement, Marcus! That's going to make a big difference for the launch. Let's make sure we have benchmarks documented.",
     role: "CTO",
@@ -686,6 +793,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: [],
   },
   {
+    id: "q1-en-3",
     author: "David Lin",
     body: "Just got confirmation from TechCrunch - they're interested in covering our launch! Need a press kit by Feb 1. Sarah, can you help with the product narrative?",
     role: "Marketing Lead",
@@ -695,6 +803,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: ["fire 4"],
   },
   {
+    id: "q1-en-4",
     author: "Sarah Kim",
     body: "Absolutely! I'll draft the product story this weekend. We should highlight the performance improvements too - '3x faster dashboard' is a great headline.",
     role: "Head of Product",
@@ -704,6 +813,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: [],
   },
   {
+    id: "q1-en-5",
     author: "Elena Torres",
     body: "I can create visual assets for the press kit - before/after screenshots, product shots, and a short animation of the new onboarding flow.",
     role: "Designer",
@@ -713,6 +823,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: [],
   },
   {
+    id: "q1-en-6",
     author: "James Carter",
     body: "This is coming together beautifully. Thursday's sync agenda:\n1. OKR review (Sarah)\n2. Eng timeline & schema discussion (Marcus)\n3. Design review (Elena)\n4. Launch checklist (David)\n\nMeeting invite sent!",
     role: "CTO",
@@ -722,6 +833,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: ["thumbs up 5"],
   },
   {
+    id: "q1-en-7",
     author: "Sarah Kim",
     body: "Great summary. One addition: we agreed to add a feedback widget to the new onboarding flow so we can measure satisfaction from day one.",
     role: "Head of Product",
@@ -731,6 +843,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: [],
   },
   {
+    id: "q1-en-8",
     author: "David Lin",
     body: "Press kit draft is live in the shared drive. Please review by Monday - especially the product screenshots, I want to make sure they show the latest UI.",
     role: "Marketing Lead",
@@ -740,6 +853,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: [],
   },
   {
+    id: "q1-en-9",
     author: "Elena Torres",
     body: "Reviewed the press kit - screenshots need updating. I'll swap them with the new onboarding wizard shots today.",
     role: "Designer",
@@ -749,6 +863,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: [],
   },
   {
+    id: "q1-en-10",
     author: "Marcus Webb",
     body: "Schema migration completed successfully! Zero downtime. All 847 test cases passing. We're in great shape for launch.",
     role: "Lead Engineer",
@@ -758,6 +873,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: ["party 5"],
   },
   {
+    id: "q1-en-11",
     author: "James Carter",
     body: "Excellent work this week, everyone. We're on track and ahead of schedule. Let's keep the momentum going!",
     role: "CTO",
@@ -767,6 +883,7 @@ const initialMessages: SocialMessageBubbleDefaultProps[] = [
     reactions: ["rocket 4"],
   },
   {
+    id: "q1-en-12",
     author: "Alex Morgan",
     body: "The updated Q1 goals are ready for review. Please add your comments before Thursday's sync.",
     role: "You",

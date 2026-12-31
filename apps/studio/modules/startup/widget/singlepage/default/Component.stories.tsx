@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-startup-models-widget-singlepage-default",
-  title: "Modules/Startup/Widget/Singlepage/default",
+  title: "Modules/Startup/Widget/Singlepage/Default",
   component: Widget,
   parameters: { layout: "padded" },
   args: {
@@ -20,7 +20,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "default" };
+export const Default: Story = {};
 
 export const TitleOnly: Story = {
   args: { subtitle: undefined, description: undefined },

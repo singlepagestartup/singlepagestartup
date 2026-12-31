@@ -8,6 +8,7 @@ export function Component(props: IComponentProps = {}) {
         props.language,
         props.view,
         props.empty,
+        props.funded,
         props.company,
         props.storeId,
         props.role,
@@ -17,6 +18,7 @@ export function Component(props: IComponentProps = {}) {
       language={props.language}
       view={props.view}
       empty={props.empty}
+      funded={props.funded}
       company={props.company}
       storeId={props.storeId}
       role={props.role}

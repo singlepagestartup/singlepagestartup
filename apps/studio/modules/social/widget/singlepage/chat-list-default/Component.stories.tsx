@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-social-models-widget-singlepage-chat-list-default",
-  title: "Modules/Social/Widget/Singlepage/chat-list-default",
+  title: "Modules/Social/Widget/Singlepage/Chat/List",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -17,6 +17,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

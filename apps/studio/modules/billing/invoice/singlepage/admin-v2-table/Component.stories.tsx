@@ -3,7 +3,7 @@ import { Component as Invoice } from "../../index";
 
 const meta = {
   id: "modules-billing-models-invoice-singlepage-admin-v2-table",
-  title: "Modules/Billing/Invoice/Singlepage/admin-v2-table",
+  title: "Modules/Billing/Invoice/Singlepage/Admin/V2/Table",
   component: Invoice,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

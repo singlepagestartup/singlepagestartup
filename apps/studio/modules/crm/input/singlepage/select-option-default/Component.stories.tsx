@@ -5,7 +5,7 @@ import { defaultCrmInputSelectOptionDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-crm-models-input-singlepage-select-option-default",
-  title: "Modules/CRM/Input/Singlepage/select-option-default",
+  title: "Modules/CRM/Input/Singlepage/Select Option",
   component: Input,
   parameters: {
     layout: "padded",
@@ -25,6 +25,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

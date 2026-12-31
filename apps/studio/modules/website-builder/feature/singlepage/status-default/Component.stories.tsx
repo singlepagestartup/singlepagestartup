@@ -5,7 +5,7 @@ import { defaultFeatureStatusDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-status-default",
-  title: "Modules/Website-Builder/Feature/Singlepage/status-default",
+  title: "Modules/Website-Builder/Feature/Singlepage/Status",
   component: Feature,
   parameters: { layout: "centered" },
   args: { ...defaultFeatureStatusDefaultProps, variant: "status-default" },
@@ -17,6 +17,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-blog-module-article-find",
-  title: "Modules/Host/Page/Singlepage/blog-module-article-find",
+  title: "Modules/Host/Page/Singlepage/Blog/Article/Find",
   component: Page,
   parameters: {
     layout: "fullscreen",

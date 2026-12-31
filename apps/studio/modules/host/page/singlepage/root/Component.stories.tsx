@@ -2,8 +2,9 @@ import { Component as Page } from "../..";
 import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
+  tags: ["!dev"],
   id: "modules-host-models-page-singlepage-root",
-  title: "Modules/Host/Page/Singlepage/root",
+  title: "Modules/Host/Page/Singlepage/Root",
   component: Page,
   parameters: {
     layout: "fullscreen",

@@ -13,7 +13,7 @@ function Preview(props: IComponentProps) {
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-overview-customer-work",
-  title: "Modules/Ecommerce/Product/Singlepage/overview-customer-work",
+  title: "Modules/Ecommerce/Product/Singlepage/Overview/Customer Work",
   component: Preview,
   parameters: { layout: "fullscreen" },
   args: {

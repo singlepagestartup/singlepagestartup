@@ -1,13 +1,11 @@
-import { workspaceParameters } from "../shared/workspaceStory";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { Component as Page } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-wallet-accounts",
-  title: "Modules/Host/Page/Singlepage/rbac-module-subject-me-wallet-accounts",
+  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Billing/Wallet/Accounts",
   component: Page,
-  tags: ["autodocs"],
   argTypes: {
     storeId: { control: false },
     role: {
@@ -15,7 +13,7 @@ const meta = {
       options: ["owner", "manager", "finance", "employee", "revoked"],
     },
   },
-  parameters: workspaceParameters("rbac-module-subject-me-wallet-accounts"),
+  parameters: { layout: "fullscreen" },
   args: { variant: "rbac-module-subject-me-wallet-accounts" },
 } satisfies Meta<
   Extract<
@@ -33,7 +31,7 @@ export const Error: Story = { args: { state: "error" } };
 export const LongValues: Story = { args: { longValues: true } };
 
 export const Balance: Story = { args: { view: "balance" } };
-export const NoBank: Story = { args: { view: "no-bank" } };
+export const Funded: Story = { args: { funded: true, view: "list" } };
 export const Transactions: Story = { args: { view: "transactions" } };
 export const Transaction: Story = { args: { view: "transaction" } };
 export const Settings: Story = { args: { view: "settings" } };
@@ -54,4 +52,9 @@ export const CompanySettings: Story = {
 };
 export const CompanyTransfer: Story = {
   args: { company: true, view: "transfer" },
+};
+
+export const NoBank: Story = {
+  name: "Reserve account without a bank",
+  args: { funded: true, view: "no-bank" },
 };

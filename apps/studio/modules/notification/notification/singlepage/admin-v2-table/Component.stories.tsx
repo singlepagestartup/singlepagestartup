@@ -3,7 +3,7 @@ import { Component as Notification } from "../../index";
 
 const meta = {
   id: "modules-notification-models-notification-singlepage-admin-v2-table",
-  title: "Modules/Notification/Notification/Singlepage/admin-v2-table",
+  title: "Modules/Notification/Notification/Singlepage/Admin/V2/Table",
   component: Notification,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

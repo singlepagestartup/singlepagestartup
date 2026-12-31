@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { Component as Model } from "../..";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-offer-card",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-offer-card",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Offer/Card",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

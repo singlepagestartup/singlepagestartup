@@ -5,7 +5,7 @@ import { defaultContentRichProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-rich",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-rich",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Rich",
   component: Widget,
   parameters: { layout: "padded" },
   args: { ...defaultContentRichProps, variant: "content-rich" },
@@ -17,6 +17,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

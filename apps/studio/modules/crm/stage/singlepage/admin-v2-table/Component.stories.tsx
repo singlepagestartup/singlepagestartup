@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Stage } from "../../index";
 const meta = {
   id: "modules-crm-models-stage-singlepage-admin-v2-table",
-  title: "Modules/CRM/Stage/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Stage/Singlepage/Admin/V2/Table",
   component: Stage,
   args: { variant: "admin-v2-table", empty: false },
   argTypes: { empty: { control: "boolean" } },

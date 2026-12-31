@@ -1,17 +1,11 @@
-/** Each live Host page has one canonical story. Other states are examples. */
+/** Host pages with standalone previews have one canonical story. Other states are examples. */
 export const hostPages = {
   "/": "framework--default",
-  "/.well-known/appspecific/com.chrome.devtools.json":
-    "public-pages--dev-tools",
-  "/404": "public-pages--not-found",
-  "/about": "public-pages--about",
-  "/authors": "public-pages--authors",
   "/authors/[social.profiles.id]": "social-module-profile-slug-author--default",
   "/blog": "blog-module-article-find--default",
   "/blog/articles/[blog.articles.slug]": "blog-module-article-slug--default",
   "/blog/categories/[blog.categories.slug]":
     "blog-module-category-slug--default",
-  "/blog/new": "public-pages--new-article",
   "/crm/workspace":
     "rbac-module-subject-me-crm-module-store-workspace--default",
   "/crm/workspace/new":
@@ -87,7 +81,6 @@ export const hostPages = {
   "/framework/services": "framework-service-list--default",
   "/framework/services/[ecommerce.products.slug]":
     "framework-service-detail--default",
-  "/materials-processing": "public-pages--materials",
   "/rbac/subject/authentication/email-and-password":
     "rbac-module-subject-me-authentication-select-method-split--default",
   "/rbac/subject/authentication/email-and-password/forgot-password":
@@ -96,8 +89,6 @@ export const hostPages = {
     "rbac-module-subject-me-authentication-registration-split--default",
   "/rbac/subject/authentication/email-and-password/reset-password":
     "rbac-module-subject-me-authentication-reset-password--default",
-  "/rbac/subject/authentication/logout":
-    "rbac-module-subject-me-authentication-select-method-split--logged-out",
   "/rbac/subject/authentication/select-method":
     "rbac-module-subject-me-authentication-select-method--default",
   "/rbac/subjects/billing-module/wallets":
@@ -147,8 +138,7 @@ export const hostPages = {
 } as const;
 export type HostPath = keyof typeof hostPages;
 export const storyPrefix = "modules-host-models-page-singlepage-";
-export const adminPath = "/admin/[[...url]]";
-export const adminStory = "admin-dashboard--guest";
+export const adminStory = "admin-dashboard--default";
 export function storyHref(story: string) {
   return `/?path=/story/${storyPrefix}${story}`;
 }

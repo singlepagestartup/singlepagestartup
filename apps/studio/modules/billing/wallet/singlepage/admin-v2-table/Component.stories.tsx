@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Wallet } from "../../index";
 const meta = {
   id: "modules-billing-models-wallet-singlepage-admin-v2-table",
-  title: "Modules/Billing/Wallet/Singlepage/admin-v2-table",
+  title: "Modules/Billing/Wallet/Singlepage/Admin/V2/Table",
   component: Wallet,
   args: { variant: "admin-v2-table", empty: false },
   argTypes: { empty: { control: "boolean" } },

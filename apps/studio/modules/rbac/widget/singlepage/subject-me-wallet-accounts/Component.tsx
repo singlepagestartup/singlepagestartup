@@ -10,6 +10,7 @@ export function Component(props: IComponentProps) {
         props.empty,
         props.longValues,
         props.scenario,
+        props.funded,
         props.company,
         props.storeId,
         props.role,
@@ -20,6 +21,7 @@ export function Component(props: IComponentProps) {
       empty={props.empty}
       longValues={props.longValues}
       scenario={props.scenario}
+      funded={props.funded}
       company={props.company}
       storeId={props.storeId}
       role={props.role}

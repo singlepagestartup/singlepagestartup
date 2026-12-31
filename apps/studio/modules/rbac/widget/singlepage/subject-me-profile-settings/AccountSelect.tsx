@@ -8,6 +8,7 @@ import {
 
 export function AccountSelect(props: {
   id?: string;
+  placeholder?: string;
   "aria-label": string;
   value: string;
   onValueChange: (value: string) => void;
@@ -21,7 +22,7 @@ export function AccountSelect(props: {
         aria-label={props["aria-label"]}
         className={props.className}
       >
-        <SelectValue />
+        <SelectValue placeholder={props.placeholder} />
       </SelectTrigger>
       <SelectContent className="bg-card text-foreground">
         {props.options.map((option) => (

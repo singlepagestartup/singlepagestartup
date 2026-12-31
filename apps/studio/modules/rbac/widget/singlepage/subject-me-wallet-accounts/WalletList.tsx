@@ -81,7 +81,7 @@ export function WalletList({
                     <span className="grid min-w-0 gap-1">
                       <strong className="font-semibold">{wallet.title}</strong>
                       <span className="text-xs text-muted-foreground">
-                        •••• {wallet.id}
+                        •••• {wallet.id.slice(-4)}
                       </span>
                       <span className="text-xs text-muted-foreground sm:hidden">
                         {bank}

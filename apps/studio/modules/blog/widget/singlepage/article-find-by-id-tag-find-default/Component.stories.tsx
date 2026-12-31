@@ -5,7 +5,7 @@ import { defaultArticleFindByIdTagFindProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-widget-singlepage-article-find-by-id-tag-find-default",
-  title: "Modules/Blog/Widget/Singlepage/article-find-by-id-tag-find-default",
+  title: "Modules/Blog/Widget/Singlepage/Article/Find/Tags",
   component: Widget,
   parameters: { layout: "padded" },
   args: {
@@ -23,6 +23,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

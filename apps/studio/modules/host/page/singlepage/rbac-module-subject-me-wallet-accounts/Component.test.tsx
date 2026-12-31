@@ -23,7 +23,7 @@ test("each personal and company account screen is directly accessible with the H
     for (const view of Object.keys(screens) as (keyof typeof screens)[]) {
       if (company && view === "exchange") continue;
       const html = renderToStaticMarkup(
-        <Page variant={variant} company={company} view={view} />,
+        <Page variant={variant} company={company} view={view} funded />,
       );
       const path =
         root +
@@ -39,5 +39,22 @@ test("each personal and company account screen is directly accessible with the H
       }
       if (view !== "list") expect(html).toContain("Скопировать ID счёта");
     }
+  }
+});
+
+test("a new personal wallet exposes the Host sections without inventing banking access", () => {
+  for (const [view, expected] of [
+    ["list", "•••• 8ca3"],
+    ["balance", "0 RUB"],
+    ["transactions", "Плановые переводы"],
+    ["transaction", "Транзакция недоступна."],
+    ["transfer", "Операция недоступна для этого счёта."],
+    ["exchange", "Обменов пока нет."],
+    ["settings", "Подключить банк"],
+  ] as const) {
+    const html = renderToStaticMarkup(<Page variant={variant} view={view} />);
+    expect(html).toContain(expected);
+    expect(html).not.toContain("Котировка банка");
+    expect(html).not.toContain("Борис К.");
   }
 });

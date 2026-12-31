@@ -4,6 +4,7 @@ export interface IComponentProps {
   variant?: typeof variant;
   language?: "en" | "ru";
   title?: string;
+  backLink?: ReactNode;
   action?: ReactNode;
   userName?: string;
   notice?: ReactNode;

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Model } from "../..";
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-preview-scroll",
-  title: "Modules/Website-Builder/Feature/Singlepage/preview-scroll",
+  title: "Modules/Website-Builder/Feature/Singlepage/Preview Scroll",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

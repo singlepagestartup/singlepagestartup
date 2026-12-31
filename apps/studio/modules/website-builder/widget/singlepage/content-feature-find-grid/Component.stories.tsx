@@ -4,7 +4,7 @@ import { defaultContentFeatureFindGridProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-feature-find-grid",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-feature-find-grid",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Feature/Find/Grid",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {
@@ -22,6 +22,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

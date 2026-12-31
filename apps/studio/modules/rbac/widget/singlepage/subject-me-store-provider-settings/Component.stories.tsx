@@ -239,7 +239,7 @@ function Preview({ scenario }: IPreviewProps) {
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-store-provider-settings",
-  title: "Modules/RBAC/Widget/Singlepage/subject-me-store-provider-settings",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Store/Provider Settings",
   component: Preview,
   parameters: { layout: "fullscreen" },
   decorators: [

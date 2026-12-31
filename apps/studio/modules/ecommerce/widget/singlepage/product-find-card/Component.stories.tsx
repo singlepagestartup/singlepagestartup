@@ -4,7 +4,7 @@ import { defaultProductFindCardProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-widget-singlepage-product-find-card",
-  title: "Modules/Ecommerce/Widget/Singlepage/product-find-card",
+  title: "Modules/Ecommerce/Widget/Singlepage/Product/Find/Card",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { ...defaultProductFindCardProps, variant: "product-find-card" },
@@ -14,9 +14,7 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 import { Skeleton } from "./Skeleton";
 export const Loading: Story = { render: () => <Skeleton /> };

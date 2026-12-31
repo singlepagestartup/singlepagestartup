@@ -13,6 +13,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
       language={viewProps.language}
       creating={viewProps.creating}
       compact={viewProps.compact}
+      onSettings={viewProps.onSettings}
       onCreatingChange={viewProps.onCreatingChange}
       onDialogClose={viewProps.onDialogClose}
       variant={viewProps.variant}

@@ -13,6 +13,7 @@ export interface IComponentProps {
   language?: "en" | "ru";
   empty?: boolean;
   view?: IAccountView;
+  funded?: boolean;
   company?: boolean;
   storeId?: string;
   role?: "owner" | "manager" | "employee" | "finance" | "revoked";

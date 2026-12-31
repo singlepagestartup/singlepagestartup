@@ -15,6 +15,10 @@ const pureEntries = new Map([
     "@sps/ui-adapter/metadata-editor",
     "libs/shared/ui/adapter/src/lib/metadata-editor/index.tsx",
   ],
+  [
+    "@sps/ui-adapter/chat-workspace",
+    "libs/shared/ui/adapter/src/lib/chat-workspace/index.tsx",
+  ],
   ["@sps/ui-adapter/toast", "libs/shared/ui/adapter/src/lib/toast/index.tsx"],
   [
     "@sps/ui-adapter/model-picker",
@@ -134,6 +138,7 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
     [
       "libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics",
       "libs/shared/utils/src/lib/metadata",
+      "libs/shared/ui/adapter/src/lib/chat-workspace",
       "libs/shared/ui/adapter/src/lib/toast",
       "libs/shared/ui/adapter/src/lib/icons",
       "libs/shared/ui/adapter/src/lib/model-picker",

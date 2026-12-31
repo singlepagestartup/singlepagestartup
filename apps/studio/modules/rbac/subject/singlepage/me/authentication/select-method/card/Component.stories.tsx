@@ -6,7 +6,7 @@ function Component(props: ISelectMethodCardProps) {
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-authentication-select-method-card",
-  title: "Modules/RBAC/Subject/Singlepage/authentication/select-method/card",
+  title: "Modules/RBAC/Subject/Singlepage/Authentication/Sign-in Methods/Card",
   component: Component,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Component>;

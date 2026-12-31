@@ -3,7 +3,7 @@ import { Component as Widget } from "../../";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-ecommerce-default",
-  title: "Modules/Website Builder/Widget/Singlepage/content-ecommerce-default",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Ecommerce",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { variant: "content-ecommerce-default", title: "Заказы" },

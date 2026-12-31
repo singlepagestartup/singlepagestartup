@@ -11,7 +11,7 @@ test("the chat index starts without an open conversation and leaves creation ava
   expect(html).toContain("Поиск чатов");
   expect(html).toContain("Выберите чат");
   expect(JSDOM.fragment(html).querySelector("main")?.textContent).toContain(
-    "Разработка",
+    "Чат без названия",
   );
   expect(html).not.toContain(
     'data-ds-block="social.widget.chat-overview-default"',
@@ -41,7 +41,35 @@ test("chat, thread and denied states open directly without exposing messages to 
   expect(thread).toContain(
     'data-ds-route="/social/chats/[social.chats.id]/threads/[social.threads.id]"',
   );
-  expect(thread).toContain("Планы на квартал");
+  expect(thread).toContain("Сообщений пока нет");
+  const fragment = JSDOM.fragment(thread);
+  for (const [module, model] of [
+    ["rbac", "subject"],
+    ["social", "chat"],
+    ["social", "thread"],
+  ]) {
+    expect(
+      fragment.querySelector(
+        '[data-module="' +
+          module +
+          '"][data-model="' +
+          model +
+          '"][data-variant][data-id]',
+      ),
+    ).toBeTruthy();
+  }
+  expect(fragment.querySelector("textarea")?.placeholder).toContain(
+    "Shift+Enter",
+  );
+  const populated = JSDOM.fragment(
+    renderToStaticMarkup(<Page variant={variant} conversation populated />),
+  );
+  expect(
+    populated.querySelectorAll(
+      '[data-module="social"][data-model="message"][data-id][data-variant="bubble-default"]',
+    ),
+  ).toHaveLength(3);
+  expect(populated.textContent).toContain("Планы на квартал");
   const denied = renderToStaticMarkup(
     <Page variant={variant} conversation denied />,
   );

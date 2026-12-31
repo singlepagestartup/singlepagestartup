@@ -29,6 +29,7 @@ function pathForWallet(view: IAccountView, company: boolean) {
 export function WalletPage({
   language = "ru",
   state,
+  funded,
   company = false,
   storeId,
   role,
@@ -61,6 +62,7 @@ export function WalletPage({
         empty={empty}
         longValues={longValues}
         view={view}
+        funded={funded}
         company={company}
         storeId={storeId}
         role={role}

@@ -122,6 +122,7 @@ export function SocialMessageBubbleDefault(props?: IComponentProps) {
       data-ds-layer="singlepage"
       data-module="social"
       data-model="message"
+      data-id={props?.id}
       data-variant={props?.variant ?? "bubble-default"}
     >
       {!isOutgoing ? (

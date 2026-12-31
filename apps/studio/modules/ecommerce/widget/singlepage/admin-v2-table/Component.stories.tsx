@@ -3,7 +3,7 @@ import { Component as Widget } from "../../index";
 
 const meta = {
   id: "modules-ecommerce-models-widget-singlepage-admin-v2-table",
-  title: "Modules/Ecommerce/Widget/Singlepage/admin-v2-table",
+  title: "Modules/Ecommerce/Widget/Singlepage/Admin/V2/Table",
   component: Widget,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

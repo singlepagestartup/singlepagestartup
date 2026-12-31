@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Widget } from "../../index";
 const meta = {
   id: "modules-analytic-models-widget-singlepage-list",
-  title: "Modules/Analytic/Widget/Singlepage/list",
+  title: "Modules/Analytic/Widget/Singlepage/List",
   component: Widget,
   args: { variant: "list", count: 3, empty: false },
   argTypes: {

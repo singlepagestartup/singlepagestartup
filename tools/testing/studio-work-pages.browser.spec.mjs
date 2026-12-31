@@ -889,11 +889,38 @@ async function exercise(width) {
   const search = role("searchbox", "Поиск чатов");
   await search.fill("нет такой беседы");
   await button("Сбросить поиск").click();
+  await search.fill("без названия");
+  await button(/Чат без названия/).press("Enter");
+  await role("heading", "Без названия").waitFor();
+  await main.getByText("Сообщений пока нет").waitFor();
+  const thread = main.locator(
+    '[data-module="social"][data-model="thread"][data-variant][data-id]',
+  );
+  await thread.getByRole("textbox", { name: "Сообщение" }).fill("Проверка");
+  await thread.locator('input[type="file"]').setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Text"),
+  });
+  await button("Отправить сообщение").click();
+  const sent = thread.locator(
+    '[data-module="social"][data-model="message"][data-id][data-variant]',
+  );
+  await sent.getByText("Проверка").waitFor();
+  await sent
+    .locator(
+      '[data-module="file-storage"][data-model="file"][data-id][data-variant]',
+    )
+    .waitFor();
+  await checkLayout();
+  await open("chats", "with-messages");
+  if (width < 1024) await button("К списку чатов").click();
+  else await button("Поиск чатов").click();
   await search.fill("Разраб");
   await button(/Разработка/).press("Enter");
   await role("heading", "Разработка").waitFor();
   await checkLayout();
-  if (width < 768) {
+  if (width < 1024) {
     await button("К списку чатов").click();
     await expectFocus(button(/Разработка/));
     assert.equal(await search.inputValue(), "Разраб");
@@ -931,16 +958,41 @@ async function exercise(width) {
   await open("wallets", "empty");
   await checkEmptyCollection("Счетов пока нет");
   await open("wallets");
-  await button(/4821/).press("Enter");
+  await button(/8ca3/).press("Enter");
+  await main.getByText("0 RUB", { exact: true }).waitFor();
+  await button("Транзакции").click();
+  await role("heading", "Плановые переводы").waitFor();
+  await button("Обмен").click();
+  await main.getByText("Обменов пока нет.").waitFor();
+  await button("Настройки счёта").click();
+  const walletName = role("textbox", "Название счёта");
+  assert(await button("Сохранить название").isDisabled());
+  await walletName.fill("Путешествия");
+  await button("Сохранить название").click();
+  await role("heading", "Путешествия").waitFor();
+  await main.getByText("Сохранено.", { exact: true }).waitFor();
+  assert(await button("Подключить банк").isDisabled());
+  await role("combobox", "Обслуживающий банк").click();
+  await page.getByRole("option", { name: "Демо-банк #448" }).click();
+  await button("Подключить банк").click();
+  await button("Выбрать валюты").click();
+  await page
+    .getByText(/USD · Доллар США/)
+    .first()
+    .click();
+  await page.keyboard.press("Escape");
+  await button("Сохранить валюты").click();
+  await button("Баланс").click();
   await button(/USD Доллар/).click();
-  await button("Обменять").waitFor();
-  await button("Все счета").click();
+  await button("Перевести").waitFor();
+  await button("Личные счета").click();
+  await expectFocus(button(/Путешествия.*8ca3/));
+  await open("wallets", "funded");
+  await button(/4821/).press("Enter");
+  await button("Обмен").click();
+  await role("heading", "Котировка банка").waitFor();
+  await button("Личные счета").click();
   await expectFocus(button(/4821/));
-  await open("wallets", "no-bank");
-  assert(
-    (await button("Обменять").count()) === 0 ||
-      (await button("Обменять").isDisabled()),
-  );
 
   await open("settings");
   await role("textbox", "Имя").fill("Алекс");

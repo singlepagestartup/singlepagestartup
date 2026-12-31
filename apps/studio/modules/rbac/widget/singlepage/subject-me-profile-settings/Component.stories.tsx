@@ -5,7 +5,7 @@ import { defaultSubjectMeProfileSettingsProps } from "./Component";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-profile-settings",
-  title: "Modules/RBAC/Widget/Singlepage/subject-me-profile-settings",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Profile/Settings",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {
@@ -29,8 +29,6 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const SignIn: Story = { args: { initialSection: "sign-in" } };

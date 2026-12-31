@@ -12,6 +12,7 @@ export interface IComponentProps {
   variant?: typeof variant;
   language?: "en" | "ru";
   view?: IWalletView;
+  funded?: boolean;
   company?: boolean;
   storeId?: string;
   role?: "owner" | "manager" | "employee" | "finance" | "revoked";

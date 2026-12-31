@@ -1,14 +1,12 @@
-import { workspaceParameters } from "../shared/workspaceStory";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { Component as Page } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-ecommerce-module-token-find",
-  title: "Modules/Host/Page/Singlepage/ecommerce-module-token-find",
+  title: "Modules/Host/Page/Singlepage/Ecommerce/Token/Find",
   component: Page,
-  tags: ["autodocs"],
-  parameters: workspaceParameters("ecommerce-module-token-find"),
+  parameters: { layout: "fullscreen" },
   args: { variant: "ecommerce-module-token-find" },
 } satisfies Meta<
   Extract<

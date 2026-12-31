@@ -11,7 +11,18 @@ import {
   workspaceLinks,
 } from "../../apps/studio/modules/host/page/singlepage/framework/navigation";
 
-test("each visible Host page has one canonical Studio story and no stale URL", () => {
+// These URLs have no independent page example. Keep the exclusion list
+// explicit so a new Host URL still requires a decision about its story.
+const withoutStory = [
+  "/.well-known/appspecific/com.chrome.devtools.json",
+  "/404",
+  "/about",
+  "/authors",
+  "/blog/new",
+  "/materials-processing",
+  "/rbac/subject/authentication/logout",
+];
+test("each visible Host URL is accounted for once, including non-story URLs", () => {
   const dir = resolve(
     import.meta.dir,
     "../../libs/modules/host/models/page/backend/repository/database/src/lib/data",
@@ -22,9 +33,11 @@ test("each visible Host page has one canonical Studio story and no stale URL", (
     .filter((page) => !page.hidden && !page.deletedAt)
     .map((page) => page.url)
     .sort();
-  expect(Object.keys(hostPages).sort()).toEqual(paths);
-  expect(new Set(Object.values(hostPages)).size).toBe(paths.length);
-  for (const path of paths) {
+  expect([...Object.keys(hostPages), ...withoutStory].sort()).toEqual(paths);
+  expect(new Set(Object.values(hostPages)).size).toBe(
+    Object.keys(hostPages).length,
+  );
+  for (const path of Object.keys(hostPages)) {
     expect(matchHostPage(path.replace(/\[[^\]]+\]/g, "example"))).toBe(path);
   }
   for (const item of workspaceLinks)
@@ -52,6 +65,12 @@ test("more specific nested pages win, and authentication secrets stay out of sto
       resolveFrameworkLink("/ru" + path + "/?code=private#section"),
     ).toEqual({ href: storyHref(hostPages[path]), target: "_top" });
   }
+  expect(
+    resolveFrameworkLink("/ru/rbac/subject/authentication/logout"),
+  ).toEqual({
+    href: storyHref(hostPages["/"]),
+    target: "_top",
+  });
   expect(resolveFrameworkLink("/en/social/chats/test/threads/123")).toEqual({
     href: storyHref(
       hostPages["/social/chats/[social.chats.id]/threads/[social.threads.id]"],
@@ -77,14 +96,31 @@ test.if(Boolean(process.env.SPS_STUDIO_URL))(
     const response = await fetch(new URL("index.json", root));
     expect(response.ok).toBe(true);
     const { entries } = (await response.json()) as {
-      entries: Record<string, { type: string }>;
+      entries: Record<
+        string,
+        { type: string; title: string; name: string; tags: string[] }
+      >;
     };
+    for (const [id, entry] of Object.entries(entries)) {
+      if (!entry.title.startsWith("Modules/")) continue;
+      expect(entry.title + entry.name, id).not.toMatch(/[а-яё]/i);
+      expect(id).not.toMatch(
+        /modules-host-routes--|public-pages--|--logged-out$|wallets-preview--/,
+      );
+      if (id.startsWith(storyPrefix)) expect(entry.type, id).toBe("story");
+    }
+    const rootTitle = "Modules/Host/Page/Singlepage/";
+    expect(entries[storyPrefix + "admin-dashboard--default"].title).toBe(
+      rootTitle + "Admin/Dashboard",
+    );
+    expect(
+      entries[storyPrefix + "blog-module-article-find--default"].title,
+    ).toBe(rootTitle + "Blog/Article/Find");
     for (const id of [
-      "modules-host-routes--all",
       ...[...Object.values(hostPages), adminStory].map(
         (story) => storyPrefix + story,
       ),
     ])
-      expect(entries[id]?.type, id).toBe("story");
+      expect(entries[id]?.tags, id).toContain("dev");
   },
 );

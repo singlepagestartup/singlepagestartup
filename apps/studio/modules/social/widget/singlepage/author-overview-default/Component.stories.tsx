@@ -3,7 +3,7 @@ import { Component as Widget } from "../..";
 import type { ComponentProps } from "react";
 const meta = {
   id: "modules-social-models-widget-singlepage-author-overview-default",
-  title: "Modules/Social/Widget/Singlepage/author-overview-default",
+  title: "Modules/Social/Widget/Singlepage/Author/Overview",
   component: Widget,
   args: { variant: "author-overview-default" },
 } satisfies Meta<

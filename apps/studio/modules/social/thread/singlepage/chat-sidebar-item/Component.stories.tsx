@@ -24,7 +24,7 @@ function Component() {
 
 const meta = {
   id: "modules-social-models-thread-singlepage-chat-sidebar-item",
-  title: "Modules/Social/Thread/Singlepage/chat-sidebar-item",
+  title: "Modules/Social/Thread/Singlepage/Chat/Sidebar Item",
   component: Component,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Component>;

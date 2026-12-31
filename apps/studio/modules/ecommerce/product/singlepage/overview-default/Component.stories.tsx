@@ -5,7 +5,7 @@ import { defaultProductOverviewDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-overview-default",
-  title: "Modules/Ecommerce/Product/Singlepage/overview-default",
+  title: "Modules/Ecommerce/Product/Singlepage/Overview/Default",
   component: Product,
   parameters: {
     layout: "fullscreen",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

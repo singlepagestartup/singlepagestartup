@@ -37,7 +37,7 @@ function Component(props: Partial<IdentityCardDefaultProps>) {
 
 const meta = {
   id: "modules-rbac-models-identity-singlepage-card-default",
-  title: "Modules/RBAC/Identity/Singlepage/card-default",
+  title: "Modules/RBAC/Identity/Singlepage/Card",
   component: Component,
   args: {
     identity: defaultRbacIdentities[0],
@@ -48,9 +48,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const External: Story = {
   args: {

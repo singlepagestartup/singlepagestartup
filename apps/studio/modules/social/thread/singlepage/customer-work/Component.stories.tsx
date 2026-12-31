@@ -24,7 +24,7 @@ function Preview(props: Omit<IComponentProps, "renderChat">) {
 
 const meta = {
   id: "modules-social-models-thread-singlepage-customer-work",
-  title: "Modules/Social/Thread/Singlepage/customer-work",
+  title: "Modules/Social/Thread/Singlepage/Customer Work",
   component: Preview,
   parameters: { layout: "fullscreen" },
   args: {

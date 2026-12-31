@@ -3,7 +3,7 @@ import { Component as Input } from "../../index";
 
 const meta = {
   id: "modules-crm-models-input-singlepage-admin-v2-table",
-  title: "Modules/CRM/Input/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Input/Singlepage/Admin/V2/Table",
   component: Input,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

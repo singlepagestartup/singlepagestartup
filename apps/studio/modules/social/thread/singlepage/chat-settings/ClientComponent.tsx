@@ -245,6 +245,10 @@ export function Component(props: IComponentProps) {
                       {props.threads.map((thread) => (
                         <li
                           key={thread.id}
+                          data-module="social"
+                          data-model="thread"
+                          data-id={thread.id}
+                          data-variant="chat-settings"
                           className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-3"
                         >
                           <span className="min-w-0 break-words text-sm font-semibold">

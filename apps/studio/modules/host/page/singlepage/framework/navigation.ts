@@ -50,7 +50,7 @@ export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
   if (!raw.startsWith("/") || raw.startsWith("//")) return href;
   const path = raw.replace(/^\/(en|ru)(?=\/|$)/, "").replace(/\/+$/, "") || "/";
   const pathname =
-    path === "/framework"
+    path === "/framework" || path === "/rbac/subject/authentication/logout"
       ? "/"
       : path === "/reset-password"
         ? "/rbac/subject/authentication/email-and-password/reset-password"

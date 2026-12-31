@@ -4,7 +4,7 @@ import { defaultContentTestimonialsProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-testimonials",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-testimonials",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Testimonials",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { ...defaultContentTestimonialsProps, variant: "content-testimonials" },
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

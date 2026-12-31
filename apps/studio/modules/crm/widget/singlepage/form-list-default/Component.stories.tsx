@@ -5,7 +5,7 @@ import { defaultCrmWidgetFormListDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-crm-models-widget-singlepage-form-list-default",
-  title: "Modules/CRM/Widget/Singlepage/form-list-default",
+  title: "Modules/CRM/Widget/Singlepage/Form/List",
   component: Widget,
   parameters: {
     layout: "padded",
@@ -22,6 +22,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

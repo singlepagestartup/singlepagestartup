@@ -7,7 +7,7 @@ function Component(props: IAccountMenuProps) {
 }
 const meta = {
   id: "modules-social-models-profile-singlepage-account-menu",
-  title: "Modules/Social/Profile/Singlepage/account-menu",
+  title: "Modules/Social/Profile/Singlepage/Account/Menu",
   component: Component,
   parameters: { layout: "centered" },
   args: { data: studioAccount.profile },

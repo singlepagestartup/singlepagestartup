@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-admin-preview-dialog",
-  title: "Modules/Host/Page/Singlepage/admin-preview-dialog",
+  title: "Modules/Host/Page/Singlepage/Admin/Preview Dialog",
   component: Page,
   parameters: {
     layout: "fullscreen",
@@ -20,6 +20,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

@@ -19,7 +19,7 @@ const order = {
 };
 const meta = {
   id: "modules-ecommerce-models-order-singlepage-work-checkout",
-  title: "Modules/Ecommerce/Order/Singlepage/work-checkout",
+  title: "Modules/Ecommerce/Order/Singlepage/Work/Checkout",
   component: Preview,
   parameters: { layout: "fullscreen" },
   args: { order, state: "ready", onPay: () => {}, onDiscussion: () => {} },

@@ -60,7 +60,7 @@ const draft: IStoreOfferDraft = {
 
 const meta = {
   id: "modules-ecommerce-models-store-singlepage-offer-editor",
-  title: "Modules/Ecommerce/Store/Singlepage/offer-editor",
+  title: "Modules/Ecommerce/Store/Singlepage/Offer Editor",
   component: Store,
   parameters: { layout: "padded" },
   args: {

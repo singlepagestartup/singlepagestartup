@@ -3,7 +3,7 @@ import { Component as Profile } from "../..";
 import type { ComponentProps } from "react";
 const meta = {
   id: "modules-social-models-profile-singlepage-author-byline-default",
-  title: "Modules/Social/Profile/Singlepage/author-byline-default",
+  title: "Modules/Social/Profile/Singlepage/Author/Byline",
   component: Profile,
   args: { variant: "author-byline-default" },
 } satisfies Meta<

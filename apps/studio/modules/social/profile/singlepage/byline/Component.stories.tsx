@@ -5,7 +5,7 @@ import { defaultProfileBylineProps } from "./Component";
 
 const meta = {
   id: "modules-social-models-profile-singlepage-byline",
-  title: "Modules/Social/Profile/Singlepage/byline",
+  title: "Modules/Social/Profile/Singlepage/Byline",
   component: Profile,
   parameters: {
     layout: "centered",
@@ -19,9 +19,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Small: Story = {
   name: "small",

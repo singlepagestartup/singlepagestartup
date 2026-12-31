@@ -3,7 +3,7 @@ import { Component as Identity } from "../../index";
 
 const meta = {
   id: "modules-rbac-models-identity-singlepage-admin-v2-table",
-  title: "Modules/RBAC/Identity/Singlepage/admin-v2-table",
+  title: "Modules/RBAC/Identity/Singlepage/Admin/V2/Table",
   component: Identity,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

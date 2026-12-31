@@ -5,13 +5,17 @@ export function Component(props: IComponentProps) {
   const state = props.state || "ready";
   return (
     <div
+      className="h-full min-h-0"
       data-module="rbac"
       data-model="widget"
       data-variant={
         props.variant || "subject-me-social-module-profile-chat-list-default"
       }
     >
-      <WebsiteBuilderModuleWidget variant="content-social-chat-default">
+      <WebsiteBuilderModuleWidget
+        variant="content-social-chat-default"
+        className="h-full min-h-0"
+      >
         {state === "ready" ? (
           props.children || <SocialModuleWidget variant="chat-list-default" />
         ) : state === "loading" ? (

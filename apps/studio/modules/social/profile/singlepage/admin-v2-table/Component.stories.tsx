@@ -3,7 +3,7 @@ import { Component as Profile } from "../../index";
 
 const meta = {
   id: "modules-social-models-profile-singlepage-admin-v2-table",
-  title: "Modules/Social/Profile/Singlepage/admin-v2-table",
+  title: "Modules/Social/Profile/Singlepage/Admin/V2/Table",
   component: Profile,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

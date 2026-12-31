@@ -5,7 +5,7 @@ import { defaultArticleRelatedDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-related-default",
-  title: "Modules/Blog/Article/Singlepage/related-default",
+  title: "Modules/Blog/Article/Singlepage/Related",
   component: Article,
   parameters: {
     layout: "padded",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

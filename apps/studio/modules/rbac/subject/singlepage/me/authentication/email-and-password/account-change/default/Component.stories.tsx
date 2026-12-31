@@ -12,7 +12,7 @@ function Component(props: IAccountChangeProps) {
 const meta = {
   id: "modules-rbac-models-subject-singlepage-authentication-email-and-password-account-change-default",
   title:
-    "Modules/RBAC/Subject/Singlepage/authentication/email-and-password/account-change/default",
+    "Modules/RBAC/Subject/Singlepage/Authentication/Email and Password/Account Change/Default",
   component: Component,
   args: { email: "alex@example.com", kind: "email" },
   argTypes: { kind: { control: "select", options: ["email", "password"] } },

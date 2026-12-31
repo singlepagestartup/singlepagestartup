@@ -5,7 +5,7 @@ import fixture from "../admin-v2-table/data.json";
 
 const meta = {
   id: "modules-social-models-thread-singlepage-admin-v2-card",
-  title: "Modules/Social/Thread/Singlepage/admin-v2-card",
+  title: "Modules/Social/Thread/Singlepage/Admin/V2/Card",
   component: Thread,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

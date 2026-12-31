@@ -3,7 +3,7 @@ import { Component as Page } from "../../index";
 
 const meta = {
   id: "modules-host-models-page-singlepage-admin-v2-table",
-  title: "Modules/Host/Page/Singlepage/admin-v2-table",
+  title: "Modules/Host/Page/Singlepage/Admin/V2/Table",
   component: Page,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

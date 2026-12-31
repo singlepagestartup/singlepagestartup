@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-ecommerce-module-order-checkout-payment",
   title:
-    "Modules/Host/Page/Singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-payment",
+    "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Ecommerce/Order/Checkout/Payment",
   component: Page,
   parameters: {
     layout: "fullscreen",

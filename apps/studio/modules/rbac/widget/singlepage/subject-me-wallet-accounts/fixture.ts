@@ -4,6 +4,7 @@ export const currencies = [
   { code: "EUR", symbol: "€", ru: "Евро", en: "Euro" },
 ];
 export const banks = [
+  { id: "demo", ru: "Демо-банк #448", en: "Demo bank #448" },
   { id: "a", ru: "Банк А", en: "Bank A" },
   { id: "b", ru: "Банк Б", en: "Bank B" },
 ];
@@ -29,11 +30,22 @@ export interface Wallet {
 }
 
 export function formatted(value: bigint, en: boolean) {
+  if (!value) return "0";
   return (
     (value / 100n).toLocaleString(en ? "en-US" : "ru-RU") +
     (en ? "." : ",") +
     String(value % 100n).padStart(2, "0")
   );
+}
+
+export function personalWallet(en: boolean): Wallet {
+  return {
+    id: "00000000-0000-4000-8000-000000008ca3",
+    title: en ? "Personal account" : "Личный счёт",
+    bank: "",
+    balances: [{ code: "RUB", available: 0n, reserved: 0n }],
+    history: [],
+  };
 }
 
 export function initialWallets(

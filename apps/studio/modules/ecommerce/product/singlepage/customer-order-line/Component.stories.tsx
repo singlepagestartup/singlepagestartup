@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Product } from "../..";
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-customer-order-line",
-  title: "Modules/Ecommerce/Product/Singlepage/customer-order-line",
+  title: "Modules/Ecommerce/Product/Singlepage/Customer Order Line",
   component: Product,
   args: {
     variant: "customer-order-line",

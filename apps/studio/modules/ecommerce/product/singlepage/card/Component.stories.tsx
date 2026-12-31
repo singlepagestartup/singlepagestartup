@@ -7,7 +7,7 @@ import type { IProductCardOffer } from "../../interface";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-card",
-  title: "Modules/Ecommerce/Product/Singlepage/card",
+  title: "Modules/Ecommerce/Product/Singlepage/Card",
   component: Product,
   parameters: {
     layout: "padded",
@@ -34,9 +34,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const QuickCheckout: Story = {
   name: "quick checkout",

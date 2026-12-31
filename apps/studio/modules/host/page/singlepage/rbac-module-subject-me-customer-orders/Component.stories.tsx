@@ -1,14 +1,12 @@
-import { workspaceParameters } from "../shared/workspaceStory";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { Component as Page } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-customer-orders",
-  title: "Modules/Host/Page/Singlepage/rbac-module-subject-me-customer-orders",
+  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Customer/Orders",
   component: Page,
-  tags: ["autodocs"],
-  parameters: workspaceParameters("rbac-module-subject-me-customer-orders"),
+  parameters: { layout: "fullscreen" },
   args: { variant: "rbac-module-subject-me-customer-orders" },
 } satisfies Meta<
   Extract<

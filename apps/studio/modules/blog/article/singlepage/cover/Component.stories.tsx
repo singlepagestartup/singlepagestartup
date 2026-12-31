@@ -4,7 +4,7 @@ import { defaultArticleCoverProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-cover",
-  title: "Modules/Blog/Article/Singlepage/cover",
+  title: "Modules/Blog/Article/Singlepage/Cover",
   component: Article,
   parameters: { layout: "fullscreen" },
   args: { ...defaultArticleCoverProps, variant: "cover" },
@@ -16,6 +16,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

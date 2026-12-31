@@ -57,7 +57,7 @@ function Discussion() {
 }
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-customer-order",
-  title: "Modules/RBAC/Widget/Singlepage/subject-me-customer-order",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Customer/Order Detail",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

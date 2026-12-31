@@ -22,7 +22,7 @@ function Component(
 const meta = {
   id: "modules-rbac-models-subject-singlepage-authentication-email-and-password-forgot-password-form-default",
   title:
-    "Modules/RBAC/Subject/Singlepage/authentication/email-and-password/forgot-password-form/default",
+    "Modules/RBAC/Subject/Singlepage/Authentication/Email and Password/Forgot Password Form/Default",
   component: Component,
   args: defaultSubjectForgotPasswordFormDefaultProps,
 } satisfies Meta<typeof Component>;
@@ -31,9 +31,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Sent: Story = {
   args: {

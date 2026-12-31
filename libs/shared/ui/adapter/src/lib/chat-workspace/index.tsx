@@ -1,4 +1,4 @@
-import { cn } from "@sps/shared-frontend-client-utils";
+import { cn } from "@sps/shared-frontend-client-utils/cn";
 import type { IChatWorkspaceProps } from "./interface";
 
 /** Presentation only: project data and navigation actions remain with their owner. */

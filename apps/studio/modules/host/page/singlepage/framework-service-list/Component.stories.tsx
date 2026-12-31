@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-framework-service-list",
-  title: "Modules/Host/Page/Singlepage/framework-service-list",
+  title: "Modules/Host/Page/Singlepage/Framework/Service/List",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { variant: "framework-service-list" },

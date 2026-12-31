@@ -9,7 +9,6 @@ export function Component(props: IComponentProps = {}) {
       variant={props.variant}
       copy={props.copy}
       language={props.language}
-      loggedOut={props.loggedOut}
     />
   );
 }

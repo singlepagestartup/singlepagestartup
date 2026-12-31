@@ -5,6 +5,7 @@ const heading = "mb-4 text-xl font-semibold tracking-tight";
 export function Component({
   language = "ru",
   title,
+  backLink,
   action,
   userName,
   notice,
@@ -27,10 +28,14 @@ export function Component({
       data-model="widget"
       data-variant="content-wallet-accounts"
       lang={language}
-      className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-8 text-foreground [overflow-wrap:anywhere] sm:px-6 lg:px-8"
+      className={
+        "mx-auto w-full min-w-0 max-w-7xl px-4 py-8 text-foreground [overflow-wrap:anywhere] sm:px-6 lg:px-8 " +
+        (backLink ? "space-y-3" : "space-y-6")
+      }
     >
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
+        <div className="grid min-w-0 justify-items-start gap-1">
+          {backLink}
           <h1 className="text-3xl leading-9 font-semibold tracking-tight">
             {title ?? (en ? "Personal accounts" : "Личные счета")}
           </h1>

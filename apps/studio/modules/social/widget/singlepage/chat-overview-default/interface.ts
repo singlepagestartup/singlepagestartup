@@ -10,6 +10,9 @@ export const variant = "chat-overview-default";
 export interface SocialWidgetChatOverviewDefaultProps {
   language?: "ru" | "en";
   embedded?: boolean;
+  navigation?: ReactNode;
+  settingsOpen?: boolean;
+  onSettingsClose?: () => void;
   onThreadSelect?: () => void;
   variant?: "chat-overview-default";
   chat?: SocialWidgetChatListDefaultProps["chats"][number];

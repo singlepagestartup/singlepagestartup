@@ -6,7 +6,7 @@ import registrationContent from "../../registration/split/content.json";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-authentication-split",
   title:
-    "Modules/Website-Builder/Widget/Singlepage/content/authentication/split",
+    "Modules/Website-Builder/Widget/Singlepage/Content/Authentication/Split",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

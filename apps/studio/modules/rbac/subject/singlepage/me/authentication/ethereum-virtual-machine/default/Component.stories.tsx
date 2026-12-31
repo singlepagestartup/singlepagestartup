@@ -12,8 +12,7 @@ function Component(props: IEthereumVirtualMachineProps) {
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-authentication-ethereum-virtual-machine-default",
-  title:
-    "Modules/RBAC/Subject/Singlepage/authentication/ethereum-virtual-machine/default",
+  title: "Modules/RBAC/Subject/Singlepage/Authentication/EVM/Default",
   component: Component,
   args: { initialState: "idle" },
   argTypes: {

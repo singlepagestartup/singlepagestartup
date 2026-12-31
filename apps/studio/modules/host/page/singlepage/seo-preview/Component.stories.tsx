@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { Component as Page } from "../..";
 const meta = {
-  title: "Modules/Host/Page/Singlepage/seo-preview",
+  tags: ["!dev"],
+  id: "modules-host-page-singlepage-seo-preview",
+  title: "Modules/Host/Page/Singlepage/SEO Preview",
   component: Page,
   args: {
     variant: "seo-preview",

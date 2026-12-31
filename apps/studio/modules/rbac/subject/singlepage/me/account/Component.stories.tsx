@@ -12,7 +12,7 @@ function Component(props: ISubjectAccountProps) {
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-account",
-  title: "Modules/RBAC/Subject/Singlepage/me/account",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Account",
   component: Component,
   parameters: { layout: "centered" },
   args: { signedIn: true },

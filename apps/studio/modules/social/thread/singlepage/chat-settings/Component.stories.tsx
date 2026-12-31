@@ -25,7 +25,7 @@ function Preview(args: SocialChatSettingsProps) {
 }
 const meta = {
   id: "modules-social-models-thread-singlepage-chat-settings",
-  title: "Modules/Social/Thread/Singlepage/chat-settings",
+  title: "Modules/Social/Thread/Singlepage/Chat/Settings",
   component: Thread,
   args: {
     open: true,
@@ -44,4 +44,4 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = { name: "default" };
+export const Default: Story = {};

@@ -9,7 +9,7 @@ const tasks = demoWorkflows.tasks.filter(
 
 const meta = {
   id: "modules-crm-models-widget-singlepage-task-kanban",
-  title: "Modules/CRM/Widget/Singlepage/task-kanban",
+  title: "Modules/CRM/Widget/Singlepage/Task/Kanban",
   component: Widget,
   parameters: { layout: "padded" },
   args: {
@@ -26,4 +26,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "default" };
+export const Default: Story = {};

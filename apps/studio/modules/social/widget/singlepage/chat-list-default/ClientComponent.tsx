@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  ChatListActivity,
+  ChatWorkspaceNavigation,
+} from "@sps/ui-adapter/chat-workspace";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { defaultSocialWidgetChatListDefaultProps } from "./fixtures";
 import type {
@@ -83,7 +87,6 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
   const open = props?.creating ?? internalOpen;
   const setOpen = props?.onCreatingChange ?? setInternalOpen;
   const ru = props?.language === "ru";
-  const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
@@ -92,7 +95,13 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
   const displayedChats = onSelectChat ? chats : localChats;
   const search = query.trim().toLowerCase();
   const matches = displayedChats.filter((chat) =>
-    (chat.name + " " + chat.description).toLowerCase().includes(search),
+    (
+      (chat.name || (ru ? "Чат без названия" : "Untitled chat")) +
+      " " +
+      chat.description
+    )
+      .toLowerCase()
+      .includes(search),
   );
   const activeId = props?.selectedId ?? selectedId;
   const selectChat = useCallback(
@@ -129,125 +138,141 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
     setDescription("");
     setMembers(["alex"]);
   }
+  const rows = (
+    <div
+      className={
+        props?.compact
+          ? "grid min-w-0 gap-1"
+          : "min-h-0 flex-1 divide-y divide-border overflow-y-auto p-3"
+      }
+    >
+      {!matches.length && (
+        <div className="px-2 py-10 text-center text-sm text-muted-foreground">
+          <p role="status" className="font-semibold text-foreground">
+            {search
+              ? ru
+                ? "Чаты не найдены"
+                : "No matching chats"
+              : ru
+                ? "Чатов пока нет"
+                : "No chats yet"}
+          </p>
+          {search ? (
+            <button
+              type="button"
+              className={settingsFormStyles.plain + " mt-2 underline"}
+              onClick={() => {
+                setQuery("");
+                input.current?.focus();
+              }}
+            >
+              {ru ? "Сбросить поиск" : "Clear search"}
+            </button>
+          ) : (
+            <p className="mt-2">
+              {ru
+                ? "Создайте первый чат и пригласите участников."
+                : "Start a new chat and invite people."}
+            </p>
+          )}
+        </div>
+      )}
+      {matches.map((chat) => (
+        <ChatRow
+          key={chat.id}
+          language={ru ? "ru" : "en"}
+          chat={chat}
+          image={chatImages[chat.id]}
+          compact={props?.compact}
+          active={activeId === chat.id}
+          onSelect={selectChat}
+        />
+      ))}
+    </div>
+  );
   return (
-    <aside
-      className="flex h-full min-h-[360px] w-full flex-col bg-card"
+    <div
+      className="flex h-full min-h-0 w-full flex-col bg-card"
       data-ds-block="social.widget.chat-list-default"
       data-ds-layer="singlepage"
       data-module="social"
       data-model="widget"
       data-variant={props?.variant ?? "chat-list-default"}
     >
-      {props?.compact && (
-        <div className="flex items-center gap-1 border-b border-border px-3 py-2">
-          <h2 className="mr-auto px-2 text-sm font-semibold">
-            {ru ? "Чаты" : "Chats"}
-          </h2>
-          <button
-            type="button"
-            className={kit.action}
-            aria-label={ru ? "Поиск чатов" : "Search chats"}
-            aria-expanded={showSearch}
-            onClick={() => {
-              if (showSearch) setQuery("");
-              else requestAnimationFrame(() => input.current?.focus());
-              setShowSearch(!showSearch);
-            }}
-          >
-            <Icon name="magnifying-glass" svgProps={{ "aria-hidden": true }} />
-          </button>
-          <button
-            type="button"
-            className={kit.action}
-            ref={newChatTrigger}
-            aria-label={ru ? "Новый чат" : "New chat"}
-            onClick={() => setOpen(true)}
-          >
-            <Plus aria-hidden />
-          </button>
-        </div>
-      )}
-      {props?.creating !== undefined ? (
-        (!props.compact || showSearch) && (
-          <label className="grid gap-2 p-5 pb-2">
-            <span className={kit.label}>
-              {ru ? "Поиск чатов" : "Search chats"}
-            </span>
-            <span className="relative min-w-0">
-              <Icon
-                name="magnifying-glass"
-                className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
-              />
-              <input
-                ref={input}
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.currentTarget.value)}
-                placeholder={
-                  ru ? "Название или описание" : "Name or description"
-                }
-                className={kit.field + " ps-11"}
-              />
-            </span>
-          </label>
-        )
-      ) : (
-        <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold text-foreground">Chats</h2>
-          <button
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-border hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
-            type="button"
-            onClick={() => setOpen(true)}
-            ref={newChatTrigger}
-            aria-label="New chat"
-          >
-            <Plus className="h-5 w-5" />
-          </button>
-        </div>
-      )}
-      <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto p-3">
-        {!matches.length && (
-          <div className="px-2 py-10 text-center text-sm text-muted-foreground">
-            <p role="status" className="font-semibold text-foreground">
-              {search
-                ? ru
-                  ? "Чаты не найдены"
-                  : "No matching chats"
-                : ru
-                  ? "Чатов пока нет"
-                  : "No chats yet"}
-            </p>
-            {search ? (
+      {props?.compact ? (
+        <ChatWorkspaceNavigation
+          label={ru ? "Чаты" : "Chats"}
+          title={ru ? "Чаты" : "Chats"}
+          search={{
+            label: ru ? "Поиск чатов" : "Search chats",
+            value: query,
+            onChange: setQuery,
+          }}
+          actions={
+            <>
+              {props.onSettings && (
+                <button
+                  type="button"
+                  className={kit.action}
+                  aria-label={ru ? "Настройки чата" : "Chat settings"}
+                  onClick={props.onSettings}
+                >
+                  <Settings aria-hidden />
+                </button>
+              )}
               <button
                 type="button"
-                className={settingsFormStyles.plain + " mt-2 underline"}
-                onClick={() => {
-                  setQuery("");
-                  input.current?.focus();
-                }}
+                className={kit.action + " border border-border"}
+                ref={newChatTrigger}
+                aria-label={ru ? "Новый чат" : "New chat"}
+                onClick={() => setOpen(true)}
               >
-                {ru ? "Сбросить поиск" : "Clear search"}
+                <Plus aria-hidden />
               </button>
-            ) : (
-              <p className="mt-2">
-                {ru
-                  ? "Создайте первый чат и пригласите участников."
-                  : "Start a new chat and invite people."}
-              </p>
-            )}
-          </div>
-        )}
-        {matches.map((chat) => (
-          <ChatRow
-            key={chat.id}
-            chat={chat}
-            image={chatImages[chat.id]}
-            compact={props?.compact}
-            active={activeId === chat.id}
-            onSelect={selectChat}
-          />
-        ))}
-      </div>
+            </>
+          }
+        >
+          {rows}
+        </ChatWorkspaceNavigation>
+      ) : (
+        <>
+          {props?.creating !== undefined ? (
+            <label className="grid gap-2 p-5 pb-2">
+              <span className={kit.label}>
+                {ru ? "Поиск чатов" : "Search chats"}
+              </span>
+              <span className="relative min-w-0">
+                <Icon
+                  name="magnifying-glass"
+                  className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  ref={input}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.currentTarget.value)}
+                  placeholder={ru ? "Название чата" : "Chat name"}
+                  className={kit.field + " ps-11"}
+                />
+              </span>
+            </label>
+          ) : (
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
+              <h2 className="text-sm font-semibold text-foreground">Chats</h2>
+              <button
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-border hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+                type="button"
+                onClick={() => setOpen(true)}
+                ref={newChatTrigger}
+                aria-label="New chat"
+              >
+                <Plus className="h-5 w-5" />
+              </button>
+            </div>
+          )}
+          {rows}
+        </>
+      )}
       <div ref={setPortal} />
       <Dialog.Root
         open={open}
@@ -327,7 +352,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
           </Dialog.Portal>
         )}
       </Dialog.Root>
-    </aside>
+    </div>
   );
 }
 const X = createIcon("x");
@@ -359,12 +384,14 @@ const chatIcons = {
 };
 const ChatRow = memo(function ChatRow({
   chat,
+  language,
   active,
   compact,
   onSelect,
   image,
 }: {
   chat: SocialWidgetChatListDefaultProps["chats"][number];
+  language: "ru" | "en";
   active: boolean;
   compact?: boolean;
   image?: SocialPreviewAttachment;
@@ -373,9 +400,13 @@ const ChatRow = memo(function ChatRow({
   const Icon = chatIcons[chat.icon];
   return (
     <button
+      data-module="social"
+      data-model="chat"
+      data-id={chat.id}
+      data-variant="chat-list-default"
       aria-pressed={active}
       onClick={() => onSelect(chat.id)}
-      className={`flex w-full items-center gap-3 px-2 py-4 text-left rounded-xl transition-colors motion-reduce:transition-none ${kit.focus} ${active ? (compact ? "bg-muted text-foreground" : "bg-default text-default-foreground active:bg-default") : "text-foreground hover:bg-muted active:bg-foreground/15 focus-visible:bg-muted"}`}
+      className={`flex ${compact ? "py-2.5" : "py-4"} min-h-14 w-full min-w-0 items-center gap-3 px-2 text-left rounded-xl transition-colors motion-reduce:transition-none ${kit.focus} ${active ? (compact ? "bg-muted text-foreground" : "bg-default text-default-foreground active:bg-default") : "text-foreground hover:bg-muted active:bg-foreground/15 focus-visible:bg-muted"}`}
       type="button"
     >
       <span
@@ -392,29 +423,24 @@ const ChatRow = memo(function ChatRow({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center justify-between gap-3">
-          <span
-            className={
-              compact
-                ? "truncate text-sm font-medium"
-                : "truncate text-base font-semibold"
-            }
-          >
-            {chat.name}
-          </span>
-          {chat.unread > 0 && (
-            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary text-primary-foreground px-1.5 text-xs font-semibold">
-              {chat.unread}
-            </span>
-          )}
-        </span>
         <span
-          hidden={compact}
-          className={`mt-1 block truncate text-sm ${active ? "text-default-muted-foreground" : kit.muted}`}
+          className="block truncate text-base font-semibold"
+          title={chat.name || undefined}
         >
-          {chat.description}
+          {chat.name ||
+            (language === "ru" ? "Чат без названия" : "Untitled chat")}
         </span>
+        {!compact && chat.description && (
+          <span className="mt-1 block truncate text-sm text-muted-foreground">
+            {chat.description}
+          </span>
+        )}
       </span>
+      <ChatListActivity
+        language={language}
+        timestamp={chat.timestamp}
+        unreadCount={chat.unread}
+      />
     </button>
   );
 });

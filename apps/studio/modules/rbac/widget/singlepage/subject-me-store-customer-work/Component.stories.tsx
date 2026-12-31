@@ -408,7 +408,7 @@ function Preview({ scenario }: IPreviewProps) {
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-store-customer-work",
-  title: "Modules/RBAC/Widget/Singlepage/subject-me-store-customer-work",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Store/Customer Work",
   component: Preview,
   parameters: { layout: "fullscreen" },
   decorators: [

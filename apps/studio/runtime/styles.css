@@ -4,6 +4,8 @@
 @source "../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/*.{ts,tsx}";
 @source "../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/form/relations.tsx";
 @source "../../../libs/shared/ui/adapter/src/lib/toast/**/*.{ts,tsx}";
+@source "../../../libs/shared/ui/adapter/src/lib/chat-workspace/*.{ts,tsx}";
+@source "../../../libs/shared/ui/shadcn/src/lib/select/*.{ts,tsx}";
 @source "../../../libs/shared/ui/adapter/src/lib/model-picker/*.{ts,tsx}";
 @source "../../../libs/shared/ui/shadcn/src/lib/{alert-dialog,sheet,tabs,table,badge,button,dropdown-menu,floating-toolbar,formula-editor,input,input-otp,toggle,toggle-group,popover}/index.tsx";
 

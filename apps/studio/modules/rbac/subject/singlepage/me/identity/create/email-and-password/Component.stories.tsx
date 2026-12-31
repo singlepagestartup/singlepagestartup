@@ -18,7 +18,7 @@ function Component(props: Pick<IIdentityCreateProps, "access">) {
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-identity-create-email-and-password",
   title:
-    "Modules/RBAC/Subject/Singlepage/me/identity/create/email-and-password",
+    "Modules/RBAC/Subject/Singlepage/Me/Identity/Create/Email and Password",
   component: Component,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Component>;

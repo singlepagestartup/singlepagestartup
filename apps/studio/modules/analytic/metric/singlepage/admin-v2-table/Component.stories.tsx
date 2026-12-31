@@ -3,7 +3,7 @@ import { Component as Metric } from "../../index";
 
 const meta = {
   id: "modules-analytic-models-metric-singlepage-admin-v2-table",
-  title: "Modules/Analytic/Metric/Singlepage/admin-v2-table",
+  title: "Modules/Analytic/Metric/Singlepage/Admin/V2/Table",
   component: Metric,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

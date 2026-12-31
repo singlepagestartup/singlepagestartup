@@ -19,7 +19,7 @@ const document = {
 };
 const meta = {
   id: "modules-file-storage-models-file-singlepage-chat-attachment",
-  title: "Modules/File-Storage/File/Singlepage/chat-attachment",
+  title: "Modules/File-Storage/File/Singlepage/Chat/Attachment",
   component: Component,
   args: { file: image },
   decorators: [

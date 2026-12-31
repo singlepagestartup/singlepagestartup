@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-feature-split-reverse",
   title:
-    "Modules/Website-Builder/Widget/Singlepage/content-feature-split-reverse",
+    "Modules/Website-Builder/Widget/Singlepage/Content/Feature/Split/Reverse",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

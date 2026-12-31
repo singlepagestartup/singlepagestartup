@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-social-module-chat-id-thread-id",
-  title: "Modules/Host/Page/Singlepage/social-module-chat-id-thread-id",
+  title: "Modules/Host/Page/Singlepage/Social/Chat/Thread",
   component: Page,
   parameters: {
     layout: "fullscreen",

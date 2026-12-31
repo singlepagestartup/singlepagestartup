@@ -9,6 +9,7 @@ export const defaultSocialWidgetChatListDefaultProps: SocialWidgetChatListDefaul
         description: "Company-wide announcements and discussions",
         unread: 0,
         active: true,
+        modelSelection: true,
         icon: "general",
       },
       {

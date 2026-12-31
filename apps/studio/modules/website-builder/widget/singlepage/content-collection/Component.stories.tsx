@@ -6,7 +6,7 @@ import type { ComponentProps } from "react";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-collection",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-collection",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Collection",
   component: Widget,
   args: {
     variant: "content-collection",

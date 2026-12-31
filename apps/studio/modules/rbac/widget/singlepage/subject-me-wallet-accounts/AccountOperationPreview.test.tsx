@@ -154,32 +154,23 @@ test("removes a revoked balance and shows a denied transfer only after confirmat
     ).toBeTruthy();
   }));
 
-test("the list opens the selected wallet, applies local settings, and returns focus to its row", () =>
+test("the list opens a bankless wallet, allows viewing exchange history and restores row focus", () =>
   inBrowser(async ({ render, fireEvent }) => {
     const { Component: Widget } = await import("../..");
     const page = render(
-      <Widget variant="subject-me-wallet-accounts" view="list" />,
+      <Widget variant="subject-me-wallet-accounts" view="list" funded />,
     );
     const button = (name: string | RegExp) =>
       page.getByRole("button", { name }) as HTMLButtonElement;
     expect(page.getAllByRole("row")).toHaveLength(5);
     fireEvent.click(button(/Резервный счёт/));
-    expect(button("Перевести").disabled).toBe(true);
-    expect(button("Обменять").disabled).toBe(true);
-    fireEvent.click(button("Настройки счёта"));
-    enterText(fireEvent, page.getByLabelText("Название счёта"), "Путешествия");
-    fireEvent.change(page.getByLabelText("Обслуживающий банк"), {
-      target: { value: "a" },
-    });
-    fireEvent.click(page.getByRole("checkbox", { name: /USD/ }));
-    fireEvent.click(button("Сохранить изменения"));
-    expect(page.getByRole("status").textContent).toContain(
-      "Изменения сохранены",
-    );
-    expect(button("Перевести").disabled).toBe(false);
-    expect(button("Обменять").disabled).toBe(false);
-    fireEvent.click(button("Все счета"));
-    expect(document.activeElement).toBe(button(/Путешествия/));
+    expect(page.queryByRole("button", { name: "Перевести" })).toBeNull();
+    expect(button("Обмен").disabled).toBe(false);
+    fireEvent.click(button("Обмен"));
+    expect(page.getByText("Обменов пока нет.")).toBeTruthy();
+    expect(page.queryByText("Котировка банка")).toBeNull();
+    fireEvent.click(button("Личные счета"));
+    expect(document.activeElement).toBe(button(/Резервный счёт/));
   }));
 
 test("an empty list creates a named account only after the form is valid", () =>
@@ -197,7 +188,7 @@ test("an empty list creates a named account only after the form is valid", () =>
     create();
     expect(page.getByRole("heading", { level: 1 }).textContent).toBe("Travel");
     expect(page.getByRole("status").textContent).toContain("Account created");
-    fireEvent.click(page.getByRole("button", { name: "All accounts" }));
+    fireEvent.click(page.getByRole("button", { name: "Personal accounts" }));
     expect(page.getByRole("button", { name: /Travel/ })).toBeTruthy();
   }));
 
@@ -213,7 +204,7 @@ test("a missing bank response can be checked without booking a second exchange",
     );
     const click = (name: string) =>
       fireEvent.click(page.getByRole("button", { name }));
-    click("Exchange");
+    click("Currency exchange");
     enterText(fireEvent, page.getByLabelText("You give, RUB"), "910");
     click("Confirm exchange");
     expect(page.getByRole("alert").textContent).toContain("not responded");

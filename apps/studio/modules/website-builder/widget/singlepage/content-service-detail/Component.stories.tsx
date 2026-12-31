@@ -4,7 +4,7 @@ import { Component as Widget } from "../..";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-service-detail",
-  title: "Modules/Website Builder/Widget/Singlepage/content-service-detail",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Service/Detail",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { variant: "content-service-detail" },

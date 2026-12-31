@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-authentication-reset-password",
   title:
-    "Modules/Host/Page/Singlepage/rbac-module-subject-me-authentication-reset-password",
+    "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Authentication/Password Recovery",
   component: Page,
   parameters: { layout: "fullscreen" },
   args: { variant: "rbac-module-subject-me-authentication-reset-password" },
@@ -15,10 +15,10 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = { name: "Новый пароль" };
+export const Default: Story = { name: "Reset password" };
 export const English: Story = { args: { language: "en" } };
 export const ForgotPassword: Story = {
-  name: "Запрос ссылки",
+  name: "Request reset link",
   args: { mode: "request" },
 };
 export const Sent: Story = { args: { mode: "request", sent: true } };

@@ -25,7 +25,7 @@ function Component({
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-ecommerce-module-order-list",
-  title: "Modules/RBAC/Subject/Singlepage/me/ecommerce/order/list/default",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Ecommerce/Order/List/Default",
   component: Component,
   parameters: { layout: "fullscreen" },
   args: { empty: false },

@@ -3,7 +3,7 @@ import { Component as Metadata } from "../../index";
 
 const meta = {
   id: "modules-host-models-metadata-singlepage-admin-v2-table",
-  title: "Modules/Host/Metadata/Singlepage/admin-v2-table",
+  title: "Modules/Host/Metadata/Singlepage/Admin/V2/Table",
   component: Metadata,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

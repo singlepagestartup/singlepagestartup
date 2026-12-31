@@ -3,7 +3,7 @@ import { Component as Widget } from "../..";
 import type { ComponentProps } from "react";
 const meta = {
   id: "modules-blog-models-widget-singlepage-article-feed-default",
-  title: "Modules/Blog/Widget/Singlepage/article-feed-default",
+  title: "Modules/Blog/Widget/Singlepage/Article/Feed",
   component: Widget,
   args: { variant: "article-feed-default" },
 } satisfies Meta<

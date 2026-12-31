@@ -2,7 +2,7 @@ import { Component as Widget } from "../../../..";
 import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-registration-split",
-  title: "Modules/Website-Builder/Widget/Singlepage/content/registration/split",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Registration/Split",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

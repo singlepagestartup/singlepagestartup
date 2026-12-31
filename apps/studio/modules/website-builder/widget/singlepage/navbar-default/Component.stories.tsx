@@ -5,7 +5,7 @@ import { defaultNavbarDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-navbar-default",
-  title: "Modules/Website-Builder/Widget/Singlepage/navbar-default",
+  title: "Modules/Website-Builder/Widget/Singlepage/Navbar",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -19,9 +19,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const WithSlots: Story = {
   name: "with account and cart slots",

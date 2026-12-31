@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-forgot-password-split",
   title:
-    "Modules/Website-Builder/Widget/Singlepage/content/forgot-password/split",
+    "Modules/Website-Builder/Widget/Singlepage/Content/Forgot Password/Split",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

@@ -3,8 +3,7 @@ import { Component as Subject } from "../..";
 import type { ComponentProps } from "react";
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-blog-module-article-create-default",
-  title:
-    "Modules/Rbac/Subject/Singlepage/me-blog-module-article-create-default",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Blog/Article/Create",
   component: Subject,
   args: { variant: "me-blog-module-article-create-default" },
 } satisfies Meta<

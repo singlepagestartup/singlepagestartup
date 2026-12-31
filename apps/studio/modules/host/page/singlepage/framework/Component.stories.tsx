@@ -13,7 +13,7 @@ import text from "./page.md?raw";
 
 const meta = {
   id: "modules-host-models-page-singlepage-framework",
-  title: "Modules/Host/Page/Singlepage/framework",
+  title: "Modules/Host/Page/Singlepage/Framework/Home",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { ...{}, variant: "framework" },

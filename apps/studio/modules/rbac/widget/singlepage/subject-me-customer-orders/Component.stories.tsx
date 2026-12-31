@@ -3,7 +3,7 @@ import { Component as Widget } from "../../";
 import { orders } from "../../../subject/singlepage/me/ecommerce-module/order/list/customer-default/fixture";
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-customer-orders",
-  title: "Modules/RBAC/Widget/Singlepage/subject-me-customer-orders",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Customer/Orders",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

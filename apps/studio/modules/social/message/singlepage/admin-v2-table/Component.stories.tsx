@@ -3,7 +3,7 @@ import { Component as Message } from "../../index";
 
 const meta = {
   id: "modules-social-models-message-singlepage-admin-v2-table",
-  title: "Modules/Social/Message/Singlepage/admin-v2-table",
+  title: "Modules/Social/Message/Singlepage/Admin/V2/Table",
   component: Message,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

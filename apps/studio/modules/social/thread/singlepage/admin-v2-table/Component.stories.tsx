@@ -3,7 +3,7 @@ import { Component as Thread } from "../../index";
 
 const meta = {
   id: "modules-social-models-thread-singlepage-admin-v2-table",
-  title: "Modules/Social/Thread/Singlepage/admin-v2-table",
+  title: "Modules/Social/Thread/Singlepage/Admin/V2/Table",
   component: Thread,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

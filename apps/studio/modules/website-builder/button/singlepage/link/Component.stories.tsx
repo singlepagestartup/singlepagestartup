@@ -5,7 +5,7 @@ import { defaultButtonLinkProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-button-singlepage-link",
-  title: "Modules/Website-Builder/Button/Singlepage/link",
+  title: "Modules/Website-Builder/Button/Singlepage/Link",
   component: Button,
   parameters: {
     layout: "centered",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

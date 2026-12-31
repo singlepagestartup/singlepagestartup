@@ -3,7 +3,7 @@ import { Component as Widget } from "../..";
 
 const meta = {
   id: "modules-ecommerce-models-widget-singlepage-token-find",
-  title: "Modules/Ecommerce/Widget/Singlepage/token-find",
+  title: "Modules/Ecommerce/Widget/Singlepage/Token Find",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

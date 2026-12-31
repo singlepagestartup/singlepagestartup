@@ -3,7 +3,7 @@ import { Component as Currency } from "../../index";
 
 const meta = {
   id: "modules-billing-models-currency-singlepage-admin-v2-table",
-  title: "Modules/Billing/Currency/Singlepage/admin-v2-table",
+  title: "Modules/Billing/Currency/Singlepage/Admin/V2/Table",
   component: Currency,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

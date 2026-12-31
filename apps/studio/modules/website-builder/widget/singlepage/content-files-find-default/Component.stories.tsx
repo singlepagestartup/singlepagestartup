@@ -5,7 +5,7 @@ import { defaultContentFilesFindDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-files-find-default",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-files-find-default",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Files/Find",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -25,6 +25,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

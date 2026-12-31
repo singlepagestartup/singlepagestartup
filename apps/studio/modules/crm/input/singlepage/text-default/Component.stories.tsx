@@ -5,7 +5,7 @@ import { defaultCrmInputTextDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-crm-models-input-singlepage-text-default",
-  title: "Modules/CRM/Input/Singlepage/text-default",
+  title: "Modules/CRM/Input/Singlepage/Text",
   component: Input,
   parameters: {
     layout: "padded",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

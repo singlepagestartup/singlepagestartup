@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowDownToLine } from "lucide-react";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { useEffect, useRef, useState } from "react";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
@@ -15,6 +17,7 @@ import {
   currencies,
   formatted,
   initialWallets,
+  personalWallet,
   type Wallet,
 } from "./fixture";
 import { styles } from "./styles";
@@ -25,6 +28,7 @@ export function Component({
   view = "balance",
   language = "ru",
   scenario,
+  funded,
   company = false,
   storeId,
   role,
@@ -43,10 +47,16 @@ export function Component({
   const [wallets, setWallets] = useState<Wallet[]>(() =>
     empty || role === "revoked" || (company && storeId && storeId !== "forma")
       ? []
-      : initialWallets(en, store, longValues),
+      : store || scenario || longValues || funded
+        ? initialWallets(en, store, longValues)
+        : [personalWallet(en)],
   );
   const [account, setAccount] = useState(
-    view === "list" ? null : view === "no-bank" ? "2064" : wallets[0]?.id,
+    view === "list"
+      ? null
+      : view === "no-bank" && wallets.length > 1
+        ? "2064"
+        : wallets[0]?.id,
   );
   const [unavailable, setUnavailable] = useState(
     scenario === "access-denied" || role === "revoked",
@@ -56,7 +66,7 @@ export function Component({
     scenario === "access-revoked"
       ? "transfer"
       : view === "transaction"
-        ? (wallets[0]?.history[0]?.id ?? null)
+        ? (wallets[0]?.history[0]?.id ?? "transaction")
         : view === "settings" ||
             view === "transactions" ||
             view === "transfer" ||
@@ -177,19 +187,30 @@ export function Component({
           : "Счёт создан.",
     );
   }
+  const backLink = wallet && !store && !unavailable && (
+    <button
+      type="button"
+      className={settingsFormStyles.plain}
+      onClick={() => select()}
+    >
+      {en ? "Personal accounts" : "Личные счета"}
+    </button>
+  );
   const action =
     !unavailable &&
     (wallet ? (
       <div className="flex flex-wrap items-center gap-3">
         <CopyIdentifier key={wallet.id} id={wallet.id} language={language} />
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={() => select()}
-        >
-          <SharedIcon variant="phosphor" name="arrow-left" size={20} />
-          {en ? "All accounts" : "Все счета"}
-        </button>
+        {store && (
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => select()}
+          >
+            <SharedIcon variant="phosphor" name="arrow-left" size={20} />
+            {en ? "All accounts" : "Все счета"}
+          </button>
+        )}
       </div>
     ) : editing ? null : store ? (
       <CreateRevenueAccount
@@ -205,7 +226,7 @@ export function Component({
             target={linkTarget}
             className={styles.secondary}
           >
-            <SharedIcon variant="phosphor" name="arrow-down" size={20} />
+            <ArrowDownToLine aria-hidden className="size-5" />
             {en ? "Top up" : "Пополнить"}
           </a>
         )}
@@ -226,10 +247,19 @@ export function Component({
         : "Доступ к счёту магазина закрыт."}
     </p>
   );
-  const history = wallet?.history.length ? (
+  const records = exchange
+    ? wallet?.history.filter((item) => item.icon === "currency-circle-dollar")
+    : wallet?.history;
+  const history = records?.length ? (
     <ul className="divide-y divide-border">
-      {wallet.history.map((item) => (
-        <li key={item.id}>
+      {records.map((item) => (
+        <li
+          key={item.id}
+          data-module="billing"
+          data-model="transaction"
+          data-id={item.id}
+          data-variant={variant}
+        >
           <button
             type="button"
             className={styles.row + " py-3"}
@@ -258,7 +288,13 @@ export function Component({
     </ul>
   ) : (
     <p className="text-sm text-muted-foreground">
-      {en ? "No transactions yet." : "На этом счёте пока нет операций."}
+      {exchange
+        ? en
+          ? "No exchanges yet."
+          : "Обменов пока нет."
+        : en
+          ? "No transactions yet."
+          : "Операций пока нет."}
     </p>
   );
   const currenciesList = wallet?.balances.map((balance) => {
@@ -302,68 +338,55 @@ export function Component({
   });
   const balance = wallet && active && (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <SharedIcon
-            variant="phosphor"
-            name="bank"
-            className="size-4 text-muted-foreground"
-          />
+      {!store && (
+        <h2 className="mb-5 text-sm font-semibold">
           {bank ?? (en ? "No servicing bank" : "Без обслуживающего банка")}
         </h2>
-        <span className="text-sm text-muted-foreground">•••• {wallet.id}</span>
-      </div>
-      <p className="mt-6 text-sm text-muted-foreground">
-        {en ? "Available" : "Доступно"}
-      </p>
-      <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
-        {amount(active.available)}&nbsp;{active.code}
-      </p>
-      <p className="mt-2 text-sm text-muted-foreground tabular-nums">
-        {en ? "Balance" : "На счёте"}{" "}
-        {amount(active.available + active.reserved)}&nbsp;{active.code} ·{" "}
-        {en ? "Held" : "В резерве"} {amount(active.reserved)}&nbsp;
-        {active.code}
-      </p>
-      <div className="mt-auto flex flex-wrap gap-2 pt-5">
-        {!store && bank && (
-          <a href={depositHref} target={linkTarget} className={styles.primary}>
-            <SharedIcon variant="phosphor" name="plus" size={20} />
-            {en ? "Add funds" : "Пополнить"}
-          </a>
-        )}
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={!bank}
-          onClick={(event) => open("transfer", event.currentTarget)}
-        >
-          <SharedIcon variant="phosphor" name="paper-plane-tilt" size={20} />
-          {en ? "Transfer" : "Перевести"}
-        </button>
-        {!store && (
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={!canExchange}
-            onClick={(event) => open("exchange", event.currentTarget)}
-          >
-            <SharedIcon
-              variant="phosphor"
-              name="currency-circle-dollar"
-              size={20}
-            />
-            {en ? "Exchange" : "Обменять"}
-          </button>
-        )}
-      </div>
-      {!bank && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          {en
-            ? "Choose a bank in account settings to add funds and make transfers."
-            : "Чтобы пополнить счёт и переводить деньги, выберите банк в настройках счёта."}
-        </p>
       )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          {!store && (
+            <p className="text-sm text-muted-foreground">
+              {en ? "Available" : "Доступно"}
+            </p>
+          )}
+          <p className="my-2 break-words text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
+            {amount(active.available)} {active.code}
+          </p>
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {en ? "Balance" : "На счёте"}{" "}
+            {amount(active.available + active.reserved)} {active.code} ·{" "}
+            {en ? "Held" : "В резерве"} {amount(active.reserved)} {active.code}
+          </p>
+        </div>
+        {bank ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {!store && (
+              <a
+                href={depositHref}
+                target={linkTarget}
+                className={styles.primary}
+              >
+                <ArrowDownToLine aria-hidden className="size-5" />
+                {en ? "Top up" : "Пополнить"}
+              </a>
+            )}
+            <button
+              type="button"
+              className={store ? styles.primary : styles.secondary}
+              onClick={(event) => open("transfer", event.currentTarget)}
+            >
+              {en ? "Transfer" : "Перевести"}
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {en
+              ? "Choose a bank in account settings to top up this account."
+              : "Чтобы пополнить счёт, выберите банк в настройках счёта."}
+          </p>
+        )}
+      </div>
       {!store && bank && !canExchange && (
         <p className="mt-4 text-sm text-muted-foreground">
           {bidOnly && active.code === "RUB"
@@ -544,19 +567,23 @@ export function Component({
     { key: "settings", label: settings },
   ];
   const transactions = detail === "transactions";
-  const historyTitle = transactions
+  const historyTitle = exchange
     ? en
-      ? "Transactions"
-      : "Транзакции"
-    : en
-      ? "Recent transactions"
-      : "Последние операции";
+      ? "Exchange history"
+      : "История обменов"
+    : transactions
+      ? en
+        ? "Transactions"
+        : "Транзакции"
+      : en
+        ? "Recent transactions"
+        : "Последние операции";
   const historyPanel = (
     <section className={styles.panel} aria-label={historyTitle}>
       <h2
         className="mb-3 text-xl font-semibold tracking-tight"
         tabIndex={-1}
-        ref={transactions ? heading : undefined}
+        ref={transactions || (exchange && !canExchange) ? heading : undefined}
       >
         {historyTitle}
       </h2>
@@ -591,16 +618,17 @@ export function Component({
         className="grid min-w-0 gap-6"
       >
         <nav
-          className="flex flex-wrap gap-x-4 border-b border-border"
+          className="flex flex-wrap gap-x-3 border-b border-border sm:gap-x-5"
           aria-label={en ? "Account sections" : "Разделы счёта"}
         >
           {tabs.map((tab) => (
             <button
               type="button"
               key={tab.key ?? "balance"}
-              disabled={tab.key === "exchange" && !canExchange}
               aria-current={
-                (receipt ? "transactions" : detail) === tab.key
+                (receipt || detail === "transaction"
+                  ? "transactions"
+                  : detail) === tab.key
                   ? "page"
                   : undefined
               }
@@ -622,7 +650,10 @@ export function Component({
               language={language}
               wallet={wallet}
               onClose={() => open(null)}
-              onSave={save}
+              onSave={(next) => {
+                update(next);
+                setMessage(en ? "Saved." : "Сохранено.");
+              }}
             />
             {store && (
               <AccountAssignments
@@ -633,7 +664,33 @@ export function Component({
             )}
           </>
         ) : transactions ? (
+          <>
+            {!store && (
+              <section className={styles.panel}>
+                <h2 className="mb-3 text-xl font-semibold">
+                  {en ? "Scheduled transfers" : "Плановые переводы"}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {en
+                    ? "Scheduling requires an account with an available transfer rate."
+                    : "Для планирования нужен счёт с доступным тарифом на перевод."}
+                </p>
+              </section>
+            )}
+            {historyPanel}
+          </>
+        ) : exchange && !canExchange ? (
           historyPanel
+        ) : detail === "transaction" || (detail === "transfer" && !bank) ? (
+          <p className={styles.panel}>
+            {detail === "transaction"
+              ? en
+                ? "Transaction unavailable."
+                : "Транзакция недоступна."
+              : en
+                ? "This operation is unavailable for this account."
+                : "Операция недоступна для этого счёта."}
+          </p>
         ) : detail ? (
           <>
             <section
@@ -653,7 +710,9 @@ export function Component({
                 {rates}
               </section>
             )}
-            {(scenario === "history-only" || scenario === "lost-response") &&
+            {(exchange ||
+              scenario === "history-only" ||
+              scenario === "lost-response") &&
               historyPanel}
           </>
         ) : (
@@ -713,6 +772,7 @@ export function Component({
       ) : (
         <WebsiteBuilderModuleWidget
           variant="content-wallet-accounts"
+          backLink={backLink}
           title={title}
           language={language}
           action={action}

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Model } from "../..";
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-selectable",
-  title: "Modules/Website-Builder/Feature/Singlepage/selectable",
+  title: "Modules/Website-Builder/Feature/Singlepage/Selectable",
   component: Model,
   decorators: [
     (Story) => (

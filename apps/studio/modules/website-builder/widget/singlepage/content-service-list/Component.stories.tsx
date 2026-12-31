@@ -5,7 +5,7 @@ import { ServiceCard } from "./ServiceCard";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-service-list",
-  title: "Modules/Website Builder/Widget/Singlepage/content-service-list",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Service/List",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { variant: "content-service-list" },

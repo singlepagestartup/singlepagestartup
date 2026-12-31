@@ -3,7 +3,7 @@ import { Component as Widget } from "../../index";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-admin-v2-table",
-  title: "Modules/Website-Builder/Widget/Singlepage/admin-v2-table",
+  title: "Modules/Website-Builder/Widget/Singlepage/Admin/V2/Table",
   component: Widget,
   argTypes: {
     empty: { control: "boolean" },

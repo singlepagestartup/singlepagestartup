@@ -3,7 +3,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-ecommerce-module-category-slug",
-  title: "Modules/Host/Page/Singlepage/ecommerce-module-category-slug",
+  title: "Modules/Host/Page/Singlepage/Ecommerce/Category/Detail",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

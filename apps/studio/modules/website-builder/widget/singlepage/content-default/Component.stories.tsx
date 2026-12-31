@@ -27,7 +27,7 @@ const customContentProps: ContentDefaultProps = {
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-default",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-default",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Default",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -41,9 +41,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const CustomContent: Story = {
   name: "custom-content",

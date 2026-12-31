@@ -337,7 +337,13 @@ const ParticipantChip = memo(function ParticipantChip({
   onRemove,
 }: IParticipantChipProps) {
   return (
-    <li className="flex min-w-0 max-w-full items-center gap-1 rounded-xl border border-border bg-muted pl-3">
+    <li
+      data-module="social"
+      data-model="profile"
+      data-id={profile.id}
+      data-variant="chat-settings"
+      className="flex min-w-0 max-w-full items-center gap-1 rounded-xl border border-border bg-muted pl-3"
+    >
       <span className="min-w-0 break-words text-sm">{profile.name}</span>
       <Button
         type="button"
@@ -359,7 +365,13 @@ const SearchResultRow = memo(function SearchResultRow({
   onAdd,
 }: ISearchResultRowProps) {
   return (
-    <li className="flex min-h-14 min-w-0 items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2">
+    <li
+      data-module="social"
+      data-model="profile"
+      data-id={profile.id}
+      data-variant="chat-settings"
+      className="flex min-h-14 min-w-0 items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2"
+    >
       <span className="min-w-0">
         <span className="block break-words text-sm font-semibold">
           {profile.name}

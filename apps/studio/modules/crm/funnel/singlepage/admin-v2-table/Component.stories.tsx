@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Funnel } from "../../index";
 const meta = {
   id: "modules-crm-models-funnel-singlepage-admin-v2-table",
-  title: "Modules/CRM/Funnel/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Funnel/Singlepage/Admin/V2/Table",
   component: Funnel,
   args: { variant: "admin-v2-table", empty: false },
   argTypes: { empty: { control: "boolean" } },

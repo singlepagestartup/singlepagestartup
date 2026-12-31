@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-framework-module-slug",
-  title: "Modules/Host/Page/Singlepage/framework-module-slug",
+  title: "Modules/Host/Page/Singlepage/Framework/Module/Detail",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {
@@ -13,7 +13,7 @@ const meta = {
     interactiveGuide: false,
   },
   argTypes: {
-    interactiveGuide: { name: "Интерактивный пример", control: "boolean" },
+    interactiveGuide: { name: "Interactive example", control: "boolean" },
   },
 } satisfies Meta<
   Extract<ComponentProps<typeof Model>, { variant: "framework-module-slug" }>

@@ -6,8 +6,7 @@ import type { variant } from "./interface";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-blog-module-publication-editor",
-  title:
-    "Modules/RBAC/Widget/Singlepage/subject-me-blog-module-publication-editor",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Blog/Publication/Editor",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { variant: "subject-me-blog-module-publication-editor" },
@@ -17,7 +16,7 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = { name: "default" };
+export const Default: Story = {};
 export const Empty: Story = { args: { empty: true } };
 
 export const PhotoInsertion: Story = {

@@ -5,8 +5,7 @@ import { defaultProfileArticleFindByIdCommentFindDefaultProps } from "./Componen
 
 const meta = {
   id: "modules-social-models-widget-singlepage-profile-article-find-by-id-comment-find-default",
-  title:
-    "Modules/Social/Widget/Singlepage/profile-article-find-by-id-comment-find-default",
+  title: "Modules/Social/Widget/Singlepage/Profile/Article/Comments",
   component: Widget,
   parameters: {
     layout: "padded",
@@ -26,6 +25,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

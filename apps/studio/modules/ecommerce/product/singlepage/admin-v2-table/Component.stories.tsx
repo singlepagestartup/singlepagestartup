@@ -3,7 +3,7 @@ import { Component as Product } from "../../index";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-admin-v2-table",
-  title: "Modules/Ecommerce/Product/Singlepage/admin-v2-table",
+  title: "Modules/Ecommerce/Product/Singlepage/Admin/V2/Table",
   component: Product,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

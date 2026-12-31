@@ -3,7 +3,7 @@ import { Component as Form } from "../../index";
 
 const meta = {
   id: "modules-crm-models-form-singlepage-admin-v2-table",
-  title: "Modules/CRM/Form/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Form/Singlepage/Admin/V2/Table",
   component: Form,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

@@ -30,6 +30,9 @@
       "@sps/ui-adapter/metadata-editor": [
         "../../libs/shared/ui/adapter/src/lib/metadata-editor/index.tsx"
       ],
+      "@sps/ui-adapter/chat-workspace": [
+        "../../libs/shared/ui/adapter/src/lib/chat-workspace/index.tsx"
+      ],
       "@sps/ui-adapter/toast": [
         "../../libs/shared/ui/adapter/src/lib/toast/index.tsx"
       ],

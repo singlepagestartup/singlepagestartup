@@ -4,7 +4,9 @@ import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { twMerge } from "tailwind-merge";
 import type { IComponentProps } from "./interface";
 import { ArrowLeft, MessagesSquare, Plus } from "lucide-react";
-import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
+import { ChatWorkspace as Workspace } from "@sps/ui-adapter/chat-workspace";
+import { Component as RbacModuleWidget } from "../../../../rbac/widget";
+import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import { WorkspacePage } from "../shared/WorkspacePage";
 import {
   Component as SocialModuleWidget,
@@ -32,6 +34,7 @@ export function ChatWorkspace({
   variant,
   language = "ru",
   empty,
+  populated,
   state,
   conversation,
   denied,
@@ -43,7 +46,8 @@ export function ChatWorkspace({
   const title = en ? "Chats" : "Чаты";
   const [creating, setCreating] = useState(false);
   const [showThread, setShowThread] = useState(showConversation);
-  const compact = showConversation && showThread;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const compact = showThread;
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -52,15 +56,30 @@ export function ChatWorkspace({
     Record<string, SocialPreviewAttachment>
   >({});
   useEffect(() => () => imageStore.dispose(), [imageStore]);
-  const [chats, setChats] = useState(() =>
+  const [chats, setChats] = useState<
+    typeof defaultSocialWidgetChatListDefaultProps.chats
+  >(() =>
     empty
       ? []
-      : defaultSocialWidgetChatListDefaultProps.chats.map((chat) => ({
-          ...chat,
-          name: en ? chat.name : labels[chat.icon][0],
-          description: en ? chat.description : labels[chat.icon][1],
-          memberIds: ["james", "marcus", "sarah", "david", "elena"],
-        })),
+      : !populated
+        ? [
+            {
+              id: "personal",
+              name: "",
+              description: "",
+              active: true,
+              icon: "general" as const,
+              unread: 0,
+              memberIds: ["alex"],
+              timestamp: "2026-10-04T02:24:00",
+            },
+          ]
+        : defaultSocialWidgetChatListDefaultProps.chats.map((chat) => ({
+            ...chat,
+            name: en ? chat.name : labels[chat.icon][0],
+            description: en ? chat.description : labels[chat.icon][1],
+            memberIds: ["james", "marcus", "sarah", "david", "elena"],
+          })),
   );
   const [selectedId, setSelectedId] = useState(
     showConversation ? (chats.find((chat) => chat.active)?.id ?? "") : "",
@@ -68,6 +87,7 @@ export function ChatWorkspace({
   const selectChat = useCallback((id: string) => {
     setSelectedId(id);
     setThreadSelected(false);
+    setSettingsOpen(false);
     setChats((current) =>
       current.map((chat) => (chat.id === id ? { ...chat, unread: 0 } : chat)),
     );
@@ -101,8 +121,12 @@ export function ChatWorkspace({
       imageFile?: File | null,
     ) => {
       setChats((current) => [
+        {
+          ...chat,
+          timestamp: new Date().toISOString(),
+          memberIds: chat.memberIds ?? [],
+        },
         ...current,
-        { ...chat, memberIds: chat.memberIds ?? [] },
       ]);
       if (imageFile) changeChatImage(chat.id, imageFile);
     },
@@ -120,21 +144,15 @@ export function ChatWorkspace({
     [],
   );
   const selectedChat = chats.find((chat) => chat.id === selectedId);
-  const panel = (
-    <section
-      className={twMerge(
-        "grid w-full overflow-hidden rounded-2xl border border-border bg-card md:min-h-[max(32rem,calc(100svh-19rem))] md:grid-cols-[minmax(16rem,30%)_minmax(0,1fr)]",
-        compact &&
-          "md:min-h-[max(32rem,calc(100svh-10rem))] md:grid-cols-[19rem_minmax(0,1fr)]",
-      )}
-      data-ds-imports="social.widget.chat-list-default social.widget.chat-overview-default"
-    >
+  const navigation = (
+    <RbacModuleWidget variant="subject-me-social-module-profile-chat-list-default">
       <div
-        className={
-          (showThread ? "hidden md:block " : "") +
-          "min-w-0 md:border-r md:border-border"
-        }
         ref={list}
+        data-module="rbac"
+        data-model="subject"
+        data-id={studioAccount.subject.id}
+        data-variant="social-module-profile-chat-list-default"
+        className="h-full min-h-0"
       >
         <SocialModuleWidget
           variant="chat-list-default"
@@ -142,6 +160,9 @@ export function ChatWorkspace({
           language={language}
           creating={creating}
           onCreatingChange={setCreating}
+          onSettings={
+            compact && !denied ? () => setSettingsOpen(true) : undefined
+          }
           onDialogClose={compact ? undefined : () => trigger.current?.focus()}
           chats={chats}
           chatImages={chatImages}
@@ -150,49 +171,76 @@ export function ChatWorkspace({
           onCreateChat={createChat}
         />
       </div>
+    </RbacModuleWidget>
+  );
+  const backButton = (
+    <button
+      ref={back}
+      type="button"
+      className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring lg:hidden"
+      onClick={backToList}
+      aria-label={en ? "Back to chats" : "К списку чатов"}
+    >
+      <ArrowLeft className="size-5" aria-hidden="true" />
+    </button>
+  );
+  const panel = (
+    <Workspace
+      siteLayout
+      className="h-auto min-h-0 flex-1"
+      navigation={navigation}
+      navigationClassName={
+        compact
+          ? "w-full flex-col overflow-hidden bg-card p-0 text-card-foreground lg:flex lg:w-80 lg:border-r lg:border-border"
+          : "flex w-full flex-col overflow-hidden bg-card p-0 text-card-foreground md:w-[max(16rem,30%)] md:border-r md:border-border lg:flex"
+      }
+    >
       <div
-        className={
-          (showThread ? "flex " : "hidden md:flex ") + "min-w-0 flex-col"
-        }
+        className={twMerge(
+          "min-h-0 min-w-0 flex-1 flex-col",
+          compact ? "flex" : "hidden md:flex",
+        )}
       >
         {selectedChat ? (
-          <>
-            <button
-              ref={back}
-              className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl px-5 text-sm font-medium hover:bg-foreground/8 active:bg-foreground/15 focus-visible:bg-foreground/8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:hidden"
-              type="button"
-              onClick={backToList}
+          <RbacModuleWidget variant="subject-me-social-module-profile-chat-overview-default">
+            <div
+              className="flex h-full min-h-0 flex-col"
+              data-module="rbac"
+              data-model="subject"
+              data-id={studioAccount.subject.id}
+              data-variant="social-module-profile-chat-overview-default"
             >
-              <ArrowLeft
-                className="size-4 text-muted-foreground"
-                aria-hidden="true"
-              />
-              {en ? "Back to chats" : "К списку чатов"}
-            </button>
-            {denied && selectedChat.id === "general" ? (
-              <div
-                role="alert"
-                className="m-auto p-5 text-sm text-muted-foreground"
-              >
-                {en
-                  ? "You no longer have access to this chat."
-                  : "Доступ к этой беседе закрыт."}
-              </div>
-            ) : (
-              <SocialModuleWidget
-                variant="chat-overview-default"
-                language={language}
-                embedded
-                onThreadSelect={() => setThreadSelected(true)}
-                chat={selectedChat}
-                chatImage={chatImages[selectedChat.id]}
-                onChatImageChange={(file) =>
-                  changeChatImage(selectedChat.id, file)
-                }
-                onChatChange={updateChat}
-              />
-            )}
-          </>
+              {denied ? (
+                <>
+                  {backButton}
+                  <div
+                    role="alert"
+                    className="m-auto p-5 text-sm text-muted-foreground"
+                  >
+                    {en
+                      ? "You no longer have access to this chat."
+                      : "Доступ к этой беседе закрыт."}
+                  </div>
+                </>
+              ) : (
+                <SocialModuleWidget
+                  variant="chat-overview-default"
+                  language={language}
+                  embedded
+                  navigation={backButton}
+                  settingsOpen={settingsOpen}
+                  onSettingsClose={() => setSettingsOpen(false)}
+                  onThreadSelect={() => setThreadSelected(true)}
+                  chat={selectedChat}
+                  chatImage={chatImages[selectedChat.id]}
+                  onChatImageChange={(file) =>
+                    changeChatImage(selectedChat.id, file)
+                  }
+                  onChatChange={updateChat}
+                />
+              )}
+            </div>
+          </RbacModuleWidget>
         ) : (
           <div className="m-auto grid max-w-sm justify-items-center gap-3 p-5 text-center">
             <span className="grid size-14 place-items-center rounded-2xl bg-muted">
@@ -206,13 +254,13 @@ export function ChatWorkspace({
             </h2>
             <p className="text-sm leading-6 text-muted-foreground">
               {en
-                ? "Open a conversation from the list or start a new one."
-                : "Откройте переписку из списка или создайте новый чат."}
+                ? "Open a conversation from the list on the left."
+                : "Откройте переписку из списка слева."}
             </p>
           </div>
         )}
       </div>
-    </section>
+    </Workspace>
   );
   return (
     <WorkspacePage
@@ -228,34 +276,36 @@ export function ChatWorkspace({
       language={language}
       state={state}
     >
-      {compact ? (
-        <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-          <h1 className="sr-only">{title}</h1>
-          {panel}
-        </div>
-      ) : (
-        <WebsiteBuilderModuleWidget
-          variant="content-ecommerce-default"
-          title={title}
-          action={
+      <div
+        className={twMerge(
+          "mx-auto flex h-[calc(100dvh-126px)] w-full min-w-0 max-w-7xl flex-col px-4 py-3 sm:px-6 lg:px-8",
+          !compact && "gap-6 py-8",
+        )}
+      >
+        <header
+          className={
+            compact
+              ? "sr-only"
+              : "flex min-w-0 flex-wrap items-center justify-between gap-4"
+          }
+        >
+          <h1 className="min-w-0 text-3xl leading-9 font-semibold tracking-tight">
+            {title}
+          </h1>
+          {!compact && (
             <button
               type="button"
               ref={trigger}
-              className={twMerge(
-                settingsFormStyles.primary,
-                "w-full",
-                showThread && "hidden md:inline-flex",
-              )}
+              className={twMerge(settingsFormStyles.primary, "w-full")}
               onClick={() => setCreating(true)}
             >
               <Plus className="size-5" aria-hidden="true" />
               {en ? "New chat" : "Новый чат"}
             </button>
-          }
-        >
-          {panel}
-        </WebsiteBuilderModuleWidget>
-      )}
+          )}
+        </header>
+        {panel}
+      </div>
     </WorkspacePage>
   );
 }

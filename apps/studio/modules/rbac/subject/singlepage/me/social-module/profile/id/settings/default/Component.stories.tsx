@@ -7,7 +7,7 @@ import { defaultSubjectMeProfileInformationProps } from "./Component";
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-social-module-profile-id-settings",
   title:
-    "Modules/RBAC/Subject/Singlepage/me/social-module/profile/id/settings/default",
+    "Modules/RBAC/Subject/Singlepage/Me/Social/Profile/ID/Settings/Default",
   component: Subject,
   args: {
     ...defaultSubjectMeProfileInformationProps,
@@ -25,9 +25,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const SaveError: Story = {
   args: { saveError: "Conflict error. Entity already exists" },

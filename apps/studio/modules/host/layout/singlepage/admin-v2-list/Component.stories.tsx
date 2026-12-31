@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-layout-singlepage-admin-v2-list",
-  title: "Modules/Host/Layout/Singlepage/admin-v2-list",
+  title: "Modules/Host/Layout/Singlepage/Admin/V2/List",
   component: Layout,
   parameters: { layout: "padded" },
   args: { variant: "admin-v2-list" },

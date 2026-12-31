@@ -3,7 +3,7 @@ import { Component as Role } from "../../index";
 
 const meta = {
   id: "modules-rbac-models-role-singlepage-admin-v2-table",
-  title: "Modules/RBAC/Role/Singlepage/admin-v2-table",
+  title: "Modules/RBAC/Role/Singlepage/Admin/V2/Table",
   component: Role,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

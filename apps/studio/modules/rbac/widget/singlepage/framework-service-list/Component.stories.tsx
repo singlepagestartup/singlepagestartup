@@ -5,7 +5,7 @@ import { services } from "./fixtures";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-framework-service-list",
-  title: "Modules/RBAC/Widget/Singlepage/framework-service-list",
+  title: "Modules/RBAC/Widget/Singlepage/Framework/Service/List",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { variant: "framework-service-list", services },

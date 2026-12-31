@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-privacy",
-  title: "Modules/Host/Page/Singlepage/privacy",
+  title: "Modules/Host/Page/Singlepage/Legal/Privacy",
   component: Page,
   parameters: {
     layout: "fullscreen",

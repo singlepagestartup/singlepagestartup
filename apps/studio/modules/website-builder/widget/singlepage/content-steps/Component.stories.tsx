@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-steps",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-steps",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Steps",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-admin-v2-list",
-  title: "Modules/Blog/Article/Singlepage/admin-v2-list",
+  title: "Modules/Blog/Article/Singlepage/Admin/V2/List",
   component: Article,
   parameters: {
     layout: "centered",
@@ -17,6 +17,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

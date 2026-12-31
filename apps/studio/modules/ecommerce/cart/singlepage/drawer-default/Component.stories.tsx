@@ -7,7 +7,7 @@ import { defaultCartDrawerDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-cart-singlepage-cart-drawer-default",
-  title: "Modules/Ecommerce/Cart/Singlepage/cart-drawer-default",
+  title: "Modules/Ecommerce/Cart/Singlepage/Drawer",
   component: Cart,
   parameters: {
     layout: "fullscreen",
@@ -27,9 +27,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Empty: Story = {
   name: "empty",
@@ -55,7 +53,7 @@ async function openComparison(canvasElement: HTMLElement) {
 
 export const WardrobeCity: Story = {
   ...purchase("wardrobe-city"),
-  name: "Шкаф · Петербург · 8 000 ₽",
+  name: "Wardrobe · St Petersburg · RUB 8,000",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId("total-RUB")).toHaveTextContent(/8\s000 ₽/);
@@ -73,12 +71,12 @@ export const WardrobeCity: Story = {
 
 export const WardrobeRegion: Story = {
   ...purchase("wardrobe-region"),
-  name: "Шкаф · область · 9 000 ₽",
+  name: "Wardrobe · Region · RUB 9,000",
 };
 
 export const TwoOneAssembly: Story = {
   ...purchase("two-one-assembly"),
-  name: "Два шкафа · одна сборка · 13 000 ₽",
+  name: "Two wardrobes · One assembly · RUB 13,000",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId("total-RUB")).toHaveTextContent(
@@ -100,12 +98,12 @@ export const TwoOneAssembly: Story = {
 
 export const TwoBothAssembly: Story = {
   ...purchase("two-both-assembly"),
-  name: "Два шкафа · две сборки · 15 000 ₽",
+  name: "Two wardrobes · Both assembled · RUB 15,000",
 };
 
 export const SellerComparison: Story = {
   ...purchase("seller-comparison"),
-  name: "Сравнение · 8 000 ₽ и 7 400 ₽",
+  name: "Compare sellers · RUB 8,000 vs 7,400",
   play: async ({ canvasElement }) => {
     const { dialog } = await openComparison(canvasElement);
     await expect(dialog.getByText(/8\s000 ₽/)).toBeVisible();
@@ -115,7 +113,7 @@ export const SellerComparison: Story = {
 
 export const SellerChangeCancelled: Story = {
   ...purchase("seller-comparison"),
-  name: "Отмена смены · 8 000 + 7 000 ₽",
+  name: "Seller change cancelled · RUB 8,000 + 7,000",
   play: async ({ canvasElement }) => {
     const { canvas, dialog } = await openComparison(canvasElement);
     await userEvent.click(
@@ -135,7 +133,7 @@ export const SellerChangeCancelled: Story = {
 
 export const SellerChangeApplied: Story = {
   ...purchase("seller-comparison"),
-  name: "Смена подтверждена · 14 400 ₽",
+  name: "Seller changed · RUB 14,400",
   play: async ({ canvasElement }) => {
     const { canvas, dialog } = await openComparison(canvasElement);
     await userEvent.click(
@@ -155,7 +153,7 @@ export const SellerChangeApplied: Story = {
 
 export const TariffChanged: Story = {
   ...purchase("tariff-changed"),
-  name: "Тариф изменился перед применением",
+
   play: async ({ canvasElement }) => {
     const { canvas, dialog } = await openComparison(canvasElement);
     await userEvent.click(
@@ -172,7 +170,7 @@ export const TariffChanged: Story = {
 
 export const NewTariffConfirmed: Story = {
   ...purchase("tariff-changed"),
-  name: "Новая цена подтверждена · 14 600 ₽",
+  name: "New price confirmed · RUB 14,600",
   play: async ({ canvasElement }) => {
     const { canvas, dialog } = await openComparison(canvasElement);
     await userEvent.click(
@@ -189,12 +187,12 @@ export const NewTariffConfirmed: Story = {
 
 export const SoldOut: Story = {
   ...purchase("sold-out"),
-  name: "Распродано · выбор сохранён",
+  name: "Sold out · Selection saved",
 };
 
 export const SoldOutAlternative: Story = {
   ...purchase("sold-out"),
-  name: "Распродано · выбран другой магазин",
+  name: "Sold out · Alternative store",
   play: async ({ canvasElement }) => {
     const { canvas, dialog } = await openComparison(canvasElement);
     await userEvent.click(
@@ -209,12 +207,12 @@ export const SoldOutAlternative: Story = {
 
 export const StockShortage: Story = {
   ...purchase("stock-shortage"),
-  name: "Недостаточный остаток · доступна 1 шт.",
+  name: "Low stock · One left",
 };
 
 export const StockQuantityCorrected: Story = {
   ...purchase("stock-shortage"),
-  name: "Количество исправлено по остатку",
+  name: "Quantity adjusted to stock",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
@@ -233,12 +231,12 @@ export const StockQuantityCorrected: Story = {
 
 export const CurrencyUnavailable: Story = {
   ...purchase("currency-unavailable"),
-  name: "Валюта недоступна для комплекта услуг",
+  name: "Currency unavailable for bundle",
 };
 
 export const CurrencyCorrected: Story = {
   ...purchase("currency-unavailable"),
-  name: "Валюта исправлена на RUB",
+  name: "Currency changed to RUB",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
@@ -256,7 +254,7 @@ export const CurrencyCorrected: Story = {
 
 export const MixedCurrencies: Story = {
   ...purchase("mixed-currencies"),
-  name: "Два счёта · 11 000 ₽ и 20 USD",
+  name: "Two invoices · RUB 11,000 and USD 20",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId("total-RUB")).toHaveTextContent(
@@ -272,12 +270,12 @@ export const MixedCurrencies: Story = {
 
 export const DistanceTariff: Story = {
   ...purchase("distance-tariff"),
-  name: "Маршрут 24 км и сборка 10% · 6 500 ₽",
+  name: "24 km delivery and 10% assembly · RUB 6,500",
 };
 
 export const TokensOnly: Story = {
   ...purchase("tokens-only"),
-  name: "Токены · без адреса · 20 USD",
+  name: "Tokens · No address · USD 20",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
@@ -289,27 +287,27 @@ export const TokensOnly: Story = {
 
 export const ElectronicDelivery: Story = {
   ...purchase("electronic-delivery"),
-  name: "Платная электронная выдача · 22 USD",
+  name: "Digital delivery · USD 22",
 };
 
 export const Subscription: Story = {
   ...purchase("subscription"),
-  name: "Подписка · первая и следующие поставки",
+  name: "Subscription · Initial and recurring deliveries",
 };
 
 export const IncompleteSelection: Story = {
   ...purchase("incomplete-selection"),
-  name: "Не выбран адрес · оформление недоступно",
+  name: "Missing address · Checkout unavailable",
 };
 
 export const RequiredDelivery: Story = {
   ...purchase("required-delivery"),
-  name: "Обязательная доставка · без самовывоза",
+  name: "Delivery required · No pickup",
 };
 
 export const QuoteError: Story = {
   ...purchase("quote-error"),
-  name: "Ошибка и повтор расчёта одной строки",
+  name: "Line item quote · Error and retry",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(
@@ -334,7 +332,7 @@ export const QuoteError: Story = {
 
 export const Mobile: Story = {
   ...purchase("seller-comparison"),
-  name: "Мобильная корзина · 375 px",
+  name: "Mobile cart · 375 px",
   render: (args) => (
     <div className="relative isolate h-[812px] w-[375px] max-w-full transform-gpu overflow-hidden">
       <Cart {...args} variant="drawer-default" />

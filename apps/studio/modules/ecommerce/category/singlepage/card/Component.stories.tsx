@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-ecommerce-models-category-singlepage-card",
-  title: "Modules/Ecommerce/Category/Singlepage/card",
+  title: "Modules/Ecommerce/Category/Singlepage/Card",
   component: Model,
   decorators: [
     (Story) => (

@@ -4,7 +4,7 @@ import { demoWorkflows } from "../../../shared/demo-workflows";
 
 const meta = {
   id: "modules-crm-models-widget-singlepage-workflow-workspace",
-  title: "Modules/CRM/Widget/Singlepage/workflow-workspace",
+  title: "Modules/CRM/Widget/Singlepage/Workflow/Workspace",
   component: Widget,
   parameters: { layout: "fullscreen" },
   decorators: [
@@ -29,7 +29,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "default" };
+export const Default: Story = {};
 export const Waiting: Story = { args: { scenario: "waiting" } };
 export const Conflict: Story = { args: { scenario: "conflict" } };
 export const Empty: Story = { args: { scenario: "empty" } };

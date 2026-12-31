@@ -4,7 +4,7 @@ import { defaultArticleCardProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-card",
-  title: "Modules/Blog/Article/Singlepage/card",
+  title: "Modules/Blog/Article/Singlepage/Card",
   component: Article,
   parameters: { layout: "padded" },
   args: { ...defaultArticleCardProps, variant: "card" },
@@ -26,7 +26,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "default", args: { layout: "balanced" } };
+export const Default: Story = { args: { layout: "balanced" } };
 export const Editorial: Story = {
   name: "editorial",
   args: { layout: "editorial" },

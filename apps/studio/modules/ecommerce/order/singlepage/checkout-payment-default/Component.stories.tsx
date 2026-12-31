@@ -7,7 +7,7 @@ import purchaseContent from "../history-default/content.json";
 
 const meta = {
   id: "modules-ecommerce-models-order-singlepage-order-checkout-payment-default",
-  title: "Modules/Ecommerce/Order/Singlepage/order-checkout-payment-default",
+  title: "Modules/Ecommerce/Order/Singlepage/Checkout/Payment",
   component: Order,
   parameters: {
     layout: "padded",
@@ -27,9 +27,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Paypal: Story = {
   name: "paypal",

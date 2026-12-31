@@ -5,7 +5,7 @@ import { defaultProductTierProps, featuredProductTierProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-tier",
-  title: "Modules/Ecommerce/Product/Singlepage/tier",
+  title: "Modules/Ecommerce/Product/Singlepage/Tier",
   component: Product,
   parameters: {
     layout: "padded",
@@ -19,9 +19,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Featured: Story = {
   name: "featured",

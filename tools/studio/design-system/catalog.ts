@@ -725,7 +725,13 @@ export async function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
         : entity.module === "rbac"
           ? "RBAC"
           : title(entity.module);
-    const storyTitle = `Modules/${moduleTitle}/${title(entity.entity)}/Singlepage/${variant}`;
+    const storyGroup =
+      variant === "admin-v2-card"
+        ? "Admin/V2/Card"
+        : variant === "admin-v2-table"
+          ? "Admin/V2/Table"
+          : title(variant);
+    const storyTitle = `Modules/${moduleTitle}/${title(entity.entity)}/Singlepage/${storyGroup}`;
     const storyId = `modules-${entity.module}-models-${entity.entity}-singlepage-${variant}`;
     const controls =
       variant === "list"

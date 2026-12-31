@@ -3,7 +3,7 @@ import { Component as Category } from "../../index";
 
 const meta = {
   id: "modules-blog-models-category-singlepage-admin-v2-table",
-  title: "Modules/Blog/Category/Singlepage/admin-v2-table",
+  title: "Modules/Blog/Category/Singlepage/Admin/V2/Table",
   component: Category,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

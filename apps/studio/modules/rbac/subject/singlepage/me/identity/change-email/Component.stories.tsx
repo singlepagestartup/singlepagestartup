@@ -21,7 +21,7 @@ function Component({ mode }: Pick<IIdentityChangeProps, "mode">) {
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-identity-change-email",
-  title: "Modules/RBAC/Subject/Singlepage/me/identity/change-email",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Identity/Change Email",
   component: Component,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Component>;

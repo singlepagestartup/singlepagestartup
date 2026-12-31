@@ -5,6 +5,7 @@ export function Component({
   language,
   empty,
   state,
+  populated,
   conversation,
   denied,
 }: IComponentProps = {}) {
@@ -14,7 +15,8 @@ export function Component({
       language={language}
       empty={empty}
       state={state}
-      key={JSON.stringify([language, empty, conversation, denied])}
+      key={JSON.stringify([language, empty, populated, conversation, denied])}
+      populated={populated}
       conversation={conversation}
       denied={denied}
     />

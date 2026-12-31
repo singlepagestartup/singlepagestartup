@@ -5,7 +5,7 @@ import { defaultFeatureTestimotionalProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-testimotional",
-  title: "Modules/Website-Builder/Feature/Singlepage/testimotional",
+  title: "Modules/Website-Builder/Feature/Singlepage/Testimonial",
   component: Feature,
   parameters: {
     layout: "centered",
@@ -19,9 +19,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const PartialRating: Story = {
   name: "partial rating",

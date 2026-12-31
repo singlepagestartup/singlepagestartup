@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-authentication-select-method",
   title:
-    "Modules/Host/Page/Singlepage/rbac-module-subject-me-authentication-select-method",
+    "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Authentication/Sign-in methods",
   component: Page,
   parameters: { layout: "fullscreen" },
   args: { variant: "rbac-module-subject-me-authentication-select-method" },
@@ -15,5 +15,5 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = { name: "Способы входа" };
+export const Default: Story = { name: "Russian" };
 export const English: Story = { args: { language: "en" } };

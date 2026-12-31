@@ -3,8 +3,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-blog-models-widget-singlepage-article-overview-with-private-content-default",
-  title:
-    "Modules/Blog/Widget/Singlepage/article-overview-with-private-content-default",
+  title: "Modules/Blog/Widget/Singlepage/Article/Overview With Private Content",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

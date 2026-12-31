@@ -3,7 +3,7 @@ import { Component as Widget } from "../..";
 import type { ComponentProps } from "react";
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-blog-module-article-create",
-  title: "Modules/Rbac/Widget/Singlepage/subject-me-blog-module-article-create",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Blog/Article/Create",
   component: Widget,
   args: { variant: "subject-me-blog-module-article-create" },
 } satisfies Meta<

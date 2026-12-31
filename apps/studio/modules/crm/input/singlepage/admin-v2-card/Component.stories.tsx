@@ -5,7 +5,7 @@ import fixture from "../admin-v2-table/data.json";
 
 const meta = {
   id: "modules-crm-models-input-singlepage-admin-v2-card",
-  title: "Modules/CRM/Input/Singlepage/admin-v2-card",
+  title: "Modules/CRM/Input/Singlepage/Admin/V2/Card",
   component: Input,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

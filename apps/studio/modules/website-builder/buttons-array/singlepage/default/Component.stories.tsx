@@ -5,8 +5,7 @@ import { defaultButtonsArrayProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-buttons-array-singlepage-buttons-array-default",
-  title:
-    "Modules/Website-Builder/Buttons Array/Singlepage/buttons-array-default",
+  title: "Modules/Website-Builder/Buttons-Array/Singlepage/Default",
   component: ButtonsArray,
   parameters: {
     layout: "centered",
@@ -20,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

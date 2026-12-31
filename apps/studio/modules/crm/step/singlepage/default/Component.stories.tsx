@@ -5,7 +5,7 @@ import { defaultCrmStepDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-crm-models-step-singlepage-default",
-  title: "Modules/CRM/Step/Singlepage/default",
+  title: "Modules/CRM/Step/Singlepage/Default",
   component: Step,
   parameters: {
     layout: "padded",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

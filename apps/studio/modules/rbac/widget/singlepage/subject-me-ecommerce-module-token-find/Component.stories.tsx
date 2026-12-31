@@ -3,8 +3,7 @@ import { Component as Widget } from "../..";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-ecommerce-module-token-find",
-  title:
-    "Modules/RBAC/Widget/Singlepage/subject-me-ecommerce-module-token-find",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Ecommerce/Token/Find",
   component: Widget,
   args: { variant: "subject-me-ecommerce-module-token-find" },
   parameters: { layout: "fullscreen" },

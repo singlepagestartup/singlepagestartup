@@ -1,4 +1,3 @@
-import { workspaceParameters } from "../shared/workspaceStory";
 import { expect, userEvent, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
@@ -7,12 +6,9 @@ import { Component as Model } from "../..";
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-blog-module-publication-workspace",
   title:
-    "Modules/Host/Page/Singlepage/rbac-module-subject-me-blog-module-publication-workspace",
+    "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Blog/Publication/Workspace",
   component: Model,
-  tags: ["autodocs"],
-  parameters: workspaceParameters(
-    "rbac-module-subject-me-blog-module-publication-workspace",
-  ),
+  parameters: { layout: "fullscreen" },
   args: { variant: "rbac-module-subject-me-blog-module-publication-workspace" },
 } satisfies Meta<
   Extract<

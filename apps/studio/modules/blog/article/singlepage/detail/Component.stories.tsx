@@ -5,7 +5,7 @@ import { defaultArticleDetailProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-detail",
-  title: "Modules/Blog/Article/Singlepage/detail",
+  title: "Modules/Blog/Article/Singlepage/Detail",
   component: Article,
   parameters: { layout: "fullscreen" },
   args: { ...defaultArticleDetailProps, variant: "detail" },
@@ -32,6 +32,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

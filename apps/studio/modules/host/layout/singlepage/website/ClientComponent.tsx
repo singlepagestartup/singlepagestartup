@@ -123,6 +123,9 @@ export function Component({
       {language === "ru" ? (
         <WebsiteBuilderModuleWidget
           variant="footer-default"
+          siteLinksLabel={
+            activeHref.startsWith("/social/chats") ? "Разделы сайта" : undefined
+          }
           description={
             compact
               ? "Помогаем создавать и развивать сайты, магазины и веб-сервисы на фреймворке с открытым исходным кодом."
@@ -167,7 +170,14 @@ export function Component({
         />
       ) : (
         <WebsiteBuilderModuleWidget
-          variant={footer === "default" ? "footer-default" : "footer-compact"}
+          variant={
+            activeHref.startsWith("/social/chats") || footer === "default"
+              ? "footer-default"
+              : "footer-compact"
+          }
+          siteLinksLabel={
+            activeHref.startsWith("/social/chats") ? "Site links" : undefined
+          }
         />
       )}
       {cartDrawer ??

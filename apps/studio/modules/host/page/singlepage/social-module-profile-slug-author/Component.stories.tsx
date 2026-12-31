@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-social-module-profile-slug-author",
-  title: "Modules/Host/Page/Singlepage/social-module-profile-slug-author",
+  title: "Modules/Host/Page/Singlepage/Social/Profile/Author",
   component: Page,
   parameters: {
     layout: "fullscreen",
@@ -25,9 +25,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  name: "Профиль автора",
+  name: "Author profile",
   args: { authorSlug: "studio-author" },
 };
 export const Missing: Story = { args: { authorSlug: "not-in-the-journal" } };
 
-export const Editorial: Story = { name: "Редакция журнала" };
+export const Editorial: Story = { name: "Editorial team" };

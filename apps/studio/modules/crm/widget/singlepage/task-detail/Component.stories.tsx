@@ -8,7 +8,7 @@ const task = demoWorkflows.tasks.find((task) => task.id === "CRM-124")!;
 
 const meta = {
   id: "modules-crm-models-widget-singlepage-task-detail",
-  title: "Modules/CRM/Widget/Singlepage/task-detail",
+  title: "Modules/CRM/Widget/Singlepage/Task/Detail",
   component: Widget,
   render: function Render(args) {
     const [, updateArgs] = useArgs<typeof args>();
@@ -38,7 +38,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "default" };
+export const Default: Story = {};
 export const Customer: Story = { args: { audience: "customer" } };
 export const RestrictedConversation: Story = {
   args: { canReadConversation: false },
